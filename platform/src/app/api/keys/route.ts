@@ -1,0 +1,110 @@
+/**
+ * POST /api/keys — Create a new API key for the authenticated user.
+ *
+ * Request body: { name: string; scope?: "full"|"read_only"; expiresAt?: string }
+ * Response:     { id, name, plaintext, keyPrefix, scope, createdAt }
+ *               ⚠ plaintext is returned ONCE — it is not stored in the DB.
+ */
+
+import { NextRequest, NextResponse } from "next/server";
+import { auth }   from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { createHash, randomBytes } from "crypto";
+import { z } from "zod";
+
+// Plan → max keys limit
+const MAX_KEYS: Record<string, number> = {
+  free: 1, pro: 5, team: 25, enterprise: 999,
+};
+
+// Parse expiry shorthand like "30d", "90d", "365d"
+function parseExpiry(raw: string | null): Date | null {
+  if (!raw) return null;
+  const match = raw.match(/^(\d+)d$/);
+  if (!match) return null;
+  const days = parseInt(match[1], 10);
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+const CreateKeySchema = z.object({
+  name:      z.string().trim().min(1).max(64),
+  scope:     z.enum(["full", "read_only"]).default("full"),
+  expiresAt: z.string().nullable().optional(),
+});
+
+export async function POST(req: NextRequest) {
+  const session = await auth();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const body = await req.json().catch(() => null);
+  const parsed = CreateKeySchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+  }
+
+  const { name, scope, expiresAt } = parsed.data;
+  const plan      = session.user.plan ?? "free";
+  const maxKeys   = MAX_KEYS[plan] ?? 1;
+
+  // Check current active key count
+  const activeCount = await prisma.apiKey.count({
+    where: { userId: session.user.id, revokedAt: null },
+  });
+
+  if (activeCount >= maxKeys) {
+    return NextResponse.json(
+      { error: `Plan '${plan}' allows a maximum of ${maxKeys} active API key(s). Revoke an existing key or upgrade your plan.` },
+      { status: 403 }
+    );
+  }
+
+  // Generate a cryptographically secure key
+  // Format: sk-os_<32 random hex chars>
+  const rawSecret  = randomBytes(24).toString("hex");             // 48 hex chars
+  const plaintext  = `sk-os_${rawSecret}`;
+  const keyHash    = createHash("sha256").update(plaintext).digest("hex");
+  const keyPrefix  = plaintext.slice(0, 14);                      // "sk-os_XXXXXXXX"
+
+  const expiry = parseExpiry(expiresAt ?? null);
+
+  const apiKey = await prisma.apiKey.create({
+    data: {
+      userId:    session.user.id,
+      name,
+      keyHash,
+      keyPrefix,
+      scope,
+      expiresAt: expiry ?? undefined,
+    },
+    select: { id: true, name: true, keyPrefix: true, scope: true, createdAt: true },
+  });
+
+  // Return plaintext exactly once — never stored in DB
+  return NextResponse.json({
+    ...apiKey,
+    plaintext,
+  }, { status: 201 });
+}
+
+export async function GET(req: NextRequest) {
+  const session = await auth();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const keys = await prisma.apiKey.findMany({
+    where:   { userId: session.user.id, revokedAt: null },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id:         true,
+      name:       true,
+      keyPrefix:  true,
+      scope:      true,
+      lastUsedAt: true,
+      expiresAt:  true,
+      createdAt:  true,
+    },
+  });
+
+  return NextResponse.json({ keys });
+}

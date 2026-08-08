@@ -1,0 +1,475 @@
+// SkillOS Platform — Prisma Schema
+// Migration path: SQLite (local dev) → PostgreSQL (production)
+// PII fields are annotated with @pii comments for data protection compliance
+// (GDPR, Kenya DPA 2019, NDPR, PDPA — see docs/INDUSTRY-VERTICALS.md)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+// SQLite doesn't support native enums — stored as String with application-level
+// validation via Zod. On PostgreSQL migration, convert to @db.enum.
+
+// Plan: "free" | "pro" | "team" | "enterprise"
+// SkillAccessLevel: "ordinary" | "premium" | "enterprise_only"
+// OrgMemberRole: "owner" | "admin" | "member"
+// ContributionStatus: "pending" | "approved" | "rejected" | "changes_requested"
+// ConnectorAuthType: "oauth2" | "api_key" | "connection_string" | "webhook"
+// ConnectorStatus: "active" | "coming_soon" | "deprecated"
+// SkillRecordingStatus: "draft" | "extracting" | "review" | "validating" | "published" | "rejected"
+
+// ─── Auth Models (NextAuth.js v5 required) ───────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  githubId     String   @unique
+  name         String?  // @pii
+  email        String?  @unique // @pii
+  image        String?
+  githubHandle String?  @unique
+  bio          String?
+  role         String   @default("user") // "user" | "admin"
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Auth
+  accounts Account[]
+  sessions Session[]
+
+  // Platform
+  subscription   Subscription?
+  apiKeys        ApiKey[]
+  ratings        Rating[]
+  contributions  Contribution[]
+  validations    ValidationResult[]
+  usageRecords   RateLimitUsage[]
+  connectors     UserConnector[]
+  recordings     SkillRecording[]
+  orgMemberships OrgMembership[]
+  auditLogs      AdminAuditLog[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Membership & Subscriptions ──────────────────────────────────────────────
+
+model Subscription {
+  id                   String    @id @default(cuid())
+  userId               String    @unique
+  plan                 String    @default("free") // "free" | "pro" | "team" | "enterprise"
+  status               String    @default("active") // "active" | "past_due" | "cancelled" | "trialing"
+  // Vertical add-ons (stored as comma-separated string for SQLite; JSON array in Postgres)
+  verticalAddons       String    @default("") // "healthcare,fintech,legal"
+  paymentProvider      String?   // "stripe" | "lemon_squeezy" | "paddle"
+  paymentCustomerId    String?
+  paymentSubscriptionId String?
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean   @default(false)
+  trialEndsAt          DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([plan])
+  @@index([status])
+}
+
+// ─── Organisation / Team Management ──────────────────────────────────────────
+
+model OrgAccount {
+  id          String   @id @default(cuid())
+  slug        String   @unique // URL-safe org identifier
+  name        String
+  description String?
+  logoUrl     String?
+  website     String?
+  verified    Boolean  @default(false) // admin-granted verification badge
+  plan        String   @default("team") // org-level plan
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members      OrgMembership[]
+  usageRecords RateLimitUsage[]
+  connectors   OrgConnector[]
+
+  @@index([slug])
+}
+
+model OrgMembership {
+  id        String   @id @default(cuid())
+  userId    String
+  orgId     String
+  role      String   @default("member") // "owner" | "admin" | "member"
+  invitedAt DateTime @default(now())
+  joinedAt  DateTime?
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org  OrgAccount @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, orgId])
+  @@index([orgId])
+}
+
+// ─── Rate Limiting ───────────────────────────────────────────────────────────
+
+model RateLimitPolicy {
+  id               String   @id @default(cuid())
+  plan             String   // "free" | "pro" | "team" | "enterprise"
+  skillAccessLevel String   // "ordinary" | "premium" | "enterprise_only"
+  dailyQuota       Int      // -1 = unlimited
+  pooled           Boolean  @default(false) // true = keyed on orgId (team plans)
+  updatedAt        DateTime @updatedAt
+
+  @@unique([plan, skillAccessLevel])
+}
+
+model RateLimitUsage {
+  id             String   @id @default(cuid())
+  // Either userId OR orgId is set (not both) depending on pooled vs individual
+  userId         String?
+  orgId          String?
+  date           String   // ISO date string "2026-08-04" — bucketed by day (UTC)
+  skillAccessLevel String // "ordinary" | "premium"
+  count          Int      @default(0)
+  // Per-skill breakdown stored as JSON string
+  skillBreakdown String   @default("{}") // { "software_architect": 3, "react_expert": 1 }
+  updatedAt      DateTime @updatedAt
+
+  user User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org  OrgAccount? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, orgId, date, skillAccessLevel])
+  @@index([userId, date])
+  @@index([orgId, date])
+}
+
+// ─── API Keys ─────────────────────────────────────────────────────────────────
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  userId      String
+  name        String
+  keyHash     String    @unique // SHA-256 hash of the plaintext key — plaintext shown once only
+  keyPrefix   String    // First 8 chars for display: "sk-os_ab12cd34..."
+  scope       String    @default("full") // "read_only" | "full"
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([keyHash])
+}
+
+// ─── Skills ──────────────────────────────────────────────────────────────────
+
+model Skill {
+  id              String  @id @default(cuid())
+  skillName       String  @unique
+  displayName     String
+  version         String
+  status          String  @default("experimental") // "experimental" | "stable" | "deprecated"
+  domain          String
+  subdomain       String?
+  tier            Int
+  accessLevel     String  @default("ordinary") // "ordinary" | "premium" | "enterprise_only"
+  license         String  @default("MIT")
+  languages       String  @default("any")
+  platforms       String  @default("universal")
+  filePath        String
+  content         String  // Full skill markdown content
+  featured        Boolean @default(false) // Admin-curated featured skill
+  featureFlag     Boolean @default(true)  // false = hidden from public browse (pre-launch)
+  activationCount Int     @default(0)     // Incremented on each activate_skill call
+  verticalTags    String  @default("")    // "healthcare,fintech" — industry verticals
+
+  successorSkillId String?
+  successorSkill   Skill?  @relation("SkillSuccession", fields: [successorSkillId], references: [id])
+  predecessors     Skill[] @relation("SkillSuccession")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ratings       Rating[]
+  contributions Contribution[]
+  validations   ValidationResult[]
+  categories    SkillCategory[]    @relation("SkillToCategory")
+
+  @@index([tier])
+  @@index([status])
+  @@index([domain])
+  @@index([accessLevel])
+  @@index([featureFlag])
+}
+
+model SkillCategory {
+  id          String   @id @default(cuid())
+  name        String   @unique // "API Design", "Frontend Debugging", "HIPAA Compliance"
+  slug        String   @unique
+  description String?
+  vertical    String?  // "healthcare" | "fintech" | "legal" | null (cross-vertical)
+  createdAt   DateTime @default(now())
+
+  skills Skill[] @relation("SkillToCategory")
+
+  @@index([vertical])
+}
+
+// ─── Connectors ───────────────────────────────────────────────────────────────
+
+model Connector {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  slug         String   @unique
+  description  String
+  logoUrl      String?
+  category     String   // "Developer Tools" | "Communication" | "Productivity" | "Finance" | "Data" | "Healthcare"
+  authType     String   // "oauth2" | "api_key" | "connection_string" | "webhook"
+  status       String   @default("active") // "active" | "coming_soon" | "deprecated"
+  configSchema String   @default("{}") // JSON Schema for the config form
+  oauthScopes  String?  // Space-separated OAuth scopes if authType = oauth2
+  docsUrl      String?
+  region       String?  // "global" | "africa" | "us" | "eu" — for M-Pesa etc.
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  userConnectors OrgConnector[]
+  UserConnector  UserConnector[]
+
+  @@index([category])
+  @@index([status])
+}
+
+model UserConnector {
+  id              String    @id @default(cuid())
+  userId          String
+  connectorId     String
+  // Encrypted credentials — AES-256-GCM, key from CONNECTOR_ENCRYPTION_KEY env var
+  // NEVER store plaintext tokens in this field
+  encryptedConfig String    // JSON blob with encrypted credentials
+  testedAt        DateTime?
+  connectedAt     DateTime  @default(now())
+  revokedAt       DateTime?
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  connector Connector @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, connectorId])
+  @@index([userId])
+}
+
+model OrgConnector {
+  id              String    @id @default(cuid())
+  orgId           String
+  connectorId     String
+  encryptedConfig String
+  testedAt        DateTime?
+  connectedAt     DateTime  @default(now())
+  revokedAt       DateTime?
+
+  org       OrgAccount @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  connector Connector  @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, connectorId])
+}
+
+// ─── Skill Studio ─────────────────────────────────────────────────────────────
+
+model SkillRecording {
+  id           String   @id @default(cuid())
+  userId       String
+  title        String?
+  domain       String?
+  vertical     String?
+  status       String   @default("draft") // "draft" | "extracting" | "pending_review" | "validating" | "published" | "rejected"
+  // Full conversation transcript stored as JSON array of {role, content} messages
+  transcript   String   @default("[]")
+  extractedAt  DateTime?
+  publishedAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  draft SkillDraft?
+
+  @@index([userId])
+  @@index([status])
+}
+
+model SkillDraft {
+  id          String   @id @default(cuid())
+  recordingId String   @unique
+  // Each SDS component stored as a separate JSON field for structured editing
+  component1  String?  // Metadata YAML
+  component2  String?  // Identity
+  component3  String?  // Knowledge Taxonomy
+  component4  String?  // Capability Boundaries
+  component5  String?  // Decision Engine
+  component6  String?  // Constraint Matrix
+  component7  String?  // Failure Mode Library
+  component8  String?  // Quality Gates
+  component9  String?  // Output Templates
+  component10 String?  // Ethical Constraints
+  component11 String?  // Safety Layer
+  component12 String?  // Collaboration Contract
+  component13 String?  // Validation Record
+  // Validation test results
+  test1Result String?
+  test2Result String?
+  test3Result String?
+  validatedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  recording SkillRecording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+}
+
+// ─── Ratings & Contributions ──────────────────────────────────────────────────
+
+model Rating {
+  id        String   @id @default(cuid())
+  score     Int      // 1-5
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId  String
+  skillId String
+  user    User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill   Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, skillId])
+  @@index([skillId])
+}
+
+model Contribution {
+  id          String   @id @default(cuid())
+  type        String   // "new_skill" | "skill_update" | "bug_report" | "studio_submission"
+  status      String   @default("pending") // "pending" | "approved" | "rejected" | "changes_requested"
+  skillName   String
+  description String
+  prUrl       String?
+  reviewNotes String?
+  reviewedBy  String?  // Admin userId who reviewed
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId  String
+  skillId String?
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill   Skill? @relation(fields: [skillId], references: [id])
+
+  @@index([status])
+  @@index([userId])
+}
+
+model ValidationResult {
+  id              String   @id @default(cuid())
+  modelUsed       String
+  modelTier       String   // "flagship" | "mid" | "small"
+  test1Result     String   // "PASS" | "FAIL" | "PARTIAL"
+  test1Prompt     String?
+  test1Notes      String?
+  test2Result     String
+  test2Prompt     String?
+  test2Notes      String?
+  test3Result     String
+  test3Prompt     String?
+  test3Notes      String?
+  overallResult   String   // "PASS" | "FAIL"
+  regressionNotes String?
+  validatedAt     DateTime @default(now())
+
+  userId  String
+  skillId String
+  user    User  @relation(fields: [userId], references: [id])
+  skill   Skill @relation(fields: [skillId], references: [id])
+
+  @@index([skillId])
+  @@index([overallResult])
+}
+
+// ─── Admin ───────────────────────────────────────────────────────────────────
+
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  action     String   // "skill.access_level_changed" | "user.plan_changed" | "rate_limit.updated" etc.
+  targetType String   // "skill" | "user" | "rate_limit_policy" | "connector"
+  targetId   String
+  before     String?  // JSON snapshot of state before change
+  after      String?  // JSON snapshot of state after change
+  ipAddress  String?  // @pii — for security audit purposes
+  createdAt  DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id])
+
+  @@index([adminId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+// Note: AdminAuditLog rows are NEVER deleted — immutable audit trail.
+// For GDPR right-to-erasure: anonymize adminId/ipAddress, preserve action record.
+
+// ─── Skill Activations (real-time usage tracking) ────────────────────────────
+
+model SkillActivation {
+  id        String   @id @default(cuid())
+  userId    String?
+  skillName String
+  apiKeyId  String?
+  source    String   @default("mcp") // "mcp" | "api" | "web"
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([skillName])
+  @@index([createdAt])
+}
+
+// UsageRecord is an alias pattern for RateLimitUsage — used in dashboards
+// Access via prisma.rateLimitUsage

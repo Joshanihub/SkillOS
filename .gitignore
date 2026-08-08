@@ -33,6 +33,18 @@ build/
 .env.local
 .env.*.local
 
+### Next.js ###
+.next/
+out/
+*.tsbuildinfo
+
+### Prisma / SQLite (dev only — never commit real DB) ###
+*.db
+*.db-journal
+platform/prisma/*.db
+platform/prisma/*.db-journal
+
+
 ### Python (if using Python tools) ###
 __pycache__/
 *.py[cod]

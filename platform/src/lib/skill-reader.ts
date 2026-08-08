@@ -1,0 +1,203 @@
+/**
+ * lib/skill-reader.ts
+ *
+ * Reads and parses all skills from the SkillOS registry directory.
+ * Uses gray-matter for reliable YAML frontmatter parsing.
+ * Called server-side only (Node.js fs).
+ *
+ * Registry location: ../../registry/ (relative to platform root)
+ * Source of truth: the .md files. DB stores ratings/activations only.
+ */
+
+import fs from "fs/promises";
+import path from "path";
+import matter from "gray-matter";
+
+export type AccessLevel    = "ordinary" | "premium" | "enterprise_only";
+export type SkillStatus    = "stable" | "experimental" | "deprecated" | "draft";
+export type TemperatureMode = "precise" | "balanced" | "creative";
+
+export interface SkillMeta {
+  skillName:       string;
+  displayName:     string;
+  version:         string;
+  tier:            number;
+  domain:          string;
+  subdomain:       string | null;
+  status:          SkillStatus;
+  accessLevel:     AccessLevel;
+  temperatureMode: TemperatureMode;
+  vertical:        string | null;
+  tags:            string[];
+  filePath:        string;   // absolute path to .md file
+  description:     string;   // first substantive paragraph from body
+  activationCount: number;   // injected from DB by callers; 0 here
+}
+
+// Resolve registry root relative to platform cwd
+const REGISTRY_ROOT = process.env.REGISTRY_PATH
+  ?? path.resolve(process.cwd(), "..", "registry");
+
+const TIER_DIRS = ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4"];
+
+const VALID_ACCESS: AccessLevel[]     = ["ordinary", "premium", "enterprise_only"];
+const VALID_STATUS: SkillStatus[]     = ["stable", "experimental", "deprecated", "draft"];
+const VALID_TEMP:   TemperatureMode[] = ["precise", "balanced", "creative"];
+
+/** Default access level from tier (frontmatter overrides this) */
+function defaultAccessLevel(tier: number): AccessLevel {
+  if (tier <= 1) return "ordinary";
+  if (tier <= 3) return "ordinary"; // Skills up to Tier 3 are free in SkillOS v2
+  return "enterprise_only";
+}
+
+/** Extract the first substantive paragraph from markdown body */
+function extractDescription(body: string): string {
+  const lines = body.split(/\r?\n/);
+  const paragraphLines: string[] = [];
+
+  for (const line of lines) {
+    const t = line.trim();
+    // Skip headings, horizontal rules, code blocks, YAML blocks, empty lines
+    if (!t || t.startsWith("#") || t.startsWith("---") || t.startsWith("```") || t.startsWith("|")) {
+      if (paragraphLines.length > 0) break;
+      continue;
+    }
+    paragraphLines.push(t);
+  }
+
+  const raw = paragraphLines.join(" ").slice(0, 300);
+  return raw || "No description available.";
+}
+
+/** Parse a single .md file into SkillMeta */
+async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
+  try {
+    const raw = await fs.readFile(filePath, "utf-8");
+    const { data, content } = matter(raw);
+
+    // skill_name is required — skip files without it (e.g. README.md)
+    if (!data.skill_name) return null;
+
+    const tier        = parseInt(String(data.tier ?? "0"), 10);
+    const rawAccess   = data.access_level as string | undefined;
+    const rawStatus   = data.status as string | undefined;
+    const rawTemp     = data.temperature_mode as string | undefined;
+
+    const accessLevel: AccessLevel    = VALID_ACCESS.includes(rawAccess as AccessLevel)
+      ? (rawAccess as AccessLevel)
+      : defaultAccessLevel(tier);
+
+    const status: SkillStatus         = VALID_STATUS.includes(rawStatus as SkillStatus)
+      ? (rawStatus as SkillStatus)
+      : "experimental";
+
+    const temperatureMode: TemperatureMode = VALID_TEMP.includes(rawTemp as TemperatureMode)
+      ? (rawTemp as TemperatureMode)
+      : "balanced";
+
+    const rawTags = data.tags;
+    const tags: string[] = rawTags
+      ? (typeof rawTags === "string"
+          ? rawTags.split(",").map((t: string) => t.trim()).filter(Boolean)
+          : Array.isArray(rawTags) ? rawTags.map(String) : [])
+      : [];
+
+    return {
+      skillName:       String(data.skill_name),
+      displayName:     String(data.display_name ?? data.skill_name).replace(/_/g, " "),
+      version:         String(data.version ?? "1.0.0"),
+      tier,
+      domain:          String(data.domain ?? "General"),
+      subdomain:       data.subdomain ? String(data.subdomain) : null,
+      status,
+      accessLevel,
+      temperatureMode,
+      vertical:        data.vertical ? String(data.vertical) : null,
+      tags,
+      filePath,
+      description:     extractDescription(content),
+      activationCount: 0,
+    };
+  } catch (err) {
+    console.warn(`[skill-reader] Failed to parse ${filePath}:`, err);
+    return null;
+  }
+}
+
+// In-process cache: avoids repeated disk reads on every server render
+let _cache: SkillMeta[] | null = null;
+let _cacheTs = 0;
+const CACHE_TTL_MS = process.env.NODE_ENV === "production" ? 300_000 : 30_000;
+
+/** Load all skills from registry. Sorted tier ASC, name ASC. */
+export async function getAllSkills(): Promise<SkillMeta[]> {
+  const now = Date.now();
+  if (_cache && now - _cacheTs < CACHE_TTL_MS) return _cache;
+
+  const skills: SkillMeta[] = [];
+
+  for (const tierDir of TIER_DIRS) {
+    const dirPath = path.join(REGISTRY_ROOT, tierDir);
+    let files: string[];
+    try {
+      files = await fs.readdir(dirPath);
+    } catch {
+      continue; // Tier directory doesn't exist yet — skip gracefully
+    }
+
+    for (const file of files.filter(f => f.endsWith(".md") && f !== "README.md")) {
+      const skill = await parseSkillFile(path.join(dirPath, file));
+      if (skill && skill.status !== "deprecated") skills.push(skill);
+    }
+  }
+
+  skills.sort((a, b) => a.tier - b.tier || a.displayName.localeCompare(b.displayName));
+
+  _cache = skills;
+  _cacheTs = now;
+  return skills;
+}
+
+/** Get a single skill by name (supports both underscore and hyphen variants) */
+export async function getSkill(skillName: string): Promise<SkillMeta | null> {
+  const all = await getAllSkills();
+  const normalized = skillName.replace(/-/g, "_");
+  return all.find(s => s.skillName === normalized || s.skillName === skillName) ?? null;
+}
+
+/** Invalidate the in-memory cache (useful after registry edits in admin) */
+export function invalidateSkillCache(): void {
+  _cache = null;
+  _cacheTs = 0;
+}
+
+// ── Filter helpers ──────────────────────────────────────────────────────────
+
+export async function getSkillsByTier(tier: number): Promise<SkillMeta[]> {
+  return (await getAllSkills()).filter(s => s.tier === tier);
+}
+
+export async function getSkillsByDomain(domain: string): Promise<SkillMeta[]> {
+  return (await getAllSkills()).filter(
+    s => s.domain.toLowerCase() === domain.toLowerCase()
+  );
+}
+
+export async function getFeaturedSkills(limit = 6): Promise<SkillMeta[]> {
+  const all = await getAllSkills();
+  // Featured = stable + diverse tiers (pick top N stable skills)
+  return all.filter(s => s.status === "stable").slice(0, limit);
+}
+
+export async function searchSkills(query: string): Promise<SkillMeta[]> {
+  if (!query.trim()) return getAllSkills();
+  const q = query.toLowerCase();
+  const all = await getAllSkills();
+  return all.filter(s =>
+    s.displayName.toLowerCase().includes(q) ||
+    s.description.toLowerCase().includes(q) ||
+    s.domain.toLowerCase().includes(q) ||
+    s.tags.some(t => t.toLowerCase().includes(q))
+  );
+}
