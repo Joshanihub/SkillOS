@@ -1,0 +1,218 @@
+/**
+ * POST /api/billing/webhook
+ *
+ * Stripe webhook handler. Verifies the Stripe-Signature header using
+ * STRIPE_WEBHOOK_SECRET before processing any event.
+ *
+ * Events handled:
+ *   checkout.session.completed      → activate paid plan
+ *   customer.subscription.updated   → sync plan changes / renewals
+ *   customer.subscription.deleted   → downgrade to free
+ *   invoice.payment_failed          → set status past_due
+ *
+ * IMPORTANT: This route must be excluded from CSRF / body-parsing middleware.
+ * In Next.js App Router, raw body is available via req.text() — do not call
+ * req.json() before the signature check.
+ *
+ * Local testing:
+ *   stripe listen --forward-to localhost:3000/api/billing/webhook
+ */
+
+import { NextRequest, NextResponse } from "next/server";
+import Stripe from "stripe";
+import { prisma } from "@/lib/prisma";
+
+// ── Plan resolution ──────────────────────────────────────────────────────────
+
+/** Map a Stripe price ID to a SkillOS plan name. */
+function planFromPriceId(priceId: string | null | undefined): string | null {
+  if (!priceId) return null;
+  const proMonthly  = process.env.STRIPE_PRICE_PRO_MONTHLY;
+  const proAnnual   = process.env.STRIPE_PRICE_PRO_ANNUAL;
+  const teamMonthly = process.env.STRIPE_PRICE_TEAM_MONTHLY;
+  const teamAnnual  = process.env.STRIPE_PRICE_TEAM_ANNUAL;
+
+  if (priceId === proMonthly  || priceId === proAnnual)  return "pro";
+  if (priceId === teamMonthly || priceId === teamAnnual)  return "team";
+  return null;
+}
+
+/** Extract the SkillOS user ID from Stripe metadata (subscription or session). */
+function extractUserId(metadata: Stripe.Metadata | null): string | null {
+  return metadata?.["skillos_user_id"] ?? null;
+}
+
+// ── Stripe singleton ─────────────────────────────────────────────────────────
+
+function getStripe(): Stripe {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) throw new Error("STRIPE_SECRET_KEY is not set.");
+  return new Stripe(key, { apiVersion: "2025-06-30.basil" });
+}
+
+// ── Event handlers ───────────────────────────────────────────────────────────
+
+async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
+  const userId = extractUserId(session.metadata);
+  if (!userId) {
+    process.stderr.write(`[Webhook] checkout.session.completed: missing skillos_user_id in metadata\n`);
+    return;
+  }
+
+  const subscriptionId = session.subscription as string | null;
+  if (!subscriptionId) return;
+
+  const stripe = getStripe();
+  const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionId);
+  const priceId = stripeSubscription.items.data[0]?.price?.id;
+  const plan    = planFromPriceId(priceId) ?? "pro";
+
+  const periodStart = stripeSubscription.current_period_start
+    ? new Date(stripeSubscription.current_period_start * 1000)
+    : null;
+  const periodEnd = stripeSubscription.current_period_end
+    ? new Date(stripeSubscription.current_period_end * 1000)
+    : null;
+
+  await prisma.subscription.upsert({
+    where:  { userId },
+    create: {
+      userId,
+      plan,
+      status:                 "active",
+      paymentProvider:        "stripe",
+      paymentCustomerId:      session.customer as string,
+      paymentSubscriptionId:  subscriptionId,
+      currentPeriodStart:     periodStart ?? undefined,
+      currentPeriodEnd:       periodEnd ?? undefined,
+    },
+    update: {
+      plan,
+      status:                 "active",
+      paymentCustomerId:      session.customer as string,
+      paymentSubscriptionId:  subscriptionId,
+      currentPeriodStart:     periodStart ?? undefined,
+      currentPeriodEnd:       periodEnd ?? undefined,
+      cancelAtPeriodEnd:      false,
+    },
+  });
+
+  process.stderr.write(`[Webhook] checkout.session.completed: userId=${userId} plan=${plan}\n`);
+}
+
+async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
+  const userId = extractUserId(subscription.metadata);
+  if (!userId) return;
+
+  const priceId = subscription.items.data[0]?.price?.id;
+  const plan    = planFromPriceId(priceId) ?? "pro";
+  const status  = subscription.status === "active" ? "active"
+    : subscription.status === "trialing"           ? "trialing"
+    : subscription.status === "past_due"           ? "past_due"
+    : "active";
+
+  await prisma.subscription.upsert({
+    where:  { userId },
+    create: {
+      userId,
+      plan,
+      status,
+      paymentProvider:        "stripe",
+      paymentCustomerId:      subscription.customer as string,
+      paymentSubscriptionId:  subscription.id,
+      currentPeriodStart:     new Date(subscription.current_period_start * 1000),
+      currentPeriodEnd:       new Date(subscription.current_period_end * 1000),
+      cancelAtPeriodEnd:      subscription.cancel_at_period_end,
+    },
+    update: {
+      plan,
+      status,
+      currentPeriodStart:     new Date(subscription.current_period_start * 1000),
+      currentPeriodEnd:       new Date(subscription.current_period_end * 1000),
+      cancelAtPeriodEnd:      subscription.cancel_at_period_end,
+    },
+  });
+
+  process.stderr.write(`[Webhook] subscription.updated: userId=${userId} plan=${plan} status=${status}\n`);
+}
+
+async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
+  const userId = extractUserId(subscription.metadata);
+  if (!userId) return;
+
+  await prisma.subscription.update({
+    where: { userId },
+    data:  { plan: "free", status: "cancelled", cancelAtPeriodEnd: false },
+  });
+
+  process.stderr.write(`[Webhook] subscription.deleted: userId=${userId} → downgraded to free\n`);
+}
+
+async function handlePaymentFailed(invoice: Stripe.Invoice) {
+  const customerId = invoice.customer as string | null;
+  if (!customerId) return;
+
+  await prisma.subscription.updateMany({
+    where: { paymentCustomerId: customerId },
+    data:  { status: "past_due" },
+  });
+
+  process.stderr.write(`[Webhook] invoice.payment_failed: customerId=${customerId}\n`);
+}
+
+// ── Route handler ─────────────────────────────────────────────────────────────
+
+export async function POST(req: NextRequest) {
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret) {
+    process.stderr.write("[Webhook] STRIPE_WEBHOOK_SECRET not set — rejecting request\n");
+    return NextResponse.json({ error: "Webhook not configured" }, { status: 503 });
+  }
+
+  const signature = req.headers.get("stripe-signature");
+  if (!signature) {
+    return NextResponse.json({ error: "Missing stripe-signature header" }, { status: 400 });
+  }
+
+  // CRITICAL: read raw body — do NOT call req.json()
+  const rawBody = await req.text();
+
+  let event: Stripe.Event;
+  try {
+    const stripe = getStripe();
+    event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
+  } catch (err) {
+    process.stderr.write(`[Webhook] Signature verification failed: ${err}\n`);
+    return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+  }
+
+  try {
+    switch (event.type) {
+      case "checkout.session.completed":
+        await handleCheckoutComplete(event.data.object as Stripe.Checkout.Session);
+        break;
+
+      case "customer.subscription.updated":
+        await handleSubscriptionUpdated(event.data.object as Stripe.Subscription);
+        break;
+
+      case "customer.subscription.deleted":
+        await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
+        break;
+
+      case "invoice.payment_failed":
+        await handlePaymentFailed(event.data.object as Stripe.Invoice);
+        break;
+
+      default:
+        // Acknowledged but not handled — Stripe won't retry
+        process.stderr.write(`[Webhook] Unhandled event type: ${event.type}\n`);
+    }
+  } catch (err) {
+    process.stderr.write(`[Webhook] Handler error for ${event.type}: ${err}\n`);
+    // Return 200 anyway — prevents Stripe from retrying on application errors
+    return NextResponse.json({ received: true, error: String(err) });
+  }
+
+  return NextResponse.json({ received: true, type: event.type });
+}
