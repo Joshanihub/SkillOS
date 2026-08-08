@@ -192,6 +192,7 @@ export default async function DashboardPage() {
           { href: "/dashboard/api-keys",     icon: "🔑", title: "API Keys",     desc: "Manage programmatic access"  },
           { href: "/dashboard/subscription",  icon: "💳", title: "Subscription", desc: "Plan, billing, add-ons"      },
           { href: "/dashboard/workflows",     icon: "🤖", title: "Workflows",    desc: "Agentic automation pipelines" },
+          { href: "/dashboard/workforce",     icon: "👥", title: "AI Workforce",  desc: "Deploy pre-built agent teams" },
           { href: "/dashboard/models",        icon: "🧠", title: "Model Engine",  desc: "Multi-model routing & costs" },
           { href: "/dashboard/judgment",      icon: "⚖️", title: "Judgment Layer",desc: "Risk audit & approval gates"  },
           { href: "/dashboard/rules",         icon: "📜", title: "Project Rules",desc: "Configure project constitution" },
