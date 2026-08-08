@@ -28,7 +28,7 @@ const REGISTRY_ROOT = path.resolve(__dirname, "..", "..", "registry");
 
 const server = new McpServer({
   name: "skillos-runtime",
-  version: "3.0.0",
+  version: "4.0.0",
 });
 
 // ─── Registry (loaded once on startup) ───────────────────────────────────────
@@ -37,6 +37,61 @@ let registry: SkillRegistry = new Map();
 
 // Active sessions for chain_skills
 const sessions = new Map<string, SessionContext>();
+
+// ─── Entitlement Gate (Platform API) ─────────────────────────────────────────
+// Validates an API key against the platform and checks plan entitlements.
+// Non-blocking when PLATFORM_API_URL is not set (open-source / self-hosted mode).
+
+const PLATFORM_API_URL = process.env.PLATFORM_API_URL ?? "";
+
+interface EntitlementResponse {
+  allowed: boolean;
+  reason?: string;
+  remaining?: number;
+  resetAt?: string;
+  warningMessage?: string;
+  upgradeUrl?: string;
+}
+
+async function checkPlatformEntitlement(
+  apiKey: string | undefined,
+  skillName: string,
+  accessLevel: string // "ordinary" | "premium" | "enterprise_only"
+): Promise<EntitlementResponse> {
+  // If no platform URL configured → open/self-hosted mode, allow all ordinary skills
+  if (!PLATFORM_API_URL) {
+    if (accessLevel === "ordinary") return { allowed: true };
+    return {
+      allowed: false,
+      reason: "no_platform",
+      upgradeUrl: "https://skillos.dev/pricing",
+    };
+  }
+
+  try {
+    const resp = await fetch(`${PLATFORM_API_URL}/api/entitlements/check`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify({ skillName, accessLevel }),
+      signal: AbortSignal.timeout(3000), // 3s timeout — never block the MCP stream
+    });
+
+    if (!resp.ok) {
+      // Fail open for network errors (don't block users due to our infra issues)
+      process.stderr.write(`[SkillOS] Entitlement check HTTP ${resp.status} — failing open\n`);
+      return { allowed: true };
+    }
+
+    return (await resp.json()) as EntitlementResponse;
+  } catch (err) {
+    // Network timeout or error → fail open, log to stderr
+    process.stderr.write(`[SkillOS] Entitlement check failed: ${err}. Failing open.\n`);
+    return { allowed: true };
+  }
+}
 
 // ─── Helper: Format skill summary for list output ────────────────────────────
 
@@ -144,8 +199,11 @@ server.tool(
     temperature_override: z.enum(["conservative", "balanced", "creative"]).optional().describe(
       "Override the skill's default temperature mode. Conservative for high-stakes domains, creative for prototyping."
     ),
+    api_key: z.string().optional().describe(
+      "SkillOS platform API key (sk-os_...). Required to access premium or enterprise-only skills. Free-tier skills work without a key."
+    ),
   },
-  async ({ skill_name, version, archive, temperature_override }) => {
+  async ({ skill_name, version, archive, temperature_override, api_key }) => {
     // Determine registry key
     let registryKey = skill_name;
     if (archive && version) {
@@ -169,6 +227,43 @@ server.tool(
         isError: true,
       };
     }
+
+    // ── Entitlement gate ──────────────────────────────────────────────────
+    const skillAccessLevel = (skill.metadata as any).access_level ?? "ordinary";
+    const entitlement = await checkPlatformEntitlement(api_key, skill_name, skillAccessLevel);
+
+    if (!entitlement.allowed) {
+      const reason = entitlement.reason;
+      const resetMsg = entitlement.resetAt
+        ? `\nYour quota resets at ${new Date(entitlement.resetAt).toUTCString()}.`
+        : "";
+      const upgradeMsg = entitlement.upgradeUrl
+        ? `\nUpgrade your plan: ${entitlement.upgradeUrl}`
+        : "";
+
+      const reasonText =
+        reason === "plan_insufficient"
+          ? `This skill requires a higher plan. ${upgradeMsg}`
+          : reason === "rate_limit_exceeded"
+          ? `Daily rate limit reached.${resetMsg} ${upgradeMsg}`
+          : reason === "no_platform"
+          ? `Premium skills require a SkillOS platform subscription. ${upgradeMsg}`
+          : `Access denied: ${reason}.`;
+
+      return {
+        content: [{
+          type: "text",
+          text: `🔒 **SkillOS Entitlement Check Failed**\n\n${reasonText}\n\nOrdinary skills are always free to use. To access premium skills, add your API key as the \`api_key\` parameter.`,
+        }],
+        isError: true,
+      };
+    }
+
+    // Soft quota warning — show but don't block
+    const quotaWarning = entitlement.warningMessage
+      ? `\n\n> ⚠️ **Quota Notice:** ${entitlement.warningMessage}\n`
+      : "";
+    // ─────────────────────────────────────────────────────────────────────
 
     // Enforce SDS compliance — throws SDSValidationError if invalid
     try {
@@ -198,6 +293,7 @@ server.tool(
       `**Tier:** ${skill.metadata.tier} | **Domain:** ${skill.metadata.domain}`,
       `**SDS Compliance:** ✅ All 13 components verified`,
       warnings,
+      quotaWarning,
       ``,
       `---`,
       ``,
@@ -296,8 +392,11 @@ server.tool(
     temperature_override: z.enum(["conservative", "balanced", "creative"]).optional().describe(
       "Apply the same temperature mode to all skills in the chain."
     ),
+    api_key: z.string().optional().describe(
+      "SkillOS platform API key (sk-os_...). Required if any skill in the workflow is premium or enterprise-only."
+    ),
   },
-  async ({ workflow, initial_context, temperature_override }) => {
+  async ({ workflow, initial_context, temperature_override, api_key }) => {
     // Validate all skills exist and are SDS-compliant before starting
     const validationErrors: string[] = [];
     const skillsInChain: ParsedSkill[] = [];
@@ -312,6 +411,17 @@ server.tool(
       if (!validation.valid) {
         validationErrors.push(
           `Skill '${skillName}' is not SDS-compliant: missing ${validation.missing_components.join(", ")}.`
+        );
+        continue;
+      }
+      // Entitlement gate per skill in chain
+      const accessLevel = ((skill.metadata as unknown) as Record<string, string>).access_level ?? "ordinary";
+      const entitlement = await checkPlatformEntitlement(api_key, skillName, accessLevel);
+      if (!entitlement.allowed) {
+        validationErrors.push(
+          `Skill '${skillName}' (${accessLevel}) — access denied: ${entitlement.reason ?? "plan_insufficient"}. ${
+            entitlement.upgradeUrl ? `Upgrade: ${entitlement.upgradeUrl}` : ""
+          }`
         );
         continue;
       }
@@ -392,6 +502,233 @@ server.tool(
   }
 );
 
+// ─── Tool 5: create_workflow ─────────────────────────────────────────────────
+
+server.tool(
+  "create_workflow",
+  "Design an optimal multi-skill workflow for a given task. Returns a recommended skill sequence with rationale, handoff fields, and estimated complexity — without activating any skills.",
+  {
+    task: z.string().describe(
+      "Describe the task or project you need help with. Be as specific as possible about the technology stack, scale, constraints, and deliverables."
+    ),
+    max_steps: z.number().int().min(2).max(6).optional().default(4).describe(
+      "Maximum number of skills in the workflow (2-6). Default: 4."
+    ),
+    prefer_tier: z.number().int().min(0).max(4).optional().describe(
+      "Prefer skills at or above this tier level. Omit to let the router decide."
+    ),
+  },
+  async ({ task, max_steps, prefer_tier }) => {
+    const allSkills = [...registry.entries()]
+      .filter(([key, skill]) => !key.includes("@") && !skill.is_archived)
+      .map(([, skill]) => skill);
+
+    // Simple keyword-based routing (deterministic, no LLM call)
+    const DOMAIN_SIGNALS: Record<string, string[]> = {
+      software_architect:        ["architecture", "design", "system", "scale", "microservice", "monolith", "api"],
+      backend_specialist:        ["backend", "server", "api", "rest", "grpc", "endpoint", "service"],
+      frontend_specialist:       ["frontend", "ui", "ux", "css", "html", "component", "responsive"],
+      react_expert:              ["react", "component", "hooks", "state", "jsx", "tsx"],
+      nextjs_expert:             ["next.js", "nextjs", "app router", "ssr", "rsc", "server component"],
+      typescript_specialist:     ["typescript", "types", "generics", "type safety"],
+      nodejs_expert:             ["node", "nodejs", "express", "fastify", "event loop", "streams"],
+      python_specialist:         ["python", "django", "fastapi", "asyncio", "flask"],
+      database_specialist:       ["database", "schema", "orm", "prisma", "drizzle", "migration"],
+      postgresql_specialist:     ["postgresql", "postgres", "sql", "query", "index", "rls"],
+      devops_specialist:         ["devops", "kubernetes", "docker", "terraform", "deploy", "infrastructure"],
+      ml_ai_specialist:          ["ml", "ai", "machine learning", "model", "training", "llm", "embeddings"],
+      mobile_specialist:         ["mobile", "ios", "android", "react native", "flutter"],
+      security_principles:       ["security", "auth", "vulnerability", "owasp", "threat", "xss", "csrf"],
+      auth_patterns:             ["authentication", "oauth", "jwt", "session", "login", "sso"],
+      testing_patterns:          ["test", "testing", "tdd", "unit test", "e2e", "coverage"],
+      cicd_patterns:             ["ci", "cd", "pipeline", "github actions", "deploy", "workflow"],
+      systems_thinking:          ["tradeoff", "trade-off", "complexity", "emergent", "feedback loop"],
+      // v2.2.0 — three new skills
+      hallucination_guard:       ["hallucination", "fabricat", "wrong", "incorrect", "confiden", "fact check", "verify", "inaccurate", "made up", "false", "grounding"],
+      agentic_workflow_specialist:["agent", "agentic", "multi-agent", "workflow automation", "orchestrat", "tool use", "react loop", "memory system", "human in the loop", "hitl", "subagent"],
+      industry_knowledge_anchor: ["healthcare", "medical", "legal", "compliance", "finance", "fintech", "agriculture", "education", "manufacturing", "logistics", "retail", "energy", "industry", "regulation", "vertical"],
+    };
+
+    const taskLower = task.toLowerCase();
+
+    // Score each skill against the task keywords
+    const scored = allSkills
+      .filter(s => prefer_tier === undefined || s.metadata.tier >= prefer_tier)
+      .map(skill => {
+        const signals = DOMAIN_SIGNALS[skill.metadata.skill_name] ?? [];
+        const score = signals.reduce((acc, kw) => acc + (taskLower.includes(kw) ? 1 : 0), 0);
+        return { skill, score };
+      })
+      .filter(({ score }) => score > 0)
+      .sort((a, b) => b.score - a.score || a.skill.metadata.tier - b.skill.metadata.tier);
+
+    // Always start with software_architect for any significant system design task
+    const recommended: ParsedSkill[] = [];
+    const architectSkill = registry.get("software_architect");
+    if (architectSkill && !taskLower.includes("fix") && !taskLower.includes("bug")) {
+      recommended.push(architectSkill);
+    }
+
+    // Add top-scored skills (avoid duplicates)
+    for (const { skill } of scored) {
+      if (recommended.length >= max_steps) break;
+      if (recommended.find(s => s.metadata.skill_name === skill.metadata.skill_name)) continue;
+      recommended.push(skill);
+    }
+
+    // Ensure at least 2 skills
+    if (recommended.length < 2) {
+      const fallback = allSkills.find(s =>
+        s.metadata.tier === 1 && !recommended.find(r => r.metadata.skill_name === s.metadata.skill_name)
+      );
+      if (fallback) recommended.push(fallback);
+    }
+
+    if (recommended.length === 0) {
+      return {
+        content: [{ type: "text", text: "No relevant skills found for this task. Try `list_skills` to browse all available skills." }],
+      };
+    }
+
+    const workflowNames = recommended.map(s => s.metadata.skill_name);
+
+    const output = [
+      `# Recommended Workflow for Your Task`,
+      ``,
+      `**Task:** ${task}`,
+      ``,
+      `## Recommended Skill Sequence`,
+      ``,
+      `\`${workflowNames.join("\` → \`")}\``,
+      ``,
+      `## Step-by-Step Rationale`,
+      ``,
+      ...recommended.map((skill, i) => [
+        `### Step ${i + 1}: ${skill.metadata.display_name}`,
+        `- **Why:** ${DOMAIN_SIGNALS[skill.metadata.skill_name]?.slice(0, 3).join(", ") ?? "General"} expertise needed for this task`,
+        `- **Tier:** ${skill.metadata.tier} | **Temperature:** ${skill.metadata.temperature_mode}`,
+        `- **SDS Compliant:** ${validateSDS(skill).valid ? "✅ Yes" : "⚠️ Partial"}`,
+        ``,
+      ].join("\n")),
+      `## How to Execute`,
+      ``,
+      `Run this workflow with:`,
+      `\`\`\``,
+      `chain_skills({`,
+      `  workflow: ${JSON.stringify(workflowNames)},`,
+      `  initial_context: "${task.slice(0, 100)}${task.length > 100 ? "..." : ""}"`,
+      `})`,
+      `\`\`\``,
+      ``,
+      `Or activate each skill individually for more control:`,
+      ...workflowNames.map(n => `- \`activate_skill({ skill_name: "${n}" })\``),
+    ].join("\n");
+
+    return { content: [{ type: "text", text: output }] };
+  }
+);
+
+// ─── Tool 6: get_skill_routing ────────────────────────────────────────────────
+
+server.tool(
+  "get_skill_routing",
+  "Route a user request to the single best-matching skill. Returns the recommended skill with confidence score and explanation. Use this when you want one skill, not a full workflow.",
+  {
+    request: z.string().describe(
+      "The user's request or question. The router will match it to the best skill."
+    ),
+    domain_hint: z.string().optional().describe(
+      "Optional domain keyword to narrow the search (e.g. 'security', 'frontend', 'database')."
+    ),
+  },
+  async ({ request, domain_hint }) => {
+    const allSkills = [...registry.entries()]
+      .filter(([key, skill]) => !key.includes("@") && !skill.is_archived)
+      .map(([, skill]) => skill);
+
+    const ROUTING_SIGNALS: Record<string, string[]> = {
+      software_architect:      ["architect", "design", "system design", "scale", "trade-off", "microservice"],
+      backend_specialist:      ["api", "backend", "rest", "graphql", "server", "endpoint", "service layer"],
+      frontend_specialist:     ["frontend", "css", "html", "responsive", "ui", "layout", "accessibility"],
+      react_expert:            ["react", "component", "hooks", "useState", "useEffect", "context", "redux"],
+      nextjs_expert:           ["next.js", "nextjs", "app router", "server component", "rsc", "next config"],
+      typescript_specialist:   ["typescript", "type error", "generic", "interface", "type guard"],
+      nodejs_expert:           ["node", "nodejs", "event loop", "stream", "buffer", "npm", "module"],
+      python_specialist:       ["python", "django", "flask", "fastapi", "pip", "virtual env", "pytest"],
+      database_specialist:     ["database", "schema design", "orm", "entity", "relation", "prisma"],
+      postgresql_specialist:   ["postgres", "postgresql", "slow query", "index", "vacuum", "rls", "explain"],
+      devops_specialist:       ["kubernetes", "k8s", "docker", "terraform", "helm", "ci/cd", "infra"],
+      ml_ai_specialist:        ["machine learning", "model", "train", "llm", "embedding", "vector", "ai"],
+      mobile_specialist:       ["ios", "android", "mobile", "react native", "flutter", "app store"],
+      security_principles:     ["security", "vulnerability", "owasp", "xss", "sql injection", "threat model"],
+      auth_patterns:           ["authentication", "login", "oauth", "jwt", "session", "password", "mfa"],
+      testing_patterns:        ["test", "unit test", "integration test", "e2e", "coverage", "tdd", "mock"],
+      cicd_patterns:           ["ci", "pipeline", "github actions", "deployment", "rollback", "canary"],
+      systems_thinking:        ["complexity", "trade-off", "emergent", "first principles", "mental model"],
+    };
+
+    const reqLower = (domain_hint ? `${request} ${domain_hint}` : request).toLowerCase();
+
+    const scored = allSkills
+      .map(skill => {
+        const signals = ROUTING_SIGNALS[skill.metadata.skill_name] ?? [];
+        const score = signals.reduce((acc, kw) => acc + (reqLower.includes(kw) ? 2 : 0), 0)
+          + (reqLower.includes(skill.metadata.domain.toLowerCase()) ? 1 : 0);
+        return { skill, score };
+      })
+      .filter(({ score }) => score > 0)
+      .sort((a, b) => b.score - a.score);
+
+    if (scored.length === 0) {
+      return {
+        content: [{
+          type: "text",
+          text: [
+            `No clear skill match for: "${request}"`,
+            ``,
+            `Try \`list_skills\` to browse all available skills, or \`create_workflow\` to get a multi-skill recommendation.`,
+          ].join("\n"),
+        }],
+      };
+    }
+
+    const best = scored[0];
+    const confidence = Math.min(100, Math.round((best.score / 6) * 100));
+    const alternatives = scored.slice(1, 4).map(({ skill, score }) => (
+      `- \`${skill.metadata.skill_name}\` (${skill.metadata.display_name}) — score: ${score}`
+    ));
+
+    const output = [
+      `# Skill Routing Result`,
+      ``,
+      `**Request:** ${request}`,
+      ``,
+      `## Best Match`,
+      ``,
+      `**\`${best.skill.metadata.skill_name}\`** — ${best.skill.metadata.display_name}`,
+      `- **Confidence:** ${confidence}%`,
+      `- **Tier:** ${best.skill.metadata.tier} | **Domain:** ${best.skill.metadata.domain}`,
+      `- **Temperature:** ${best.skill.metadata.temperature_mode}`,
+      ``,
+      `**To activate:**`,
+      `\`\`\``,
+      `activate_skill({ skill_name: "${best.skill.metadata.skill_name}" })`,
+      `\`\`\``,
+      ``,
+      ...(alternatives.length > 0 ? [
+        `## Alternative Matches`,
+        ``,
+        ...alternatives,
+        ``,
+      ] : []),
+      `---`,
+      `For a full multi-skill plan, use \`create_workflow\` with the same request.`,
+    ].join("\n");
+
+    return { content: [{ type: "text", text: output }] };
+  }
+);
+
 // ─── Start Server ─────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
@@ -402,19 +739,20 @@ async function main(): Promise<void> {
   const archivedCount = [...registry.keys()].filter(k => k.includes("@")).length;
 
   process.stderr.write(
-    `[SkillOS Runtime v3.0] Started\n` +
+    `[SkillOS Runtime v4.0] Started\n` +
     `  Active skills:   ${skillCount}\n` +
     `  Archived skills: ${archivedCount}\n` +
-    `  Registry root:   ${REGISTRY_ROOT}\n`
+    `  Registry root:   ${REGISTRY_ROOT}\n` +
+    `  Tools:           list_skills, activate_skill, get_skill_info, chain_skills, create_workflow, get_skill_routing\n`
   );
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
-  process.stderr.write(`[SkillOS Runtime v3.0] Connected via stdio — ready\n`);
+  process.stderr.write(`[SkillOS Runtime v4.0] Connected via stdio — ready\n`);
 }
 
 main().catch((err) => {
-  process.stderr.write(`[SkillOS Runtime v3.0] Fatal error: ${err.message}\n`);
+  process.stderr.write(`[SkillOS Runtime v4.0] Fatal error: ${err.message}\n`);
   process.exit(1);
 });

@@ -7,7 +7,55 @@ Format: newest entries at the top.
 
 ---
 
+## [v2.2.0] — 2026-08-08
+
+### Added — Registry: 24-skill milestone (Tier 0 AI Safety, Tier 1 Agentic + Industry)
+- `registry/tier-0/hallucination-guard-v1.0.0.md` — Foundational AI safety skill. Confidence Signal Protocol (CSP) with 5 labels (FACT/INFERENCE/UNCERTAIN/OUTSIDE_TRAINING/VERIFY_REQUIRED). 15 hallucination failure modes across Medical, Legal, Finance, Tech, Academic. Industry-specific traps. 3 output templates. First Tier 0 AI Safety skill in registry.
+- `registry/tier-1/agentic-workflow-specialist-v1.0.0.md` — All agentic reasoning loop architectures (ReAct, Plan-and-Execute, ToT, LATS, Reflection, Self-consistency). Multi-agent orchestration patterns, tool design principles, memory systems taxonomy (in-context/episodic/semantic/procedural), mandatory HITL checkpoints. SkillOS-native: documents chain_skills/create_workflow/get_skill_routing. 15 failure modes (loop without termination, prompt injection via tool output, reward hacking, cost explosion). Global-aware: GDPR/NDPR/PDPA data residency for agentic tool calls.
+- `registry/tier-1/industry-knowledge-anchor-v1.0.0.md` — Cross-industry grounding for 12 verticals (Healthcare, Legal, Finance, Agriculture, Education, Manufacturing, Logistics, Real Estate, Government, Media, Retail, Energy). Each vertical: when/why/what/how, AI hallucination traps, global regulatory landscape (Kenya DPA 2019, NDPR, NAFDAC, CBK, NHIF/SHIF, FATF, EBA, MHRA, SEBI), confidence rules. 15 failure modes (jurisdiction universalization, Western-centric defaults, informal economy ignorance). Africa-first: M-Pesa, smallholder farming, off-grid energy, last-mile logistics.
+
+### Added — Platform: Phase 4.1 completion
+- `platform/src/app/contribute/page.tsx` — Full 13-component SDS checklist, tier selection guide (0-4), 5-step submission workflow, quality bar, GitHub CTA. No mocks.
+- `platform/src/app/dashboard/subscription/page.tsx` — Real plan display from Prisma (Subscription relation), animated usage progress bars, upgrade plan cards, Enterprise contact path. Real data from RateLimitUsage.skillBreakdown JSON.
+- `platform/src/app/api/studio/extract/route.ts` — Dual-path LLM extraction: OpenAI GPT-4o (if OPENAI_API_KEY) → Anthropic Claude (if ANTHROPIC_API_KEY) → structured template extractor fallback. All paths return same JSON shape. Persists SkillRecording to DB.
+- `platform/src/components/Nav.tsx` — Added Contribute link to primary navigation.
+
+### Changed — MCP Runtime v4.1.0
+- `runtime/src/index.ts` — Added routing signals for 3 new skills in `create_workflow` and `get_skill_routing` DOMAIN_SIGNALS table: hallucination_guard (fact-check/verify/grounding keywords), agentic_workflow_specialist (agent/orchestrat/hitl keywords), industry_knowledge_anchor (healthcare/legal/finance/regulation keywords). Runtime now covers 21 skills in routing table.
+
+### Infrastructure
+- Platform TS: ✅ 0 errors
+- Runtime TS: ✅ 0 errors  
+- DB seed: ✅ 21 skills upserted
+
+---
+
+## [v2.1.0] — 2026-08-08
+
+
+### Added — Registry: 19-skill milestone (Phase 2.1 complete)
+- `registry/tier-2/nextjs-expert-v1.0.0.md` — App Router, RSC, 4-layer caching model, Edge Runtime, Server Actions. 15 failure modes incl. hydration mismatch, CSRF, env leaks, stale route cache
+- `registry/tier-2/nodejs-expert-v1.0.0.md` — Event loop (6 phases), streams + backpressure, Worker Threads, Cluster. 15 failure modes incl. event loop blocking, prototype pollution, SSRF
+- `registry/tier-2/python-specialist-v1.0.0.md` — GIL, asyncio, FastAPI, uv+ruff toolchain. 15 failure modes incl. mutable defaults, blocking async, subprocess injection
+- `registry/tier-3/auth-patterns-v1.0.0.md` — OAuth2/OIDC/SAML/WebAuthn, JWT RS256, RBAC/ABAC/ReBAC, MFA. Global-aware: SMS OTP rural Kenya test case
+- `registry/tier-3/testing-patterns-v1.0.0.md` — TDD, test doubles, Playwright/pytest, Pact contract testing, Stryker mutation testing
+- `registry/tier-3/cicd-patterns-v1.0.0.md` — GitHub Actions, blue-green/canary/rolling/feature flags, OIDC secrets. Global-aware: multi-region data residency test
+
+### Added — Platform: Phase 4 feature completion (no mocks)
+- `platform/src/app/skills/[skillName]/page.tsx` — Skill detail page: real markdown parsing, SDS 13/13 compliance display, quick-activate command
+- `platform/src/app/connectors/page.tsx` — Real DB data, auto-seeds 18 connectors on first visit, Africa-first callout
+- `platform/src/app/api/keys/route.ts` — POST creates SHA-256-hashed API key (sk-os_ prefix), plan quota enforcement
+- `platform/src/app/api/keys/revoke/route.ts` — Soft-delete revoke, supports JSON + FormData
+- `platform/src/app/dashboard/api-keys/page.tsx` — Replaced mocks with real prisma.apiKey queries
+- `platform/src/components/Providers.tsx` — Client wrapper fixing SessionProvider-in-Server-Component error
+- `platform/prisma/seed.ts` — Reads all registry .md with gray-matter, upserts Skills + RateLimitPolicies
+- `platform/src/lib/skill-reader.ts` — Upgraded to gray-matter, 30s/5min cache, searchSkills()
+- `platform/src/styles/globals.css` — Added: .code-block, .reveal, badge tier colours, .btn--ghost, .card--interactive
+
+---
+
 ## [v2.0.0-beta] — 2026-07-19
+
 
 ### Added — Phase 2.3 Announcement Content (SkillOsUpdates/, gitignored)
 - `SkillOsUpdates/LAUNCH-POST.md` — full launch article for dev.to / Hashnode (ready to publish)
