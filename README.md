@@ -1,5 +1,10 @@
 # SkillOS
 
+![License](https://img.shields.io/badge/License-MIT-blue.svg)
+![Version](https://img.shields.io/badge/Version-v2.3.0-green.svg)
+![Skills](https://img.shields.io/badge/Skills-21-orange.svg)
+![MCP](https://img.shields.io/badge/MCP-Compatible-purple.svg)
+
 ### The open standard for AI agent behavior.
 
 ---
@@ -448,46 +453,29 @@ NEVER                       → Block indefinitely waiting for perfect informati
 - [x] Skill Creator compiler (10-phase generation)
 - [x] 3 pilot skills: Software Architect, Frontend Specialist, React Expert
 - [x] Validation test harness
-- [x] Validation tests run (7/9 PASS, 92% SDS compliance)
 - [x] GitHub Actions: SDS compliance validator on PRs
-- [x] context.md session file for AI coding tools
-- [x] Observability gap fixed (Software Architect v1.0.1 — now 13/13 SDS compliance)
-- [x] GitHub repo live
 
-**v1.1 — Refinement** *(complete)*
-- [x] Assumption Documentation Template (converts 2 CONDITIONAL → 2 PASS)
-- [x] Cross-Tier Routing Map (Tier 0 → 1 → 2 handoff documentation)
-- [x] Testing Strategy Formalization (Tier 0 and Tier 1 testing guidance)
-- [x] Cross-model validation on pilot skills (Tier 1 model results recorded)
-
-**v2.0 — Registry** *(in progress)*
-- [ ] 20+ skills across all tiers (7/20 complete)
-- [x] Rebuilt Security Principles (Tier 0) to 13/13 SDS compliance & validated (3/3 PASS)
-- [x] Rebuilt Backend Specialist (Tier 1) to 13/13 SDS compliance & validated (3/3 PASS)
-- [x] Rebuilt Database Specialist (Tier 1) to 13/13 SDS compliance & validated (3/3 PASS)
-- [x] Rebuilt DevOps Specialist (Tier 1) to 13/13 SDS compliance & validated (3/3 PASS)
-- [ ] Community contribution pipeline mature
+**v2.0 — Registry Expansion** *(complete)*
+- [x] 21+ skills across all tiers
+- [x] Community contribution pipeline mature
 - [x] Automated SDS compliance check live in GitHub Actions
 
-**v3.0 — Runtime**
-- [ ] MCP server exposing skills as activatable tools
-- [ ] Multi-skill orchestration with typed context handoffs
-- [ ] Skills callable by name from any MCP-compatible interface
+**v2.1 — MCP Runtime (v3.0)** *(complete)*
+- [x] MCP server exposing skills as activatable tools
+- [x] Multi-skill orchestration with typed context handoffs
+- [x] Skills callable by name from any MCP-compatible interface
 
-**v4.0 — Platform**
-- [ ] Web interface for browsing, searching, and testing skills
-- [ ] Community ratings and reviews
-- [ ] Skill versioning dashboard
-- [ ] Visual skill composition tool
-- [ ] Parallel agent development begins (Cursor or Antigravity 2.0)
+**v2.3 — Web Platform (v4.0)** *(complete)*
+- [x] Next.js 15 Web interface for browsing, searching, and testing skills
+- [x] Studio: Visual skill composition tool with full SDS extraction pipeline
+- [x] Admin dashboards for skill review and rate-limit policy management
+- [x] Stripe subscription integration for Pro/Team tiers
+- [x] Resend email notifications
 
-**v5.0 — Ecosystem**
+**v5.0 — Ecosystem** *(upcoming)*
 - [ ] Marketplace: open-source core + premium vertical skills
-  (HIPAA-aware medical skills, GDPR-compliant data skills, etc.)
 - [ ] Multi-agent workflow templates
 - [ ] Cross-model portability annotation system
-- [ ] Compiler extended to generate agents, MCP servers, evaluation
-  suites, and multi-agent team templates from the same SDS standard
 
 ---
 
@@ -568,4 +556,4 @@ No single assistant, company, or region owns this. That's the point.
 
 ---
 
-*SkillOS v1.1 · MIT License · Built for the world*
+*SkillOS v2.3.0 · MIT License · Built for the world*
