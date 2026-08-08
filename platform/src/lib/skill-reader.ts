@@ -19,6 +19,7 @@ export type TemperatureMode = "precise" | "balanced" | "creative";
 
 export interface SkillMeta {
   skillName:       string;
+  slug:            string;
   displayName:     string;
   version:         string;
   tier:            number;
@@ -105,6 +106,7 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
 
     return {
       skillName:       String(data.skill_name),
+      slug:            String(data.skill_name).replace(/_/g, "-").toLowerCase(),
       displayName:     String(data.display_name ?? data.skill_name).replace(/_/g, " "),
       version:         String(data.version ?? "1.0.0"),
       tier,

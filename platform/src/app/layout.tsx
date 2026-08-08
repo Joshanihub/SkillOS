@@ -7,10 +7,18 @@ import { auth } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: { default: "SkillOS", template: "%s — SkillOS" },
-  description: "The Open AI Skills Operating System. Encode domain expertise as structured, tier-graded AI skills.",
+  description:
+    "The Open AI Skills Operating System. Encode domain expertise as structured, tier-graded AI skills. Model-agnostic. MCP-native. MIT licensed.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000"),
   openGraph: { type: "website", siteName: "SkillOS" },
   icons: { icon: "/favicon.ico" },
+  keywords: ["AI skills", "MCP", "AI agents", "skill registry", "LLM", "open source"],
+};
+
+const FOOTER_LINKS = {
+  Platform:  [["Browse Skills", "/skills"], ["Pricing", "/pricing"], ["Connectors", "/connectors"], ["Skill Studio", "/studio"]],
+  Verticals: [["Healthcare", "/verticals/healthcare"], ["Fintech", "/verticals/fintech"], ["Legal", "/verticals/legal"], ["Cybersecurity", "/verticals/cybersecurity"]],
+  Project:   [["GitHub", "https://github.com/Joshanihub/SkillOS"], ["Changelog", "/changelog"], ["Docs", "/docs"], ["Contributing", "/contribute"]],
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -19,72 +27,142 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* Anti-flash: set data-theme before first paint to avoid FOUC */}
+        {/*
+          Anti-FOUC: read theme from localStorage before first paint.
+          Default is dark (no data-theme attr). Light mode sets data-theme="light".
+        */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var s=localStorage.getItem('theme'),m=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',s||m);}catch(e){}`,
+            __html: `try{var t=localStorage.getItem('skillos-theme'),p=window.matchMedia('(prefers-color-scheme:light)').matches;if(t==='light'||(!t&&p)){document.documentElement.setAttribute('data-theme','light');}}catch(e){}`,
           }}
         />
       </head>
       <body>
         <Providers session={session}>
+          {/* Skip-to-content for keyboard accessibility */}
+          <a
+            href="#main-content"
+            style={{
+              position: "absolute",
+              top: -100,
+              left: 8,
+              background: "var(--accent)",
+              color: "#fff",
+              padding: "8px 16px",
+              borderRadius: "var(--radius-md)",
+              fontWeight: 600,
+              fontSize: "var(--text-sm)",
+              zIndex: 9999,
+              transition: "top 0.1s",
+            }}
+            onFocus={e => { (e.target as HTMLAnchorElement).style.top = "8px"; }}
+            onBlur={e => { (e.target as HTMLAnchorElement).style.top = "-100px"; }}
+          >
+            Skip to content
+          </a>
+
           <Nav />
+
           <main id="main-content" tabIndex={-1}>
             {children}
           </main>
-          <footer style={{
-            borderTop: "1px solid var(--surface-2)",
-            background: "var(--surface-1)",
-            padding: "var(--space-12) 0",
-            marginTop: "auto",
-          }}>
-            <div className="container" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "var(--space-8)" }}>
-              <div style={{ maxWidth: 280 }}>
-                <Link href="/" style={{ fontFamily: "var(--font-display)", fontWeight: 900, fontSize: "var(--text-xl)", color: "var(--text-primary)", letterSpacing: "-0.04em", display: "block", marginBottom: "var(--space-3)" }}>
+
+          {/* ── Footer ───────────────────────────────────────────────────── */}
+          <footer
+            role="contentinfo"
+            style={{
+              borderTop: "1px solid var(--border-subtle)",
+              background: "var(--bg-surface)",
+              paddingBlock: "var(--space-16)",
+            }}
+          >
+            <div
+              className="container"
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr auto",
+                gap: "var(--space-12)",
+                alignItems: "flex-start",
+              }}
+            >
+              {/* Brand column */}
+              <div style={{ maxWidth: 300 }}>
+                <Link
+                  href="/"
+                  style={{
+                    fontFamily: "var(--font-body)",
+                    fontWeight: 800,
+                    fontSize: "var(--text-xl)",
+                    letterSpacing: "-0.04em",
+                    color: "var(--text-primary)",
+                    display: "block",
+                    marginBottom: "var(--space-4)",
+                  }}
+                >
                   Skill<span style={{ color: "var(--accent)" }}>OS</span>
                 </Link>
-                <p style={{ fontSize: "var(--text-sm)", margin: 0, lineHeight: 1.6 }}>
-                  The open AI Skills Operating System. Encode any expert as a structured, tier-graded AI skill.
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-4)" }}>
+                  The open standard for structured AI agent behavior.
+                  Not a prompt library. A governance layer.
                 </p>
-                <p style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", marginTop: "var(--space-3)", margin: 0 }}>
-                  MIT License · Owned by the world
+                <p style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+                  MIT License · Global-first · MCP-native<br />
+                  M-Pesa · Paystack · Flutterwave supported
                 </p>
               </div>
 
+              {/* Nav columns */}
               <div style={{ display: "flex", gap: "var(--space-12)", flexWrap: "wrap" }}>
-                <div>
-                  <div style={{ fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-tertiary)", marginBottom: "var(--space-4)" }}>Platform</div>
-                  {[["Skills", "/skills"], ["Pricing", "/pricing"], ["Connectors", "/connectors"], ["Studio", "/studio"]].map(([l, h]) => (
-                    <div key={h} style={{ marginBottom: "var(--space-2)" }}>
-                      <Link href={h} style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>{l}</Link>
+                {Object.entries(FOOTER_LINKS).map(([section, links]) => (
+                  <div key={section}>
+                    <div
+                      className="overline"
+                      style={{ marginBottom: "var(--space-4)", display: "block" }}
+                    >
+                      {section}
                     </div>
-                  ))}
-                </div>
-                <div>
-                  <div style={{ fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-tertiary)", marginBottom: "var(--space-4)" }}>Verticals</div>
-                  {[["Healthcare", "/verticals/healthcare"], ["Fintech", "/verticals/fintech"], ["Legal", "/verticals/legal"], ["Cybersecurity", "/verticals/cybersecurity"]].map(([l, h]) => (
-                    <div key={h} style={{ marginBottom: "var(--space-2)" }}>
-                      <Link href={h} style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>{l}</Link>
-                    </div>
-                  ))}
-                </div>
-                <div>
-                  <div style={{ fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-tertiary)", marginBottom: "var(--space-4)" }}>Project</div>
-                  {[["GitHub", "https://github.com/joshuamwangangi/skillos"], ["Changelog", "/changelog"], ["Docs", "/docs"], ["Contributing", "/contributing"]].map(([l, h]) => (
-                    <div key={h} style={{ marginBottom: "var(--space-2)" }}>
-                      <Link href={h} style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>{l}</Link>
-                    </div>
-                  ))}
-                </div>
+                    <ul>
+                      {links.map(([label, href]) => (
+                        <li key={href} style={{ marginBottom: "var(--space-2)" }}>
+                          <Link
+                            href={href}
+                            style={{
+                              fontSize: "var(--text-sm)",
+                              color: "var(--text-secondary)",
+                              transition: "color 150ms",
+                            }}
+                            onMouseEnter={e => { (e.target as HTMLElement).style.color = "var(--text-primary)"; }}
+                            onMouseLeave={e => { (e.target as HTMLElement).style.color = "var(--text-secondary)"; }}
+                          >
+                            {label}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
             </div>
 
-            <div className="container" style={{ paddingTop: "var(--space-8)", marginTop: "var(--space-8)", borderTop: "1px solid var(--surface-2)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "var(--space-4)", alignItems: "center" }}>
+            {/* Bottom bar */}
+            <div
+              className="container"
+              style={{
+                marginTop: "var(--space-10)",
+                paddingTop: "var(--space-6)",
+                borderTop: "1px solid var(--border-subtle)",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "var(--space-4)",
+              }}
+            >
               <p style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", margin: 0 }}>
                 © {new Date().getFullYear()} SkillOS contributors. Open-source, MIT licensed.
               </p>
               <p style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", margin: 0 }}>
-                🌍 Global-first · African connectors: M-Pesa · Paystack · Flutterwave
+                Built with Next.js · Prisma · GSAP · Three.js
               </p>
             </div>
           </footer>

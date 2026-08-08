@@ -77,7 +77,7 @@ async function getInvoices(customerId: string): Promise<Invoice[]> {
   if (!key) return [];
 
   try {
-    const stripe   = new Stripe(key, { apiVersion: "2025-06-30.basil" });
+    const stripe   = new Stripe(key, { apiVersion: "2026-07-29.dahlia" });
     const invoices = await stripe.invoices.list({ customer: customerId, limit: 5 });
     return invoices.data.map(inv => ({
       id:       inv.id,
@@ -86,8 +86,8 @@ async function getInvoices(customerId: string): Promise<Invoice[]> {
       currency: inv.currency,
       status:   inv.status,
       date:     inv.created,
-      pdf:      inv.invoice_pdf,
-      url:      inv.hosted_invoice_url,
+      pdf:      inv.invoice_pdf ?? null,
+      url:      inv.hosted_invoice_url ?? null,
     }));
   } catch {
     return [];

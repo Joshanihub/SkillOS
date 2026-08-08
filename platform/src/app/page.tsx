@@ -2,20 +2,30 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ThreeHero } from "@/components/ThreeHero";
 import { RevealSection } from "@/components/RevealSection";
-import { SkillCardPreview } from "@/components/SkillCardPreview";
 import { getFeaturedSkills, getAllSkills } from "@/lib/skill-reader";
 import { prisma } from "@/lib/prisma";
+import {
+  Brain,
+  Stack,
+  Lightning,
+  ShieldCheck,
+  ArrowRight,
+  Code,
+  TreeStructure,
+  Rocket,
+  CheckCircle,
+} from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = {
   title: "SkillOS — The Open AI Skills Operating System",
-  description: "Encode any domain expert as a structured, tier-graded AI skill. From software engineering to healthcare, fintech, and legal — SkillOS installs expertise into AI models.",
+  description:
+    "Encode any domain expert as a structured, tier-graded AI skill. From software engineering to healthcare, fintech, and legal — SkillOS installs expertise into AI models.",
   openGraph: {
     title: "SkillOS — The Open AI Skills Operating System",
     description: "Encode any domain expert as a structured, tier-graded AI skill.",
     type: "website",
   },
 };
-
 
 const VERTICALS = [
   { slug: "software-engineering", icon: "⚙️", label: "Software Engineering" },
@@ -30,217 +40,447 @@ const VERTICALS = [
   { slug: "manufacturing",        icon: "🏭", label: "Manufacturing"       },
 ];
 
+const TIER_LABELS: Record<number, string> = {
+  0: "Foundation",
+  1: "Domain",
+  2: "Technology",
+  3: "Pattern",
+  4: "Orchestration",
+};
+
+function fmt(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`;
+  return String(n);
+}
+
 export default async function HomePage() {
-  const [featuredSkills, allSkills, totalUsers, totalActivations, connectorCount] = await Promise.all([
-    getFeaturedSkills(6),
-    getAllSkills(),
-    prisma.user.count(),
-    prisma.skillActivation.count(),
-    prisma.connector.count({ where: { status: "active" } }),
-  ]);
+  const [featuredSkills, allSkills, totalUsers, totalActivations, connectorCount] =
+    await Promise.all([
+      getFeaturedSkills(6),
+      getAllSkills(),
+      prisma.user.count(),
+      prisma.skillActivation.count(),
+      prisma.connector.count({ where: { status: "active" } }),
+    ]);
 
-  const totalSkills = allSkills.length;
-  const freeSkills  = allSkills.filter((s) => s.accessLevel === "ordinary").length;
-
-  // Count unique industries from vertical field across all skills
-  const allTags = allSkills.flatMap((s) => (s.vertical ?? "").split(",").map((t: string) => t.trim()).filter(Boolean));
-  const uniqueIndustries = new Set(allTags).size || 12; // fallback to 12 from industry_knowledge_anchor
-
-  const STATS = [
-    { value: totalSkills.toString(),          label: "Skills in Registry" },
-    { value: totalUsers.toLocaleString(),     label: "Registered Users"   },
-    { value: totalActivations.toLocaleString(), label: "Total Activations"  },
-    { value: `${uniqueIndustries}+`,          label: "Industries Covered" },
-  ];
+  const tierCounts: Record<number, number> = {};
+  allSkills.forEach((s) => {
+    tierCounts[s.tier] = (tierCounts[s.tier] ?? 0) + 1;
+  });
 
   return (
-    <>
-      {/* ── Hero ──────────────────────────────────────────────────────────── */}
-      <section className="hero">
-        {/* Background node graph */}
-        <div className="hero__canvas" aria-hidden>
-          <ThreeHero />
+    <main className="page-body">
+      {/* ── HERO ─────────────────────────────────────────────────────────────── */}
+      <section
+        className="hero noise-overlay"
+        aria-label="SkillOS — hero"
+      >
+        {/* Three.js canvas */}
+        <ThreeHero />
+
+        <div className="hero__content">
+          {/* Eyebrow */}
+          <div className="hero__eyebrow">
+            <CheckCircle size={12} weight="fill" />
+            v2.3.0 — 24 skills live in the registry
+          </div>
+
+          {/* Display headline */}
+          <h1 className="hero__title">
+            Install expertise<br />
+            <em>into any AI</em>
+          </h1>
+
+          <p className="hero__subtitle">
+            SkillOS is the open standard for structured AI agent behavior.
+            Not a prompt library. Not a chatbot wrapper.
+            A <strong>governance layer</strong> that makes AI reasoning
+            domain-precise, verifiable, and model-agnostic.
+          </p>
+
+          <div className="hero__cta">
+            <Link href="/skills" className="btn btn--primary btn--lg" id="hero-browse-btn">
+              Browse the registry
+              <ArrowRight size={18} weight="bold" />
+            </Link>
+            <Link href="/contribute" className="btn btn--outline btn--lg" id="hero-contribute-btn">
+              Contribute a skill
+            </Link>
+          </div>
+
+          {/* Trusted by indicator */}
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "var(--space-3)",
+            fontSize: "var(--text-xs)",
+            color: "var(--text-tertiary)",
+            marginTop: "var(--space-2)",
+          }}>
+            <span>MIT License</span>
+            <span style={{ opacity: 0.4 }}>·</span>
+            <span>Model-agnostic</span>
+            <span style={{ opacity: 0.4 }}>·</span>
+            <span>MCP-native</span>
+            <span style={{ opacity: 0.4 }}>·</span>
+            <span>No vendor lock-in</span>
+          </div>
         </div>
 
-        <div className="container">
-          <div className="hero__content">
-            <div className="hero__eyebrow animate-fade-up">
-              <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--accent)", display: "inline-block" }} />
-              Open Source · Freemium · MCP-Native
-            </div>
-
-            <h1 className="hero__title animate-fade-up delay-1">
-              Skills that{" "}
-              <span className="hero__title--accent">install expertise</span>
-              {" "}into AI models.
-            </h1>
-
-            <p className="hero__desc animate-fade-up delay-2">
-              SkillOS encodes domain experts as structured, tier-graded AI skills.
-              Activate any skill in Claude, GPT, or any MCP-compatible AI — and
-              immediately work with the depth and discipline of a senior specialist.
-            </p>
-
-            <div className="hero__actions animate-fade-up delay-3">
-              <Link href="/skills" className="btn btn--primary btn--lg" id="hero-browse-cta">
-                Browse {totalSkills} Skills
-              </Link>
-              <Link href="/pricing" className="btn btn--secondary btn--lg" id="hero-pricing-cta">
-                See Pricing
-              </Link>
-            </div>
-
-            {/* Quick trust stats */}
-            <div style={{ display: "flex", gap: "var(--space-8)", marginTop: "var(--space-10)", flexWrap: "wrap" }} className="animate-fade-up delay-4">
-              <div className="hero__stat">
-                <strong>{freeSkills}</strong> free skills · no card
-              </div>
-              <div className="hero__stat">
-                <strong>{totalSkills}</strong> total in registry
-              </div>
-              <div className="hero__stat">
-                <strong>10</strong> industries
-              </div>
-            </div>
-          </div>
+        {/* Scroll hint */}
+        <div className="hero__scroll-hint" aria-hidden="true">
+          <span>scroll</span>
+          <ArrowRight size={14} style={{ transform: "rotate(90deg)" }} />
         </div>
       </section>
 
-      {/* ── Stats bar ─────────────────────────────────────────────────────── */}
-      <section style={{ borderBlock: "1px solid var(--surface-2)", background: "var(--surface-1)" }}>
-        <div className="container" style={{ padding: 0 }}>
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(${STATS.length}, 1fr)` }}>
-            {STATS.map((s) => (
-              <div key={s.label} className="stat-card">
-                <div className="stat-card__value">{s.value}</div>
-                <div className="stat-card__label">{s.label}</div>
-              </div>
+      {/* ── LIVE STATS ───────────────────────────────────────────────────────── */}
+      <div className="stats-bar">
+        <div className="stat-item">
+          <span className="stat-item__value">{allSkills.length}</span>
+          <span className="stat-item__label">Skills in registry</span>
+        </div>
+        <div className="stat-item">
+          <span className="stat-item__value">{fmt(totalActivations)}</span>
+          <span className="stat-item__label">Skill activations</span>
+        </div>
+        <div className="stat-item">
+          <span className="stat-item__value">{fmt(totalUsers)}</span>
+          <span className="stat-item__label">Registered users</span>
+        </div>
+        <div className="stat-item">
+          <span className="stat-item__value">{connectorCount}</span>
+          <span className="stat-item__label">Active connectors</span>
+        </div>
+        <div className="stat-item">
+          <span className="stat-item__value">13</span>
+          <span className="stat-item__label">SDS components</span>
+        </div>
+      </div>
+
+      {/* ── MARQUEE — skill names scrolling ──────────────────────────────────── */}
+      <div style={{ borderBottom: "1px solid var(--border-subtle)", padding: "var(--space-4) 0" }}>
+        <div className="marquee" aria-hidden="true">
+          <div className="marquee__track">
+            {[...allSkills, ...allSkills].map((s, i) => (
+              <span key={i} className="marquee__item">
+                <span style={{
+                  width: 6, height: 6, borderRadius: "50%", flexShrink: 0,
+                  background: ["#fb923c", "#60a5fa", "#4ade80", "#a78bfa", "#f472b6"][s.tier] ?? "#888",
+                }} />
+                {s.displayName}
+              </span>
             ))}
           </div>
         </div>
-      </section>
+      </div>
 
-      {/* ── Featured Skills ───────────────────────────────────────────────── */}
-      <RevealSection>
-        <section className="section">
-          <div className="container">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: "var(--space-10)", flexWrap: "wrap", gap: "var(--space-4)" }}>
-              <div>
-                <div className="hero__eyebrow" style={{ marginBottom: "var(--space-4)" }}>Skills Registry</div>
-                <h2 style={{ marginBottom: "var(--space-3)" }}>Expertise, structured.</h2>
-                <p style={{ maxWidth: "52ch" }}>
-                  Each skill encodes a domain expert's knowledge across 13 SDS components — with tier grading, failure modes, and quality gates.
-                </p>
-              </div>
-              <Link href="/skills" className="btn btn--secondary">View all {totalSkills} →</Link>
-            </div>
-
-            <div className="grid--skills">
-              {featuredSkills.map((skill) => (
-                <SkillCardPreview key={skill.skillName} skill={skill} />
-              ))}
-            </div>
-          </div>
-        </section>
-      </RevealSection>
-
-      {/* ── Verticals ─────────────────────────────────────────────────────── */}
-      <RevealSection>
-        <section className="section" style={{ background: "var(--surface-1)", borderBlock: "1px solid var(--surface-2)" }}>
-          <div className="container">
-            <div style={{ textAlign: "center", marginBottom: "var(--space-12)" }}>
-              <div className="hero__eyebrow" style={{ marginBottom: "var(--space-4)", justifyContent: "center" }}>10 Industries</div>
-              <h2 style={{ marginBottom: "var(--space-4)" }}>Beyond coding.</h2>
-              <p style={{ maxWidth: "52ch", marginInline: "auto" }}>
-                SkillOS covers the full professional world — not just software. Each industry vertical has its own skills, connectors, and compliance models.
+      {/* ── WHAT IS SKILLOS ──────────────────────────────────────────────────── */}
+      <section className="section">
+        <div className="container">
+          <RevealSection variant="up">
+            <div style={{ maxWidth: 560, marginBottom: "var(--space-16)" }}>
+              <span className="overline">The Problem</span>
+              <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "clamp(2rem, 4vw, 3.5rem)", letterSpacing: "-0.02em", lineHeight: 1.1, marginTop: "var(--space-4)", marginBottom: "var(--space-5)" }}>
+                AI is powerful in isolation.<br />
+                <em style={{ color: "var(--accent)", fontStyle: "italic" }}>Unreliable at scale.</em>
+              </h2>
+              <p className="lead">
+                Everyone writes AI prompts differently. Outputs vary wildly.
+                Skills cannot collaborate. There is no shared quality standard.
+                No open registry. Nobody has open-sourced the standard.
               </p>
             </div>
+          </RevealSection>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "var(--space-4)" }}>
+          <RevealSection variant="up" delay={0.15} stagger>
+            <div className="feature-grid">
+              {[
+                {
+                  icon: <Stack size={22} weight="duotone" />,
+                  title: "Structured Skill Standard",
+                  desc: "Every skill follows a 13-component SDS. Skill missing any component fails validation and is not published.",
+                },
+                {
+                  icon: <TreeStructure size={22} weight="duotone" />,
+                  title: "Five-Tier Hierarchy",
+                  desc: "Tier 0 foundation → Tier 4 orchestration. Skills inherit context and pass typed contracts between each other.",
+                },
+                {
+                  icon: <ShieldCheck size={22} weight="duotone" />,
+                  title: "Built-in Governance",
+                  desc: "Ethics, safety, hallucination guard, and regulatory compliance are encoded into every skill — not bolted on.",
+                },
+                {
+                  icon: <Lightning size={22} weight="duotone" />,
+                  title: "MCP-Native Runtime",
+                  desc: "The SkillOS MCP server exposes every skill as an activatable tool. One config line in Claude Desktop or Cursor.",
+                },
+                {
+                  icon: <Brain size={22} weight="duotone" />,
+                  title: "Model-Agnostic",
+                  desc: "No vendor is privileged. Run with Claude, GPT, Gemini, Mistral, Grok, or any capable model. Skills outlive models.",
+                },
+                {
+                  icon: <Code size={22} weight="duotone" />,
+                  title: "Skill Studio",
+                  desc: "Record an expert session, extract the 13 SDS components with AI, review and edit, then submit to the registry.",
+                },
+              ].map((f) => (
+                <article key={f.title} className="feature-card">
+                  <div className="feature-card__icon">{f.icon}</div>
+                  <h3 className="feature-card__title">{f.title}</h3>
+                  <p className="feature-card__desc">{f.desc}</p>
+                </article>
+              ))}
+            </div>
+          </RevealSection>
+        </div>
+      </section>
+
+      {/* ── TIER MAP ─────────────────────────────────────────────────────────── */}
+      <section style={{ borderTop: "1px solid var(--border-subtle)", borderBottom: "1px solid var(--border-subtle)", background: "var(--bg-surface)" }}>
+        <div className="container section--sm">
+          <RevealSection>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "var(--space-8)" }}>
+              <div>
+                <span className="overline">Tier Architecture</span>
+                <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-3xl)", marginTop: "var(--space-2)" }}>
+                  Skills collaborate
+                </h2>
+              </div>
+              <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap" }}>
+                {[0, 1, 2, 3, 4].map((tier) => {
+                  const colors = ["#fb923c", "#60a5fa", "#4ade80", "#a78bfa", "#f472b6"];
+                  return (
+                    <div key={tier} style={{
+                      padding: "var(--space-3) var(--space-4)",
+                      background: "var(--bg-elevated)",
+                      border: `1px solid ${colors[tier]}30`,
+                      borderRadius: "var(--radius-lg)",
+                      textAlign: "center",
+                      minWidth: 96,
+                    }}>
+                      <div style={{ fontSize: "var(--text-xl)", fontWeight: 800, color: colors[tier] }}>
+                        {tierCounts[tier] ?? 0}
+                      </div>
+                      <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", marginTop: 2 }}>
+                        Tier {tier}
+                      </div>
+                      <div style={{ fontSize: 10, color: "var(--text-tertiary)", marginTop: 1 }}>
+                        {TIER_LABELS[tier]}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </RevealSection>
+        </div>
+      </section>
+
+      {/* ── FEATURED SKILLS ──────────────────────────────────────────────────── */}
+      <section className="section">
+        <div className="container">
+          <RevealSection>
+            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: "var(--space-10)", flexWrap: "wrap", gap: "var(--space-4)" }}>
+              <div>
+                <span className="overline">Featured Skills</span>
+                <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "clamp(1.75rem, 4vw, 3rem)", marginTop: "var(--space-2)" }}>
+                  Ready to activate
+                </h2>
+              </div>
+              <Link href="/skills" className="btn btn--outline" id="home-browse-all-btn">
+                View all {allSkills.length} skills
+                <ArrowRight size={14} />
+              </Link>
+            </div>
+          </RevealSection>
+
+          <RevealSection stagger>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "var(--space-4)" }}>
+              {featuredSkills.map((skill) => {
+                const tierColors = ["#fb923c", "#60a5fa", "#4ade80", "#a78bfa", "#f472b6"];
+                const c = tierColors[skill.tier] ?? "#888";
+                return (
+                  <Link key={skill.slug} href={`/skills/${skill.slug}`} style={{ display: "block" }}>
+                    <article className="skill-card">
+                      <div className="skill-card__header">
+                        <div className="skill-card__badges">
+                          <span
+                            className="badge"
+                            style={{ background: `${c}15`, color: c, borderColor: `${c}35` }}
+                          >
+                            Tier {skill.tier}
+                          </span>
+                          <span className="badge badge--stable">{skill.status}</span>
+                        </div>
+                        <span className="badge badge--free">
+                          {skill.accessLevel === "ordinary" ? "Free" : "Premium"}
+                        </span>
+                      </div>
+
+                      <div>
+                        <h3 className="skill-card__title">{skill.displayName}</h3>
+                        <p className="skill-card__domain">{skill.domain}</p>
+                      </div>
+
+                      <div className="skill-card__footer">
+                        <span className="skill-card__activations">
+                          {fmt(skill.activationCount ?? 0)} activations
+                        </span>
+                        <span style={{ fontSize: "var(--text-xs)", color: "var(--accent)", fontWeight: 600 }}>
+                          Activate →
+                        </span>
+                      </div>
+                    </article>
+                  </Link>
+                );
+              })}
+            </div>
+          </RevealSection>
+        </div>
+      </section>
+
+      {/* ── VERTICALS ────────────────────────────────────────────────────────── */}
+      <section style={{ background: "var(--bg-surface)", borderTop: "1px solid var(--border-subtle)" }}>
+        <div className="container section--sm">
+          <RevealSection>
+            <div style={{ textAlign: "center", marginBottom: "var(--space-10)" }}>
+              <span className="overline">Industry Coverage</span>
+              <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "clamp(1.75rem, 4vw, 3rem)", marginTop: "var(--space-2)" }}>
+                Every industry. Every domain.
+              </h2>
+            </div>
+          </RevealSection>
+
+          <RevealSection stagger>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: "var(--space-3)" }}>
               {VERTICALS.map((v) => (
                 <Link
                   key={v.slug}
                   href={`/verticals/${v.slug}`}
-                  className="card card--interactive"
                   id={`vertical-${v.slug}`}
-                  style={{ textAlign: "center", padding: "var(--space-6)", color: "inherit" }}
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: "var(--space-2)",
+                    padding: "var(--space-5)",
+                    background: "var(--bg-elevated)",
+                    border: "1px solid var(--border-subtle)",
+                    borderRadius: "var(--radius-xl)",
+                    textAlign: "center",
+                    transition: "border-color 0.25s, transform 0.5s cubic-bezier(0.16,1,0.3,1), box-shadow 0.5s",
+                    cursor: "pointer",
+                  }}
+                  onMouseEnter={e => {
+                    (e.currentTarget as HTMLElement).style.borderColor = "var(--accent-border)";
+                    (e.currentTarget as HTMLElement).style.transform = "translateY(-3px)";
+                    (e.currentTarget as HTMLElement).style.boxShadow = "var(--shadow-lg)";
+                  }}
+                  onMouseLeave={e => {
+                    (e.currentTarget as HTMLElement).style.borderColor = "var(--border-subtle)";
+                    (e.currentTarget as HTMLElement).style.transform = "";
+                    (e.currentTarget as HTMLElement).style.boxShadow = "";
+                  }}
                 >
-                  <div style={{ fontSize: "2rem", marginBottom: "var(--space-3)" }}>{v.icon}</div>
-                  <div style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "var(--text-sm)" }}>{v.label}</div>
+                  <span style={{ fontSize: "1.75rem" }}>{v.icon}</span>
+                  <span style={{ fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--text-secondary)" }}>
+                    {v.label}
+                  </span>
                 </Link>
               ))}
             </div>
-          </div>
-        </section>
-      </RevealSection>
+          </RevealSection>
+        </div>
+      </section>
 
-      {/* ── How it works ──────────────────────────────────────────────────── */}
-      <RevealSection>
-        <section className="section">
-          <div className="container">
-            <div style={{ textAlign: "center", marginBottom: "var(--space-12)" }}>
-              <div className="hero__eyebrow" style={{ marginBottom: "var(--space-4)", justifyContent: "center" }}>How it works</div>
-              <h2 style={{ marginBottom: "var(--space-4)" }}>Plug in. Think differently.</h2>
+      {/* ── MCP QUICK START ──────────────────────────────────────────────────── */}
+      <section className="section">
+        <div className="container container--narrow">
+          <RevealSection>
+            <div style={{ textAlign: "center", marginBottom: "var(--space-10)" }}>
+              <span className="overline">3-step setup</span>
+              <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "clamp(1.75rem, 4vw, 3rem)", marginTop: "var(--space-2)" }}>
+                Connect in minutes
+              </h2>
             </div>
+          </RevealSection>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "var(--space-6)" }}>
+          <RevealSection>
+            <div className="code-block">
+              <div className="code-block__header">
+                <span className="code-block__lang">claude_desktop_config.json</span>
+              </div>
+              <div className="code-block__body">
+                <pre style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "var(--text-primary)", lineHeight: 1.7, margin: 0 }}><code>{`{
+  "mcpServers": {
+    "skillos": {
+      "command": "node",
+      "args": ["path/to/SkillOS/runtime/dist/index.js"]
+    }
+  }
+}`}</code></pre>
+              </div>
+            </div>
+          </RevealSection>
+
+          <RevealSection delay={0.1}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "var(--space-4)", marginTop: "var(--space-6)" }}>
               {[
-                { step: "01", title: "Connect the MCP runtime",     desc: "Install the SkillOS MCP server into Claude Desktop, Cursor, or any MCP host in under 2 minutes."          },
-                { step: "02", title: "Activate a skill",             desc: "Say 'activate Software Architect' — the skill loads instantly, enriching the model with domain structure." },
-                { step: "03", title: "Work with depth",              desc: "Your AI now thinks with 13 structured components: frameworks, failure modes, quality gates, and more."     },
-                { step: "04", title: "Build or unlock more",         desc: "Use Skill Studio to record your expertise, or upgrade for access to premium industry skills."             },
-              ].map(({ step, title, desc }) => (
-                <div key={step} className="card" style={{ position: "relative", overflow: "hidden" }}>
-                  <div style={{
-                    position: "absolute", top: "var(--space-4)", right: "var(--space-4)",
-                    fontFamily: "var(--font-display)", fontSize: "var(--text-4xl)", fontWeight: 900,
-                    color: "var(--surface-2)", lineHeight: 1, letterSpacing: "-0.05em",
-                    pointerEvents: "none", userSelect: "none",
-                  }}>
-                    {step}
+                { step: "01", title: "Install runtime", desc: "Clone the repo and run npm install in /runtime." },
+                { step: "02", title: "Configure MCP", desc: "Add the server config to Claude Desktop or any MCP host." },
+                { step: "03", title: "Activate skills", desc: "Say \"activate the Backend Specialist\" and start working." },
+              ].map((s) => (
+                <div key={s.step} style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-xl)" }}>
+                  <div style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--accent)", fontWeight: 700, marginBottom: "var(--space-3)" }}>
+                    {s.step}
                   </div>
-                  <h3 style={{ fontSize: "var(--text-lg)", marginBottom: "var(--space-3)", position: "relative" }}>{title}</h3>
-                  <p style={{ fontSize: "var(--text-sm)", position: "relative" }}>{desc}</p>
+                  <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, marginBottom: "var(--space-2)" }}>{s.title}</h3>
+                  <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.6 }}>{s.desc}</p>
                 </div>
               ))}
             </div>
-          </div>
-        </section>
-      </RevealSection>
+          </RevealSection>
+        </div>
+      </section>
 
-      {/* ── CTA ───────────────────────────────────────────────────────────── */}
-      <RevealSection>
-        <section className="section--sm" style={{ borderTop: "1px solid var(--surface-2)" }}>
-          <div className="container" style={{ textAlign: "center" }}>
+      {/* ── CTA BANNER ───────────────────────────────────────────────────────── */}
+      <section style={{ borderTop: "1px solid var(--border-subtle)" }}>
+        <div className="container section">
+          <RevealSection variant="scale">
             <div style={{
-              background: "var(--accent-subtle)",
-              border: "1px solid var(--accent-border)",
+              background: "linear-gradient(135deg, var(--accent) 0%, #c04a10 100%)",
               borderRadius: "var(--radius-2xl)",
-              padding: "var(--space-16) var(--space-8)",
+              padding: "clamp(var(--space-10), 6vw, var(--space-20))",
+              textAlign: "center",
               position: "relative",
               overflow: "hidden",
             }}>
-              {/* Decorative orb */}
-              <div style={{
-                position: "absolute", width: 400, height: 400,
-                borderRadius: "50%", background: "radial-gradient(circle, rgba(232,96,31,0.15) 0%, transparent 70%)",
-                top: "50%", left: "50%", transform: "translate(-50%,-50%)",
-                pointerEvents: "none",
-              }} />
-              <div style={{ position: "relative" }}>
-                <h2 style={{ marginBottom: "var(--space-4)" }}>Start for free. No credit card.</h2>
-                <p style={{ marginBottom: "var(--space-8)", maxWidth: "48ch", marginInline: "auto" }}>
-                  {freeSkills} ordinary skills are free forever with 10 activations per day. Upgrade for premium industry skills.
+              <div style={{ position: "relative", zIndex: 1 }}>
+                <Rocket size={40} weight="duotone" style={{ color: "rgba(255,255,255,0.8)", marginBottom: "var(--space-4)" }} />
+                <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(2rem, 5vw, 4rem)", fontWeight: 400, color: "#fff", letterSpacing: "-0.02em", lineHeight: 1.1, marginBottom: "var(--space-5)" }}>
+                  Build once.<br />Execute anywhere.
+                </h2>
+                <p style={{ color: "rgba(255,255,255,0.75)", fontSize: "var(--text-lg)", marginBottom: "var(--space-8)", maxWidth: "42ch", marginInline: "auto" }}>
+                  Contribute a skill to the open registry.
+                  Own the workflow — not the model.
                 </p>
                 <div style={{ display: "flex", gap: "var(--space-4)", justifyContent: "center", flexWrap: "wrap" }}>
-                  <Link href="/login" className="btn btn--primary btn--lg" id="cta-signup-btn">Get started free</Link>
-                  <Link href="/skills" className="btn btn--secondary btn--lg">Browse skills</Link>
+                  <Link href="/contribute" className="btn btn--xl" id="cta-contribute-btn" style={{ background: "#fff", color: "var(--accent)", fontWeight: 700 }}>
+                    Contribute a skill →
+                  </Link>
+                  <Link href="/studio" className="btn btn--xl btn--outline" id="cta-studio-btn" style={{ borderColor: "rgba(255,255,255,0.35)", color: "#fff" }}>
+                    Open Skill Studio
+                  </Link>
                 </div>
               </div>
             </div>
-          </div>
-        </section>
-      </RevealSection>
-    </>
+          </RevealSection>
+        </div>
+      </section>
+    </main>
   );
 }

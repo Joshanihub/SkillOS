@@ -47,7 +47,7 @@ function extractUserId(metadata: Stripe.Metadata | null): string | null {
 function getStripe(): Stripe {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new Error("STRIPE_SECRET_KEY is not set.");
-  return new Stripe(key, { apiVersion: "2025-06-30.basil" });
+  return new Stripe(key, { apiVersion: "2026-07-29.dahlia" });
 }
 
 // ── Event handlers ───────────────────────────────────────────────────────────
@@ -67,11 +67,12 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
   const priceId = stripeSubscription.items.data[0]?.price?.id;
   const plan    = planFromPriceId(priceId) ?? "pro";
 
-  const periodStart = stripeSubscription.current_period_start
-    ? new Date(stripeSubscription.current_period_start * 1000)
+  const stripeSubAny = stripeSubscription as any;
+  const periodStart = stripeSubAny.current_period_start
+    ? new Date(stripeSubAny.current_period_start * 1000)
     : null;
-  const periodEnd = stripeSubscription.current_period_end
-    ? new Date(stripeSubscription.current_period_end * 1000)
+  const periodEnd = stripeSubAny.current_period_end
+    ? new Date(stripeSubAny.current_period_end * 1000)
     : null;
 
   await prisma.subscription.upsert({
@@ -120,15 +121,15 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
       paymentProvider:        "stripe",
       paymentCustomerId:      subscription.customer as string,
       paymentSubscriptionId:  subscription.id,
-      currentPeriodStart:     new Date(subscription.current_period_start * 1000),
-      currentPeriodEnd:       new Date(subscription.current_period_end * 1000),
+      currentPeriodStart:     new Date((subscription as any).current_period_start * 1000),
+      currentPeriodEnd:       new Date((subscription as any).current_period_end * 1000),
       cancelAtPeriodEnd:      subscription.cancel_at_period_end,
     },
     update: {
       plan,
       status,
-      currentPeriodStart:     new Date(subscription.current_period_start * 1000),
-      currentPeriodEnd:       new Date(subscription.current_period_end * 1000),
+      currentPeriodStart:     new Date((subscription as any).current_period_start * 1000),
+      currentPeriodEnd:       new Date((subscription as any).current_period_end * 1000),
       cancelAtPeriodEnd:      subscription.cancel_at_period_end,
     },
   });

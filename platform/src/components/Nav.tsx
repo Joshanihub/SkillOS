@@ -1,52 +1,150 @@
 "use client";
 
+/**
+ * Nav.tsx — Premium Navigation
+ *
+ * Features:
+ * - Glass blur background that intensifies on scroll (GSAP)
+ * - Phosphor icons for visual weight in action buttons
+ * - Instrument Serif wordmark
+ * - Animated active indicator
+ * - Responsive mobile drawer
+ */
+
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ThemeToggle } from "./ThemeProvider";
 import { useSession, signIn, signOut } from "next-auth/react";
+import gsap from "gsap";
+
+// ─── Phosphor-style icon stubs (lightweight inline SVGs) ───────────────────────
+// We use @phosphor-icons/react but keep these as inline fallbacks.
+import {
+  Brain,
+  Lightning,
+  Gear,
+  Stack,
+  Tag,
+  ArrowSquareOut,
+  SignOut,
+  UserCircle,
+  List,
+  X,
+} from "@phosphor-icons/react";
 
 const NAV_LINKS = [
-  { href: "/skills",     label: "Skills"      },
-  { href: "/connectors", label: "Connectors"  },
-  { href: "/contribute", label: "Contribute"  },
-  { href: "/studio",     label: "Studio"      },
-  { href: "/pricing",    label: "Pricing"     },
+  { href: "/skills",     label: "Browse Skills",  icon: <Stack size={15} weight="duotone" /> },
+  { href: "/connectors", label: "Connectors",      icon: <Lightning size={15} weight="duotone" /> },
+  { href: "/studio",     label: "Skill Studio",    icon: <Brain size={15} weight="duotone" /> },
+  { href: "/pricing",    label: "Pricing",         icon: <Tag size={15} weight="duotone" /> },
 ];
 
 export function Nav() {
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+
+  // GSAP scroll-driven nav backdrop
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const nav = navRef.current;
+    if (!nav) return;
+
+    const onScroll = () => {
+      const scrolled = window.scrollY > 20;
+      nav.style.setProperty(
+        "--nav-bg",
+        scrolled
+          ? "var(--glass-bg-strong)"
+          : "var(--glass-bg)"
+      );
+      nav.style.borderBottomColor = scrolled
+        ? "var(--border-default)"
+        : "var(--glass-border)";
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Lock body scroll when mobile menu open
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [mobileOpen]);
+
+  const isAdmin = session?.user?.role === "admin";
 
   return (
     <>
-      <header className="nav" role="banner">
+      {/* ── Desktop Nav ─────────────────────────────────────────── */}
+      <header
+        ref={navRef}
+        className="nav"
+        role="banner"
+        style={{ background: "var(--nav-bg, var(--glass-bg))" }}
+      >
         <div className="container nav__inner">
-          {/* Logo */}
+          {/* Wordmark */}
           <Link href="/" className="nav__logo" aria-label="SkillOS — home">
             Skill<span className="nav__logo--accent">OS</span>
           </Link>
 
-          {/* Desktop nav links */}
+          {/* Desktop links */}
           <nav className="nav__links" aria-label="Main navigation">
-            {NAV_LINKS.map(({ href, label }) => (
-              <Link
-                key={href}
-                href={href}
-                className={`nav__link ${pathname.startsWith(href) ? "nav__link--active" : ""}`}
-                aria-current={pathname.startsWith(href) ? "page" : undefined}
-                id={`nav-link-${label.toLowerCase()}`}
-              >
-                {label}
-              </Link>
-            ))}
-            {session?.user?.role === "admin" && (
+            {NAV_LINKS.map(({ href, label, icon }) => {
+              const active = pathname === href || pathname.startsWith(href + "/");
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  id={`nav-link-${label.toLowerCase().replace(/\s/g, "-")}`}
+                  aria-current={active ? "page" : undefined}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontSize: "var(--text-sm)",
+                    fontWeight: 500,
+                    color: active ? "var(--text-primary)" : "var(--text-secondary)",
+                    padding: "6px 12px",
+                    borderRadius: "var(--radius-sm)",
+                    background: active ? "var(--surface-2)" : "transparent",
+                    transition: "color 150ms, background 150ms",
+                  }}
+                  onMouseEnter={e => {
+                    if (!active) {
+                      (e.currentTarget as HTMLElement).style.color = "var(--text-primary)";
+                      (e.currentTarget as HTMLElement).style.background = "var(--surface-1)";
+                    }
+                  }}
+                  onMouseLeave={e => {
+                    if (!active) {
+                      (e.currentTarget as HTMLElement).style.color = "var(--text-secondary)";
+                      (e.currentTarget as HTMLElement).style.background = "transparent";
+                    }
+                  }}
+                >
+                  {icon}
+                  {label}
+                </Link>
+              );
+            })}
+            {isAdmin && (
               <Link
                 href="/admin"
-                className={`nav__link ${pathname.startsWith("/admin") ? "nav__link--active" : ""}`}
                 id="nav-link-admin"
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 6,
+                  fontSize: "var(--text-sm)", fontWeight: 500,
+                  color: pathname.startsWith("/admin") ? "var(--text-primary)" : "var(--text-secondary)",
+                  padding: "6px 12px", borderRadius: "var(--radius-sm)",
+                  background: pathname.startsWith("/admin") ? "var(--surface-2)" : "transparent",
+                }}
               >
+                <Gear size={15} weight="duotone" />
                 Admin
               </Link>
             )}
@@ -54,7 +152,6 @@ export function Nav() {
 
           {/* Actions */}
           <div className="nav__actions">
-            {/* Theme toggle */}
             <ThemeToggle />
 
             {status === "loading" ? (
@@ -62,6 +159,7 @@ export function Nav() {
             ) : session ? (
               <>
                 <Link href="/dashboard" className="btn btn--secondary btn--sm" id="nav-dashboard-btn">
+                  <UserCircle size={15} weight="duotone" />
                   Dashboard
                 </Link>
                 <button
@@ -69,6 +167,7 @@ export function Nav() {
                   onClick={() => signOut({ callbackUrl: "/" })}
                   id="nav-signout-btn"
                 >
+                  <SignOut size={14} />
                   Sign out
                 </button>
               </>
@@ -82,7 +181,8 @@ export function Nav() {
                   Sign in
                 </button>
                 <Link href="/pricing" className="btn btn--primary btn--sm" id="nav-upgrade-btn">
-                  Get started
+                  Get started free
+                  <ArrowSquareOut size={13} />
                 </Link>
               </>
             )}
@@ -90,21 +190,21 @@ export function Nav() {
             {/* Mobile hamburger */}
             <button
               className="btn btn--ghost btn--sm"
-              style={{ display: "none" }}
               aria-label={mobileOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileOpen}
               aria-controls="mobile-menu"
-              onClick={() => setMobileOpen((o) => !o)}
+              onClick={() => setMobileOpen(o => !o)}
               id="nav-mobile-toggle"
+              style={{ display: "none" }}
               data-mobile-toggle
             >
-              {mobileOpen ? "✕" : "☰"}
+              {mobileOpen ? <X size={20} /> : <List size={20} />}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Mobile menu */}
+      {/* ── Mobile Drawer ────────────────────────────────────────── */}
       {mobileOpen && (
         <nav
           id="mobile-menu"
@@ -119,35 +219,59 @@ export function Nav() {
             padding: "var(--space-6)",
             display: "flex",
             flexDirection: "column",
-            gap: "var(--space-3)",
+            gap: "var(--space-2)",
+            overflowY: "auto",
           }}
         >
-          {NAV_LINKS.map(({ href, label }) => (
+          {NAV_LINKS.map(({ href, label, icon }) => (
             <Link
               key={href}
               href={href}
               className="btn btn--secondary"
               onClick={() => setMobileOpen(false)}
-              style={{ justifyContent: "flex-start" }}
+              style={{ justifyContent: "flex-start", gap: 8, height: 48 }}
             >
+              {icon}
               {label}
             </Link>
           ))}
+          <hr style={{ borderColor: "var(--border-subtle)", margin: "var(--space-2) 0" }} />
           {session ? (
             <>
-              <Link href="/dashboard" className="btn btn--primary" onClick={() => setMobileOpen(false)}>Dashboard</Link>
-              <button className="btn btn--ghost" onClick={() => { signOut({ callbackUrl: "/" }); setMobileOpen(false); }}>Sign out</button>
+              <Link
+                href="/dashboard"
+                className="btn btn--secondary"
+                onClick={() => setMobileOpen(false)}
+                style={{ justifyContent: "flex-start", height: 48 }}
+              >
+                <UserCircle size={16} weight="duotone" /> Dashboard
+              </Link>
+              <button
+                className="btn btn--ghost"
+                onClick={() => { signOut({ callbackUrl: "/" }); setMobileOpen(false); }}
+                style={{ justifyContent: "flex-start", height: 48 }}
+              >
+                <SignOut size={16} /> Sign out
+              </button>
             </>
           ) : (
-            <Link href="/login" className="btn btn--primary" onClick={() => setMobileOpen(false)}>Get started free</Link>
+            <Link
+              href="/pricing"
+              className="btn btn--primary"
+              onClick={() => setMobileOpen(false)}
+              style={{ height: 48 }}
+            >
+              Get started free →
+            </Link>
           )}
         </nav>
       )}
 
-      {/* CSS to show hamburger on mobile */}
+      {/* Responsive: show hamburger on mobile */}
       <style>{`
         @media (max-width: 768px) {
           [data-mobile-toggle] { display: flex !important; }
+          .nav__links { display: none !important; }
         }
       `}</style>
     </>
