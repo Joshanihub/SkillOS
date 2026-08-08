@@ -195,6 +195,7 @@ export default async function DashboardPage() {
           { href: "/dashboard/workforce",     icon: "👥", title: "AI Workforce",  desc: "Deploy pre-built agent teams" },
           { href: "/dashboard/memory",        icon: "🧠", title: "Memory Layer",  desc: "Persistent ADRs & project context" },
           { href: "/dashboard/models",        icon: "⚡", title: "Model Engine",  desc: "Multi-model routing & costs" },
+          { href: "/dashboard/enterprise",    icon: "🏢", title: "Enterprise SDK", desc: "Residency, SSO & Audit" },
           { href: "/dashboard/judgment",      icon: "⚖️", title: "Judgment Layer",desc: "Risk audit & approval gates"  },
           { href: "/dashboard/rules",         icon: "📜", title: "Project Rules",desc: "Configure project constitution" },
           { href: "/connectors",              icon: "🔌", title: "Connectors",   desc: "Connect your tools"          },
