@@ -191,6 +191,7 @@ export default async function DashboardPage() {
         {[
           { href: "/dashboard/api-keys",     icon: "🔑", title: "API Keys",     desc: "Manage programmatic access"  },
           { href: "/dashboard/subscription",  icon: "💳", title: "Subscription", desc: "Plan, billing, add-ons"      },
+          { href: "/dashboard/workflows",     icon: "🤖", title: "Workflows",    desc: "Agentic automation pipelines" },
           { href: "/connectors",              icon: "🔌", title: "Connectors",   desc: "Connect your tools"          },
           { href: "/studio",                  icon: "🎙️", title: "Skill Studio", desc: "Record & publish skills"    },
           ...(user.orgId ? [{ href: `/org/${user.orgSlug}`, icon: "🏢", title: "Your Org", desc: "Team management" }] : []),

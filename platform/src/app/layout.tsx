@@ -32,6 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           Default is dark (no data-theme attr). Light mode sets data-theme="light".
         */}
         <script
+          id="theme-script"
           dangerouslySetInnerHTML={{
             __html: `try{var t=localStorage.getItem('skillos-theme'),p=window.matchMedia('(prefers-color-scheme:light)').matches;if(t==='light'||(!t&&p)){document.documentElement.setAttribute('data-theme','light');}}catch(e){}`,
           }}

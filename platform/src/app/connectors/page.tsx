@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { ConnectorGrid } from "./ConnectorGrid";
+import { ArrowRight, PuzzlePiece, ShieldCheck, Lightning } from "@phosphor-icons/react/dist/ssr";
+import { RevealSection } from "@/components/RevealSection";
 
 export const metadata: Metadata = {
   title: "Connectors — SkillOS",
   description: "Connect SkillOS skills to your tools. GitHub, Slack, Stripe, M-Pesa, Paystack, Flutterwave and more — global-first connectors.",
 };
 
-// Seed connectors if DB is empty — no separate migration needed
+// Premium connectors logic
+const PREMIUM_CONNECTORS = ["stripe", "salesforce", "jira", "sap"];
+
+// Seed connectors if DB is empty
 const SEED_CONNECTORS = [
   { name: "GitHub",        slug: "github",       category: "Developer Tools", authType: "oauth2",            status: "active",      region: "global", icon: "🐙", description: "Access repos, issues, PRs and CI workflows from any skill." },
   { name: "Slack",         slug: "slack",        category: "Communication",   authType: "oauth2",            status: "active",      region: "global", icon: "💬", description: "Post messages, read channels, trigger workflows from skills." },
@@ -21,7 +28,7 @@ const SEED_CONNECTORS = [
   { name: "Airtable",      slug: "airtable",     category: "Data",            authType: "api_key",           status: "active",      region: "global", icon: "📊", description: "Access Airtable bases as structured data sources." },
   { name: "Twilio",        slug: "twilio",       category: "Communication",   authType: "api_key",           status: "active",      region: "global", icon: "📱", description: "Send SMS, WhatsApp, and voice messages globally." },
   { name: "SendGrid",      slug: "sendgrid",     category: "Communication",   authType: "api_key",           status: "active",      region: "global", icon: "📧", description: "Send transactional and marketing emails at scale." },
-  { name: "M-Pesa (Daraja)", slug: "mpesa",      category: "Finance",         authType: "api_key",           status: "active",      region: "africa", icon: "🇰🇪", description: "Safaricom Daraja API — STK Push, B2C, C2B payments." },
+  { name: "M-Pesa",        slug: "mpesa",        category: "Finance",         authType: "api_key",           status: "active",      region: "africa", icon: "🇰🇪", description: "Safaricom Daraja API — STK Push, B2C, C2B payments." },
   { name: "Paystack",      slug: "paystack",     category: "Finance",         authType: "api_key",           status: "active",      region: "africa", icon: "🟢", description: "Accept payments from customers across Africa." },
   { name: "Flutterwave",   slug: "flutterwave",  category: "Finance",         authType: "api_key",           status: "active",      region: "africa", icon: "🦋", description: "Pan-African payments — 30+ currencies, 6 countries." },
   { name: "Resend",        slug: "resend",       category: "Communication",   authType: "api_key",           status: "active",      region: "global", icon: "✉️", description: "Modern transactional email API built for developers." },
@@ -29,18 +36,7 @@ const SEED_CONNECTORS = [
   { name: "Neon",          slug: "neon",         category: "Data",            authType: "connection_string", status: "coming_soon", region: "global", icon: "⚡", description: "Serverless Postgres with branching and auto-suspend." },
 ] as const;
 
-type AuthTypeLabel = "OAuth2" | "API Key" | "Connection String" | "Webhook";
-const AUTH_LABELS: Record<string, AuthTypeLabel> = {
-  oauth2:            "OAuth2",
-  api_key:           "API Key",
-  connection_string: "Connection String",
-  webhook:           "Webhook",
-};
-
-const CATEGORIES = ["All", "Developer Tools", "Communication", "Productivity", "Finance", "Data"] as const;
-
 async function getConnectors() {
-  // Seed on first visit if table is empty (SQLite doesn't support skipDuplicates — use upsert)
   const count = await prisma.connector.count();
   if (count === 0) {
     for (const c of SEED_CONNECTORS) {
@@ -52,7 +48,7 @@ async function getConnectors() {
     }
   }
 
-  return prisma.connector.findMany({
+  const data = await prisma.connector.findMany({
     where:   { status: { not: "deprecated" } },
     orderBy: [{ status: "asc" }, { category: "asc" }, { name: "asc" }],
     select: {
@@ -61,165 +57,105 @@ async function getConnectors() {
       slug:        true,
       description: true,
       category:    true,
-      authType:    true,
       status:      true,
       region:      true,
-      logoUrl:     true,  // stores emoji icon for now
+      logoUrl:     true,
     },
   });
+
+  return data.map(c => ({
+    ...c,
+    isPremium: PREMIUM_CONNECTORS.includes(c.slug)
+  }));
 }
 
 export default async function ConnectorsPage() {
-  const connectors = await getConnectors();
+  const session = await auth();
+  
+  // Entitlement Check
+  let userPlan = "free";
+  if (session?.user?.id) {
+    const sub = await prisma.subscription.findUnique({
+      where: { userId: session.user.id },
+      select: { plan: true }
+    });
+    if (sub?.plan) {
+      userPlan = sub.plan;
+    }
+  }
 
-  const active       = connectors.filter(c => c.status === "active");
-  const comingSoon   = connectors.filter(c => c.status === "coming_soon");
-  const africaFirst  = connectors.filter(c => c.region === "africa" && c.status === "active");
+  const connectors = await getConnectors();
+  const activeCount = connectors.filter(c => c.status === "active").length;
 
   return (
-    <div style={{ paddingTop: 64 }}>
-      {/* Hero */}
-      <div style={{ background: "var(--surface-1)", borderBottom: "1px solid var(--surface-2)", padding: "var(--space-16) 0 var(--space-12)" }}>
-        <div className="container" style={{ textAlign: "center" }}>
-          <div style={{ display: "inline-block", background: "var(--accent)18", border: "1px solid var(--accent)30", borderRadius: "var(--radius-xl)", padding: "var(--space-2) var(--space-4)", fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--accent)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "var(--space-5)" }}>
-            {active.length} Active Connectors
+    <main className="page-body">
+      {/* ── HERO ─────────────────────────────────────────────────────────────── */}
+      <section className="hero" style={{ minHeight: "60vh", paddingBottom: "var(--space-12)" }}>
+        <div className="hero__content">
+          <div className="hero__eyebrow">
+            <Lightning size={12} weight="fill" />
+            {activeCount} Active Connectors
           </div>
-          <h1 style={{ marginBottom: "var(--space-5)" }}>Connectors</h1>
-          <p style={{ maxWidth: "54ch", marginInline: "auto", fontSize: "var(--text-lg)", marginBottom: "var(--space-8)" }}>
-            Connect your tools to SkillOS skills. Once linked, any activated skill can read from
-            and write to your real data — no copy-paste required.
+          
+          <h1 className="hero__title">
+            Connect your tools.<br />
+            <em>Automate reality.</em>
+          </h1>
+          
+          <p className="hero__subtitle" style={{ maxWidth: "60ch", marginInline: "auto" }}>
+            Give your AI skills access to the systems you use every day. 
+            Once linked, the <strong>Agentic Orchestrator</strong> can read from and write to your real data—no copy-paste required.
           </p>
-          <Link href="/dashboard/api-keys" className="btn btn--primary" id="connectors-get-key-btn">
-            Get API Key to connect →
-          </Link>
-        </div>
-      </div>
 
-      <div className="container" style={{ paddingBlock: "var(--space-12)" }}>
-        {/* African connectors callout */}
-        {africaFirst.length > 0 && (
-          <div className="card" style={{ marginBottom: "var(--space-10)", background: "linear-gradient(135deg, #1a2a1a, var(--surface-1))", border: "1px solid #2d5a2d", display: "flex", alignItems: "center", gap: "var(--space-6)", flexWrap: "wrap" }}>
-            <div style={{ fontSize: "2.5rem", flexShrink: 0 }}>🌍</div>
-            <div style={{ flex: 1, minWidth: 200 }}>
-              <div style={{ fontWeight: 700, fontSize: "var(--text-base)", marginBottom: "var(--space-2)", color: "var(--text-primary)" }}>
-                African payment connectors — first class, not afterthoughts
-              </div>
-              <p style={{ margin: 0, fontSize: "var(--text-sm)" }}>
-                {africaFirst.map(c => c.name).join(", ")} are fully supported at launch.
-                Financial skills work natively with M-Pesa STK Push, Paystack, and Flutterwave — covering 30+ currencies across 6 countries.
-              </p>
-            </div>
-            <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", flexShrink: 0 }}>
-              {africaFirst.map(c => (
-                <Link key={c.slug} href={`/connectors/${c.slug}`} className="btn btn--secondary btn--sm" id={`africa-connector-${c.slug}`}>
-                  {c.logoUrl} {c.name}
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Category filter */}
-        <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", marginBottom: "var(--space-8)" }}>
-          {CATEGORIES.map(cat => (
-            <Link
-              key={cat}
-              href={cat === "All" ? "/connectors" : `/connectors?category=${encodeURIComponent(cat)}`}
-              className="btn btn--secondary btn--sm"
-              id={`filter-${cat.toLowerCase().replace(/\s+/g, "-")}`}
-            >
-              {cat}
-            </Link>
-          ))}
-        </div>
-
-        {/* Active connectors grid */}
-        <h2 style={{ fontSize: "var(--text-xl)", marginBottom: "var(--space-6)" }}>
-          Active Connectors
-          <span style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", fontWeight: 400, marginLeft: "var(--space-3)" }}>{active.length} available</span>
-        </h2>
-        <div className="grid--skills" style={{ marginBottom: "var(--space-12)" }}>
-          {active.map(connector => (
-            <Link
-              key={connector.slug}
-              href={`/connectors/${connector.slug}`}
-              className="card"
-              id={`connector-${connector.slug}`}
-              style={{ textDecoration: "none", display: "flex", flexDirection: "column" }}
-            >
-              <div style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-4)", marginBottom: "var(--space-4)" }}>
-                <div style={{ fontSize: "2rem", flexShrink: 0, lineHeight: 1 }}>{connector.logoUrl}</div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: "var(--text-base)", marginBottom: "var(--space-2)" }}>{connector.name}</div>
-                  <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-                    <span className="badge badge--free">{connector.category}</span>
-                    <span className="badge badge--free">{AUTH_LABELS[connector.authType] ?? connector.authType}</span>
-                    {connector.region === "africa" && <span className="badge badge--success">Africa 🌍</span>}
-                  </div>
-                </div>
-              </div>
-              <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.6, flex: 1, margin: 0 }}>
-                {connector.description}
-              </p>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "var(--space-4)", paddingTop: "var(--space-4)", borderTop: "1px solid var(--surface-2)" }}>
-                <span style={{ color: "var(--success)", fontWeight: 600, fontSize: "var(--text-xs)" }}>● Active</span>
-                <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>Connect →</span>
-              </div>
-            </Link>
-          ))}
-        </div>
-
-        {/* Coming soon */}
-        {comingSoon.length > 0 && (
-          <>
-            <h2 style={{ fontSize: "var(--text-xl)", marginBottom: "var(--space-6)" }}>
-              Coming Soon
-              <span style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", fontWeight: 400, marginLeft: "var(--space-3)" }}>{comingSoon.length} in progress</span>
-            </h2>
-            <div className="grid--skills">
-              {comingSoon.map(connector => (
-                <div
-                  key={connector.slug}
-                  className="card"
-                  id={`connector-soon-${connector.slug}`}
-                  style={{ opacity: 0.6, cursor: "default" }}
-                >
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-4)", marginBottom: "var(--space-4)" }}>
-                    <div style={{ fontSize: "2rem", flexShrink: 0, lineHeight: 1 }}>{connector.logoUrl}</div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: "var(--text-base)", marginBottom: "var(--space-2)" }}>{connector.name}</div>
-                      <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-                        <span className="badge badge--free">{connector.category}</span>
-                        <span className="badge" style={{ background: "var(--warning)18", color: "var(--warning)", borderColor: "var(--warning)30" }}>Coming soon</span>
-                      </div>
-                    </div>
-                  </div>
-                  <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
-                    {connector.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-
-        {/* Request a connector CTA */}
-        <div className="card" style={{ marginTop: "var(--space-12)", textAlign: "center", padding: "var(--space-12)", background: "var(--surface-0)" }}>
-          <div style={{ fontSize: "2rem", marginBottom: "var(--space-4)" }}>🔌</div>
-          <h2 style={{ fontSize: "var(--text-xl)", marginBottom: "var(--space-3)" }}>Need a different connector?</h2>
-          <p style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-6)", maxWidth: "48ch", marginInline: "auto" }}>
-            SkillOS is open-source. Request a connector on GitHub or submit a PR — community contributions are welcome.
-          </p>
-          <div style={{ display: "flex", gap: "var(--space-3)", justifyContent: "center", flexWrap: "wrap" }}>
-            <a href="https://github.com/joshuamwangangi/skillos/issues/new?template=new_skill_proposal.yml" target="_blank" rel="noopener noreferrer" className="btn btn--primary" id="request-connector-btn">
-              Request on GitHub →
-            </a>
-            <Link href="/docs" className="btn btn--secondary" id="connectors-docs-btn">
-              Connector docs
+          <div className="hero__cta">
+            <Link href="/dashboard/workflows" className="btn btn--primary btn--lg">
+              Build a Workflow
+              <ArrowRight size={18} weight="bold" />
             </Link>
           </div>
         </div>
-      </div>
-    </div>
+      </section>
+
+      {/* ── FEATURES ─────────────────────────────────────────────────────────── */}
+      <section style={{ background: "var(--bg-surface)", borderTop: "1px solid var(--border-subtle)", padding: "var(--space-16) 0" }}>
+        <div className="container">
+          <RevealSection stagger>
+            <div className="feature-grid">
+              <div className="feature-card">
+                <div className="feature-card__icon"><PuzzlePiece size={24} weight="duotone" /></div>
+                <h3 className="feature-card__title">Plug & Play</h3>
+                <p className="feature-card__desc">Connect via OAuth or API keys. Skills automatically negotiate data formats.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-card__icon"><ShieldCheck size={24} weight="duotone" /></div>
+                <h3 className="feature-card__title">Enterprise Security</h3>
+                <p className="feature-card__desc">Keys are encrypted at rest using AES-256-GCM. We never store raw credentials.</p>
+              </div>
+              <div className="feature-card">
+                <div className="feature-card__icon"><Lightning size={24} weight="duotone" /></div>
+                <h3 className="feature-card__title">Agentic Execution</h3>
+                <p className="feature-card__desc">The Tier 4 Orchestrator can trigger actions across multiple connectors in sequence.</p>
+              </div>
+            </div>
+          </RevealSection>
+        </div>
+      </section>
+
+      {/* ── MARKETPLACE GRID ─────────────────────────────────────────────────── */}
+      <section className="section">
+        <div className="container">
+          <RevealSection>
+            <div style={{ marginBottom: "var(--space-8)" }}>
+              <span className="overline">Connector Marketplace</span>
+              <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "clamp(2rem, 4vw, 3rem)" }}>
+                Integration Library
+              </h2>
+            </div>
+          </RevealSection>
+
+          <ConnectorGrid connectors={connectors} userPlan={userPlan} />
+        </div>
+      </section>
+    </main>
   );
 }
