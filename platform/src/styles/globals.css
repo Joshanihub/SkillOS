@@ -6,7 +6,7 @@
 
    Design Language:
    - Ultra-legible editorial typography with extreme weight contrast
-   - Warm off-black (#0D0D0D) backgrounds with parchment (#FAF7F2) light mode
+   - Parchment (#FAF7F2) as the default with an intentional dark-mode inversion
    - Saffron-orange (#E8601F) primary accent — bold, unignorable
    - Generous whitespace + deliberate density contrast
    - Kinetic: GSAP scroll-triggers, Lenis smooth scroll, subtle Three.js particles
@@ -50,17 +50,17 @@ ul, ol { list-style: none; }
   --font-body:    'Inter', system-ui, -apple-system, sans-serif;
   --font-mono:    'JetBrains Mono', 'Fira Code', monospace;
 
-  /* Base palette — Dark (default) */
-  --bg-base:      #0A0A08;
-  --bg-surface:   #111110;
-  --bg-elevated:  #1A1A17;
-  --bg-overlay:   #222220;
+  /* Base palette — editorial light (default) */
+  --bg-base:      #FAF7F2;
+  --bg-surface:   #FFFFFF;
+  --bg-elevated:  #F2EDE6;
+  --bg-overlay:   #E8E1D8;
 
   /* Text */
-  --text-primary:   #F5F0E8;
-  --text-secondary: #A8A49A;
-  --text-tertiary:  #6B6860;
-  --text-inverse:   #0A0A08;
+  --text-primary:   #171512;
+  --text-secondary: #615B53;
+  --text-tertiary:  #8D857A;
+  --text-inverse:   #FAF7F2;
 
   /* Accent — Saffron Orange */
   --accent:         #E8601F;
@@ -69,20 +69,20 @@ ul, ol { list-style: none; }
   --accent-border:  rgba(232, 96, 31, 0.25);
 
   /* Borders */
-  --border-subtle:  rgba(245, 240, 232, 0.06);
-  --border-default: rgba(245, 240, 232, 0.12);
-  --border-strong:  rgba(245, 240, 232, 0.24);
+  --border-subtle:  rgba(23, 21, 18, 0.08);
+  --border-default: rgba(23, 21, 18, 0.15);
+  --border-strong:  rgba(23, 21, 18, 0.25);
 
   /* Surfaces */
-  --surface-1: rgba(255, 255, 255, 0.03);
-  --surface-2: rgba(255, 255, 255, 0.06);
-  --surface-3: rgba(255, 255, 255, 0.09);
+  --surface-1: rgba(23, 21, 18, 0.03);
+  --surface-2: rgba(23, 21, 18, 0.06);
+  --surface-3: rgba(23, 21, 18, 0.10);
 
   /* Glass */
-  --glass-bg:         rgba(16, 16, 14, 0.75);
-  --glass-bg-strong:  rgba(10, 10, 8, 0.92);
-  --glass-blur:       blur(20px) saturate(160%);
-  --glass-border:     rgba(245, 240, 232, 0.08);
+  --glass-bg:         rgba(250, 247, 242, 0.94);
+  --glass-bg-strong:  rgba(250, 247, 242, 0.98);
+  --glass-blur:       blur(16px) saturate(110%);
+  --glass-border:     rgba(23, 21, 18, 0.08);
 
   /* Semantic colours */
   --green:   #22C55E;
@@ -130,11 +130,11 @@ ul, ol { list-style: none; }
   --radius-full: 9999px;
 
   /* Shadows */
-  --shadow-sm:  0 1px 2px rgba(0,0,0,0.4);
-  --shadow-md:  0 4px 16px rgba(0,0,0,0.5);
-  --shadow-lg:  0 12px 48px rgba(0,0,0,0.6);
-  --shadow-xl:  0 24px 80px rgba(0,0,0,0.7);
-  --shadow-accent: 0 0 40px rgba(232, 96, 31, 0.25);
+  --shadow-sm:  0 1px 2px rgba(35, 28, 20, 0.06);
+  --shadow-md:  0 8px 24px rgba(35, 28, 20, 0.08);
+  --shadow-lg:  0 20px 48px rgba(35, 28, 20, 0.12);
+  --shadow-xl:  0 32px 80px rgba(35, 28, 20, 0.14);
+  --shadow-accent: 0 12px 34px rgba(232, 96, 31, 0.18);
 
   /* Z-index */
   --z-base:    0;
@@ -156,34 +156,34 @@ ul, ol { list-style: none; }
 
 /* ─── Light mode override ─────────────────────────────────────────────────── */
 
-[data-theme="light"] {
-  --bg-base:      #FAF7F2;
-  --bg-surface:   #F2EDE6;
-  --bg-elevated:  #E8E1D8;
-  --bg-overlay:   #DDD6CB;
+[data-theme="dark"] {
+  --bg-base:      #0A0A08;
+  --bg-surface:   #111110;
+  --bg-elevated:  #1A1A17;
+  --bg-overlay:   #222220;
 
-  --text-primary:   #0D0C0A;
-  --text-secondary: #5C5850;
-  --text-tertiary:  #9C958C;
-  --text-inverse:   #F5F0E8;
+  --text-primary:   #F5F0E8;
+  --text-secondary: #A8A49A;
+  --text-tertiary:  #6B6860;
+  --text-inverse:   #0A0A08;
 
-  --border-subtle:  rgba(13, 12, 10, 0.06);
-  --border-default: rgba(13, 12, 10, 0.12);
-  --border-strong:  rgba(13, 12, 10, 0.24);
+  --border-subtle:  rgba(245, 240, 232, 0.06);
+  --border-default: rgba(245, 240, 232, 0.12);
+  --border-strong:  rgba(245, 240, 232, 0.24);
 
-  --surface-1: rgba(0,0,0,0.03);
-  --surface-2: rgba(0,0,0,0.06);
-  --surface-3: rgba(0,0,0,0.09);
+  --surface-1: rgba(255, 255, 255, 0.03);
+  --surface-2: rgba(255, 255, 255, 0.06);
+  --surface-3: rgba(255, 255, 255, 0.09);
 
-  --glass-bg:        rgba(250, 247, 242, 0.82);
-  --glass-bg-strong: rgba(250, 247, 242, 0.96);
-  --glass-border:    rgba(13, 12, 10, 0.08);
+  --glass-bg:        rgba(16, 16, 14, 0.85);
+  --glass-bg-strong: rgba(10, 10, 8, 0.96);
+  --glass-border:    rgba(245, 240, 232, 0.08);
 
-  --shadow-sm:  0 1px 2px rgba(0,0,0,0.08);
-  --shadow-md:  0 4px 16px rgba(0,0,0,0.10);
-  --shadow-lg:  0 12px 48px rgba(0,0,0,0.12);
-  --shadow-xl:  0 24px 80px rgba(0,0,0,0.15);
-  --shadow-accent: 0 0 40px rgba(232, 96, 31, 0.15);
+  --shadow-sm:  0 1px 2px rgba(0,0,0,0.4);
+  --shadow-md:  0 4px 16px rgba(0,0,0,0.5);
+  --shadow-lg:  0 12px 48px rgba(0,0,0,0.6);
+  --shadow-xl:  0 24px 80px rgba(0,0,0,0.7);
+  --shadow-accent: 0 0 40px rgba(232, 96, 31, 0.25);
 }
 
 /* ─── Layout Utilities ─────────────────────────────────────────────────────── */
@@ -422,6 +422,12 @@ code, pre, .mono {
 .card--interactive { cursor: pointer; }
 .card--interactive:hover { border-color: var(--accent-border); }
 
+.vertical-card:hover {
+  border-color: var(--accent-border) !important;
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-3px);
+}
+
 .card--glass {
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
@@ -600,10 +606,64 @@ code, pre, .mono {
   border-top: 1px solid var(--border-subtle);
 }
 
+/* Accessibility skip link */
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 8px;
+  background: var(--accent);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  z-index: 9999;
+  transition: top 0.15s ease;
+}
+.skip-link:focus {
+  top: 8px;
+}
+
+/* Footer link */
+.footer-link {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  transition: color 150ms;
+}
+.footer-link:hover {
+  color: var(--text-primary);
+}
+
 .skill-card__activations {
   font-size: var(--text-xs);
   color: var(--text-tertiary);
 }
+
+/* ─── Workflow Studio ─────────────────────────────────────────────────────── */
+
+.workflow-page { min-height: 100vh; }
+.workflow-builder { max-width: 1120px; margin-inline: auto; }
+.workflow-builder__intro { max-width: 680px; margin-bottom: var(--space-12); }
+.workflow-builder__intro h1 { font-family: var(--font-display); font-size: clamp(3rem, 7vw, 6rem); font-weight: 400; letter-spacing: -0.04em; line-height: .93; margin-top: var(--space-4); }
+.workflow-builder__intro h1 em { color: var(--accent); }
+.workflow-builder__intro p { color: var(--text-secondary); font-size: var(--text-lg); max-width: 52ch; margin-top: var(--space-5); }
+.workflow-builder__templates { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-6); }
+.workflow-template { display: inline-flex; align-items: center; gap: var(--space-2); padding: 10px 14px; border: 1px solid var(--border-default); border-radius: var(--radius-full); color: var(--text-secondary); font-size: var(--text-sm); transition: color var(--duration-fast), background var(--duration-fast), border-color var(--duration-fast); }
+.workflow-template:hover, .workflow-template--selected { color: var(--text-primary); border-color: var(--accent-border); background: var(--accent-muted); }
+.workflow-template:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.workflow-canvas { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: var(--space-4); padding: clamp(1.25rem, 4vw, 4rem); border: 1px solid var(--border-default); border-radius: var(--radius-2xl); background: var(--bg-surface); box-shadow: var(--shadow-lg); }
+.workflow-canvas__arrow { color: var(--text-tertiary); }
+.workflow-node { min-height: 190px; display: flex; flex-direction: column; justify-content: center; padding: var(--space-6); border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); background: var(--bg-elevated); }
+.workflow-node--featured { background: var(--text-primary); color: var(--text-inverse); border-color: var(--text-primary); transform: translateY(-12px); box-shadow: var(--shadow-md); }
+.workflow-node__icon { display: grid; place-items: center; width: 38px; height: 38px; color: var(--accent); background: var(--accent-muted); border-radius: var(--radius-md); margin-bottom: var(--space-6); }
+.workflow-node--featured .workflow-node__icon { background: var(--accent); color: #fff; }
+.workflow-node__label { font-size: var(--text-xs); color: var(--text-tertiary); text-transform: uppercase; font-weight: 700; letter-spacing: .08em; margin-bottom: var(--space-2); }
+.workflow-node--featured .workflow-node__label { color: color-mix(in srgb, var(--text-inverse) 65%, transparent); }
+.workflow-node strong { font-size: var(--text-lg); line-height: 1.25; }
+.workflow-builder__footer { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); padding: var(--space-6) 0; }
+.workflow-builder__footer p, .workflow-builder__confirmation { color: var(--text-secondary); font-size: var(--text-sm); }
+.workflow-builder__status { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--text-tertiary); }
+.workflow-builder__confirmation { padding: var(--space-3) var(--space-4); background: var(--accent-muted); border-radius: var(--radius-md); }
 
 /* ─── Hero Section ───────────────────────────────────────────────────────────── */
 
@@ -629,11 +689,12 @@ code, pre, .mono {
 .hero__content {
   position: relative;
   z-index: 1;
-  max-width: 900px;
+  max-width: 760px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-8);
+  margin-inline: max(var(--space-6), calc((100vw - 1200px) / 2));
 }
 
 .hero__eyebrow {
@@ -668,7 +729,7 @@ code, pre, .mono {
   font-size: clamp(1rem, 2vw, 1.25rem);
   line-height: 1.7;
   color: var(--text-secondary);
-  max-width: 600px;
+  max-width: 540px;
   font-weight: 300;
 }
 
@@ -677,7 +738,7 @@ code, pre, .mono {
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .hero__scroll-hint {
@@ -1182,6 +1243,11 @@ code, pre, .mono {
 }
 
 @media (max-width: 768px) {
+  .hero__content { margin-inline: var(--space-6); }
+  .workflow-canvas { grid-template-columns: 1fr; }
+  .workflow-canvas__arrow { transform: rotate(90deg); justify-self: center; }
+  .workflow-node--featured { transform: none; }
+  .workflow-builder__footer { align-items: flex-start; flex-direction: column; }
   .container { padding-inline: var(--space-4); }
   .section { padding-block: var(--space-16); }
   .section--lg { padding-block: var(--space-20); }

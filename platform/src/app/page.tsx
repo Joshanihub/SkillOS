@@ -362,6 +362,7 @@ export default async function HomePage() {
                   key={v.slug}
                   href={`/verticals/${v.slug}`}
                   id={`vertical-${v.slug}`}
+                  className="vertical-card"
                   style={{
                     display: "flex",
                     flexDirection: "column",
@@ -374,16 +375,6 @@ export default async function HomePage() {
                     textAlign: "center",
                     transition: "border-color 0.25s, transform 0.5s cubic-bezier(0.16,1,0.3,1), box-shadow 0.5s",
                     cursor: "pointer",
-                  }}
-                  onMouseEnter={e => {
-                    (e.currentTarget as HTMLElement).style.borderColor = "var(--accent-border)";
-                    (e.currentTarget as HTMLElement).style.transform = "translateY(-3px)";
-                    (e.currentTarget as HTMLElement).style.boxShadow = "var(--shadow-lg)";
-                  }}
-                  onMouseLeave={e => {
-                    (e.currentTarget as HTMLElement).style.borderColor = "var(--border-subtle)";
-                    (e.currentTarget as HTMLElement).style.transform = "";
-                    (e.currentTarget as HTMLElement).style.boxShadow = "";
                   }}
                 >
                   <span style={{ fontSize: "1.75rem" }}>{v.icon}</span>

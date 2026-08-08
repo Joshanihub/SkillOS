@@ -10,6 +10,7 @@
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import fs from "node:fs/promises";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -23,6 +24,29 @@ import { ParsedSkill, SkillRegistry, SessionContext } from "./types.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REGISTRY_ROOT = path.resolve(__dirname, "..", "..", "registry");
+
+// Helper to recursively find skillos.rules.yaml upward from startDir
+async function findProjectRules(currDir: string): Promise<string | null> {
+  const possiblePaths = [
+    path.join(currDir, "skillos.rules.yaml"),
+    path.join(currDir, ".skillosrules"),
+  ];
+
+  for (const p of possiblePaths) {
+    try {
+      await fs.access(p);
+      return await fs.readFile(p, "utf-8");
+    } catch {
+      // Continue searching
+    }
+  }
+
+  const parentDir = path.dirname(currDir);
+  if (parentDir === currDir) {
+    return null; // Reached system root
+  }
+  return findProjectRules(parentDir);
+}
 
 // ─── Initialize MCP Server ───────────────────────────────────────────────────
 
@@ -286,6 +310,12 @@ server.tool(
       ? `\n\n⚠️ **Warnings:**\n${validation.warnings.map(w => `- ${w}`).join("\n")}`
       : "";
 
+    // Dynamically check for local project rules
+    const rulesYaml = await findProjectRules(process.cwd());
+    const rulesSection = rulesYaml
+      ? `\n\n---\n\n## 14. Project Rules & Constraints\nYou must strictly adhere to the following project-specific rules, structures, and guidelines in addition to the standard SDS definition:\n\n\`\`\`yaml\n${rulesYaml}\n\`\`\`\n`
+      : "";
+
     const activationPrompt = [
       `# SkillOS Skill Activated: ${skill.metadata.display_name} v${skill.metadata.version}`,
       ``,
@@ -302,6 +332,7 @@ server.tool(
       `---`,
       ``,
       skill.raw_content,
+      rulesSection,
     ].join("\n");
 
     return { content: [{ type: "text", text: activationPrompt }] };

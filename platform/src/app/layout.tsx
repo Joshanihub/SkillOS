@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Script from "next/script";
 import "@/styles/globals.css";
 import { Nav } from "@/components/Nav";
 import { Providers } from "@/components/Providers";
@@ -26,39 +27,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        {/*
-          Anti-FOUC: read theme from localStorage before first paint.
-          Default is dark (no data-theme attr). Light mode sets data-theme="light".
-        */}
-        <script
+      <body>
+        {/* Anti-FOUC: read theme from localStorage before first paint. */}
+        <Script
           id="theme-script"
+          strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem('skillos-theme'),p=window.matchMedia('(prefers-color-scheme:light)').matches;if(t==='light'||(!t&&p)){document.documentElement.setAttribute('data-theme','light');}}catch(e){}`,
+            __html: `try{var t=localStorage.getItem('skillos-theme');if(t!=='dark'){document.documentElement.setAttribute('data-theme','light');}}catch(e){document.documentElement.setAttribute('data-theme','light');}`,
           }}
         />
-      </head>
-      <body>
         <Providers session={session}>
           {/* Skip-to-content for keyboard accessibility */}
-          <a
-            href="#main-content"
-            style={{
-              position: "absolute",
-              top: -100,
-              left: 8,
-              background: "var(--accent)",
-              color: "#fff",
-              padding: "8px 16px",
-              borderRadius: "var(--radius-md)",
-              fontWeight: 600,
-              fontSize: "var(--text-sm)",
-              zIndex: 9999,
-              transition: "top 0.1s",
-            }}
-            onFocus={e => { (e.target as HTMLAnchorElement).style.top = "8px"; }}
-            onBlur={e => { (e.target as HTMLAnchorElement).style.top = "-100px"; }}
-          >
+          <a href="#main-content" className="skip-link">
             Skip to content
           </a>
 
@@ -127,13 +107,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                         <li key={href} style={{ marginBottom: "var(--space-2)" }}>
                           <Link
                             href={href}
-                            style={{
-                              fontSize: "var(--text-sm)",
-                              color: "var(--text-secondary)",
-                              transition: "color 150ms",
-                            }}
-                            onMouseEnter={e => { (e.target as HTMLElement).style.color = "var(--text-primary)"; }}
-                            onMouseLeave={e => { (e.target as HTMLElement).style.color = "var(--text-secondary)"; }}
+                            className="footer-link"
                           >
                             {label}
                           </Link>

@@ -6,7 +6,7 @@
  * Persists dark/light mode to localStorage and applies
  * `data-theme="light"` attribute to <html> for CSS variable switching.
  *
- * Default: dark mode (no attribute).
+ * Default: light mode. Dark mode is an explicit preference.
  */
 
 import { createContext, useContext, useEffect, useState } from "react";
@@ -24,13 +24,13 @@ const ThemeContext = createContext<ThemeContextValue>({
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>("light");
 
   useEffect(() => {
     const saved = localStorage.getItem("skillos-theme") as Theme | null;
     const preferred = window.matchMedia("(prefers-color-scheme: light)").matches
       ? "light"
-      : "dark";
+      : "light";
     const initial = saved ?? preferred;
     setTheme(initial);
     applyTheme(initial);
@@ -38,11 +38,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   function applyTheme(t: Theme) {
     const html = document.documentElement;
-    if (t === "light") {
-      html.setAttribute("data-theme", "light");
-    } else {
-      html.removeAttribute("data-theme");
-    }
+    html.setAttribute("data-theme", t);
   }
 
   function toggle() {
