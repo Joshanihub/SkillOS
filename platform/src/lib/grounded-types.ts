@@ -1,0 +1,57 @@
+export type ClaimStatus = "cited" | "inferred" | "uncited";
+
+export interface EvidenceRecord {
+  title: string;
+  url: string;
+  snippet: string;
+  publishedAt?: string;
+  retrievedAt: string;
+  score: number;
+}
+
+export interface GroundedClaim {
+  content: string;
+  status: ClaimStatus;
+  evidenceIndexes: number[];
+}
+
+export interface GroundedAnswer {
+  question: string;
+  industry?: string;
+  what: string;
+  why: string;
+  when: string;
+  how: string;
+  evidence: EvidenceRecord[];
+  claims: GroundedClaim[];
+  confidence: number;
+  limitations: string[];
+  requiresCaution: boolean;
+  createdAt: string;
+}
+
+export interface ResearchProvider {
+  search(query: string, options?: { maxResults?: number }): Promise<EvidenceRecord[]>;
+}
+
+export interface AnswerModelProvider {
+  synthesize(input: { question: string; industry?: string; evidence: EvidenceRecord[] }): Promise<Pick<GroundedAnswer, "what" | "why" | "when" | "how">>;
+}
+
+export interface WorkflowStep {
+  kind: "research" | "skill" | "approval" | "slack_delivery";
+  label: string;
+  config?: Record<string, string>;
+}
+
+export interface WorkflowArtifact {
+  kind: "grounded_answer" | "slack_draft" | "delivery_receipt";
+  content: string;
+  createdAt: string;
+}
+
+export interface ExecutorResult {
+  status: "succeeded" | "failed" | "skipped";
+  artifacts: WorkflowArtifact[];
+  error?: string;
+}

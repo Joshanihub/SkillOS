@@ -210,9 +210,16 @@ export default async function SkillsPage({
                       {skill.accessLevel === "ordinary" ? "Free" : skill.accessLevel === "premium" ? "PRO" : "Enterprise"}
                     </span>
                   </div>
-                  <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 600 }}>
-                    v{skill.version}
-                  </span>
+                  <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+                    <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 600 }}>
+                      v{skill.version}
+                    </span>
+                    {skill.activationCount > 0 && (
+                      <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 500 }}>
+                        · {skill.activationCount} uses
+                      </span>
+                    )}
+                  </div>
                 </div>
               </Link>
             );

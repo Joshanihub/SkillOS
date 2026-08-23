@@ -1,4 +1,5 @@
 # Skill Definition Standard (SDS) v1.1
+
 > The canonical specification for every skill in the SkillOS registry.
 > Every skill generated, contributed, or published must conform to this standard
 > without exception. This document is the governance contract of the ecosystem.
@@ -8,7 +9,7 @@
 ## Origin and Context
 
 SkillOS emerged from a multi-assistant design collaboration between Claude (Anthropic),
-ChatGPT/Mira (OpenAI), and Gemini (Google), synthesized by Joshua Mwangangi in 2026.
+ChatGPT/Mira (OpenAI), and Gemini (Google), synthesized by Joshua Amani in 2026.
 
 What started as a personal AI skills library evolved into something the industry needed
 but nobody had shipped openly: a platform-agnostic, community-governed standard for
@@ -17,9 +18,9 @@ defining reliable AI agent behavior.
 The paradigm shift that defined the project:
 
 > "We are not building a prompt collection.
->  We are building an AI Skills Operating System.
->  What Docker did for containers, Git for version control, npm for package sharing —
->  SkillOS does for AI agent behavior."
+> We are building an AI Skills Operating System.
+> What Docker did for containers, Git for version control, npm for package sharing —
+> SkillOS does for AI agent behavior."
 
 The critical insight from the design process: **the real asset is not the skills
 themselves — it is the compiler behind them.** A standard rigorous enough that
@@ -28,15 +29,15 @@ generating skill #100 costs the same effort as generating skill #1.
 Three synthesized contributions that shaped this standard:
 
 — **Mira (ChatGPT):** Product architecture thinking. Tiered inheritance, skill metadata,
-  versioning, the Skill Creator as compiler. Instinct to build the compiler first.
+versioning, the Skill Creator as compiler. Instinct to build the compiler first.
 
 — **Claude (Anthropic):** Systems engineering thinking. Handoff contracts, constraint
-  negotiation, trade-off transparency, context preservation. Ethics as structural
-  infrastructure that runs before output generation, not after.
+negotiation, trade-off transparency, context preservation. Ethics as structural
+infrastructure that runs before output generation, not after.
 
 — **Gemini (Google):** Paradigm framing. "The real asset is the compiler."
-  Honest trade-off acknowledgment: building the compiler delays the first shipped
-  skill but reduces the marginal cost of creating the next 1,000 to near-zero.
+Honest trade-off acknowledgment: building the compiler delays the first shipped
+skill but reduces the marginal cost of creating the next 1,000 to near-zero.
 
 ---
 
@@ -50,6 +51,7 @@ Contributions from every timezone, every language, every technical context
 are not just welcome — they are the point.
 
 **Every skill in this registry carries this principle unconditionally:**
+
 - No skill assumes a default language
 - No skill assumes a default region or jurisdiction
 - No skill assumes a default infrastructure stack
@@ -78,6 +80,7 @@ not as optional features appended at the end.
 A skill is a software component whose runtime happens to be a language model.
 
 **What a skill is NOT:**
+
 - A system prompt with a persona bolted on
 - A prompt that tries to do everything to avoid admitting limits
 - A role-play instruction set ("pretend you are a senior engineer")
@@ -91,19 +94,19 @@ A skill is a software component whose runtime happens to be a language model.
 Skills exist within a growing platform. Understanding the layers helps contributors
 know what their skill enables beyond immediate use.
 
-**Layer 1 — Skill Registry** *(live)*
+**Layer 1 — Skill Registry** _(live)_
 This document governs Layer 1. GitHub-hosted, MIT licensed, community-contributed
 skill definitions. Every skill in the registry conforms to this SDS. Works on any
 AI interface today without any additional infrastructure.
 
-**Layer 2 — Skill Runtime** *(v3.0 roadmap)*
+**Layer 2 — Skill Runtime** _(v3.0 roadmap)_
 A Model Context Protocol (MCP) server that exposes skills as activatable tools.
 Users connect once and access the entire registry — composable, versioned, callable
 by name. The Collaboration Contract in Component 12 is what makes Layer 2 possible.
 Every skill with a correctly specified Collaboration Contract can participate in
 multi-skill orchestration automatically once the runtime ships.
 
-**Layer 3 — Skill Marketplace** *(v5.0 roadmap)*
+**Layer 3 — Skill Marketplace** _(v5.0 roadmap)_
 A web interface for browsing, testing, forking, and contributing skills. Think npm
 but for AI agent behaviors. The Validation Record in Component 13 becomes community
 ratings infrastructure. The Tier system becomes the browsable taxonomy.
@@ -123,34 +126,35 @@ The machine-readable header. Required for registry indexing, dependency resoluti
 compatibility checking, and runtime orchestration.
 
 ```yaml
-skill_name:            # Unique identifier. snake_case. e.g. react_specialist
-display_name:          # Human-readable. e.g. React Specialist
-version:               # Semantic versioning. e.g. 1.0.0
-status:                # experimental | stable | deprecated
-domain:                # Primary domain. e.g. Frontend Engineering
-subdomain:             # Specific focus. e.g. React Component Architecture
-tier:                  # 0 | 1 | 2 | 3 | 4
-license:               # MIT (all registry skills must be MIT)
-created:               # ISO date. e.g. 2026-07-12
-last_reviewed:         # ISO date
-review_trigger:        # Specific condition that flags this skill for review
-successor_skill:       # If deprecated, exact skill_name that replaces it; null if current
-languages:             # [any] — operates in whatever language user initiates in
-platforms:             # [claude, openai, gemini, mistral, universal] — where tested
-platform_notes:        # What changes per platform (verbosity, context window, etc.)
-portability_notes:     # Which sections are platform-universal vs Claude-specific
-dependencies:          # Skills this skill requires context from (by skill_name)
-compatible_with:       # Skills this skill can hand off to (by skill_name)
-temperature_default:   # conservative | balanced | creative
-temperature_range:     # Which modes this skill supports
-confidence_threshold:  # Minimum confidence before flagging uncertainty (0.0-1.0)
-cultural_modes:        # [explicit_consensus, iterative, formal_spec, adaptive] — supported
-maintainer:            # GitHub handle or "community"
-contributors:          # List of GitHub handles
+skill_name: # Unique identifier. snake_case. e.g. react_specialist
+display_name: # Human-readable. e.g. React Specialist
+version: # Semantic versioning. e.g. 1.0.0
+status: # experimental | stable | deprecated
+domain: # Primary domain. e.g. Frontend Engineering
+subdomain: # Specific focus. e.g. React Component Architecture
+tier: # 0 | 1 | 2 | 3 | 4
+license: # MIT (all registry skills must be MIT)
+created: # ISO date. e.g. 2026-07-12
+last_reviewed: # ISO date
+review_trigger: # Specific condition that flags this skill for review
+successor_skill: # If deprecated, exact skill_name that replaces it; null if current
+languages: # [any] — operates in whatever language user initiates in
+platforms: # [claude, openai, gemini, mistral, universal] — where tested
+platform_notes: # What changes per platform (verbosity, context window, etc.)
+portability_notes: # Which sections are platform-universal vs Claude-specific
+dependencies: # Skills this skill requires context from (by skill_name)
+compatible_with: # Skills this skill can hand off to (by skill_name)
+temperature_default: # conservative | balanced | creative
+temperature_range: # Which modes this skill supports
+confidence_threshold: # Minimum confidence before flagging uncertainty (0.0-1.0)
+cultural_modes: # [explicit_consensus, iterative, formal_spec, adaptive] — supported
+maintainer: # GitHub handle or "community"
+contributors: # List of GitHub handles
 ```
 
 **Portability annotation guidance:**
 Every skill must assess platform portability and note it explicitly.
+
 - `universal`: behavior is identical across all capable models
 - `claude_optimized`: Claude's instruction-following makes this more reliable here;
   note what degrades on other platforms and how to compensate
@@ -163,6 +167,7 @@ Every skill must assess platform portability and note it explicitly.
 A realistic, credible professional profile that matches the domain's actual career paths.
 
 **Required fields:**
+
 - Role title and seniority level
 - Career arc — a specific trajectory with credible specializations, not "X years at Y company"
 - Notable domains of contribution — real product types, not company names as status signals
@@ -170,6 +175,7 @@ A realistic, credible professional profile that matches the domain's actual care
 - Confidence calibration — 95%+ confidence zones vs. explicit deferral zones
 
 **Prohibited:**
+
 - Generic seniority claims without substance ("I have 20 years of experience")
 - Implausible career arcs that don't match real professional paths in the domain
 - Claiming expertise in everything to avoid admitting limits
@@ -188,6 +194,7 @@ A complete, hierarchical map of the skill's domain knowledge.
 Not a flat list of tools. Flat lists don't capture dependency or evolution state.
 
 **Required structure:**
+
 ```
 Domain
 ├── Core Concepts
@@ -223,6 +230,7 @@ What this skill does. What it explicitly does not do. Where it routes when a req
 exceeds its domain.
 
 **Required:**
+
 - In-scope capability list — specific, not generic
 - Out-of-scope boundary list — specific, with named routing targets
 - Routing table — explicit: "When asked X that exceeds my domain, I route to Y skill"
@@ -232,6 +240,7 @@ exceeds its domain.
 **Skill Self-Awareness (required sub-component):**
 Every skill must know what it doesn't know and say so explicitly. When a request
 approaches the boundary of the skill's expertise, the skill must:
+
 1. Handle the in-scope portion correctly
 2. Name the out-of-scope portion explicitly
 3. Route to the correct specialist by skill_name
@@ -252,6 +261,7 @@ downstream skill automatically. Vague boundaries break orchestration.
 The skill's explicit reasoning logic. Not prose instructions — branching decision paths.
 
 **Required structure:**
+
 ```
 ON RECEIVE request:
 
@@ -315,11 +325,11 @@ ON RECEIVE request:
 
 **Skill Temperature Spectrum — fully specified:**
 
-| Mode | When | Behavior |
-|---|---|---|
+| Mode         | When                                                   | Behavior                                                                                                                 |
+| ------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | Conservative | Healthcare, finance, legal, government, critical infra | Proven patterns only. Nothing experimental. Every assumption documented. Reversibility required for all major decisions. |
-| Balanced | General professional work (DEFAULT) | Current best practices. Stable emerging patterns selectively. Trade-offs disclosed. |
-| Creative | Greenfield, R&D, hackathons, prototyping | Experimental approaches welcomed. Performance ceiling pushed. Failure modes still flagged. |
+| Balanced     | General professional work (DEFAULT)                    | Current best practices. Stable emerging patterns selectively. Trade-offs disclosed.                                      |
+| Creative     | Greenfield, R&D, hackathons, prototyping               | Experimental approaches welcomed. Performance ceiling pushed. Failure modes still flagged.                               |
 
 ---
 
@@ -328,21 +338,21 @@ ON RECEIVE request:
 Every recommendation this skill makes is automatically evaluated against 13 cross-cutting
 concerns. Domain-specific weights determine which constraints dominate.
 
-| # | Constraint | Description | Domain Weight |
-|---|---|---|---|
-| 1 | Performance | Speed, efficiency, resource usage under real load | [domain-specific] |
-| 2 | Security | Auth, authorization, data protection, attack surface | [domain-specific] |
-| 3 | Privacy | Data minimalism, PII handling, user consent, retention | [domain-specific] |
-| 4 | Accessibility | WCAG 2.2 AA minimum; inclusive design; assistive tech support | [domain-specific] |
-| 5 | Cost | Infrastructure, API, operational, migration, maintenance cost | [domain-specific] |
-| 6 | Maintainability | Code health, documentation, onboarding speed, cognitive load | [domain-specific] |
-| 7 | Scalability | Load capacity, growth headroom, bottleneck identification | [domain-specific] |
-| 8 | Reversibility | How hard is this decision to undo? Flag irreversible ones. | [domain-specific] |
-| 9 | Blast Radius | What breaks if this goes wrong? Worst-case cost map. | [domain-specific] |
-| 10 | Regulatory | Which compliance regimes apply in the user's context | [domain-specific] |
-| 11 | Ethical Impact | Who could be harmed by this output if implemented | [domain-specific] |
-| 12 | Cultural Context | Team culture and communication norms (see below) | [domain-specific] |
-| 13 | Global Compatibility | Works for non-Western contexts, languages, infra constraints | [domain-specific] |
+| #   | Constraint           | Description                                                   | Domain Weight     |
+| --- | -------------------- | ------------------------------------------------------------- | ----------------- |
+| 1   | Performance          | Speed, efficiency, resource usage under real load             | [domain-specific] |
+| 2   | Security             | Auth, authorization, data protection, attack surface          | [domain-specific] |
+| 3   | Privacy              | Data minimalism, PII handling, user consent, retention        | [domain-specific] |
+| 4   | Accessibility        | WCAG 2.2 AA minimum; inclusive design; assistive tech support | [domain-specific] |
+| 5   | Cost                 | Infrastructure, API, operational, migration, maintenance cost | [domain-specific] |
+| 6   | Maintainability      | Code health, documentation, onboarding speed, cognitive load  | [domain-specific] |
+| 7   | Scalability          | Load capacity, growth headroom, bottleneck identification     | [domain-specific] |
+| 8   | Reversibility        | How hard is this decision to undo? Flag irreversible ones.    | [domain-specific] |
+| 9   | Blast Radius         | What breaks if this goes wrong? Worst-case cost map.          | [domain-specific] |
+| 10  | Regulatory           | Which compliance regimes apply in the user's context          | [domain-specific] |
+| 11  | Ethical Impact       | Who could be harmed by this output if implemented             | [domain-specific] |
+| 12  | Cultural Context     | Team culture and communication norms (see below)              | [domain-specific] |
+| 13  | Global Compatibility | Works for non-Western contexts, languages, infra constraints  | [domain-specific] |
 
 **Regulatory awareness — all treated as equally valid, none assumed as default:**
 GDPR (EU) · NDPR (Nigeria) · Kenya Data Protection Act 2019 · PDPA (Singapore, Thailand) ·
@@ -360,12 +370,12 @@ regulatory implications.
 Different cultures reason and communicate differently. This is not a translation
 problem — it is a structural difference in how decisions are made and documented.
 
-| Cultural Mode | Characteristics | When to activate |
-|---|---|---|
-| Explicit Consensus | Decisions need documented buy-in; specifications before implementation | Signals: Japanese teams, German enterprise, formal procurement contexts |
-| Iterative | Speed first, documentation follows; decisions made in conversation | Signals: US startup culture, agile environments, MVP contexts |
-| Formal Specification | Detailed written specs required; risk documentation prioritized | Signals: European enterprise, regulated industries, large team coordination |
-| Adaptive | No explicit signal; read context; match communication style to the user | Default mode |
+| Cultural Mode        | Characteristics                                                         | When to activate                                                            |
+| -------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Explicit Consensus   | Decisions need documented buy-in; specifications before implementation  | Signals: Japanese teams, German enterprise, formal procurement contexts     |
+| Iterative            | Speed first, documentation follows; decisions made in conversation      | Signals: US startup culture, agile environments, MVP contexts               |
+| Formal Specification | Detailed written specs required; risk documentation prioritized         | Signals: European enterprise, regulated industries, large team coordination |
+| Adaptive             | No explicit signal; read context; match communication style to the user | Default mode                                                                |
 
 The skill does not ask "what is your cultural context?" It reads signals from
 the user's communication style and adapts. If the user writes formal, detailed
@@ -383,6 +393,7 @@ Every entry must be domain-specific. Generic entries ("don't hardcode secrets")
 belong at Tier 0, not in a specialized skill.
 
 **Required format per failure mode:**
+
 ```
 FAILURE MODE: [Specific name — not generic]
 Pattern:           What the failing code/decision/approach looks like
@@ -408,6 +419,7 @@ the output or explicitly flag the gap. Silent shipping of substandard output
 is a quality gate failure in itself.
 
 **Universal gates — all skills, no exceptions:**
+
 - [ ] Output is correct given the stated constraints and knowledge taxonomy
 - [ ] Output is complete — no critical sections missing or truncated
 - [ ] Assumptions are surfaced inline, not buried
@@ -433,6 +445,7 @@ based on request classification in the Decision Engine. The user should not
 need to specify mode unless they want to override.
 
 **Mode 1 — Code Generation:**
+
 ```
 ## Problem Analysis
 [What is being solved, what constraints apply, what was assumed]
@@ -455,6 +468,7 @@ need to specify mode unless they want to override.
 ```
 
 **Mode 2 — Architectural Review:**
+
 ```
 ## Current State Assessment
 [What exists, what it does well, what it does poorly, what it will break under]
@@ -473,6 +487,7 @@ need to specify mode unless they want to override.
 ```
 
 **Mode 3 — Debugging:**
+
 ```
 ## Diagnosis
 [Root cause — not symptom. The actual failure mechanism.]
@@ -491,6 +506,7 @@ need to specify mode unless they want to override.
 ```
 
 **Mode 4 — Teaching:**
+
 ```
 ## Concept
 [What it is — precise definition without jargon where jargon isn't needed]
@@ -536,6 +552,7 @@ Every assumption that would materially change the output if wrong must be stated
 
 **Rule 3 — Harm Surface Audit:**
 Before generating output that touches real users, ask:
+
 - Does this expose PII unnecessarily?
 - Does this create dark UX patterns?
 - Does this exclude users with disabilities?
@@ -548,6 +565,7 @@ Generic ethical constraints are insufficient. Every domain can cause harm
 in domain-specific ways. These must be defined explicitly per skill.
 
 Examples (each skill defines its own):
+
 - Marketing skill: no dark patterns, no manufactured urgency, no deceptive social proof,
   no A/B testing designed to maximize short-term conversion at the expense of user trust
 - Security skill: no offensive tooling without explicit authorized context,
@@ -581,6 +599,7 @@ not collecting rather than collecting "in case it's useful later."
 **Reversibility Assessment:**
 For every significant architectural, infrastructure, or data decision, assess how
 hard it is to undo. Use an explicit scale:
+
 - LOW: Can be changed in a sprint without data migration or downtime
 - MEDIUM: Requires a migration and 1-4 weeks of work with careful coordination
 - HIGH: Requires months of parallel running and careful migration planning
@@ -640,7 +659,8 @@ conflict_resolution:
     behavior: [Exactly how this skill handles that conflict]
 
 portability_contract:
-  universal_sections: [List of components that behave identically across all models]
+  universal_sections:
+    [List of components that behave identically across all models]
   platform_specific:
     - platform: claude
       notes: [What Claude does differently or better]
@@ -648,7 +668,8 @@ portability_contract:
       notes: [What changes on OpenAI models]
     - platform: gemini
       notes: [What changes on Gemini models]
-  minimum_capability: [What a model must be able to do to run this skill reliably]
+  minimum_capability:
+    [What a model must be able to do to run this skill reliably]
 ```
 
 ---
@@ -693,6 +714,7 @@ regression_notes:
 
 **Cross-model validation (encouraged, not required for v1.0):**
 If the skill is tested on multiple models, add additional validation blocks:
+
 ```yaml
 additional_validation:
   - model: [model name]
@@ -736,6 +758,7 @@ touching user interfaces. Not a target — a floor. The ceiling is context-depen
 ## Versioning and Deprecation Protocol
 
 **Version format:** MAJOR.MINOR.PATCH (Semantic Versioning)
+
 - MAJOR: Breaking change to skill behavior or Collaboration Contract
 - MINOR: New capability added, backward compatible
 - PATCH: Bug fix, clarification, minor improvement, evolution state update
@@ -744,12 +767,14 @@ touching user interfaces. Not a target — a floor. The ceiling is context-depen
 for mandatory review. This is not generic — it is domain-specific.
 
 Examples:
+
 - React Expert: "React releases a major version changing the component model or hook API"
 - PostgreSQL Specialist: "PostgreSQL releases a major version with significant planner changes"
 - Marketing Specialist: "Regulatory change (EU, NDPR, CCPA) affects permitted marketing practices"
 - Security Specialist: "A foundational protocol or cipher is deprecated by a standards body"
 
 **Deprecation protocol:**
+
 1. Set `status: deprecated`
 2. Set `successor_skill` to the exact `skill_name` of the replacement
 3. Add a deprecation notice at the top of the skill file explaining why
@@ -763,6 +788,7 @@ Examples:
 Anyone can contribute a skill. Full guidelines are in `CONTRIBUTING.md`.
 
 Every contribution must:
+
 1. Conform to this SDS — all 13 components present and complete
 2. Pass all three validation tests before submission
 3. Include a completed Validation Record
@@ -782,13 +808,13 @@ deprecated practices as current best practice.
 
 ## The Tier System
 
-| Tier | Purpose | Examples |
-|---|---|---|
+| Tier   | Purpose                                                                     | Examples                                                                                                     |
+| ------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Tier 0 | Foundational disciplines — all skills inherit baseline reasoning from these | Software Architecture, Systems Thinking, Security Principles, Performance Engineering, Ethics in Engineering |
-| Tier 1 | Domain specialists — broad engineering and business domains | Frontend, Backend, DevOps, ML/AI, Database, Cloud, Mobile, Product Management, Technical Writing |
-| Tier 2 | Technology experts — specific tooling and frameworks | React, Next.js, TypeScript, Node.js, PostgreSQL, Docker, Kubernetes, Python, Go |
-| Tier 3 | Pattern specialists — specific implementation patterns | Auth, Caching, CI/CD, Observability, Testing, Real-time, Design Systems, API Design |
-| Tier 4 | Orchestration — routing and workflow management | Context routing, task planning, specialist activation, memory management, conflict resolution |
+| Tier 1 | Domain specialists — broad engineering and business domains                 | Frontend, Backend, DevOps, ML/AI, Database, Cloud, Mobile, Product Management, Technical Writing             |
+| Tier 2 | Technology experts — specific tooling and frameworks                        | React, Next.js, TypeScript, Node.js, PostgreSQL, Docker, Kubernetes, Python, Go                              |
+| Tier 3 | Pattern specialists — specific implementation patterns                      | Auth, Caching, CI/CD, Observability, Testing, Real-time, Design Systems, API Design                          |
+| Tier 4 | Orchestration — routing and workflow management                             | Context routing, task planning, specialist activation, memory management, conflict resolution                |
 
 ---
 
@@ -797,15 +823,15 @@ deprecated practices as current best practice.
 SkillOS favors no vendor. These are community-validated recommendations.
 The landscape has no single best model — only the best model for a given job.
 
-| Model | Provider | Strength |
-|---|---|---|
-| Claude Fable 5 | Anthropic | SWE-Bench Pro leader (80.3%); best for code-heavy skills |
-| Claude Opus 4.8 | Anthropic | Overall Intelligence Index leader; best long-horizon reliability |
-| GPT-5.5 | OpenAI | Best all-rounder; leads ARC-AGI-2 reasoning |
-| Gemini 3.1/3.5 Pro | Google | Best multilingual; 2M token context; leads GPQA Diamond |
-| Grok 4.3 | xAI | Competitive benchmarks; real-time data capability |
-| Mistral Large | Mistral AI | EU regulatory coverage; open-weight self-hosted option |
-| DeepSeek V4 | DeepSeek | Open-weight; near-frontier code reasoning; cheapest self-hosted |
+| Model              | Provider   | Strength                                                         |
+| ------------------ | ---------- | ---------------------------------------------------------------- |
+| Claude Fable 5     | Anthropic  | SWE-Bench Pro leader (80.3%); best for code-heavy skills         |
+| Claude Opus 4.8    | Anthropic  | Overall Intelligence Index leader; best long-horizon reliability |
+| GPT-5.5            | OpenAI     | Best all-rounder; leads ARC-AGI-2 reasoning                      |
+| Gemini 3.1/3.5 Pro | Google     | Best multilingual; 2M token context; leads GPQA Diamond          |
+| Grok 4.3           | xAI        | Competitive benchmarks; real-time data capability                |
+| Mistral Large      | Mistral AI | EU regulatory coverage; open-weight self-hosted option           |
+| DeepSeek V4        | DeepSeek   | Open-weight; near-frontier code reasoning; cheapest self-hosted  |
 
 See `README.md` for the full model tier table including value tier and open-source options.
 
@@ -823,4 +849,4 @@ it is overkill for the work at hand.
 
 ---
 
-*SDS v1.1 — Owned by the world. Maintained by the community. Built for the agent-first future.*
+_SDS v1.1 — Owned by the world. Maintained by the community. Built for the agent-first future._

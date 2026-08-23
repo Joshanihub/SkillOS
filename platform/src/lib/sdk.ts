@@ -3,6 +3,7 @@
  *
  * Lightweight programmatic SDK client for interacting with SkillOS Platform & MCP Runtime.
  */
+import { prisma } from "./prisma";
 
 export interface SkillOSClientOptions {
   apiKey?: string;
@@ -40,10 +41,26 @@ export class SkillOSClient {
    * Activate a skill by name and retrieve the governance system prompt.
    */
   async activateSkill(options: ActivateSkillOptions): Promise<SkillActivationResponse> {
+    const skill = await prisma.skill.findUnique({
+      where: { skillName: options.skillName }
+    });
+
+    if (!skill) {
+      throw new Error(`SkillOS Registry Error: Skill '${options.skillName}' not found.`);
+    }
+
+    // Track usage
+    await prisma.skillActivation.create({
+      data: {
+        skillName: skill.skillName,
+        source: "sdk"
+      }
+    });
+
     return {
-      skillName: options.skillName,
-      version: options.version ?? "1.0.0",
-      systemPrompt: `# SkillOS Activated: ${options.skillName}\nOperating under SDS v1.1 compliance. Region: ${this.region}`,
+      skillName: skill.skillName,
+      version: skill.version,
+      systemPrompt: skill.content, // Real system prompt/markdown from DB
       allowed: true,
       region: this.region,
     };
@@ -53,14 +70,17 @@ export class SkillOSClient {
    * Query project memory records
    */
   async getProjectMemory(query?: { category?: string; search?: string }) {
-    return [
-      {
-        id: "mem_01",
-        title: "ADR-001: PostgreSQL with Prisma ORM",
-        category: query?.category ?? "adr",
-        content: "Decision: Standardize on PostgreSQL with Prisma ORM.",
-        region: this.region
-      }
-    ];
+    const records = await prisma.memoryRecord.findMany({
+      where: query?.category ? { category: query.category } : undefined,
+      orderBy: { timestamp: "desc" }
+    });
+    
+    return records.map((r: any) => ({
+      id: r.id,
+      title: r.title,
+      category: r.category,
+      content: r.content,
+      region: this.region
+    }));
   }
 }

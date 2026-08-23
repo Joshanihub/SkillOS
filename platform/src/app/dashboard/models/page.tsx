@@ -71,10 +71,10 @@ export default function ModelMarketplacePage() {
       {activeTab === "marketplace" && (
         <>
           {/* Models Grid & Calculator */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: "var(--space-8)", alignItems: "start" }}>
+          <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px]" style={{ alignItems: "start" }}>
             
             {/* Model Cards Grid */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: "var(--space-4)" }}>
+            <div className="grid gap-4 sm:grid-cols-2">
               {AI_MODELS.map((model, idx) => (
                 <RevealSection key={model.id} delay={idx * 0.05}>
                   <div

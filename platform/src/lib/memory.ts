@@ -4,20 +4,24 @@
  * Provides persistent project knowledge, Architectural Decision Records (ADRs),
  * skill execution memories, and agent working context across sessions.
  */
+import { prisma } from "./prisma";
 
 export type MemoryCategory = "adr" | "standard" | "execution_pattern" | "agent_context";
 
-export interface MemoryRecord {
+export interface MemoryRecordData {
   id: string;
   title: string;
   category: MemoryCategory;
   content: string;
   tags: string[];
+  isSeeded?: boolean;
   authorSkill?: string;
   timestamp: string;
 }
 
-export const INITIAL_MEMORIES: MemoryRecord[] = [
+export type MemoryRecord = MemoryRecordData;
+
+export const INITIAL_MEMORIES: MemoryRecordData[] = [
   {
     id: "mem_01",
     title: "ADR-001: PostgreSQL with Prisma ORM for Data Layer",
@@ -56,7 +60,7 @@ export const INITIAL_MEMORIES: MemoryRecord[] = [
   }
 ];
 
-export function exportMemoryContext(records: MemoryRecord[]): string {
+export function exportMemoryContext(records: MemoryRecordData[]): string {
   const lines: string[] = [
     `# SkillOS Project Memory Context Export`,
     `# Exported: ${new Date().toISOString()}`,
@@ -75,4 +79,38 @@ export function exportMemoryContext(records: MemoryRecord[]): string {
   });
 
   return lines.join("\n");
+}
+
+export async function getProjectMemories(category?: MemoryCategory): Promise<MemoryRecordData[]> {
+  const records = await prisma.memoryRecord.findMany({
+    where: category ? { category } : undefined,
+    orderBy: { timestamp: "desc" }
+  });
+  
+  return records.map((r: any) => ({
+    id: r.id,
+    title: r.title,
+    category: r.category as MemoryCategory,
+    content: r.content,
+    tags: JSON.parse(r.tags), // TODO: migrate to native array when switching to PostgreSQL
+    isSeeded: r.isSeeded,
+    authorSkill: r.authorSkill ?? undefined,
+    timestamp: r.timestamp.toISOString()
+  }));
+}
+
+export async function addProjectMemory(record: Partial<MemoryRecordData> & { title: string, category: MemoryCategory, content: string }): Promise<void> {
+  const newRecord = await prisma.memoryRecord.create({
+    data: {
+      id: record.id, // optional in Prisma schema (has default cuid)
+      title: record.title,
+      category: record.category,
+      content: record.content,
+      tags: JSON.stringify(record.tags ?? []), // TODO: migrate to native array when switching to PostgreSQL
+      isSeeded: record.isSeeded ?? false,
+      authorSkill: record.authorSkill,
+      timestamp: record.timestamp ? new Date(record.timestamp) : new Date(),
+    }
+  });
+  console.log(`[Memory Layer] Persisted new memory: [${newRecord.category}] ${newRecord.title}`);
 }

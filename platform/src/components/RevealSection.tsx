@@ -66,18 +66,22 @@ export function RevealSection({
 
     const targets = stagger ? el.children : el;
 
-    const anim = gsap.from(targets, {
-      ...fromVars,
-      stagger: stagger ? 0.1 : 0,
-      scrollTrigger: {
-        trigger: el,
-        start: "top 85%",
-        once: true,
+    let anim: gsap.core.Tween | undefined;
+    const trigger = ScrollTrigger.create({
+      trigger: el,
+      start: "top 85%",
+      once: true,
+      onEnter: () => {
+        anim = gsap.from(targets, {
+          ...fromVars,
+          stagger: stagger ? 0.1 : 0,
+        });
       },
     });
 
     return () => {
-      anim.kill();
+      trigger.kill();
+      anim?.kill();
     };
   }, [variant, delay, duration, stagger]);
 

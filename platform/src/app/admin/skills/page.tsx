@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getAllSkills } from "@/lib/skill-reader";
 import { prisma } from "@/lib/prisma";
 import type { AccessLevel } from "@/lib/skill-reader";
+import styles from "../Admin.module.css";
 
 export const metadata: Metadata = { title: "Skill Management — Admin — SkillOS" };
 
@@ -43,24 +44,22 @@ export default async function AdminSkillsPage() {
   const ADMIN_NAV = [
     { href: "/admin",         label: "Overview"   },
     { href: "/admin/skills",  label: "Skills ←"  },
-    { href: "/admin/users",   label: "Users"      },
     { href: "/admin/review",  label: "PR Review"  },
-    { href: "/admin/analytics",label: "Analytics" },
   ];
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", minHeight: "calc(100vh - 64px)" }}>
+    <div className={styles.adminLayout}>
       {/* Sidebar */}
-      <aside style={{ background: "var(--surface-1)", borderRight: "1px solid var(--surface-2)", padding: "var(--space-6)", position: "sticky", top: 64, height: "calc(100vh - 64px)", overflowY: "auto" }}>
-        <div style={{ fontWeight: 700, fontSize: "var(--text-xs)", color: "var(--text-tertiary)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "var(--space-4)" }}>Admin</div>
-        <nav style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+      <aside className={styles.adminSidebar}>
+        <div className={styles.sidebarHeader}>Admin</div>
+        <nav className={styles.navMenu}>
           {ADMIN_NAV.map(({ href, label }) => (
-            <Link key={href} href={href} className="nav__link">{label}</Link>
+            <Link key={href} href={href} className={styles.navLink}>{label}</Link>
           ))}
         </nav>
       </aside>
 
-      <main style={{ padding: "var(--space-8)", overflowX: "auto" }}>
+      <main className={styles.adminMain}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-8)" }}>
           <div>
             <h1 style={{ marginBottom: "var(--space-2)" }}>Skill Management</h1>

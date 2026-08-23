@@ -55,6 +55,7 @@ model User {
   auditLogs      AdminAuditLog[]
   workflows      Workflow[]
   workflowRuns   WorkflowRun[] @relation("WorkflowRunInitiator")
+  answers        AnswerRecord[]
 }
 
 model Account {
@@ -338,6 +339,7 @@ model Workflow {
   user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   org  OrgAccount? @relation(fields: [orgId], references: [id], onDelete: SetNull)
   runs WorkflowRun[]
+  inboundEvents WorkflowInboundEvent[]
 
   @@index([userId, updatedAt])
   @@index([orgId, status])
@@ -359,10 +361,87 @@ model WorkflowRun {
   workflow  Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
   initiator User?    @relation("WorkflowRunInitiator", fields: [initiatedBy], references: [id], onDelete: SetNull)
   events    WorkflowEvent[]
+  attempts  WorkflowRunAttempt[]
 
   @@index([workflowId, createdAt])
   @@index([initiatedBy, createdAt])
   @@index([status])
+}
+
+model WorkflowInboundEvent {
+  id          String   @id @default(cuid())
+  workflowId  String
+  deliveryId  String   @unique
+  eventType   String
+  payloadHash String
+  createdAt   DateTime @default(now())
+
+  workflow Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@index([workflowId, createdAt])
+}
+
+model WorkflowRunAttempt {
+  id          String   @id @default(cuid())
+  runId       String
+  attempt     Int
+  status      String   // "claimed" | "succeeded" | "failed"
+  error       String?
+  startedAt   DateTime @default(now())
+  finishedAt  DateTime?
+
+  run WorkflowRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, attempt])
+  @@index([status, startedAt])
+}
+
+model AnswerRecord {
+  id              String   @id @default(cuid())
+  userId          String
+  question        String
+  industry        String?
+  what            String
+  why             String
+  when            String
+  how             String
+  confidence      Int
+  limitations     String
+  requiresCaution Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  evidence AnswerEvidence[]
+  claims   AnswerClaim[]
+
+  @@index([userId, createdAt])
+}
+
+model AnswerEvidence {
+  id          String   @id @default(cuid())
+  answerId    String
+  title       String
+  url         String
+  snippet     String
+  score       Int
+  publishedAt DateTime?
+  retrievedAt DateTime
+
+  answer AnswerRecord @relation(fields: [answerId], references: [id], onDelete: Cascade)
+
+  @@index([answerId])
+}
+
+model AnswerClaim {
+  id              String @id @default(cuid())
+  answerId        String
+  content         String
+  status          String // "cited" | "inferred" | "uncited"
+  evidenceIndexes String
+
+  answer AnswerRecord @relation(fields: [answerId], references: [id], onDelete: Cascade)
+
+  @@index([answerId])
 }
 
 model WorkflowEvent {
@@ -534,3 +613,21 @@ model SkillActivation {
 
 // UsageRecord is an alias pattern for RateLimitUsage — used in dashboards
 // Access via prisma.rateLimitUsage
+
+// ─── Memory Layer ────────────────────────────────────────────────────────────
+
+model MemoryRecord {
+  id          String   @id @default(cuid())
+  title       String
+  category    String   // "adr" | "standard" | "execution_pattern" | "agent_context"
+  content     String
+  // TODO: migrate to native array when switching to PostgreSQL
+  tags        String   @default("[]") // JSON string array
+  isSeeded    Boolean  @default(false)
+  authorSkill String?
+  timestamp   DateTime @default(now())
+
+  @@index([category])
+  @@index([timestamp])
+}
+

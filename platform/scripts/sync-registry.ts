@@ -1,0 +1,90 @@
+import fs from "fs";
+import path from "path";
+import matter from "gray-matter";
+import { PrismaClient } from "@prisma/client";
+
+const prisma = new PrismaClient();
+const REGISTRY_DIR = path.join(__dirname, "../../registry");
+
+async function walkDir(dir: string): Promise<string[]> {
+  let results: string[] = [];
+  const list = await fs.promises.readdir(dir, { withFileTypes: true });
+  for (const file of list) {
+    const filePath = path.join(dir, file.name);
+    if (file.isDirectory()) {
+      results = results.concat(await walkDir(filePath));
+    } else if (file.name.endsWith(".md")) {
+      results.push(filePath);
+    }
+  }
+  return results;
+}
+
+async function main() {
+  console.log(`Scanning registry directory: ${REGISTRY_DIR}`);
+  const files = await walkDir(REGISTRY_DIR);
+  
+  let synced = 0;
+  let errors = 0;
+
+  for (const filePath of files) {
+    try {
+      const fileText = await fs.promises.readFile(filePath, "utf8");
+      const { data, content } = matter(fileText);
+
+      if (!data.skill_name) {
+        console.warn(`[WARN] Skipping ${filePath} (missing skill_name in frontmatter)`);
+        continue;
+      }
+
+      await prisma.skill.upsert({
+        where: { skillName: data.skill_name },
+        update: {
+          displayName: data.display_name || data.skill_name,
+          version: data.version?.toString() || "1.0.0",
+          status: data.status || "experimental",
+          domain: data.domain || "General",
+          tier: typeof data.tier === "number" ? data.tier : parseInt(data.tier) || 1,
+          accessLevel: data.access_level || "ordinary",
+          license: data.license || "MIT",
+          filePath: path.relative(process.cwd(), filePath),
+          content: fileText, // Full file text as requested
+          // TODO: migrate to native array when switching to PostgreSQL
+          verticalTags: Array.isArray(data.tags) ? data.tags.join(",") : (data.tags || "")
+        },
+        create: {
+          skillName: data.skill_name,
+          displayName: data.display_name || data.skill_name,
+          version: data.version?.toString() || "1.0.0",
+          status: data.status || "experimental",
+          domain: data.domain || "General",
+          tier: typeof data.tier === "number" ? data.tier : parseInt(data.tier) || 1,
+          accessLevel: data.access_level || "ordinary",
+          license: data.license || "MIT",
+          filePath: path.relative(process.cwd(), filePath),
+          content: fileText,
+          // TODO: migrate to native array when switching to PostgreSQL
+          verticalTags: Array.isArray(data.tags) ? data.tags.join(",") : (data.tags || "")
+        }
+      });
+      synced++;
+    } catch (err) {
+      console.error(`[ERROR] Failed to process ${filePath}:`, err);
+      errors++;
+    }
+  }
+
+  console.log(`\nRegistry Sync Complete!`);
+  console.log(`✅ Synced: ${synced}`);
+  if (errors > 0) console.log(`❌ Errors: ${errors}`);
+}
+
+main()
+  .then(async () => {
+    await prisma.$disconnect();
+  })
+  .catch(async (e) => {
+    console.error(e);
+    await prisma.$disconnect();
+    process.exit(1);
+  });

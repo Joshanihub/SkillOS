@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import styles from "./Studio.module.css";
 
 const STEPS = [
   { id: 1, title: "Define your expertise",    desc: "Tell us what domain you want to encode."                       },
@@ -170,10 +171,10 @@ export default function StudioPage() {
   if (phase === "landing") {
     return (
       <div className="container section">
-        <div style={{ textAlign: "center", marginBottom: "var(--space-12)" }}>
-          <div style={{ fontSize: "3.5rem", marginBottom: "var(--space-5)" }}>🎙️</div>
-          <h1 style={{ marginBottom: "var(--space-4)" }}>Skill Studio</h1>
-          <p style={{ maxWidth: "52ch", marginInline: "auto", fontSize: "var(--text-lg)", marginBottom: "var(--space-8)" }}>
+        <div className={styles.landingHeader}>
+          <div className={styles.landingIcon}>🎙️</div>
+          <h1>Skill Studio</h1>
+          <p>
             You don't need to know prompt engineering. Walk through how you work —
             we'll extract the structure and build the skill for you.
           </p>
@@ -182,20 +183,15 @@ export default function StudioPage() {
           </button>
         </div>
 
-        <div id="how-it-works" style={{ maxWidth: 720, marginInline: "auto" }}>
-          <h2 style={{ textAlign: "center", marginBottom: "var(--space-8)" }}>How it works</h2>
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
+        <div id="how-it-works" className={styles.howItWorks}>
+          <h2>How it works</h2>
+          <div className={styles.stepsList}>
             {STEPS.map((step) => (
-              <div key={step.id} className="card" style={{ display: "flex", gap: "var(--space-5)", alignItems: "flex-start" }}>
-                <div style={{
-                  width: 36, height: 36, borderRadius: "var(--radius-full)",
-                  background: "var(--accent)", color: "white",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontFamily: "var(--font-display)", fontWeight: 800, flexShrink: 0,
-                }}>{step.id}</div>
+              <div key={step.id} className={`card ${styles.stepCard}`}>
+                <div className={styles.stepNumber}>{step.id}</div>
                 <div>
-                  <div style={{ fontWeight: 700, marginBottom: "var(--space-1)" }}>{step.title}</div>
-                  <p style={{ margin: 0, fontSize: "var(--text-sm)" }}>{step.desc}</p>
+                  <div className={styles.stepTitle}>{step.title}</div>
+                  <p className={styles.stepDesc}>{step.desc}</p>
                 </div>
               </div>
             ))}
@@ -208,15 +204,15 @@ export default function StudioPage() {
   // ── Extracting ─────────────────────────────────────────────────────────────
   if (phase === "extracting") {
     return (
-      <div className="container section" style={{ textAlign: "center" }}>
-        <div style={{ fontSize: "3rem", marginBottom: "var(--space-6)" }}>✨</div>
+      <div className={`container section ${styles.extractingContainer}`}>
+        <div className={styles.extractingIcon}>✨</div>
         <h2>Extracting skill structure…</h2>
-        <p style={{ marginTop: "var(--space-4)", marginInline: "auto", color: "var(--text-secondary)" }}>
+        <p className={styles.extractingSubtitle}>
           Analysing your demonstration and generating all 13 SDS components.
         </p>
-        <div style={{ marginTop: "var(--space-8)", maxWidth: 360, marginInline: "auto" }}>
+        <div className={styles.extractingList}>
           {SDS_COMPONENT_LABELS.map((label, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginBottom: "var(--space-3)", fontSize: "var(--text-sm)", color: "var(--text-tertiary)" }}>
+            <div key={i} className={styles.extractingItem}>
               <div className="skeleton" style={{ width: 16, height: 16, borderRadius: "var(--radius-full)", flexShrink: 0 }} />
               {String(i + 1).padStart(2, "0")}. {label}
             </div>
@@ -230,51 +226,46 @@ export default function StudioPage() {
   if (phase === "reviewing" && draft) {
     const currentKey = COMPONENT_KEYS[activeComponent];
     return (
-      <div style={{ display: "grid", gridTemplateColumns: "260px 1fr", minHeight: "calc(100svh - 64px)" }}>
+      <div className={styles.reviewLayout}>
         {/* Sidebar — component navigator */}
-        <aside style={{ background: "var(--surface-1)", borderRight: "1px solid var(--surface-2)", padding: "var(--space-5)", overflowY: "auto", position: "sticky", top: 64, height: "calc(100svh - 64px)" }}>
-          <div style={{ marginBottom: "var(--space-5)" }}>
-            <div style={{ fontWeight: 800, fontSize: "var(--text-sm)", marginBottom: "var(--space-1)" }}>{draft.display_name}</div>
-            <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+        <aside className={styles.reviewSidebar}>
+          <div className={styles.draftMeta}>
+            <div className={styles.draftTitle}>{draft.display_name}</div>
+            <div className={styles.draftBadges}>
               <span className={`badge badge--tier-${draft.tier}`}>Tier {draft.tier}</span>
               <span className="badge">{draft.domain}</span>
             </div>
-            <div style={{ marginTop: "var(--space-3)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+            <div className={styles.draftStat}>
               Completeness: <strong style={{ color: draft.completeness_pct >= 80 ? "var(--accent)" : "#ef4444" }}>{draft.completeness_pct}%</strong>
             </div>
-            <div style={{ marginTop: "var(--space-2)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+            <div className={styles.draftStat}>
               Extracted via: <strong>{draft.extraction_method}</strong>
             </div>
           </div>
 
-          <div style={{ fontWeight: 700, fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-tertiary)", marginBottom: "var(--space-3)" }}>
+          <div className={styles.componentNavTitle}>
             13 Components
           </div>
-          <nav style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+          <nav className={styles.componentList}>
             {SDS_COMPONENT_LABELS.map((label, i) => (
               <button
                 key={i}
                 onClick={() => setActiveComponent(i)}
                 id={`sds-nav-${i}`}
-                style={{
-                  background: activeComponent === i ? "var(--accent)15" : "transparent",
-                  border: "none",
-                  borderRadius: "var(--radius-md)",
-                  padding: "var(--space-2) var(--space-3)",
-                  textAlign: "left",
-                  cursor: "pointer",
-                  color: activeComponent === i ? "var(--accent)" : "var(--text-secondary)",
-                  fontWeight: activeComponent === i ? 700 : 400,
-                  fontSize: "var(--text-sm)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "var(--space-2)",
-                }}
+                className={`${styles.componentBtn} ${activeComponent === i ? styles["componentBtn--active"] : ""}`}
               >
-                <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)", flexShrink: 0 }}>
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                {label}
+                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                  <span style={{ fontFamily: "var(--font-mono)", flexShrink: 0 }}>
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  {label}
+                </div>
+                {/* Visual completion indicator based on content existance */}
+                {editedComponents[COMPONENT_KEYS[i]] && editedComponents[COMPONENT_KEYS[i]].length > 10 ? (
+                  <span className={`${styles.statusIcon} ${styles["statusIcon--success"]}`}>●</span>
+                ) : (
+                   <span className={`${styles.statusIcon} ${styles["statusIcon--warning"]}`}>●</span>
+                )}
               </button>
             ))}
           </nav>
@@ -295,63 +286,66 @@ export default function StudioPage() {
         </aside>
 
         {/* Editor pane */}
-        <main style={{ padding: "var(--space-8)", overflowY: "auto" }}>
-          <div style={{ maxWidth: 760, marginInline: "auto" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginBottom: "var(--space-6)" }}>
+        <main className={styles.reviewMain}>
+          <div className={styles.reviewHeader}>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
               <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-lg)", fontWeight: 700, color: "var(--accent)" }}>
                 {String(activeComponent + 1).padStart(2, "0")}
               </span>
-              <h2 style={{ margin: 0 }}>{SDS_COMPONENT_LABELS[activeComponent]}</h2>
+              <h2 className={styles.reviewHeaderTitle}>{SDS_COMPONENT_LABELS[activeComponent]}</h2>
             </div>
+          </div>
 
-            <textarea
-              id={`sds-editor-${activeComponent}`}
-              value={editedComponents[currentKey] ?? ""}
-              onChange={(e) => setEditedComponents(prev => ({ ...prev, [currentKey]: e.target.value }))}
-              className="input"
-              style={{ width: "100%", minHeight: 480, resize: "vertical", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", lineHeight: 1.7 }}
-              placeholder={`Enter content for component ${activeComponent + 1}: ${SDS_COMPONENT_LABELS[activeComponent]}`}
-              aria-label={`Edit ${SDS_COMPONENT_LABELS[activeComponent]}`}
-            />
-
-            <div style={{ display: "flex", justifyContent: "space-between", marginTop: "var(--space-4)" }}>
-              <button
-                className="btn btn--secondary btn--sm"
-                disabled={activeComponent === 0}
-                onClick={() => setActiveComponent(i => i - 1)}
-                id="sds-prev-btn"
-              >
-                ← Previous
-              </button>
-              {activeComponent < 12 ? (
-                <button
-                  className="btn btn--primary btn--sm"
-                  onClick={() => setActiveComponent(i => i + 1)}
-                  id="sds-next-btn"
-                >
-                  Next →
-                </button>
-              ) : (
-                <button
-                  className="btn btn--primary"
-                  onClick={submitDraft}
-                  disabled={isSubmitting}
-                  id="sds-finish-btn"
-                >
-                  {isSubmitting ? "Submitting…" : "Submit for Review ✓"}
-                </button>
+          <div className={styles.reviewContent}>
+            <div style={{ maxWidth: 860, marginInline: "auto", height: "100%", display: "flex", flexDirection: "column" }}>
+              <textarea
+                id={`sds-editor-${activeComponent}`}
+                value={editedComponents[currentKey] ?? ""}
+                onChange={(e) => setEditedComponents(prev => ({ ...prev, [currentKey]: e.target.value }))}
+                className={styles.componentTextarea}
+                placeholder={`Enter content for component ${activeComponent + 1}: ${SDS_COMPONENT_LABELS[activeComponent]}`}
+                aria-label={`Edit ${SDS_COMPONENT_LABELS[activeComponent]}`}
+              />
+              
+              {draft.missing_components.length > 0 && (
+                <div className="card" style={{ marginTop: "var(--space-6)", borderColor: "#ef444440", background: "#ef444408" }}>
+                  <div style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "#ef4444", marginBottom: "var(--space-2)" }}>
+                    ⚠️ Components needing attention
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: "var(--space-5)", fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+                    {draft.missing_components.map(c => <li key={c}>{c}</li>)}
+                  </ul>
+                </div>
               )}
             </div>
-
-            {draft.missing_components.length > 0 && (
-              <div className="card" style={{ marginTop: "var(--space-6)", borderColor: "#ef444440", background: "#ef444408" }}>
-                <div style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "#ef4444", marginBottom: "var(--space-2)" }}>
-                  ⚠️ Components needing attention
-                </div>
-                <ul style={{ margin: 0, paddingLeft: "var(--space-5)", fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
-                  {draft.missing_components.map(c => <li key={c}>{c}</li>)}
-                </ul>
-              </div>
+          </div>
+          
+          <div className={styles.reviewFooter}>
+            <button
+              className="btn btn--secondary btn--sm"
+              disabled={activeComponent === 0}
+              onClick={() => setActiveComponent(i => i - 1)}
+              id="sds-prev-btn"
+            >
+              ← Previous
+            </button>
+            {activeComponent < 12 ? (
+              <button
+                className="btn btn--primary btn--sm"
+                onClick={() => setActiveComponent(i => i + 1)}
+                id="sds-next-btn"
+              >
+                Next →
+              </button>
+            ) : (
+              <button
+                className="btn btn--primary"
+                onClick={submitDraft}
+                disabled={isSubmitting}
+                id="sds-finish-btn"
+              >
+                {isSubmitting ? "Submitting…" : "Submit for Review ✓"}
+              </button>
             )}
           </div>
         </main>
@@ -362,10 +356,10 @@ export default function StudioPage() {
   // ── Done ───────────────────────────────────────────────────────────────────
   if (phase === "done") {
     return (
-      <div className="container section" style={{ textAlign: "center" }}>
-        <div style={{ fontSize: "3rem", marginBottom: "var(--space-5)" }}>🎉</div>
+      <div className={`container section ${styles.extractingContainer}`}>
+        <div className={styles.landingIcon} style={{ animation: "none", transform: "none" }}>🎉</div>
         <h2>Skill submitted for review!</h2>
-        <p style={{ marginInline: "auto", marginTop: "var(--space-4)", color: "var(--text-secondary)" }}>
+        <p className={styles.extractingSubtitle}>
           Your skill has been added to the admin review queue. You'll be notified when it's approved and published to the registry.
         </p>
         <div style={{ display: "flex", gap: "var(--space-4)", justifyContent: "center", marginTop: "var(--space-8)", flexWrap: "wrap" }}>
@@ -380,59 +374,119 @@ export default function StudioPage() {
 
   // ── Chat recording interface ───────────────────────────────────────────────
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100svh - 64px)" }}>
-      <div style={{ background: "var(--surface-1)", borderBottom: "1px solid var(--surface-2)", padding: "var(--space-4) var(--space-6)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div>
-          <span style={{ fontWeight: 700, fontFamily: "var(--font-display)" }}>🎙️ Recording Session</span>
-          <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", marginLeft: "var(--space-3)" }}>
-            Guided chat · 5 rounds · answers build your SDS
-          </span>
+    <div className={styles.recordingLayout}>
+      <div className={styles.chatMain}>
+        <div style={{ background: "var(--surface-1)", borderBottom: "1px solid var(--surface-2)", padding: "var(--space-4) var(--space-6)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div>
+            <span style={{ fontWeight: 700, fontFamily: "var(--font-display)" }}>🎙️ Recording Session</span>
+            <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", marginLeft: "var(--space-3)" }}>
+              Guided chat · 5 rounds · answers build your SDS
+            </span>
+          </div>
+          <button className="btn btn--ghost btn--sm" onClick={() => setPhase("landing")} id="studio-exit-btn">✕ Exit</button>
         </div>
-        <button className="btn btn--ghost btn--sm" onClick={() => setPhase("landing")} id="studio-exit-btn">✕ Exit</button>
-      </div>
 
-      <div style={{ flex: 1, overflowY: "auto", padding: "var(--space-6)", display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
-        {messages.map((msg, i) => (
-          <div key={i} style={{ alignSelf: msg.role === "user" ? "flex-end" : "flex-start", maxWidth: "72%" }}>
-            <div style={{
-              background: msg.role === "user" ? "var(--accent)" : "var(--surface-1)",
-              color: msg.role === "user" ? "white" : "var(--text-primary)",
-              borderRadius: msg.role === "user" ? "var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg)" : "var(--radius-lg) var(--radius-lg) var(--radius-lg) var(--radius-sm)",
-              padding: "var(--space-4) var(--space-5)",
-              fontSize: "var(--text-sm)",
-              lineHeight: 1.6,
-              whiteSpace: "pre-wrap",
-              boxShadow: "var(--shadow-sm)",
-            }}>
-              {msg.content}
+        <div className={styles.chatMessages}>
+          {messages.map((msg, i) => (
+            <div key={i} className={`${styles.message} ${msg.role === "user" ? styles["message--user"] : styles["message--assistant"]}`}>
+              <div className={styles.avatar}>
+                {msg.role === "user" ? "👤" : "🤖"}
+              </div>
+              <div className={styles.messageContent}>
+                {msg.content}
+              </div>
             </div>
-          </div>
-        ))}
-        {isLoading && (
-          <div style={{ alignSelf: "flex-start" }}>
-            <div className="skeleton" style={{ width: 120, height: 36, borderRadius: "var(--radius-lg)" }} />
-          </div>
-        )}
-        <div ref={messagesEndRef} />
-      </div>
+          ))}
+          {isLoading && (
+            <div className={styles.typingIndicator}>
+              <div className="skeleton" style={{ width: 120, height: 36, borderRadius: "var(--radius-lg)" }} />
+              Analysing context...
+            </div>
+          )}
+          <div ref={messagesEndRef} />
+        </div>
 
-      <div style={{ background: "var(--surface-1)", borderTop: "1px solid var(--surface-2)", padding: "var(--space-4) var(--space-6)", display: "flex", gap: "var(--space-3)" }}>
-        <textarea
-          id="studio-input"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-          placeholder="Describe your expertise or answer the question above… (Enter to send, Shift+Enter for newline)"
-          className="input"
-          style={{ flex: 1, resize: "none", minHeight: 52, maxHeight: 140 }}
-          rows={2}
-          aria-label="Chat input"
-          disabled={isLoading}
-        />
-        <button className="btn btn--primary" onClick={sendMessage} disabled={isLoading || !input.trim()} id="studio-send-btn" aria-label="Send message">
-          {isLoading ? "…" : "Send"}
-        </button>
+        <div className={styles.chatInputArea}>
+          <div className={styles.inputWrapper}>
+            <textarea
+              id="studio-input"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
+              placeholder="Describe your expertise or answer the question above… (Enter to send, Shift+Enter for newline)"
+              className={styles.chatInput}
+              rows={1}
+              aria-label="Chat input"
+              disabled={isLoading}
+            />
+            <button className={styles.sendBtn} onClick={sendMessage} disabled={isLoading || !input.trim()} id="studio-send-btn" aria-label="Send message">
+              ↑
+            </button>
+          </div>
+        </div>
       </div>
+      
+      <aside className={styles.recordingSidebar}>
+        <h3 className={styles.sidebarTitle}>Extraction Progress</h3>
+        <div className={styles.checklist}>
+          {/* Mock Checklist for the recording phase to provide feedback to user */}
+          <div className={`${styles.checklistItem} ${messages.length > 2 ? styles["checklistItem--done"] : ""}`}>
+            <div className={styles.checklistIcon}>✓</div>
+            <div className={styles.checklistText}>Identify core expertise domain and tier</div>
+          </div>
+          <div className={`${styles.checklistItem} ${messages.length > 4 ? styles["checklistItem--done"] : ""}`}>
+            <div className={styles.checklistIcon}>✓</div>
+            <div className={styles.checklistText}>Extract capabilities and boundaries</div>
+          </div>
+          <div className={`${styles.checklistItem} ${messages.length > 6 ? styles["checklistItem--done"] : ""}`}>
+            <div className={styles.checklistIcon}>✓</div>
+            <div className={styles.checklistText}>Define quality gates and failure modes</div>
+          </div>
+          <div className={`${styles.checklistItem} ${messages.length > 8 ? styles["checklistItem--done"] : ""}`}>
+            <div className={styles.checklistIcon}>✓</div>
+            <div className={styles.checklistText}>Establish collaboration triggers</div>
+          </div>
+        </div>
+        
+        <div className={styles.extractBtnWrapper}>
+          <button 
+            className="btn btn--primary" 
+            style={{ width: "100%", justifyContent: "center" }}
+            onClick={async () => {
+              if (sessionId) {
+                setIsLoading(true);
+                try {
+                  const res = await fetch("/api/studio/extract", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ sessionId }),
+                  });
+                  if (!res.ok) throw new Error("Failed to extract");
+                  const data = await res.json() as { draft: SDSDraft };
+                  setDraft(data.draft);
+                  const initialEdits: Record<string, string> = {};
+                  for (let i = 0; i < COMPONENT_KEYS.length; i++) {
+                    const k = COMPONENT_KEYS[i];
+                    initialEdits[k] = data.draft.components[k] ?? "";
+                  }
+                  setEditedComponents(initialEdits);
+                  setPhase("reviewing");
+                } catch (e) {
+                  alert(e instanceof Error ? e.message : "Failed to extract");
+                } finally {
+                  setIsLoading(false);
+                }
+              }
+            }}
+            disabled={messages.length < 5 || isLoading}
+          >
+            Generate SDS Draft
+          </button>
+          <p style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", textAlign: "center", marginTop: "var(--space-3)" }}>
+            Requires at least 2 conversational rounds.
+          </p>
+        </div>
+      </aside>
     </div>
   );
 }

@@ -48,7 +48,7 @@ export default function WorkforcePage() {
       </RevealSection>
 
       {/* Grid Layout */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: "var(--space-8)", alignItems: "start" }}>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]" style={{ alignItems: "start" }}>
         
         {/* Team Templates Cards */}
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>

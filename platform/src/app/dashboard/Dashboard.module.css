@@ -1,0 +1,201 @@
+/* ─── Dashboard Page Styles ──────────────────────────────────────────────── */
+
+.dashboardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: var(--space-10);
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.dashboardHeader h1 {
+  margin-bottom: var(--space-2);
+}
+
+.userBadges {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.planBadge {
+  text-transform: capitalize;
+}
+
+.orgBadge {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+.headerActions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+/* ── Quota Section ── */
+.quotaGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-5);
+  margin-bottom: var(--space-12);
+}
+
+.quotaCard {
+  background: var(--surface-0);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+}
+
+.quotaHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+
+.quotaTitle {
+  font-weight: 600;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.quotaStatus {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.quotaUsage {
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 800;
+  margin-bottom: var(--space-4);
+}
+
+.quotaUsage span {
+  font-size: var(--text-base);
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+
+.progressBarBg {
+  background: var(--surface-2);
+  height: 6px;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.progressBarFill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  transition: width 0.3s ease;
+}
+
+.progressBarFill--safe {
+  background: var(--success);
+}
+
+.progressBarFill--warning {
+  background: var(--warning);
+}
+
+.progressBarFill--danger {
+  background: #ef4444; /* danger */
+}
+
+/* ── Activity Layout ── */
+.activityLayout {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: var(--space-10);
+}
+
+@media (max-width: 900px) {
+  .activityLayout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.activitySection h2,
+.sidebarSection h2 {
+  font-size: var(--text-lg);
+  margin-bottom: var(--space-5);
+}
+
+.emptyState {
+  padding: var(--space-10);
+  text-align: center;
+  background: var(--surface-1);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--surface-3);
+}
+
+.emptyState p {
+  color: var(--text-secondary);
+  margin-bottom: var(--space-5);
+}
+
+.activityList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.activityItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-4);
+  background: var(--surface-0);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-md);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.activityItem:hover {
+  border-color: var(--surface-3);
+  transform: translateX(4px);
+}
+
+.activityName {
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.activityMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+/* ── Upgrades ── */
+.upgradeCard {
+  background: var(--surface-1);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.upgradeCard h3 {
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-2);
+}
+
+.upgradeCard p {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  margin-bottom: var(--space-4);
+}
+
+.resetInfo {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

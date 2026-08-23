@@ -9,6 +9,7 @@ const WorkflowSchema = z.object({
   triggerType: z.enum(["manual", "github_issue", "pull_request", "research_request"]),
   skillName: z.string().trim().min(2).max(128),
   outcome: z.string().trim().min(3).max(500),
+  delivery: z.enum(["slack", "none"]).default("none"),
   requiresApproval: z.boolean().default(true),
 });
 
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
       status: "ready",
       triggerType: data.triggerType,
       requiresApproval: data.requiresApproval,
-      definition: JSON.stringify({ skillName: data.skillName, outcome: data.outcome }),
+      definition: JSON.stringify({ skillName: data.skillName, outcome: data.outcome, delivery: data.delivery }),
     },
   });
 

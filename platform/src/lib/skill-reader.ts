@@ -12,6 +12,7 @@
 import fs from "fs/promises";
 import path from "path";
 import matter from "gray-matter";
+import { prisma } from "./prisma";
 
 export type AccessLevel    = "ordinary" | "premium" | "enterprise_only";
 export type SkillStatus    = "stable" | "experimental" | "deprecated" | "draft";
@@ -140,21 +141,36 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
   const skills: SkillMeta[] = [];
 
   for (const tierDir of TIER_DIRS) {
-    const dirPath = path.join(REGISTRY_ROOT, tierDir);
+    const dirPath = path.join(/* turbopackIgnore: true */ REGISTRY_ROOT, tierDir);
     let files: string[];
     try {
-      files = await fs.readdir(dirPath);
+      files = await fs.readdir(/* turbopackIgnore: true */ dirPath);
     } catch {
       continue; // Tier directory doesn't exist yet — skip gracefully
     }
 
     for (const file of files.filter(f => f.endsWith(".md") && f !== "README.md")) {
-      const skill = await parseSkillFile(path.join(dirPath, file));
+      const skill = await parseSkillFile(path.join(/* turbopackIgnore: true */ dirPath, file));
       if (skill && skill.status !== "deprecated") skills.push(skill);
     }
   }
 
   skills.sort((a, b) => a.tier - b.tier || a.displayName.localeCompare(b.displayName));
+
+  // Hydrate activationCount from the DB in a single aggregation query.
+  // The filesystem is the source of truth for content; the DB tracks usage metrics.
+  try {
+    const counts = await prisma.skillActivation.groupBy({
+      by: ["skillName"],
+      _count: { skillName: true },
+    });
+    const countMap = new Map(counts.map((c: { skillName: string; _count: { skillName: number } }) => [c.skillName, c._count.skillName]));
+    for (const skill of skills) {
+      skill.activationCount = countMap.get(skill.skillName) ?? 0;
+    }
+  } catch {
+    // DB unavailable (e.g. during build) — leave counts at 0, do not crash
+  }
 
   _cache = skills;
   _cacheTs = now;

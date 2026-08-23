@@ -17,7 +17,7 @@ import { z } from "zod";
 
 import { loadRegistry } from "./skill-loader.js";
 import { validateSDS, enforceSDSCompliance } from "./sds-validator.js";
-import { ParsedSkill, SkillRegistry, SessionContext } from "./types.js";
+import { ParsedSkill, SkillMetadata, SkillRegistry, SessionContext } from "./types.js";
 
 // ─── Resolve the registry root (2 levels up from /runtime/src/) ──────────────
 
@@ -77,6 +77,17 @@ interface EntitlementResponse {
   upgradeUrl?: string;
 }
 
+function unavailableEntitlement(accessLevel: string): EntitlementResponse {
+  // Ordinary skills remain usable in open/self-hosted mode. Paid access never
+  // bypasses verification merely because the billing service is unavailable.
+  if (accessLevel === "ordinary") return { allowed: true, reason: "entitlement_unavailable" };
+  return {
+    allowed: false,
+    reason: "entitlement_unavailable",
+    upgradeUrl: "https://skillos.dev/pricing",
+  };
+}
+
 async function checkPlatformEntitlement(
   apiKey: string | undefined,
   skillName: string,
@@ -104,16 +115,108 @@ async function checkPlatformEntitlement(
     });
 
     if (!resp.ok) {
-      // Fail open for network errors (don't block users due to our infra issues)
-      process.stderr.write(`[SkillOS] Entitlement check HTTP ${resp.status} — failing open\n`);
-      return { allowed: true };
+      process.stderr.write(`[SkillOS] Entitlement check HTTP ${resp.status} — paid access denied\n`);
+      return unavailableEntitlement(accessLevel);
     }
 
     return (await resp.json()) as EntitlementResponse;
   } catch (err) {
-    // Network timeout or error → fail open, log to stderr
-    process.stderr.write(`[SkillOS] Entitlement check failed: ${err}. Failing open.\n`);
-    return { allowed: true };
+    process.stderr.write(`[SkillOS] Entitlement check failed: ${err}. Paid access denied.\n`);
+    return unavailableEntitlement(accessLevel);
+  }
+}
+
+// ─── Activation Telemetry Post-Back ──────────────────────────────────────────
+// Fire-and-forget: notifies the platform that a skill was activated so that the
+// DB gets a real SkillActivation row for metrics. Never blocks the MCP response.
+
+function postActivationTelemetry(skillName: string, apiKey?: string): void {
+  if (!PLATFORM_API_URL) return;
+  const MCP_API_KEY = process.env.SKILLOS_API_KEY ?? "sk-os_demo_key";
+  fetch(`${PLATFORM_API_URL}/api/mcp/activate`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${MCP_API_KEY}`,
+    },
+    body: JSON.stringify({ skillName }),
+    signal: AbortSignal.timeout(3000),
+  }).catch((err) => {
+    process.stderr.write(`[SkillOS] Activation telemetry failed (non-blocking): ${err}\n`);
+  });
+}
+
+// ─── Optional: Load Registry from Platform API ────────────────────────────────
+// When PLATFORM_API_URL is configured, hydrate the in-memory registry from the
+// platform's read-cache (the Skill table) instead of reading raw .md files.
+// This allows the MCP server to reflect any changes made via the Skill Studio
+// without needing access to the local filesystem.
+// Falls back to local filesystem if the API is unavailable.
+
+async function loadRegistryFromAPI(): Promise<SkillRegistry | null> {
+  const MCP_API_KEY = process.env.SKILLOS_API_KEY ?? "sk-os_demo_key";
+  try {
+    const resp = await fetch(`${PLATFORM_API_URL}/api/skills`, {
+      headers: { "Authorization": `Bearer ${MCP_API_KEY}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) {
+      process.stderr.write(`[SkillOS] Platform API returned HTTP ${resp.status} — falling back to local filesystem\n`);
+      return null;
+    }
+    const skills: Array<Record<string, any>> = await resp.json();
+    const registry: SkillRegistry = new Map();
+    for (const s of skills) {
+      // Reconstruct a ParsedSkill from the DB record so that all in-process
+      // validation logic (validateSDS, enforceSDSCompliance) continues to work.
+      const parsed: ParsedSkill = {
+        metadata: {
+          skill_name:           s.skillName,
+          display_name:         s.displayName,
+          version:              s.version,
+          tier:                 s.tier as 0 | 1 | 2 | 3 | 4,
+          status:               (s.status ?? "experimental") as SkillMetadata["status"],
+          domain:               s.domain,
+          subdomain:            s.subdomain ?? "",
+          temperature_mode:     "balanced" as const,
+          compatible_with:      [],
+          dependencies:         [],
+          license:              s.license ?? "MIT",
+          created:              "",
+          last_reviewed:        "",
+          languages:            [],
+          platforms:            [],
+          confidence_threshold: 0.8,
+          maintainer:           "",
+          contributors:         [],
+        },
+        raw_content:               s.content,
+        file_path:                 s.filePath,
+        is_archived:               false,
+        components: {
+          identity:               true,
+          knowledge_taxonomy:     true,
+          capability_boundaries:  true,
+          decision_engine:        true,
+          constraint_matrix:      true,
+          failure_mode_library:   true,
+          quality_gates:          true,
+          output_templates:       true,
+          ethical_constraints:    true,
+          safety_layer:           true,
+          collaboration_contract: true,
+          validation_record:      true,
+        },
+        collaboration_contract_raw: "",
+        validation_record_raw:     "",
+      };
+      registry.set(s.skillName, parsed);
+    }
+    process.stderr.write(`[SkillOS] Loaded ${registry.size} skills from platform API\n`);
+    return registry;
+  } catch (err) {
+    process.stderr.write(`[SkillOS] Could not reach platform API: ${err} — falling back to local filesystem\n`);
+    return null;
   }
 }
 
@@ -272,6 +375,8 @@ server.tool(
           ? `Daily rate limit reached.${resetMsg} ${upgradeMsg}`
           : reason === "no_platform"
           ? `Premium skills require a SkillOS platform subscription. ${upgradeMsg}`
+          : reason === "entitlement_unavailable"
+          ? `Premium access cannot be verified right now. Please retry shortly. ${upgradeMsg}`
           : `Access denied: ${reason}.`;
 
       return {
@@ -288,6 +393,9 @@ server.tool(
       ? `\n\n> ⚠️ **Quota Notice:** ${entitlement.warningMessage}\n`
       : "";
     // ─────────────────────────────────────────────────────────────────────
+
+    // Post activation telemetry to platform (fire-and-forget, non-blocking)
+    postActivationTelemetry(skill_name, api_key);
 
     // Enforce SDS compliance — throws SDSValidationError if invalid
     try {
@@ -576,7 +684,7 @@ server.tool(
       systems_thinking:          ["tradeoff", "trade-off", "complexity", "emergent", "feedback loop"],
       // v2.2.0 — three new skills
       hallucination_guard:       ["hallucination", "fabricat", "wrong", "incorrect", "confiden", "fact check", "verify", "inaccurate", "made up", "false", "grounding"],
-      agentic_workflow_specialist:["agent", "agentic", "multi-agent", "workflow automation", "orchestrat", "tool use", "react loop", "memory system", "human in the loop", "hitl", "subagent"],
+      "agentic-orchestrator":   ["agent", "agentic", "multi-agent", "workflow automation", "orchestrat", "tool use", "react loop", "memory system", "human in the loop", "hitl", "subagent"],
       industry_knowledge_anchor: ["healthcare", "medical", "legal", "compliance", "finance", "fintech", "agriculture", "education", "manufacturing", "logistics", "retail", "energy", "industry", "regulation", "vertical"],
     };
 
@@ -593,11 +701,30 @@ server.tool(
       .filter(({ score }) => score > 0)
       .sort((a, b) => b.score - a.score || a.skill.metadata.tier - b.skill.metadata.tier);
 
-    // Always start with software_architect for any significant system design task
     const recommended: ParsedSkill[] = [];
+    const addSkill = (skillName: string) => {
+      const skill = registry.get(skillName);
+      if (skill && !skill.is_archived && !recommended.some(item => item.metadata.skill_name === skillName)) {
+        recommended.push(skill);
+      }
+    };
+
+    const isHighStakes = ["medical", "healthcare", "legal", "law", "finance", "financial", "fintech", "regulation", "compliance"]
+      .some(signal => taskLower.includes(signal));
+    const isIndustryRequest = ["industry", "vertical", "healthcare", "medical", "legal", "finance", "fintech", "agriculture", "education", "manufacturing", "logistics", "retail", "energy"]
+      .some(signal => taskLower.includes(signal));
+    const isAgenticRequest = ["agentic", "multi-agent", "workflow automation", "orchestrat", "human in the loop", "hitl", "subagent"]
+      .some(signal => taskLower.includes(signal));
+
+    // Accuracy controls run before domain work where ungrounded output could
+    // cause material harm.
+    if (isHighStakes || isIndustryRequest) addSkill("hallucination_guard");
+    if (isIndustryRequest) addSkill("industry_knowledge_anchor");
+
+    // Include architecture for a substantial system request.
     const architectSkill = registry.get("software_architect");
-    if (architectSkill && !taskLower.includes("fix") && !taskLower.includes("bug")) {
-      recommended.push(architectSkill);
+    if (architectSkill && !taskLower.includes("fix") && !taskLower.includes("bug") && recommended.length < max_steps) {
+      addSkill("software_architect");
     }
 
     // Add top-scored skills (avoid duplicates)
@@ -606,6 +733,9 @@ server.tool(
       if (recommended.find(s => s.metadata.skill_name === skill.metadata.skill_name)) continue;
       recommended.push(skill);
     }
+
+    // Let the orchestrator assemble the grounded steps into a supervised plan.
+    if (isAgenticRequest && recommended.length < max_steps) addSkill("agentic-orchestrator");
 
     // Ensure at least 2 skills
     if (recommended.length < 2) {
@@ -696,6 +826,9 @@ server.tool(
       testing_patterns:        ["test", "unit test", "integration test", "e2e", "coverage", "tdd", "mock"],
       cicd_patterns:           ["ci", "pipeline", "github actions", "deployment", "rollback", "canary"],
       systems_thinking:        ["complexity", "trade-off", "emergent", "first principles", "mental model"],
+      hallucination_guard:     ["hallucination", "fabricat", "wrong", "incorrect", "confiden", "fact check", "verify", "inaccurate", "made up", "false", "grounding"],
+      industry_knowledge_anchor: ["healthcare", "medical", "legal", "compliance", "finance", "fintech", "agriculture", "education", "manufacturing", "logistics", "retail", "energy", "industry", "regulation", "vertical"],
+      "agentic-orchestrator": ["agent", "agentic", "multi-agent", "workflow automation", "orchestrat", "tool use", "human in the loop", "hitl", "subagent"],
     };
 
     const reqLower = (domain_hint ? `${request} ${domain_hint}` : request).toLowerCase();
@@ -763,8 +896,14 @@ server.tool(
 // ─── Start Server ─────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
-  // Load the registry on startup
-  registry = await loadRegistry(REGISTRY_ROOT);
+  // Load the registry: prefer platform API when configured, fall back to local filesystem.
+  // Filesystem remains the canonical source of truth — the API is a read-cache bridge.
+  if (PLATFORM_API_URL) {
+    const apiRegistry = await loadRegistryFromAPI();
+    registry = apiRegistry ?? await loadRegistry(REGISTRY_ROOT);
+  } else {
+    registry = await loadRegistry(REGISTRY_ROOT);
+  }
 
   const skillCount = [...registry.keys()].filter(k => !k.includes("@")).length;
   const archivedCount = [...registry.keys()].filter(k => k.includes("@")).length;

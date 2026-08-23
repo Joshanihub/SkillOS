@@ -110,7 +110,7 @@ export function CreateKeyForm() {
 
   return (
     <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 160px 180px", gap: "var(--space-4)", alignItems: "end" }}>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_160px_180px]" style={{ alignItems: "end" }}>
         <div>
           <label htmlFor="key-name" style={{ fontSize: "var(--text-sm)", fontWeight: 600, display: "block", marginBottom: "var(--space-2)" }}>
             Key name

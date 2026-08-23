@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
+import styles from "./Pricing.module.css";
 
 export const metadata: Metadata = {
   title: "Pricing — SkillOS",
@@ -119,97 +120,82 @@ export default async function PricingPage() {
     <div className="section">
       <div className="container">
         {/* Header */}
-        <div style={{ textAlign: "center", marginBottom: "var(--space-12)" }}>
-          <h1 style={{ marginBottom: "var(--space-4)" }}>Simple, honest pricing</h1>
-          <p style={{ maxWidth: "52ch", marginInline: "auto", fontSize: "var(--text-lg)" }}>
+        <div className={styles.header}>
+          <h1>Simple, honest pricing</h1>
+          <p>
             Start free. Upgrade when it makes sense. No dark patterns — we show you
             everything each plan <em>doesn't</em> include.
           </p>
         </div>
 
         {/* Plan cards */}
-        <div className="grid--pricing" style={{ marginBottom: "var(--space-16)" }}>
+        <div className={styles.pricingGrid}>
           {PLANS.map((plan) => (
             <div
               key={plan.id}
-              className={`card ${plan.highlight ? "card--accent-border" : ""}`}
-              style={{ position: "relative" }}
+              className={`${styles.card} ${plan.highlight ? styles.cardHighlight : ""}`}
               id={`plan-${plan.id}`}
             >
               {plan.highlight && (
-                <div
-                  style={{
-                    position: "absolute",
-                    top: -12,
-                    left: "50%",
-                    transform: "translateX(-50%)",
-                    background: "var(--accent)",
-                    color: "white",
-                    fontSize: "var(--text-xs)",
-                    fontWeight: 700,
-                    padding: "2px var(--space-3)",
-                    borderRadius: "var(--radius-full)",
-                    letterSpacing: "0.05em",
-                    textTransform: "uppercase",
-                    whiteSpace: "nowrap",
-                  }}
-                >
+                <div className={styles.popularBadge}>
                   Most Popular
                 </div>
               )}
-              <div style={{ marginBottom: "var(--space-5)" }}>
+              <div className={styles.planBadgeWrapper}>
                 <span className={`badge badge--${plan.id === "free" ? "free" : plan.id === "pro" ? "pro" : plan.id === "team" ? "team" : "enterprise"}`}>
                   {plan.name}
                 </span>
               </div>
-              <div style={{ marginBottom: "var(--space-2)" }}>
-                <span style={{ fontFamily: "var(--font-display)", fontSize: "var(--text-3xl)", fontWeight: 800, color: "var(--text-primary)" }}>
+              <div className={styles.priceWrapper}>
+                <span className={styles.price}>
                   {plan.price}
                 </span>
-                <span style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", marginLeft: "var(--space-2)" }}>
+                <span className={styles.period}>
                   {plan.period}
                 </span>
               </div>
-              <p style={{ fontSize: "var(--text-sm)", marginBottom: "var(--space-5)" }}>
+              <p className={styles.description}>
                 {plan.description}
               </p>
               <Link
                 href={plan.ctaHref}
-                className={`btn ${plan.highlight ? "btn--primary" : "btn--secondary"}`}
-                style={{ width: "100%", justifyContent: "center", marginBottom: "var(--space-6)" }}
+                className={`btn ${plan.highlight ? "btn--primary" : "btn--secondary"} ${styles.cta}`}
                 id={`plan-cta-${plan.id}`}
               >
                 {plan.cta}
               </Link>
-              <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-                {plan.features.map((f) => (
-                  <li key={f} style={{ fontSize: "var(--text-sm)", color: f.startsWith("❌") ? "var(--text-tertiary)" : "var(--text-secondary)" }}>
-                    {f}
-                  </li>
-                ))}
+              <ul className={styles.featureList}>
+                {plan.features.map((f) => {
+                  const isExcluded = f.startsWith("❌");
+                  return (
+                    <li key={f} className={`${styles.featureItem} ${isExcluded ? styles["featureItem--excluded"] : styles["featureItem--included"]}`}>
+                      {f}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}
         </div>
 
         {/* Vertical Add-ons */}
-        <div style={{ marginBottom: "var(--space-16)" }}>
-          <div style={{ textAlign: "center", marginBottom: "var(--space-8)" }}>
+        <div className={styles.addonsSection}>
+          <div className={styles.addonsHeader}>
             <h2>Vertical Add-ons</h2>
-            <p style={{ marginInline: "auto", marginTop: "var(--space-3)" }}>
+            <p>
               Industry-specific premium skill packs. Available on Pro and above.
             </p>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "var(--space-5)" }}>
+          <div className={styles.addonsGrid}>
             {VERTICAL_ADDONS.map((addon) => (
-              <div key={addon.name} className="card" id={`addon-${addon.name.toLowerCase().replace(/\s+/g, "-")}`}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-4)" }}>
-                  <h3 style={{ fontSize: "var(--text-base)" }}>{addon.name}</h3>
-                  <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, color: "var(--accent)" }}>{addon.price}</span>
+              <div key={addon.name} className={styles.addonCard} id={`addon-${addon.name.toLowerCase().replace(/\s+/g, "-")}`}>
+                <div className={styles.addonHeader}>
+                  <h3 className={styles.addonTitle}>{addon.name}</h3>
+                  <span className={styles.addonPrice}>{addon.price}</span>
                 </div>
-                <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                <ul className={styles.featureList}>
                   {addon.features.map((f) => (
-                    <li key={f} style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>✅ {f}</li>
+                    <li key={f} className={styles.featureItem}>✅ {f}</li>
                   ))}
                 </ul>
               </div>
@@ -218,9 +204,9 @@ export default async function PricingPage() {
         </div>
 
         {/* FAQ */}
-        <div style={{ maxWidth: 720, marginInline: "auto" }}>
-          <h2 style={{ textAlign: "center", marginBottom: "var(--space-8)" }}>Frequently asked questions</h2>
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <div className={styles.faqSection}>
+          <h2 className={styles.faqHeader}>Frequently asked questions</h2>
+          <div className={styles.faqList}>
             {FAQS.map((faq) => (
               <details key={faq.q} className="accordion" id={`faq-${faq.q.substring(0, 20).toLowerCase().replace(/\s+/g, "-")}`}>
                 <summary>{faq.q}</summary>

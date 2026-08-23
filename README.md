@@ -1,9 +1,10 @@
 # SkillOS
 
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/Version-v2.3.0-green.svg)
-![Skills](https://img.shields.io/badge/Skills-21-orange.svg)
+![Version](https://img.shields.io/badge/Version-v5.0-green.svg)
+![Skills](https://img.shields.io/badge/Skills-21+-orange.svg)
 ![MCP](https://img.shields.io/badge/MCP-Compatible-purple.svg)
+![Platform](https://img.shields.io/badge/Platform-Next.js%2015-black.svg)
 
 ### The open standard for AI agent behavior.
 
@@ -88,6 +89,12 @@ skillOS/
 │   │   └── react-expert-v1.0.0.md
 │   ├── tier-3/                    ← Pattern specialists
 │   └── tier-4/                    ← Orchestration
+│
+├── platform/                      ← v5.0 Web Platform (Next.js 15)
+│   ├── src/app/                   ← Page routes
+│   ├── src/components/            ← Shared components
+│   ├── src/lib/                   ← Server-side logic, skills reader
+│   └── src/styles/globals.css     ← Design system tokens and primitives
 │
 └── validation/
     └── test-harness.md            ← Standardized tests every skill must pass
@@ -266,6 +273,68 @@ React Expert (Tier 2) receives frontend specialist output
 Each specialist works within its domain.
 Each handoff is a typed contract, not a vague summary.
 ```
+
+---
+
+## v5.0 Web Platform
+
+The SkillOS web platform (`platform/`) is a Next.js 15 application.
+
+### Platform Pages
+
+| Route | Description |
+|---|---|
+| `/` | Marketing landing page |
+| `/marketplace` | Browse and filter all skills in the registry |
+| `/marketplace/templates` | Pre-built multi-agent workflow templates |
+| `/skills/[skillName]` | Individual skill detail with activation |
+| `/studio` | AI-assisted skill creation studio |
+| `/connectors` | Integration marketplace (GitHub, Slack, M-Pesa, Stripe, etc.) |
+| `/pricing` | Plan comparison and subscription management |
+| `/dashboard` | User dashboard with skill activation history |
+| `/dashboard/workflows` | Workflow builder and template runner |
+| `/dashboard/connectors` | Connector management per user |
+| `/admin` | Admin overview (role-gated) |
+| `/admin/skills` | Skill management and feature flags |
+| `/admin/review` | PR review queue for contributions |
+| `/admin/rate-limits` | Rate limit policy editor per plan |
+
+### Design DNA
+
+The platform uses a strict **Design DNA** — a visual identity enforced through
+CSS custom properties defined in `platform/src/styles/globals.css`.
+
+| Token | Value | Usage |
+|---|---|---|
+| `--font-display` | `Playfair Display` | All headings, hero titles |
+| `--font-body` | `Instrument Sans` | Body copy, UI text |
+| `--font-mono` | `JetBrains Mono` | Code, technical labels |
+| `--accent` | `#E8601F` | Saffron orange — primary action color |
+| `--bg-base` (light) | `#FAF7F2` | Parchment — warm off-white background |
+| `--bg-base` (dark) | `#0A0A08` | Near-black — deep dark mode background |
+
+### CSS Architecture Rules
+
+Every engineer building on SkillOS must follow these rules to maintain design
+integrity and prevent layout regressions:
+
+1. **One CSS Module per page/feature** — never append new component styles to
+   `globals.css`. Create `[ComponentName].module.css` for every new page.
+
+2. **No hardcoded viewport units on wrappers** — never use `height: 100vh` or
+   `min-height: 100svh` on section wrappers. Use `padding` and `block`-level
+   flow instead. Viewport-height wrappers cause layout collapse.
+
+3. **No inline `style={{}}` props for layout** — all layout, spacing, and
+   typography belongs in CSS Modules. Inline styles are acceptable only for
+   dynamic, data-driven values (e.g., a progress bar `width: ${pct}%`).
+
+4. **Header offset** — the global nav is `64px` tall. Sections that appear
+   below the header must use `padding-top: calc(var(--space-N) + var(--header-height, 64px))`
+   not `paddingTop: 64`.
+
+5. **Use design tokens, never raw values** — use `var(--space-4)`, `var(--accent)`,
+   `var(--radius-lg)` etc. Never write `16px`, `#e8601f`, or `8px` directly.
 
 ---
 
@@ -472,10 +541,19 @@ NEVER                       → Block indefinitely waiting for perfect informati
 - [x] Stripe subscription integration for Pro/Team tiers
 - [x] Resend email notifications
 
-**v5.0 — Ecosystem** *(upcoming)*
-- [ ] Marketplace: open-source core + premium vertical skills
-- [ ] Multi-agent workflow templates
+**v5.0 — Ecosystem** *(complete)*
+- [x] Marketplace: open-source core + premium vertical skills with filter UI
+- [x] Workflow template cards — pre-built multi-agent pipelines
+- [x] Connector marketplace — GitHub, Slack, Stripe, M-Pesa, Paystack, Flutterwave, 15+ integrations
+- [x] Global Design DNA enforced across all pages via CSS Modules
+- [x] CSS architecture standard documented (see above)
+- [x] Admin entitlement and rate-limit management
+
+**v5.1 — Governance & Intelligence** *(upcoming)*
+- [ ] DB-backed workflow templates (user-editable)
 - [ ] Cross-model portability annotation system
+- [ ] Skill contribution analytics dashboard
+- [ ] Public governance record (audit log viewer)
 
 ---
 
@@ -556,4 +634,4 @@ No single assistant, company, or region owns this. That's the point.
 
 ---
 
-*SkillOS v2.3.0 · MIT License · Built for the world*
+*SkillOS v5.0 · MIT License · Built for the world*

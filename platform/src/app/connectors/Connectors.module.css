@@ -1,0 +1,215 @@
+/* ─── Connectors Page Styles ────────────────────────────────────────────── */
+
+/* ── Hero Section ── */
+.heroSection {
+  padding-top: calc(var(--space-20) + var(--header-height, 64px));
+  background: var(--surface-0);
+}
+
+.heroContent {
+  max-width: 720px;
+}
+
+.heroEyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.heroTitle {
+  font-family: var(--font-display);
+  font-size: clamp(3rem, 7vw, 5.5rem);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  margin-bottom: var(--space-6);
+}
+
+.heroTitle em {
+  color: var(--accent);
+  font-style: italic;
+}
+
+.heroDesc {
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  color: var(--text-secondary);
+  line-height: 1.7;
+  max-width: 54ch;
+  margin-bottom: var(--space-8);
+  font-weight: 300;
+}
+
+.heroDesc strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.heroActions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+/* ── Features Section ── */
+.featuresSection {
+  background: var(--surface-1);
+  border-top: 1px solid var(--surface-2);
+  padding: var(--space-16) 0;
+}
+
+.featureGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-8);
+}
+
+.featureCard {
+  padding: var(--space-6);
+  background: var(--surface-0);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-lg);
+}
+
+.featureIcon {
+  color: var(--accent);
+  margin-bottom: var(--space-4);
+}
+
+.featureTitle {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+
+.featureDesc {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+/* ── Marketplace Section ── */
+.marketplaceHeader {
+  margin-bottom: var(--space-8);
+}
+
+.marketplaceTitle {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2rem, 4vw, 3rem);
+}
+
+/* ── Connector Grid Components ── */
+.filterList {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-8);
+  scrollbar-width: none;
+}
+
+.filterList::-webkit-scrollbar {
+  display: none;
+}
+
+.filterBtn {
+  border-radius: var(--radius-full);
+}
+
+.connectorGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--space-4);
+}
+
+.connectorCard {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: var(--space-6);
+  background: var(--surface-1);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-xl);
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.connectorCard:hover {
+  border-color: var(--surface-3);
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lg);
+}
+
+.connectorCard--disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.connectorCard--disabled:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--surface-2);
+}
+
+.cardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: var(--space-4);
+}
+
+.cardIcon {
+  color: var(--text-primary);
+}
+
+.premiumBadge {
+  background: rgba(232, 96, 31, 0.1);
+  color: var(--accent);
+  border-color: rgba(232, 96, 31, 0.2);
+  display: flex;
+  align-items: center;
+}
+
+.cardTitle {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+
+.cardDesc {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.6;
+  flex-grow: 1;
+}
+
+.cardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-6);
+}
+
+.cardCategory {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.cardAction {
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -37,7 +37,7 @@ export default function MemoryDashboardPage() {
       title: newTitle,
       category: newCategory,
       content: newContent,
-      tags: newTags.split(",").map(t => t.trim()).filter(Boolean),
+      tags: newTags.split(",").map((t: string) => t.trim()).filter(Boolean),
       authorSkill: "user-defined",
       timestamp: new Date().toISOString()
     };
@@ -63,7 +63,7 @@ export default function MemoryDashboardPage() {
       return (
         m.title.toLowerCase().includes(q) ||
         m.content.toLowerCase().includes(q) ||
-        m.tags.some(t => t.toLowerCase().includes(q))
+        m.tags.some((t: string) => t.toLowerCase().includes(q))
       );
     }
     return true;
@@ -114,7 +114,7 @@ export default function MemoryDashboardPage() {
         <RevealSection>
           <form onSubmit={handleAddMemory} style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-xl)", padding: "var(--space-6)", marginBottom: "var(--space-8)" }}>
             <h3 style={{ fontSize: "var(--text-base)", fontWeight: 600, marginBottom: "var(--space-4)" }}>Add Knowledge Record</h3>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 200px", gap: "var(--space-4)", marginBottom: "var(--space-4)" }}>
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]" style={{ marginBottom: "var(--space-4)" }}>
               <div>
                 <label className="overline" style={{ display: "block", marginBottom: "var(--space-1)" }}>Title</label>
                 <input type="text" className="input" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="e.g. ADR-002: Use Redis for Session Caching" style={{ width: "100%" }} required />
@@ -135,7 +135,7 @@ export default function MemoryDashboardPage() {
               <textarea className="input" rows={3} value={newContent} onChange={e => setNewContent(e.target.value)} placeholder="Detailed rationale, constraints, and instructions for agents..." style={{ width: "100%", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)" }} required />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "var(--space-4)", alignItems: "flex-end" }}>
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]" style={{ alignItems: "flex-end" }}>
               <div>
                 <label className="overline" style={{ display: "block", marginBottom: "var(--space-1)" }}>Tags (comma-separated)</label>
                 <input type="text" className="input" value={newTags} onChange={e => setNewTags(e.target.value)} placeholder="database, caching, architecture" style={{ width: "100%" }} />
@@ -197,7 +197,7 @@ export default function MemoryDashboardPage() {
                 <span>Author Skill: <code style={{ color: "var(--text-secondary)" }}>{mem.authorSkill ?? "User"}</code></span>
                 
                 <div style={{ display: "flex", gap: 6 }}>
-                  {mem.tags.map(t => (
+                  {mem.tags.map((t: string) => (
                     <span key={t} style={{ background: "var(--surface-2)", color: "var(--text-tertiary)", padding: "2px 8px", borderRadius: "var(--radius-sm)" }}>
                       #{t}
                     </span>

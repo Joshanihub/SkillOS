@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getAllSkills } from "@/lib/skill-reader";
+import styles from "./Admin.module.css";
 
 export const metadata: Metadata = { title: "Admin — SkillOS" };
 
@@ -62,18 +63,18 @@ export default async function AdminPage() {
   ];
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", minHeight: "calc(100vh - 64px)" }}>
+    <div className={styles.adminLayout}>
       {/* Sidebar */}
-      <aside style={{ background: "var(--surface-1)", borderRight: "1px solid var(--surface-2)", padding: "var(--space-6)", position: "sticky", top: 64, height: "calc(100vh - 64px)", overflowY: "auto" }}>
-        <div style={{ fontWeight: 700, fontSize: "var(--text-xs)", color: "var(--text-tertiary)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "var(--space-4)" }}>
+      <aside className={styles.adminSidebar}>
+        <div className={styles.sidebarHeader}>
           Admin
         </div>
-        <nav style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+        <nav className={styles.navMenu}>
           {ADMIN_NAV.map(({ href, label, icon }) => (
-            <Link key={href} href={href} className="nav__link" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-              <span>{icon}</span>{label}
+            <Link key={href} href={href} className={styles.navLink}>
+              <span className={styles.navIcon}>{icon}</span>{label}
               {label === "PR Review" && pendingReviews > 0 && (
-                <span style={{ marginLeft: "auto", background: "var(--accent)", color: "white", fontSize: "10px", fontWeight: 700, padding: "1px 6px", borderRadius: "var(--radius-full)" }}>
+                <span className={styles.navBadge}>
                   {pendingReviews}
                 </span>
               )}
@@ -83,38 +84,38 @@ export default async function AdminPage() {
       </aside>
 
       {/* Main content */}
-      <main style={{ padding: "var(--space-8)", overflowX: "auto" }}>
-        <h1 style={{ marginBottom: "var(--space-8)" }}>Overview</h1>
+      <main className={styles.adminMain}>
+        <h1 className={styles.pageTitle}>Overview</h1>
 
         {/* Stats row */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "var(--space-5)", marginBottom: "var(--space-10)" }}>
+        <div className={styles.statsRow}>
           {stats.map((s) => (
-            <div key={s.label} className="card" id={`stat-${s.label.toLowerCase().replace(/\s+/g, "-")}`}>
-              <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "var(--space-2)" }}>
+            <div key={s.label} className={styles.statCard} id={`stat-${s.label.toLowerCase().replace(/\s+/g, "-")}`}>
+              <div className={styles.statLabel}>
                 {s.label}
               </div>
-              <div style={{ fontFamily: "var(--font-display)", fontSize: "var(--text-2xl)", fontWeight: 900, color: s.alert ? "var(--accent)" : "var(--text-primary)", letterSpacing: "-0.03em" }}>
+              <div className={`${styles.statValue} ${s.alert ? styles["statValue--alert"] : ""}`}>
                 {s.value}
               </div>
-              <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", marginTop: "var(--space-1)" }}>{s.delta}</div>
+              <div className={styles.statDelta}>{s.delta}</div>
             </div>
           ))}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-8)", marginBottom: "var(--space-10)" }}>
+        <div className={styles.dashboardGrid}>
           {/* Users by plan */}
           <div className="card">
-            <h2 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-6)" }}>Users by Plan</h2>
+            <h2 className={styles.cardTitle}>Users by Plan</h2>
             {Object.entries(planMap).map(([plan, count]) => {
               const pct = totalUsers > 0 ? Math.round((count / totalUsers) * 100) : 0;
               return (
-                <div key={plan} style={{ marginBottom: "var(--space-4)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-sm)", marginBottom: "var(--space-1)" }}>
-                    <span style={{ textTransform: "capitalize", fontWeight: 600 }}>{plan}</span>
-                    <span style={{ color: "var(--text-tertiary)" }}>{count.toLocaleString()} ({pct}%)</span>
+                <div key={plan} className={styles.planRow}>
+                  <div className={styles.planLabel}>
+                    <span className={styles.planName}>{plan}</span>
+                    <span className={styles.planStats}>{count.toLocaleString()} ({pct}%)</span>
                   </div>
-                  <div className="quota-bar__track">
-                    <div className="quota-bar__fill" style={{ width: `${pct}%`, background: plan === "free" ? "var(--surface-3)" : plan === "pro" ? "var(--accent)" : plan === "team" ? "var(--tier-2)" : "var(--tier-4)" }} />
+                  <div className={styles.planBarTrack}>
+                    <div className={styles.planBarFill} style={{ width: `${pct}%`, background: plan === "free" ? "var(--surface-3)" : plan === "pro" ? "var(--accent)" : plan === "team" ? "var(--tier-2)" : "var(--tier-4)" }} />
                   </div>
                 </div>
               );
@@ -123,33 +124,33 @@ export default async function AdminPage() {
 
           {/* Audit log */}
           <div className="card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-5)" }}>
-              <h2 style={{ fontSize: "var(--text-base)" }}>Recent Actions</h2>
+            <div className={styles.cardHeader}>
+              <h2>Recent Actions</h2>
               <Link href="/admin/audit-log" className="btn btn--ghost btn--sm">View all</Link>
             </div>
             {recentAudit.length > 0 ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+              <div className={styles.auditList}>
                 {recentAudit.map((log) => (
-                  <div key={log.id} style={{ borderBottom: "1px solid var(--surface-2)", paddingBottom: "var(--space-3)" }}>
-                    <div style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--accent)", marginBottom: "var(--space-1)" }}>
+                  <div key={log.id} className={styles.auditItem}>
+                    <div className={styles.auditAction}>
                       {log.action}
                     </div>
-                    <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+                    <div className={styles.auditMeta}>
                       {log.targetType}: {log.targetId} · {formatAgo(log.createdAt)}
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <p style={{ fontSize: "var(--text-sm)" }}>No recent actions.</p>
+              <p className={styles.emptyState}>No recent actions.</p>
             )}
           </div>
         </div>
 
         {/* Quick actions */}
         <div className="card">
-          <h2 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-5)" }}>Quick Actions</h2>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)" }}>
+          <h2 className={styles.cardTitle}>Quick Actions</h2>
+          <div className={styles.actionGroup}>
             <Link href="/admin/skills"      className="btn btn--secondary" id="admin-manage-skills">Manage Skills</Link>
             <Link href="/admin/review"      className="btn btn--primary"   id="admin-review-prs">
               Review PRs {pendingReviews > 0 && `(${pendingReviews})`}

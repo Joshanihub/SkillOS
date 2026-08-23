@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ThreeHero } from "@/components/ThreeHero";
 import { RevealSection } from "@/components/RevealSection";
+import styles from "./page.module.css";
 import { getFeaturedSkills, getAllSkills } from "@/lib/skill-reader";
 import { prisma } from "@/lib/prisma";
 import {
@@ -76,56 +77,53 @@ export default async function HomePage() {
         className="hero noise-overlay"
         aria-label="SkillOS — hero"
       >
-        {/* Three.js canvas */}
-        <ThreeHero />
-
+        <div className="hero__frame">
         <div className="hero__content">
           {/* Eyebrow */}
           <div className="hero__eyebrow">
             <CheckCircle size={12} weight="fill" />
-            v2.3.0 — 24 skills live in the registry
+            SkillOS atlas — skills, evidence, and delivery in one system
           </div>
 
           {/* Display headline */}
           <h1 className="hero__title">
-            Install expertise<br />
-            <em>into any AI</em>
+            Build answers<br />
+            <em>you can defend.</em>
           </h1>
 
           <p className="hero__subtitle">
-            SkillOS is the open standard for structured AI agent behavior.
-            Not a prompt library. Not a chatbot wrapper.
-            A <strong>governance layer</strong> that makes AI reasoning
-            domain-precise, verifiable, and model-agnostic.
+            SkillOS turns expert practice into a structured operating system for agents.
+            Research with receipts, route work safely, and keep a human at the moment that matters.
           </p>
 
           <div className="hero__cta">
-            <Link href="/skills" className="btn btn--primary btn--lg" id="hero-browse-btn">
-              Browse the registry
+            <Link href="/marketplace" className="btn btn--primary btn--lg" id="hero-browse-btn">
+              Browse Marketplace
               <ArrowRight size={18} weight="bold" />
             </Link>
-            <Link href="/contribute" className="btn btn--outline btn--lg" id="hero-contribute-btn">
-              Contribute a skill
+            <Link href="/answers" className="btn btn--outline btn--lg" id="hero-contribute-btn">
+              Try Answer Studio
             </Link>
           </div>
 
-          {/* Trusted by indicator */}
-          <div style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "var(--space-3)",
-            fontSize: "var(--text-xs)",
-            color: "var(--text-tertiary)",
-            marginTop: "var(--space-2)",
-          }}>
+          <div className="hero__proof">
             <span>MIT License</span>
-            <span style={{ opacity: 0.4 }}>·</span>
+            <span>·</span>
             <span>Model-agnostic</span>
-            <span style={{ opacity: 0.4 }}>·</span>
+            <span>·</span>
             <span>MCP-native</span>
-            <span style={{ opacity: 0.4 }}>·</span>
+            <span>·</span>
             <span>No vendor lock-in</span>
           </div>
+        </div>
+
+        <div className="hero__visual" aria-label="Skill Atlas: skills connect to evidence and approved delivery">
+          <ThreeHero />
+          <div className="hero__visual-label hero__visual-label--top">01 / Skill</div>
+          <div className="hero__visual-label hero__visual-label--middle">02 / Evidence</div>
+          <div className="hero__visual-label hero__visual-label--bottom">03 / Approved delivery</div>
+          <div className="hero__visual-caption"><span>LIVE ATLAS</span><strong>Expertise becomes an accountable system.</strong></div>
+        </div>
         </div>
 
         {/* Scroll hint */}
@@ -180,17 +178,28 @@ export default async function HomePage() {
       <section className="section">
         <div className="container">
           <RevealSection variant="up">
-            <div style={{ maxWidth: 560, marginBottom: "var(--space-16)" }}>
-              <span className="overline">The Problem</span>
-              <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "clamp(2rem, 4vw, 3.5rem)", letterSpacing: "-0.02em", lineHeight: 1.1, marginTop: "var(--space-4)", marginBottom: "var(--space-5)" }}>
-                AI is powerful in isolation.<br />
-                <em style={{ color: "var(--accent)", fontStyle: "italic" }}>Unreliable at scale.</em>
-              </h2>
-              <p className="lead">
-                Everyone writes AI prompts differently. Outputs vary wildly.
-                Skills cannot collaborate. There is no shared quality standard.
-                No open registry. Nobody has open-sourced the standard.
-              </p>
+            <div className={styles.problemIntro}>
+              <div>
+                <span className="overline">The Problem</span>
+                <h2 className={styles.problemHeading}>
+                  AI is powerful in isolation.<br />
+                  <em>Unreliable at scale.</em>
+                </h2>
+                <p className="lead">
+                  Everyone writes AI prompts differently. Outputs vary wildly.
+                  Skills cannot collaborate. There is no shared quality standard.
+                  No open registry. Nobody has open-sourced the standard.
+                </p>
+              </div>
+              <aside className={styles.problemPanel} aria-label="The operating gap without SkillOS">
+                <span className={styles.problemPanelEyebrow}>Without a shared system</span>
+                <div className={styles.problemPanelRows}>
+                  <div className={styles.problemPanelRow}><span>Prompting</span><strong>Inconsistent outputs</strong></div>
+                  <div className={styles.problemPanelRow}><span>Research</span><strong>Uncited assertions</strong></div>
+                  <div className={styles.problemPanelRow}><span>Automation</span><strong>Unapproved actions</strong></div>
+                </div>
+                <p>The gap is not capability. It is control.</p>
+              </aside>
             </div>
           </RevealSection>
 
@@ -291,8 +300,8 @@ export default async function HomePage() {
                   Ready to activate
                 </h2>
               </div>
-              <Link href="/skills" className="btn btn--outline" id="home-browse-all-btn">
-                View all {allSkills.length} skills
+              <Link href="/marketplace" className="btn btn--outline" id="home-browse-all-btn">
+                Browse Marketplace
                 <ArrowRight size={14} />
               </Link>
             </div>

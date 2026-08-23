@@ -3,6 +3,7 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import styles from "./Dashboard.module.css";
 
 export const metadata: Metadata = { title: "Dashboard — SkillOS" };
 
@@ -90,129 +91,140 @@ export default async function DashboardPage() {
   return (
     <div className="container section">
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "var(--space-10)", flexWrap: "wrap", gap: "var(--space-4)" }}>
+      <div className={styles.dashboardHeader}>
         <div>
-          <h1 style={{ marginBottom: "var(--space-2)" }}>
+          <h1>
             Welcome back{user.name ? `, ${user.name.split(" ")[0]}` : ""}
           </h1>
-          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
-            <span className={`badge badge--${user.plan}`} style={{ textTransform: "capitalize" }}>{user.plan}</span>
+          <div className={styles.userBadges}>
+            <span className={`badge badge--${user.plan} ${styles.planBadge}`}>{user.plan}</span>
             {user.orgSlug && (
-              <Link href={`/org/${user.orgSlug}`} style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+              <Link href={`/org/${user.orgSlug}`} className={styles.orgBadge}>
                 @{user.orgSlug}
               </Link>
             )}
           </div>
         </div>
-        <div style={{ display: "flex", gap: "var(--space-3)" }}>
+        <div className={styles.headerActions}>
           <Link href="/studio" className="btn btn--primary" id="dashboard-studio-btn">Record a Skill</Link>
           <Link href="/skills" className="btn btn--secondary">Browse Skills</Link>
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-8)", marginBottom: "var(--space-8)" }}>
-        {/* Usage quota */}
-        <div className="card" id="quota-card">
-          <h2 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-5)" }}>Today's Usage</h2>
+      <div className={styles.activityLayout}>
+        {/* Left Column: Quotas and Upgrades */}
+        <div className={styles.activitySection}>
+          <div className={styles.quotaGrid}>
+            {/* Ordinary Quota */}
+            <div className={styles.quotaCard} id="quota-card-ordinary">
+              <div className={styles.quotaHeader}>
+                <span className={styles.quotaTitle}>Ordinary Skills</span>
+                <span className={styles.quotaStatus}>
+                  {ordinaryUsed} / {ordinaryQuota === -1 ? "∞" : ordinaryQuota}
+                </span>
+              </div>
+              <div className={styles.quotaUsage}>
+                {Math.round(ordinaryPct)}<span>%</span>
+              </div>
+              <div className={styles.progressBarBg}>
+                <div
+                  className={`${styles.progressBarFill} ${ordinaryPct >= 100 ? styles["progressBarFill--danger"] : ordinaryPct >= 80 ? styles["progressBarFill--warning"] : styles["progressBarFill--safe"]}`}
+                  style={{ width: ordinaryQuota === -1 ? "0%" : `${Math.min(ordinaryPct, 100)}%` }}
+                />
+              </div>
+              {ordinaryPct >= 80 && ordinaryQuota !== -1 && (
+                <div className={styles.resetInfo} style={{ marginTop: "var(--space-3)" }}>
+                  <span style={{ color: ordinaryPct >= 100 ? "var(--danger)" : "var(--warning)" }}>
+                    {ordinaryPct >= 100
+                      ? `Limit reached — resets in ${resetHours}h. `
+                      : `${ordinaryQuota - ordinaryUsed} remaining. Resets in ${resetHours}h.`}
+                  </span>
+                  {user.plan === "free" && <Link href="/pricing" style={{ color: "var(--accent)", fontWeight: 600 }}> Upgrade →</Link>}
+                </div>
+              )}
+            </div>
 
-          {/* Ordinary */}
-          <div style={{ marginBottom: "var(--space-5)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-sm)", marginBottom: "var(--space-2)" }}>
-              <span style={{ fontWeight: 500 }}>Ordinary Skills</span>
-              <span style={{ color: ordinaryPct >= 80 ? "var(--warning)" : "var(--text-tertiary)" }}>
-                {ordinaryUsed} / {ordinaryQuota === -1 ? "∞" : ordinaryQuota}
-              </span>
-            </div>
-            <div className="quota-bar__track">
-              <div
-                className={`quota-bar__fill ${ordinaryPct >= 100 ? "quota-bar__fill--danger" : ordinaryPct >= 80 ? "quota-bar__fill--warning" : ""}`}
-                style={{ width: ordinaryQuota === -1 ? "0%" : `${Math.min(ordinaryPct, 100)}%` }}
-              />
-            </div>
-            {ordinaryPct >= 80 && ordinaryQuota !== -1 && (
-              <p style={{ fontSize: "var(--text-xs)", color: "var(--warning)", marginTop: "var(--space-2)" }}>
-                {ordinaryPct >= 100
-                  ? `Limit reached — resets in ${resetHours}h. `
-                  : `${ordinaryQuota - ordinaryUsed} remaining. Resets in ${resetHours}h.`}
-                {user.plan === "free" && <Link href="/pricing" style={{ color: "var(--accent)", fontWeight: 600 }}> Upgrade →</Link>}
-              </p>
+            {/* Premium Quota */}
+            {user.plan !== "free" ? (
+              <div className={styles.quotaCard} id="quota-card-premium">
+                <div className={styles.quotaHeader}>
+                  <span className={styles.quotaTitle}>Premium Skills</span>
+                  <span className={styles.quotaStatus}>
+                    {premiumUsed} / {premiumQuota === -1 ? "∞" : premiumQuota}
+                  </span>
+                </div>
+                <div className={styles.quotaUsage}>
+                  {Math.round(premiumPct)}<span>%</span>
+                </div>
+                <div className={styles.progressBarBg}>
+                  <div
+                    className={`${styles.progressBarFill} ${premiumPct >= 100 ? styles["progressBarFill--danger"] : premiumPct >= 80 ? styles["progressBarFill--warning"] : styles["progressBarFill--safe"]}`}
+                    style={{ width: premiumQuota === -1 ? "0%" : `${Math.min(premiumPct, 100)}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className={styles.upgradeCard}>
+                <h3>Premium Skills Locked</h3>
+                <p>Premium skills require a Pro plan.</p>
+                <Link href="/pricing" className="btn btn--primary btn--sm">Upgrade →</Link>
+              </div>
             )}
           </div>
-
-          {/* Premium */}
-          {user.plan !== "free" ? (
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-sm)", marginBottom: "var(--space-2)" }}>
-                <span style={{ fontWeight: 500 }}>Premium Skills</span>
-                <span style={{ color: "var(--text-tertiary)" }}>{premiumUsed} / {premiumQuota === -1 ? "∞" : premiumQuota}</span>
-              </div>
-              <div className="quota-bar__track">
-                <div className="quota-bar__fill" style={{ width: premiumQuota === -1 ? "0%" : `${Math.min(premiumPct, 100)}%` }} />
-              </div>
-            </div>
-          ) : (
-            <div style={{ background: "var(--surface-2)", borderRadius: "var(--radius-md)", padding: "var(--space-4)", textAlign: "center" }}>
-              <p style={{ fontSize: "var(--text-sm)", margin: 0 }}>
-                Premium skills require Pro.{" "}
-                <Link href="/pricing" style={{ color: "var(--accent)", fontWeight: 600 }}>Upgrade →</Link>
-              </p>
-            </div>
-          )}
+          
+          {/* Quick nav cards */}
+          <h2>Platform Apps</h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "var(--space-4)" }}>
+            {[
+              { href: "/dashboard/api-keys",     icon: "🔑", title: "API Keys",     desc: "Manage programmatic access"  },
+              { href: "/dashboard/subscription",  icon: "💳", title: "Subscription", desc: "Plan, billing, add-ons"      },
+              { href: "/dashboard/workflows",     icon: "🤖", title: "Workflows",    desc: "Agentic automation pipelines" },
+              { href: "/dashboard/workforce",     icon: "👥", title: "AI Workforce",  desc: "Deploy pre-built agent teams" },
+              { href: "/dashboard/memory",        icon: "🧠", title: "Memory Layer",  desc: "Persistent ADRs & project context" },
+              { href: "/dashboard/models",        icon: "⚡", title: "Model Engine",  desc: "Multi-model routing & costs" },
+              { href: "/dashboard/enterprise",    icon: "🏢", title: "Enterprise SDK", desc: "Residency, SSO & Audit" },
+              { href: "/dashboard/judgment",      icon: "⚖️", title: "Judgment Layer",desc: "Risk audit & approval gates"  },
+              { href: "/dashboard/rules",         icon: "📜", title: "Project Rules",desc: "Configure project constitution" },
+              { href: "/connectors",              icon: "🔌", title: "Connectors",   desc: "Connect your tools"          },
+              { href: "/studio",                  icon: "🎙️", title: "Skill Studio", desc: "Record & publish skills"    },
+              ...(user.orgId ? [{ href: `/org/${user.orgSlug}`, icon: "🏢", title: "Your Org", desc: "Team management" }] : []),
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="card card--interactive"
+                id={`dash-nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
+              >
+                <div style={{ fontSize: "1.5rem", marginBottom: "var(--space-3)" }}>{item.icon}</div>
+                <div style={{ fontWeight: 600, fontSize: "var(--text-sm)", marginBottom: "var(--space-1)" }}>{item.title}</div>
+                <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>{item.desc}</div>
+              </Link>
+            ))}
+          </div>
         </div>
 
-        {/* Recent skills */}
-        <div className="card" id="recent-skills-card">
-          <h2 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-5)" }}>Recent Skills</h2>
+        {/* Right Sidebar: Recent Activity */}
+        <aside className={styles.sidebarSection}>
+          <h2>Recent Skills</h2>
           {recentSkills.length > 0 ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <div className={styles.activityList}>
               {recentSkills.map((s) => (
-                <div key={s.name} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div key={s.name} className={styles.activityItem}>
                   <div>
-                    <div style={{ fontWeight: 500, fontSize: "var(--text-sm)" }}>{s.name}</div>
-                    <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>{s.ago}</div>
+                    <div className={styles.activityName}>{s.name}</div>
+                    <div className={styles.activityMeta}>{s.ago}</div>
                   </div>
-                  <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
-                    ×{s.count}
-                  </span>
+                  <span className={`badge badge--free`}>×{s.count}</span>
                 </div>
               ))}
             </div>
           ) : (
-            <p style={{ fontSize: "var(--text-sm)" }}>
-              No activations yet today.{" "}
-              <Link href="/skills">Browse skills →</Link>
-            </p>
+            <div className={styles.emptyState}>
+              <p>No activations yet today.</p>
+              <Link href="/skills" className="btn btn--secondary btn--sm">Browse skills →</Link>
+            </div>
           )}
-        </div>
-      </div>
-
-      {/* Quick nav cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "var(--space-4)" }}>
-        {[
-          { href: "/dashboard/api-keys",     icon: "🔑", title: "API Keys",     desc: "Manage programmatic access"  },
-          { href: "/dashboard/subscription",  icon: "💳", title: "Subscription", desc: "Plan, billing, add-ons"      },
-          { href: "/dashboard/workflows",     icon: "🤖", title: "Workflows",    desc: "Agentic automation pipelines" },
-          { href: "/dashboard/workforce",     icon: "👥", title: "AI Workforce",  desc: "Deploy pre-built agent teams" },
-          { href: "/dashboard/memory",        icon: "🧠", title: "Memory Layer",  desc: "Persistent ADRs & project context" },
-          { href: "/dashboard/models",        icon: "⚡", title: "Model Engine",  desc: "Multi-model routing & costs" },
-          { href: "/dashboard/enterprise",    icon: "🏢", title: "Enterprise SDK", desc: "Residency, SSO & Audit" },
-          { href: "/dashboard/judgment",      icon: "⚖️", title: "Judgment Layer",desc: "Risk audit & approval gates"  },
-          { href: "/dashboard/rules",         icon: "📜", title: "Project Rules",desc: "Configure project constitution" },
-          { href: "/connectors",              icon: "🔌", title: "Connectors",   desc: "Connect your tools"          },
-          { href: "/studio",                  icon: "🎙️", title: "Skill Studio", desc: "Record & publish skills"    },
-          ...(user.orgId ? [{ href: `/org/${user.orgSlug}`, icon: "🏢", title: "Your Org", desc: "Team management" }] : []),
-        ].map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className="card card--interactive"
-            id={`dash-nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
-          >
-            <div style={{ fontSize: "1.5rem", marginBottom: "var(--space-3)" }}>{item.icon}</div>
-            <div style={{ fontWeight: 600, fontSize: "var(--text-sm)", marginBottom: "var(--space-1)" }}>{item.title}</div>
-            <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>{item.desc}</div>
-          </Link>
-        ))}
+        </aside>
       </div>
     </div>
   );

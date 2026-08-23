@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { ConnectorGrid } from "./ConnectorGrid";
 import { ArrowRight, PuzzlePiece, ShieldCheck, Lightning } from "@phosphor-icons/react/dist/ssr";
 import { RevealSection } from "@/components/RevealSection";
+import styles from "./Connectors.module.css";
 
 export const metadata: Metadata = {
   title: "Connectors — SkillOS",
@@ -90,51 +91,53 @@ export default async function ConnectorsPage() {
   return (
     <main className="page-body">
       {/* ── HERO ─────────────────────────────────────────────────────────────── */}
-      <section className="hero" style={{ minHeight: "60vh", paddingBottom: "var(--space-12)" }}>
-        <div className="hero__content">
-          <div className="hero__eyebrow">
-            <Lightning size={12} weight="fill" />
-            {activeCount} Active Connectors
-          </div>
-          
-          <h1 className="hero__title">
-            Connect your tools.<br />
-            <em>Automate reality.</em>
-          </h1>
-          
-          <p className="hero__subtitle" style={{ maxWidth: "60ch", marginInline: "auto" }}>
-            Give your AI skills access to the systems you use every day. 
-            Once linked, the <strong>Agentic Orchestrator</strong> can read from and write to your real data—no copy-paste required.
-          </p>
+      <section className={styles.heroSection}>
+        <div className="container">
+          <div className={styles.heroContent}>
+            <div className={styles.heroEyebrow}>
+              <Lightning size={12} weight="fill" />
+              {activeCount} Active Connectors
+            </div>
+            
+            <h1 className={styles.heroTitle}>
+              Connect your tools.<br />
+              <em>Automate reality.</em>
+            </h1>
+            
+            <p className={styles.heroDesc}>
+              Give your AI skills access to the systems you use every day. 
+              Once linked, the <strong>Agentic Orchestrator</strong> can read from and write to your real data—no copy-paste required.
+            </p>
 
-          <div className="hero__cta">
-            <Link href="/dashboard/workflows" className="btn btn--primary btn--lg">
-              Build a Workflow
-              <ArrowRight size={18} weight="bold" />
-            </Link>
+            <div className={styles.heroActions}>
+              <Link href="/dashboard/workflows" className="btn btn--primary btn--lg">
+                Build a Workflow
+                <ArrowRight size={18} weight="bold" />
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
       {/* ── FEATURES ─────────────────────────────────────────────────────────── */}
-      <section style={{ background: "var(--bg-surface)", borderTop: "1px solid var(--border-subtle)", padding: "var(--space-16) 0" }}>
+      <section className={styles.featuresSection}>
         <div className="container">
           <RevealSection stagger>
-            <div className="feature-grid">
-              <div className="feature-card">
-                <div className="feature-card__icon"><PuzzlePiece size={24} weight="duotone" /></div>
-                <h3 className="feature-card__title">Plug & Play</h3>
-                <p className="feature-card__desc">Connect via OAuth or API keys. Skills automatically negotiate data formats.</p>
+            <div className={styles.featureGrid}>
+              <div className={styles.featureCard}>
+                <div className={styles.featureIcon}><PuzzlePiece size={24} weight="duotone" /></div>
+                <h3 className={styles.featureTitle}>Plug & Play</h3>
+                <p className={styles.featureDesc}>Connect via OAuth or API keys. Skills automatically negotiate data formats.</p>
               </div>
-              <div className="feature-card">
-                <div className="feature-card__icon"><ShieldCheck size={24} weight="duotone" /></div>
-                <h3 className="feature-card__title">Enterprise Security</h3>
-                <p className="feature-card__desc">Keys are encrypted at rest using AES-256-GCM. We never store raw credentials.</p>
+              <div className={styles.featureCard}>
+                <div className={styles.featureIcon}><ShieldCheck size={24} weight="duotone" /></div>
+                <h3 className={styles.featureTitle}>Enterprise Security</h3>
+                <p className={styles.featureDesc}>Keys are encrypted at rest using AES-256-GCM. We never store raw credentials.</p>
               </div>
-              <div className="feature-card">
-                <div className="feature-card__icon"><Lightning size={24} weight="duotone" /></div>
-                <h3 className="feature-card__title">Agentic Execution</h3>
-                <p className="feature-card__desc">The Tier 4 Orchestrator can trigger actions across multiple connectors in sequence.</p>
+              <div className={styles.featureCard}>
+                <div className={styles.featureIcon}><Lightning size={24} weight="duotone" /></div>
+                <h3 className={styles.featureTitle}>Agentic Execution</h3>
+                <p className={styles.featureDesc}>The Tier 4 Orchestrator can trigger actions across multiple connectors in sequence.</p>
               </div>
             </div>
           </RevealSection>
@@ -145,9 +148,9 @@ export default async function ConnectorsPage() {
       <section className="section">
         <div className="container">
           <RevealSection>
-            <div style={{ marginBottom: "var(--space-8)" }}>
+            <div className={styles.marketplaceHeader}>
               <span className="overline">Connector Marketplace</span>
-              <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "clamp(2rem, 4vw, 3rem)" }}>
+              <h2 className={styles.marketplaceTitle}>
                 Integration Library
               </h2>
             </div>

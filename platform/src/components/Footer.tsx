@@ -1,0 +1,68 @@
+import Link from "next/link";
+import styles from "./Footer.module.css";
+
+const FOOTER_LINKS = {
+  Platform: [
+    ["Marketplace", "/marketplace"],
+    ["Workflow Templates", "/marketplace/templates"],
+    ["Skill Registry", "/skills"],
+    ["Answer Studio", "/answers"],
+    ["Connectors", "/connectors"],
+    ["Skill Studio", "/studio"],
+  ],
+  Verticals: [
+    ["Healthcare", "/verticals/healthcare"],
+    ["Fintech", "/verticals/fintech"],
+    ["Legal", "/verticals/legal"],
+    ["Cybersecurity", "/verticals/cybersecurity"],
+  ],
+  Project: [
+    ["GitHub", "https://github.com/Joshanihub/SkillOS"],
+    ["Contributing", "/contribute"],
+    ["Pricing", "/pricing"],
+  ],
+};
+
+export function Footer() {
+  return (
+    <footer role="contentinfo" className={styles.footer}>
+      <div className={styles.footerContainer}>
+        <div className={styles.footerBrand}>
+          <Link href="/" className={styles.logo}>
+            Skill<span>OS</span>
+          </Link>
+          <p className={styles.description}>
+            A structured operating system for grounded answers, specialist skills, and agent workflows that remain accountable.
+          </p>
+          <div className={styles.badges}>
+            <span>MIT licensed</span>
+            <span>Model-agnostic</span>
+            <span>MCP-native</span>
+          </div>
+        </div>
+        
+        <div className={styles.footerLinksGrid}>
+          {Object.entries(FOOTER_LINKS).map(([section, links]) => (
+            <div key={section}>
+              <p className={styles.sectionTitle}>{section}</p>
+              <ul className={styles.linkList}>
+                {links.map(([label, href]) => (
+                  <li key={href}>
+                    <Link href={href} className={styles.link}>
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </div>
+      
+      <div className={styles.footerBottom}>
+        <p>© {new Date().getFullYear()} SkillOS contributors.</p>
+        <p>Built for evidence, ownership, and follow-through.</p>
+      </div>
+    </footer>
+  );
+}

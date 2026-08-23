@@ -19,6 +19,7 @@ const RequestSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  let requestedAccessLevel: SkillAccessLevel | null = null;
   try {
     const body = await req.json();
     const parsed = RequestSchema.safeParse(body);
@@ -26,6 +27,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid request", details: parsed.error.flatten() }, { status: 400 });
     }
     const { skillName, accessLevel, record } = parsed.data;
+    requestedAccessLevel = accessLevel;
 
     let userId: string | null = null;
     let plan: Plan = "free";
@@ -88,7 +90,15 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error("[entitlements/check]", err);
-    // Fail open — never block users because of our own errors
-    return NextResponse.json({ allowed: true, remaining: null });
+    // A service failure must never unlock premium or enterprise functionality.
+    // Ordinary skills stay available in the open-core product.
+    if (requestedAccessLevel === "ordinary") {
+      return NextResponse.json({ allowed: true, remaining: null, warningMessage: "Usage tracking is temporarily unavailable." });
+    }
+    return NextResponse.json({
+      allowed: false,
+      reason: "entitlement_unavailable",
+      upgradeUrl: "/pricing?highlight=pro",
+    }, { status: 503 });
   }
 }

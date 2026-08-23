@@ -17,6 +17,7 @@ import {
   LockKey,
   CaretRight,
 } from "@phosphor-icons/react";
+import styles from "./Connectors.module.css";
 
 const CATEGORIES = ["All", "Developer Tools", "Communication", "Productivity", "Finance", "Data"];
 
@@ -73,13 +74,12 @@ export function ConnectorGrid({ connectors, userPlan }: { connectors: ConnectorP
   return (
     <>
       {/* Filters */}
-      <div style={{ display: "flex", gap: "var(--space-2)", overflowX: "auto", paddingBottom: "var(--space-4)", marginBottom: "var(--space-8)", scrollbarWidth: "none" }}>
+      <div className={styles.filterList}>
         {CATEGORIES.map(cat => (
           <button
             key={cat}
             onClick={() => setActiveCategory(cat)}
-            className={`btn btn--sm ${activeCategory === cat ? "btn--primary" : "btn--secondary"}`}
-            style={{ borderRadius: "var(--radius-full)" }}
+            className={`btn btn--sm ${activeCategory === cat ? "btn--primary" : "btn--secondary"} ${styles.filterBtn}`}
           >
             {cat}
           </button>
@@ -87,34 +87,20 @@ export function ConnectorGrid({ connectors, userPlan }: { connectors: ConnectorP
       </div>
 
       {/* Grid */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "var(--space-4)" }}>
+      <div className={styles.connectorGrid}>
         {filtered.map((c, i) => (
           <RevealSection key={c.id} delay={i * 0.05} variant="scale">
             <Link
-              href={c.status === "coming_soon" ? "#" : `/dashboard/api-keys?connector=${c.slug}`}
+              href={c.status === "coming_soon" ? "#" : `/dashboard/connectors?connector=${c.slug}`}
               onClick={(e) => handleConnect(e, c)}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                height: "100%",
-                padding: "var(--space-6)",
-                background: "var(--bg-elevated)",
-                border: "1px solid var(--border-subtle)",
-                borderRadius: "var(--radius-xl)",
-                position: "relative",
-                overflow: "hidden",
-                transition: "all 0.3s cubic-bezier(0.16,1,0.3,1)",
-                opacity: c.status === "coming_soon" ? 0.6 : 1,
-                cursor: c.status === "coming_soon" ? "not-allowed" : "pointer",
-              }}
-              className="connector-card"
+              className={`${styles.connectorCard} ${c.status === "coming_soon" ? styles["connectorCard--disabled"] : ""}`}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "var(--space-4)" }}>
-                <div style={{ color: "var(--text-primary)" }}>
+              <div className={styles.cardHeader}>
+                <div className={styles.cardIcon}>
                   {getIcon(c.slug)}
                 </div>
                 {c.isPremium && (
-                  <span className="badge" style={{ background: "var(--accent)20", color: "var(--accent)", borderColor: "var(--accent)40" }}>
+                  <span className={`badge ${styles.premiumBadge}`}>
                     <LockKey size={12} weight="bold" style={{ marginRight: 4 }} /> Premium
                   </span>
                 )}
@@ -123,17 +109,17 @@ export function ConnectorGrid({ connectors, userPlan }: { connectors: ConnectorP
                 )}
               </div>
               
-              <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 600, marginBottom: "var(--space-2)" }}>{c.name}</h3>
-              <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.6, flexGrow: 1 }}>
+              <h3 className={styles.cardTitle}>{c.name}</h3>
+              <p className={styles.cardDesc}>
                 {c.description}
               </p>
 
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "var(--space-6)" }}>
-                <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+              <div className={styles.cardFooter}>
+                <span className={styles.cardCategory}>
                   {c.category}
                 </span>
                 {c.status === "active" && (
-                  <span style={{ fontSize: "var(--text-xs)", color: "var(--text-primary)", fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
+                  <span className={styles.cardAction}>
                     Connect <CaretRight size={12} weight="bold" />
                   </span>
                 )}
@@ -143,13 +129,7 @@ export function ConnectorGrid({ connectors, userPlan }: { connectors: ConnectorP
         ))}
       </div>
 
-      <style>{`
-        .connector-card:hover {
-          border-color: var(--border-default);
-          transform: translateY(-4px);
-          box-shadow: var(--shadow-lg);
-        }
-      `}</style>
+
 
       {/* Paywall Modal */}
       {showUpgrade && (

@@ -1,0 +1,460 @@
+/* ─── Admin Page Styles ─────────────────────────────────────────────────── */
+
+.adminLayout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: calc(100vh - var(--header-height, 64px));
+}
+
+@media (max-width: 768px) {
+  .adminLayout {
+    grid-template-columns: 1fr;
+  }
+  .adminSidebar {
+    display: none; /* Add mobile drawer in future */
+  }
+}
+
+.adminSidebar {
+  background: var(--surface-1);
+  border-right: 1px solid var(--surface-2);
+  padding: var(--space-6);
+  position: sticky;
+  top: var(--header-height, 64px);
+  height: calc(100vh - var(--header-height, 64px));
+  overflow-y: auto;
+}
+
+.sidebarHeader {
+  font-weight: 700;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: var(--space-4);
+}
+
+.navMenu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-secondary);
+  border-radius: var(--radius-md);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  transition: background 0.2s, color 0.2s;
+}
+
+.navLink:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.navIcon {
+  font-size: 1.1em;
+}
+
+.navBadge {
+  margin-left: auto;
+  background: var(--accent);
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-full);
+}
+
+.adminMain {
+  padding: var(--space-8);
+  overflow-x: auto;
+}
+
+.pageTitle {
+  margin-bottom: var(--space-8);
+}
+
+/* Stats Row */
+.statsRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-5);
+  margin-bottom: var(--space-10);
+}
+
+.statCard {
+  background: var(--surface-0);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+}
+
+.statLabel {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: var(--space-2);
+}
+
+.statValue {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+}
+
+.statValue--alert {
+  color: var(--accent);
+}
+
+.statDelta {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  margin-top: var(--space-1);
+}
+
+/* Dashboard Grids */
+.dashboardGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-8);
+  margin-bottom: var(--space-10);
+}
+
+@media (max-width: 1024px) {
+  .dashboardGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cardTitle {
+  font-size: var(--text-base);
+  margin-bottom: var(--space-6);
+}
+
+.cardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-5);
+}
+
+.cardHeader h2 {
+  font-size: var(--text-base);
+  margin: 0;
+}
+
+/* Plan Breakdown */
+.planRow {
+  margin-bottom: var(--space-4);
+}
+
+.planLabel {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-1);
+}
+
+.planName {
+  text-transform: capitalize;
+  font-weight: 600;
+}
+
+.planStats {
+  color: var(--text-tertiary);
+}
+
+.planBarTrack {
+  background: var(--surface-2);
+  height: 6px;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.planBarFill {
+  height: 100%;
+  border-radius: var(--radius-full);
+}
+
+/* Audit Log */
+.auditList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auditItem {
+  border-bottom: 1px solid var(--surface-2);
+  padding-bottom: var(--space-3);
+}
+
+.auditAction {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--accent);
+  margin-bottom: var(--space-1);
+}
+
+.auditMeta {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.emptyState {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* Quick Actions */
+.actionGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* Review Queue Styles */
+.reviewHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-8);
+}
+
+.reviewHeader h1 {
+  margin-bottom: var(--space-1);
+}
+
+.reviewSubtitle {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.emptyQueue {
+  text-align: center;
+  padding: var(--space-16);
+}
+
+.emptyQueueIcon {
+  font-size: 3rem;
+  margin-bottom: var(--space-4);
+}
+
+.emptyQueueDesc {
+  color: var(--text-secondary);
+  margin-top: var(--space-3);
+}
+
+.queueList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin-bottom: var(--space-12);
+}
+
+.queueItemLayout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.queueItemMain {
+  flex: 1;
+  min-width: 200px;
+}
+
+.queueItemHeader {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2);
+}
+
+.queueItemTitle {
+  font-weight: 800;
+  font-size: var(--text-base);
+}
+
+.queueItemDesc {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  margin-bottom: var(--space-3);
+  line-height: 1.6;
+}
+
+.queueItemMeta {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.queueItemActions {
+  display: flex;
+  gap: var(--space-3);
+  flex-shrink: 0;
+  align-items: flex-start;
+}
+
+.reviewNotes {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+
+.tableContainer {
+  padding: 0;
+  overflow: hidden;
+}
+
+.dataTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.dataTable th {
+  text-align: left;
+  padding: var(--space-3) var(--space-4);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--surface-2);
+}
+
+.dataTable td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--surface-2);
+}
+
+.dataTable tr:last-child td {
+  border-bottom: none;
+}
+
+/* Rate Limits Styles */
+.legendContainer {
+  display: flex;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+  flex-wrap: wrap;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.legendDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.legendLabel {
+  text-transform: capitalize;
+  color: var(--text-secondary);
+}
+
+.legendUnlimited {
+  color: var(--text-tertiary);
+}
+
+.policyGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--space-6);
+}
+
+.policyCard {
+  background: var(--surface-0);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+}
+
+.policyHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.policyTitle {
+  font-weight: 800;
+  font-size: var(--text-lg);
+  text-transform: capitalize;
+}
+
+.policyList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.policyUnconfigured {
+  padding: var(--space-3);
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+}
+
+.policyForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--surface-1);
+  border-radius: var(--radius-md);
+}
+
+.policyFormHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.policyLabel {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-transform: capitalize;
+  color: var(--text-secondary);
+}
+
+.policyInputRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.policyStatus {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.policyWarning {
+  margin-top: var(--space-8);
+  background: var(--surface-2);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+}
+
+.policyWarning p {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  margin: 0;
+}

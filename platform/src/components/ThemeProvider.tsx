@@ -10,6 +10,7 @@
  */
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { Moon, Sun } from "@phosphor-icons/react";
 
 type Theme = "dark" | "light";
 
@@ -64,12 +65,11 @@ export function ThemeToggle() {
   return (
     <button
       onClick={toggle}
-      className="btn btn--ghost btn--sm"
+      className="inline-grid size-9 place-items-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]"
       aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
       id="theme-toggle"
-      style={{ fontSize: 18, padding: "0 8px", height: 36 }}
     >
-      {theme === "dark" ? "☀" : "◑"}
+      {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
     </button>
   );
 }

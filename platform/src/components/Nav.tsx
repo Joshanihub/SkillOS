@@ -31,13 +31,15 @@ import {
   UserCircle,
   List,
   X,
+  Storefront,
 } from "@phosphor-icons/react";
 
 const NAV_LINKS = [
-  { href: "/skills",     label: "Browse Skills",  icon: <Stack size={15} weight="duotone" /> },
-  { href: "/connectors", label: "Connectors",      icon: <Lightning size={15} weight="duotone" /> },
-  { href: "/studio",     label: "Skill Studio",    icon: <Brain size={15} weight="duotone" /> },
-  { href: "/pricing",    label: "Pricing",         icon: <Tag size={15} weight="duotone" /> },
+  { href: "/marketplace", label: "Marketplace",   icon: <Storefront size={15} weight="duotone" /> },
+  { href: "/skills",      label: "Registry",      icon: <Stack size={15} weight="duotone" /> },
+  { href: "/connectors",  label: "Connectors",    icon: <Lightning size={15} weight="duotone" /> },
+  { href: "/studio",      label: "Skill Studio",  icon: <Brain size={15} weight="duotone" /> },
+  { href: "/pricing",     label: "Pricing",       icon: <Tag size={15} weight="duotone" /> },
 ];
 
 export function Nav() {

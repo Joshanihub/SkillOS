@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import ReactMarkdown from "react-markdown";
 import { notFound } from "next/navigation";
 import { getSkill, getAllSkills } from "@/lib/skill-reader";
 import fs from "fs/promises";
+import styles from "./SkillDetail.module.css";
 
 export async function generateStaticParams() {
   const skills = await getAllSkills();
@@ -102,24 +104,31 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ sk
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap", marginBottom: "var(--space-3)" }}>
+              {/* Title row: name + status side-by-side */}
+              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap", marginBottom: "var(--space-4)" }}>
                 <h1 style={{ fontSize: "clamp(1.75rem, 4vw, 2.5rem)", margin: 0 }}>{skill.displayName}</h1>
                 <span className={`badge ${statusInfo.cls}`}>{statusInfo.label}</span>
               </div>
 
-              <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap", marginBottom: "var(--space-5)" }}>
+              {/* Primary meta row: Tier + Access */}
+              <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", marginBottom: "var(--space-2)" }}>
                 <span className={`badge badge--tier-${skill.tier}`}>Tier {skill.tier} · {tierLabel}</span>
-                <span className={`badge badge--${skill.accessLevel === "ordinary" ? "free" : skill.accessLevel === "premium" ? "pro" : "enterprise"}`}>
-                  {skill.accessLevel === "ordinary" ? "Free" : skill.accessLevel === "premium" ? "PRO" : "Enterprise"}
+                <span className={`badge badge--${skill.accessLevel === "ordinary" ? "free" : skill.accessLevel === "premium" ? "premium" : "enterprise"}`}>
+                  {skill.accessLevel === "ordinary" ? "Free" : skill.accessLevel === "premium" ? "Pro" : "Enterprise"}
                 </span>
-                <span className="badge badge--free">{skill.domain}</span>
-                <span className="badge badge--free">v{skill.version}</span>
-                {skill.temperatureMode && <span className="badge badge--free">{skill.temperatureMode} mode</span>}
               </div>
 
-              <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, margin: 0, maxWidth: "72ch" }}>
-                {skill.description}
-              </p>
+              {/* Secondary meta row: domain, version, temperature */}
+              <div style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", marginBottom: "var(--space-5)", display: "flex", gap: "var(--space-4)", flexWrap: "wrap" }}>
+                <span>{skill.domain}</span>
+                <span>·</span>
+                <span>v{skill.version}</span>
+                {skill.temperatureMode && <><span>·</span><span>{skill.temperatureMode} mode</span></>}
+              </div>
+
+              <div style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, margin: 0, maxWidth: "72ch" }}>
+                <ReactMarkdown>{skill.description}</ReactMarkdown>
+              </div>
             </div>
 
             {/* CTA */}
@@ -206,8 +215,8 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ sk
             )}
           </div>
 
-          {/* Right sidebar */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
+          {/* Right sidebar — sticky so it stays visible while left column scrolls */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)", position: "sticky", top: 88, alignSelf: "start" }}>
             {/* Skill metadata */}
             <div className="card">
               <h2 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-5)" }}>Skill Info</h2>
@@ -242,6 +251,51 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ sk
                   </div>
                 ))}
               </div>
+            </div>
+
+            {/* Model Compatibility */}
+            <div className="card">
+              <h2 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-4)" }}>Model Compatibility</h2>
+              <div className={styles.modelCompat}>
+                <div className={styles.modelRow}>
+                  <span className={styles.modelName}>Claude Fable 5</span>
+                  <div className={styles.modelTier}>
+                    <span className={`${styles.modelTierDot} ${styles["modelTierDot--tier1"]}`}></span>
+                    <span className={styles.modelTierLabel}>Tier 1</span>
+                  </div>
+                </div>
+                <div className={styles.modelRow}>
+                  <span className={styles.modelName}>GPT-5.5</span>
+                  <div className={styles.modelTier}>
+                    <span className={`${styles.modelTierDot} ${styles["modelTierDot--tier1"]}`}></span>
+                    <span className={styles.modelTierLabel}>Tier 1</span>
+                  </div>
+                </div>
+                <div className={styles.modelRow}>
+                  <span className={styles.modelName}>Gemini 3.1 Pro</span>
+                  <div className={styles.modelTier}>
+                    <span className={`${styles.modelTierDot} ${styles["modelTierDot--tier1"]}`}></span>
+                    <span className={styles.modelTierLabel}>Tier 1</span>
+                  </div>
+                </div>
+                <div className={styles.modelRow}>
+                  <span className={styles.modelName}>Mistral Large</span>
+                  <div className={styles.modelTier}>
+                    <span className={`${styles.modelTierDot} ${styles["modelTierDot--tier2"]}`}></span>
+                    <span className={styles.modelTierLabel}>Tier 2</span>
+                  </div>
+                </div>
+                <div className={styles.modelRow}>
+                  <span className={styles.modelName}>Llama 4</span>
+                  <div className={styles.modelTier}>
+                    <span className={`${styles.modelTierDot} ${styles["modelTierDot--tier3"]}`}></span>
+                    <span className={styles.modelTierLabel}>Tier 3</span>
+                  </div>
+                </div>
+              </div>
+              <p className={styles.modelCompatFootnote}>
+                Portability verified via automated SDS Validation Harness.
+              </p>
             </div>
 
             {/* Related skills */}

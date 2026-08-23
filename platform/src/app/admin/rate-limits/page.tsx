@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import styles from "../Admin.module.css";
 
 export const metadata: Metadata = { title: "Rate Limits — Admin — SkillOS" };
 
@@ -31,60 +32,62 @@ export default async function AdminRateLimitsPage() {
   }
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "220px 1fr", minHeight: "calc(100vh - 64px)" }}>
+    <div className={styles.adminLayout}>
       {/* Sidebar */}
-      <aside style={{ background: "var(--surface-1)", borderRight: "1px solid var(--surface-2)", padding: "var(--space-6)", position: "sticky", top: 64, height: "calc(100vh - 64px)", overflowY: "auto" }}>
-        <div style={{ fontWeight: 700, fontSize: "var(--text-xs)", color: "var(--text-tertiary)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "var(--space-4)" }}>Admin</div>
-        <nav style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+      <aside className={styles.adminSidebar}>
+        <div className={styles.sidebarHeader}>Admin</div>
+        <nav className={styles.navMenu}>
           {[
             ["/admin",             "📊", "Overview"],
             ["/admin/skills",      "⚡", "Skills"],
             ["/admin/review",      "📋", "PR Review"],
             ["/admin/rate-limits", "🔢", "Rate Limits"],
           ].map(([href, icon, label]) => (
-            <Link key={href} href={href} className={`nav__link ${href === "/admin/rate-limits" ? "nav__link--active" : ""}`} style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-              <span>{icon}</span>{label}
+            <Link key={href} href={href} className={`${styles.navLink} ${href === "/admin/rate-limits" ? styles["navLink--active"] : ""}`}>
+              <span className={styles.navIcon}>{icon}</span>{label}
             </Link>
           ))}
         </nav>
       </aside>
 
-      <main style={{ padding: "var(--space-8)", overflowX: "auto" }}>
-        <div style={{ marginBottom: "var(--space-8)" }}>
-          <h1 style={{ marginBottom: "var(--space-2)" }}>Rate Limit Policies</h1>
-          <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>
-            {policies.length} policies across {PLAN_ORDER.length} plans × {ACCESS_ORDER.length} access levels.
-            Changes take effect immediately and are audit-logged.
-          </p>
+      <main className={styles.adminMain}>
+        <div className={styles.reviewHeader}>
+          <div>
+            <h1>Rate Limit Policies</h1>
+            <p className={styles.reviewSubtitle}>
+              {policies.length} policies across {PLAN_ORDER.length} plans × {ACCESS_ORDER.length} access levels.
+              Changes take effect immediately and are audit-logged.
+            </p>
+          </div>
         </div>
 
         {/* Legend */}
-        <div style={{ display: "flex", gap: "var(--space-4)", marginBottom: "var(--space-6)", flexWrap: "wrap" }}>
+        <div className={styles.legendContainer}>
           {ACCESS_ORDER.map(a => (
-            <div key={a} style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", fontSize: "var(--text-sm)" }}>
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: a === "ordinary" ? "#10b981" : a === "premium" ? "var(--accent)" : "#a78bfa" }} />
-              <span style={{ textTransform: "capitalize", color: "var(--text-secondary)" }}>{a.replace("_", " ")}</span>
+            <div key={a} className={styles.legendItem}>
+              <div className={styles.legendDot} style={{ background: a === "ordinary" ? "#10b981" : a === "premium" ? "var(--accent)" : "#a78bfa" }} />
+              <span className={styles.legendLabel}>{a.replace("_", " ")}</span>
             </div>
           ))}
-          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", fontSize: "var(--text-sm)", color: "var(--text-tertiary)" }}>
+          <div className={`${styles.legendItem} ${styles.legendUnlimited}`}>
             <span style={{ fontFamily: "var(--font-mono)" }}>-1</span> = unlimited
           </div>
         </div>
 
         {/* Policy grid */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "var(--space-6)" }}>
+        <div className={styles.policyGrid}>
           {PLAN_ORDER.map(plan => (
-            <div key={plan} className="card" style={{ borderTop: `3px solid ${PLAN_COLORS[plan]}` }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
-                <span style={{ fontWeight: 800, fontSize: "var(--text-lg)", textTransform: "capitalize" }}>{plan}</span>
+            <div key={plan} className={styles.policyCard} style={{ borderTop: `3px solid ${PLAN_COLORS[plan]}` }}>
+              <div className={styles.policyHeader}>
+                <span className={styles.policyTitle}>{plan}</span>
                 <span className="badge" style={{ background: `${PLAN_COLORS[plan]}20`, color: PLAN_COLORS[plan], borderColor: `${PLAN_COLORS[plan]}40` }}>Plan</span>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+              <div className={styles.policyList}>
                 {ACCESS_ORDER.map(accessLevel => {
                   const policy = policyMap[`${plan}::${accessLevel}`];
                   if (!policy) return (
-                    <div key={accessLevel} style={{ padding: "var(--space-3)", background: "var(--surface-2)", borderRadius: "var(--radius-md)", fontSize: "var(--text-sm)", color: "var(--text-tertiary)" }}>
+                    <div key={accessLevel} className={styles.policyUnconfigured}>
                       {accessLevel} — not configured
                     </div>
                   );
@@ -95,16 +98,16 @@ export default async function AdminRateLimitsPage() {
                       action="/api/admin/rate-limits"
                       method="POST"
                       id={`rl-form-${plan}-${accessLevel}`}
-                      style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", padding: "var(--space-3)", background: "var(--surface-2)", borderRadius: "var(--radius-md)" }}
+                      className={styles.policyForm}
                     >
                       <input type="hidden" name="id" value={policy.id} />
                       <input type="hidden" name="plan" value={plan} />
                       <input type="hidden" name="skillAccessLevel" value={accessLevel} />
 
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <div className={styles.policyFormHeader}>
                         <label
                           htmlFor={`quota-${policy.id}`}
-                          style={{ fontSize: "var(--text-sm)", fontWeight: 600, textTransform: "capitalize", color: "var(--text-secondary)" }}
+                          className={styles.policyLabel}
                         >
                           {accessLevel.replace(/_/g, " ")}
                         </label>
@@ -121,7 +124,7 @@ export default async function AdminRateLimitsPage() {
                         </div>
                       </div>
 
-                      <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+                      <div className={styles.policyInputRow}>
                         <input
                           id={`quota-${policy.id}`}
                           type="number"
@@ -129,7 +132,7 @@ export default async function AdminRateLimitsPage() {
                           defaultValue={policy.dailyQuota}
                           min={-1}
                           className="input"
-                          style={{ flex: 1, fontSize: "var(--text-sm)", padding: "var(--space-2) var(--space-3)" }}
+                          style={{ flex: 1, padding: "var(--space-2) var(--space-3)" }}
                           aria-label={`Daily quota for ${plan} ${accessLevel}`}
                         />
                         <button
@@ -142,7 +145,7 @@ export default async function AdminRateLimitsPage() {
                         </button>
                       </div>
 
-                      <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+                      <div className={styles.policyStatus}>
                         Current: <strong>{policy.dailyQuota === -1 ? "unlimited" : `${policy.dailyQuota.toLocaleString()} / day`}</strong>
                       </div>
                     </form>
@@ -153,8 +156,8 @@ export default async function AdminRateLimitsPage() {
           ))}
         </div>
 
-        <div className="card" style={{ marginTop: "var(--space-8)", background: "var(--surface-2)" }}>
-          <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", margin: 0 }}>
+        <div className={styles.policyWarning}>
+          <p>
             ⚠️ Changes are applied immediately. Every save creates an <strong>AdminAuditLog</strong> entry with before/after values.
             Set <code style={{ fontFamily: "var(--font-mono)" }}>dailyQuota = -1</code> for unlimited access.
           </p>

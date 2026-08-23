@@ -1,0 +1,470 @@
+/* ─── Studio Page Styles ─────────────────────────────────────────────────── */
+
+/* ── Landing Phase ── */
+.landingHeader {
+  text-align: center;
+  margin-bottom: var(--space-12);
+}
+
+.landingIcon {
+  font-size: 3.5rem;
+  margin-bottom: var(--space-5);
+}
+
+.landingHeader h1 {
+  margin-bottom: var(--space-4);
+}
+
+.landingHeader p {
+  max-width: 52ch;
+  margin-inline: auto;
+  font-size: var(--text-lg);
+  margin-bottom: var(--space-8);
+  color: var(--text-secondary);
+}
+
+.howItWorks {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.howItWorks h2 {
+  text-align: center;
+  margin-bottom: var(--space-8);
+}
+
+.stepsList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.stepCard {
+  background: var(--surface-0);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+  display: flex;
+  gap: var(--space-5);
+  align-items: flex-start;
+}
+
+.stepNumber {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.stepTitle {
+  font-weight: 700;
+  margin-bottom: var(--space-1);
+}
+
+.stepDesc {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* ── Extracting Phase ── */
+.extractingContainer {
+  text-align: center;
+  padding-block: var(--space-12);
+}
+
+.extractingIcon {
+  font-size: 3rem;
+  margin-bottom: var(--space-6);
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.1); opacity: 0.8; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.extractingSubtitle {
+  margin-top: var(--space-4);
+  margin-inline: auto;
+  color: var(--text-secondary);
+}
+
+.extractingList {
+  margin-top: var(--space-8);
+  max-width: 360px;
+  margin-inline: auto;
+  text-align: left;
+}
+
+.extractingItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+}
+
+/* ── Reviewing Phase ── */
+.reviewLayout {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  min-height: calc(100vh - var(--header-height, 64px));
+}
+
+@media (max-width: 768px) {
+  .reviewLayout {
+    grid-template-columns: 1fr;
+  }
+  .reviewSidebar {
+    display: none; /* In a real app we'd have a mobile drawer */
+  }
+}
+
+.reviewSidebar {
+  background: var(--surface-1);
+  border-right: 1px solid var(--surface-2);
+  padding: var(--space-5);
+  overflow-y: auto;
+  position: sticky;
+  top: var(--header-height, 64px);
+  height: calc(100vh - var(--header-height, 64px));
+}
+
+.draftMeta {
+  margin-bottom: var(--space-5);
+}
+
+.draftTitle {
+  font-weight: 800;
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-1);
+}
+
+.draftBadges {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.draftStat {
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.componentNavTitle {
+  font-weight: 700;
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+  margin-bottom: var(--space-3);
+}
+
+.componentList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.componentBtn {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: background 0.2s, color 0.2s;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.componentBtn:hover {
+  background: var(--surface-2);
+}
+
+.componentBtn--active {
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.statusIcon {
+  font-size: 10px;
+}
+.statusIcon--success { color: var(--success); }
+.statusIcon--warning { color: var(--warning); }
+.statusIcon--danger { color: var(--danger); }
+
+/* Review Main */
+.reviewMain {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--header-height, 64px));
+}
+
+.reviewHeader {
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--surface-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--surface-0);
+  flex-shrink: 0;
+}
+
+.reviewHeaderTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.reviewHeaderDesc {
+  margin: var(--space-1) 0 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.reviewContent {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-6);
+  background: var(--surface-0);
+}
+
+.componentTextarea {
+  width: 100%;
+  height: 100%;
+  min-height: 400px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  padding: var(--space-4);
+  background: var(--surface-1);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-md);
+  resize: vertical;
+  color: var(--text-primary);
+}
+
+.componentTextarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(232, 96, 31, 0.1);
+}
+
+.reviewFooter {
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--surface-2);
+  background: var(--surface-1);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-4);
+  flex-shrink: 0;
+}
+
+/* ── Recording Phase ── */
+.recordingLayout {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  height: calc(100vh - var(--header-height, 64px));
+}
+
+@media (max-width: 900px) {
+  .recordingLayout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chatMain {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-0);
+  border-right: 1px solid var(--surface-2);
+}
+
+.chatMessages {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.message {
+  display: flex;
+  gap: var(--space-4);
+  max-width: 800px;
+}
+
+.message--assistant {
+  /* alignment is default left */
+}
+
+.message--user {
+  margin-left: auto;
+  flex-direction: row-reverse;
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  flex-shrink: 0;
+  background: var(--surface-2);
+}
+
+.messageContent {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-base);
+  line-height: 1.6;
+}
+
+.message--assistant .messageContent {
+  background: var(--surface-1);
+  border: 1px solid var(--surface-2);
+  border-top-left-radius: 4px;
+}
+
+.message--user .messageContent {
+  background: var(--accent);
+  color: white;
+  border-top-right-radius: 4px;
+}
+
+.typingIndicator {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+}
+
+.chatInputArea {
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--surface-2);
+  background: var(--surface-0);
+}
+
+.inputWrapper {
+  display: flex;
+  gap: var(--space-3);
+  max-width: 1000px;
+  margin-inline: auto;
+}
+
+.chatInput {
+  flex: 1;
+  background: var(--surface-1);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-full);
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--text-base);
+  color: var(--text-primary);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.chatInput:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(232, 96, 31, 0.1);
+}
+
+.sendBtn {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: white;
+  border: none;
+  cursor: pointer;
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.sendBtn:disabled {
+  background: var(--surface-3);
+  cursor: not-allowed;
+}
+
+.sendBtn:not(:disabled):hover {
+  transform: scale(1.05);
+}
+
+/* ── Recording Sidebar ── */
+.recordingSidebar {
+  background: var(--surface-1);
+  padding: var(--space-5);
+  overflow-y: auto;
+}
+
+.sidebarTitle {
+  font-size: var(--text-base);
+  margin-bottom: var(--space-5);
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.checklistItem {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3);
+  background: var(--surface-0);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-md);
+}
+
+.checklistItem--done {
+  border-color: var(--success);
+  background: rgba(16, 185, 129, 0.05);
+}
+
+.checklistIcon {
+  font-size: var(--text-lg);
+  flex-shrink: 0;
+}
+
+.checklistText {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.checklistItem--done .checklistText {
+  color: var(--success);
+  font-weight: 500;
+}
+
+.extractBtnWrapper {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--surface-2);
+}
