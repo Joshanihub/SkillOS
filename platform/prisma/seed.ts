@@ -13,7 +13,7 @@ async function main() {
         title: memory.title,
         category: memory.category,
         content: memory.content,
-        tags: JSON.stringify(memory.tags), // TODO: migrate to native array when switching to PostgreSQL
+        tags: JSON.stringify(memory.tags),
         isSeeded: true,
         authorSkill: memory.authorSkill,
         timestamp: new Date(memory.timestamp)
@@ -23,13 +23,100 @@ async function main() {
         title: memory.title,
         category: memory.category,
         content: memory.content,
-        tags: JSON.stringify(memory.tags), // TODO: migrate to native array when switching to PostgreSQL
+        tags: JSON.stringify(memory.tags),
         isSeeded: true,
         authorSkill: memory.authorSkill,
         timestamp: new Date(memory.timestamp)
       }
     });
   }
+
+  // ── Workflow Templates ─────────────────────────────────────────────────────
+  console.log("Seeding WorkflowTemplates...");
+  const TEMPLATES = [
+    {
+      id: "tmpl-research-pipeline",
+      name: "Research Pipeline",
+      description: "Transform a research brief into a fully cited report. The skill chain grounds every assertion, flags hallucination risk, and delivers a structured deliverable with source provenance.",
+      emoji: "🔬",
+      triggerType: "research_request",
+      skills: JSON.stringify(["fact_checker", "hallucination_guard", "software_architect"]),
+      outcome: "Cited report → Notion",
+      vertical: null,
+      tier: "starter",
+      featured: true,
+    },
+    {
+      id: "tmpl-code-review-chain",
+      name: "Code Review Chain",
+      description: "A pull request opens and triggers an automated review: architecture critique, security scan, performance analysis, and a risk-ranked summary posted back to the PR.",
+      emoji: "👁️",
+      triggerType: "pull_request",
+      skills: JSON.stringify(["software_architect", "hallucination_guard"]),
+      outcome: "Risk-ranked review → PR comment",
+      vertical: null,
+      tier: "starter",
+      featured: true,
+    },
+    {
+      id: "tmpl-healthcare-documentation",
+      name: "Healthcare Documentation",
+      description: "Converts a clinical session transcript into structured, HIPAA-compliant documentation. Flags missing elements, codes diagnoses, and routes for physician review before finalisation.",
+      emoji: "🏥",
+      triggerType: "manual",
+      skills: JSON.stringify(["healthcare_specialist"]),
+      outcome: "Structured SOAP note → EHR draft",
+      vertical: "healthcare",
+      tier: "professional",
+      featured: false,
+    },
+    {
+      id: "tmpl-security-audit",
+      name: "Security Audit",
+      description: "Scans a repository or architecture diagram for OWASP Top 10, secrets leakage, and dependency vulnerabilities. Outputs a severity-ranked finding report with remediation paths.",
+      emoji: "🔐",
+      triggerType: "manual",
+      skills: JSON.stringify(["cybersecurity_specialist"]),
+      outcome: "Severity-ranked findings → Slack",
+      vertical: null,
+      tier: "professional",
+      featured: false,
+    },
+    {
+      id: "tmpl-financial-analysis",
+      name: "Financial Analysis",
+      description: "Processes financial statements or market data to produce a structured analysis: key ratios, risk flags, regulatory compliance notes, and an executive brief with cited sources.",
+      emoji: "💳",
+      triggerType: "manual",
+      skills: JSON.stringify(["fintech_specialist", "fact_checker"]),
+      outcome: "Structured analysis → Report",
+      vertical: "fintech",
+      tier: "enterprise",
+      featured: false,
+    },
+    {
+      id: "tmpl-legal-review",
+      name: "Contract Review",
+      description: "Analyses a contract against a configurable risk matrix. Flags unfavourable clauses, missing standard protections, and jurisdiction-specific regulatory issues. Requires legal practitioner sign-off.",
+      emoji: "⚖️",
+      triggerType: "manual",
+      skills: JSON.stringify(["legal_specialist"]),
+      outcome: "Annotated contract + risk summary",
+      vertical: "legal",
+      tier: "enterprise",
+      featured: false,
+    },
+  ];
+
+  for (const t of TEMPLATES) {
+    await prisma.workflowTemplate.upsert({
+      where: { id: t.id },
+      update: t,
+      create: t,
+    });
+  }
+
+  console.log(`Seeded ${TEMPLATES.length} workflow templates.`);
 
   console.log("Seeding demo data for Investor Demo...");
 

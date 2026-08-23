@@ -321,6 +321,28 @@ model OrgConnector {
   @@unique([orgId, connectorId])
 }
 
+// ─── Workflow Templates (Marketplace) ───────────────────────────────────────
+
+model WorkflowTemplate {
+  id           String   @id @default(cuid())
+  name         String
+  description  String
+  emoji        String   @default("⚡")
+  triggerType  String   // "manual" | "github_issue" | "pull_request" | "research_request"
+  skills       String   // JSON array of skill names
+  outcome      String
+  vertical     String?  // "healthcare" | "fintech" | "legal" | null (cross-vertical)
+  tier         String   @default("starter") // "starter" | "professional" | "enterprise"
+  featured     Boolean  @default(false)
+  archived     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([vertical])
+  @@index([featured])
+  @@index([archived])
+}
+
 // ─── Agentic Workflows ───────────────────────────────────────────────────────
 
 model Workflow {

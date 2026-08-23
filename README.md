@@ -549,11 +549,11 @@ NEVER                       → Block indefinitely waiting for perfect informati
 - [x] CSS architecture standard documented (see above)
 - [x] Admin entitlement and rate-limit management
 
-**v5.1 — Governance & Intelligence** *(upcoming)*
-- [ ] DB-backed workflow templates (user-editable)
-- [ ] Cross-model portability annotation system
-- [ ] Skill contribution analytics dashboard
-- [ ] Public governance record (audit log viewer)
+**v5.1 — Governance & Intelligence** *(complete)*
+- [x] DB-backed workflow templates (user-editable)
+- [x] Cross-model portability annotation system
+- [x] Skill contribution analytics dashboard
+- [x] Public governance record (audit log viewer)
 
 ---
 

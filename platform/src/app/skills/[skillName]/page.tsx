@@ -3,6 +3,7 @@ import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import { notFound } from "next/navigation";
 import { getSkill, getAllSkills } from "@/lib/skill-reader";
+import { ModelBadges } from "@/components/ModelBadges";
 import fs from "fs/promises";
 import styles from "./SkillDetail.module.css";
 
@@ -119,12 +120,19 @@ export default async function SkillDetailPage({ params }: { params: Promise<{ sk
               </div>
 
               {/* Secondary meta row: domain, version, temperature */}
-              <div style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", marginBottom: "var(--space-5)", display: "flex", gap: "var(--space-4)", flexWrap: "wrap" }}>
+              <div style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", marginBottom: "var(--space-4)", display: "flex", gap: "var(--space-4)", flexWrap: "wrap" }}>
                 <span>{skill.domain}</span>
                 <span>·</span>
                 <span>v{skill.version}</span>
                 {skill.temperatureMode && <><span>·</span><span>{skill.temperatureMode} mode</span></>}
               </div>
+
+              {/* Model portability badges */}
+              {skill.platforms.length > 0 && (
+                <div style={{ marginBottom: "var(--space-5)" }}>
+                  <ModelBadges platforms={skill.platforms} />
+                </div>
+              )}
 
               <div style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, margin: 0, maxWidth: "72ch" }}>
                 <ReactMarkdown>{skill.description}</ReactMarkdown>

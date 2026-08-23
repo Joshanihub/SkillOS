@@ -31,6 +31,7 @@ export interface SkillMeta {
   temperatureMode: TemperatureMode;
   vertical:        string | null;
   tags:            string[];
+  platforms:       string[];  // models this skill has been validated against
   filePath:        string;   // absolute path to .md file
   description:     string;   // first substantive paragraph from body
   activationCount: number;   // injected from DB by callers; 0 here
@@ -105,6 +106,15 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
           : Array.isArray(rawTags) ? rawTags.map(String) : [])
       : [];
 
+    const rawPlatforms = data.platforms;
+    const platforms: string[] = rawPlatforms
+      ? (Array.isArray(rawPlatforms)
+          ? rawPlatforms.map(String)
+          : typeof rawPlatforms === "string"
+            ? rawPlatforms.split(",").map((p: string) => p.trim()).filter(Boolean)
+            : [])
+      : [];
+
     return {
       skillName:       String(data.skill_name),
       slug:            String(data.skill_name).replace(/_/g, "-").toLowerCase(),
@@ -118,6 +128,7 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
       temperatureMode,
       vertical:        data.vertical ? String(data.vertical) : null,
       tags,
+      platforms,
       filePath,
       description:     extractDescription(content),
       activationCount: 0,

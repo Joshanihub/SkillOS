@@ -214,6 +214,11 @@ export default async function SkillsPage({
                     <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 600 }}>
                       v{skill.version}
                     </span>
+                    {skill.platforms.length > 0 && (
+                      <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 500 }}>
+                        · {skill.platforms.length} model{skill.platforms.length !== 1 ? "s" : ""}
+                      </span>
+                    )}
                     {skill.activationCount > 0 && (
                       <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 500 }}>
                         · {skill.activationCount} uses

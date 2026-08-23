@@ -229,6 +229,12 @@
   color: var(--text-tertiary);
 }
 
+.cardSkillCount {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
 /* ─── Responsive ──────────────────────────────────────────────────────────── */
 
 @media (max-width: 768px) {
