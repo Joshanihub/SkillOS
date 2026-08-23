@@ -50,14 +50,37 @@ async function findProjectRules(currDir: string): Promise<string | null> {
 
 // ─── Initialize MCP Server ───────────────────────────────────────────────────
 
-const server = new McpServer({
+export const server = new McpServer({
   name: "skillos-runtime",
   version: "4.0.0",
 });
 
 // ─── Registry (loaded once on startup) ───────────────────────────────────────
 
-let registry: SkillRegistry = new Map();
+export let registry: SkillRegistry = new Map();
+
+/**
+ * initRegistry — load skill registry from filesystem or platform API.
+ * Called once at startup by both the stdio (main) and HTTP (http-server) entry points.
+ */
+export async function initRegistry(registryRoot: string): Promise<void> {
+  if (PLATFORM_API_URL) {
+    const apiRegistry = await loadRegistryFromAPI();
+    registry = apiRegistry ?? await loadRegistry(registryRoot);
+  } else {
+    registry = await loadRegistry(registryRoot);
+  }
+
+  const skillCount = [...registry.keys()].filter(k => !k.includes("@")).length;
+  const archivedCount = [...registry.keys()].filter(k => k.includes("@")).length;
+
+  process.stderr.write(
+    `[SkillOS Runtime v4.0] Registry loaded\n` +
+    `  Active skills:   ${skillCount}\n` +
+    `  Archived skills: ${archivedCount}\n` +
+    `  Registry root:   ${registryRoot}\n`
+  );
+}
 
 // Active sessions for chain_skills
 const sessions = new Map<string, SessionContext>();
@@ -893,27 +916,16 @@ server.tool(
   }
 );
 
-// ─── Start Server ─────────────────────────────────────────────────────────────
+// ─── Stdio Entry Point ─────────────────────────────────────────────────────────
+// Local dev / CLI transport. In production, http-server.ts uses SSE instead.
+// The import guard prevents auto-execution when this module is imported by http-server.ts.
 
 async function main(): Promise<void> {
-  // Load the registry: prefer platform API when configured, fall back to local filesystem.
-  // Filesystem remains the canonical source of truth — the API is a read-cache bridge.
-  if (PLATFORM_API_URL) {
-    const apiRegistry = await loadRegistryFromAPI();
-    registry = apiRegistry ?? await loadRegistry(REGISTRY_ROOT);
-  } else {
-    registry = await loadRegistry(REGISTRY_ROOT);
-  }
-
-  const skillCount = [...registry.keys()].filter(k => !k.includes("@")).length;
-  const archivedCount = [...registry.keys()].filter(k => k.includes("@")).length;
+  await initRegistry(REGISTRY_ROOT);
 
   process.stderr.write(
-    `[SkillOS Runtime v4.0] Started\n` +
-    `  Active skills:   ${skillCount}\n` +
-    `  Archived skills: ${archivedCount}\n` +
-    `  Registry root:   ${REGISTRY_ROOT}\n` +
-    `  Tools:           list_skills, activate_skill, get_skill_info, chain_skills, create_workflow, get_skill_routing\n`
+    `[SkillOS Runtime v4.0] Starting stdio transport\n` +
+    `  Tools: list_skills, activate_skill, get_skill_info, chain_skills, create_workflow, get_skill_routing\n`
   );
 
   const transport = new StdioServerTransport();
@@ -922,7 +934,10 @@ async function main(): Promise<void> {
   process.stderr.write(`[SkillOS Runtime v4.0] Connected via stdio — ready\n`);
 }
 
-main().catch((err) => {
-  process.stderr.write(`[SkillOS Runtime v4.0] Fatal error: ${err.message}\n`);
-  process.exit(1);
-});
+// Only run when this file is the direct entry point, not when imported by http-server.ts
+if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? "")) {
+  main().catch((err) => {
+    process.stderr.write(`[SkillOS Runtime v4.0] Fatal error: ${err.message}\n`);
+    process.exit(1);
+  });
+}

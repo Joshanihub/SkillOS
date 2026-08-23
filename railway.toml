@@ -1,0 +1,78 @@
+# railway.toml — SkillOS Production Deployment
+#
+# Two-service architecture on Railway:
+#   - platform    : Next.js 16 app (long-running Node container)
+#   - mcp-runtime : MCP HTTP/SSE server (long-running Node container)
+#
+# Internal networking:
+#   platform → mcp-runtime via http://mcp-runtime.railway.internal:8080
+#   MCP server is NOT exposed publicly; all traffic requires MCP_AUTH_TOKEN.
+#
+# Required environment variables (set in Railway dashboard per service):
+#
+# platform:
+#   DATABASE_URL          → PostgreSQL connection string (Railway Postgres plugin)
+#   OPENAI_API_KEY        → LLM provider key
+#   MCP_SERVER_URL        → http://mcp-runtime.railway.internal:8080
+#   MCP_AUTH_TOKEN        → Shared secret (must match mcp-runtime)
+#   NEXTAUTH_SECRET       → Random string for session encryption
+#   NEXTAUTH_URL          → https://your-platform-domain.railway.app
+#   PLATFORM_API_URL      → https://your-platform-domain.railway.app (self-reference)
+#
+# mcp-runtime:
+#   PORT                  → 8080 (set by Railway automatically via $PORT)
+#   MCP_AUTH_TOKEN        → Shared secret (must match platform)
+#   REGISTRY_PATH         → /app/registry (absolute path inside container)
+#   PLATFORM_API_URL      → https://your-platform-domain.railway.app
+
+[build]
+  builder = "nixpacks"
+
+[[services]]
+  name = "platform"
+  source = "platform"
+
+  [services.build]
+    buildCommand = "npm ci && npx prisma generate && npm run build"
+
+  [services.deploy]
+    startCommand = "npx prisma migrate deploy && npm start"
+    healthcheckPath = "/api/health"
+    healthcheckTimeout = 30
+    restartPolicyType = "on_failure"
+    restartPolicyMaxRetries = 3
+
+  [[services.variables]]
+    name = "NODE_ENV"
+    value = "production"
+
+  [[services.variables]]
+    name = "PORT"
+    value = "3000"
+
+[[services]]
+  name = "mcp-runtime"
+  source = "runtime"
+
+  [services.build]
+    buildCommand = "npm ci && npm run build"
+
+  [services.deploy]
+    # Starts the HTTP/SSE server (not the stdio entry point)
+    startCommand = "node dist/http-server.js"
+    healthcheckPath = "/health"
+    healthcheckTimeout = 15
+    restartPolicyType = "on_failure"
+    restartPolicyMaxRetries = 3
+
+  [[services.variables]]
+    name = "NODE_ENV"
+    value = "production"
+
+  [[services.variables]]
+    name = "PORT"
+    value = "8080"
+
+  [[services.variables]]
+    name = "REGISTRY_PATH"
+    value = "/app/registry"

@@ -45,7 +45,7 @@ export interface WorkflowStep {
 }
 
 export interface WorkflowArtifact {
-  kind: "grounded_answer" | "slack_draft" | "delivery_receipt";
+  kind: "grounded_answer" | "slack_draft" | "delivery_receipt" | "skill_output";
   content: string;
   createdAt: string;
 }
