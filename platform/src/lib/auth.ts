@@ -81,19 +81,21 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       return session;
     },
 
-    async signIn({ user }) {
-      // Auto-create free subscription if this is the first sign-in
+    // Removed signIn callback since creating a subscription before the User exists causes a Prisma error.
+  },
+
+  events: {
+    async createUser({ user }) {
+      // Auto-create free subscription when a new user is created in the database
       if (user.id) {
-        const existing = await prisma.subscription.findUnique({
+        // Events can be retried. The unique userId constraint makes this safe
+        // for both retries and pre-existing users imported by an administrator.
+        await prisma.subscription.upsert({
           where: { userId: user.id },
+          create: { userId: user.id, plan: "free", status: "active" },
+          update: {},
         });
-        if (!existing) {
-          await prisma.subscription.create({
-            data: { userId: user.id, plan: "free", status: "active" },
-          });
-        }
       }
-      return true;
     },
   },
 

@@ -1,12 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { auth } from "@/lib/auth";
+import { auth, signIn } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
   title: "Sign In — SkillOS",
   description: "Sign in to SkillOS with your GitHub account.",
 };
+
+function authenticationErrorMessage(errorCode: string): string {
+  if (errorCode === "MissingCSRF") {
+    return "Your sign-in session expired or was opened on a different domain. Start again from this page.";
+  }
+
+  if (errorCode === "AccessDenied") {
+    return "Your provider approved sign-in, but SkillOS could not complete account setup. Please try again shortly.";
+  }
+
+  if (errorCode === "OAuthCallbackError") {
+    return "The identity provider did not complete sign-in. Please try again.";
+  }
+
+  return "An error occurred. Please try again.";
+}
 
 export default async function LoginPage({
   searchParams,
@@ -15,6 +31,9 @@ export default async function LoginPage({
 }) {
   const session = await auth();
   const params = await searchParams;
+  const googleSignInConfigured = Boolean(
+    process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
+  );
 
   // Already signed in — redirect
   if (session) redirect(params.from ?? "/dashboard");
@@ -54,14 +73,14 @@ export default async function LoginPage({
             }}
             role="alert"
           >
-            {params.error === "OAuthCallbackError"
-              ? "GitHub sign-in failed. Please try again."
-              : "An error occurred. Please try again."}
+            {authenticationErrorMessage(params.error)}
           </div>
         )}
 
-        <form action="/api/auth/signin/github" method="POST">
-          {params.from && <input type="hidden" name="callbackUrl" value={params.from} />}
+        <form action={async () => {
+          "use server";
+          await signIn("github", { redirectTo: params.from ?? "/dashboard" });
+        }}>
           <button
             type="submit"
             className="btn btn--primary btn--lg"
@@ -74,6 +93,22 @@ export default async function LoginPage({
             Continue with GitHub
           </button>
         </form>
+
+        {googleSignInConfigured && (
+          <form action={async () => {
+            "use server";
+            await signIn("google", { redirectTo: params.from ?? "/dashboard" });
+          }} style={{ marginTop: "var(--space-3)" }}>
+            <button
+              type="submit"
+              className="btn btn--secondary btn--lg"
+              id="google-signin-btn"
+              style={{ width: "100%", justifyContent: "center", gap: "var(--space-3)" }}
+            >
+              Continue with Google
+            </button>
+          </form>
+        )}
 
         <p style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", marginTop: "var(--space-6)" }}>
           By signing in, you agree to our{" "}

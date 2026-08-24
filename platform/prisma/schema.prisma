@@ -28,7 +28,9 @@ datasource db {
 
 model User {
   id           String   @id @default(cuid())
-  githubId     String   @unique
+  // OAuth accounts are provider-neutral. The canonical provider identity lives
+  // in Account(provider, providerAccountId); this is optional GitHub metadata.
+  githubId     String?  @unique
   name         String?  // @pii
   email        String?  @unique // @pii
   image        String?
@@ -652,4 +654,3 @@ model MemoryRecord {
   @@index([category])
   @@index([timestamp])
 }
-

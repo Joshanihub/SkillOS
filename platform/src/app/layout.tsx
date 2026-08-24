@@ -33,7 +33,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html lang="en" suppressHydrationWarning>
-      <body>
+      <body suppressHydrationWarning>
         {/* Anti-FOUC: read theme from localStorage before first paint. */}
         <Script
           id="theme-script"
