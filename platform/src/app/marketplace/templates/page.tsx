@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import styles from "./Templates.module.css";
 
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Workflow Templates — SkillOS",
   description:

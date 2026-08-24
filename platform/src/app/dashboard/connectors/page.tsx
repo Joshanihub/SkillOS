@@ -3,6 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
 import { ConnectorCredentialForm } from "./ConnectorCredentialForm";
 
 export const metadata: Metadata = { title: "Connector Settings — SkillOS" };

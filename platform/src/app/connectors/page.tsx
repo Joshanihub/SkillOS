@@ -7,6 +7,7 @@ import { ArrowRight, PuzzlePiece, ShieldCheck, Lightning } from "@phosphor-icons
 import { RevealSection } from "@/components/RevealSection";
 import styles from "./Connectors.module.css";
 
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Connectors — SkillOS",
   description: "Connect SkillOS skills to your tools. GitHub, Slack, Stripe, M-Pesa, Paystack, Flutterwave and more — global-first connectors.",

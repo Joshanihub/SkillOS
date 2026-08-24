@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import type { AccessLevel } from "@/lib/skill-reader";
 import styles from "../Admin.module.css";
 
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Skill Management — Admin — SkillOS" };
 
 export default async function AdminSkillsPage() {

@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
 import { SkillCard } from "@/components/SkillCard";
 import { SkillSearch } from "@/components/SkillSearch";
 import { Metadata } from "next";

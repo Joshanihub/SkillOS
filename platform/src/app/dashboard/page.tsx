@@ -3,6 +3,8 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
 import styles from "./Dashboard.module.css";
 
 export const metadata: Metadata = { title: "Dashboard — SkillOS" };

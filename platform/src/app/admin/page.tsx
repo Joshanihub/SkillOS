@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getAllSkills } from "@/lib/skill-reader";
 import styles from "./Admin.module.css";
 
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin — SkillOS" };
 
 const ADMIN_NAV = [

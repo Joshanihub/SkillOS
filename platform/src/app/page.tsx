@@ -17,6 +17,8 @@ import {
   CheckCircle,
 } from "@phosphor-icons/react/dist/ssr";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "SkillOS — The Open AI Skills Operating System",
   description:

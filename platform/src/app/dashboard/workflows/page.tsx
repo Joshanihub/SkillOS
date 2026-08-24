@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
 import { WorkflowBuilder } from "./WorkflowBuilder";
 
 export const metadata: Metadata = { title: "Workflow Studio — SkillOS", description: "Compose reliable agentic workflows from triggers, skills, and verified outcomes." };

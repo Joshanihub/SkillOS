@@ -7,6 +7,7 @@ import { getAllSkills } from "@/lib/skill-reader";
 import styles from "../Admin.module.css";
 import analyticsStyles from "./Analytics.module.css";
 
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Analytics — SkillOS Admin" };
 
 const ADMIN_NAV = [

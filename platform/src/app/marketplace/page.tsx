@@ -3,6 +3,8 @@ import Link from "next/link";
 import { getAllSkills } from "@/lib/skill-reader";
 import styles from "./Marketplace.module.css";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Marketplace — SkillOS",
   description:

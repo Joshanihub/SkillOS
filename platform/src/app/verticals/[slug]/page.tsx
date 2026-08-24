@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAllSkills } from "@/lib/skill-reader";
 
+export const dynamic = "force-dynamic";
+
 const VERTICAL_META: Record<string, { label: string; icon: string; description: string; connectors: string[] }> = {
   "software-engineering": {
     label: "Software Engineering", icon: "⚙️",
