@@ -17,6 +17,32 @@ import { prisma } from "@/lib/prisma";
  * Emits actionable Auth.js failures to the server log without serializing OAuth
  * tokens, provider profile data, or database connection details.
  */
+type AuthLogDetails = Record<string, boolean | string | number>;
+
+function logAuthStage(stage: string, details: AuthLogDetails = {}): void {
+  const serializedDetails = Object.entries(details)
+    .map(([key, value]) => `${key}=${String(value)}`)
+    .join(" ");
+
+  console.info(`[auth] stage=${stage}${serializedDetails ? ` ${serializedDetails}` : ""}`);
+}
+
+function sanitizedAuthErrorMessage(error: unknown): string {
+  const errorMessage = error instanceof Error ? error.message : String(error);
+
+  return errorMessage
+    .replace(/postgres(?:ql)?:\/\/[^\s)]+/gi, "postgresql://REDACTED")
+    .replace(/\b(access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret)\s*[:=]\s*[^\s,]+/gi, "$1=REDACTED")
+    .replace(/\beyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\b/g, "REDACTED_JWT");
+}
+
+function logAuthFailure(stage: string, error: unknown): void {
+  const errorName = error instanceof Error ? error.name : typeof error;
+  console.error(
+    `[auth] stage=${stage} error=${errorName} message=${sanitizedAuthErrorMessage(error)}`,
+  );
+}
+
 function logAuthError(authError: Error): void {
   const errorWithAuthMetadata = authError as Error & {
     type?: unknown;
@@ -29,10 +55,15 @@ function logAuthError(authError: Error): void {
     ? errorWithAuthMetadata.cause
     : authError;
 
-  console.error(
-    `[auth] code=${errorCode} message=${underlyingError.message}`,
-  );
+  logAuthFailure(`authjs:${errorCode}`, underlyingError);
 }
+
+logAuthStage("configuration", {
+  authSecretConfigured: Boolean(process.env.AUTH_SECRET),
+  databaseUrlConfigured: Boolean(process.env.DATABASE_URL),
+  githubClientConfigured: Boolean(process.env.GITHUB_ID && process.env.GITHUB_SECRET),
+  googleClientConfigured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+});
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter: PrismaAdapter(prisma),
@@ -70,6 +101,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ],
 
   callbacks: {
+    async signIn({ account }) {
+      logAuthStage("sign-in-callback", {
+        provider: account?.provider ?? "unknown",
+        accountPresent: Boolean(account),
+      });
+      return true;
+    },
+
     async session({ session, user }) {
       // Enrich session with plan, role, orgId from DB
       const dbUser = await prisma.user.findUnique({
@@ -97,26 +136,44 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         session.user.orgId = dbUser.orgMemberships[0]?.orgId ?? null;
         session.user.orgSlug = dbUser.orgMemberships[0]?.org?.slug ?? null;
         session.user.orgRole = (dbUser.orgMemberships[0]?.role ?? null) as "owner" | "admin" | "member" | null;
+      } else {
+        logAuthStage("session-user-missing");
       }
 
       return session;
     },
-
-    // Removed signIn callback since creating a subscription before the User exists causes a Prisma error.
   },
 
   events: {
     async createUser({ user }) {
       // Auto-create free subscription when a new user is created in the database
       if (user.id) {
+        logAuthStage("subscription-provision-start");
         // Events can be retried. The unique userId constraint makes this safe
         // for both retries and pre-existing users imported by an administrator.
-        await prisma.subscription.upsert({
-          where: { userId: user.id },
-          create: { userId: user.id, plan: "free", status: "active" },
-          update: {},
-        });
+        try {
+          await prisma.subscription.upsert({
+            where: { userId: user.id },
+            create: { userId: user.id, plan: "free", status: "active" },
+            update: {},
+          });
+          logAuthStage("subscription-provision-complete");
+        } catch (error) {
+          logAuthFailure("subscription-provision", error);
+          throw error;
+        }
       }
+    },
+
+    async linkAccount({ account }) {
+      logAuthStage("account-link-complete", { provider: account.provider });
+    },
+
+    async signIn({ account, isNewUser }) {
+      logAuthStage("sign-in-complete", {
+        provider: account?.provider ?? "unknown",
+        isNewUser,
+      });
     },
   },
 
