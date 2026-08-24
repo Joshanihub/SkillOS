@@ -27,7 +27,7 @@ declare module "next-auth" {
 
   interface User {
     githubId?: string;
-    githubHandle?: string;
+    githubHandle?: string | null;
     bio?: string | null;
   }
 }
