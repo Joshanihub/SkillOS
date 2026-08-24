@@ -33,6 +33,9 @@ model User {
   githubId     String?  @unique
   name         String?  // @pii
   email        String?  @unique // @pii
+  // Required by the standard Auth.js Prisma adapter. OAuth providers may not
+  // provide a verifiable email, so this must remain nullable.
+  emailVerified DateTime?
   image        String?
   githubHandle String?  @unique
   bio          String?
