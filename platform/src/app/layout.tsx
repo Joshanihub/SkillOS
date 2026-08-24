@@ -13,7 +13,12 @@ export const metadata: Metadata = {
     "The Open AI Skills Operating System. Encode domain expertise as structured, tier-graded AI skills. Model-agnostic. MCP-native. MIT licensed.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000"),
   openGraph: { type: "website", siteName: "SkillOS" },
-  icons: { icon: "/favicon.ico" },
+  icons: { 
+    icon: "/icon.jpg",
+    shortcut: "/icon.jpg",
+    apple: "/icon.jpg",
+  },
+  manifest: "/manifest.json",
   keywords: ["AI skills", "MCP", "AI agents", "skill registry", "LLM", "open source"],
 };
 

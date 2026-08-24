@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import styles from "./Footer.module.css";
 
 const FOOTER_LINKS = {
@@ -29,8 +30,9 @@ export function Footer() {
     <footer role="contentinfo" className={styles.footer}>
       <div className={styles.footerContainer}>
         <div className={styles.footerBrand}>
-          <Link href="/" className={styles.logo}>
-            Skill<span>OS</span>
+          <Link href="/" className={styles.logo} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Image src="/icon.jpg" alt="SkillOS Icon" width={32} height={32} style={{ borderRadius: '6px' }} />
+            <span>Skill<span>OS</span></span>
           </Link>
           <p className={styles.description}>
             A structured operating system for grounded answers, specialist skills, and agent workflows that remain accountable.

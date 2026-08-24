@@ -9,6 +9,7 @@
 
 import NextAuth from "next-auth";
 import GitHub from "next-auth/providers/github";
+import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 
@@ -27,6 +28,21 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           image: profile.avatar_url,
           githubHandle: profile.login,
           bio: profile.bio ?? null,
+        };
+      },
+    }),
+    Google({
+      clientId: process.env.GOOGLE_CLIENT_ID!,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+      profile(profile) {
+        return {
+          id: profile.sub,
+          name: profile.name,
+          email: profile.email,
+          image: profile.picture,
+          // Google doesn't provide a GitHub handle or bio by default
+          githubHandle: null,
+          bio: null,
         };
       },
     }),

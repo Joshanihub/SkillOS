@@ -13,6 +13,7 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { useState, useEffect, useRef } from "react";
 import { ThemeToggle } from "./ThemeProvider";
 import { useSession, signIn, signOut } from "next-auth/react";
@@ -90,8 +91,9 @@ export function Nav() {
       >
         <div className="container nav__inner">
           {/* Wordmark */}
-          <Link href="/" className="nav__logo" aria-label="SkillOS — home">
-            Skill<span className="nav__logo--accent">OS</span>
+          <Link href="/" className="nav__logo" aria-label="SkillOS — home" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Image src="/icon.jpg" alt="SkillOS Icon" width={32} height={32} style={{ borderRadius: '6px' }} />
+            <span>Skill<span className="nav__logo--accent">OS</span></span>
           </Link>
 
           {/* Desktop links */}

@@ -73,7 +73,6 @@ import { server, initRegistry } from "./index.js";
 // ─── Express App ────────────────────────────────────────────────────────────────
 
 const app = express();
-app.use(express.json());
 
 // Track active SSE transports (one per connection) for message routing
 const activeTransports = new Map<string, SSEServerTransport>();

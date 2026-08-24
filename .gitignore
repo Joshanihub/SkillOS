@@ -132,6 +132,8 @@ coverage/
 htmlcov/
 pytest_cache/
 .pytest_cache/
+test-gemini.ts
+test-output.json
 
 ### Personal Notes & Planning (Not for Repo) ###
 NOTES.md

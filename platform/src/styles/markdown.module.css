@@ -1,0 +1,125 @@
+.markdown {
+  font-family: var(--font-body);
+  color: var(--text-primary);
+  line-height: 1.7;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  margin-top: 2em;
+  margin-bottom: 0.5em;
+  line-height: 1.2;
+}
+
+.markdown h1 {
+  font-size: 2.25rem;
+  margin-top: 0;
+}
+
+.markdown h2 {
+  font-size: 1.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0.3em;
+}
+
+.markdown h3 {
+  font-size: 1.5rem;
+}
+
+.markdown p {
+  margin-top: 0;
+  margin-bottom: 1.2em;
+}
+
+.markdown ul,
+.markdown ol {
+  margin-top: 0;
+  margin-bottom: 1.2em;
+  padding-left: 1.5em;
+}
+
+.markdown ul {
+  list-style-type: disc;
+}
+
+.markdown ol {
+  list-style-type: decimal;
+}
+
+.markdown li {
+  margin-bottom: 0.3em;
+}
+
+.markdown blockquote {
+  margin: 0 0 1.2em 0;
+  padding: 0.5em 1em;
+  border-left: 4px solid var(--accent);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.markdown code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--bg-elevated);
+  padding: 0.2em 0.4em;
+  border-radius: 3px;
+}
+
+.markdown pre {
+  background: var(--bg-elevated);
+  padding: 1em;
+  overflow: auto;
+  border-radius: var(--radius-md);
+  margin-bottom: 1.2em;
+  border: 1px solid var(--border-subtle);
+}
+
+.markdown pre code {
+  background: transparent;
+  padding: 0;
+  font-size: 0.9em;
+  color: inherit;
+}
+
+.markdown a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.markdown a:hover {
+  color: var(--accent-light);
+}
+
+.markdown img {
+  max-width: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1.2em;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid var(--border-default);
+  padding: 0.5em 1em;
+  text-align: left;
+}
+
+.markdown th {
+  background: var(--bg-surface);
+  font-weight: 600;
+}

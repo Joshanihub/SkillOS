@@ -5,6 +5,7 @@
  * against business objectives, regulatory compliance, and blast radius safety.
  */
 import { z } from "zod";
+import { callLLM } from "./llm";
 
 export type RiskLevel = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 
@@ -68,9 +69,7 @@ export async function evaluateAgentAction(
   let complianceVerdict: "PASS" | "WARNING" | "VIOLATION" = "PASS";
   let rationale = "Low impact operation. Safe for automatic execution.";
   
-  const apiKey = process.env.OPENAI_API_KEY;
-
-  if (apiKey) {
+  if (process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY) {
     try {
       const prompt = `You are the SkillOS Judgment Layer. Evaluate the following proposed action for risk, blast radius, and security compliance.
 Skill: ${skillName}
@@ -85,26 +84,7 @@ Respond with a JSON object exactly matching this format:
   "verdict": "<PASS|WARNING|VIOLATION>"
 }`;
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`
-        },
-        body: JSON.stringify({
-          model: "gpt-4o",
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0.1,
-          response_format: { type: "json_object" } // Prevents markdown fences
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`OpenAI API error: ${response.status} ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      const rawContent: string = data.choices[0].message.content ?? "";
+      const { output: rawContent } = await callLLM("", prompt, { temperature: 0.1, requireJson: true });
 
       // Validate with Zod — guards against hallucinated types/ranges
       const parseResult = LlmJudgmentSchema.safeParse(JSON.parse(rawContent));

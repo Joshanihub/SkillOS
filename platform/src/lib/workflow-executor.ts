@@ -24,6 +24,7 @@ import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { decryptConnectorConfig } from "./connector-crypto";
 import { prisma } from "./prisma";
 import type { ExecutorResult, WorkflowArtifact } from "./grounded-types";
+import { callLLM } from "./llm";
 import { matchesGitHubSignature } from "./workflow-signature";
 
 // ─── Named Error Class ──────────────────────────────────────────────────────────
@@ -109,54 +110,30 @@ async function runLLM(
   userPrompt: string,
   context: { workflowId: string; skillName: string; cumulativeTokens: number }
 ): Promise<{ output: string; tokensUsed: number }> {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    throw new WorkflowExecutionError(
-      "No LLM provider configured. Set OPENAI_API_KEY in your environment.",
-      { workflowId: context.workflowId, step: context.skillName }
+  try {
+    const inputTokens = approxTokens(systemPrompt) + approxTokens(userPrompt);
+    process.stderr.write(
+      `[SkillOS Executor] LLM call: skill=${context.skillName} ` +
+      `input≈${inputTokens}tk cumulative≈${context.cumulativeTokens}tk\n`
     );
-  }
 
-  const inputTokens = approxTokens(systemPrompt) + approxTokens(userPrompt);
-  process.stderr.write(
-    `[SkillOS Executor] LLM call: skill=${context.skillName} ` +
-    `input≈${inputTokens}tk cumulative≈${context.cumulativeTokens}tk\n`
-  );
+    const { output, tokensUsed } = await callLLM(systemPrompt, userPrompt, { temperature: 0.2 });
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-4o",
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      temperature: 0.2,
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-
-  const data = await response.json();
-  if (!response.ok) {
-    throw new WorkflowExecutionError(
-      `OpenAI API error: ${data.error?.message ?? response.statusText}`,
-      { workflowId: context.workflowId, step: context.skillName }
+    process.stderr.write(
+      `[SkillOS Executor] LLM response: skill=${context.skillName} ` +
+      `output_total≈${tokensUsed}tk\n`
     );
+
+    return { output, tokensUsed };
+  } catch (error) {
+    if (error instanceof Error) {
+      throw new WorkflowExecutionError(error.message, {
+        workflowId: context.workflowId,
+        step: context.skillName,
+      });
+    }
+    throw error;
   }
-
-  const output: string = data.choices[0].message.content ?? "";
-  const outputTokens = approxTokens(output);
-
-  process.stderr.write(
-    `[SkillOS Executor] LLM response: skill=${context.skillName} ` +
-    `output≈${outputTokens}tk total_this_call≈${inputTokens + outputTokens}tk\n`
-  );
-
-  return { output, tokensUsed: inputTokens + outputTokens };
 }
 
 // ─── Slack Delivery ─────────────────────────────────────────────────────────────
@@ -202,9 +179,10 @@ export async function processQueuedWorkflowRuns(limit = 10): Promise<ExecutorRes
 
   // Build and connect MCP client once for this batch
   const { client: mcpClient, transport } = buildMcpClient();
-  await mcpClient.connect(transport);
-
-  const results: ExecutorResult[] = [];
+  
+  try {
+    await mcpClient.connect(transport);
+    const results: ExecutorResult[] = [];
 
   for (const run of queued) {
     // Optimistic lock — skip if another worker claimed this run
@@ -330,8 +308,10 @@ export async function processQueuedWorkflowRuns(limit = 10): Promise<ExecutorRes
     }
   }
 
-  // Clean up MCP connection after the batch
-  try { await transport?.close(); } catch (_) {}
-
   return results;
+
+  } finally {
+    // Clean up MCP connection after the batch — prevents connection leaks!
+    try { await transport?.close(); } catch (_) {}
+  }
 }
