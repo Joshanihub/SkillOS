@@ -172,7 +172,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async signIn({ account, isNewUser }) {
       logAuthStage("sign-in-complete", {
         provider: account?.provider ?? "unknown",
-        isNewUser,
+        isNewUser: Boolean(isNewUser),
       });
     },
   },
