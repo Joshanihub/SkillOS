@@ -17,13 +17,20 @@ import { prisma } from "@/lib/prisma";
  * Emits actionable Auth.js failures to the server log without serializing OAuth
  * tokens, provider profile data, or database connection details.
  */
-function logAuthError(errorCode: string, ...errorDetails: unknown[]): void {
-  const underlyingError = errorDetails.find(
-    (detail): detail is Error => detail instanceof Error,
-  );
+function logAuthError(authError: Error): void {
+  const errorWithAuthMetadata = authError as Error & {
+    type?: unknown;
+    cause?: unknown;
+  };
+  const errorCode = typeof errorWithAuthMetadata.type === "string"
+    ? errorWithAuthMetadata.type
+    : authError.name;
+  const underlyingError = errorWithAuthMetadata.cause instanceof Error
+    ? errorWithAuthMetadata.cause
+    : authError;
 
   console.error(
-    `[auth] code=${errorCode} message=${underlyingError?.message ?? "no error message supplied"}`,
+    `[auth] code=${errorCode} message=${underlyingError.message}`,
   );
 }
 
