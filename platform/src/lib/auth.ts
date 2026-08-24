@@ -13,6 +13,20 @@ import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 
+/**
+ * Emits actionable Auth.js failures to the server log without serializing OAuth
+ * tokens, provider profile data, or database connection details.
+ */
+function logAuthError(errorCode: string, ...errorDetails: unknown[]): void {
+  const underlyingError = errorDetails.find(
+    (detail): detail is Error => detail instanceof Error,
+  );
+
+  console.error(
+    `[auth] code=${errorCode} message=${underlyingError?.message ?? "no error message supplied"}`,
+  );
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter: PrismaAdapter(prisma),
   providers: [
@@ -104,6 +118,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     error: "/login",
   },
 
+  logger: {
+    error: logAuthError,
+  },
   session: { strategy: "database" },
   trustHost: true,
 });
