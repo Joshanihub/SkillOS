@@ -85,7 +85,7 @@ export default async function AdminPage() {
       </aside>
 
       {/* Main content */}
-      <main className={styles.adminMain}>
+      <div className={styles.adminMain}>
         <h1 className={styles.pageTitle}>Overview</h1>
 
         {/* Stats row */}
@@ -123,11 +123,29 @@ export default async function AdminPage() {
             })}
           </div>
 
+          {/* Provider Configuration */}
+          <div className="card">
+            <h2 className={styles.cardTitle}>Provider Configuration</h2>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "var(--space-3) 0" }}>
+              <div>
+                <div style={{ fontWeight: 600 }}>Tavily Research API</div>
+                <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>Used for Answer Studio research queries</div>
+              </div>
+              <div>
+                {process.env.TAVILY_API_KEY ? (
+                  <span className="badge badge--stable">Configured</span>
+                ) : (
+                  <span className="badge" style={{ background: "#EF444420", color: "#EF4444", borderColor: "#EF444440" }}>Missing Key</span>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Audit log */}
           <div className="card">
             <div className={styles.cardHeader}>
               <h2>Recent Actions</h2>
-              <Link href="/admin/audit-log" className="btn btn--ghost btn--sm">View all</Link>
+
             </div>
             {recentAudit.length > 0 ? (
               <div className={styles.auditList}>
@@ -159,7 +177,7 @@ export default async function AdminPage() {
             <Link href="/admin/rate-limits" className="btn btn--secondary" id="admin-rate-limits">Edit Rate Limits</Link>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

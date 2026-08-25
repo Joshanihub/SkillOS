@@ -162,7 +162,7 @@ export default async function SubscriptionPage() {
   const upgradeOptions = UPGRADE_PLANS.filter((p) => p.key !== plan && plan !== "enterprise");
 
   return (
-    <main className="container section">
+    <div className="container section">
       {/* Breadcrumb */}
       <nav className="breadcrumb" aria-label="Breadcrumb">
         <Link href="/dashboard" className="breadcrumb__link">Dashboard</Link>
@@ -323,6 +323,6 @@ export default async function SubscriptionPage() {
           </a>
         </div>
       )}
-    </main>
+    </div>
   );
 }

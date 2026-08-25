@@ -21,10 +21,10 @@ export default async function ConnectorSettingsPage({ searchParams }: { searchPa
   const connected = !!connection && !connection.revokedAt;
 
   return (
-    <main className="page-body"><div className="container section" style={{ maxWidth: 900 }}>
+    <div className="page-body"><div className="container section" style={{ maxWidth: 900 }}>
       <Link href="/connectors" className="footer-link">← Connector marketplace</Link>
       <header style={{ marginBlock: "var(--space-8)" }}><span className="overline">Secure connector settings</span><h1 style={{ marginTop: "var(--space-3)" }}>Connect your tool</h1></header>
       <ConnectorCredentialForm slug={connector.slug} name={connector.name} authType={connector.authType} connected={connected} />
-    </div></main>
+    </div></div>
   );
 }

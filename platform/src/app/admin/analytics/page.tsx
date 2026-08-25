@@ -78,7 +78,7 @@ export default async function AnalyticsPage() {
       </aside>
 
       {/* Main */}
-      <main className={styles.adminMain}>
+      <div className={styles.adminMain}>
         <div className={styles.adminHeader}>
           <div>
             <h1 className={styles.adminTitle}>Analytics</h1>
@@ -176,7 +176,7 @@ export default async function AnalyticsPage() {
             </section>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

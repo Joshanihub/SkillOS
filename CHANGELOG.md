@@ -7,6 +7,20 @@ Format: newest entries at the top.
 
 ---
 
+## [Unreleased] — 2026-08-24
+
+### Added — Provisional Design DNA review drafts
+- `drafts/provisional-design-dna/` contains five generated Tier-3 candidate skills, a generated Prompt Quality Evaluator candidate, an explicit review boundary, and a reproducible structural audit.
+- These files are not part of `registry/`, are not routable or published, and remain blocked pending human design-system, accessibility, AI-quality, and eventual IP-owner review.
+
+### Blocked — Tiered license migration
+- `platform/` is intended to move to BSL 1.1, but no BSL declaration has been implemented.
+- The migration is blocked pending incorporation and a documented IP assignment to SkillOS Inc.
+- Do not assign a BSL copyright owner or licensor, Change Date, Additional Use Grant, or Change License until SkillOS Inc. owns the IP and supplies the exact declaration.
+- The repository's existing MIT licensing remains in effect until the approved migration is completed.
+
+---
+
 ## [v2.2.0] — 2026-08-08
 
 ### Added — Registry: 24-skill milestone (Tier 0 AI Safety, Tier 1 Agentic + Industry)

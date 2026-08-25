@@ -23,6 +23,10 @@ const FOOTER_LINKS = {
     ["Pricing", "/pricing"],
     ["Governance", "/governance"],
   ],
+  Legal: [
+    ["Terms", "/terms"],
+    ["Privacy", "/privacy"],
+  ],
 };
 
 export function Footer() {
@@ -38,7 +42,7 @@ export function Footer() {
             A structured operating system for grounded answers, specialist skills, and agent workflows that remain accountable.
           </p>
           <div className={styles.badges}>
-            <span>MIT licensed</span>
+            <span>Apache 2.0 (standard) · BSL 1.1 (platform)</span>
             <span>Model-agnostic</span>
             <span>MCP-native</span>
           </div>

@@ -90,7 +90,7 @@ export default async function ConnectorsPage() {
   const activeCount = connectors.filter(c => c.status === "active").length;
 
   return (
-    <main className="page-body">
+    <div className="page-body">
       {/* ── HERO ─────────────────────────────────────────────────────────────── */}
       <section className={styles.heroSection}>
         <div className="container">
@@ -160,6 +160,6 @@ export default async function ConnectorsPage() {
           <ConnectorGrid connectors={connectors} userPlan={userPlan} />
         </div>
       </section>
-    </main>
+    </div>
   );
 }

@@ -17,5 +17,5 @@ export default async function WorkflowsPage() {
     include: { _count: { select: { runs: true } } },
   });
   const initialWorkflows = workflows.map((workflow) => ({ id: workflow.id, name: workflow.name, status: workflow.status, triggerType: workflow.triggerType, updatedAt: workflow.updatedAt.toISOString(), runCount: workflow._count.runs }));
-  return <main className="page-body workflow-page"><div className="container section"><WorkflowBuilder initialWorkflows={initialWorkflows} /></div></main>;
+  return <div className="page-body workflow-page"><div className="container section"><WorkflowBuilder initialWorkflows={initialWorkflows} /></div></div>;
 }

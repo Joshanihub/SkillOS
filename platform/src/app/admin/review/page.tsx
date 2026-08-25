@@ -68,7 +68,7 @@ export default async function AdminReviewPage() {
         </nav>
       </aside>
 
-      <main className={styles.adminMain}>
+      <div className={styles.adminMain}>
         <div className={styles.reviewHeader}>
           <div>
             <h1>Review Queue</h1>
@@ -194,7 +194,7 @@ export default async function AdminReviewPage() {
             </div>
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

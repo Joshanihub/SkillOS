@@ -286,7 +286,7 @@ export default function StudioPage() {
         </aside>
 
         {/* Editor pane */}
-        <main className={styles.reviewMain}>
+        <section className={styles.reviewMain}>
           <div className={styles.reviewHeader}>
             <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
               <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-lg)", fontWeight: 700, color: "var(--accent)" }}>
@@ -348,7 +348,7 @@ export default function StudioPage() {
               </button>
             )}
           </div>
-        </main>
+        </section>
       </div>
     );
   }

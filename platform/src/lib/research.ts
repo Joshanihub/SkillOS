@@ -10,34 +10,10 @@ export class TavilyResearchProvider implements ResearchProvider {
   async search(query: string, options: { maxResults?: number } = {}): Promise<EvidenceRecord[]> {
     const apiKey = process.env.TAVILY_API_KEY;
     if (!apiKey) {
-      // Investor Demo Fallback
-      console.warn("TAVILY_API_KEY missing. Using Investor Demo fallback data.");
-      return [
-        {
-          title: "GDPR Penalty Framework Updates (2026)",
-          url: "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679",
-          snippet: "The new 2026 regulatory framework introduces strict liability for AI-driven data breaches. Penalties now scale up to 6% of global annual turnover or €30 million, whichever is higher, specifically targeting automated decision-making failures.",
-          score: 98,
-          publishedAt: "2026-01-15T00:00:00Z",
-          retrievedAt: new Date().toISOString()
-        },
-        {
-          title: "AI Act Interoperability Guidelines",
-          url: "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai",
-          snippet: "Systems classified as high-risk must maintain a verifiable audit trail of all execution paths. The 2026 amendment clarifies that 'hallucination events' resulting in data exfiltration are treated as gross negligence.",
-          score: 92,
-          publishedAt: "2026-02-28T00:00:00Z",
-          retrievedAt: new Date().toISOString()
-        },
-        {
-          title: "Stanford Legal AI Report 2026",
-          url: "https://law.stanford.edu/research/ai-2026",
-          snippet: "Our analysis shows 88% of ungrounded LLMs fail to accurately cite 2026 GDPR amendments, often reverting to 2018 thresholds. Grounding against primary regulatory texts is mandatory for compliance.",
-          score: 85,
-          publishedAt: "2026-05-10T00:00:00Z",
-          retrievedAt: new Date().toISOString()
-        }
-      ];
+      throw new Error(
+        "TAVILY_API_KEY is not configured. Answer Studio requires a research provider to retrieve evidence. " +
+        "Configure the TAVILY_API_KEY environment variable to enable evidence-backed answers."
+      );
     }
 
     const response = await fetch("https://api.tavily.com/search", {

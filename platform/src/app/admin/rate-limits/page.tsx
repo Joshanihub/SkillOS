@@ -52,7 +52,7 @@ export default async function AdminRateLimitsPage() {
         </nav>
       </aside>
 
-      <main className={styles.adminMain}>
+      <div className={styles.adminMain}>
         <div className={styles.reviewHeader}>
           <div>
             <h1>Rate Limit Policies</h1>
@@ -164,7 +164,7 @@ export default async function AdminRateLimitsPage() {
             Set <code style={{ fontFamily: "var(--font-mono)" }}>dailyQuota = -1</code> for unlimited access.
           </p>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

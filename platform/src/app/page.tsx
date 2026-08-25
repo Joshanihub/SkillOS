@@ -15,6 +15,16 @@ import {
   TreeStructure,
   Rocket,
   CheckCircle,
+  Gear,
+  FirstAid,
+  CreditCard,
+  Scales,
+  LockKey,
+  GraduationCap,
+  Bank,
+  Flask,
+  Megaphone,
+  Factory,
 } from "@phosphor-icons/react/dist/ssr";
 
 export const dynamic = "force-dynamic";
@@ -31,16 +41,16 @@ export const metadata: Metadata = {
 };
 
 const VERTICALS = [
-  { slug: "software-engineering", icon: "⚙️", label: "Software Engineering" },
-  { slug: "healthcare",           icon: "🏥", label: "Healthcare"           },
-  { slug: "fintech",              icon: "💳", label: "Fintech"              },
-  { slug: "legal",                icon: "⚖️", label: "Legal"               },
-  { slug: "cybersecurity",        icon: "🔐", label: "Cybersecurity"       },
-  { slug: "education",            icon: "🎓", label: "Education"           },
-  { slug: "government",           icon: "🏛️", label: "Government"         },
-  { slug: "research",             icon: "🔬", label: "Research & Science"  },
-  { slug: "media",                icon: "📣", label: "Media & Marketing"   },
-  { slug: "manufacturing",        icon: "🏭", label: "Manufacturing"       },
+  { slug: "software-engineering", icon: <Gear weight="duotone" />, label: "Software Engineering" },
+  { slug: "healthcare",           icon: <FirstAid weight="duotone" />, label: "Healthcare"           },
+  { slug: "fintech",              icon: <CreditCard weight="duotone" />, label: "Fintech"              },
+  { slug: "legal",                icon: <Scales weight="duotone" />, label: "Legal"               },
+  { slug: "cybersecurity",        icon: <LockKey weight="duotone" />, label: "Cybersecurity"       },
+  { slug: "education",            icon: <GraduationCap weight="duotone" />, label: "Education"           },
+  { slug: "government",           icon: <Bank weight="duotone" />, label: "Government"         },
+  { slug: "research",             icon: <Flask weight="duotone" />, label: "Research & Science"  },
+  { slug: "media",                icon: <Megaphone weight="duotone" />, label: "Media & Marketing"   },
+  { slug: "manufacturing",        icon: <Factory weight="duotone" />, label: "Manufacturing"       },
 ];
 
 const TIER_LABELS: Record<number, string> = {
@@ -51,20 +61,48 @@ const TIER_LABELS: Record<number, string> = {
   4: "Orchestration",
 };
 
-function fmt(n: number): string {
+interface PublicPlatformMetrics {
+  totalUsers: number;
+  totalActivations: number;
+  activeConnectors: number;
+}
+
+/**
+ * Returns public, aggregate metrics when the database is available.
+ *
+ * Failure mode: a database outage returns null so that the public homepage
+ * remains usable without exposing connection details or stale counts.
+ */
+async function getPublicPlatformMetrics(): Promise<PublicPlatformMetrics | null> {
+  try {
+    const [totalUsers, totalActivations, activeConnectors] = await Promise.all([
+      prisma.user.count(),
+      prisma.skillActivation.count(),
+      prisma.connector.count({ where: { status: "active" } }),
+    ]);
+
+    return { totalUsers, totalActivations, activeConnectors };
+  } catch (databaseError) {
+    console.warn("[home] public metrics unavailable", {
+      errorType: databaseError instanceof Error ? databaseError.name : "unknown",
+    });
+    return null;
+  }
+}
+
+function fmt(n: number | null): string {
+  if (n === null) return "—";
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`;
   return String(n);
 }
 
 export default async function HomePage() {
-  const [featuredSkills, allSkills, totalUsers, totalActivations, connectorCount] =
+  const [featuredSkills, allSkills, publicMetrics] =
     await Promise.all([
       getFeaturedSkills(6),
       getAllSkills(),
-      prisma.user.count(),
-      prisma.skillActivation.count(),
-      prisma.connector.count({ where: { status: "active" } }),
+      getPublicPlatformMetrics(),
     ]);
 
   const tierCounts: Record<number, number> = {};
@@ -73,7 +111,7 @@ export default async function HomePage() {
   });
 
   return (
-    <main className="page-body">
+    <>
       {/* ── HERO ─────────────────────────────────────────────────────────────── */}
       <section
         className="hero noise-overlay"
@@ -109,7 +147,7 @@ export default async function HomePage() {
           </div>
 
           <div className="hero__proof">
-            <span>MIT License</span>
+            <span>Apache 2.0 / BSL 1.1</span>
             <span>·</span>
             <span>Model-agnostic</span>
             <span>·</span>
@@ -142,15 +180,15 @@ export default async function HomePage() {
           <span className="stat-item__label">Skills in registry</span>
         </div>
         <div className="stat-item">
-          <span className="stat-item__value">{fmt(totalActivations)}</span>
+          <span className="stat-item__value">{fmt(publicMetrics?.totalActivations ?? null)}</span>
           <span className="stat-item__label">Skill activations</span>
         </div>
         <div className="stat-item">
-          <span className="stat-item__value">{fmt(totalUsers)}</span>
+          <span className="stat-item__value">{fmt(publicMetrics?.totalUsers ?? null)}</span>
           <span className="stat-item__label">Registered users</span>
         </div>
         <div className="stat-item">
-          <span className="stat-item__value">{connectorCount}</span>
+          <span className="stat-item__value">{fmt(publicMetrics?.activeConnectors ?? null)}</span>
           <span className="stat-item__label">Active connectors</span>
         </div>
         <div className="stat-item">
@@ -483,6 +521,6 @@ export default async function HomePage() {
           </RevealSection>
         </div>
       </section>
-    </main>
+    </>
   );
 }

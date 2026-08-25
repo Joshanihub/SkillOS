@@ -174,3 +174,7 @@ test-harness.md
 # !.github/
 
 /PHASE-1-COMPLETION.md
+
+# Local test scripts and drafts
+drafts/
+validation/

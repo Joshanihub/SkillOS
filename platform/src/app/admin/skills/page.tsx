@@ -60,7 +60,7 @@ export default async function AdminSkillsPage() {
         </nav>
       </aside>
 
-      <main className={styles.adminMain}>
+      <div className={styles.adminMain}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-8)" }}>
           <div>
             <h1 style={{ marginBottom: "var(--space-2)" }}>Skill Management</h1>
@@ -68,7 +68,7 @@ export default async function AdminSkillsPage() {
               {skills.length} skills from registry · {skills.filter((s) => s.featureFlag).length} visible · {skills.filter((s) => s.accessLevel !== "ordinary").length} premium
             </p>
           </div>
-          <Link href="/admin/skills/new" className="btn btn--primary" id="admin-new-skill">+ Add Skill</Link>
+
         </div>
 
         <div className="card" style={{ padding: 0, overflow: "hidden" }}>
@@ -154,7 +154,7 @@ export default async function AdminSkillsPage() {
             </tbody>
           </table>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

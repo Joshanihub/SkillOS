@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import Script from "next/script";
 import "@/styles/globals.css";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
@@ -10,7 +8,7 @@ import { auth } from "@/lib/auth";
 export const metadata: Metadata = {
   title: { default: "SkillOS", template: "%s — SkillOS" },
   description:
-    "The Open AI Skills Operating System. Encode domain expertise as structured, tier-graded AI skills. Model-agnostic. MCP-native. MIT licensed.",
+    "The Open AI Skills Operating System. Encode domain expertise as structured, tier-graded AI skills. Model-agnostic. MCP-native. Apache 2.0 / BSL 1.1 licensed.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000"),
   openGraph: { type: "website", siteName: "SkillOS" },
   icons: { 
@@ -22,26 +20,13 @@ export const metadata: Metadata = {
   keywords: ["AI skills", "MCP", "AI agents", "skill registry", "LLM", "open source"],
 };
 
-const FOOTER_LINKS = {
-  Platform:  [["Browse Skills", "/skills"], ["Answer Studio", "/answers"], ["Connectors", "/connectors"], ["Skill Studio", "/studio"]],
-  Verticals: [["Healthcare", "/verticals/healthcare"], ["Fintech", "/verticals/fintech"], ["Legal", "/verticals/legal"], ["Cybersecurity", "/verticals/cybersecurity"]],
-  Project:   [["GitHub", "https://github.com/Joshanihub/SkillOS"], ["Contributing", "/contribute"], ["Pricing", "/pricing"]],
-};
-
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
 
   return (
     <html lang="en" suppressHydrationWarning>
-      <body suppressHydrationWarning>
-        {/* Anti-FOUC: read theme from localStorage before first paint. */}
-        <Script
-          id="theme-script"
-          strategy="beforeInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem('skillos-theme');if(t!=='dark'){document.documentElement.setAttribute('data-theme','light');}}catch(e){document.documentElement.setAttribute('data-theme','light');}`,
-          }}
-        />
+      <body className="min-h-screen flex flex-col" suppressHydrationWarning>
+        {/* The global stylesheet defaults to the light theme. ThemeProvider restores a saved preference after hydration. */}
         <Providers session={session}>
           {/* Skip-to-content for keyboard accessibility */}
           <a href="#main-content" className="skip-link">
@@ -50,7 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
           <Nav />
 
-          <main id="main-content" tabIndex={-1}>
+          <main id="main-content" className="flex-1" tabIndex={-1}>
             {children}
           </main>
 

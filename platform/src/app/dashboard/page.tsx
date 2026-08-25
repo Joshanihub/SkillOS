@@ -101,9 +101,9 @@ export default async function DashboardPage() {
           <div className={styles.userBadges}>
             <span className={`badge badge--${user.plan} ${styles.planBadge}`}>{user.plan}</span>
             {user.orgSlug && (
-              <Link href={`/org/${user.orgSlug}`} className={styles.orgBadge}>
+              <span className={styles.orgBadge}>
                 @{user.orgSlug}
-              </Link>
+              </span>
             )}
           </div>
         </div>
@@ -189,7 +189,7 @@ export default async function DashboardPage() {
               { href: "/dashboard/rules",         icon: "📜", title: "Project Rules",desc: "Configure project constitution" },
               { href: "/connectors",              icon: "🔌", title: "Connectors",   desc: "Connect your tools"          },
               { href: "/studio",                  icon: "🎙️", title: "Skill Studio", desc: "Record & publish skills"    },
-              ...(user.orgId ? [{ href: `/org/${user.orgSlug}`, icon: "🏢", title: "Your Org", desc: "Team management" }] : []),
+
             ].map((item) => (
               <Link
                 key={item.href}

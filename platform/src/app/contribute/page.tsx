@@ -157,7 +157,7 @@ const SUBMISSION_STEPS = [
 
 export default function ContributePage() {
   return (
-    <main className="contribute-page">
+    <div className="contribute-page">
       {/* ── Hero ── */}
       <section className="contribute-hero section--sm">
         <div className="container">
@@ -329,6 +329,6 @@ export default function ContributePage() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

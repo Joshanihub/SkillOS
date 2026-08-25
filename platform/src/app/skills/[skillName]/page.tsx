@@ -10,10 +10,20 @@ import styles from "@/styles/markdown.module.css";
 
 export async function generateMetadata(props: { params: Promise<{ skillName: string }> }): Promise<Metadata> {
   const params = await props.params;
-  const skill = await prisma.skill.findUnique({
-    where: { skillName: params.skillName },
+  const skillNameRaw = params.skillName;
+  const normalizedSkillName = skillNameRaw.includes('-') ? skillNameRaw.replace(/-/g, '_') : skillNameRaw;
+
+  let skill = await prisma.skill.findUnique({
+    where: { skillName: skillNameRaw },
     select: { displayName: true, domain: true },
   });
+
+  if (!skill && normalizedSkillName !== skillNameRaw) {
+    skill = await prisma.skill.findUnique({
+      where: { skillName: normalizedSkillName },
+      select: { displayName: true, domain: true },
+    });
+  }
 
   if (!skill) return { title: "Skill Not Found" };
 
@@ -25,9 +35,18 @@ export async function generateMetadata(props: { params: Promise<{ skillName: str
 
 export default async function SkillDetailPage(props: { params: Promise<{ skillName: string }> }) {
   const params = await props.params;
-  const skill = await prisma.skill.findUnique({
-    where: { skillName: params.skillName },
+  const skillNameRaw = params.skillName;
+  const normalizedSkillName = skillNameRaw.includes('-') ? skillNameRaw.replace(/-/g, '_') : skillNameRaw;
+
+  let skill = await prisma.skill.findUnique({
+    where: { skillName: skillNameRaw },
   });
+
+  if (!skill && normalizedSkillName !== skillNameRaw) {
+    skill = await prisma.skill.findUnique({
+      where: { skillName: normalizedSkillName },
+    });
+  }
 
   if (!skill || !skill.featureFlag) {
     notFound();
