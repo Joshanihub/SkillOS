@@ -5,6 +5,8 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { CheckCircle, Copy, WarningCircle } from "@phosphor-icons/react";
+import { useRouter } from "next/navigation";
 
 type Scope = "read_only" | "full";
 
@@ -22,6 +24,7 @@ export function CreateKeyForm() {
   const [error,   setError]   = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedKey | null>(null);
   const plaintextRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -64,13 +67,13 @@ export function CreateKeyForm() {
     return (
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginBottom: "var(--space-4)" }}>
-          <span style={{ color: "var(--success)", fontWeight: 700 }}>✓</span>
+          <CheckCircle size={18} weight="fill" color="var(--green)" aria-hidden="true" />
           <strong style={{ color: "var(--text-primary)" }}>Key created: {created.name}</strong>
         </div>
 
-        <div style={{ background: "var(--surface-0)", border: "2px solid var(--warning)", borderRadius: "var(--radius-md)", padding: "var(--space-4)", marginBottom: "var(--space-4)" }}>
-          <p style={{ fontSize: "var(--text-xs)", color: "var(--warning)", fontWeight: 700, marginBottom: "var(--space-3)", display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-            ⚠ Copy this key now — it will never be shown again
+        <div style={{ background: "var(--surface-0)", border: "2px solid var(--amber)", borderRadius: "var(--radius-md)", padding: "var(--space-4)", marginBottom: "var(--space-4)" }}>
+          <p style={{ fontSize: "var(--text-xs)", color: "var(--amber)", fontWeight: 700, marginBottom: "var(--space-3)", display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+            <WarningCircle size={16} weight="fill" aria-hidden="true" /> Copy this key now — it will never be shown again
           </p>
           <div style={{ display: "flex", gap: "var(--space-3)", alignItems: "center" }}>
             <input
@@ -91,14 +94,14 @@ export function CreateKeyForm() {
               className="btn btn--primary btn--sm"
               id="copy-new-api-key-btn"
             >
-              Copy
+              <Copy size={15} aria-hidden="true" /> Copy
             </button>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={() => setCreated(null)}
+          onClick={() => { setCreated(null); router.refresh(); }}
           className="btn btn--secondary btn--sm"
           id="create-another-key-btn"
         >
@@ -176,7 +179,7 @@ export function CreateKeyForm() {
       </div>
 
       {error && (
-        <p style={{ fontSize: "var(--text-sm)", color: "var(--error)", margin: 0 }}>
+        <p style={{ fontSize: "var(--text-sm)", color: "var(--red)", margin: 0 }}>
           Error: {error}
         </p>
       )}

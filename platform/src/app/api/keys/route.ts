@@ -29,9 +29,9 @@ function parseExpiry(raw: string | null): Date | null {
 }
 
 const CreateKeySchema = z.object({
-  name:      z.string().trim().min(1).max(64),
+  name:      z.string().trim().min(1).max(64).refine((name) => !/[\u0000-\u001F\u007F]/.test(name), "Key name cannot contain control characters"),
   scope:     z.enum(["full", "read_only"]).default("full"),
-  expiresAt: z.string().nullable().optional(),
+  expiresAt: z.enum(["30d", "90d", "365d"]).nullable().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -49,13 +49,19 @@ export async function POST(req: NextRequest) {
   const maxKeys   = MAX_KEYS[plan] ?? 1;
 
   // Check current active key count
-  const activeCount = await prisma.apiKey.count({
-    where: { userId: session.user.id, revokedAt: null },
-  });
+  let activeCount: number;
+  try {
+    activeCount = await prisma.apiKey.count({
+      where: { userId: session.user.id, revokedAt: null },
+    });
+  } catch {
+    console.error("[api-keys] Unable to read active key count.");
+    return NextResponse.json({ error: "API key service is temporarily unavailable" }, { status: 503 });
+  }
 
   if (activeCount >= maxKeys) {
     return NextResponse.json(
-      { error: `Plan '${plan}' allows a maximum of ${maxKeys} active API key(s). Revoke an existing key or upgrade your plan.` },
+      { error: `Your ${plan} plan allows a maximum of ${maxKeys} active API key(s). Revoke an existing key before creating another.` },
       { status: 403 }
     );
   }
@@ -69,17 +75,23 @@ export async function POST(req: NextRequest) {
 
   const expiry = parseExpiry(expiresAt ?? null);
 
-  const apiKey = await prisma.apiKey.create({
-    data: {
-      userId:    session.user.id,
-      name,
-      keyHash,
-      keyPrefix,
-      scope,
-      expiresAt: expiry ?? undefined,
-    },
-    select: { id: true, name: true, keyPrefix: true, scope: true, createdAt: true },
-  });
+  let apiKey: { id: string; name: string; keyPrefix: string; scope: string; createdAt: Date };
+  try {
+    apiKey = await prisma.apiKey.create({
+      data: {
+        userId: session.user.id,
+        name,
+        keyHash,
+        keyPrefix,
+        scope,
+        expiresAt: expiry ?? undefined,
+      },
+      select: { id: true, name: true, keyPrefix: true, scope: true, createdAt: true },
+    });
+  } catch {
+    console.error("[api-keys] Unable to create API key.");
+    return NextResponse.json({ error: "API key service is temporarily unavailable" }, { status: 503 });
+  }
 
   // Return plaintext exactly once — never stored in DB
   return NextResponse.json({
@@ -92,19 +104,25 @@ export async function GET(req: NextRequest) {
   const session = await auth();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const keys = await prisma.apiKey.findMany({
-    where:   { userId: session.user.id, revokedAt: null },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id:         true,
-      name:       true,
-      keyPrefix:  true,
-      scope:      true,
-      lastUsedAt: true,
-      expiresAt:  true,
-      createdAt:  true,
-    },
-  });
+  let keys;
+  try {
+    keys = await prisma.apiKey.findMany({
+      where: { userId: session.user.id, revokedAt: null },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        keyPrefix: true,
+        scope: true,
+        lastUsedAt: true,
+        expiresAt: true,
+        createdAt: true,
+      },
+    });
+  } catch {
+    console.error("[api-keys] Unable to load API keys.");
+    return NextResponse.json({ error: "API key service is temporarily unavailable" }, { status: 503 });
+  }
 
   return NextResponse.json({ keys });
 }

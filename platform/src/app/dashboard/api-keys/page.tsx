@@ -3,9 +3,11 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { Database, Key, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 
 export const dynamic = "force-dynamic";
 import { CreateKeyForm } from "./CreateKeyForm";
+import { RevokeKeyButton } from "./RevokeKeyButton";
 
 export const metadata: Metadata = { title: "API Keys — Dashboard — SkillOS" };
 
@@ -29,22 +31,8 @@ export default async function ApiKeysPage() {
   const plan        = session.user.plan ?? "free";
   const maxForPlan  = MAX_KEYS[plan] ?? 1;
 
-  // Real DB query — only active (non-revoked) keys
-  const apiKeys = await prisma.apiKey.findMany({
-    where:   { userId: session.user.id, revokedAt: null },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id:         true,
-      name:       true,
-      keyPrefix:  true,
-      scope:      true,
-      lastUsedAt: true,
-      expiresAt:  true,
-      createdAt:  true,
-    },
-  });
-
-  const canCreate = apiKeys.length < maxForPlan;
+  const apiKeys = await loadApiKeys(session.user.id);
+  const canCreate = apiKeys !== null && apiKeys.length < maxForPlan;
 
   return (
     <div className="container section" style={{ paddingTop: "calc(var(--space-16) + 64px)", maxWidth: 860 }}>
@@ -59,18 +47,24 @@ export default async function ApiKeysPage() {
           <div>
             <h1 style={{ fontSize: "var(--text-2xl)", marginBottom: "var(--space-2)" }}>API Keys</h1>
             <p style={{ margin: 0, fontSize: "var(--text-sm)" }}>
-              {apiKeys.length} of {maxForPlan === 999 ? "unlimited" : maxForPlan} keys used ·{" "}
+              {apiKeys === null ? "Key inventory is temporarily unavailable." : `${apiKeys.length} of ${maxForPlan === 999 ? "unlimited" : maxForPlan} keys used · `}
               <strong style={{ color: "var(--accent)", textTransform: "capitalize" }}>{plan}</strong> plan
-              {plan === "free" && (
-                <> · <Link href="/pricing" style={{ color: "var(--accent)" }}>Upgrade for more →</Link></>
-              )}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Create form */}
-      {canCreate ? (
+      {apiKeys === null ? (
+        <div className="card" role="status" style={{ marginBottom: "var(--space-6)", display: "flex", alignItems: "flex-start", gap: "var(--space-3)" }}>
+          <Database size={22} weight="duotone" color="var(--amber)" aria-hidden="true" />
+          <div>
+            <h2 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-2)" }}>API key management is temporarily unavailable</h2>
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", margin: 0 }}>
+              Existing keys were not changed. Creation and revocation are disabled until the key inventory can be read safely.
+            </p>
+          </div>
+        </div>
+      ) : canCreate ? (
         <div className="card" style={{ marginBottom: "var(--space-6)" }}>
           <h2 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-5)" }}>Create New Key</h2>
           <CreateKeyForm />
@@ -78,8 +72,7 @@ export default async function ApiKeysPage() {
       ) : (
         <div className="card" style={{ marginBottom: "var(--space-6)", background: "var(--surface-0)", border: "1px solid var(--surface-3)" }}>
           <p style={{ fontSize: "var(--text-sm)", margin: 0 }}>
-            You&apos;ve reached the key limit for the <strong>{plan}</strong> plan ({maxForPlan} keys).{" "}
-            <Link href="/pricing">Upgrade to create more →</Link>
+            You&apos;ve reached the key limit for the <strong>{plan}</strong> plan ({maxForPlan} keys). Revoke an unused key before creating another.
           </p>
         </div>
       )}
@@ -89,13 +82,19 @@ export default async function ApiKeysPage() {
         <div style={{ padding: "var(--space-4) var(--space-6)", borderBottom: "1px solid var(--surface-2)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <h2 style={{ fontSize: "var(--text-base)", margin: 0 }}>Active Keys</h2>
           <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
-            {apiKeys.length} key{apiKeys.length !== 1 ? "s" : ""}
+            {apiKeys === null ? "Unavailable" : `${apiKeys.length} key${apiKeys.length !== 1 ? "s" : ""}`}
           </span>
         </div>
 
-        {apiKeys.length === 0 ? (
+        {apiKeys === null ? (
           <div style={{ padding: "var(--space-12)", textAlign: "center" }}>
-            <div style={{ fontSize: "2rem", marginBottom: "var(--space-3)" }}>🔑</div>
+            <WarningCircle size={30} weight="duotone" color="var(--amber)" aria-hidden="true" style={{ marginBottom: "var(--space-3)" }} />
+            <h3 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-2)" }}>Could not load keys</h3>
+            <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>Refresh this page once the platform database is available.</p>
+          </div>
+        ) : apiKeys.length === 0 ? (
+          <div style={{ padding: "var(--space-12)", textAlign: "center" }}>
+            <Key size={32} weight="duotone" color="var(--accent)" aria-hidden="true" style={{ marginBottom: "var(--space-3)" }} />
             <h3 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-2)" }}>No API keys yet</h3>
             <p style={{ margin: 0, fontSize: "var(--text-sm)" }}>Create your first key above to get programmatic access.</p>
           </div>
@@ -128,17 +127,7 @@ export default async function ApiKeysPage() {
                       {key.expiresAt ? new Date(key.expiresAt).toLocaleDateString() : "Never"}
                     </td>
                     <td style={{ padding: "var(--space-4) var(--space-4)" }}>
-                      <form action="/api/keys/revoke" method="post">
-                        <input type="hidden" name="keyId" value={key.id} />
-                        <button
-                          type="submit"
-                          className="btn btn--ghost btn--sm"
-                          id={`revoke-key-${key.id}`}
-                          style={{ color: "var(--warning)", fontSize: "var(--text-xs)" }}
-                        >
-                          Revoke
-                        </button>
-                      </form>
+                      <RevokeKeyButton keyId={key.id} keyName={key.name} />
                     </td>
                   </tr>
                 ))}
@@ -169,9 +158,30 @@ export default async function ApiKeysPage() {
 }`}</pre>
         </div>
         <p style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", margin: 0 }}>
-          Ordinary (free) skills work without a key. Premium and enterprise skills require key auth. · <Link href="/connectors">Full setup guide →</Link>
+          Keep this secret in your local environment or an approved secret manager. Never commit it to source control. · <Link href="/connectors">View connector setup</Link>
         </p>
       </div>
     </div>
   );
+}
+
+async function loadApiKeys(userId: string) {
+  try {
+    return await prisma.apiKey.findMany({
+      where: { userId, revokedAt: null },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        keyPrefix: true,
+        scope: true,
+        lastUsedAt: true,
+        expiresAt: true,
+        createdAt: true,
+      },
+    });
+  } catch {
+    console.error("[api-keys] Key inventory is unavailable.");
+    return null;
+  }
 }
