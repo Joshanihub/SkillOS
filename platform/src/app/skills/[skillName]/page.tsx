@@ -2,10 +2,12 @@ export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
-import { ShieldCheck, ShieldWarning, ArrowLeft } from "@phosphor-icons/react/dist/ssr";
+import { ShieldCheck, ShieldWarning, ArrowLeft, Lock, LockKey } from "@phosphor-icons/react/dist/ssr";
 import { Metadata } from "next";
 import styles from "@/styles/markdown.module.css";
 import { getSkill } from "@/lib/skill-reader";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 
 export async function generateMetadata(props: { params: Promise<{ skillName: string }> }): Promise<Metadata> {
   const params = await props.params;
@@ -25,6 +27,43 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
 
   if (!skill) {
     notFound();
+  }
+
+  // Determine gating logic
+  const session = await auth();
+  
+  let userPlan = "free";
+  if (session?.user?.id) {
+    const sub = await prisma.subscription.findUnique({
+      where: { userId: session.user.id },
+      select: { plan: true },
+    });
+    userPlan = sub?.plan ?? "free";
+  }
+
+  const dbSkill = await prisma.skill.findUnique({
+    where: { skillName: params.skillName },
+    select: { accessLevel: true }
+  });
+  const accessLevel = dbSkill?.accessLevel ?? "ordinary";
+
+  const isPremiumSkill = accessLevel === "premium" || accessLevel === "enterprise_only";
+  let canViewBody = true;
+  let gatingType: "unauthenticated" | "insufficient_plan" | null = null;
+
+  if (isPremiumSkill) {
+    if (!session?.user) {
+      canViewBody = false;
+      gatingType = "unauthenticated";
+    } else {
+      if (accessLevel === "enterprise_only" && userPlan !== "enterprise") {
+        canViewBody = false;
+        gatingType = "insufficient_plan";
+      } else if (accessLevel === "premium" && userPlan === "free") {
+        canViewBody = false;
+        gatingType = "insufficient_plan";
+      }
+    }
   }
 
   let tierColor = "var(--text-secondary)";
@@ -97,10 +136,32 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
         </div>
       </header>
 
-      <article className={styles.markdown}>
-        {/* We use ReactMarkdown to render the raw skill documentation securely */}
-        <ReactMarkdown>{skill.content}</ReactMarkdown>
-      </article>
+      {canViewBody ? (
+        <article className={styles.markdown}>
+          {/* We use ReactMarkdown to render the raw skill documentation securely */}
+          <ReactMarkdown>{skill.content}</ReactMarkdown>
+        </article>
+      ) : gatingType === "unauthenticated" ? (
+        <div style={{ textAlign: "center", padding: "4rem 2rem", border: "1px dashed var(--border-default)", borderRadius: "1rem", marginTop: "2rem" }}>
+          <Lock size={48} color="var(--text-tertiary)" style={{ marginBottom: "1rem" }} />
+          <h2 style={{ fontSize: "1.5rem", marginBottom: "0.5rem", color: "var(--text-primary)", fontWeight: 500 }}>Sign in to access</h2>
+          <p style={{ color: "var(--text-secondary)", marginBottom: "1.5rem" }}>This is a premium skill. Please sign in to view the full specification.</p>
+          <Link href="/login" style={{ display: "inline-block", padding: "0.75rem 1.5rem", backgroundColor: "var(--text-primary)", color: "var(--bg-primary)", borderRadius: "var(--radius-full)", textDecoration: "none", fontWeight: 600 }}>
+            Sign In
+          </Link>
+        </div>
+      ) : (
+        <div style={{ textAlign: "center", padding: "4rem 2rem", border: "1px dashed var(--border-default)", borderRadius: "1rem", marginTop: "2rem" }}>
+          <LockKey size={48} color="var(--text-tertiary)" style={{ marginBottom: "1rem" }} />
+          <h2 style={{ fontSize: "1.5rem", marginBottom: "0.5rem", color: "var(--text-primary)", fontWeight: 500 }}>Premium Skill</h2>
+          <p style={{ color: "var(--text-secondary)", marginBottom: "1.5rem" }}>
+            This skill requires the <strong>{accessLevel === "enterprise_only" ? "Enterprise" : "Pro"}</strong> plan.
+          </p>
+          <Link href="/pricing" style={{ display: "inline-block", padding: "0.75rem 1.5rem", backgroundColor: "var(--text-primary)", color: "var(--bg-primary)", borderRadius: "var(--radius-full)", textDecoration: "none", fontWeight: 600 }}>
+            Upgrade Plan
+          </Link>
+        </div>
+      )}
 
       <div style={{ marginTop: "4rem", paddingTop: "2rem", borderTop: "1px solid var(--border-default)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <p style={{ color: "var(--text-tertiary)", fontSize: "0.875rem", margin: 0 }}>
