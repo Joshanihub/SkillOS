@@ -1,0 +1,40 @@
+Business Source License 1.1
+
+Parameters:
+
+Licensor: SkillOS Foundation
+Licensed Work: SkillOS Platform (including web interface, backend APIs, studio, and dashboard)
+Additional Use Grant: You may run internal and development instances of the Licensed Work for evaluation and non-production testing purposes.
+Change Date: August 1, 2030
+Change License: Apache License, Version 2.0
+
+Terms:
+
+The Licensor hereby grants you the right to copy, modify, create derivative
+works, redistribute, and make non-production use of the Licensed Work. The
+Licensor also grants you the right to make practical use of the Licensed Work
+consistent with any Additional Use Grant specified above. The rights granted
+herein are reserved exclusively for non-production use, except as permitted
+by the Additional Use Grant.
+
+Any use of the Licensed Work in production or as a hosted commercial service
+requires a commercial license from the Licensor.
+
+Effective on the Change Date, or the fourth anniversary of the first public
+release of a version of the Licensed Work (whichever is earlier), the Licensor
+grants you rights under the terms of the Change License, and the terms of this
+License shall no longer apply.
+
+Notice:
+
+You must retain this notice and the attribution notices in all copies or
+substantial portions of the Licensed Work.
+
+DISCLAIMER:
+
+THE LICENSED WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+LICENSOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE LICENSED WORK OR THE USE OR OTHER DEALINGS IN THE LICENSED WORK.
