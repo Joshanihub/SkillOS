@@ -1,7 +1,7 @@
 /**
  * GET /api/skills
  *
- * Public read-only endpoint — returns all feature-flagged skills.
+ * Public read-only endpoint — returns feature-flagged skills.
  * Used by the MCP runtime to hydrate its in-memory registry cache
  * instead of reading .md files directly from disk.
  *
@@ -10,29 +10,110 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { validateApiKey } from "@/lib/entitlements";
+import { validateApiKey, type Plan } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
   try {
     // ── 1. Resolve caller identity ────────────────────────────────────────
     let authenticated = false;
+    let callerPlan: Plan = "free";
+    let apiKeyScope: string | null = null; // null means full scope
 
     const authHeader = req.headers.get("authorization") ?? "";
     if (authHeader.startsWith("Bearer ")) {
       const rawKey = authHeader.slice(7);
       const keyResult = await validateApiKey(rawKey);
       authenticated = keyResult.valid;
+      if (authenticated) {
+        callerPlan = keyResult.plan ?? "free";
+        apiKeyScope = keyResult.scope ?? null;
+      }
     }
 
     if (!authenticated) {
       const session = await auth();
-      authenticated = !!session?.user?.id;
+      const sessionUserId = session?.user?.id ?? null;
+      authenticated = !!sessionUserId;
+      if (sessionUserId) {
+        const sub = await prisma.subscription.findUnique({
+          where: { userId: sessionUserId },
+          select: { plan: true },
+        });
+        callerPlan = (sub?.plan ?? "free") as Plan;
+        apiKeyScope = null; // Web sessions have full scope
+      }
     }
 
-    // ── 2. Query registry ─────────────────────────────────────────────────
+    // Determine allowed access levels based on plan
+    const allowedAccessLevels = ["ordinary"];
+    if (callerPlan === "pro" || callerPlan === "team" || callerPlan === "enterprise") {
+      allowedAccessLevels.push("premium");
+    }
+    if (callerPlan === "enterprise") {
+      allowedAccessLevels.push("enterprise_only");
+    }
+
+    // ── 2. Handle specific skill lookup vs list ───────────────────────────
+    const url = new URL(req.url);
+    const specificSkillName = url.searchParams.get("skillName");
+
+    if (specificSkillName) {
+      const skill = await prisma.skill.findUnique({
+        where: { skillName: specificSkillName },
+        select: {
+          skillName:    true,
+          displayName:  true,
+          version:      true,
+          status:       true,
+          domain:       true,
+          subdomain:    true,
+          tier:         true,
+          accessLevel:  true,
+          license:      true,
+          filePath:     true,
+          ...(authenticated ? { content: true, verticalTags: true } : {}),
+        },
+      });
+
+      if (!skill) {
+        return NextResponse.json({ error: "Skill not found", code: "NOT_FOUND" }, { status: 404 });
+      }
+
+      // Check plan vs skill access level
+      if (!allowedAccessLevels.includes(skill.accessLevel)) {
+        return NextResponse.json(
+          { error: "Insufficient plan to access this skill", code: "FORBIDDEN" },
+          { status: 403 }
+        );
+      }
+
+      // Check API key scope
+      if (apiKeyScope !== null) {
+        const allowedSkills = apiKeyScope.split(",").map(s => s.trim());
+        if (!allowedSkills.includes(skill.skillName)) {
+          return NextResponse.json(
+            { error: "Skill outside API key scope", code: "FORBIDDEN" },
+            { status: 403 }
+          );
+        }
+      }
+
+      return NextResponse.json(skill);
+    }
+
+    // ── 3. Handle list endpoint ───────────────────────────────────────────
+    let allowedSkillsList: string[] | null = null;
+    if (apiKeyScope !== null) {
+      allowedSkillsList = apiKeyScope.split(",").map(s => s.trim());
+    }
+
     const skills = await prisma.skill.findMany({
-      where: { featureFlag: true },
+      where: {
+        featureFlag: true,
+        accessLevel: { in: allowedAccessLevels },
+        ...(allowedSkillsList ? { skillName: { in: allowedSkillsList } } : {}),
+      },
       select: {
         skillName:    true,
         displayName:  true,
@@ -44,7 +125,6 @@ export async function GET(req: NextRequest) {
         accessLevel:  true,
         license:      true,
         filePath:     true,
-        // Only return full content to authenticated callers (MCP runtime)
         ...(authenticated ? { content: true, verticalTags: true } : {}),
       },
       orderBy: [{ tier: "asc" }, { skillName: "asc" }],
