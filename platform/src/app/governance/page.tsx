@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CheckCircle, ShieldWarning, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
 import styles from "./Governance.module.css";
 
@@ -24,21 +25,32 @@ const ACTION_COLOR: Record<string, string> = {
   "connector.revoked":          "#ef4444",
 };
 
+const ACTION_SUMMARIES: Record<string, string> = {
+  "skill.access_level_changed": "A skill access policy was updated.",
+  "rate_limit.updated": "A rate-limit policy was updated.",
+  "contribution.approve": "A contribution was approved.",
+  "contribution.reject": "A contribution was rejected.",
+  "contribution.changes_requested": "Changes were requested for a contribution.",
+  "contribution.submitted": "A Skill Studio submission entered review.",
+};
+
 export default async function GovernancePage() {
-  const auditLogs = await prisma.adminAuditLog.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 50,
-    select: {
-      id: true,
-      action: true,
-      targetType: true,
-      targetId: true,
-      before: true,
-      after: true,
-      createdAt: true,
-      // adminId and ipAddress intentionally omitted — PII redacted for public view
-    },
-  });
+  let auditLogs: Array<{ id: string; action: string; targetType: string; createdAt: Date }> | null = null;
+  try {
+    auditLogs = await prisma.adminAuditLog.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: {
+        id: true,
+        action: true,
+        targetType: true,
+        createdAt: true,
+        // Admin identity, IP address, target IDs, and raw snapshots stay private.
+      },
+    });
+  } catch {
+    process.stderr.write("[SkillOS Governance] Audit storage is unavailable.\n");
+  }
 
   return (
     <div className="page-body">
@@ -47,24 +59,31 @@ export default async function GovernancePage() {
           <span className="overline">Public Record</span>
           <h1 className={styles.heroTitle}>Governance Log</h1>
           <p className={styles.heroSub}>
-            Every significant action on the SkillOS platform is recorded here.
-            This log is immutable. Admin identities and IP addresses are redacted from
-            public view in compliance with our privacy policy.
+            A privacy-preserving view of selected, auditable platform actions. This is
+            an operational record—not a legal ledger—and excludes identities, IP
+            addresses, target identifiers, and raw state snapshots.
           </p>
         </div>
       </section>
 
       <section className={styles.logSection}>
         <div className="container">
-          {auditLogs.length === 0 ? (
+          {auditLogs === null ? (
+            <div className={styles.empty} role="status">
+              <WarningCircle size={30} weight="duotone" aria-hidden="true" />
+              <p>Governance records are temporarily unavailable. No history is being inferred.</p>
+            </div>
+          ) : auditLogs.length === 0 ? (
             <div className={styles.empty}>
+              <CheckCircle size={30} weight="duotone" aria-hidden="true" />
               <p>No governance actions recorded yet.</p>
             </div>
           ) : (
             <ol className={styles.timeline} aria-label="Governance audit log">
               {auditLogs.map((entry) => {
                 const color = ACTION_COLOR[entry.action] ?? "var(--text-tertiary)";
-                const targetLabel = TARGET_LABELS[entry.targetType] ?? entry.targetType;
+                const targetLabel = TARGET_LABELS[entry.targetType] ?? "Platform";
+                const summary = ACTION_SUMMARIES[entry.action] ?? "A governed platform action was recorded.";
                 const date = new Date(entry.createdAt);
                 return (
                   <li key={entry.id} className={styles.entry}>
@@ -92,23 +111,8 @@ export default async function GovernancePage() {
                       </div>
                       <p className={styles.entryDesc}>
                         <span className={styles.targetType}>{targetLabel}</span>
-                        {" · "}
-                        <code className={styles.targetId}>{entry.targetId.slice(0, 12)}…</code>
+                        {" · "}{summary}
                       </p>
-                      {(entry.before || entry.after) && (
-                        <div className={styles.diffRow}>
-                          {entry.before && (
-                            <span className={styles.diffBefore}>
-                              Before: {entry.before.slice(0, 80)}
-                            </span>
-                          )}
-                          {entry.after && (
-                            <span className={styles.diffAfter}>
-                              After: {entry.after.slice(0, 80)}
-                            </span>
-                          )}
-                        </div>
-                      )}
                     </div>
                   </li>
                 );
@@ -117,7 +121,7 @@ export default async function GovernancePage() {
           )}
 
           <p className={styles.footer}>
-            Showing the 50 most recent governance actions.{" "}
+            <ShieldWarning size={15} weight="duotone" aria-hidden="true" /> Showing up to 50 recent records for supported governance actions.{" "}
             <Link href="/contribute" className={styles.footerLink}>
               Learn how governance works →
             </Link>

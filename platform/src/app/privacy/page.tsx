@@ -1,7 +1,101 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Database, Key, Microphone, ShieldCheck, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import styles from "./Privacy.module.css";
 
-export const metadata: Metadata = { title: "Privacy Policy", description: "SkillOS privacy policy." };
+export const metadata: Metadata = {
+  title: "Privacy — SkillOS",
+  description: "The current data-handling behavior of the SkillOS platform.",
+};
+
+const DATA_FLOWS = [
+  {
+    title: "Account and access data",
+    icon: ShieldCheck,
+    copy: "GitHub or Google sign-in creates an account record with the identity data returned by that provider, such as name, email address, avatar, and provider account identifier. Account role and plan data are stored to enforce access controls.",
+  },
+  {
+    title: "Answer Studio research",
+    icon: Database,
+    copy: "A submitted question is sent to the configured research provider to retrieve evidence. For signed-in users, SkillOS stores the question, generated evidence summary, citations, confidence, and limitations in answer history. Anonymous questions are not written to that history, but the research provider handles submitted queries under its own terms and privacy practices.",
+  },
+  {
+    title: "Skill Studio recordings",
+    icon: Microphone,
+    copy: "Guided chat responses are stored in a Skill Recording once you send them. Audio and video chosen for transcription are forwarded to the configured transcription provider and are not written to the SkillOS database or filesystem. The resulting text appears for your review before you send it into the recording transcript.",
+  },
+  {
+    title: "API keys and connectors",
+    icon: Key,
+    copy: "API-key plaintext is shown once and is not stored; SkillOS stores a SHA-256 hash and a display prefix. Connector credentials are encrypted with server-side AES-256-GCM before storage and are not returned by connector APIs. Revoking a connector or key disables it but does not currently provide a general account-data deletion workflow.",
+  },
+];
 
 export default function PrivacyPage() {
-  return <div className="page-body"><article className="mx-auto max-w-3xl px-5 py-16 sm:px-8 lg:py-24"><p className="text-xs font-bold tracking-[.18em] text-[var(--accent)] uppercase">SkillOS / Legal</p><h1 className="mt-4 font-[family-name:var(--font-display)] text-5xl tracking-[-.05em] sm:text-6xl">Privacy Policy</h1><p className="mt-6 text-lg leading-8 text-[var(--text-secondary)]">Privacy is part of the product boundary—not an afterthought.</p><div className="mt-14 space-y-10 text-[var(--text-secondary)]"><section><h2 className="text-xl font-bold text-[var(--text-primary)]">What we store</h2><p className="mt-3 leading-7">Account information, configured workflow metadata, and voluntarily saved research records are used to provide the platform. Connector secrets are encrypted before storage and are never returned to the browser.</p></section><section><h2 className="text-xl font-bold text-[var(--text-primary)]">How research works</h2><p className="mt-3 leading-7">Questions submitted to Answer Studio are sent to the configured research provider to retrieve evidence. Sources, confidence, and limitations are retained only for signed-in users who create saved records.</p></section><section><h2 className="text-xl font-bold text-[var(--text-primary)]">Your control</h2><p className="mt-3 leading-7">You can revoke connectors, remove credentials, and choose whether to run or approve a workflow. Do not include sensitive information in research questions unless you have a lawful basis to do so.</p></section></div></article></div>;
+  return (
+    <main className="page-body">
+      <section className={styles.hero}>
+        <div className="container">
+          <p className="overline">SkillOS / Data handling</p>
+          <h1 className={styles.title}>Privacy is a product boundary.</h1>
+          <p className={styles.lede}>
+            This notice describes what the current application stores, sends to configured providers, and does not yet support. It is an operational account of the platform—not a substitute for a production legal review.
+          </p>
+        </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="data-handling-heading">
+        <div className="container">
+          <div className={styles.sectionHeader}>
+            <p className="overline">Current behavior</p>
+            <h2 id="data-handling-heading">Data by feature</h2>
+          </div>
+          <div className={styles.flowGrid}>
+            {DATA_FLOWS.map(({ title, icon: Icon, copy }) => (
+              <article key={title} className={styles.flowCard}>
+                <Icon size={25} weight="duotone" aria-hidden="true" className={styles.flowIcon} />
+                <h3>{title}</h3>
+                <p>{copy}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="control-heading">
+        <div className="container">
+          <div className={styles.controlLayout}>
+            <div>
+              <p className="overline">Your available controls</p>
+              <h2 id="control-heading">What you can manage today</h2>
+              <p>
+                You can revoke API keys and configured connector credentials from your dashboard. Workflow drafts are inactive by default and do not send data to external services until a separately configured execution environment is enabled.
+              </p>
+              <div className={styles.actions}>
+                <Link href="/dashboard/api-keys" className="btn btn--secondary">Manage API keys</Link>
+                <Link href="/dashboard/connectors" className="btn btn--secondary">Manage connectors</Link>
+              </div>
+            </div>
+            <aside className={styles.warning}>
+              <WarningCircle size={24} weight="duotone" aria-hidden="true" />
+              <div>
+                <h3>Controls not built yet</h3>
+                <p>Self-service account export, account deletion, answer-history deletion, recording deletion, and configurable retention are not available in this build. Do not rely on this platform for a workflow that requires those controls until they are implemented and verified.</p>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="safe-use-heading">
+        <div className="container">
+          <div className={styles.safeUse}>
+            <p className="overline">Data minimisation</p>
+            <h2 id="safe-use-heading">Keep sensitive data out of prompts and recordings.</h2>
+            <p>Do not submit credentials, private keys, medical records, legal case files, payment-card data, or confidential third-party material unless you have a lawful basis, the relevant provider agreement, and an approved retention process.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
 }

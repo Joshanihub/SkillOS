@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getAllSkills } from "@/lib/skill-reader";
 import { MarketplaceBrowser } from "./MarketplaceBrowser";
 import styles from "./Marketplace.module.css";
+import { Globe } from "@phosphor-icons/react/dist/ssr";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export default async function MarketplacePage({
       <section className={styles.hero}>
         <div className="container">
           <div className={styles.heroEyebrow}>
-            <span>🌐</span> Open Skill Marketplace
+            <Globe size={16} weight="duotone" aria-hidden="true" /> Open Skill Marketplace
           </div>
           <h1 className={styles.heroTitle}>
             The world's first<br />

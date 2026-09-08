@@ -1,5 +1,3 @@
-import { prisma } from "@/lib/prisma";
-
 export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -7,23 +5,11 @@ import ReactMarkdown from "react-markdown";
 import { ShieldCheck, ShieldWarning, ArrowLeft } from "@phosphor-icons/react/dist/ssr";
 import { Metadata } from "next";
 import styles from "@/styles/markdown.module.css";
+import { getSkill } from "@/lib/skill-reader";
 
 export async function generateMetadata(props: { params: Promise<{ skillName: string }> }): Promise<Metadata> {
   const params = await props.params;
-  const skillNameRaw = params.skillName;
-  const normalizedSkillName = skillNameRaw.includes('-') ? skillNameRaw.replace(/-/g, '_') : skillNameRaw;
-
-  let skill = await prisma.skill.findUnique({
-    where: { skillName: skillNameRaw },
-    select: { displayName: true, domain: true },
-  });
-
-  if (!skill && normalizedSkillName !== skillNameRaw) {
-    skill = await prisma.skill.findUnique({
-      where: { skillName: normalizedSkillName },
-      select: { displayName: true, domain: true },
-    });
-  }
+  const skill = await getSkill(params.skillName);
 
   if (!skill) return { title: "Skill Not Found" };
 
@@ -35,20 +21,9 @@ export async function generateMetadata(props: { params: Promise<{ skillName: str
 
 export default async function SkillDetailPage(props: { params: Promise<{ skillName: string }> }) {
   const params = await props.params;
-  const skillNameRaw = params.skillName;
-  const normalizedSkillName = skillNameRaw.includes('-') ? skillNameRaw.replace(/-/g, '_') : skillNameRaw;
+  const skill = await getSkill(params.skillName);
 
-  let skill = await prisma.skill.findUnique({
-    where: { skillName: skillNameRaw },
-  });
-
-  if (!skill && normalizedSkillName !== skillNameRaw) {
-    skill = await prisma.skill.findUnique({
-      where: { skillName: normalizedSkillName },
-    });
-  }
-
-  if (!skill || !skill.featureFlag) {
+  if (!skill) {
     notFound();
   }
 

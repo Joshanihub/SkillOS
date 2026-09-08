@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { auth } from "@/lib/auth";
+import { CheckCircle, Clock, MinusCircle } from "@phosphor-icons/react/dist/ssr";
+import { isBillingEnabled } from "@/lib/billing-availability";
 import styles from "./Pricing.module.css";
 
 export const metadata: Metadata = {
@@ -19,15 +20,15 @@ const PLANS = [
     ctaHref: "/login",
     highlight: false,
     features: [
-      "✅ Full registry browse",
-      "✅ 10 ordinary-skill activations / day",
-      "✅ GitHub OAuth sign-in",
-      "✅ 1 API key",
-      "✅ Community support",
-      "❌ Premium skills",
-      "❌ Connectors",
-      "❌ Skill Studio",
-      "❌ Analytics dashboard",
+      "+ Full registry browse",
+      "+ 10 ordinary-skill activations / day",
+      "+ GitHub OAuth sign-in",
+      "+ 1 API key",
+      "+ Community support",
+      "- Premium skills",
+      "- Connectors",
+      "- Skill Studio",
+      "- Analytics dashboard",
     ],
   },
   {
@@ -40,16 +41,16 @@ const PLANS = [
     ctaHref: "/login?plan=pro",
     highlight: true,
     features: [
-      "✅ Everything in Free",
-      "✅ 200 ordinary activations / day",
-      "✅ 20 premium activations / day",
-      "✅ All connectors (15+)",
-      "✅ Skill Studio — record & publish",
-      "✅ 5 API keys",
-      "✅ Usage dashboard",
-      "✅ Priority support",
-      "❌ Team pooling",
-      "❌ Enterprise-only skills",
+      "+ Everything in Free",
+      "+ 200 ordinary activations / day",
+      "+ 20 premium activations / day",
+      "+ All connectors (15+)",
+      "+ Skill Studio — record & publish",
+      "+ 5 API keys",
+      "+ Usage dashboard",
+      "+ Priority support",
+      "- Team pooling",
+      "- Enterprise-only skills",
     ],
   },
   {
@@ -62,16 +63,16 @@ const PLANS = [
     ctaHref: "/login?plan=team",
     highlight: false,
     features: [
-      "✅ Everything in Pro",
-      "✅ 500 ordinary activations / day (pooled)",
-      "✅ 100 premium activations / day (pooled)",
-      "✅ Org shared connectors",
-      "✅ Seat management + roles",
-      "✅ Usage visibility per member",
-      "✅ 25 API keys",
-      "✅ Dedicated support",
-      "❌ Enterprise-only skills",
-      "❌ SSO / SAML",
+      "+ Everything in Pro",
+      "+ 500 ordinary activations / day (pooled)",
+      "+ 100 premium activations / day (pooled)",
+      "+ Org shared connectors",
+      "+ Seat management + roles",
+      "+ Usage visibility per member",
+      "+ 25 API keys",
+      "+ Dedicated support",
+      "- Enterprise-only skills",
+      "- SSO / SAML",
     ],
   },
   {
@@ -84,16 +85,16 @@ const PLANS = [
     ctaHref: "mailto:enterprise@skillos.dev",
     highlight: false,
     features: [
-      "✅ Everything in Team",
-      "✅ Unlimited activations",
-      "✅ Enterprise-only skills (HIPAA, etc.)",
-      "✅ SSO / SAML",
-      "✅ On-premises deployment",
-      "✅ Custom SLA",
-      "✅ Dedicated success manager",
-      "✅ Audit logs & compliance exports",
-      "✅ Vertical add-ons included",
-      "✅ Custom connector development",
+      "+ Everything in Team",
+      "+ Unlimited activations",
+      "+ Enterprise-only skills (HIPAA, etc.)",
+      "+ SSO / SAML",
+      "+ On-premises deployment",
+      "+ Custom SLA",
+      "+ Dedicated success manager",
+      "+ Audit logs & compliance exports",
+      "+ Vertical add-ons included",
+      "+ Custom connector development",
     ],
   },
 ];
@@ -108,23 +109,24 @@ const FAQS = [
   { q: "Does the free tier require a credit card?", a: "No. Sign in with GitHub and you're in. No card until you upgrade." },
   { q: "What counts as a 'skill activation'?", a: "Each call to activate_skill or chain_skills (via MCP or API) that successfully loads a skill. Browse, search, and info calls are never counted." },
   { q: "When does my daily quota reset?", a: "At midnight UTC every day. You'll see the exact reset time in your dashboard when you're close to the limit." },
-  { q: "Can I cancel anytime?", a: "Yes. Cancel from your subscription settings. You keep Pro/Team access until the end of your billing period. No surprise charges." },
-  { q: "Is SkillOS open source?", a: "The core registry and MCP runtime are MIT-licensed on GitHub. The web platform (this app) is proprietary. Open core model." },
-  { q: "Do vertical add-ons require a base plan?", a: "Yes — add-ons require Pro or above, since they include premium-tier skills." },
+  { q: "Can I cancel anytime?", a: "When paid billing is enabled, cancellation will be managed through the provider portal. Until then, no paid plan can be purchased." },
+  { q: "Is SkillOS open source?", a: "The registry uses the licenses declared with its skill definitions. The platform licensing is stated in the site footer and repository documentation." },
+  { q: "Do vertical add-ons require a base plan?", a: "Vertical add-ons are planned and are not available for purchase yet." },
 ];
 
 export default async function PricingPage() {
-  const session = await auth();
+  const billingConfigured = isBillingEnabled();
 
   return (
     <div className="section">
       <div className="container">
         {/* Header */}
         <div className={styles.header}>
-          <h1>Simple, honest pricing</h1>
+          <h1>{billingConfigured ? "Simple, honest pricing" : "Paid plans are not open yet"}</h1>
           <p>
-            Start free. Upgrade when it makes sense. No dark patterns — we show you
-            everything each plan <em>doesn't</em> include.
+            {billingConfigured
+              ? <>Start free. Upgrade when it makes sense. No dark patterns — we show you everything each plan <em>doesn't</em> include.</>
+              : <>The public registry remains available. Paid plans and vertical add-ons are a roadmap until payment configuration and their corresponding capabilities are production-ready.</>}
           </p>
         </div>
 
@@ -148,28 +150,36 @@ export default async function PricingPage() {
               </div>
               <div className={styles.priceWrapper}>
                 <span className={styles.price}>
-                  {plan.price}
+                  {billingConfigured || plan.id === "free" ? plan.price : "Planned"}
                 </span>
                 <span className={styles.period}>
-                  {plan.period}
+                  {billingConfigured || plan.id === "free" ? plan.period : "not available for purchase"}
                 </span>
               </div>
               <p className={styles.description}>
                 {plan.description}
               </p>
-              <Link
-                href={plan.ctaHref}
-                className={`btn ${plan.highlight ? "btn--primary" : "btn--secondary"} ${styles.cta}`}
-                id={`plan-cta-${plan.id}`}
-              >
-                {plan.cta}
-              </Link>
+              {billingConfigured || plan.id === "free" ? (
+                <Link
+                  href={plan.ctaHref}
+                  className={`btn ${plan.highlight ? "btn--primary" : "btn--secondary"} ${styles.cta}`}
+                  id={`plan-cta-${plan.id}`}
+                >
+                  {plan.cta}
+                </Link>
+              ) : (
+                <span className={`btn btn--secondary ${styles.cta}`} aria-disabled="true">
+                  <Clock size={16} aria-hidden="true" /> Not available yet
+                </span>
+              )}
               <ul className={styles.featureList}>
                 {plan.features.map((f) => {
-                  const isExcluded = f.startsWith("❌");
+                  const isExcluded = f.startsWith("-");
+                  const featureText = f.slice(2);
                   return (
                     <li key={f} className={`${styles.featureItem} ${isExcluded ? styles["featureItem--excluded"] : styles["featureItem--included"]}`}>
-                      {f}
+                      {isExcluded ? <MinusCircle size={16} weight="fill" aria-hidden="true" /> : <CheckCircle size={16} weight="fill" aria-hidden="true" />}
+                      {featureText}
                     </li>
                   );
                 })}
@@ -181,9 +191,9 @@ export default async function PricingPage() {
         {/* Vertical Add-ons */}
         <div className={styles.addonsSection}>
           <div className={styles.addonsHeader}>
-            <h2>Vertical Add-ons</h2>
+            <h2>{billingConfigured ? "Vertical Add-ons" : "Planned Vertical Add-ons"}</h2>
             <p>
-              Industry-specific premium skill packs. Available on Pro and above.
+              {billingConfigured ? "Industry-specific premium skill packs. Available on Pro and above." : "These bundles describe intended coverage. They are not currently sold or activated."}
             </p>
           </div>
           <div className={styles.addonsGrid}>
@@ -191,11 +201,11 @@ export default async function PricingPage() {
               <div key={addon.name} className={styles.addonCard} id={`addon-${addon.name.toLowerCase().replace(/\s+/g, "-")}`}>
                 <div className={styles.addonHeader}>
                   <h3 className={styles.addonTitle}>{addon.name}</h3>
-                  <span className={styles.addonPrice}>{addon.price}</span>
+                  <span className={styles.addonPrice}>{billingConfigured ? addon.price : "Planned"}</span>
                 </div>
                 <ul className={styles.featureList}>
                   {addon.features.map((f) => (
-                    <li key={f} className={styles.featureItem}>✅ {f}</li>
+                    <li key={f} className={styles.featureItem}><CheckCircle size={16} weight="fill" aria-hidden="true" /> {f}</li>
                   ))}
                 </ul>
               </div>

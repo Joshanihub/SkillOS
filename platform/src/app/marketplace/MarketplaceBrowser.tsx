@@ -31,18 +31,18 @@ interface MarketplaceBrowserProps {
   initialFilters: MarketplaceFilters;
 }
 
-const DOMAIN_ICONS: Record<string, React.ReactNode> = {
-  "Software Engineering": <Gear weight="duotone" />,
-  Healthcare: <FirstAid weight="duotone" />,
-  Fintech: <CreditCard weight="duotone" />,
-  Legal: <Scales weight="duotone" />,
-  Cybersecurity: <LockKey weight="duotone" />,
-  Education: <GraduationCap weight="duotone" />,
-  Government: <Bank weight="duotone" />,
-  Research: <Flask weight="duotone" />,
-  Media: <Megaphone weight="duotone" />,
-  Manufacturing: <Factory weight="duotone" />,
-  General: <Brain weight="duotone" />,
+const DOMAIN_ICONS = {
+  "Software Engineering": Gear,
+  Healthcare: FirstAid,
+  Fintech: CreditCard,
+  Legal: Scales,
+  Cybersecurity: LockKey,
+  Education: GraduationCap,
+  Government: Bank,
+  Research: Flask,
+  Media: Megaphone,
+  Manufacturing: Factory,
+  General: Brain,
 };
 
 const TIER_LABELS: Record<number, string> = { 0: "Core", 1: "Domain", 2: "Specialist", 3: "Advanced", 4: "Enterprise" };
@@ -50,6 +50,11 @@ const ACCESS_FILTER_OPTIONS = [
   { label: "All skills", value: "all" }, { label: "Free", value: "ordinary" },
   { label: "Pro", value: "premium" }, { label: "Enterprise", value: "enterprise_only" },
 ] as const;
+
+function DomainIcon({ domain, size }: { domain: string; size: number }) {
+  const Icon = DOMAIN_ICONS[domain as keyof typeof DOMAIN_ICONS] ?? Brain;
+  return <Icon size={size} weight="duotone" aria-hidden="true" />;
+}
 
 function filtersFromLocation(): MarketplaceFilters {
   const params = new URLSearchParams(window.location.search);
@@ -98,7 +103,7 @@ export function MarketplaceBrowser({ skills, domains, initialFilters }: Marketpl
             <div className={styles.filterDivider} aria-hidden="true" />
             {domains.slice(0, 6).map((domain) => {
               const isActive = filters.domain === domain;
-              return <button key={domain} type="button" className={`${styles.filterBtn} ${isActive ? styles.filterBtnActive : ""}`} aria-pressed={isActive} onClick={() => updateFilters({ ...filters, domain: isActive ? undefined : domain })}>{DOMAIN_ICONS[domain] ?? "🧠"} {domain}</button>;
+              return <button key={domain} type="button" className={`${styles.filterBtn} ${isActive ? styles.filterBtnActive : ""}`} aria-pressed={isActive} onClick={() => updateFilters({ ...filters, domain: isActive ? undefined : domain })}><DomainIcon domain={domain} size={16} /> {domain}</button>;
             })}
           </div>
         </div>
@@ -123,7 +128,7 @@ export function MarketplaceBrowser({ skills, domains, initialFilters }: Marketpl
               return (
                 <Link key={skill.skillName} href={`/skills/${skill.skillName}`} id={`marketplace-skill-${skill.skillName}`} className={`${styles.card} ${isPremium ? styles.cardPremium : isEnterprise ? styles.cardEnterprise : styles.cardFree}`} aria-label={`${skill.displayName} — ${isPremium ? "Pro" : isEnterprise ? "Enterprise" : "Free"}`}>
                   <div className={styles.cardHeader}>
-                    <div className={styles.cardIcon}>{DOMAIN_ICONS[skill.domain] ?? "🧠"}</div>
+                    <div className={styles.cardIcon}><DomainIcon domain={skill.domain} size={24} /></div>
                     <div className={styles.cardBadges}>
                       {isPremium && <span className="badge badge--pro">Pro</span>}
                       {isEnterprise && <span className="badge badge--enterprise">Enterprise</span>}

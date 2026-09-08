@@ -3,6 +3,16 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import {
+  Brain,
+  CreditCard,
+  Key,
+  Microphone,
+  PuzzlePiece,
+  Robot,
+  Scales,
+  Wrench,
+} from "@phosphor-icons/react/dist/ssr";
 
 export const dynamic = "force-dynamic";
 import styles from "./Dashboard.module.css";
@@ -14,97 +24,19 @@ export default async function DashboardPage() {
   if (!session) redirect("/login?from=/dashboard");
 
   const { user } = session;
-
-  // ── Real data from Prisma ─────────────────────────────────────────────────
-
-  // Today's date boundary (UTC midnight)
-  const todayStart = new Date();
-  todayStart.setUTCHours(0, 0, 0, 0);
-
-  const todayISO = todayStart.toISOString().split("T")[0]; // "2026-08-04"
-
-  const [ordinaryToday, premiumToday, rateLimitPolicy, recentActivations] =
-    await Promise.all([
-      prisma.rateLimitUsage.aggregate({
-        where: {
-          userId:           user.id,
-          date:             todayISO,
-          skillAccessLevel: "ordinary",
-        },
-        _sum: { count: true },
-      }),
-      prisma.rateLimitUsage.aggregate({
-        where: {
-          userId:           user.id,
-          date:             todayISO,
-          skillAccessLevel: "premium",
-        },
-        _sum: { count: true },
-      }),
-      prisma.rateLimitPolicy.findUnique({
-        where: { plan_skillAccessLevel: { plan: user.plan, skillAccessLevel: "ordinary" } },
-      }),
-      prisma.skillActivation.findMany({
-        where:   { userId: user.id },
-        orderBy: { createdAt: "desc" },
-        take:    8,
-        select:  { skillName: true, createdAt: true },
-      }),
-    ]);
-
-  const ordinaryUsed  = ordinaryToday._sum.count ?? 0;
-  const premiumUsed   = premiumToday._sum.count ?? 0;
-  const ordinaryQuota = rateLimitPolicy?.dailyQuota ?? 10;
-  const premiumPolicy = user.plan !== "free"
-    ? await prisma.rateLimitPolicy.findUnique({
-        where: { plan_skillAccessLevel: { plan: user.plan, skillAccessLevel: "premium" } },
-      })
-    : null;
-  const premiumQuota = premiumPolicy?.dailyQuota ?? 0;
-
-  const ordinaryPct = ordinaryQuota > 0 ? (ordinaryUsed / ordinaryQuota) * 100 : 0;
-  const premiumPct  = premiumQuota > 0 ? (premiumUsed / premiumQuota) * 100 : 0;
-
-  // Compute reset time (next UTC midnight)
-  const nextReset = new Date();
-  nextReset.setUTCDate(nextReset.getUTCDate() + 1);
-  nextReset.setUTCHours(0, 0, 0, 0);
-  const resetHours = Math.round((nextReset.getTime() - Date.now()) / 3600000);
-
-  // Group recent activations by skill name
-  const skillCounts = recentActivations.reduce<Record<string, { count: number; lastUsed: Date }>>(
-    (acc, a) => {
-      if (!acc[a.skillName]) acc[a.skillName] = { count: 0, lastUsed: a.createdAt };
-      acc[a.skillName].count++;
-      if (a.createdAt > acc[a.skillName].lastUsed) acc[a.skillName].lastUsed = a.createdAt;
-      return acc;
-    },
-    {}
-  );
-  const recentSkills = Object.entries(skillCounts)
-    .sort((a, b) => b[1].lastUsed.getTime() - a[1].lastUsed.getTime())
-    .slice(0, 5)
-    .map(([name, { count, lastUsed }]) => ({
-      name:    name.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-      count,
-      ago:     formatAgo(lastUsed),
-    }));
+  const plan = user.plan ?? "free";
+  const dashboardData = await loadDashboardData(user.id, plan);
 
   return (
     <div className="container section">
-      {/* Header */}
       <div className={styles.dashboardHeader}>
         <div>
           <h1>
             Welcome back{user.name ? `, ${user.name.split(" ")[0]}` : ""}
           </h1>
           <div className={styles.userBadges}>
-            <span className={`badge badge--${user.plan} ${styles.planBadge}`}>{user.plan}</span>
-            {user.orgSlug && (
-              <span className={styles.orgBadge}>
-                @{user.orgSlug}
-              </span>
-            )}
+            <span className={`badge badge--${plan} ${styles.planBadge}`}>{plan}</span>
+            {user.orgSlug && <span className={styles.orgBadge}>@{user.orgSlug}</span>}
           </div>
         </div>
         <div className={styles.headerActions}>
@@ -113,121 +45,224 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className={styles.activityLayout}>
-        {/* Left Column: Quotas and Upgrades */}
-        <div className={styles.activitySection}>
-          <div className={styles.quotaGrid}>
-            {/* Ordinary Quota */}
-            <div className={styles.quotaCard} id="quota-card-ordinary">
-              <div className={styles.quotaHeader}>
-                <span className={styles.quotaTitle}>Ordinary Skills</span>
-                <span className={styles.quotaStatus}>
-                  {ordinaryUsed} / {ordinaryQuota === -1 ? "∞" : ordinaryQuota}
-                </span>
-              </div>
-              <div className={styles.quotaUsage}>
-                {Math.round(ordinaryPct)}<span>%</span>
-              </div>
-              <div className={styles.progressBarBg}>
-                <div
-                  className={`${styles.progressBarFill} ${ordinaryPct >= 100 ? styles["progressBarFill--danger"] : ordinaryPct >= 80 ? styles["progressBarFill--warning"] : styles["progressBarFill--safe"]}`}
-                  style={{ width: ordinaryQuota === -1 ? "0%" : `${Math.min(ordinaryPct, 100)}%` }}
-                />
-              </div>
-              {ordinaryPct >= 80 && ordinaryQuota !== -1 && (
-                <div className={styles.resetInfo} style={{ marginTop: "var(--space-3)" }}>
-                  <span style={{ color: ordinaryPct >= 100 ? "var(--danger)" : "var(--warning)" }}>
-                    {ordinaryPct >= 100
-                      ? `Limit reached — resets in ${resetHours}h. `
-                      : `${ordinaryQuota - ordinaryUsed} remaining. Resets in ${resetHours}h.`}
-                  </span>
-                  {user.plan === "free" && <Link href="/pricing" style={{ color: "var(--accent)", fontWeight: 600 }}> Upgrade →</Link>}
-                </div>
-              )}
-            </div>
-
-            {/* Premium Quota */}
-            {user.plan !== "free" ? (
-              <div className={styles.quotaCard} id="quota-card-premium">
-                <div className={styles.quotaHeader}>
-                  <span className={styles.quotaTitle}>Premium Skills</span>
-                  <span className={styles.quotaStatus}>
-                    {premiumUsed} / {premiumQuota === -1 ? "∞" : premiumQuota}
-                  </span>
-                </div>
-                <div className={styles.quotaUsage}>
-                  {Math.round(premiumPct)}<span>%</span>
-                </div>
-                <div className={styles.progressBarBg}>
-                  <div
-                    className={`${styles.progressBarFill} ${premiumPct >= 100 ? styles["progressBarFill--danger"] : premiumPct >= 80 ? styles["progressBarFill--warning"] : styles["progressBarFill--safe"]}`}
-                    style={{ width: premiumQuota === -1 ? "0%" : `${Math.min(premiumPct, 100)}%` }}
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className={styles.upgradeCard}>
-                <h3>Premium Skills Locked</h3>
-                <p>Premium skills require a Pro plan.</p>
-                <Link href="/pricing" className="btn btn--primary btn--sm">Upgrade →</Link>
-              </div>
-            )}
-          </div>
-          
-          {/* Quick nav cards */}
-          <h2>Platform Apps</h2>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "var(--space-4)" }}>
-            {[
-              { href: "/dashboard/api-keys",     icon: "🔑", title: "API Keys",     desc: "Manage programmatic access"  },
-              { href: "/dashboard/subscription",  icon: "💳", title: "Subscription", desc: "Plan, billing, add-ons"      },
-              { href: "/dashboard/workflows",     icon: "🤖", title: "Workflows",    desc: "Agentic automation pipelines" },
-              { href: "/dashboard/workforce",     icon: "👥", title: "AI Workforce",  desc: "Deploy pre-built agent teams" },
-              { href: "/dashboard/memory",        icon: "🧠", title: "Memory Layer",  desc: "Persistent ADRs & project context" },
-              { href: "/dashboard/models",        icon: "⚡", title: "Model Engine",  desc: "Multi-model routing & costs" },
-              { href: "/dashboard/enterprise",    icon: "🏢", title: "Enterprise SDK", desc: "Residency, SSO & Audit" },
-              { href: "/dashboard/judgment",      icon: "⚖️", title: "Judgment Layer",desc: "Risk audit & approval gates"  },
-              { href: "/dashboard/rules",         icon: "📜", title: "Project Rules",desc: "Configure project constitution" },
-              { href: "/connectors",              icon: "🔌", title: "Connectors",   desc: "Connect your tools"          },
-              { href: "/studio",                  icon: "🎙️", title: "Skill Studio", desc: "Record & publish skills"    },
-
-            ].map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="card card--interactive"
-                id={`dash-nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
-              >
-                <div style={{ fontSize: "1.5rem", marginBottom: "var(--space-3)" }}>{item.icon}</div>
-                <div style={{ fontWeight: 600, fontSize: "var(--text-sm)", marginBottom: "var(--space-1)" }}>{item.title}</div>
-                <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>{item.desc}</div>
-              </Link>
-            ))}
+      {!dashboardData ? (
+        <div className={styles.dataUnavailable} role="status">
+          <Wrench size={24} weight="duotone" aria-hidden="true" />
+          <div>
+            <h2>Usage data is temporarily unavailable</h2>
+            <p>Your existing account data has not been changed. Try again shortly; the platform apps below remain available.</p>
           </div>
         </div>
+      ) : (
+        <div className={styles.quotaGrid}>
+          <QuotaCard
+            accessLabel="Ordinary Skills"
+            used={dashboardData.ordinaryUsed}
+            quota={dashboardData.ordinaryQuota}
+            resetHours={dashboardData.resetHours}
+            canUpgrade={plan === "free"}
+          />
+          {plan !== "free" ? (
+            <QuotaCard
+              accessLabel="Premium Skills"
+              used={dashboardData.premiumUsed}
+              quota={dashboardData.premiumQuota}
+              resetHours={dashboardData.resetHours}
+            />
+          ) : (
+            <div className={styles.upgradeCard}>
+              <h3>Premium Skills</h3>
+              <p>Paid plans are not available for purchase yet. Your free plan stays active.</p>
+              <Link href="/pricing" className="btn btn--secondary btn--sm">View plan status</Link>
+            </div>
+          )}
+        </div>
+      )}
 
-        {/* Right Sidebar: Recent Activity */}
-        <aside className={styles.sidebarSection}>
-          <h2>Recent Skills</h2>
-          {recentSkills.length > 0 ? (
+      <div className={styles.activityLayout}>
+        <section className={styles.activitySection} aria-labelledby="platform-apps-heading">
+          <h2 id="platform-apps-heading">Platform Apps</h2>
+          <div className={styles.appGrid}>
+            {PLATFORM_APPS.map(({ icon: Icon, href, title, description, status }) =>
+              status === "available" ? (
+                <Link
+                  key={href}
+                  href={href}
+                  className={styles.appCard}
+                  id={`dash-nav-${title.toLowerCase().replace(/\s+/g, "-")}`}
+                >
+                  <Icon className={styles.appIcon} size={26} weight="duotone" aria-hidden="true" />
+                  <div className={styles.appTitle}>{title}</div>
+                  <p>{description}</p>
+                  <span className={styles.appStatus}>Available</span>
+                </Link>
+              ) : (
+                <article key={title} className={`${styles.appCard} ${styles.appCardUnavailable}`} aria-label={`${title}: not available yet`}>
+                  <Icon className={styles.appIcon} size={26} weight="duotone" aria-hidden="true" />
+                  <div className={styles.appTitle}>{title}</div>
+                  <p>{description}</p>
+                  <span className={styles.appStatus}>In development</span>
+                </article>
+              )
+            )}
+          </div>
+        </section>
+
+        <aside className={styles.sidebarSection} aria-labelledby="recent-skills-heading">
+          <h2 id="recent-skills-heading">Recent Skills</h2>
+          {!dashboardData ? (
+            <div className={styles.emptyState}>
+              <p>Recent activity could not be loaded.</p>
+            </div>
+          ) : dashboardData.recentSkills.length > 0 ? (
             <div className={styles.activityList}>
-              {recentSkills.map((s) => (
-                <div key={s.name} className={styles.activityItem}>
+              {dashboardData.recentSkills.map((skill) => (
+                <div key={skill.name} className={styles.activityItem}>
                   <div>
-                    <div className={styles.activityName}>{s.name}</div>
-                    <div className={styles.activityMeta}>{s.ago}</div>
+                    <div className={styles.activityName}>{skill.name}</div>
+                    <div className={styles.activityMeta}>{skill.ago}</div>
                   </div>
-                  <span className={`badge badge--free`}>×{s.count}</span>
+                  <span className="badge badge--free">×{skill.count}</span>
                 </div>
               ))}
             </div>
           ) : (
             <div className={styles.emptyState}>
-              <p>No activations yet today.</p>
-              <Link href="/skills" className="btn btn--secondary btn--sm">Browse skills →</Link>
+              <p>No skill activations yet.</p>
+              <Link href="/skills" className="btn btn--secondary btn--sm">Browse skills</Link>
             </div>
           )}
         </aside>
       </div>
+    </div>
+  );
+}
+
+const PLATFORM_APPS = [
+  { href: "/dashboard/api-keys", icon: Key, title: "API Keys", description: "Manage programmatic access.", status: "available" },
+  { href: "/dashboard/workflows", icon: Robot, title: "Workflow Drafts", description: "Save automation designs before activation.", status: "available" },
+  { href: "/connectors", icon: PuzzlePiece, title: "Connectors", description: "Review supported connection types.", status: "available" },
+  { href: "/studio", icon: Microphone, title: "Skill Studio", description: "Record a skill for human review.", status: "available" },
+  { href: "/dashboard/subscription", icon: CreditCard, title: "Subscription", description: "Account billing is pending payment setup.", status: "in-development" },
+  { href: "/dashboard/workforce", icon: Robot, title: "AI Workforce", description: "Agent teams are not available yet.", status: "in-development" },
+  { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project context is not available yet.", status: "in-development" },
+  { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Risk and approval tooling is not available yet.", status: "in-development" },
+] as const;
+
+type DashboardData = {
+  ordinaryUsed: number;
+  ordinaryQuota: number | null;
+  premiumUsed: number;
+  premiumQuota: number | null;
+  recentSkills: Array<{ name: string; count: number; ago: string }>;
+  resetHours: number;
+};
+
+async function loadDashboardData(userId: string, plan: string): Promise<DashboardData | null> {
+  const todayStart = new Date();
+  todayStart.setUTCHours(0, 0, 0, 0);
+  const todayISO = todayStart.toISOString().split("T")[0];
+
+  try {
+    const [ordinaryToday, premiumToday, ordinaryPolicy, premiumPolicy, recentActivations] = await Promise.all([
+      prisma.rateLimitUsage.aggregate({
+        where: {
+          userId,
+          date: todayISO,
+          skillAccessLevel: "ordinary",
+        },
+        _sum: { count: true },
+      }),
+      plan === "free" ? Promise.resolve(null) : prisma.rateLimitUsage.aggregate({
+        where: {
+          userId,
+          date: todayISO,
+          skillAccessLevel: "premium",
+        },
+        _sum: { count: true },
+      }),
+      prisma.rateLimitPolicy.findUnique({
+        where: { plan_skillAccessLevel: { plan, skillAccessLevel: "ordinary" } },
+      }),
+      plan === "free"
+        ? Promise.resolve(null)
+        : prisma.rateLimitPolicy.findUnique({
+            where: { plan_skillAccessLevel: { plan, skillAccessLevel: "premium" } },
+          }),
+      prisma.skillActivation.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        take: 8,
+        select: { skillName: true, createdAt: true },
+      }),
+    ]);
+
+    const skillCounts = recentActivations.reduce<Record<string, { count: number; lastUsed: Date }>>((acc, activation) => {
+      if (!acc[activation.skillName]) acc[activation.skillName] = { count: 0, lastUsed: activation.createdAt };
+      acc[activation.skillName].count++;
+      return acc;
+    }, {});
+    const nextReset = new Date();
+    nextReset.setUTCDate(nextReset.getUTCDate() + 1);
+    nextReset.setUTCHours(0, 0, 0, 0);
+
+    return {
+      ordinaryUsed: ordinaryToday._sum.count ?? 0,
+      ordinaryQuota: ordinaryPolicy?.dailyQuota ?? null,
+      premiumUsed: premiumToday?._sum.count ?? 0,
+      premiumQuota: premiumPolicy?.dailyQuota ?? null,
+      recentSkills: Object.entries(skillCounts)
+        .sort(([, left], [, right]) => right.lastUsed.getTime() - left.lastUsed.getTime())
+        .slice(0, 5)
+        .map(([name, { count, lastUsed }]) => ({
+          name: name.replace(/_/g, " ").replace(/\b\w/g, (character) => character.toUpperCase()),
+          count,
+          ago: formatAgo(lastUsed),
+        })),
+      resetHours: Math.max(1, Math.ceil((nextReset.getTime() - Date.now()) / 3600000)),
+    };
+  } catch {
+    console.error("[dashboard] Usage data is unavailable.");
+    return null;
+  }
+}
+
+function QuotaCard({
+  accessLabel,
+  used,
+  quota,
+  resetHours,
+  canUpgrade = false,
+}: {
+  accessLabel: string;
+  used: number;
+  quota: number | null;
+  resetHours: number;
+  canUpgrade?: boolean;
+}) {
+  const isUnlimited = quota === -1;
+  const percentage = quota && quota > 0 ? (used / quota) * 100 : 0;
+  const isNearLimit = !isUnlimited && quota !== null && percentage >= 80;
+
+  return (
+    <div className={styles.quotaCard}>
+      <div className={styles.quotaHeader}>
+        <span className={styles.quotaTitle}>{accessLabel}</span>
+        <span className={styles.quotaStatus}>{quota === null ? "Policy unavailable" : `${used} / ${isUnlimited ? "Unlimited" : quota}`}</span>
+      </div>
+      <div className={styles.quotaUsage}>{quota === null ? "—" : <>{Math.round(percentage)}<span>%</span></>}</div>
+      <div className={styles.progressBarBg} aria-hidden="true">
+        <div
+          className={`${styles.progressBarFill} ${percentage >= 100 ? styles["progressBarFill--danger"] : percentage >= 80 ? styles["progressBarFill--warning"] : styles["progressBarFill--safe"]}`}
+          style={{ width: isUnlimited || quota === null ? "0%" : `${Math.min(percentage, 100)}%` }}
+        />
+      </div>
+      {isNearLimit && (
+        <div className={styles.resetInfo}>
+          <span>{percentage >= 100 ? `Limit reached. Resets in ${resetHours}h.` : `${quota - used} remaining. Resets in ${resetHours}h.`}</span>
+          {canUpgrade && <Link href="/pricing">View plan status</Link>}
+        </div>
+      )}
     </div>
   );
 }

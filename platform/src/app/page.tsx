@@ -122,7 +122,7 @@ export default async function HomePage() {
           {/* Eyebrow */}
           <div className="hero__eyebrow">
             <CheckCircle size={12} weight="fill" />
-            SkillOS atlas — skills, evidence, and delivery in one system
+            SkillOS atlas — skills, evidence, and decisions in one system
           </div>
 
           {/* Display headline */}
@@ -147,7 +147,7 @@ export default async function HomePage() {
           </div>
 
           <div className="hero__proof">
-            <span>Apache 2.0 / BSL 1.1</span>
+            <span>MIT licensed</span>
             <span>·</span>
             <span>Model-agnostic</span>
             <span>·</span>
@@ -157,11 +157,11 @@ export default async function HomePage() {
           </div>
         </div>
 
-        <div className="hero__visual" aria-label="Skill Atlas: skills connect to evidence and approved delivery">
+        <div className="hero__visual" aria-label="Skill Atlas: skills connect to evidence and human-approved next steps">
           <ThreeHero />
           <div className="hero__visual-label hero__visual-label--top">01 / Skill</div>
           <div className="hero__visual-label hero__visual-label--middle">02 / Evidence</div>
-          <div className="hero__visual-label hero__visual-label--bottom">03 / Approved delivery</div>
+          <div className="hero__visual-label hero__visual-label--bottom">03 / Human-approved next step</div>
           <div className="hero__visual-caption"><span>LIVE ATLAS</span><strong>Expertise becomes an accountable system.</strong></div>
         </div>
         </div>
@@ -198,21 +198,20 @@ export default async function HomePage() {
       </div>
 
       {/* ── MARQUEE — skill names scrolling ──────────────────────────────────── */}
-      <div style={{ borderBottom: "1px solid var(--border-subtle)", padding: "var(--space-4) 0" }}>
-        <div className="marquee" aria-hidden="true">
-          <div className="marquee__track">
-            {[...allSkills, ...allSkills].map((s, i) => (
-              <span key={i} className="marquee__item">
-                <span style={{
-                  width: 6, height: 6, borderRadius: "50%", flexShrink: 0,
-                  background: ["#fb923c", "#60a5fa", "#4ade80", "#a78bfa", "#f472b6"][s.tier] ?? "#888",
-                }} />
-                {s.displayName}
-              </span>
-            ))}
+      {allSkills.length > 0 && (
+        <div style={{ borderBottom: "1px solid var(--border-subtle)", padding: "var(--space-4) 0" }}>
+          <div className="marquee" aria-hidden="true">
+            <div className="marquee__track">
+              {[...allSkills, ...allSkills].map((s, i) => (
+                <span key={i} className="marquee__item">
+                  <span className={`marquee__dot marquee__dot--tier-${s.tier}`} />
+                  {s.displayName}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* ── WHAT IS SKILLOS ──────────────────────────────────────────────────── */}
       <section className="section">
@@ -348,21 +347,14 @@ export default async function HomePage() {
           </RevealSection>
 
           <RevealSection stagger>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "var(--space-4)" }}>
-              {featuredSkills.map((skill) => {
-                const tierColors = ["#fb923c", "#60a5fa", "#4ade80", "#a78bfa", "#f472b6"];
-                const c = tierColors[skill.tier] ?? "#888";
-                return (
+            {featuredSkills.length > 0 ? (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "var(--space-4)" }}>
+                {featuredSkills.map((skill) => (
                   <Link key={skill.slug} href={`/skills/${skill.slug}`} style={{ display: "block" }}>
                     <article className="skill-card">
                       <div className="skill-card__header">
                         <div className="skill-card__badges">
-                          <span
-                            className="badge"
-                            style={{ background: `${c}15`, color: c, borderColor: `${c}35` }}
-                          >
-                            Tier {skill.tier}
-                          </span>
+                          <span className={`badge badge--tier-${skill.tier}`}>Tier {skill.tier}</span>
                           <span className="badge badge--stable">{skill.status}</span>
                         </div>
                         <span className="badge badge--free">
@@ -379,15 +371,20 @@ export default async function HomePage() {
                         <span className="skill-card__activations">
                           {fmt(skill.activationCount ?? 0)} activations
                         </span>
-                        <span style={{ fontSize: "var(--text-xs)", color: "var(--accent)", fontWeight: 600 }}>
-                          Activate →
-                        </span>
+                        <span className={styles.skillCardAction}>Open skill <ArrowRight size={13} weight="bold" /></span>
                       </div>
                     </article>
                   </Link>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className={styles.emptyState} role="status">
+                <Stack size={28} weight="duotone" aria-hidden="true" />
+                <h3>Featured skills are unavailable right now.</h3>
+                <p>The local registry did not return a featured set. Browse the registry directly when it is available.</p>
+                <Link href="/skills" className="btn btn--outline">Open registry <ArrowRight size={14} /></Link>
+              </div>
+            )}
           </RevealSection>
         </div>
       </section>
@@ -502,11 +499,11 @@ export default async function HomePage() {
               <div style={{ position: "relative", zIndex: 1 }}>
                 <Rocket size={40} weight="duotone" style={{ color: "rgba(255,255,255,0.8)", marginBottom: "var(--space-4)" }} />
                 <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(2rem, 5vw, 4rem)", fontWeight: 400, color: "#fff", letterSpacing: "-0.02em", lineHeight: 1.1, marginBottom: "var(--space-5)" }}>
-                  Build once.<br />Execute anywhere.
+                  Encode once.<br />Verify everywhere.
                 </h2>
                 <p style={{ color: "rgba(255,255,255,0.75)", fontSize: "var(--text-lg)", marginBottom: "var(--space-8)", maxWidth: "42ch", marginInline: "auto" }}>
                   Contribute a skill to the open registry.
-                  Own the workflow — not the model.
+                  Keep the workflow accountable — not opaque.
                 </p>
                 <div style={{ display: "flex", gap: "var(--space-4)", justifyContent: "center", flexWrap: "wrap" }}>
                   <Link href="/contribute" className="btn btn--xl" id="cta-contribute-btn" style={{ background: "#fff", color: "var(--accent)", fontWeight: 700 }}>

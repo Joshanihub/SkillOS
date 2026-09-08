@@ -8,7 +8,7 @@ import { auth } from "@/lib/auth";
 export const metadata: Metadata = {
   title: { default: "SkillOS", template: "%s — SkillOS" },
   description:
-    "The Open AI Skills Operating System. Encode domain expertise as structured, tier-graded AI skills. Model-agnostic. MCP-native. Apache 2.0 / BSL 1.1 licensed.",
+    "The Open AI Skills Operating System. Encode domain expertise as structured, tier-graded AI skills. Model-agnostic. MCP-native. MIT licensed.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000"),
   openGraph: { type: "website", siteName: "SkillOS" },
   icons: { 

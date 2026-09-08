@@ -1,7 +1,137 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, BookOpenText, Scales, ShieldWarning, Sparkle, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import styles from "./Terms.module.css";
 
-export const metadata: Metadata = { title: "Terms of Service", description: "SkillOS terms of service." };
+export const metadata: Metadata = {
+  title: "Terms of Use — SkillOS",
+  description: "The current operational terms and product boundaries for SkillOS.",
+};
+
+const USE_PRINCIPLES = [
+  {
+    title: "Review before relying",
+    icon: ShieldWarning,
+    copy: "SkillOS can organize expertise, retrieve evidence, and help draft work. It does not replace the judgment, review, authority, or professional obligations of the person using it.",
+  },
+  {
+    title: "Treat evidence as a starting point",
+    icon: Sparkle,
+    copy: "Research-backed responses can be incomplete, time-sensitive, or wrong. Verify cited material in its original context, and obtain qualified review for legal, medical, financial, safety-critical, or other high-impact decisions.",
+  },
+  {
+    title: "Use only authorized data and access",
+    icon: WarningCircle,
+    copy: "Do not provide credentials, confidential material, or third-party personal data unless you are authorized to do so and have an appropriate retention and provider-review process.",
+  },
+];
 
 export default function TermsPage() {
-  return <div className="page-body"><article className="mx-auto max-w-3xl px-5 py-16 sm:px-8 lg:py-24"><p className="text-xs font-bold tracking-[.18em] text-[var(--accent)] uppercase">SkillOS / Legal</p><h1 className="mt-4 font-[family-name:var(--font-display)] text-5xl tracking-[-.05em] sm:text-6xl">Terms of Service</h1><p className="mt-6 text-lg leading-8 text-[var(--text-secondary)]">These terms explain the responsible use of the SkillOS registry, Answer Studio, and automation tools.</p><div className="mt-14 space-y-10 text-[var(--text-secondary)]"><section><h2 className="text-xl font-bold text-[var(--text-primary)]">Use responsibly</h2><p className="mt-3 leading-7">SkillOS provides structured guidance and automation tooling. You remain responsible for reviewing outputs, approving external actions, and complying with the rules that apply to your organisation and industry.</p></section><section><h2 className="text-xl font-bold text-[var(--text-primary)]">Evidence and automation</h2><p className="mt-3 leading-7">Research-backed answers may still be incomplete or time-sensitive. High-stakes decisions require qualified professional review. Workflow delivery is approval-gated; never configure credentials you are not authorised to use.</p></section><section><h2 className="text-xl font-bold text-[var(--text-primary)]">Open-source registry</h2><p className="mt-3 leading-7">Registry content is provided under its stated license. Contributions must be accurate, lawful, and respectful of third-party rights.</p></section></div></article></div>;
+  return (
+    <main className="page-body">
+      <section className={styles.hero}>
+        <div className="container">
+          <div className={styles.heroLayout}>
+            <div>
+              <p className="overline">SkillOS / Product terms</p>
+              <h1 className={styles.title}>Terms that describe the product we have today.</h1>
+              <p className={styles.lede}>
+                These operational terms explain the boundaries of the current SkillOS application. They are a transparent product notice, not a substitute for counsel-reviewed legal terms for a production service.
+              </p>
+            </div>
+            <aside className={styles.notice} aria-label="Legal review notice">
+              <Scales size={28} weight="duotone" aria-hidden="true" />
+              <div>
+                <p className={styles.noticeLabel}>Before production launch</p>
+                <p>Have jurisdiction-appropriate terms, privacy disclosures, retention rules, and provider agreements reviewed by qualified counsel.</p>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="responsible-use-heading">
+        <div className="container">
+          <div className={styles.sectionHeader}>
+            <p className="overline">Responsible use</p>
+            <h2 id="responsible-use-heading">The person using a result owns the decision.</h2>
+          </div>
+          <div className={styles.principleGrid}>
+            {USE_PRINCIPLES.map(({ title, icon: Icon, copy }) => (
+              <article key={title} className={styles.principleCard}>
+                <Icon size={26} weight="duotone" aria-hidden="true" className={styles.cardIcon} />
+                <h3>{title}</h3>
+                <p>{copy}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="availability-heading">
+        <div className="container">
+          <div className={styles.availabilityLayout}>
+            <div>
+              <p className="overline">Current feature boundaries</p>
+              <h2 id="availability-heading">No hidden promise of execution or payment.</h2>
+              <p className={styles.availabilityLead}>
+                Features are available only when their required configuration and providers are present. If SkillOS cannot retrieve supporting evidence, it should return an unavailable state rather than manufacture an answer.
+              </p>
+            </div>
+            <div className={styles.statusList}>
+              <article>
+                <span className={styles.statusMarker} aria-hidden="true" />
+                <div>
+                  <h3>Workflow drafts</h3>
+                  <p>Saving a workflow does not make it externally active. Execution requires a separately configured and verified worker environment, including its credentials and approvals.</p>
+                </div>
+              </article>
+              <article>
+                <span className={styles.statusMarker} aria-hidden="true" />
+                <div>
+                  <h3>Billing</h3>
+                  <p>Checkout and subscription changes remain unavailable unless an operator explicitly enables billing and completes its payment-provider configuration.</p>
+                </div>
+              </article>
+              <article>
+                <span className={styles.statusMarker} aria-hidden="true" />
+                <div>
+                  <h3>External providers</h3>
+                  <p>Research, transcription, sign-in, and connectors depend on their configured providers. Their availability and their own terms and privacy practices also apply.</p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="license-heading">
+        <div className="container">
+          <div className={styles.licensePanel}>
+            <BookOpenText size={28} weight="duotone" aria-hidden="true" />
+            <div>
+              <p className="overline">Open-source material</p>
+              <h2 id="license-heading">License terms travel with the material.</h2>
+              <p>The repository&apos;s current <code>LICENSE</code> file is MIT licensed. Check the license notice on the specific skill, source file, or contribution you use, preserve required notices, and do not submit material that infringes another party&apos;s rights.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="related-heading">
+        <div className="container">
+          <div className={styles.related}>
+            <div>
+              <p className="overline">Related operational pages</p>
+              <h2 id="related-heading">See how the platform handles data and accountability.</h2>
+            </div>
+            <div className={styles.relatedLinks}>
+              <Link href="/privacy" className="btn btn--secondary">Read the privacy notice <ArrowRight size={16} weight="bold" aria-hidden="true" /></Link>
+              <Link href="/governance" className="btn btn--secondary">View governance records <ArrowRight size={16} weight="bold" aria-hidden="true" /></Link>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
 }

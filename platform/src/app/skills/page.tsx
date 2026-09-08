@@ -1,9 +1,8 @@
-import { prisma } from "@/lib/prisma";
-
 export const dynamic = "force-dynamic";
 import { SkillCard } from "@/components/SkillCard";
 import { SkillSearch } from "@/components/SkillSearch";
 import { Metadata } from "next";
+import { getAllSkills } from "@/lib/skill-reader";
 
 export const metadata: Metadata = {
   title: "Skill Registry",
@@ -16,28 +15,15 @@ export default async function SkillsPage(
   }
 ) {
   const searchParams = await props.searchParams;
-  const q = searchParams?.q || "";
+  const q = searchParams?.q?.trim().toLowerCase() || "";
   const tier = searchParams?.tier ? parseInt(searchParams.tier, 10) : undefined;
 
-  const skills = await prisma.skill.findMany({
-    where: {
-      AND: [
-        { featureFlag: true }, // Only show public skills
-        tier ? { tier } : {},
-        q ? {
-          OR: [
-            { skillName: { contains: q } },
-            { displayName: { contains: q } },
-            { domain: { contains: q } },
-          ],
-        } : {},
-      ],
-    },
-    orderBy: [
-      { featured: "desc" },
-      { tier: "asc" },
-      { displayName: "asc" },
-    ],
+  const skills = (await getAllSkills()).filter((skill) => {
+    if (tier !== undefined && skill.tier !== tier) return false;
+    if (!q) return true;
+
+    return [skill.skillName, skill.displayName, skill.domain]
+      .some((field) => field.toLowerCase().includes(q));
   });
 
   return (
@@ -64,7 +50,7 @@ export default async function SkillsPage(
           gap: "1.5rem",
         }}>
           {skills.map((skill) => (
-            <SkillCard key={skill.id} skill={skill} />
+            <SkillCard key={skill.skillName} skill={skill} />
           ))}
         </div>
       )}

@@ -1,0 +1,232 @@
+.hero {
+  padding: calc(var(--space-16) + var(--header-height, 64px)) 0 var(--space-16);
+  border-bottom: 1px solid var(--border-subtle);
+  background: linear-gradient(140deg, var(--surface-1), transparent 72%);
+}
+
+.heroLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 0.48fr);
+  gap: var(--space-10);
+  align-items: end;
+}
+
+.title {
+  max-width: 12ch;
+  margin-top: var(--space-4);
+  font-family: var(--font-display);
+  font-size: clamp(2.75rem, 7vw, 5.5rem);
+  font-weight: 400;
+  line-height: 0.94;
+  letter-spacing: -0.055em;
+}
+
+.lede {
+  max-width: 62ch;
+  margin-top: var(--space-6);
+  color: var(--text-secondary);
+  font-size: var(--text-lg);
+  line-height: 1.75;
+}
+
+.notice {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border-subtle));
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-1));
+}
+
+.notice > svg,
+.cardIcon,
+.licensePanel > svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.noticeLabel {
+  margin-bottom: var(--space-2);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.notice p:last-child,
+.principleCard p,
+.availabilityLead,
+.statusList p,
+.licensePanel p {
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.section {
+  padding: var(--space-16) 0;
+}
+
+.sectionHeader {
+  max-width: 55rem;
+  margin-bottom: var(--space-8);
+}
+
+.sectionHeader h2,
+.availabilityLayout h2,
+.licensePanel h2,
+.related h2 {
+  margin-top: var(--space-3);
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 3.3rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+.principleGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.principleCard {
+  display: flex;
+  flex-direction: column;
+  min-height: 16rem;
+  padding: var(--space-7);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--bg-surface);
+}
+
+.principleCard h3 {
+  margin-top: var(--space-5);
+  font-size: var(--text-lg);
+}
+
+.principleCard p {
+  margin-top: var(--space-3);
+}
+
+.availabilityLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(20rem, 1.1fr);
+  gap: var(--space-10);
+  padding: var(--space-8);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2xl);
+  background: var(--surface-1);
+}
+
+.availabilityLead {
+  margin-top: var(--space-5);
+}
+
+.statusList {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.statusList article {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.statusList article:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.statusMarker {
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-top: 0.45rem;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.statusList h3 {
+  font-size: var(--text-base);
+}
+
+.statusList p {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.licensePanel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-5);
+  max-width: 64rem;
+  padding: var(--space-8);
+  border-left: 3px solid var(--accent);
+  background: var(--surface-1);
+}
+
+.licensePanel p {
+  margin-top: var(--space-4);
+}
+
+.licensePanel code {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.9em;
+}
+
+.related {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding-top: var(--space-10);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.related h2 {
+  max-width: 20ch;
+}
+
+.relatedLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.relatedLinks a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 900px) {
+  .heroLayout,
+  .availabilityLayout,
+  .principleGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .principleCard {
+    min-height: 0;
+  }
+
+  .related {
+    align-items: start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 640px) {
+  .notice,
+  .principleCard,
+  .availabilityLayout,
+  .licensePanel {
+    padding: var(--space-5);
+  }
+
+  .licensePanel {
+    grid-template-columns: 1fr;
+  }
+}

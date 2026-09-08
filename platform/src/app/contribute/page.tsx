@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Metadata } from "next";
+import { CheckCircle, Lightning } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = {
   title: "Contribute a Skill — SkillOS",
@@ -280,7 +281,7 @@ export default function ContributePage() {
       <section className="section--sm">
         <div className="container">
           <div className="contribute-quality card card--elevated">
-            <div className="contribute-quality__icon">⚡</div>
+            <div className="contribute-quality__icon"><Lightning size={30} weight="duotone" aria-hidden="true" /></div>
             <div className="contribute-quality__body">
               <h2 className="contribute-quality__title">The Quality Bar</h2>
               <p className="contribute-quality__text">
@@ -299,7 +300,7 @@ export default function ContributePage() {
                   "Collaboration contract with typed I/O",
                 ].map((check) => (
                   <div className="quality-check" key={check}>
-                    <span className="quality-check__icon">✓</span>
+                    <span className="quality-check__icon"><CheckCircle size={18} weight="fill" aria-hidden="true" /></span>
                     <span>{check}</span>
                   </div>
                 ))}

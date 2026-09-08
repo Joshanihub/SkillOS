@@ -242,6 +242,16 @@ export function Nav() {
           <hr style={{ borderColor: "var(--border-subtle)", margin: "var(--space-2) 0" }} />
           {session ? (
             <>
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="btn btn--secondary"
+                  onClick={() => setMobileOpen(false)}
+                  style={{ justifyContent: "flex-start", height: 48 }}
+                >
+                  <Gear size={16} weight="duotone" /> Admin
+                </Link>
+              )}
               <Link
                 href="/dashboard"
                 className="btn btn--secondary"

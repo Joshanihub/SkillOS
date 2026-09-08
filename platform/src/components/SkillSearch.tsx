@@ -86,6 +86,7 @@ export function SkillSearch() {
           }}
         >
           <option value="">All Tiers</option>
+          <option value="0">Tier 0 (Foundational)</option>
           <option value="1">Tier 1 (Safe)</option>
           <option value="2">Tier 2 (Moderate)</option>
           <option value="3">Tier 3 (High Risk)</option>

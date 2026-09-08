@@ -1,22 +1,23 @@
 import Link from "next/link";
+import { Brain, CheckCircle, Code, CreditCard, GraduationCap, Heartbeat, Scales, ShieldCheck } from "@phosphor-icons/react";
 import type { SkillMeta } from "@/lib/skill-reader";
 
 const TIER_LABELS: Record<number, string> = {
   0: "Core", 1: "Domain", 2: "Specialist", 3: "Advanced", 4: "Enterprise",
 };
 
-const DOMAIN_ICONS: Record<string, string> = {
-  "Software Engineering": "⚙️",
-  "Healthcare":           "🏥",
-  "Fintech":              "💳",
-  "Legal":                "⚖️",
-  "Cybersecurity":        "🔐",
-  "Education":            "🎓",
-  "General":              "🧠",
+const DOMAIN_ICONS = {
+  "Software Engineering": Code,
+  "Healthcare": Heartbeat,
+  "Fintech": CreditCard,
+  "Legal": Scales,
+  "Cybersecurity": ShieldCheck,
+  "Education": GraduationCap,
+  "General": Brain,
 };
 
 export function SkillCardPreview({ skill }: { skill: SkillMeta }) {
-  const icon = DOMAIN_ICONS[skill.domain] ?? "🧠";
+  const Icon = DOMAIN_ICONS[skill.domain as keyof typeof DOMAIN_ICONS] ?? Brain;
   const isPremium = skill.accessLevel !== "ordinary";
   const tierColor = `var(--tier-${skill.tier})`;
 
@@ -35,7 +36,7 @@ export function SkillCardPreview({ skill }: { skill: SkillMeta }) {
           border: `1px solid ${tierColor}30`,
         }}
       >
-        {icon}
+        <Icon size={24} weight="duotone" aria-hidden="true" />
       </div>
 
       {/* Domain label */}
@@ -57,8 +58,8 @@ export function SkillCardPreview({ skill }: { skill: SkillMeta }) {
             {isPremium ? (skill.accessLevel === "enterprise_only" ? "Enterprise" : "PRO") : "Free"}
           </span>
         </div>
-        <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 600 }}>
-          {skill.status === "stable" ? "✓ Stable" : "β Experimental"}
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-1)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 600 }}>
+          {skill.status === "stable" ? <><CheckCircle size={14} weight="fill" aria-hidden="true" /> Stable</> : "Experimental"}
         </span>
       </div>
     </Link>
