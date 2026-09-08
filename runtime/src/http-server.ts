@@ -74,12 +74,30 @@ import { server, initRegistry } from "./index.js";
 
 const app = express();
 
+// Enable CORS for web and remote MCP clients
+app.use((req, res, next) => {
+  res.header("Access-Control-Allow-Origin", "*");
+  res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  if (req.method === "OPTIONS") {
+    res.sendStatus(204);
+    return;
+  }
+  next();
+});
+
 // Track active SSE transports (one per connection) for message routing
 const activeTransports = new Map<string, SSEServerTransport>();
 
 // Health check — no auth required, used by Railway for health probes
 app.get("/health", (_req: Request, res: Response) => {
-  res.json({ status: "ok", service: "skillos-mcp-runtime", timestamp: new Date().toISOString() });
+  res.json({
+    status: "ok",
+    service: "skillos-mcp-runtime",
+    protocolVersion: "2026-07-28",
+    spec: "MCP Spec 2026-07-28 (stateless HTTP-first)",
+    timestamp: new Date().toISOString(),
+  });
 });
 
 // SSE endpoint — client opens a persistent connection here

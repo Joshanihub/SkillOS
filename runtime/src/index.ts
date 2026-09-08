@@ -50,10 +50,20 @@ async function findProjectRules(currDir: string): Promise<string | null> {
 
 // ─── Initialize MCP Server ───────────────────────────────────────────────────
 
-export const server = new McpServer({
-  name: "skillos-runtime",
-  version: "4.0.0",
-});
+export const server = new McpServer(
+  {
+    name: "skillos-runtime",
+    version: "4.0.0",
+  },
+  {
+    capabilities: {
+      tools: { listChanged: true },
+      prompts: { listChanged: true },
+      resources: { subscribe: true, listChanged: true },
+      logging: {},
+    },
+  }
+);
 
 // ─── Registry (loaded once on startup) ───────────────────────────────────────
 
