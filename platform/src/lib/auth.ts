@@ -11,6 +11,7 @@ import NextAuth from "next-auth";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
+import { isConfiguredAdminGitHubHandle, normalizeGitHubHandle } from "@/lib/admin-access";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -101,11 +102,33 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ],
 
   callbacks: {
-    async signIn({ account }) {
+    async signIn({ account, profile, user }) {
       logAuthStage("sign-in-callback", {
         provider: account?.provider ?? "unknown",
         accountPresent: Boolean(account),
       });
+
+      // Platform administration is fail-closed: only a GitHub account whose
+      // handle is explicitly listed in server-only configuration can hold it.
+      // A Google account can never obtain or retain this role through sign-in.
+      const githubHandle = account?.provider === "github"
+        ? normalizeGitHubHandle((profile as { login?: unknown } | undefined)?.login)
+        : null;
+      const role = githubHandle && isConfiguredAdminGitHubHandle(githubHandle) ? "admin" : "user";
+      try {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { role, ...(githubHandle ? { githubHandle } : {}) },
+        });
+        logAuthStage("admin-role-synchronized", {
+          provider: account?.provider ?? "unknown",
+          configuredAdmin: role === "admin",
+        });
+      } catch (error) {
+        // Do not let a sign-in succeed with a stale administrative role.
+        logAuthFailure("admin-role-synchronization", error);
+        return false;
+      }
       return true;
     },
 
@@ -116,6 +139,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         select: {
           id: true,
           role: true,
+          githubHandle: true,
           subscription: { select: { plan: true, status: true, verticalAddons: true } },
           orgMemberships: {
             where: { joinedAt: { not: null } },
@@ -127,7 +151,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
       if (dbUser) {
         session.user.id = dbUser.id;
-        session.user.role = dbUser.role as "user" | "admin";
+        // The persisted role is necessary for auditability, but the configured
+        // GitHub allowlist remains the live authorization gate. This makes a
+        // handle removal effective for existing sessions after a server reload.
+        session.user.role = dbUser.role === "admin" && isConfiguredAdminGitHubHandle(dbUser.githubHandle)
+          ? "admin"
+          : "user";
         session.user.plan = (dbUser.subscription?.plan ?? "free") as "free" | "pro" | "team" | "enterprise";
         session.user.planStatus = dbUser.subscription?.status ?? "active";
         session.user.verticalAddons = dbUser.subscription?.verticalAddons
