@@ -3,7 +3,7 @@
 /* ── Page wrapper ─────────────────────────────────────────────────────────── */
 
 .hero {
-  padding: calc(var(--space-20) + var(--header-height, 64px)) 0 var(--space-12);
+  padding: var(--space-20) 0 var(--space-12);
   border-bottom: 1px solid var(--border-subtle);
 }
 

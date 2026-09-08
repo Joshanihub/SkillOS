@@ -49,8 +49,8 @@ export function SkillCard({ skill }: SkillCardProps) {
       className="skill-card hover-lift"
     >
       <div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1rem" }}>
-          <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: "1.5rem", color: "var(--text-primary)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem", marginBottom: "1rem" }}>
+          <h3 style={{ flex: "1 1 auto", minWidth: 0, margin: 0, fontFamily: "var(--font-display)", fontSize: "1.5rem", color: "var(--text-primary)", overflowWrap: "anywhere" }}>
             {skill.displayName}
           </h3>
           <span 
@@ -64,6 +64,8 @@ export function SkillCard({ skill }: SkillCardProps) {
               display: "flex",
               alignItems: "center",
               gap: "0.25rem",
+              flexShrink: 0,
+              whiteSpace: "nowrap",
             }}
           >
             {skill.tier >= 3 ? <ShieldWarning size={14} weight="bold" /> : <ShieldCheck size={14} weight="bold" />}

@@ -34,7 +34,7 @@ export function AnswerStudio() {
   }
 
   return (
-    <div style={{ paddingTop: 64 }}>
+    <div>
       {/* Page Header */}
       <div style={{ background: "var(--surface-1)", borderBottom: "1px solid var(--border-subtle)", padding: "var(--space-16) 0 var(--space-12)" }}>
         <div className="container">

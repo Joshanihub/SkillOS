@@ -117,7 +117,7 @@ export default async function VerticalPage({ params }: { params: Promise<{ slug:
   const TIER_LABELS: Record<number, string> = { 0: "Core", 1: "Domain", 2: "Specialist", 3: "Advanced", 4: "Enterprise" };
 
   return (
-    <div className="container section" style={{ paddingTop: "calc(var(--space-20) + 64px)" }}>
+    <div className="container section" style={{ paddingTop: "var(--space-20)" }}>
       {/* Breadcrumb */}
       <div style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", marginBottom: "var(--space-6)", display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
         <Link href="/skills" style={{ color: "var(--text-tertiary)" }}>Skills</Link>

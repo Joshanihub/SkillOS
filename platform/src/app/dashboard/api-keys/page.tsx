@@ -35,7 +35,7 @@ export default async function ApiKeysPage() {
   const canCreate = apiKeys !== null && apiKeys.length < maxForPlan;
 
   return (
-    <div className="container section" style={{ paddingTop: "calc(var(--space-16) + 64px)", maxWidth: 860 }}>
+    <div className="container section" style={{ paddingTop: "var(--space-16)", maxWidth: 860 }}>
       {/* Header */}
       <div style={{ marginBottom: "var(--space-8)" }}>
         <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center", marginBottom: "var(--space-2)", fontSize: "var(--text-sm)" }}>

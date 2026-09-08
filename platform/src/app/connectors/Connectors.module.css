@@ -2,7 +2,7 @@
 
 /* ── Hero Section ── */
 .heroSection {
-  padding-top: calc(var(--space-20) + var(--header-height, 64px));
+  padding-top: var(--space-20);
   background: var(--surface-0);
 }
 

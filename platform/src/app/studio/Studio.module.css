@@ -285,8 +285,7 @@
 .recordingLayout {
   display: grid;
   grid-template-columns: 1fr 320px;
-  height: 100dvh;
-  padding-top: 64px;
+  height: calc(100dvh - var(--header-height, 64px));
   overflow: hidden;
 }
 
@@ -294,7 +293,7 @@
   .recordingLayout {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr) auto;
-    height: 100dvh;
+    height: calc(100dvh - var(--header-height, 64px));
     min-height: 0;
     overflow: hidden;
   }
@@ -646,10 +645,6 @@
 }
 
 @media (max-width: 680px) {
-  .recordingLayout {
-    padding-top: 64px;
-  }
-
   .chatMessages {
     min-height: 360px;
     padding: var(--space-4);

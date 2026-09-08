@@ -1,5 +1,5 @@
 .hero {
-  padding: calc(var(--space-16) + var(--header-height, 64px)) 0 var(--space-16);
+  padding: var(--space-16) 0;
   border-bottom: 1px solid var(--border-subtle);
   background: linear-gradient(135deg, var(--surface-1), transparent 70%);
 }
