@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isConnectorEncryptionConfigured } from "@/lib/connector-crypto";
+import { Warning } from "@phosphor-icons/react/dist/ssr";
 
 export const dynamic = "force-dynamic";
 import { ConnectorCredentialForm } from "./ConnectorCredentialForm";
@@ -29,7 +30,29 @@ export default async function ConnectorSettingsPage({ searchParams }: { searchPa
       {credentialStorageAvailable ? (
         <ConnectorCredentialForm slug={connector.slug} name={connector.name} authType={connector.authType} connected={connected} />
       ) : (
-        <p className="workflow-builder__confirmation" role="status">Credential storage is not configured in this environment. No secret can be entered or saved.</p>
+        <div
+          className="card"
+          style={{
+            background: "var(--warning-subtle, rgba(234, 179, 8, 0.08))",
+            border: "1px solid var(--warning-border, rgba(234, 179, 8, 0.25))",
+            borderRadius: "var(--radius-lg, 12px)",
+            padding: "var(--space-6, 24px)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-3, 12px)",
+          }}
+          role="alert"
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2, 8px)", color: "var(--warning, #eab308)" }}>
+            <Warning size={24} weight="regular" />
+            <h2 style={{ fontSize: "var(--text-lg, 18px)", fontWeight: 700, margin: 0, color: "var(--text-primary)" }}>
+              Connector credentials unavailable
+            </h2>
+          </div>
+          <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm, 14px)", margin: 0 }}>
+            A valid CONNECTOR_ENCRYPTION_KEY is required. See setup guide.
+          </p>
+        </div>
       )}
     </div></div>
   );

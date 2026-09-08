@@ -557,6 +557,32 @@ NEVER                       → Block indefinitely waiting for perfect informati
 
 ---
 
+## Platform Setup & Environment Configuration
+
+To run the SkillOS web platform locally:
+
+```bash
+cd platform
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+### Connector Credential Encryption
+To enable encrypted storage for third-party connector credentials (AES-256-GCM), generate a 64-character hexadecimal key:
+
+```bash
+openssl rand -hex 32
+```
+
+Set the generated value in your environment:
+```env
+CONNECTOR_ENCRYPTION_KEY="<64-hex-character-key>"
+```
+> **Note:** An all-zeroes or unset key disables credential storage and surfaces a configuration warning in the Connector settings UI without exposing storage forms.
+
+---
+
 ## Contributing
 
 Read `CONTRIBUTING.md` before submitting.
