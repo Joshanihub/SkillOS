@@ -15,16 +15,21 @@ export async function GET() {
     return NextResponse.json({
       status: "ok",
       database: "connected",
+      skillCount,
       skillsInRegistry: skillCount,
       memoryRecords: memoryCount,
       timestamp: new Date().toISOString()
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[Health API Error]", error);
-    return NextResponse.json({
-      status: "error",
-      database: "disconnected",
-      error: error.message
-    }, { status: 503 });
+    return NextResponse.json(
+      {
+        status: "degraded",
+        database: "unavailable",
+        error: "Database connectivity check failed",
+        code: "DATABASE_UNAVAILABLE",
+      },
+      { status: 503 }
+    );
   }
 }
