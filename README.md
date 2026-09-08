@@ -2,9 +2,9 @@
 
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Version](https://img.shields.io/badge/Version-v5.0-green.svg)
-![Skills](https://img.shields.io/badge/Skills-21+-orange.svg)
+![Skills](https://img.shields.io/badge/Skills-28-orange.svg)
 ![MCP](https://img.shields.io/badge/MCP-Compatible-purple.svg)
-![Platform](https://img.shields.io/badge/Platform-Next.js%2015-black.svg)
+![Platform](https://img.shields.io/badge/Platform-Next.js%2016-black.svg)
 
 ### The open standard for AI agent behavior.
 
@@ -90,7 +90,7 @@ skillOS/
 │   ├── tier-3/                    ← Pattern specialists
 │   └── tier-4/                    ← Orchestration
 │
-├── platform/                      ← v5.0 Web Platform (Next.js 15)
+├── platform/                      ← v5.0 Web Platform (Next.js 16)
 │   ├── src/app/                   ← Page routes
 │   ├── src/components/            ← Shared components
 │   ├── src/lib/                   ← Server-side logic, skills reader
@@ -278,7 +278,7 @@ Each handoff is a typed contract, not a vague summary.
 
 ## v5.0 Web Platform
 
-The SkillOS web platform (`platform/`) is a Next.js 15 application.
+The SkillOS web platform (`platform/`) is a Next.js 16 application.
 
 ### Platform Pages
 
@@ -525,7 +525,7 @@ NEVER                       → Block indefinitely waiting for perfect informati
 - [x] GitHub Actions: SDS compliance validator on PRs
 
 **v2.0 — Registry Expansion** *(complete)*
-- [x] 21+ skills across all tiers
+- [x] 28 skills across all tiers
 - [x] Community contribution pipeline mature
 - [x] Automated SDS compliance check live in GitHub Actions
 
@@ -535,7 +535,7 @@ NEVER                       → Block indefinitely waiting for perfect informati
 - [x] Skills callable by name from any MCP-compatible interface
 
 **v2.3 — Web Platform (v4.0)** *(complete)*
-- [x] Next.js 15 Web interface for browsing, searching, and testing skills
+- [x] Next.js 16 Web interface for browsing, searching, and testing skills
 - [x] Studio: Visual skill composition tool with full SDS extraction pipeline
 - [x] Admin dashboards for skill review and rate-limit policy management
 - [x] Stripe subscription integration for Pro/Team tiers

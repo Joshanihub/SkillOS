@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { ChartBar, ChartLine, ClipboardText, Hash, Lightning } from "@phosphor-icons/react/dist/ssr";
+import { ChartBar, ChartLine, ClipboardText, Hash, Lightning, Scales } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
 import { getAllSkills } from "@/lib/skill-reader";
 import styles from "./Admin.module.css";
@@ -16,6 +16,7 @@ const ADMIN_NAV = [
   { href: "/admin/rate-limits", label: "Rate Limits", icon: Hash },
   { href: "/admin/review",      label: "PR Review",   icon: ClipboardText },
   { href: "/admin/analytics",   label: "Analytics",   icon: ChartLine },
+  { href: "/admin/decisions",   label: "Decisions",   icon: Scales },
 ];
 
 export default async function AdminPage() {
@@ -185,6 +186,7 @@ export default async function AdminPage() {
               Review PRs {dataAvailable && pendingReviews > 0 && `(${pendingReviews})`}
             </Link>
             <Link href="/admin/rate-limits" className="btn btn--secondary" id="admin-rate-limits">Edit Rate Limits</Link>
+            <Link href="/admin/decisions" className="btn btn--secondary" id="admin-decision-accountability">Decision Accountability</Link>
           </div>
         </div>
       </div>

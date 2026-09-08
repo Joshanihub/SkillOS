@@ -64,7 +64,15 @@ export function RevealSection({
       case "scale": fromVars.scale = 0.9; break;
     }
 
-    const targets = stagger ? el.children : el;
+    const targets: HTMLElement[] = stagger ? Array.from(el.children) as HTMLElement[] : [el];
+    // GSAP writes these properties inline while a reveal is running. Preserve
+    // the caller's original styles so React Strict Mode cleanup cannot strand
+    // a section at the animation's invisible starting state.
+    const originalInlineStyles = targets.map((target) => ({
+      target,
+      opacity: target.style.opacity,
+      transform: target.style.transform,
+    }));
 
     let anim: gsap.core.Tween | undefined;
     const trigger = ScrollTrigger.create({
@@ -82,6 +90,10 @@ export function RevealSection({
     return () => {
       trigger.kill();
       anim?.kill();
+      originalInlineStyles.forEach(({ target, opacity, transform }) => {
+        target.style.opacity = opacity;
+        target.style.transform = transform;
+      });
     };
   }, [variant, delay, duration, stagger]);
 

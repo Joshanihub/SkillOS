@@ -64,6 +64,7 @@ model User {
   decisionsMade  DecisionRecord[] @relation("DecisionRecordDecisionMaker")
   decisionOutcomesRecorded DecisionRecord[] @relation("DecisionRecordOutcomeRecorder")
   memoryRecords  MemoryRecord[]
+  projectIntelligenceRecords ProjectIntelligenceRecord[]
 }
 
 model Account {
@@ -711,4 +712,22 @@ model MemoryRecord {
   @@index([category])
   @@index([timestamp])
   @@index([userId])
+}
+
+// ─── Project Intelligence Documents ─────────────────────────────────────────
+
+// Immutable, user-scoped snapshots used to resume work with recorded platform
+// memory and decisions. External project-knowledge synchronization is separate
+// from this store and must be configured explicitly.
+model ProjectIntelligenceRecord {
+  id             String   @id @default(cuid())
+  idempotencyKey String   @unique
+  userId         String
+  content        String
+  sources        String   @default("[]") // JSON metadata only; source content remains in its owning record
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
