@@ -28,7 +28,7 @@ const USE_PRINCIPLES = [
 
 export default function TermsPage() {
   return (
-    <main className="page-body">
+    <article className="page-body">
       <section className={styles.hero}>
         <div className="container">
           <div className={styles.heroLayout}>
@@ -132,6 +132,6 @@ export default function TermsPage() {
           </div>
         </div>
       </section>
-    </main>
+    </article>
   );
 }

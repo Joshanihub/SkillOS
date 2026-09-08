@@ -33,7 +33,7 @@ const DATA_FLOWS = [
 
 export default function PrivacyPage() {
   return (
-    <main className="page-body">
+    <article className="page-body">
       <section className={styles.hero}>
         <div className="container">
           <p className="overline">SkillOS / Data handling</p>
@@ -96,6 +96,6 @@ export default function PrivacyPage() {
           </div>
         </div>
       </section>
-    </main>
+    </article>
   );
 }
