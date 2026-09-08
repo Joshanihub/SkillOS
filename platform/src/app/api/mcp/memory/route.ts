@@ -6,6 +6,11 @@
  *
  * Auth: Bearer <api_key>  OR  session cookie.
  * Returns: { memory: MemoryRecord[] }
+ *
+ * Ownership rules:
+ *   - READ: always filtered to caller's userId
+ *   - CREATE: userId set from session, never from request body
+ *   - UPDATE/DELETE (if added): ownership verified before mutation → 403 if mismatch
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
@@ -16,6 +21,8 @@ import { z } from "zod";
 const RequestSchema = z.object({
   category: z.string().optional(),
   search:   z.string().optional(),
+  // userId is intentionally NOT in this schema — it is always sourced from the
+  // authenticated session. Any userId field in the body is silently ignored.
 });
 
 export async function POST(req: NextRequest) {
@@ -30,7 +37,10 @@ export async function POST(req: NextRequest) {
       if (keyResult.valid && keyResult.userId) {
         userId = keyResult.userId;
       } else {
-        return NextResponse.json({ error: "Invalid API key" }, { status: 401 });
+        return NextResponse.json(
+          { error: "Invalid API key", code: "AUTH_REQUIRED" },
+          { status: 401 },
+        );
       }
     }
 
@@ -42,7 +52,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (!userId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Authentication required", code: "AUTH_REQUIRED" },
+        { status: 401 },
+      );
     }
 
     // ── 2. Validate (optional) query body ─────────────────────────────────
@@ -55,9 +68,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ── 3. Fetch memory ───────────────────────────────────────────────────
+    // ── 3. Fetch memory — scoped to authenticated userId ──────────────────
+    // userId is passed explicitly so the SDK query applies an ownership WHERE
+    // clause. We never accept a userId from the request body.
     const client = new SkillOSClient({ region: "global" });
-    const memory = await client.getProjectMemory({
+    const memory = await client.getProjectMemory(userId, {
       category: parsed.data.category,
       search:   parsed.data.search,
     });

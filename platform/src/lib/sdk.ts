@@ -69,18 +69,25 @@ export class SkillOSClient {
   /**
    * Query project memory records
    */
-  async getProjectMemory(query?: { category?: string; search?: string }) {
+  async getProjectMemory(userId: string, query?: { category?: string; search?: string }) {
     const records = await prisma.memoryRecord.findMany({
-      where: query?.category ? { category: query.category } : undefined,
-      orderBy: { timestamp: "desc" }
+      where: {
+        // Return records owned by this user OR globally seeded records (userId: null)
+        OR: [
+          { userId },
+          { userId: null, isSeeded: true },
+        ],
+        ...(query?.category ? { category: query.category } : {}),
+      },
+      orderBy: { timestamp: "desc" },
     });
-    
+
     return records.map((r: any) => ({
       id: r.id,
       title: r.title,
       category: r.category,
       content: r.content,
-      region: this.region
+      region: this.region,
     }));
   }
 }
