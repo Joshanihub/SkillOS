@@ -2,6 +2,9 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import { signIn, useSession } from "next-auth/react";
+import ReactMarkdown from "react-markdown";
+import { ArrowLeft, ArrowRight, CheckCircle, Circle, Confetti, FileArrowUp, Microphone, PaperPlaneTilt, Robot, Sparkle, SpinnerGap, StopCircle, UserCircle, VideoCamera, WarningCircle, X } from "@phosphor-icons/react";
 import styles from "./Studio.module.css";
 
 const STEPS = [
@@ -9,7 +12,7 @@ const STEPS = [
   { id: 2, title: "Demonstrate the process",  desc: "Walk through how you'd approach the task, step by step."      },
   { id: 3, title: "AI extracts the structure",desc: "We extract the decision tree, failure modes, and quality gates."},
   { id: 4, title: "Review the SDS draft",     desc: "Edit each of the 13 skill components in a structured editor." },
-  { id: 5, title: "Validate & publish",       desc: "Run the 3-test harness and publish to the registry."          },
+  { id: 5, title: "Review & submit",          desc: "Submit the draft to the review queue; publication follows SDS validation." },
 ];
 
 const SDS_COMPONENT_LABELS = [
@@ -31,6 +34,7 @@ const SDS_COMPONENT_LABELS = [
 type Phase = "landing" | "recording" | "extracting" | "reviewing" | "submitting" | "done";
 
 interface Message { role: "system" | "user" | "assistant"; content: string; }
+type CaptureMode = "audio" | "video";
 
 interface SDSDraft {
   skill_name: string;
@@ -40,7 +44,7 @@ interface SDSDraft {
   description: string;
   completeness_pct: number;
   missing_components: string[];
-  extraction_method: "llm" | "template";
+  extraction_method: "llm";
   components: Record<string, string>;
 }
 
@@ -59,7 +63,31 @@ const COMPONENT_KEYS = [
   "validation_record",
 ];
 
+const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+const MAX_TEXT_SOURCE_BYTES = 1 * 1024 * 1024;
+const MAX_STUDIO_MESSAGE_CHARACTERS = 12_000;
+const TEXT_SOURCE_TYPES = new Set(["text/plain", "text/markdown"]);
+
+const RECORDING_CHECKLIST = [
+  { turnsRequired: 1, label: "Identify core expertise domain and tier" },
+  { turnsRequired: 2, label: "Extract capabilities and boundaries" },
+  { turnsRequired: 3, label: "Define quality gates and failure modes" },
+  { turnsRequired: 4, label: "Establish collaboration triggers" },
+] as const;
+
+function stopMediaTracks(stream: MediaStream | null): void {
+  stream?.getTracks().forEach((track) => track.stop());
+}
+
+function extensionForMimeType(mimeType: string): string {
+  if (mimeType.includes("mp4")) return "mp4";
+  if (mimeType.includes("ogg")) return "ogg";
+  if (mimeType.includes("wav")) return "wav";
+  return "webm";
+}
+
 export default function StudioPage() {
+  const { status: authenticationStatus } = useSession();
   const [phase, setPhase] = useState<Phase>("landing");
   const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
   const [input, setInput] = useState("");
@@ -69,11 +97,47 @@ export default function StudioPage() {
   const [editedComponents, setEditedComponents] = useState<Record<string, string>>({});
   const [activeComponent, setActiveComponent] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [captureMode, setCaptureMode] = useState<CaptureMode | null>(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [mediaStatus, setMediaStatus] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoPreviewRef = useRef<HTMLVideoElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const mediaChunksRef = useRef<Blob[]>([]);
+  const shouldTranscribeRef = useRef(true);
+  const userTurnCount = messages.filter((message) => message.role === "user").length;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
+
+  useEffect(() => {
+    if (captureMode === "video" && videoPreviewRef.current && mediaStreamRef.current) {
+      videoPreviewRef.current.srcObject = mediaStreamRef.current;
+    }
+  }, [captureMode, isCapturing]);
+
+  useEffect(() => {
+    return () => {
+      shouldTranscribeRef.current = false;
+      stopMediaTracks(mediaStreamRef.current);
+    };
+  }, []);
+
+  const startRecording = () => {
+    if (authenticationStatus === "unauthenticated") {
+      void signIn("github", { callbackUrl: "/studio" });
+      return;
+    }
+
+    if (authenticationStatus === "authenticated") {
+      setPhase("recording");
+    }
+  };
 
   const sendMessage = async () => {
     const text = input.trim();
@@ -106,11 +170,143 @@ export default function StudioPage() {
     } catch (err) {
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: `⚠️ ${err instanceof Error ? err.message : "Something went wrong. Please try again."}` },
+        { role: "assistant", content: `Error: ${err instanceof Error ? err.message : "Something went wrong. Please try again."}` },
       ]);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const transcribeMedia = async (mediaFile: File): Promise<void> => {
+    if (mediaFile.size > MAX_MEDIA_BYTES) {
+      setMediaStatus("That recording is larger than 10 MB. Shorten it or upload a smaller clip.");
+      return;
+    }
+
+    setIsTranscribing(true);
+    setMediaStatus("Transcribing securely. Raw media is not retained by SkillOS.");
+    try {
+      const formData = new FormData();
+      formData.set("file", mediaFile, mediaFile.name);
+      const response = await fetch("/api/studio/transcribe", { method: "POST", body: formData });
+      const payload = await response.json().catch(() => ({})) as { error?: string; text?: string };
+      if (!response.ok || !payload.text) {
+        throw new Error(payload.error ?? "Transcription could not be completed.");
+      }
+
+      const transcript = payload.text;
+      if (input.trim().length + transcript.length > MAX_STUDIO_MESSAGE_CHARACTERS) {
+        setMediaStatus("That transcript is too long for one response. Split the recording into shorter clips.");
+        return;
+      }
+      setInput((current) => current.trim() ? `${current.trim()}\n\n${transcript}` : transcript);
+      setMediaStatus("Transcript added to the composer. Review or edit it before you send it.");
+      requestAnimationFrame(() => inputRef.current?.focus());
+    } catch (error) {
+      setMediaStatus(error instanceof Error ? error.message : "Transcription could not be completed.");
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
+  const startCapture = async (nextCaptureMode: CaptureMode): Promise<void> => {
+    if (isCapturing || isTranscribing) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setMediaStatus("This browser does not support in-browser recording. Upload an audio or video file instead.");
+      return;
+    }
+
+    try {
+      shouldTranscribeRef.current = true;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+        video: nextCaptureMode === "video" ? { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } } : false,
+      });
+      const recorder = new MediaRecorder(stream);
+      mediaStreamRef.current = stream;
+      mediaRecorderRef.current = recorder;
+      mediaChunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) mediaChunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        const recordingMimeType = recorder.mimeType || (nextCaptureMode === "video" ? "video/webm" : "audio/webm");
+        const recordedFile = new File(
+          mediaChunksRef.current,
+          `skill-recording.${extensionForMimeType(recordingMimeType)}`,
+          { type: recordingMimeType },
+        );
+        stopMediaTracks(mediaStreamRef.current);
+        mediaStreamRef.current = null;
+        mediaRecorderRef.current = null;
+        mediaChunksRef.current = [];
+        setCaptureMode(null);
+        setIsCapturing(false);
+        if (shouldTranscribeRef.current) void transcribeMedia(recordedFile);
+      };
+      recorder.start();
+      setCaptureMode(nextCaptureMode);
+      setIsCapturing(true);
+      setMediaStatus(nextCaptureMode === "video" ? "Camera and microphone are recording locally." : "Microphone is recording locally.");
+    } catch {
+      stopMediaTracks(mediaStreamRef.current);
+      mediaStreamRef.current = null;
+      mediaRecorderRef.current = null;
+      setCaptureMode(null);
+      setMediaStatus("Skill Studio could not access that device. Check your browser permission and try again.");
+    }
+  };
+
+  const stopCapture = (): void => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === "inactive") return;
+    recorder.stop();
+    setMediaStatus("Preparing your recording for transcription…");
+  };
+
+  const discardCapture = (): void => {
+    shouldTranscribeRef.current = false;
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+    stopMediaTracks(mediaStreamRef.current);
+    mediaStreamRef.current = null;
+    mediaRecorderRef.current = null;
+    mediaChunksRef.current = [];
+    setCaptureMode(null);
+    setIsCapturing(false);
+    setMediaStatus("Recording discarded. No media was uploaded.");
+  };
+
+  const handleSourceFile = async (file: File | undefined): Promise<void> => {
+    if (!file || isCapturing || isTranscribing) return;
+
+    if (file.type.startsWith("audio/") || file.type.startsWith("video/")) {
+      await transcribeMedia(file);
+      return;
+    }
+
+    const extension = file.name.split(".").pop()?.toLowerCase();
+    if (TEXT_SOURCE_TYPES.has(file.type) || extension === "txt" || extension === "md") {
+      if (file.size > MAX_TEXT_SOURCE_BYTES) {
+        setMediaStatus("Text notes must be 1 MB or smaller.");
+        return;
+      }
+      const text = (await file.text()).trim();
+      if (!text) {
+        setMediaStatus("That text file is empty.");
+        return;
+      }
+      if (input.trim().length + text.length > MAX_STUDIO_MESSAGE_CHARACTERS) {
+        setMediaStatus("That note is too long for one response. Add the relevant excerpt instead.");
+        return;
+      }
+      setInput((current) => current.trim() ? `${current.trim()}\n\n${text}` : text);
+      setMediaStatus(`Added text from ${file.name}. Review it before you send it.`);
+      requestAnimationFrame(() => inputRef.current?.focus());
+      return;
+    }
+
+    setMediaStatus("Use audio or video up to 10 MB, or a plain-text .txt or .md note up to 1 MB.");
   };
 
   const startExtraction = async (sid: string | null) => {
@@ -118,19 +314,20 @@ export default function StudioPage() {
     setPhase("extracting");
     setMessages((prev) => [
       ...prev,
-      { role: "assistant", content: "✨ Great — I have enough context to extract the skill structure. Running the SDS extraction now..." },
+      { role: "assistant", content: "I have enough context to extract the skill structure. Starting SDS extraction now." },
     ]);
 
     try {
-      // Build transcript text for the extract API
-      const transcript = messages.map(m => `${m.role.toUpperCase()}: ${m.content}`).join("\n\n");
       const res = await fetch("/api/studio/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transcript, skill_hint: "" }),
+        body: JSON.stringify({ sessionId: sid }),
       });
 
-      if (!res.ok) throw new Error(`Extract failed: ${res.status}`);
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({})) as { error?: string };
+        throw new Error(error.error ?? `Extract failed: ${res.status}`);
+      }
       const data = await res.json() as { draft: SDSDraft };
       setDraft(data.draft);
       setEditedComponents(data.draft.components ?? {});
@@ -138,7 +335,7 @@ export default function StudioPage() {
     } catch (err) {
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: `⚠️ Extraction failed: ${err instanceof Error ? err.message : "Unknown error"}. Please try again.` },
+        { role: "assistant", content: `Extraction failed: ${err instanceof Error ? err.message : "Unknown error"}. Please try again.` },
       ]);
       setPhase("recording");
     }
@@ -172,14 +369,14 @@ export default function StudioPage() {
     return (
       <div className="container section">
         <div className={styles.landingHeader}>
-          <div className={styles.landingIcon}>🎙️</div>
+          <div className={styles.landingIcon}><Microphone size={48} weight="duotone" aria-hidden="true" /></div>
           <h1>Skill Studio</h1>
           <p>
             You don't need to know prompt engineering. Walk through how you work —
             we'll extract the structure and build the skill for you.
           </p>
-          <button className="btn btn--primary btn--lg" id="studio-start-btn" onClick={() => setPhase("recording")}>
-            Start Recording
+          <button className="btn btn--primary btn--lg" id="studio-start-btn" onClick={startRecording} disabled={authenticationStatus === "loading"}>
+            {authenticationStatus === "authenticated" ? "Start recording" : authenticationStatus === "loading" ? "Checking access…" : "Sign in to start"}
           </button>
         </div>
 
@@ -205,7 +402,7 @@ export default function StudioPage() {
   if (phase === "extracting") {
     return (
       <div className={`container section ${styles.extractingContainer}`}>
-        <div className={styles.extractingIcon}>✨</div>
+        <div className={styles.extractingIcon}><Sparkle size={44} weight="duotone" aria-hidden="true" /></div>
         <h2>Extracting skill structure…</h2>
         <p className={styles.extractingSubtitle}>
           Analysing your demonstration and generating all 13 SDS components.
@@ -262,9 +459,9 @@ export default function StudioPage() {
                 </div>
                 {/* Visual completion indicator based on content existance */}
                 {editedComponents[COMPONENT_KEYS[i]] && editedComponents[COMPONENT_KEYS[i]].length > 10 ? (
-                  <span className={`${styles.statusIcon} ${styles["statusIcon--success"]}`}>●</span>
+                  <CheckCircle className={`${styles.statusIcon} ${styles["statusIcon--success"]}`} size={12} weight="fill" aria-label="Complete" />
                 ) : (
-                   <span className={`${styles.statusIcon} ${styles["statusIcon--warning"]}`}>●</span>
+                   <WarningCircle className={`${styles.statusIcon} ${styles["statusIcon--warning"]}`} size={12} weight="fill" aria-label="Needs content" />
                 )}
               </button>
             ))}
@@ -277,10 +474,10 @@ export default function StudioPage() {
               onClick={submitDraft}
               disabled={isSubmitting}
             >
-              {isSubmitting ? "Submitting…" : "Submit for Review"}
+              {isSubmitting ? "Submitting…" : "Submit for review"}
             </button>
             <button className="btn btn--ghost btn--sm" onClick={() => { setPhase("landing"); setMessages(INITIAL_MESSAGES); setSessionId(null); setDraft(null); }}>
-              ← Start over
+              <ArrowLeft size={14} aria-hidden="true" /> Start over
             </button>
           </div>
         </aside>
@@ -310,7 +507,7 @@ export default function StudioPage() {
               {draft.missing_components.length > 0 && (
                 <div className="card" style={{ marginTop: "var(--space-6)", borderColor: "#ef444440", background: "#ef444408" }}>
                   <div style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "#ef4444", marginBottom: "var(--space-2)" }}>
-                    ⚠️ Components needing attention
+                    <WarningCircle size={16} weight="fill" aria-hidden="true" /> Components needing attention
                   </div>
                   <ul style={{ margin: 0, paddingLeft: "var(--space-5)", fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
                     {draft.missing_components.map(c => <li key={c}>{c}</li>)}
@@ -327,7 +524,7 @@ export default function StudioPage() {
               onClick={() => setActiveComponent(i => i - 1)}
               id="sds-prev-btn"
             >
-              ← Previous
+              <ArrowLeft size={14} aria-hidden="true" /> Previous
             </button>
             {activeComponent < 12 ? (
               <button
@@ -335,7 +532,7 @@ export default function StudioPage() {
                 onClick={() => setActiveComponent(i => i + 1)}
                 id="sds-next-btn"
               >
-                Next →
+                Next <ArrowRight size={14} aria-hidden="true" />
               </button>
             ) : (
               <button
@@ -344,7 +541,7 @@ export default function StudioPage() {
                 disabled={isSubmitting}
                 id="sds-finish-btn"
               >
-                {isSubmitting ? "Submitting…" : "Submit for Review ✓"}
+                {isSubmitting ? "Submitting…" : <>Submit for review <CheckCircle size={16} aria-hidden="true" /></>}
               </button>
             )}
           </div>
@@ -357,7 +554,7 @@ export default function StudioPage() {
   if (phase === "done") {
     return (
       <div className={`container section ${styles.extractingContainer}`}>
-        <div className={styles.landingIcon} style={{ animation: "none", transform: "none" }}>🎉</div>
+        <div className={styles.landingIcon} style={{ animation: "none", transform: "none" }}><Confetti size={48} weight="duotone" aria-hidden="true" /></div>
         <h2>Skill submitted for review!</h2>
         <p className={styles.extractingSubtitle}>
           Your skill has been added to the admin review queue. You'll be notified when it's approved and published to the registry.
@@ -378,22 +575,22 @@ export default function StudioPage() {
       <div className={styles.chatMain}>
         <div style={{ background: "var(--surface-1)", borderBottom: "1px solid var(--surface-2)", padding: "var(--space-4) var(--space-6)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div>
-            <span style={{ fontWeight: 700, fontFamily: "var(--font-display)" }}>🎙️ Recording Session</span>
+            <span style={{ fontWeight: 700, fontFamily: "var(--font-display)", display: "inline-flex", alignItems: "center", gap: "var(--space-2)" }}><Microphone size={18} weight="duotone" aria-hidden="true" /> Recording session</span>
             <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", marginLeft: "var(--space-3)" }}>
-              Guided chat · 5 rounds · answers build your SDS
+              Guided chat · five prompts · answers build your SDS
             </span>
           </div>
-          <button className="btn btn--ghost btn--sm" onClick={() => setPhase("landing")} id="studio-exit-btn">✕ Exit</button>
+          <button className="btn btn--ghost btn--sm" onClick={() => { discardCapture(); setPhase("landing"); }} id="studio-exit-btn"><X size={14} aria-hidden="true" /> Exit</button>
         </div>
 
         <div className={styles.chatMessages}>
           {messages.map((msg, i) => (
             <div key={i} className={`${styles.message} ${msg.role === "user" ? styles["message--user"] : styles["message--assistant"]}`}>
               <div className={styles.avatar}>
-                {msg.role === "user" ? "👤" : "🤖"}
+                {msg.role === "user" ? <UserCircle size={22} weight="duotone" aria-label="You" /> : <Robot size={22} weight="duotone" aria-label="Skill Studio" />}
               </div>
               <div className={styles.messageContent}>
-                {msg.content}
+                <ReactMarkdown>{msg.content}</ReactMarkdown>
               </div>
             </div>
           ))}
@@ -407,83 +604,100 @@ export default function StudioPage() {
         </div>
 
         <div className={styles.chatInputArea}>
+          {captureMode === "video" && isCapturing && (
+            <div className={styles.videoPreview}>
+              <video ref={videoPreviewRef} autoPlay muted playsInline aria-label="Live camera preview" />
+              <span>Recording video locally</span>
+            </div>
+          )}
           <div className={styles.inputWrapper}>
-            <textarea
-              id="studio-input"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-              placeholder="Describe your expertise or answer the question above… (Enter to send, Shift+Enter for newline)"
-              className={styles.chatInput}
-              rows={1}
-              aria-label="Chat input"
-              disabled={isLoading}
-            />
-            <button className={styles.sendBtn} onClick={sendMessage} disabled={isLoading || !input.trim()} id="studio-send-btn" aria-label="Send message">
-              ↑
+            <div className={styles.sourceActions} aria-label="Add a source">
+              <button className={styles.sourceBtn} onClick={() => void startCapture("audio")} disabled={isLoading || isCapturing || isTranscribing} aria-label="Record audio" title="Record audio">
+                <Microphone size={18} weight="bold" aria-hidden="true" />
+              </button>
+              <button className={styles.sourceBtn} onClick={() => void startCapture("video")} disabled={isLoading || isCapturing || isTranscribing} aria-label="Record video" title="Record video">
+                <VideoCamera size={18} weight="bold" aria-hidden="true" />
+              </button>
+              <button className={styles.sourceBtn} onClick={() => fileInputRef.current?.click()} disabled={isLoading || isCapturing || isTranscribing} aria-label="Upload a source file" title="Upload audio, video, or text">
+                <FileArrowUp size={18} weight="bold" aria-hidden="true" />
+              </button>
+              <input
+                ref={fileInputRef}
+                className={styles.fileInput}
+                type="file"
+                accept="audio/*,video/*,.txt,.md,text/plain,text/markdown"
+                onChange={(event) => {
+                  const selectedFile = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  void handleSourceFile(selectedFile);
+                }}
+                aria-label="Upload audio, video, or a plain-text note"
+              />
+            </div>
+            <div className={styles.inputField}>
+              <textarea
+                ref={inputRef}
+                id="studio-input"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }}
+                placeholder="Answer the current question…"
+                className={styles.chatInput}
+                rows={1}
+                aria-label="Chat input"
+                aria-describedby="studio-input-hint"
+                disabled={isLoading || isCapturing || isTranscribing}
+              />
+              <span id="studio-input-hint" className={styles.inputHint}>Enter to send · Shift+Enter for a new line</span>
+            </div>
+            <button className={styles.sendBtn} onClick={sendMessage} disabled={isLoading || isCapturing || isTranscribing || !input.trim()} id="studio-send-btn" aria-label="Send message">
+              <PaperPlaneTilt size={18} weight="fill" aria-hidden="true" />
             </button>
           </div>
+          {isCapturing && (
+            <div className={styles.captureActions}>
+              <span className={styles.recordingIndicator}><span aria-hidden="true" /> {captureMode === "video" ? "Video" : "Audio"} recording</span>
+              <button className="btn btn--secondary btn--sm" onClick={discardCapture}>Discard</button>
+              <button className="btn btn--primary btn--sm" onClick={stopCapture}><StopCircle size={16} weight="fill" aria-hidden="true" /> Stop &amp; transcribe</button>
+            </div>
+          )}
+          {mediaStatus && (
+            <p className={styles.mediaStatus} role="status">
+              {isTranscribing && <SpinnerGap className={styles.statusSpinner} size={15} aria-hidden="true" />}
+              {mediaStatus}
+            </p>
+          )}
+          <p className={styles.sourceHint}>Record audio or video, upload a clip (up to 10 MB), or add a plain-text note. You review the resulting text before it enters the skill conversation.</p>
         </div>
       </div>
       
       <aside className={styles.recordingSidebar}>
         <h3 className={styles.sidebarTitle}>Extraction Progress</h3>
         <div className={styles.checklist}>
-          {/* Mock Checklist for the recording phase to provide feedback to user */}
-          <div className={`${styles.checklistItem} ${messages.length > 2 ? styles["checklistItem--done"] : ""}`}>
-            <div className={styles.checklistIcon}>✓</div>
-            <div className={styles.checklistText}>Identify core expertise domain and tier</div>
-          </div>
-          <div className={`${styles.checklistItem} ${messages.length > 4 ? styles["checklistItem--done"] : ""}`}>
-            <div className={styles.checklistIcon}>✓</div>
-            <div className={styles.checklistText}>Extract capabilities and boundaries</div>
-          </div>
-          <div className={`${styles.checklistItem} ${messages.length > 6 ? styles["checklistItem--done"] : ""}`}>
-            <div className={styles.checklistIcon}>✓</div>
-            <div className={styles.checklistText}>Define quality gates and failure modes</div>
-          </div>
-          <div className={`${styles.checklistItem} ${messages.length > 8 ? styles["checklistItem--done"] : ""}`}>
-            <div className={styles.checklistIcon}>✓</div>
-            <div className={styles.checklistText}>Establish collaboration triggers</div>
-          </div>
+          {RECORDING_CHECKLIST.map((check) => {
+            const isComplete = userTurnCount >= check.turnsRequired;
+            return (
+              <div key={check.label} className={`${styles.checklistItem} ${isComplete ? styles["checklistItem--done"] : ""}`}>
+                <div className={styles.checklistIcon}>
+                  {isComplete ? <CheckCircle size={16} weight="fill" aria-label="Complete" /> : <Circle size={16} aria-label="Not complete" />}
+                </div>
+                <div className={styles.checklistText}>{check.label}</div>
+              </div>
+            );
+          })}
         </div>
         
         <div className={styles.extractBtnWrapper}>
           <button 
             className="btn btn--primary" 
             style={{ width: "100%", justifyContent: "center" }}
-            onClick={async () => {
-              if (sessionId) {
-                setIsLoading(true);
-                try {
-                  const res = await fetch("/api/studio/extract", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ sessionId }),
-                  });
-                  if (!res.ok) throw new Error("Failed to extract");
-                  const data = await res.json() as { draft: SDSDraft };
-                  setDraft(data.draft);
-                  const initialEdits: Record<string, string> = {};
-                  for (let i = 0; i < COMPONENT_KEYS.length; i++) {
-                    const k = COMPONENT_KEYS[i];
-                    initialEdits[k] = data.draft.components[k] ?? "";
-                  }
-                  setEditedComponents(initialEdits);
-                  setPhase("reviewing");
-                } catch (e) {
-                  alert(e instanceof Error ? e.message : "Failed to extract");
-                } finally {
-                  setIsLoading(false);
-                }
-              }
-            }}
-            disabled={messages.length < 5 || isLoading}
+            onClick={() => void startExtraction(sessionId)}
+            disabled={userTurnCount < 2 || isLoading}
           >
             Generate SDS Draft
           </button>
           <p style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", textAlign: "center", marginTop: "var(--space-3)" }}>
-            Requires at least 2 conversational rounds.
+            Requires at least two responses. Extraction requires a configured AI provider.
           </p>
         </div>
       </aside>

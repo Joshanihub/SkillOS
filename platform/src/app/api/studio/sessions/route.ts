@@ -9,6 +9,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const EXTRACTION_TRIGGER_COUNT = 5; // After 5 user turns, suggest extraction
+const MAX_MESSAGE_CHARACTERS = 12_000;
 
 // Guided questions per turn
 const GUIDED_QUESTIONS = [
@@ -25,7 +26,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
 
-  const { sessionId, message, messages } = await req.json();
+  let body: { sessionId?: unknown; message?: unknown };
+  try {
+    body = await req.json() as { sessionId?: unknown; message?: unknown };
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : undefined;
+  const message = typeof body.message === "string" ? body.message.trim() : "";
+  if (!message) {
+    return NextResponse.json({ error: "A non-empty message is required" }, { status: 400 });
+  }
+  if (message.length > MAX_MESSAGE_CHARACTERS) {
+    return NextResponse.json({ error: `Messages must be ${MAX_MESSAGE_CHARACTERS.toLocaleString()} characters or fewer` }, { status: 413 });
+  }
 
   // Create or retrieve recording session
   let recording;
@@ -45,7 +60,18 @@ export async function POST(req: NextRequest) {
   }
 
   // Count user turns
-  const currentMessages: Array<{ role: string; content: string }> = JSON.parse(recording.transcript || "[]");
+  let currentMessages: Array<{ role: string; content: string }>;
+  try {
+    const parsed = JSON.parse(recording.transcript || "[]") as unknown;
+    if (!Array.isArray(parsed)) throw new Error("Transcript is not an array");
+    currentMessages = parsed.filter((entry): entry is { role: string; content: string } =>
+      typeof entry === "object" && entry !== null &&
+      typeof (entry as { role?: unknown }).role === "string" &&
+      typeof (entry as { content?: unknown }).content === "string",
+    );
+  } catch {
+    return NextResponse.json({ error: "Recording transcript is invalid" }, { status: 409 });
+  }
   const userTurnCount = currentMessages.filter((m) => m.role === "user").length;
   const isLastTurn = userTurnCount + 1 >= EXTRACTION_TRIGGER_COUNT;
 

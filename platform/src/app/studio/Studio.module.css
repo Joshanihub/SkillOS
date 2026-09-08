@@ -7,7 +7,9 @@
 }
 
 .landingIcon {
-  font-size: 3.5rem;
+  display: flex;
+  justify-content: center;
+  color: var(--accent);
   margin-bottom: var(--space-5);
 }
 
@@ -81,7 +83,9 @@
 }
 
 .extractingIcon {
-  font-size: 3rem;
+  display: flex;
+  justify-content: center;
+  color: var(--accent);
   margin-bottom: var(--space-6);
   animation: pulse 2s infinite;
 }
@@ -208,7 +212,7 @@
 }
 .statusIcon--success { color: var(--success); }
 .statusIcon--warning { color: var(--warning); }
-.statusIcon--danger { color: var(--danger); }
+.statusIcon--danger { color: var(--red); }
 
 /* Review Main */
 .reviewMain {
@@ -281,29 +285,43 @@
 .recordingLayout {
   display: grid;
   grid-template-columns: 1fr 320px;
-  height: calc(100vh - var(--header-height, 64px));
+  height: 100dvh;
+  padding-top: 64px;
+  overflow: hidden;
 }
 
 @media (max-width: 900px) {
   .recordingLayout {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
   }
 }
 
 .chatMain {
   display: flex;
   flex-direction: column;
+  min-height: 0;
   background: var(--surface-0);
   border-right: 1px solid var(--surface-2);
 }
 
 .chatMessages {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   padding: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+}
+
+.chatMessages::-webkit-scrollbar {
+  display: none;
 }
 
 .message {
@@ -365,24 +383,93 @@
   padding: var(--space-4) var(--space-6);
   border-top: 1px solid var(--surface-2);
   background: var(--surface-0);
+  flex: 0 0 auto;
 }
 
 .inputWrapper {
   display: flex;
+  align-items: flex-start;
   gap: var(--space-3);
   max-width: 1000px;
   margin-inline: auto;
 }
 
+.sourceActions {
+  display: flex;
+  gap: var(--space-2);
+  padding-top: 2px;
+}
+
+.sourceBtn {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  background: var(--surface-1);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-full);
+  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.sourceBtn:hover:not(:disabled),
+.sourceBtn:focus-visible:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-muted);
+  border-color: var(--accent-border);
+  outline: none;
+}
+
+.sourceBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.inputField {
+  min-width: 0;
+  flex: 1;
+}
+
 .chatInput {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  max-height: 140px;
   flex: 1;
   background: var(--surface-1);
   border: 1px solid var(--surface-2);
   border-radius: var(--radius-full);
-  padding: var(--space-3) var(--space-5);
+  padding: 12px var(--space-5);
   font-size: var(--text-base);
+  line-height: 1.45;
   color: var(--text-primary);
+  resize: none;
+  overflow-y: auto;
   transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.chatInput::placeholder {
+  color: var(--text-tertiary);
+  opacity: 1;
+}
+
+.inputHint {
+  display: block;
+  margin: var(--space-1) var(--space-3) 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.25;
 }
 
 .chatInput:focus {
@@ -405,6 +492,90 @@
   transition: opacity 0.2s, transform 0.2s;
 }
 
+.videoPreview {
+  position: relative;
+  width: min(360px, 100%);
+  margin: 0 auto var(--space-4);
+  overflow: hidden;
+  border: 1px solid var(--surface-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+
+.videoPreview video {
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.videoPreview span {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-full);
+  background: rgba(23, 21, 18, 0.78);
+  color: white;
+  font-size: var(--text-xs);
+}
+
+.captureActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  max-width: 1000px;
+  margin: var(--space-3) auto 0;
+}
+
+.recordingIndicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.recordingIndicator span {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--red);
+  animation: studio-recording-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes studio-recording-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.75); }
+}
+
+.mediaStatus,
+.sourceHint {
+  max-width: 1000px;
+  margin: var(--space-3) auto 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.sourceHint {
+  color: var(--text-tertiary);
+}
+
+.statusSpinner {
+  display: inline-block;
+  margin-right: var(--space-2);
+  vertical-align: -2px;
+  animation: studio-spinner 0.85s linear infinite;
+}
+
+@keyframes studio-spinner {
+  to { transform: rotate(360deg); }
+}
+
 .sendBtn:disabled {
   background: var(--surface-3);
   cursor: not-allowed;
@@ -418,6 +589,7 @@
 .recordingSidebar {
   background: var(--surface-1);
   padding: var(--space-5);
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -448,9 +620,13 @@
 }
 
 .checklistIcon {
-  font-size: var(--text-lg);
+  display: flex;
+  margin-top: 2px;
+  color: var(--text-tertiary);
   flex-shrink: 0;
 }
+
+.checklistItem--done .checklistIcon { color: var(--success); }
 
 .checklistText {
   font-size: var(--text-sm);
@@ -467,4 +643,46 @@
   margin-top: var(--space-6);
   padding-top: var(--space-5);
   border-top: 1px solid var(--surface-2);
+}
+
+@media (max-width: 680px) {
+  .recordingLayout {
+    padding-top: 64px;
+  }
+
+  .chatMessages {
+    min-height: 360px;
+    padding: var(--space-4);
+  }
+
+  .chatInputArea {
+    padding: var(--space-4);
+  }
+
+  .sourceActions {
+    gap: var(--space-1);
+  }
+
+  .sourceBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .sendBtn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .captureActions {
+    flex-wrap: wrap;
+  }
+
+  .recordingIndicator {
+    width: 100%;
+  }
+
+  .recordingSidebar {
+    border-top: 1px solid var(--surface-2);
+    max-height: 38dvh;
+  }
 }

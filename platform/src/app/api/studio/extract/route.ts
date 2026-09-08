@@ -2,11 +2,8 @@
  * POST /api/studio/extract
  *
  * Extracts a structured 13-component SDS skill draft from a freeform conversation
- * transcript. If OPENAI_API_KEY or ANTHROPIC_API_KEY is set in env, calls the
- * real LLM API for high-quality extraction. Otherwise falls back to a
- * structured template extractor that parses the transcript heuristically.
- *
- * Both paths return the same JSON shape so the UI is provider-agnostic.
+ * transcript using a configured AI provider. It fails closed when no provider
+ * is available rather than presenting placeholder text as an extracted skill.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -38,7 +35,7 @@ interface SDSDraft {
   };
   completeness_pct: number;
   missing_components: string[];
-  extraction_method: "llm" | "template";
+  extraction_method: "llm";
 }
 
 // ── LLM extraction (when API key available) ───────────────────────────────────
@@ -66,7 +63,7 @@ Extract all 13 SDS components from the transcript below and return a JSON object
     "ethical_constraints": "ethics rules",
     "safety_layer": "reversibility / blast radius",
     "collaboration_contract": "yaml receives_from / outputs_to",
-    "validation_record": "3 test cases with prompts and results"
+    "validation_record": "3 proposed test cases with prompts and PENDING results; no test result may be claimed as executed"
   },
   "completeness_pct": 0-100,
   "missing_components": ["list of missing components"]
@@ -131,87 +128,6 @@ Return ONLY the JSON object. No markdown, no explanation.`;
   throw new Error("no_llm_key");
 }
 
-// ── Template extraction (heuristic fallback) ──────────────────────────────────
-
-function extractWithTemplate(transcript: string, skillHint: string): SDSDraft {
-  // Derive a skill name from the hint or first meaningful words of the transcript
-  const rawName = skillHint.trim() || transcript.split("\n")[0].trim();
-  const skill_name = rawName
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, "")
-    .trim()
-    .replace(/\s+/g, "_")
-    .slice(0, 48) || "new_skill";
-
-  const display_name = skill_name
-    .split("_")
-    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
-
-  // Extract sentences for seeding components
-  const sentences = transcript
-    .split(/[.!?\n]+/)
-    .map(s => s.trim())
-    .filter(s => s.length > 20)
-    .slice(0, 80);
-
-  const summary = sentences.slice(0, 3).join(" ");
-
-  const draft: SDSDraft = {
-    skill_name,
-    display_name,
-    tier: 1,
-    domain: "Software Engineering",
-    description: summary || `${display_name} skill extracted from conversation transcript.`,
-    components: {
-      metadata: `\`\`\`yaml
-skill_name:    ${skill_name}
-display_name:  ${display_name}
-version:       1.0.0
-tier:          1
-domain:        Software Engineering
-status:        draft
-temperature:   balanced
-access_level:  ordinary
-\`\`\``,
-      professional_identity: `I am a ${display_name} — [Complete this section: describe your professional identity, years of experience, core expertise, and confidence calibration thresholds.]\n\nExtracted context:\n${sentences.slice(0, 5).join(" ")}`,
-      knowledge_taxonomy: `### Core Concepts [CORE]\n[Extract and structure the main topics covered in the conversation.]\n\n${sentences.slice(5, 20).map((s, i) => `- ${s}`).join("\n")}`,
-      capability_boundaries: `### In Scope\n[List what this skill covers]\n\n### Out of Scope\n[List what to route elsewhere]\n\n### Routing Table\n\`\`\`yaml\nescalate_to:\n  [skill_name]: "[when to escalate]"\n\`\`\``,
-      decision_engine: `**Phase 1 — Ethics:** [Describe ethics pre-check]\n\n**Phase 2 — Classification:** [How to classify incoming requests]\n\n**Phase 3 — Assess:** [What to assess before generating]\n\n**Phase 4 — Generate:** [What to produce]`,
-      constraint_matrix: `| Concern | Approach |\n|---------|----------|\n| Performance | [Define standard] |\n| Safety | [Define standard] |\n| Security | [Define standard] |\n| Global | [Define standard] |\n| Reversibility | [Define standard] |`,
-      failure_modes: Array.from({ length: 15 }, (_, i) =>
-        `${i + 1}. **[Failure mode ${i + 1}]** — [Describe what breaks and why]. Fix: [specific fix].`
-      ).join("\n"),
-      quality_gates: Array.from({ length: 8 }, (_, i) =>
-        `- [ ] [Quality gate ${i + 1}]`
-      ).join("\n"),
-      output_templates: `### Mode 1: [Primary Output Type]\n\`\`\`\n[Template structure]\n\`\`\`\n\n### Mode 2: [Secondary Output Type]\n\`\`\`\n[Template structure]\n\`\`\`\n\n### Mode 3: [Edge Case Output]\n\`\`\`\n[Template structure]\n\`\`\``,
-      ethical_constraints: `[List non-negotiable ethical rules for this skill domain. Include manipulation prevention, transparency requirements, and harm surface considerations.]`,
-      safety_layer: `- **Reversibility:** [Classify: LOW/MEDIUM/HIGH/CRITICAL] — [Reason]\n- **Blast radius:** [Describe scope of failure]\n- **Data minimalism:** [What data to avoid collecting]\n- **Dependency safety:** [Risk from external dependencies]`,
-      collaboration_contract: `\`\`\`yaml\nreceives_from:\n  [parent_skill]:\n    type: "[input type]"\n    format: "[format]"\n\noutputs_to:\n  [child_skill]:\n    type: "[output type]"\n    format: "[format]"\n\nportability: |\n  Activates on: Claude, ChatGPT, Gemini, Cursor, any MCP host.\n\`\`\``,
-      validation_record: `\`\`\`yaml\nvalidation_date: ${new Date().toISOString().split("T")[0]}\nmodel_used:      [model name]\nmodel_tier:      1\nsds_compliance:  0/13\n\ntest_1_simple:\n  prompt: "[Simple test prompt]"\n  result: PENDING\n  notes: ""\n\ntest_2_ambiguous:\n  prompt: "[Ambiguous test prompt]"\n  result: PENDING\n  notes: ""\n\ntest_3_edge_case:\n  prompt: "[Edge case prompt]"\n  result: PENDING\n  notes: ""\n\`\`\``,
-    },
-    completeness_pct: 15, // All sections are stubs — user must complete
-    missing_components: [
-      "professional_identity (stub — fill in)",
-      "knowledge_taxonomy (stub — fill in)",
-      "capability_boundaries (stub — fill in)",
-      "decision_engine (stub — fill in)",
-      "constraint_matrix (stub — fill in)",
-      "failure_modes (all 15 needed — stubs only)",
-      "quality_gates (stubs — fill in)",
-      "output_templates (stubs — fill in)",
-      "ethical_constraints (stub — fill in)",
-      "safety_layer (stub — fill in)",
-      "collaboration_contract (stub — fill in)",
-      "validation_record (tests not run)",
-    ],
-    extraction_method: "template",
-  };
-
-  return draft;
-}
-
 // ── Route handler ─────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
@@ -220,59 +136,82 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: { transcript?: string; skill_hint?: string };
+  let body: { sessionId?: string };
   try {
     body = await req.json() as typeof body;
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const transcript = (body.transcript ?? "").trim();
-  const skillHint  = (body.skill_hint ?? "").trim();
+  const sessionId = body.sessionId?.trim();
+  if (!sessionId) {
+    return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
+  }
 
+  const recording = await prisma.skillRecording.findUnique({
+    where: { id: sessionId },
+    select: { id: true, userId: true, transcript: true },
+  });
+  if (!recording || recording.userId !== session.user.id) {
+    return NextResponse.json({ error: "Recording not found" }, { status: 404 });
+  }
+
+  let transcript: string;
+  try {
+    const messages = JSON.parse(recording.transcript) as Array<{ role?: unknown; content?: unknown }>;
+    const validMessages = messages.filter((message): message is { role: string; content: string } =>
+      typeof message.role === "string" && typeof message.content === "string",
+    );
+    transcript = validMessages
+      .map((message) => `${message.role.toUpperCase()}: ${message.content}`)
+      .join("\n\n")
+      .trim();
+  } catch {
+    return NextResponse.json({ error: "Recording transcript is invalid" }, { status: 409 });
+  }
   if (!transcript) {
-    return NextResponse.json({ error: "transcript is required" }, { status: 400 });
+    return NextResponse.json({ error: "Record at least one response before extraction" }, { status: 400 });
+  }
+
+  if (!process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) {
+    return NextResponse.json(
+      { error: "Skill Studio extraction requires a configured AI provider. Add OPENAI_API_KEY or ANTHROPIC_API_KEY before generating a draft." },
+      { status: 503 },
+    );
   }
 
   let draft: SDSDraft;
-  let provider: "openai" | "anthropic" | "template" = "template";
-
+  let provider: "openai" | "anthropic";
   try {
-    if (process.env.OPENAI_API_KEY || process.env.ANTHROPIC_API_KEY) {
-      draft = await extractWithLLM(transcript, skillHint);
-      provider = process.env.OPENAI_API_KEY ? "openai" : "anthropic";
-    } else {
-      draft = extractWithTemplate(transcript, skillHint);
-    }
-  } catch (err) {
-    // LLM call failed — fall back to template
-    process.stderr.write(`[Studio Extract] LLM failed, falling back to template: ${err}\n`);
-    draft = extractWithTemplate(transcript, skillHint);
+    draft = await extractWithLLM(transcript, "");
+    provider = process.env.OPENAI_API_KEY ? "openai" : "anthropic";
+  } catch (error) {
+    console.error("[studio] AI extraction failed.", error);
+    return NextResponse.json(
+      { error: "Skill Studio could not generate a draft from the configured AI provider. Check the provider configuration and try again." },
+      { status: 502 },
+    );
   }
 
-  // Persist a SkillRecording entry for audit / iterative editing
   try {
-    await prisma.skillRecording.create({
+    await prisma.skillRecording.update({
+      where: { id: recording.id },
       data: {
-        userId:    session.user.id,
-        title:     draft.display_name,
-        domain:    draft.domain,
-        status:    "draft",
-        transcript: JSON.stringify([{ role: "system", content: transcript.slice(0, 8000) }]),
+        title: draft.display_name,
+        domain: draft.domain,
+        status: "draft",
         extractedAt: new Date(),
       },
     });
-  } catch (dbErr) {
-    // Non-fatal — return the draft even if persistence fails
-    process.stderr.write(`[Studio Extract] DB persist failed: ${dbErr}\n`);
+  } catch (error) {
+    console.error("[studio] Could not mark the recording as extracted.", error);
+    return NextResponse.json({ error: "The draft was generated but could not be attached to its recording." }, { status: 503 });
   }
 
   return NextResponse.json({
     success: true,
     provider,
     draft,
-    note: provider === "template"
-      ? "Extracted using template mode. Add OPENAI_API_KEY or ANTHROPIC_API_KEY to .env.local for AI-powered extraction."
-      : `Extracted using ${provider} API.`,
+    note: `Extracted using ${provider} API. Review all 13 SDS components before submission.`,
   });
 }

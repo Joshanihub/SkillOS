@@ -4,15 +4,31 @@
  * Links SkillRecording → Contribution → puts it in admin review queue.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-interface SubmitBody {
-  sessionId:    string;
-  skillName:    string;
-  displayName:  string;
-  components:   Record<string, string>;
-}
+const componentValue = z.string().trim().min(1).max(40_000);
+const submitDraftSchema = z.object({
+  sessionId: z.string().trim().min(1).max(128),
+  skillName: z.string().trim().regex(/^[a-z][a-z0-9_]{1,62}$/),
+  displayName: z.string().trim().min(2).max(160),
+  components: z.object({
+    metadata: componentValue,
+    professional_identity: componentValue,
+    knowledge_taxonomy: componentValue,
+    capability_boundaries: componentValue,
+    decision_engine: componentValue,
+    constraint_matrix: componentValue,
+    failure_modes: componentValue,
+    quality_gates: componentValue,
+    output_templates: componentValue,
+    ethical_constraints: componentValue,
+    safety_layer: componentValue,
+    collaboration_contract: componentValue,
+    validation_record: componentValue,
+  }).strict(),
+}).strict();
 
 export async function POST(req: NextRequest) {
   const session = await auth();
@@ -20,18 +36,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: SubmitBody;
+  let rawBody: unknown;
   try {
-    body = await req.json() as SubmitBody;
+    rawBody = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const { sessionId, skillName, displayName, components } = body;
-
-  if (!sessionId || !skillName) {
-    return NextResponse.json({ error: "sessionId and skillName are required" }, { status: 400 });
+  const parsedBody = submitDraftSchema.safeParse(rawBody);
+  if (!parsedBody.success) {
+    return NextResponse.json({ error: "A complete, valid 13-component SDS draft is required for review." }, { status: 422 });
   }
+  const { sessionId, skillName, displayName, components } = parsedBody.data;
 
   // Verify the recording belongs to this user
   const recording = await prisma.skillRecording.findUnique({ where: { id: sessionId } });
@@ -39,7 +55,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Recording not found" }, { status: 404 });
   }
 
-  // Update recording status to pending_review + persist edited components as JSON in transcript
+  // The submission remains a draft until the human review and validation gates pass.
   await prisma.skillRecording.update({
     where: { id: sessionId },
     data:  {
@@ -73,16 +89,29 @@ export async function POST(req: NextRequest) {
     await prisma.skillDraft.create({ data: { recordingId: sessionId, ...draftData } });
   }
 
-  // Create the Contribution record for admin review queue
-  const contribution = await prisma.contribution.create({
-    data: {
-      userId:      session.user.id,
-      type:        "studio_submission",
-      status:      "pending",
+  // Re-submitting the same pending draft updates the existing review item instead
+  // of creating duplicate work for reviewers.
+  const contributionData = {
+    skillName,
+    description: `Studio submission: ${displayName}. Recorded via Skill Studio guided interview. Awaiting human review and SDS validation.`,
+  };
+  const existingContribution = await prisma.contribution.findFirst({
+    where: {
+      userId: session.user.id,
+      type: "studio_submission",
       skillName,
-      description: `Studio submission: ${displayName}. Recorded via Skill Studio guided interview. Awaiting admin review and SDS validation.`,
+      status: { in: ["pending", "changes_requested"] },
     },
+    orderBy: { updatedAt: "desc" },
   });
+  const contribution = existingContribution
+    ? await prisma.contribution.update({
+        where: { id: existingContribution.id },
+        data: { ...contributionData, status: "pending" },
+      })
+    : await prisma.contribution.create({
+        data: { userId: session.user.id, type: "studio_submission", status: "pending", ...contributionData },
+      });
 
   // Audit log
   await prisma.adminAuditLog.create({
