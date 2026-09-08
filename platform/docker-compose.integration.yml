@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16.4-alpine
+    container_name: skillos-integration-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: skillos_integration
+      POSTGRES_USER: skillos_integration
+      POSTGRES_PASSWORD: ${SKILLOS_INTEGRATION_POSTGRES_PASSWORD:?Set SKILLOS_INTEGRATION_POSTGRES_PASSWORD before starting the integration database.}
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - skillos_integration_postgres_v1:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  skillos_integration_postgres_v1:
+    name: skillos_integration_postgres_v1

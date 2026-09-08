@@ -1,0 +1,41 @@
+name: Documentation Fact Check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'LICENSE'
+      - 'docs/documentation-impact-map.json'
+      - 'docs/DOCUMENTATION-PROPAGATION.md'
+      - 'registry/**/*.md'
+      - 'platform/package.json'
+      - 'platform/package-lock.json'
+      - 'platform/scripts/documentation-propagation*.ts'
+
+jobs:
+  documentation-facts:
+    runs-on: ubuntu-latest
+    name: Check mapped documentation facts
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+
+      - name: Install exact platform dependencies
+        working-directory: platform
+        run: npm ci --ignore-scripts
+
+      - name: Test proposal engine
+        working-directory: platform
+        run: npm run test:documentation-propagation
+
+      - name: Check configured documentation claims
+        working-directory: platform
+        run: npm run docs:propose:check

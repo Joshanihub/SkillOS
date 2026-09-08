@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "facts": [
+    {
+      "id": "platform.next_version",
+      "kind": "package_dependency",
+      "source": "platform/package.json",
+      "property": "dependencies.next",
+      "destinations": [
+        {
+          "path": "README.md",
+          "patterns": [
+            "Next\\.js%20(?<version>\\d+)",
+            "Next\\.js (?<version>\\d+) application",
+            "Next\\.js (?<version>\\d+) Web"
+          ],
+          "instruction": "Update only the Next.js version claims to the installed major version. Do not change unrelated product-version claims."
+        },
+        {
+          "path": "docs/PROJECT-RULES.md",
+          "patterns": [
+            "Next\\.js (?<version>\\d+)"
+          ],
+          "instruction": "Update the stated framework major version if it differs from the installed package."
+        }
+      ]
+    },
+    {
+      "id": "registry.skill_count",
+      "kind": "registry_skill_definition_count",
+      "source": "registry",
+      "destinations": [
+        {
+          "path": "README.md",
+          "patterns": [
+            "Skills-(?<count>\\d+)\\+",
+            "(?<count>\\d+)\\+ skills across all tiers"
+          ],
+          "instruction": "Update only claims that describe the total number of registered skills; preserve roadmap and historical counts."
+        }
+      ]
+    },
+    {
+      "id": "repository.license",
+      "kind": "license_header",
+      "source": "LICENSE",
+      "destinations": [
+        {
+          "path": "README.md",
+          "patterns": [
+            "License-(?<license>MIT|Apache%202\\.0|BSL%201\\.1)",
+            "\\*\\*License:\\*\\* (?<license>MIT|Apache 2\\.0|BSL 1\\.1)",
+            "(?<license>MIT|Apache 2\\.0|BSL 1\\.1) — because this belongs"
+          ],
+          "instruction": "Update license references only after the root LICENSE and any required platform license files have been reviewed together."
+        },
+        {
+          "path": "CONTRIBUTING.md",
+          "patterns": [
+            "License is (?<license>MIT|Apache 2\\.0|BSL 1\\.1)",
+            "must be (?<license>MIT|Apache 2\\.0|BSL 1\\.1)",
+            "SkillOS v[\\d.]+ · (?<license>MIT|Apache 2\\.0|BSL 1\\.1) License"
+          ],
+          "instruction": "Update contribution-license requirements only after maintainers approve the repository licensing policy."
+        }
+      ]
+    }
+  ]
+}
