@@ -197,7 +197,23 @@ export function AnswerStudio() {
                 <span style={{ borderRadius: "var(--radius-full)", background: "var(--accent-muted)", padding: "4px 12px", fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--accent)" }}>
                   {answer.industry ?? "General"}
                 </span>
-                <span style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>Confidence {answer.confidence}%</span>
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    borderRadius: "var(--radius-full)",
+                    padding: "4px 12px",
+                    fontSize: "var(--text-xs)",
+                    fontWeight: 700,
+                    background: answer.confidence >= 70 ? "rgba(34, 197, 94, 0.12)" : answer.confidence >= 50 ? "rgba(245, 158, 11, 0.12)" : "rgba(239, 68, 68, 0.12)",
+                    color: answer.confidence >= 70 ? "#22c55e" : answer.confidence >= 50 ? "#f59e0b" : "#ef4444",
+                    border: `1px solid ${answer.confidence >= 70 ? "rgba(34, 197, 94, 0.3)" : answer.confidence >= 50 ? "rgba(245, 158, 11, 0.3)" : "rgba(239, 68, 68, 0.3)"}`,
+                  }}
+                >
+                  <CheckCircle size={14} weight="fill" />
+                  Trust Score: {answer.confidence}%
+                </span>
               </div>
               <AnswerSection label="What" copy={answer.what} evidenceIndexes={answer.sectionEvidence.what} />
               <AnswerSection label="Why" copy={answer.why} evidenceIndexes={answer.sectionEvidence.why} />
