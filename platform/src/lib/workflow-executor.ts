@@ -199,11 +199,18 @@ export async function processQueuedWorkflowRuns(limit = 10): Promise<ExecutorRes
       const definition = JSON.parse(run.workflow.definition) as {
         trigger?: string;
         skills?: string[];
+        skillName?: string;
         outcome?: string;
-        delivery?: "slack";
+        delivery?: "slack" | "none";
       };
       const runInput = run.input ? JSON.parse(run.input) : {};
-      const skillsToRun = definition.skills ?? [];
+      const skillsToRun = definition.skills ?? (definition.skillName ? [definition.skillName] : []);
+      if (skillsToRun.length === 0) {
+        throw new WorkflowExecutionError("Workflow definition does not contain a skill to execute.", {
+          workflowId: run.workflow.id,
+          step: "definition",
+        });
+      }
 
       process.stderr.write(
         `[SkillOS Executor] Starting run=${run.id} workflow=${run.workflow.name} ` +
@@ -229,12 +236,12 @@ export async function processQueuedWorkflowRuns(limit = 10): Promise<ExecutorRes
           throw new WorkflowExecutionError(
             `MCP runtime returned empty content for skill '${skillName}'. ` +
             "Verify the skill exists in the registry.",
-            { workflowId: run.id, step: skillName }
+            { workflowId: run.workflow.id, step: skillName }
           );
         }
 
         const { output, tokensUsed } = await runLLM(systemContent, currentContext, {
-          workflowId: run.id,
+          workflowId: run.workflow.id,
           skillName,
           cumulativeTokens,
         });

@@ -28,7 +28,9 @@ export async function POST(request: Request) {
     data: {
       name: body.name,
       description: body.description,
-      emoji: body.emoji ?? "⚡",
+      // This legacy field is retained for database compatibility. Rendered
+      // template icons are selected by the marketplace design system.
+      emoji: body.emoji ?? "workflow",
       triggerType: body.triggerType,
       skills: JSON.stringify(body.skills),
       outcome: body.outcome,

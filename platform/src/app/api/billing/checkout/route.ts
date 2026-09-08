@@ -13,6 +13,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { auth } from "@/lib/auth";
+import { isBillingEnabled } from "@/lib/billing-availability";
 import { prisma } from "@/lib/prisma";
 
 // ── Stripe price map ─────────────────────────────────────────────────────────
@@ -72,6 +73,9 @@ export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!isBillingEnabled()) {
+    return NextResponse.json({ error: "Billing is not enabled in this environment" }, { status: 503 });
   }
 
   let body: { plan?: string; interval?: string };

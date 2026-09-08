@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ workflowId: string; runId: string }> }) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isWorkflowExecutionEnabled()) {
+    return NextResponse.json({ error: "Workflow execution is not enabled in this environment" }, { status: 503 });
+  }
   const { workflowId, runId } = await params;
 
   const run = await prisma.workflowRun.findFirst({

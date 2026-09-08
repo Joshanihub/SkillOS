@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
 
 const RunSchema = z.object({ input: z.record(z.string(), z.unknown()).default({}) });
 
@@ -25,6 +26,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ wor
 export async function POST(req: NextRequest, { params }: { params: Promise<{ workflowId: string }> }) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isWorkflowExecutionEnabled()) {
+    return NextResponse.json({ error: "Workflow execution is not enabled in this environment" }, { status: 503 });
+  }
   const { workflowId } = await params;
   const body = await req.json().catch(() => ({}));
   const parsed = RunSchema.safeParse(body);

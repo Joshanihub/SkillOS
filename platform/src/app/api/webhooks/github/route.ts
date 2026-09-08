@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyGitHubSignature } from "@/lib/workflow-executor";
+import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
+import { matchesGitHubSignature } from "@/lib/workflow-signature";
 
 export async function POST(request: NextRequest) {
   const raw = await request.text();
-  if (!verifyGitHubSignature(raw, request.headers.get("x-hub-signature-256"))) return NextResponse.json({ error: "Invalid GitHub signature." }, { status: 401 });
+  if (!matchesGitHubSignature(raw, process.env.GITHUB_WEBHOOK_SECRET, request.headers.get("x-hub-signature-256"))) return NextResponse.json({ error: "Invalid GitHub signature." }, { status: 401 });
+  if (!isWorkflowExecutionEnabled()) return NextResponse.json({ error: "Workflow execution is not enabled in this environment" }, { status: 503 });
   const deliveryId = request.headers.get("x-github-delivery");
   const eventType = request.headers.get("x-github-event");
   if (!deliveryId || !eventType) return NextResponse.json({ error: "Missing GitHub delivery metadata." }, { status: 400 });
