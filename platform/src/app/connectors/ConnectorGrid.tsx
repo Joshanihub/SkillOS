@@ -27,13 +27,14 @@ interface ConnectorProps {
   slug: string;
   description: string;
   category: string;
+  authType: string;
   status: string;
   region: string | null;
   logoUrl: string | null;
   isPremium: boolean;
 }
 
-export function ConnectorGrid({ connectors, userPlan }: { connectors: ConnectorProps[], userPlan: string }) {
+export function ConnectorGrid({ connectors, userPlan, catalogAvailable, credentialStorageAvailable }: { connectors: ConnectorProps[]; userPlan: string; catalogAvailable: boolean; credentialStorageAvailable: boolean }) {
   const [activeCategory, setActiveCategory] = useState("All");
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [selectedPremium, setSelectedPremium] = useState("");
@@ -88,13 +89,13 @@ export function ConnectorGrid({ connectors, userPlan }: { connectors: ConnectorP
 
       {/* Grid */}
       <div className={styles.connectorGrid}>
-        {filtered.map((c, i) => (
-          <RevealSection key={c.id} delay={i * 0.05} variant="scale">
-            <Link
-              href={c.status === "coming_soon" ? "#" : `/dashboard/connectors?connector=${c.slug}`}
-              onClick={(e) => handleConnect(e, c)}
-              className={`${styles.connectorCard} ${c.status === "coming_soon" ? styles["connectorCard--disabled"] : ""}`}
-            >
+        {!catalogAvailable ? (
+          <p className={styles.catalogMessage} role="status">The connector catalog cannot be reached. No connection action is available.</p>
+        ) : filtered.length === 0 ? (
+          <p className={styles.catalogMessage}>No connectors are available in this category.</p>
+        ) : filtered.map((c, i) => {
+          const supportsCredentialStorage = credentialStorageAvailable && c.status === "active" && c.authType !== "oauth2";
+          const cardContent = <>
               <div className={styles.cardHeader}>
                 <div className={styles.cardIcon}>
                   {getIcon(c.slug)}
@@ -120,13 +121,30 @@ export function ConnectorGrid({ connectors, userPlan }: { connectors: ConnectorP
                 </span>
                 {c.status === "active" && (
                   <span className={styles.cardAction}>
-                    Connect <CaretRight size={12} weight="bold" />
+                    {supportsCredentialStorage
+                      ? <>Save credential <CaretRight size={12} weight="bold" /></>
+                      : c.authType === "oauth2" ? "OAuth setup required" : "Credential storage setup required"}
                   </span>
                 )}
               </div>
-            </Link>
-          </RevealSection>
-        ))}
+            </>;
+
+          return <RevealSection key={c.id} delay={i * 0.05} variant="scale">
+            {supportsCredentialStorage ? (
+              <Link
+                href={`/dashboard/connectors?connector=${c.slug}`}
+                onClick={(event) => handleConnect(event, c)}
+                className={styles.connectorCard}
+              >
+                {cardContent}
+              </Link>
+            ) : (
+              <article className={`${styles.connectorCard} ${styles["connectorCard--disabled"]}`} aria-label={`${c.name}: ${c.status === "coming_soon" ? "coming soon" : c.authType === "oauth2" ? "OAuth provider setup required" : "credential storage setup required"}`}>
+                {cardContent}
+              </article>
+            )}
+          </RevealSection>;
+        })}
       </div>
 
 

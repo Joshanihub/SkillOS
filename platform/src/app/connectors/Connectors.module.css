@@ -158,6 +158,16 @@
   border-color: var(--surface-2);
 }
 
+.catalogMessage {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--space-8);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+}
+
 .cardHeader {
   display: flex;
   justify-content: space-between;

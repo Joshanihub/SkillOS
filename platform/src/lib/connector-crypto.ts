@@ -3,10 +3,15 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 const ALGORITHM = "aes-256-gcm";
 
+export function isConnectorEncryptionConfigured(): boolean {
+  const value = process.env.CONNECTOR_ENCRYPTION_KEY;
+  return Boolean(value && /^[a-fA-F0-9]{64}$/.test(value) && !/^0{64}$/i.test(value));
+}
+
 function encryptionKey(): Buffer {
   const value = process.env.CONNECTOR_ENCRYPTION_KEY;
-  if (!value || !/^[a-fA-F0-9]{64}$/.test(value)) {
-    throw new Error("CONNECTOR_ENCRYPTION_KEY must be a 64-character hex value.");
+  if (!isConnectorEncryptionConfigured() || !value) {
+    throw new Error("CONNECTOR_ENCRYPTION_KEY must be a unique 64-character hexadecimal value.");
   }
   return Buffer.from(value, "hex");
 }

@@ -45,15 +45,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
   try {
     await prisma.userConnector.upsert({
       where: { userId_connectorId: { userId: session.user.id, connectorId: result.connector.id } },
-      create: { userId: session.user.id, connectorId: result.connector.id, encryptedConfig: encryptConnectorConfig({ secret: parsed.data.secret }), testedAt: new Date() },
-      update: { encryptedConfig: encryptConnectorConfig({ secret: parsed.data.secret }), testedAt: new Date(), revokedAt: null },
+      create: { userId: session.user.id, connectorId: result.connector.id, encryptedConfig: encryptConnectorConfig({ secret: parsed.data.secret }), testedAt: null },
+      update: { encryptedConfig: encryptConnectorConfig({ secret: parsed.data.secret }), testedAt: null, revokedAt: null },
     });
   } catch (error) {
     console.error("[connectors] unable to save encrypted connector configuration", error);
     return NextResponse.json({ error: "Connector credential storage is not configured." }, { status: 503 });
   }
 
-  return NextResponse.json({ connected: true });
+  return NextResponse.json({ credentialStored: true, tested: false });
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
