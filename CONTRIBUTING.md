@@ -1,4 +1,4 @@
-﻿# Contributing to SkillOS
+# Contributing to SkillOS
 
 Thank you for contributing. Every skill you add becomes part of the world's shared AI infrastructure.
 
@@ -60,7 +60,7 @@ Run through every checkbox in the test-harness before submitting:
 - [ ] Collaboration Contract is typed (YAML format)
 - [ ] No language assumed as default
 - [ ] No region or infrastructure assumed as default
-- [ ] License is MIT
+- [ ] License is Apache-2.0 (for skills, standard, and runtime)
 
 ### Step 3 — Place
 
@@ -219,6 +219,26 @@ The project is better with your region represented.
 
 ---
 
+## Contributor License Agreement (CLA)
+
+All contributors to SkillOS must agree to the Contributor License Agreement (CLA) before pull requests can be merged.
+
+### Why a CLA?
+The CLA protects both you as a contributor and the global user base:
+1. **Clear Intellectual Property**: Confirms you own the code or skill you are contributing and have the right to license it.
+2. **Dual-Licensing Protection**: Ensures contributions to the Skill Definition Standard (`standard/`), skill definitions (`registry/`), and MCP runtime (`runtime/`) are licensed under **Apache 2.0**, while contributions to the hosted web platform (`platform/`) are licensed under **BSL 1.1**.
+3. **Patent Grant**: Confirms you grant an explicit patent license to everyone using your contribution according to Apache 2.0 terms.
+4. **Permanent Open Source**: Guarantees that public skill definitions remain accessible and unencumbered forever.
+
+### Signing the CLA
+When you open your first Pull Request, the automated CLA Assistant workflow will prompt you to review and sign the agreement directly within the PR discussion by adding a comment:
+```markdown
+I have read the CLA Document and I hereby sign the CLA
+```
+For corporate contributions made on behalf of an employer, please ensure your organization's legal/open-source contact coordinates corporate CLA execution.
+
+---
+
 ## Getting Help
 
 - **Questions about the SDS?** Open an issue labeled \question\
@@ -236,4 +256,4 @@ Your contribution endures. Future versions of your skill carry your name.
 
 ---
 
-*CONTRIBUTING.md · SkillOS v1.0 · MIT License · Owned by the world*
+*CONTRIBUTING.md · SkillOS v2.0 · Apache-2.0 & BSL-1.1 · Governed Open Infrastructure*
