@@ -66,6 +66,19 @@ logAuthStage("configuration", {
   googleClientConfigured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
 });
 
+/**
+ * Ensures redirect destinations are internal relative paths.
+ * Blocks external domains (CWE-601), protocol-relative schemes (//evil.com),
+ * and Windows backslash bypasses (/\evil.com).
+ */
+export function isSafeRedirect(value: string | null | undefined): boolean {
+  if (!value) return false;
+  if (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) {
+    return true;
+  }
+  return false;
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter: PrismaAdapter(prisma),
   providers: [
@@ -170,6 +183,21 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
 
       return session;
+    },
+
+    async redirect({ url, baseUrl }) {
+      if (isSafeRedirect(url)) {
+        return `${baseUrl}${url}`;
+      }
+      try {
+        const parsed = new URL(url);
+        if (parsed.origin === baseUrl && isSafeRedirect(parsed.pathname + parsed.search + parsed.hash)) {
+          return url;
+        }
+      } catch {
+        // malformed URL
+      }
+      return `${baseUrl}/dashboard`;
     },
   },
 

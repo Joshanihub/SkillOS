@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { auth, signIn } from "@/lib/auth";
+import { auth, isSafeRedirect, signIn } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { GithubLogo } from "@phosphor-icons/react/dist/ssr";
 
@@ -32,12 +32,13 @@ export default async function LoginPage({
 }) {
   const session = await auth();
   const params = await searchParams;
+  const redirectTo = isSafeRedirect(params.from) ? params.from! : "/dashboard";
   const googleSignInConfigured = Boolean(
     process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
   );
 
   // Already signed in — redirect
-  if (session) redirect(params.from ?? "/dashboard");
+  if (session) redirect(redirectTo);
 
   return (
     <div
@@ -80,7 +81,7 @@ export default async function LoginPage({
 
         <form action={async () => {
           "use server";
-          await signIn("github", { redirectTo: params.from ?? "/dashboard" });
+          await signIn("github", { redirectTo });
         }}>
           <button
             type="submit"
@@ -96,7 +97,7 @@ export default async function LoginPage({
         {googleSignInConfigured && (
           <form action={async () => {
             "use server";
-            await signIn("google", { redirectTo: params.from ?? "/dashboard" });
+            await signIn("google", { redirectTo });
           }} style={{ marginTop: "var(--space-3)" }}>
             <button
               type="submit"
