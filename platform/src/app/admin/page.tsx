@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { ChartBar, ChartLine, ClipboardText, Hash, Lightning } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
 import { getAllSkills } from "@/lib/skill-reader";
 import styles from "./Admin.module.css";
@@ -10,13 +11,11 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin — SkillOS" };
 
 const ADMIN_NAV = [
-  { href: "/admin",             label: "Overview",    icon: "📊" },
-  { href: "/admin/skills",      label: "Skills",      icon: "⚡" },
-  { href: "/admin/users",       label: "Users",       icon: "👥" },
-  { href: "/admin/rate-limits", label: "Rate Limits", icon: "🔢" },
-  { href: "/admin/review",      label: "PR Review",   icon: "📋" },
-  { href: "/admin/connectors",  label: "Connectors",  icon: "🔌" },
-  { href: "/admin/analytics",   label: "Analytics",   icon: "📈" },
+  { href: "/admin",             label: "Overview",    icon: ChartBar },
+  { href: "/admin/skills",      label: "Skills",      icon: Lightning },
+  { href: "/admin/rate-limits", label: "Rate Limits", icon: Hash },
+  { href: "/admin/review",      label: "PR Review",   icon: ClipboardText },
+  { href: "/admin/analytics",   label: "Analytics",   icon: ChartLine },
 ];
 
 export default async function AdminPage() {
@@ -26,41 +25,49 @@ export default async function AdminPage() {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
 
-  const [
-    totalUsers,
-    subscriptionsByPlan,
-    totalActivationsToday,
-    pendingReviews,
-    recentAudit,
-    allSkills,
-  ] = await Promise.all([
-    prisma.user.count(),
-    prisma.subscription.groupBy({
-      by: ["plan"],
-      _count: true,
-    }),
-    prisma.skillActivation.count({ where: { createdAt: { gte: today } } }),
-    prisma.skillRecording.count({ where: { status: "pending_review" } }),
-    prisma.adminAuditLog.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 5,
-      select: { id: true, action: true, targetType: true, targetId: true, createdAt: true },
-    }),
-    getAllSkills(),
-  ]);
+  let totalUsers = 0;
+  let subscriptionsByPlan: Array<{ plan: string; count: number }> = [];
+  let totalActivationsToday = 0;
+  let pendingReviews = 0;
+  let recentAudit: Array<{ id: string; action: string; targetType: string; targetId: string; createdAt: Date }> = [];
+  let skillCount = 0;
+  let dataAvailable = true;
+
+  try {
+    const [registeredUsers, subscriptionGroups, activationsToday, recordingsPendingReview, auditEntries, registrySkills] = await Promise.all([
+      prisma.user.count(),
+      prisma.subscription.groupBy({ by: ["plan"], _count: true }),
+      prisma.skillActivation.count({ where: { createdAt: { gte: today } } }),
+      prisma.skillRecording.count({ where: { status: "pending_review" } }),
+      prisma.adminAuditLog.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: { id: true, action: true, targetType: true, targetId: true, createdAt: true },
+      }),
+      getAllSkills(),
+    ]);
+    totalUsers = registeredUsers;
+    subscriptionsByPlan = subscriptionGroups.map((entry) => ({ plan: entry.plan, count: entry._count }));
+    totalActivationsToday = activationsToday;
+    pendingReviews = recordingsPendingReview;
+    recentAudit = auditEntries;
+    skillCount = registrySkills.length;
+  } catch {
+    dataAvailable = false;
+    process.stderr.write("[SkillOS Admin] Dashboard data is unavailable.\n");
+  }
 
   // Build plan breakdown map
   const planMap: Record<string, number> = { free: 0, pro: 0, team: 0, enterprise: 0 };
   for (const row of subscriptionsByPlan) {
-    const plan = row.plan as string;
-    if (plan in planMap) planMap[plan] = row._count as number;
+    if (row.plan in planMap) planMap[row.plan] = row.count;
   }
 
   const stats = [
-    { label: "Total Users",       value: totalUsers.toLocaleString(), delta: "all time"    },
-    { label: "Skills in Registry",value: allSkills.length.toString(), delta: "from registry" },
-    { label: "Pending Reviews",   value: pendingReviews.toString(),   delta: "needs action", alert: pendingReviews > 0 },
-    { label: "Activations Today", value: totalActivationsToday.toLocaleString(), delta: "today" },
+    { label: "Total Users",       value: dataAvailable ? totalUsers.toLocaleString() : "—", delta: dataAvailable ? "all time" : "unavailable" },
+    { label: "Skills in Registry",value: dataAvailable ? skillCount.toString() : "—", delta: dataAvailable ? "from registry" : "unavailable" },
+    { label: "Pending Reviews",   value: dataAvailable ? pendingReviews.toString() : "—", delta: dataAvailable ? "needs action" : "unavailable", alert: dataAvailable && pendingReviews > 0 },
+    { label: "Activations Today", value: dataAvailable ? totalActivationsToday.toLocaleString() : "—", delta: dataAvailable ? "today" : "unavailable" },
   ];
 
   return (
@@ -71,10 +78,10 @@ export default async function AdminPage() {
           Admin
         </div>
         <nav className={styles.navMenu}>
-          {ADMIN_NAV.map(({ href, label, icon }) => (
+          {ADMIN_NAV.map(({ href, label, icon: Icon }) => (
             <Link key={href} href={href} className={styles.navLink}>
-              <span className={styles.navIcon}>{icon}</span>{label}
-              {label === "PR Review" && pendingReviews > 0 && (
+              <span className={styles.navIcon}><Icon size={17} aria-hidden="true" /></span>{label}
+              {label === "PR Review" && dataAvailable && pendingReviews > 0 && (
                 <span className={styles.navBadge}>
                   {pendingReviews}
                 </span>
@@ -87,6 +94,7 @@ export default async function AdminPage() {
       {/* Main content */}
       <div className={styles.adminMain}>
         <h1 className={styles.pageTitle}>Overview</h1>
+        {!dataAvailable && <p className={styles.emptyState} role="status">Administrative data is temporarily unavailable. No count is being inferred.</p>}
 
         {/* Stats row */}
         <div className={styles.statsRow}>
@@ -107,7 +115,7 @@ export default async function AdminPage() {
           {/* Users by plan */}
           <div className="card">
             <h2 className={styles.cardTitle}>Users by Plan</h2>
-            {Object.entries(planMap).map(([plan, count]) => {
+            {dataAvailable ? Object.entries(planMap).map(([plan, count]) => {
               const pct = totalUsers > 0 ? Math.round((count / totalUsers) * 100) : 0;
               return (
                 <div key={plan} className={styles.planRow}>
@@ -120,7 +128,7 @@ export default async function AdminPage() {
                   </div>
                 </div>
               );
-            })}
+            }) : <p className={styles.emptyState}>Subscription data is temporarily unavailable.</p>}
           </div>
 
           {/* Provider Configuration */}
@@ -147,7 +155,9 @@ export default async function AdminPage() {
               <h2>Recent Actions</h2>
 
             </div>
-            {recentAudit.length > 0 ? (
+            {!dataAvailable ? (
+              <p className={styles.emptyState}>Audit data is temporarily unavailable.</p>
+            ) : recentAudit.length > 0 ? (
               <div className={styles.auditList}>
                 {recentAudit.map((log) => (
                   <div key={log.id} className={styles.auditItem}>
@@ -172,7 +182,7 @@ export default async function AdminPage() {
           <div className={styles.actionGroup}>
             <Link href="/admin/skills"      className="btn btn--secondary" id="admin-manage-skills">Manage Skills</Link>
             <Link href="/admin/review"      className="btn btn--primary"   id="admin-review-prs">
-              Review PRs {pendingReviews > 0 && `(${pendingReviews})`}
+              Review PRs {dataAvailable && pendingReviews > 0 && `(${pendingReviews})`}
             </Link>
             <Link href="/admin/rate-limits" className="btn btn--secondary" id="admin-rate-limits">Edit Rate Limits</Link>
           </div>

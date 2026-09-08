@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { ChartBar, ClipboardText, Hash, Lightning, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -19,13 +20,29 @@ const PLAN_COLORS: Record<string, string> = {
   enterprise: "#60a5fa",
 };
 
+const ADMIN_NAV = [
+  { href: "/admin", label: "Overview", icon: ChartBar },
+  { href: "/admin/skills", label: "Skills", icon: Lightning },
+  { href: "/admin/review", label: "PR Review", icon: ClipboardText },
+  { href: "/admin/rate-limits", label: "Rate Limits", icon: Hash },
+];
+
+type RateLimitPolicy = { id: string; plan: string; skillAccessLevel: string; dailyQuota: number; pooled: boolean };
+
 export default async function AdminRateLimitsPage() {
   const session = await auth();
   if (!session || session.user.role !== "admin") redirect("/dashboard");
 
-  const policies = await prisma.rateLimitPolicy.findMany({
-    orderBy: [{ plan: "asc" }, { skillAccessLevel: "asc" }],
-  });
+  let policies: RateLimitPolicy[] = [];
+  let dataAvailable = true;
+  try {
+    policies = await prisma.rateLimitPolicy.findMany({
+      orderBy: [{ plan: "asc" }, { skillAccessLevel: "asc" }],
+    });
+  } catch {
+    dataAvailable = false;
+    process.stderr.write("[SkillOS Admin] Rate-limit storage is unavailable.\n");
+  }
 
   // Build a lookup map for the grid
   const policyMap: Record<string, typeof policies[number]> = {};
@@ -39,14 +56,9 @@ export default async function AdminRateLimitsPage() {
       <aside className={styles.adminSidebar}>
         <div className={styles.sidebarHeader}>Admin</div>
         <nav className={styles.navMenu}>
-          {[
-            ["/admin",             "📊", "Overview"],
-            ["/admin/skills",      "⚡", "Skills"],
-            ["/admin/review",      "📋", "PR Review"],
-            ["/admin/rate-limits", "🔢", "Rate Limits"],
-          ].map(([href, icon, label]) => (
+          {ADMIN_NAV.map(({ href, icon: Icon, label }) => (
             <Link key={href} href={href} className={`${styles.navLink} ${href === "/admin/rate-limits" ? styles["navLink--active"] : ""}`}>
-              <span className={styles.navIcon}>{icon}</span>{label}
+              <span className={styles.navIcon}><Icon size={17} aria-hidden="true" /></span>{label}
             </Link>
           ))}
         </nav>
@@ -57,8 +69,7 @@ export default async function AdminRateLimitsPage() {
           <div>
             <h1>Rate Limit Policies</h1>
             <p className={styles.reviewSubtitle}>
-              {policies.length} policies across {PLAN_ORDER.length} plans × {ACCESS_ORDER.length} access levels.
-              Changes take effect immediately and are audit-logged.
+              {dataAvailable ? `${policies.length} policies across ${PLAN_ORDER.length} plans × ${ACCESS_ORDER.length} access levels. Changes take effect immediately and are audit-logged.` : "Policy storage is temporarily unavailable. No policy can be edited until it recovers."}
             </p>
           </div>
         </div>
@@ -77,7 +88,13 @@ export default async function AdminRateLimitsPage() {
         </div>
 
         {/* Policy grid */}
-        <div className={styles.policyGrid}>
+        {!dataAvailable ? (
+          <div className={`card ${styles.emptyQueue}`} role="status">
+            <div className={styles.emptyQueueIcon}><WarningCircle size={32} weight="duotone" aria-hidden="true" /></div>
+            <h2>Rate-limit policies unavailable</h2>
+            <p className={styles.emptyQueueDesc}>The policy grid is hidden so a storage failure is never mistaken for an empty configuration.</p>
+          </div>
+        ) : <div className={styles.policyGrid}>
           {PLAN_ORDER.map(plan => (
             <div key={plan} className={styles.policyCard} style={{ borderTop: `3px solid ${PLAN_COLORS[plan]}` }}>
               <div className={styles.policyHeader}>
@@ -156,12 +173,13 @@ export default async function AdminRateLimitsPage() {
               </div>
             </div>
           ))}
-        </div>
+        </div>}
 
         <div className={styles.policyWarning}>
-          <p>
-            ⚠️ Changes are applied immediately. Every save creates an <strong>AdminAuditLog</strong> entry with before/after values.
+          <p style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-2)" }}>
+            <WarningCircle size={18} weight="fill" aria-hidden="true" /> <span>Changes are applied immediately. Every save creates an <strong>AdminAuditLog</strong> entry with before/after values.
             Set <code style={{ fontFamily: "var(--font-mono)" }}>dailyQuota = -1</code> for unlimited access.
+            </span>
           </p>
         </div>
       </div>

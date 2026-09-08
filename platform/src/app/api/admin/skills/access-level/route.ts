@@ -32,7 +32,8 @@ export async function POST(req: NextRequest) {
     const form  = await req.formData();
     skillName   = (form.get("skillName") as string) ?? "";
     accessLevel = (form.get("accessLevel") as AccessLevel) ?? "ordinary";
-    featureFlag = form.get("featureFlag") !== null ? form.get("featureFlag") === "true" : undefined;
+    const submittedFeatureFlags = form.getAll("featureFlag");
+    featureFlag = submittedFeatureFlags.length > 0 ? submittedFeatureFlags.includes("true") : undefined;
   }
 
   if (!skillName) {

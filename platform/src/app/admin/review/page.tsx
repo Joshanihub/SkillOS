@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { ChartBar, CheckCircle, ClipboardText, Hash, Lightning, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -23,26 +24,51 @@ const TYPE_LABEL: Record<string, string> = {
   studio_submission:  "Studio Submission",
 };
 
+const ADMIN_NAV = [
+  { href: "/admin", label: "Overview", icon: ChartBar },
+  { href: "/admin/skills", label: "Skills", icon: Lightning },
+  { href: "/admin/review", label: "PR Review", icon: ClipboardText },
+  { href: "/admin/rate-limits", label: "Rate Limits", icon: Hash },
+];
+
+type ReviewContribution = {
+  id: string;
+  status: string;
+  skillName: string;
+  type: string;
+  description: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  prUrl: string | null;
+  reviewNotes: string | null;
+  user: { name: string | null; email: string | null; githubHandle: string | null };
+};
+
 export default async function AdminReviewPage() {
   const session = await auth();
   if (!session || session.user.role !== "admin") redirect("/dashboard");
 
-  const contributions = await prisma.contribution.findMany({
-    where:   { status: { in: ["pending", "changes_requested"] } },
-    orderBy: { createdAt: "desc" },
-    include: {
-      user: { select: { name: true, email: true, githubHandle: true } },
-    },
-  });
-
-  const recentlyReviewed = await prisma.contribution.findMany({
-    where:   { status: { in: ["approved", "rejected"] } },
-    orderBy: { updatedAt: "desc" },
-    take:    10,
-    include: {
-      user: { select: { name: true, githubHandle: true } },
-    },
-  });
+  let contributions: ReviewContribution[] = [];
+  let recentlyReviewed: ReviewContribution[] = [];
+  let dataAvailable = true;
+  try {
+    [contributions, recentlyReviewed] = await Promise.all([
+      prisma.contribution.findMany({
+        where: { status: { in: ["pending", "changes_requested"] } },
+        orderBy: { createdAt: "desc" },
+        include: { user: { select: { name: true, email: true, githubHandle: true } } },
+      }),
+      prisma.contribution.findMany({
+        where: { status: { in: ["approved", "rejected"] } },
+        orderBy: { updatedAt: "desc" },
+        take: 10,
+        include: { user: { select: { name: true, email: true, githubHandle: true } } },
+      }),
+    ]);
+  } catch {
+    dataAvailable = false;
+    process.stderr.write("[SkillOS Admin] Review data is unavailable.\n");
+  }
 
   return (
     <div className={styles.adminLayout}>
@@ -50,15 +76,10 @@ export default async function AdminReviewPage() {
       <aside className={styles.adminSidebar}>
         <div className={styles.sidebarHeader}>Admin</div>
         <nav className={styles.navMenu}>
-          {[
-            ["/admin",             "📊", "Overview"],
-            ["/admin/skills",      "⚡", "Skills"],
-            ["/admin/review",      "📋", "PR Review"],
-            ["/admin/rate-limits", "🔢", "Rate Limits"],
-          ].map(([href, icon, label]) => (
+          {ADMIN_NAV.map(({ href, icon: Icon, label }) => (
             <Link key={href} href={href} className={styles.navLink}>
-              <span className={styles.navIcon}>{icon}</span>{label}
-              {label === "PR Review" && contributions.length > 0 && (
+              <span className={styles.navIcon}><Icon size={17} aria-hidden="true" /></span>{label}
+              {label === "PR Review" && dataAvailable && contributions.length > 0 && (
                 <span className={styles.navBadge}>
                   {contributions.length}
                 </span>
@@ -73,15 +94,21 @@ export default async function AdminReviewPage() {
           <div>
             <h1>Review Queue</h1>
             <p className={styles.reviewSubtitle}>
-              {contributions.length} pending · approve or request changes
+              {dataAvailable ? `${contributions.length} pending · approve or request changes` : "Review data is temporarily unavailable. No action is being inferred."}
             </p>
           </div>
         </div>
 
         {/* Pending queue */}
-        {contributions.length === 0 ? (
+        {!dataAvailable ? (
+          <div className={`card ${styles.emptyQueue}`} role="status">
+            <div className={styles.emptyQueueIcon}><WarningCircle size={32} weight="duotone" aria-hidden="true" /></div>
+            <h2>Review queue unavailable</h2>
+            <p className={styles.emptyQueueDesc}>No approval or rejection actions are shown until storage recovers.</p>
+          </div>
+        ) : contributions.length === 0 ? (
           <div className={`card ${styles.emptyQueue}`}>
-            <div className={styles.emptyQueueIcon}>✅</div>
+            <div className={styles.emptyQueueIcon}><CheckCircle size={32} weight="duotone" aria-hidden="true" /></div>
             <h2>Queue is clear</h2>
             <p className={styles.emptyQueueDesc}>No pending contributions at this time.</p>
           </div>
@@ -160,7 +187,7 @@ export default async function AdminReviewPage() {
         )}
 
         {/* Recently reviewed */}
-        {recentlyReviewed.length > 0 && (
+        {dataAvailable && recentlyReviewed.length > 0 && (
           <>
             <h2 className={styles.cardTitle}>Recently Reviewed</h2>
             <div className={`card ${styles.tableContainer}`}>

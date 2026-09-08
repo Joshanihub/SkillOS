@@ -38,9 +38,9 @@ export async function POST(req: NextRequest) {
     skillAccessLevel = (form.get("skillAccessLevel") as string) ?? "";
   }
 
-  if (!id || isNaN(dailyQuota)) {
+  if (!id || !Number.isInteger(dailyQuota) || dailyQuota < -1 || dailyQuota > 1_000_000) {
     if (contentType.includes("application/json")) {
-      return NextResponse.json({ error: "id and valid dailyQuota are required" }, { status: 400 });
+      return NextResponse.json({ error: "id and an integer dailyQuota from -1 to 1,000,000 are required" }, { status: 400 });
     }
     return NextResponse.redirect(new URL("/admin/rate-limits?error=invalid", req.url));
   }

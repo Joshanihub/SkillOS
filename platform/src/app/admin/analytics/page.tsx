@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ChartBar, ChartLine, ClipboardText, Hash, Lightning, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getAllSkills } from "@/lib/skill-reader";
@@ -11,11 +12,11 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Analytics — SkillOS Admin" };
 
 const ADMIN_NAV = [
-  { href: "/admin",             label: "Overview",   icon: "📊" },
-  { href: "/admin/skills",      label: "Skills",     icon: "⚡" },
-  { href: "/admin/rate-limits", label: "Rate Limits",icon: "🔢" },
-  { href: "/admin/review",      label: "PR Review",  icon: "📋" },
-  { href: "/admin/analytics",   label: "Analytics",  icon: "📈" },
+  { href: "/admin",             label: "Overview",   icon: ChartBar },
+  { href: "/admin/skills",      label: "Skills",     icon: Lightning },
+  { href: "/admin/rate-limits", label: "Rate Limits",icon: Hash },
+  { href: "/admin/review",      label: "PR Review",  icon: ClipboardText },
+  { href: "/admin/analytics",   label: "Analytics",  icon: ChartLine },
 ];
 
 export default async function AnalyticsPage() {
@@ -24,38 +25,38 @@ export default async function AnalyticsPage() {
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const [topSkills, totalActivations, contributionStats, allSkills, recentActivations] =
-    await Promise.all([
-      // Top 10 most activated skills all-time
+  let topSkills: Array<{ skillName: string; _count: { skillName: number } }> = [];
+  let totalActivations = 0;
+  let recentActivations = 0;
+  let tierCounts = [0, 1, 2, 3, 4].map((tier) => ({ tier, count: 0 }));
+  let contributionStats: Array<{ status: string; count: number }> = [];
+  let dataAvailable = true;
+  try {
+    const [activatedSkills, activationCount, contributionGroups, registrySkills, sevenDayActivationCount] = await Promise.all([
       prisma.skillActivation.groupBy({
         by: ["skillName"],
         _count: { skillName: true },
         orderBy: { _count: { skillName: "desc" } },
         take: 10,
       }),
-      // Total activations all time
       prisma.skillActivation.count(),
-      // Contribution pipeline breakdown
-      prisma.contribution.groupBy({
-        by: ["status"],
-        _count: true,
-      }),
-      // Skills by tier
+      prisma.contribution.groupBy({ by: ["status"], _count: true }),
       getAllSkills(),
-      // Activations in last 7 days
-      prisma.skillActivation.count({
-        where: { createdAt: { gte: sevenDaysAgo } },
-      }),
+      prisma.skillActivation.count({ where: { createdAt: { gte: sevenDaysAgo } } }),
     ]);
-
-  const tierCounts = [0, 1, 2, 3, 4].map((tier) => ({
-    tier,
-    count: allSkills.filter((s) => s.tier === tier).length,
-  }));
+    topSkills = activatedSkills;
+    totalActivations = activationCount;
+    recentActivations = sevenDayActivationCount;
+    tierCounts = tierCounts.map(({ tier }) => ({ tier, count: registrySkills.filter((skill) => skill.tier === tier).length }));
+    contributionStats = contributionGroups.map((entry) => ({ status: entry.status, count: entry._count }));
+  } catch {
+    dataAvailable = false;
+    process.stderr.write("[SkillOS Admin] Analytics data is unavailable.\n");
+  }
 
   const contribMap: Record<string, number> = {};
   for (const row of contributionStats) {
-    contribMap[row.status as string] = row._count as number;
+    contribMap[row.status] = row.count;
   }
 
   return (
@@ -64,14 +65,14 @@ export default async function AnalyticsPage() {
       <aside className={styles.adminSidebar}>
         <p className={styles.sidebarHeader}>Admin</p>
         <nav className={styles.navMenu}>
-          {ADMIN_NAV.map((item) => (
+          {ADMIN_NAV.map(({ href, icon: Icon, label }) => (
             <Link
-              key={item.href}
-              href={item.href}
-              className={`${styles.navItem} ${item.href === "/admin/analytics" ? styles.navItemActive : ""}`}
+              key={href}
+              href={href}
+              className={`${styles.navItem} ${href === "/admin/analytics" ? styles.navItemActive : ""}`}
             >
-              <span className={styles.navIcon}>{item.icon}</span>
-              {item.label}
+              <span className={styles.navIcon}><Icon size={17} aria-hidden="true" /></span>
+              {label}
             </Link>
           ))}
         </nav>
@@ -83,6 +84,7 @@ export default async function AnalyticsPage() {
           <div>
             <h1 className={styles.adminTitle}>Analytics</h1>
             <p className={styles.adminSubtitle}>Skill activation trends and contribution pipeline health.</p>
+            {!dataAvailable && <p className={analyticsStyles.empty} role="status"><WarningCircle size={16} aria-hidden="true" /> Analytics storage is temporarily unavailable. Counts are not being inferred.</p>}
           </div>
         </div>
 
@@ -90,19 +92,19 @@ export default async function AnalyticsPage() {
         <div className={analyticsStyles.statGrid}>
           <div className={analyticsStyles.stat}>
             <span className={analyticsStyles.statLabel}>Total Activations</span>
-            <span className={analyticsStyles.statValue}>{totalActivations.toLocaleString()}</span>
+            <span className={analyticsStyles.statValue}>{dataAvailable ? totalActivations.toLocaleString() : "—"}</span>
           </div>
           <div className={analyticsStyles.stat}>
             <span className={analyticsStyles.statLabel}>Last 7 Days</span>
-            <span className={analyticsStyles.statValue}>{recentActivations.toLocaleString()}</span>
+            <span className={analyticsStyles.statValue}>{dataAvailable ? recentActivations.toLocaleString() : "—"}</span>
           </div>
           <div className={analyticsStyles.stat}>
             <span className={analyticsStyles.statLabel}>Skills in Registry</span>
-            <span className={analyticsStyles.statValue}>{allSkills.length}</span>
+            <span className={analyticsStyles.statValue}>{dataAvailable ? tierCounts.reduce((total, tier) => total + tier.count, 0) : "—"}</span>
           </div>
           <div className={analyticsStyles.stat}>
             <span className={analyticsStyles.statLabel}>Pending Reviews</span>
-            <span className={analyticsStyles.statValue}>{contribMap["pending"] ?? 0}</span>
+            <span className={analyticsStyles.statValue}>{dataAvailable ? contribMap["pending"] ?? 0 : "—"}</span>
           </div>
         </div>
 
@@ -110,7 +112,9 @@ export default async function AnalyticsPage() {
           {/* ── Top Skills ─────────────────────────────────────────────── */}
           <section className={analyticsStyles.panel}>
             <h2 className={analyticsStyles.panelTitle}>Top Skills by Activations</h2>
-            {topSkills.length === 0 ? (
+            {!dataAvailable ? (
+              <p className={analyticsStyles.empty}>Top-skill data is temporarily unavailable.</p>
+            ) : topSkills.length === 0 ? (
               <p className={analyticsStyles.empty}>No activations recorded yet.</p>
             ) : (
               <ol className={analyticsStyles.skillList}>
@@ -145,20 +149,20 @@ export default async function AnalyticsPage() {
             {/* Tier Breakdown */}
             <section className={analyticsStyles.panel}>
               <h2 className={analyticsStyles.panelTitle}>Skills by Tier</h2>
-              <div className={analyticsStyles.tierGrid}>
+              {dataAvailable ? <div className={analyticsStyles.tierGrid}>
                 {tierCounts.map(({ tier, count }) => (
                   <div key={tier} className={analyticsStyles.tierCell}>
                     <span className={analyticsStyles.tierLabel}>Tier {tier}</span>
                     <span className={analyticsStyles.tierCount}>{count}</span>
                   </div>
                 ))}
-              </div>
+              </div> : <p className={analyticsStyles.empty}>Tier data is temporarily unavailable.</p>}
             </section>
 
             {/* Contribution Pipeline */}
             <section className={analyticsStyles.panel}>
               <h2 className={analyticsStyles.panelTitle}>Contribution Pipeline</h2>
-              <div className={analyticsStyles.pipelineGrid}>
+              {dataAvailable ? <div className={analyticsStyles.pipelineGrid}>
                 {[
                   { key: "pending",            label: "Pending",    color: "var(--accent)" },
                   { key: "approved",           label: "Approved",   color: "#22c55e" },
@@ -172,7 +176,7 @@ export default async function AnalyticsPage() {
                     </span>
                   </div>
                 ))}
-              </div>
+              </div> : <p className={analyticsStyles.empty}>Contribution data is temporarily unavailable.</p>}
             </section>
           </div>
         </div>
