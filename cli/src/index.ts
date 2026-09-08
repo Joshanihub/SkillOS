@@ -43,4 +43,23 @@ program
     console.log(chalk.yellow("Note: CLI activation is currently a stub. Use the platform UI or SDK for full execution."));
   });
 
+import { installMcpIntegration } from "./installer";
+
+program
+  .command("install")
+  .alias("connect")
+  .description("Automatically configure Claude Desktop, Cursor, or your IDE with SkillOS MCP Server")
+  .option("-c, --claude", "Configure Claude Desktop")
+  .option("-u, --cursor", "Configure Cursor IDE")
+  .option("-a, --all", "Configure all detected clients", false)
+  .option("-r, --remote <url>", "Use a remote MCP HTTP/SSE endpoint (e.g. http://localhost:8080/sse)")
+  .action(async (opts) => {
+    await installMcpIntegration({
+      claude: opts.claude,
+      cursor: opts.cursor,
+      all: opts.all || (!opts.claude && !opts.cursor),
+      remoteUrl: opts.remote,
+    });
+  });
+
 program.parse();

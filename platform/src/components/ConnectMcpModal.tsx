@@ -2,18 +2,29 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Terminal, X, Copy, Check, Sparkle, Desktop, ArrowSquareOut } from "@phosphor-icons/react";
+import {
+  Terminal,
+  X,
+  Copy,
+  Check,
+  Sparkle,
+  Desktop,
+  ArrowSquareOut,
+  Lightning,
+  DownloadSimple,
+} from "@phosphor-icons/react";
 
 interface ConnectMcpModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-type TabType = "claude" | "cursor" | "remote" | "cli";
+type TabType = "auto" | "claude" | "cursor" | "remote";
 
 export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
-  const [activeTab, setActiveTab] = useState<TabType>("claude");
+  const [activeTab, setActiveTab] = useState<TabType>("auto");
   const [copied, setCopied] = useState(false);
+  const [copiedCommand, setCopiedCommand] = useState(false);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -31,7 +42,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
 
   if (!isOpen) return null;
 
-  const SNIPPETS: Record<TabType, { title: string; filename: string; code: string; notes: string }> = {
+  const SNIPPETS: Record<"claude" | "cursor" | "remote", { title: string; filename: string; code: string; notes: string }> = {
     claude: {
       title: "Claude Desktop Integration",
       filename: "claude_desktop_config.json",
@@ -47,7 +58,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         null,
         2
       ),
-      notes: "Add this configuration to your Claude Desktop config file to expose all 28 SkillOS tools directly inside Claude.",
+      notes: "Place this in %APPDATA%\\Claude\\claude_desktop_config.json (Windows) or ~/Library/Application Support/Claude/claude_desktop_config.json (macOS).",
     },
     cursor: {
       title: "Cursor IDE Integration",
@@ -64,7 +75,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         null,
         2
       ),
-      notes: "Place this in your workspace's .cursor/mcp.json file. Cursor's agent will dynamically call SkillOS skills during development.",
+      notes: "Place this in your workspace's .cursor/mcp.json file to give Cursor's agent access to all SkillOS tools.",
     },
     remote: {
       title: "Remote MCP Server (HTTP / SSE)",
@@ -73,7 +84,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         {
           mcpServers: {
             "skillos-remote": {
-              url: "http://localhost:8080/sse",
+              url: "https://skill-os-rust.vercel.app/api/mcp",
               headers: {
                 Authorization: "Bearer ${MCP_AUTH_TOKEN}",
               },
@@ -83,29 +94,31 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         null,
         2
       ),
-      notes: "Run 'npm run http' inside the runtime/ directory to serve SkillOS skills over Server-Sent Events (SSE).",
-    },
-    cli: {
-      title: "SkillOS Command Line Interface",
-      filename: "Terminal",
-      code: `# Run any skill directly from your shell:
-npx @skillos/cli run fact-checker "Verify Article 83 regulatory thresholds"
-
-# Start the MCP local server:
-cd runtime && npm run dev
-
-# Audit registry skills:
-npm run sync:registry`,
-      notes: "The SkillOS CLI allows developers and automated CI pipelines to execute skills without a browser.",
+      notes: "Connects your local IDE to the hosted SkillOS MCP server via Server-Sent Events (SSE).",
     },
   };
 
-  const current = SNIPPETS[activeTab];
-
-  function copyCode() {
-    navigator.clipboard.writeText(current.code);
+  function copyCode(text: string) {
+    navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  }
+
+  function copyInstallCommand() {
+    navigator.clipboard.writeText("npx @skillos/cli install");
+    setCopiedCommand(true);
+    setTimeout(() => setCopiedCommand(false), 2000);
+  }
+
+  function downloadClaudeConfig() {
+    const config = SNIPPETS.claude.code;
+    const blob = new Blob([config], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "claude_desktop_config.json";
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -168,7 +181,7 @@ npm run sync:registry`,
             </div>
             <div>
               <h2 style={{ fontSize: "var(--text-lg, 1.125rem)", fontWeight: 700, margin: 0, color: "var(--text-primary, #fff)" }}>
-                Connect SkillOS to your IDE
+                Connect SkillOS to your Agent
               </h2>
               <p style={{ fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)", margin: 0 }}>
                 Instant Model Context Protocol (MCP) plug-and-play integration
@@ -205,10 +218,10 @@ npm run sync:registry`,
           }}
         >
           {[
+            { id: "auto", label: "⚡ 1-Click Auto Install", icon: <Lightning size={14} weight="fill" /> },
             { id: "claude", label: "Claude Desktop", icon: <Desktop size={14} /> },
             { id: "cursor", label: "Cursor IDE", icon: <Sparkle size={14} /> },
             { id: "remote", label: "Remote SSE", icon: <Terminal size={14} /> },
-            { id: "cli", label: "CLI Direct", icon: <Terminal size={14} /> },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -236,59 +249,172 @@ npm run sync:registry`,
           ))}
         </div>
 
-        {/* Content */}
+        {/* Tab Content */}
         <div style={{ padding: "var(--space-6)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-2)" }}>
-            <span style={{ fontSize: "var(--text-xs, 0.75rem)", fontWeight: 700, color: "var(--text-tertiary, #71717a)", textTransform: "uppercase" }}>
-              Target: {current.filename}
-            </span>
-            <button
-              onClick={copyCode}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                background: copied ? "rgba(34,197,94,0.15)" : "var(--surface-2, rgba(255,255,255,0.06))",
-                color: copied ? "#22c55e" : "var(--text-primary, #fff)",
-                border: "1px solid var(--border-default, rgba(255,255,255,0.1))",
-                borderRadius: "var(--radius-md, 6px)",
-                padding: "4px 10px",
-                fontSize: "var(--text-xs, 0.75rem)",
-                fontWeight: 600,
-                cursor: "pointer",
-                transition: "all 150ms",
-              }}
-            >
-              {copied ? <Check size={14} weight="bold" /> : <Copy size={14} />}
-              {copied ? "Copied to clipboard!" : "Copy config"}
-            </button>
-          </div>
+          {activeTab === "auto" ? (
+            <div>
+              <div
+                style={{
+                  background: "linear-gradient(135deg, rgba(232,96,31,0.1) 0%, rgba(232,96,31,0.02) 100%)",
+                  border: "1.5px solid var(--accent-border, rgba(232,96,31,0.3))",
+                  borderRadius: "var(--radius-xl, 12px)",
+                  padding: "var(--space-5)",
+                  marginBottom: "var(--space-5)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "var(--space-2)", marginBottom: "var(--space-3)" }}>
+                  <span style={{ fontSize: "var(--text-xs, 0.75rem)", fontWeight: 700, color: "var(--accent, #e8601f)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                    Automated Zero-Configuration Installer
+                  </span>
+                  <span style={{ fontSize: "var(--text-xs, 0.75rem)", background: "rgba(34,197,94,0.15)", color: "#22c55e", padding: "2px 8px", borderRadius: "999px", fontWeight: 600 }}>
+                    Recommended
+                  </span>
+                </div>
+                <p style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--text-primary, #fff)", lineHeight: 1.6, margin: 0 }}>
+                  Run this single command in your terminal. It automatically detects your operating system, locates Claude Desktop and Cursor config files, and injects SkillOS with zero manual JSON editing.
+                </p>
 
-          <pre
-            style={{
-              margin: 0,
-              padding: "var(--space-4)",
-              background: "var(--surface-1, #0a0a0c)",
-              border: "1px solid var(--border-default, rgba(255,255,255,0.1))",
-              borderRadius: "var(--radius-lg, 10px)",
-              fontSize: "var(--text-xs, 0.75rem)",
-              fontFamily: "monospace",
-              color: "var(--text-primary, #e4e4e7)",
-              lineHeight: 1.6,
-              overflowX: "auto",
-              maxHeight: 220,
-            }}
-          >
-            <code>{current.code}</code>
-          </pre>
+                <div
+                  style={{
+                    marginTop: "var(--space-4)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    background: "#000",
+                    border: "1px solid var(--border-default, rgba(255,255,255,0.1))",
+                    borderRadius: "var(--radius-md, 8px)",
+                    padding: "var(--space-3) var(--space-4)",
+                    gap: "var(--space-3)",
+                  }}
+                >
+                  <code style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--accent, #e8601f)", fontWeight: 600, fontFamily: "monospace" }}>
+                    npx @skillos/cli install
+                  </code>
+                  <button
+                    type="button"
+                    onClick={copyInstallCommand}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      background: copiedCommand ? "#22c55e" : "var(--accent, #e8601f)",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "var(--radius-sm, 6px)",
+                      padding: "6px 14px",
+                      fontSize: "var(--text-xs, 0.75rem)",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      transition: "all 150ms",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {copiedCommand ? <Check size={14} weight="bold" /> : <Copy size={14} />}
+                    {copiedCommand ? "Copied!" : "Copy Command"}
+                  </button>
+                </div>
+              </div>
 
-          <p style={{ marginTop: "var(--space-4)", fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)", lineHeight: 1.6 }}>
-            {current.notes}
-          </p>
+              {/* Download Option */}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "var(--space-4)",
+                  background: "var(--surface-1, #0a0a0c)",
+                  border: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
+                  borderRadius: "var(--radius-lg, 10px)",
+                  marginBottom: "var(--space-4)",
+                }}
+              >
+                <div>
+                  <h4 style={{ margin: 0, fontSize: "var(--text-sm, 0.875rem)", fontWeight: 600, color: "var(--text-primary, #fff)" }}>
+                    Prefer not using the terminal?
+                  </h4>
+                  <p style={{ margin: 0, fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)" }}>
+                    Download a ready-to-use <code>claude_desktop_config.json</code> directly.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={downloadClaudeConfig}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    background: "var(--surface-2, rgba(255,255,255,0.08))",
+                    color: "var(--text-primary, #fff)",
+                    border: "1px solid var(--border-default, rgba(255,255,255,0.12))",
+                    borderRadius: "var(--radius-md, 6px)",
+                    padding: "6px 12px",
+                    fontSize: "var(--text-xs, 0.75rem)",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  <DownloadSimple size={14} />
+                  Download JSON
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              {/* Manual JSON Config */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-2)" }}>
+                <span style={{ fontSize: "var(--text-xs, 0.75rem)", fontWeight: 700, color: "var(--text-tertiary, #71717a)", textTransform: "uppercase" }}>
+                  Target: {SNIPPETS[activeTab].filename}
+                </span>
+                <button
+                  onClick={() => copyCode(SNIPPETS[activeTab].code)}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    background: copied ? "rgba(34,197,94,0.15)" : "var(--surface-2, rgba(255,255,255,0.06))",
+                    color: copied ? "#22c55e" : "var(--text-primary, #fff)",
+                    border: "1px solid var(--border-default, rgba(255,255,255,0.1))",
+                    borderRadius: "var(--radius-md, 6px)",
+                    padding: "4px 10px",
+                    fontSize: "var(--text-xs, 0.75rem)",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    transition: "all 150ms",
+                  }}
+                >
+                  {copied ? <Check size={14} weight="bold" /> : <Copy size={14} />}
+                  {copied ? "Copied!" : "Copy config"}
+                </button>
+              </div>
 
+              <pre
+                style={{
+                  margin: 0,
+                  padding: "var(--space-4)",
+                  background: "var(--surface-1, #0a0a0c)",
+                  border: "1px solid var(--border-default, rgba(255,255,255,0.1))",
+                  borderRadius: "var(--radius-lg, 10px)",
+                  fontSize: "var(--text-xs, 0.75rem)",
+                  fontFamily: "monospace",
+                  color: "var(--text-primary, #e4e4e7)",
+                  lineHeight: 1.6,
+                  overflowX: "auto",
+                  maxHeight: 200,
+                }}
+              >
+                <code>{SNIPPETS[activeTab].code}</code>
+              </pre>
+
+              <p style={{ marginTop: "var(--space-3)", fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)", lineHeight: 1.6 }}>
+                {SNIPPETS[activeTab].notes}
+              </p>
+            </div>
+          )}
+
+          {/* Footer status */}
           <div
             style={{
-              marginTop: "var(--space-5)",
+              marginTop: "var(--space-4)",
               padding: "var(--space-3) var(--space-4)",
               background: "rgba(232,96,31,0.06)",
               border: "1px solid var(--accent-border, rgba(232,96,31,0.25))",
@@ -305,6 +431,7 @@ npm run sync:registry`,
             </span>
             <Link
               href="/skills"
+              onClick={onClose}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
