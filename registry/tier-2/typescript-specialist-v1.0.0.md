@@ -6,7 +6,7 @@ status: stable
 domain: Software Engineering
 subdomain: Programming Languages, Type Systems, Developer Tooling
 tier: 2
-license: MIT
+license:       Apache-2.0
 created: 2026-07-18
 last_reviewed: 2026-07-18
 languages: [en, es, fr, zh, ja]

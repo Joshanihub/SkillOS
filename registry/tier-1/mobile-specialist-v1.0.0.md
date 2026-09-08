@@ -6,7 +6,7 @@ status: stable
 domain: Software Engineering
 subdomain: Mobile Application Development, Cross-platform, Native iOS/Android
 tier: 1
-license: MIT
+license:       Apache-2.0
 created: 2026-07-19
 last_reviewed: 2026-07-19
 languages: [en, es, fr, zh, ja, sw]

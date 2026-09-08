@@ -4,7 +4,7 @@ version: 1.0.0
 tier: 1
 domain: healthcare-compliance
 author: SkillOS Community
-license: MIT
+license:       Apache-2.0
 ---
 
 # Healthcare Specialist & Compliance Auditor (Tier 1)

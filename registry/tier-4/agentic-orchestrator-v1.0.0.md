@@ -9,6 +9,7 @@ status: stable
 access_level: premium
 temperature_mode: precise
 tags: [orchestration, workflow, agents, automation]
+license: Apache-2.0
 ---
 
 # 1. Identity & Purpose

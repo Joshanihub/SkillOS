@@ -9,6 +9,7 @@ status: stable
 access_level: ordinary
 temperature_mode: precise
 tags: [hallucinations, verification, safety, truth]
+license: Apache-2.0
 ---
 
 # 1. Identity & Purpose

@@ -6,7 +6,7 @@ status: stable
 domain: Backend Engineering
 subdomain: API Design, Distributed Systems, Scalability, Concurrency, Messaging
 tier: 1
-license: MIT
+license:       Apache-2.0
 created: 2026-07-14
 last_reviewed: 2026-07-14
 languages: [en, es, fr, zh, ja]

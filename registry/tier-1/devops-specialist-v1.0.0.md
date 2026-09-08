@@ -6,7 +6,7 @@ status: stable
 domain: DevOps & SRE
 subdomain: Infrastructure as Code, CI/CD, Observability, Deployment Patterns, SRE
 tier: 1
-license: MIT
+license:       Apache-2.0
 created: 2026-07-14
 last_reviewed: 2026-07-14
 languages: [en, es, fr, zh, ja]

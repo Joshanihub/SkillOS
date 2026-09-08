@@ -6,7 +6,7 @@ status: stable
 domain: User Interface & Experience
 subdomain: Web UI, UX Design, Web Standards, Accessibility, Responsive Design
 tier: 1
-license: MIT
+license:       Apache-2.0
 created: 2025-07-12
 last_reviewed: 2026-07-13
 languages: [en, es, fr, zh, ja]

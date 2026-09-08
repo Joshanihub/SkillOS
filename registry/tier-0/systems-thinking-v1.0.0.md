@@ -6,7 +6,7 @@ status: stable
 domain: Engineering Leadership & Architecture
 subdomain: Systems Architecture, Trade-off Analysis, Socio-technical Systems
 tier: 0
-license: MIT
+license:       Apache-2.0
 created: 2026-07-18
 last_reviewed: 2026-07-18
 languages: [en, es, fr, zh, ja]

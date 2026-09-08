@@ -4,7 +4,7 @@ version: 1.0.0
 tier: 1
 domain: security-compliance
 author: SkillOS Community
-license: MIT
+license:       Apache-2.0
 ---
 
 # Cybersecurity Specialist & Penetration Testing Guide (Tier 1)

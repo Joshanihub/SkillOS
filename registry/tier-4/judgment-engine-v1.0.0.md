@@ -9,6 +9,7 @@ status: stable
 access_level: premium
 temperature_mode: precise
 tags: [judgment, risk-assessment, governance, human-in-the-loop, compliance]
+license: Apache-2.0
 ---
 
 # 1. Identity & Purpose

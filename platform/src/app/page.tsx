@@ -147,7 +147,7 @@ export default async function HomePage() {
           </div>
 
           <div className="hero__proof">
-            <span>MIT licensed</span>
+            <span>Apache 2.0 (standard) · BSL 1.1 (platform)</span>
             <span>·</span>
             <span>Model-agnostic</span>
             <span>·</span>

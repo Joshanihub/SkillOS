@@ -26,6 +26,7 @@ async function main() {
   
   let synced = 0;
   let errors = 0;
+  const filesystemSkillNames = new Set<string>();
 
   for (const filePath of files) {
     try {
@@ -37,6 +38,8 @@ async function main() {
         continue;
       }
 
+      filesystemSkillNames.add(data.skill_name);
+
       await prisma.skill.upsert({
         where: { skillName: data.skill_name },
         update: {
@@ -46,7 +49,7 @@ async function main() {
           domain: data.domain || "General",
           tier: typeof data.tier === "number" ? data.tier : parseInt(data.tier) || 1,
           accessLevel: data.access_level || "ordinary",
-          license: data.license || "MIT",
+          license: data.license || "Apache-2.0",
           filePath: path.relative(process.cwd(), filePath),
           content: fileText, // Full file text as requested
           // TODO: migrate to native array when switching to PostgreSQL
@@ -60,7 +63,7 @@ async function main() {
           domain: data.domain || "General",
           tier: typeof data.tier === "number" ? data.tier : parseInt(data.tier) || 1,
           accessLevel: data.access_level || "ordinary",
-          license: data.license || "MIT",
+          license: data.license || "Apache-2.0",
           filePath: path.relative(process.cwd(), filePath),
           content: fileText,
           // TODO: migrate to native array when switching to PostgreSQL
@@ -74,8 +77,21 @@ async function main() {
     }
   }
 
+  // Find and remove stale database records not present in filesystem
+  const dbSkills = await prisma.skill.findMany({ select: { id: true, skillName: true } });
+  let removed = 0;
+
+  for (const dbSkill of dbSkills) {
+    if (!filesystemSkillNames.has(dbSkill.skillName)) {
+      console.log(`[CLEANUP] Removing stale skill record: ${dbSkill.skillName}`);
+      await prisma.skill.delete({ where: { id: dbSkill.id } });
+      removed++;
+    }
+  }
+
   console.log(`\nRegistry Sync Complete!`);
   console.log(`✅ Synced: ${synced}`);
+  console.log(`🗑️ Removed: ${removed}`);
   if (errors > 0) console.log(`❌ Errors: ${errors}`);
 }
 

@@ -4,7 +4,7 @@ version: 1.0.0
 tier: 1
 domain: financial-compliance
 author: SkillOS Community
-license: MIT
+license:       Apache-2.0
 ---
 
 # Fintech Specialist & Regulatory Analyst (Tier 1)

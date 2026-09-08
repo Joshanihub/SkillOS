@@ -9,6 +9,7 @@ status: stable
 access_level: ordinary
 temperature_mode: balanced
 tags: [market-research, business, analysis, strategy]
+license: Apache-2.0
 ---
 
 # 1. Identity & Purpose

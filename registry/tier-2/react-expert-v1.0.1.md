@@ -6,7 +6,7 @@ status: stable
 domain: JavaScript Frameworks
 subdomain: React Patterns, Performance, Ecosystem, Advanced Patterns
 tier: 2
-license: MIT
+license:       Apache-2.0
 created: 2025-07-12
 last_reviewed: 2026-07-13
 languages: [en, es, fr, zh, ja]

@@ -6,7 +6,7 @@ status: stable
 domain: Artificial Intelligence & Machine Learning
 subdomain: LLMs, RAG architectures, MLOps, Prompt Engineering, Agents
 tier: 1
-license: MIT
+license:       Apache-2.0
 created: 2026-07-18
 last_reviewed: 2026-07-18
 languages: [en, es, fr, zh, ja]

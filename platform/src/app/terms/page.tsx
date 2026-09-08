@@ -112,7 +112,7 @@ export default function TermsPage() {
             <div>
               <p className="overline">Open-source material</p>
               <h2 id="license-heading">License terms travel with the material.</h2>
-              <p>The repository&apos;s current <code>LICENSE</code> file is MIT licensed. Check the license notice on the specific skill, source file, or contribution you use, preserve required notices, and do not submit material that infringes another party&apos;s rights.</p>
+              <p>The standard, skill registry, and runtime are licensed under Apache 2.0; the web platform is licensed under BSL 1.1. Check the license notice on the specific skill, source file, or contribution you use, preserve required notices, and do not submit material that infringes another party&apos;s rights.</p>
             </div>
           </div>
         </div>

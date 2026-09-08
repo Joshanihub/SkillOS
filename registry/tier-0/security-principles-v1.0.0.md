@@ -6,7 +6,7 @@ status: stable
 domain: Security & Compliance
 subdomain: Threat Modeling, Cryptography, Data Protection, Compliance
 tier: 0
-license: MIT
+license:       Apache-2.0
 created: 2026-07-14
 last_reviewed: 2026-07-14
 languages: [en, es, fr, zh, ja]

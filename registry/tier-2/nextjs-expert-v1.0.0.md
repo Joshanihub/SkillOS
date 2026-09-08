@@ -24,7 +24,7 @@ platform:         universal
 portability:      All MCP-compatible hosts. Stateless activation.
 temperature:      balanced
 status:           stable
-license:          MIT
+license:       Apache-2.0
 ```
 
 ## Component 2: Professional Identity
