@@ -4,7 +4,10 @@ import { auth } from "@/lib/auth";
 import { answerQuestion } from "@/lib/answer-service";
 import { prisma } from "@/lib/prisma";
 
-const schema = z.object({ question: z.string().trim().min(8).max(1_500), industry: z.string().trim().max(80).optional() });
+const schema = z.object({
+  question: z.string().trim().min(8).max(1_500),
+  industry: z.enum(["Healthcare", "Finance", "Legal", "Technology", "Education", "Manufacturing"]).optional(),
+});
 
 export async function POST(request: NextRequest) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
@@ -13,18 +16,24 @@ export async function POST(request: NextRequest) {
     const answer = await answerQuestion(parsed.data.question, parsed.data.industry);
     const session = await auth();
     if (session?.user?.id) {
-      await prisma.answerRecord.create({
-        data: {
-          userId: session.user.id, question: answer.question, industry: answer.industry, what: answer.what, why: answer.why, when: answer.when, how: answer.how,
-          confidence: answer.confidence, limitations: JSON.stringify(answer.limitations), requiresCaution: answer.requiresCaution,
-          evidence: { create: answer.evidence.map((item) => ({ title: item.title, url: item.url, snippet: item.snippet, score: item.score, publishedAt: item.publishedAt ? new Date(item.publishedAt) : null, retrievedAt: new Date(item.retrievedAt) })) },
-          claims: { create: answer.claims.map((claim) => ({ content: claim.content, status: claim.status, evidenceIndexes: JSON.stringify(claim.evidenceIndexes) })) },
-        },
-      });
+      try {
+        await prisma.answerRecord.create({
+          data: {
+            userId: session.user.id, question: answer.question, industry: answer.industry, what: answer.what, why: answer.why, when: answer.when, how: answer.how,
+            confidence: answer.confidence, limitations: JSON.stringify(answer.limitations), requiresCaution: answer.requiresCaution,
+            evidence: { create: answer.evidence.map((item) => ({ title: item.title, url: item.url, snippet: item.snippet, score: item.score, publishedAt: item.publishedAt ? new Date(item.publishedAt) : null, retrievedAt: new Date(item.retrievedAt) })) },
+            claims: { create: answer.claims.map((claim) => ({ content: claim.content, status: claim.status, evidenceIndexes: JSON.stringify(claim.evidenceIndexes) })) },
+          },
+        });
+      } catch {
+        process.stderr.write("[SkillOS Answers] Answer history storage is unavailable.\n");
+      }
     }
     return NextResponse.json({ answer });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to generate a grounded answer.";
-    return NextResponse.json({ error: message }, { status: message.includes("TAVILY_API_KEY") ? 503 : 502 });
+    if (message.includes("TAVILY_API_KEY")) return NextResponse.json({ error: "Research is unavailable because its provider is not configured." }, { status: 503 });
+    if (message.startsWith("No research evidence")) return NextResponse.json({ error: message }, { status: 424 });
+    return NextResponse.json({ error: "Research could not retrieve evidence. No answer was generated." }, { status: 502 });
   }
 }

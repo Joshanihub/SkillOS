@@ -186,10 +186,10 @@ export function AnswerStudio() {
                 </span>
                 <span style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>Confidence {answer.confidence}%</span>
               </div>
-              <AnswerSection label="What" copy={answer.what} />
-              <AnswerSection label="Why" copy={answer.why} />
-              <AnswerSection label="When" copy={answer.when} />
-              <AnswerSection label="How" copy={answer.how} />
+              <AnswerSection label="What" copy={answer.what} evidenceIndexes={answer.sectionEvidence.what} />
+              <AnswerSection label="Why" copy={answer.why} evidenceIndexes={answer.sectionEvidence.why} />
+              <AnswerSection label="When" copy={answer.when} evidenceIndexes={answer.sectionEvidence.when} />
+              <AnswerSection label="How" copy={answer.how} evidenceIndexes={answer.sectionEvidence.how} />
             </div>
             <aside style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)", position: "sticky", top: 88, alignSelf: "start" }}>
               {answer.requiresCaution && (
@@ -207,7 +207,7 @@ export function AnswerStudio() {
                 </p>
                 <ol style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
                   {answer.evidence.map((item, index) => (
-                    <li key={item.url} style={{ borderBottom: "1px solid var(--border-subtle)", paddingBottom: "var(--space-5)" }}>
+                    <li key={item.url} id={`evidence-${index + 1}`} style={{ borderBottom: "1px solid var(--border-subtle)", paddingBottom: "var(--space-5)", scrollMarginTop: 96 }}>
                       <a href={item.url} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "var(--space-3)", fontWeight: 600, fontSize: "var(--text-sm)", lineHeight: 1.5, color: "var(--text-primary)" }}>
                         <span>{index + 1}. {item.title}</span>
                         <ArrowUpRight size={16} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -226,11 +226,20 @@ export function AnswerStudio() {
   );
 }
 
-function AnswerSection({ label, copy }: { label: string; copy: string }) {
+function AnswerSection({ label, copy, evidenceIndexes }: { label: string; copy: string; evidenceIndexes: number[] }) {
   return (
     <article style={{ display: "grid", gridTemplateColumns: "6rem 1fr", gap: "var(--space-5)", borderTop: "1px solid var(--border-subtle)", paddingTop: "var(--space-5)" }}>
       <p style={{ fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.18em", textTransform: "uppercase", color: "var(--text-tertiary)", paddingTop: 4 }}>{label}</p>
-      <p style={{ fontSize: "var(--text-lg)", lineHeight: 1.75, color: "var(--text-primary)" }}>{copy}</p>
+      <div>
+        <p style={{ fontSize: "var(--text-lg)", lineHeight: 1.75, color: "var(--text-primary)" }}>{copy}</p>
+        {evidenceIndexes.length > 0 ? (
+          <p style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-3)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+            Evidence: {evidenceIndexes.map((index) => <a key={index} href={`#evidence-${index + 1}`} style={{ color: "var(--accent)", fontWeight: 700 }}>[{index + 1}]</a>)}
+          </p>
+        ) : (
+          <p style={{ marginTop: "var(--space-3)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>No direct source supports this guidance.</p>
+        )}
+      </div>
     </article>
   );
 }

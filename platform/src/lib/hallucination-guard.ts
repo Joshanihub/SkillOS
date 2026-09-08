@@ -2,7 +2,7 @@ import type { EvidenceRecord, GroundedAnswer, GroundedClaim } from "./grounded-t
 
 const HIGH_STAKES = /\b(health|medical|medicine|legal|law|financial|finance|investment|tax|regulation)\b/i;
 
-export function guardGroundedAnswer(input: Omit<GroundedAnswer, "confidence" | "limitations" | "requiresCaution">): Pick<GroundedAnswer, "confidence" | "limitations" | "requiresCaution" | "claims"> {
+export function guardGroundedAnswer(input: Omit<GroundedAnswer, "confidence" | "limitations" | "requiresCaution" | "sectionEvidence">): Pick<GroundedAnswer, "confidence" | "limitations" | "requiresCaution" | "claims"> {
   const evidence = input.evidence;
   const hasEvidence = (claim: GroundedClaim): boolean => claim.evidenceIndexes.some((index) => Number.isInteger(index) && index >= 0 && index < evidence.length);
   const citedClaims = input.claims.filter((claim) => claim.status === "cited" && hasEvidence(claim));

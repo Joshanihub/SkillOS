@@ -6,6 +6,15 @@ type TavilyResponse = {
   results?: Array<{ title?: string; url?: string; content?: string; score?: number; published_date?: string }>;
 };
 
+function isSafeEvidenceUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export class TavilyResearchProvider implements ResearchProvider {
   async search(query: string, options: { maxResults?: number } = {}): Promise<EvidenceRecord[]> {
     const apiKey = process.env.TAVILY_API_KEY;
@@ -27,7 +36,14 @@ export class TavilyResearchProvider implements ResearchProvider {
     const body = await response.json() as TavilyResponse;
     const retrievedAt = new Date().toISOString();
     return (body.results ?? [])
-      .filter((result): result is Required<Pick<NonNullable<TavilyResponse["results"]>[number], "title" | "url" | "content">> & { score?: number; published_date?: string } => Boolean(result.title && result.url && result.content))
-      .map((result) => ({ title: result.title, url: result.url, snippet: result.content, score: Math.round((result.score ?? 0.5) * 100), publishedAt: result.published_date, retrievedAt }));
+      .filter((result): result is Required<Pick<NonNullable<TavilyResponse["results"]>[number], "title" | "url" | "content">> & { score?: number; published_date?: string } => Boolean(result.title && result.url && result.content && isSafeEvidenceUrl(result.url)))
+      .map((result) => ({
+        title: result.title.slice(0, 300),
+        url: result.url,
+        snippet: result.content.slice(0, 2_000),
+        score: Math.round(Math.max(0, Math.min(1, result.score ?? 0)) * 100),
+        publishedAt: result.published_date,
+        retrievedAt,
+      }));
   }
 }

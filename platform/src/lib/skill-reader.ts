@@ -32,7 +32,9 @@ export interface SkillMeta {
   vertical:        string | null;
   tags:            string[];
   platforms:       string[];  // models this skill has been validated against
-  filePath:        string;   // absolute path to .md file
+  license:         string;
+  filePath:        string;   // relative path to .md file, safe to display publicly
+  content:         string;   // markdown body, excluding frontmatter
   description:     string;   // first substantive paragraph from body
   activationCount: number;   // injected from DB by callers; 0 here
 }
@@ -129,7 +131,9 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
       vertical:        data.vertical ? String(data.vertical) : null,
       tags,
       platforms,
-      filePath,
+      license:        String(data.license ?? "MIT"),
+      filePath:        path.relative(process.cwd(), filePath),
+      content,
       description:     extractDescription(content),
       activationCount: 0,
     };

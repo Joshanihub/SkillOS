@@ -24,6 +24,8 @@ export interface GroundedAnswer {
   how: string;
   evidence: EvidenceRecord[];
   claims: GroundedClaim[];
+  /** Evidence records that support each displayed answer section. */
+  sectionEvidence: Record<"what" | "why" | "when" | "how", number[]>;
   confidence: number;
   limitations: string[];
   requiresCaution: boolean;
