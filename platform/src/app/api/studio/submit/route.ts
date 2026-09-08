@@ -113,16 +113,10 @@ export async function POST(req: NextRequest) {
         data: { userId: session.user.id, type: "studio_submission", status: "pending", ...contributionData },
       });
 
-  // Audit log
-  await prisma.adminAuditLog.create({
-    data: {
-      adminId:    session.user.id, // contributor — admin will update this on review
-      action:     "contribution.submitted",
-      targetType: "contribution",
-      targetId:   contribution.id,
-      after:      JSON.stringify({ skillName, status: "pending", type: "studio_submission" }),
-    },
-  });
+  // NOTE: AdminAuditLog is intentionally NOT written here.
+  // This is a contributor action; the Contribution record above is the correct
+  // receipt. The AdminAuditLog entry will be written by /admin/review when an
+  // administrator actually acts on this submission (approve / reject / request changes).
 
   return NextResponse.json({
     success:        true,
