@@ -12,6 +12,7 @@ import {
   ArrowSquareOut,
   Lightning,
   DownloadSimple,
+  Code,
 } from "@phosphor-icons/react";
 
 interface ConnectMcpModalProps {
@@ -19,7 +20,7 @@ interface ConnectMcpModalProps {
   onClose: () => void;
 }
 
-type TabType = "auto" | "claude" | "cursor" | "remote";
+type TabType = "auto" | "claude" | "cursor" | "vscode" | "remote";
 
 export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
   const [activeTab, setActiveTab] = useState<TabType>("auto");
@@ -42,7 +43,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
 
   if (!isOpen) return null;
 
-  const SNIPPETS: Record<"claude" | "cursor" | "remote", { title: string; filename: string; code: string; notes: string }> = {
+  const SNIPPETS: Record<"claude" | "cursor" | "vscode" | "remote", { title: string; filename: string; code: string; notes: string }> = {
     claude: {
       title: "Claude Desktop Integration",
       filename: "claude_desktop_config.json",
@@ -51,7 +52,18 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
           mcpServers: {
             skillos: {
               command: "node",
-              args: ["c:/Dev/SkillOS/runtime/dist/index.js"],
+              args: ["C:/Dev/SkillOS/runtime/dist/index.js"],
+              env: {
+                NODE_ENV: "production",
+              },
+            },
+            filesystem: {
+              command: "npx",
+              args: ["-y", "@modelcontextprotocol/server-filesystem", "${workspaceFolder}"],
+            },
+            memory: {
+              command: "npx",
+              args: ["-y", "@modelcontextprotocol/server-memory"],
             },
           },
         },
@@ -76,6 +88,23 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         2
       ),
       notes: "Place this in your workspace's .cursor/mcp.json file to give Cursor's agent access to all SkillOS tools.",
+    },
+    vscode: {
+      title: "VS Code / Cline / Roo Integration",
+      filename: ".vscode/mcp.json",
+      code: JSON.stringify(
+        {
+          mcpServers: {
+            skillos: {
+              command: "node",
+              args: ["${workspaceFolder}/runtime/dist/index.js"],
+            },
+          },
+        },
+        null,
+        2
+      ),
+      notes: "Place this in .vscode/mcp.json or import into Cline / Roo Code settings.",
     },
     remote: {
       title: "Remote MCP Server (HTTP / SSE)",
@@ -105,20 +134,13 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
   }
 
   function copyInstallCommand() {
-    navigator.clipboard.writeText("npx @skillos/cli install");
+    navigator.clipboard.writeText("npx @skillos/cli install --with-connectors");
     setCopiedCommand(true);
     setTimeout(() => setCopiedCommand(false), 2000);
   }
 
-  function downloadClaudeConfig() {
-    const config = SNIPPETS.claude.code;
-    const blob = new Blob([config], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "claude_desktop_config.json";
-    a.click();
-    URL.revokeObjectURL(url);
+  function downloadConfigFile(client: "claude" | "cursor") {
+    window.location.href = `/api/mcp/config?client=${client}&download=true`;
   }
 
   return (
@@ -215,12 +237,14 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
             padding: "var(--space-3) var(--space-6) 0",
             borderBottom: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
             background: "var(--surface-1, #0a0a0c)",
+            overflowX: "auto",
           }}
         >
           {[
             { id: "auto", label: "⚡ 1-Click Auto Install", icon: <Lightning size={14} weight="fill" /> },
             { id: "claude", label: "Claude Desktop", icon: <Desktop size={14} /> },
             { id: "cursor", label: "Cursor IDE", icon: <Sparkle size={14} /> },
+            { id: "vscode", label: "VS Code / Cline", icon: <Code size={14} /> },
             { id: "remote", label: "Remote SSE", icon: <Terminal size={14} /> },
           ].map((tab) => (
             <button
@@ -241,6 +265,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                 background: "transparent",
                 color: activeTab === tab.id ? "var(--text-primary, #fff)" : "var(--text-tertiary, #71717a)",
                 cursor: "pointer",
+                whiteSpace: "nowrap",
               }}
             >
               {tab.icon}
@@ -271,7 +296,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   </span>
                 </div>
                 <p style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--text-primary, #fff)", lineHeight: 1.6, margin: 0 }}>
-                  Run this single command in your terminal. It automatically detects your operating system, locates Claude Desktop and Cursor config files, and injects SkillOS with zero manual JSON editing.
+                  Run this single command in your terminal. It auto-detects Claude Desktop, Cursor, and VS Code, creates safe backups, and merges SkillOS tools and connectors with zero manual JSON editing.
                 </p>
 
                 <div
@@ -288,7 +313,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   }}
                 >
                   <code style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--accent, #e8601f)", fontWeight: 600, fontFamily: "monospace" }}>
-                    npx @skillos/cli install
+                    npx @skillos/cli install --with-connectors
                   </code>
                   <button
                     type="button"
@@ -315,7 +340,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                 </div>
               </div>
 
-              {/* Download Option */}
+              {/* Download Options */}
               <div
                 style={{
                   display: "flex",
@@ -326,36 +351,60 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   border: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
                   borderRadius: "var(--radius-lg, 10px)",
                   marginBottom: "var(--space-4)",
+                  flexWrap: "wrap",
+                  gap: "var(--space-3)",
                 }}
               >
                 <div>
                   <h4 style={{ margin: 0, fontSize: "var(--text-sm, 0.875rem)", fontWeight: 600, color: "var(--text-primary, #fff)" }}>
-                    Prefer not using the terminal?
+                    1-Click Config Downloads
                   </h4>
                   <p style={{ margin: 0, fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)" }}>
-                    Download a ready-to-use <code>claude_desktop_config.json</code> directly.
+                    Download dynamic configs pre-configured with your active connectors.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={downloadClaudeConfig}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    background: "var(--surface-2, rgba(255,255,255,0.08))",
-                    color: "var(--text-primary, #fff)",
-                    border: "1px solid var(--border-default, rgba(255,255,255,0.12))",
-                    borderRadius: "var(--radius-md, 6px)",
-                    padding: "6px 12px",
-                    fontSize: "var(--text-xs, 0.75rem)",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                >
-                  <DownloadSimple size={14} />
-                  Download JSON
-                </button>
+                <div style={{ display: "flex", gap: "var(--space-2)" }}>
+                  <button
+                    type="button"
+                    onClick={() => downloadConfigFile("claude")}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      background: "var(--surface-2, rgba(255,255,255,0.08))",
+                      color: "var(--text-primary, #fff)",
+                      border: "1px solid var(--border-default, rgba(255,255,255,0.12))",
+                      borderRadius: "var(--radius-md, 6px)",
+                      padding: "6px 12px",
+                      fontSize: "var(--text-xs, 0.75rem)",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <DownloadSimple size={14} />
+                    Claude JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadConfigFile("cursor")}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      background: "var(--surface-2, rgba(255,255,255,0.08))",
+                      color: "var(--text-primary, #fff)",
+                      border: "1px solid var(--border-default, rgba(255,255,255,0.12))",
+                      borderRadius: "var(--radius-md, 6px)",
+                      padding: "6px 12px",
+                      fontSize: "var(--text-xs, 0.75rem)",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <DownloadSimple size={14} />
+                    Cursor JSON
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
@@ -427,7 +476,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
             }}
           >
             <span style={{ fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)" }}>
-              <strong>28 Standard Skills</strong> verified and ready for activation.
+              <strong>28 Standard Skills + Automated Connectors</strong> verified and ready.
             </span>
             <Link
               href="/skills"

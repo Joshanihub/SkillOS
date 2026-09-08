@@ -16,6 +16,7 @@ import {
   GlobeHemisphereEast,
   LockKey,
   CaretRight,
+  Warning,
 } from "@phosphor-icons/react";
 import styles from "./Connectors.module.css";
 
@@ -74,6 +75,40 @@ export function ConnectorGrid({ connectors, userPlan, catalogAvailable, credenti
 
   return (
     <>
+      {/* REPAIR 10: Warn when the connector encryption key is not configured.
+          Without a valid CONNECTOR_ENCRYPTION_KEY, credential storage is
+          disabled. This banner makes that visible instead of leaving the user
+          to discover it at the individual card level. */}
+      {!credentialStorageAvailable && (
+        <div
+          role="alert"
+          style={{
+            display: "flex",
+            alignItems: "flex-start",
+            gap: "0.75rem",
+            padding: "1rem 1.25rem",
+            marginBottom: "1.5rem",
+            borderRadius: "var(--radius-md)",
+            background: "var(--warning-subtle, #fffbeb)",
+            border: "1px solid var(--warning-border, #fcd34d)",
+            color: "var(--warning-text, #92400e)",
+            fontSize: "var(--text-sm)",
+            lineHeight: 1.6,
+          }}
+        >
+          <Warning
+            size={20}
+            weight="fill"
+            style={{ flexShrink: 0, marginTop: "0.125rem", color: "var(--warning, #d97706)" }}
+            aria-hidden="true"
+          />
+          <div>
+            <strong>Connector credentials unavailable.</strong>
+            {" "}The <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.85em" }}>CONNECTOR_ENCRYPTION_KEY</code> environment variable is missing or is set to all-zeroes. Set it to a unique 64-character hexadecimal value (see <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.85em" }}>.env.example</code>) and redeploy to enable credential storage.
+          </div>
+        </div>
+      )}
+
       {/* Filters */}
       <div className={styles.filterList}>
         {CATEGORIES.map(cat => (

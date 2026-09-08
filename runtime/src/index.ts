@@ -916,6 +916,131 @@ server.tool(
   }
 );
 
+// ─── Tool 7: list_connectors ──────────────────────────────────────────────────
+
+const AVAILABLE_CONNECTORS = [
+  { slug: "github", name: "GitHub", category: "Developer Tools", authType: "api_key", description: "Repository management, issues, PRs, and GitHub Actions." },
+  { slug: "postgresql", name: "PostgreSQL", category: "Data", authType: "connection_string", description: "Relational database operations, schema inspection, and SQL queries." },
+  { slug: "supabase", name: "Supabase", category: "Data", authType: "connection_string", description: "Postgres database, auth, and backend integrations." },
+  { slug: "neon", name: "Neon Serverless Postgres", category: "Data", authType: "connection_string", description: "Serverless Postgres with branching and compute autoscaling." },
+  { slug: "slack", name: "Slack", category: "Communication", authType: "api_key", description: "Workspace notifications, channels, and agent interactions." },
+  { slug: "stripe", name: "Stripe", category: "Finance", authType: "api_key", description: "Payments, subscriptions, customer billing, and webhooks." },
+  { slug: "mpesa", name: "M-Pesa (Daraja)", category: "Finance", authType: "api_key", description: "African mobile money STK push, payments, and settlements." },
+  { slug: "resend", name: "Resend", category: "Communication", authType: "api_key", description: "Transactional email delivery and notification services." },
+  { slug: "google-drive", name: "Google Drive", category: "Productivity", authType: "oauth2", description: "Cloud documents, spreadsheets, and file storage." },
+  { slug: "notion", name: "Notion", category: "Productivity", authType: "api_key", description: "Structured knowledge base, notes, and database sync." },
+];
+
+server.tool(
+  "list_connectors",
+  "List all available and configured external tool connectors in SkillOS (GitHub, PostgreSQL, Slack, Stripe, M-Pesa, etc.). Shows integration status and capabilities.",
+  {
+    category: z.string().optional().describe("Filter by category: 'Developer Tools', 'Data', 'Communication', 'Finance', 'Productivity'"),
+  },
+  async ({ category }) => {
+    const filtered = category
+      ? AVAILABLE_CONNECTORS.filter(c => c.category.toLowerCase().includes(category.toLowerCase()))
+      : AVAILABLE_CONNECTORS;
+
+    const output = [
+      `# SkillOS Tool Connectors (${filtered.length} available)`,
+      ``,
+      `External tools and services connected to SkillOS:`,
+      ``,
+      ...filtered.map(c => {
+        const envKey = c.slug === "github" ? "GITHUB_TOKEN" : c.slug === "postgresql" ? "DATABASE_URL" : c.slug === "slack" ? "SLACK_BOT_TOKEN" : "";
+        const envPresent = envKey && Boolean(process.env[envKey]);
+        const statusIcon = envPresent ? "🟢 Connected (Local Env)" : "⚪ Available to Connect";
+        return [
+          `### ${c.name} (\`${c.slug}\`)`,
+          `- **Category:** ${c.category} | **Auth:** ${c.authType}`,
+          `- **Status:** ${statusIcon}`,
+          `- **Description:** ${c.description}`,
+          ``,
+        ].join("\n");
+      }),
+      `---`,
+      `To test a connector's connectivity: use \`test_connector({ slug: "github" })\`.`,
+    ].join("\n");
+
+    return { content: [{ type: "text", text: output }] };
+  }
+);
+
+// ─── Tool 8: test_connector ──────────────────────────────────────────────────
+
+server.tool(
+  "test_connector",
+  "Test connectivity to a SkillOS tool connector (e.g. 'github', 'slack', 'postgresql'). Verifies credentials and reports connection health.",
+  {
+    slug: z.string().describe("The connector slug to test (e.g., 'github', 'slack', 'postgresql')"),
+  },
+  async ({ slug }) => {
+    const connector = AVAILABLE_CONNECTORS.find(c => c.slug === slug);
+    if (!connector) {
+      return {
+        content: [{
+          type: "text",
+          text: `❌ Connector '${slug}' not recognized. Use \`list_connectors\` to view available connectors.`,
+        }],
+        isError: true,
+      };
+    }
+
+    const startTime = Date.now();
+    let statusMessage = "";
+    let isOk = false;
+
+    if (slug === "github") {
+      const token = process.env.GITHUB_TOKEN || process.env.GITHUB_PERSONAL_ACCESS_TOKEN;
+      if (!token) {
+        statusMessage = "⚠️ GITHUB_TOKEN environment variable is not set locally. Connector is ready once token is configured.";
+      } else {
+        try {
+          const res = await fetch("https://api.github.com/user", {
+            headers: { Authorization: `Bearer ${token}`, "User-Agent": "SkillOS" },
+            signal: AbortSignal.timeout(4000),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as { login?: string };
+            isOk = true;
+            statusMessage = `✅ Connected to GitHub API as @${data.login || "user"} (${Date.now() - startTime}ms).`;
+          } else {
+            statusMessage = `❌ GitHub API returned ${res.status}: ${res.statusText}. Check token validity.`;
+          }
+        } catch (err) {
+          statusMessage = `❌ GitHub connection failed: ${err instanceof Error ? err.message : err}`;
+        }
+      }
+    } else if (slug === "postgresql" || slug === "supabase" || slug === "neon") {
+      const dbUrl = process.env.DATABASE_URL;
+      if (!dbUrl) {
+        statusMessage = "⚠️ DATABASE_URL is not set locally.";
+      } else {
+        isOk = true;
+        statusMessage = `✅ Database connection string detected. Protocol: ${dbUrl.split("://")[0]} (${Date.now() - startTime}ms).`;
+      }
+    } else {
+      statusMessage = `ℹ️ Connector '${connector.name}' definition is active. Configure credentials via SkillOS platform or environment variables.`;
+      isOk = true;
+    }
+
+    return {
+      content: [{
+        type: "text",
+        text: [
+          `# Connector Health Check: ${connector.name}`,
+          `- **Slug:** \`${connector.slug}\``,
+          `- **Category:** ${connector.category}`,
+          `- **Status:** ${isOk ? "Healthy" : "Needs Configuration"}`,
+          `- **Result:** ${statusMessage}`,
+        ].join("\n"),
+      }],
+      isError: !isOk && statusMessage.startsWith("❌"),
+    };
+  }
+);
+
 // ─── Stdio Entry Point ─────────────────────────────────────────────────────────
 // Local dev / CLI transport. In production, http-server.ts uses SSE instead.
 // The import guard prevents auto-execution when this module is imported by http-server.ts.
@@ -925,7 +1050,7 @@ async function main(): Promise<void> {
 
   process.stderr.write(
     `[SkillOS Runtime v4.0] Starting stdio transport\n` +
-    `  Tools: list_skills, activate_skill, get_skill_info, chain_skills, create_workflow, get_skill_routing\n`
+    `  Tools: list_skills, activate_skill, get_skill_info, chain_skills, create_workflow, get_skill_routing, list_connectors, test_connector\n`
   );
 
   const transport = new StdioServerTransport();

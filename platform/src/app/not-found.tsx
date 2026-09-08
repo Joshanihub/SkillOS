@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { Question } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = {
   title: "Page Not Found — SkillOS",
@@ -19,6 +20,12 @@ export default function NotFound() {
         textAlign: "center",
       }}
     >
+      <Question
+        size={48}
+        weight="duotone"
+        style={{ color: "var(--text-tertiary, #999)", marginBottom: "var(--space-4, 1rem)" }}
+        aria-hidden="true"
+      />
       <p
         style={{
           fontSize: "var(--text-xs, 0.75rem)",

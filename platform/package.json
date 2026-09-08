@@ -21,7 +21,9 @@
     "docs:propose": "tsx scripts/documentation-propagation.ts",
     "docs:propose:check": "tsx scripts/documentation-propagation.ts --check",
     "test:documentation-propagation": "tsx --test scripts/documentation-propagation.test.ts",
-    "sync:registry": "tsx scripts/sync-registry.ts"
+    "sync:registry": "tsx scripts/sync-registry.ts",
+    "connect:claude": "npm run --prefix ../cli build && node ../cli/dist/index.js install --claude --with-connectors",
+    "doctor:mcp": "node ../cli/dist/index.js doctor"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",

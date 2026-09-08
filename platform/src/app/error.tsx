@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { Warning } from "@phosphor-icons/react";
 
 interface ErrorProps {
   error: Error & { digest?: string };
@@ -28,6 +29,12 @@ export default function AppError({ error, reset }: ErrorProps) {
       role="alert"
       aria-live="assertive"
     >
+      <Warning
+        size={48}
+        weight="duotone"
+        style={{ color: "var(--accent, #E8601F)", marginBottom: "var(--space-4, 1rem)" }}
+        aria-hidden="true"
+      />
       <p
         style={{
           fontSize: "var(--text-xs, 0.75rem)",

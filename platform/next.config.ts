@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Global security headers applied to every route
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options",    value: "nosniff"          },
@@ -20,6 +21,14 @@ const nextConfig: NextConfig = {
           { key: "X-XSS-Protection",           value: "1; mode=block"   },
           { key: "Referrer-Policy",            value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy",         value: "geolocation=()" },
+        ],
+      },
+      {
+        // REPAIR 13: Skill Studio requires camera and microphone for transcription.
+        // Override the global Permissions-Policy for /studio/* routes only.
+        source: "/studio(.*)",
+        headers: [
+          { key: "Permissions-Policy", value: "geolocation=(), camera=*, microphone=*" },
         ],
       },
     ];

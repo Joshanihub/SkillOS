@@ -1,25 +1,57 @@
 "use client";
 
 import { useState } from "react";
+import { CheckCircle, XCircle, ArrowClockwise, ShieldCheck } from "@phosphor-icons/react";
 
-export function ConnectorCredentialForm({ slug, name, authType, connected }: { slug: string; name: string; authType: string; connected: boolean }) {
+export function ConnectorCredentialForm({
+  slug,
+  name,
+  authType,
+  connected: initialConnected,
+}: {
+  slug: string;
+  name: string;
+  authType: string;
+  connected: boolean;
+}) {
   const [secret, setSecret] = useState("");
-  const [status, setStatus] = useState(connected ? "A credential is stored. It has not been connection-tested." : "");
+  const [connected, setConnected] = useState(initialConnected);
+  const [status, setStatus] = useState(
+    initialConnected ? "A credential is stored and encrypted." : ""
+  );
+  const [testResult, setTestResult] = useState<{
+    success?: boolean;
+    message?: string;
+    testedAt?: string;
+  } | null>(null);
   const [pending, setPending] = useState(false);
+  const [testing, setTesting] = useState(false);
 
   if (authType === "oauth2") {
-    return <p className="workflow-builder__confirmation">{name} needs a provider OAuth app before it can be connected. No credentials are collected here.</p>;
+    return (
+      <p className="workflow-builder__confirmation">
+        {name} needs a provider OAuth app before it can be connected. No credentials are collected here.
+      </p>
+    );
   }
 
   async function connect() {
     setPending(true);
     setStatus("");
+    setTestResult(null);
     try {
-      const response = await fetch(`/api/connectors/${slug}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ secret }) });
-      const data = await response.json() as { error?: string };
+      const response = await fetch(`/api/connectors/${slug}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ secret }),
+      });
+      const data = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? "Unable to connect");
       setSecret("");
-      setStatus("Credential stored securely. It is encrypted and never shown again; connection testing is not available yet.");
+      setConnected(true);
+      setStatus("Credential stored securely with AES-256-GCM encryption.");
+      // Automatically test connection upon saving
+      await runTest();
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Unable to connect");
     } finally {
@@ -27,16 +59,118 @@ export function ConnectorCredentialForm({ slug, name, authType, connected }: { s
     }
   }
 
+  async function runTest() {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await fetch(`/api/connectors/${slug}/test`, { method: "POST" });
+      const data = (await res.json()) as {
+        success?: boolean;
+        message?: string;
+        testedAt?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.success) {
+        setTestResult({
+          success: false,
+          message: data.error || "Connection test failed.",
+        });
+      } else {
+        setTestResult({
+          success: true,
+          message: data.message || "Connection verified successfully.",
+          testedAt: data.testedAt,
+        });
+      }
+    } catch (err) {
+      setTestResult({
+        success: false,
+        message: err instanceof Error ? err.message : "Connection test timed out.",
+      });
+    } finally {
+      setTesting(false);
+    }
+  }
+
   return (
     <div className="card" style={{ maxWidth: 620 }}>
-      <h2 style={{ fontSize: "var(--text-xl)", marginBottom: "var(--space-2)" }}>Connect {name}</h2>
-      <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)", marginBottom: "var(--space-6)" }}>Your {authType === "connection_string" ? "connection string" : "API key"} is encrypted with AES-256-GCM before it is stored. Saving a credential does not test the provider or execute an action.</p>
-      <label className="label" htmlFor="connector-secret">{authType === "connection_string" ? "Connection string" : "API key"}</label>
-      <input id="connector-secret" className="input" type="password" autoComplete="off" value={secret} onChange={(event) => setSecret(event.target.value)} />
-      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginTop: "var(--space-4)", flexWrap: "wrap" }}>
-        <button type="button" className="btn btn--primary" disabled={pending || !secret.trim()} onClick={() => void connect()}>{pending ? "Encrypting…" : connected ? "Replace saved credential" : "Save encrypted credential"}</button>
-        {status && <span role="status" style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>{status}</span>}
+      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", marginBottom: "var(--space-2)" }}>
+        <ShieldCheck size={24} weight="duotone" color="var(--accent, #e8601f)" />
+        <h2 style={{ fontSize: "var(--text-xl)", margin: 0 }}>Connect {name}</h2>
       </div>
+
+      <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)", marginBottom: "var(--space-6)" }}>
+        Your {authType === "connection_string" ? "connection string" : "API key"} is encrypted with AES-256-GCM before storage.
+        Automatic connection testing verifies provider connectivity immediately.
+      </p>
+
+      <label className="label" htmlFor="connector-secret">
+        {authType === "connection_string" ? "Connection string" : "API key"}
+      </label>
+      <input
+        id="connector-secret"
+        className="input"
+        type="password"
+        autoComplete="off"
+        value={secret}
+        placeholder={connected ? "•••••••••••••••• (saved)" : "Paste key or credential"}
+        onChange={(event) => setSecret(event.target.value)}
+      />
+
+      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginTop: "var(--space-4)", flexWrap: "wrap" }}>
+        <button
+          type="button"
+          className="btn btn--primary"
+          disabled={pending || !secret.trim()}
+          onClick={() => void connect()}
+        >
+          {pending ? "Encrypting…" : connected ? "Replace saved credential" : "Save encrypted credential"}
+        </button>
+
+        {connected && (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            disabled={testing}
+            onClick={() => void runTest()}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <ArrowClockwise size={14} className={testing ? "animate-spin" : ""} />
+            {testing ? "Testing…" : "Test Connection"}
+          </button>
+        )}
+      </div>
+
+      {status && (
+        <div style={{ marginTop: "var(--space-3)", color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>
+          {status}
+        </div>
+      )}
+
+      {testResult && (
+        <div
+          style={{
+            marginTop: "var(--space-3)",
+            padding: "var(--space-3) var(--space-4)",
+            borderRadius: "var(--radius-md, 8px)",
+            fontSize: "var(--text-sm)",
+            display: "flex",
+            alignItems: "center",
+            gap: "var(--space-2)",
+            background: testResult.success ? "rgba(34, 197, 94, 0.1)" : "rgba(239, 68, 68, 0.1)",
+            border: `1px solid ${testResult.success ? "rgba(34, 197, 94, 0.25)" : "rgba(239, 68, 68, 0.25)"}`,
+            color: testResult.success ? "#22c55e" : "#ef4444",
+          }}
+        >
+          {testResult.success ? (
+            <CheckCircle size={18} weight="fill" />
+          ) : (
+            <XCircle size={18} weight="fill" />
+          )}
+          <span>{testResult.message}</span>
+        </div>
+      )}
     </div>
   );
 }
