@@ -1,8 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpRight, CircleNotch, Sparkle, ShieldWarning, WarningCircle, ArrowRight } from "@phosphor-icons/react";
+import Link from "next/link";
+import {
+  ArrowUpRight,
+  CircleNotch,
+  Sparkle,
+  ShieldWarning,
+  WarningCircle,
+  ArrowRight,
+  Scales,
+  CheckCircle,
+  ArrowSquareOut,
+  Check,
+} from "@phosphor-icons/react";
 import type { GroundedAnswer } from "@/lib/grounded-types";
+import { isHumanDecisionAligned, type AiRecommendation } from "@/lib/decision-accountability";
 
 const industries = ["General", "Healthcare", "Finance", "Legal", "Technology", "Education", "Manufacturing"];
 
@@ -190,6 +203,8 @@ export function AnswerStudio() {
               <AnswerSection label="Why" copy={answer.why} evidenceIndexes={answer.sectionEvidence.why} />
               <AnswerSection label="When" copy={answer.when} evidenceIndexes={answer.sectionEvidence.when} />
               <AnswerSection label="How" copy={answer.how} evidenceIndexes={answer.sectionEvidence.how} />
+
+              <DecisionRecorderCard answer={answer} />
             </div>
             <aside style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)", position: "sticky", top: 88, alignSelf: "start" }}>
               {answer.requiresCaution && (
@@ -243,3 +258,282 @@ function AnswerSection({ label, copy, evidenceIndexes }: { label: string; copy: 
     </article>
   );
 }
+
+function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
+  const [decision, setDecision] = useState<"APPROVED" | "MODIFIED" | "REJECTED" | "DEFERRED">("APPROVED");
+  const [confidence, setConfidence] = useState<"HIGH" | "MEDIUM" | "LOW">("HIGH");
+  const [statedReason, setStatedReason] = useState("");
+  const [outcomePrediction, setOutcomePrediction] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ id: string; alignedWithAi: boolean; createdAt: string } | null>(null);
+
+  const aiRecommendationChoice: AiRecommendation = answer.confidence >= 70 ? "APPROVE" : answer.requiresCaution ? "MODIFY" : "DEFER";
+  const isOverride = !isHumanDecisionAligned(aiRecommendationChoice, decision);
+
+  async function handleRecordDecision(e: React.FormEvent) {
+    e.preventDefault();
+    if (isOverride && statedReason.trim().length < 50) {
+      setError("Overriding an AI recommendation requires a stated rationale of at least 50 characters.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+
+    const idempotencyKey = `ans_dec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    const payload = {
+      idempotencyKey,
+      type: "BOARDROOM_VERDICT",
+      context: `Answer Studio grounded research on: "${answer.question.slice(0, 300)}"`,
+      aiRecommendation: {
+        model: "skillos-grounding-sds-v1",
+        recommendation: aiRecommendationChoice,
+        reasoning: `${answer.what} ${answer.why}`.slice(0, 1000),
+        confidence: answer.confidence >= 80 ? "HIGH" : answer.confidence >= 50 ? "MEDIUM" : "LOW",
+        evidenceCited: answer.evidence.map((item) => item.title).slice(0, 10),
+        warningsIssued: answer.limitations.slice(0, 10),
+      },
+      humanDecision: {
+        decision,
+        confidence,
+        statedReason: statedReason.trim() || undefined,
+        outcomePrediction: outcomePrediction.trim() || undefined,
+      },
+    };
+
+    try {
+      const res = await fetch("/api/decisions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.decision) {
+        throw new Error(data.error ?? "Failed to record decision in ledger.");
+      }
+      setResult(data.decision);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to persist decision.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: "var(--space-8)", borderTop: "2px solid var(--border-default)", paddingTop: "var(--space-8)" }}>
+      <div style={{ background: "var(--bg-surface)", border: "1.5px solid var(--border-default)", borderRadius: "var(--radius-xl)", padding: "var(--space-6)", boxShadow: "var(--shadow-md)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "var(--space-2)", marginBottom: "var(--space-4)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+            <Scales size={22} color="var(--accent)" weight="duotone" />
+            <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
+              Enterprise Accountability Ledger
+            </h3>
+          </div>
+          <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 600 }}>
+            Audit Schema: SDS-Decisions-v1
+          </span>
+        </div>
+
+        <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", marginBottom: "var(--space-5)", lineHeight: 1.6 }}>
+          Turn this grounded research into a consequential, auditable enterprise decision record.
+          SkillOS tracks whether the human operator concurred or overrode the model, measuring long-term calibration.
+        </p>
+
+        {result ? (
+          <div style={{ padding: "var(--space-5)", background: "rgba(34,197,94,0.06)", border: "1px solid rgba(34,197,94,0.25)", borderRadius: "var(--radius-lg)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", color: "#16a34a", marginBottom: "var(--space-2)" }}>
+              <CheckCircle size={20} weight="fill" />
+              <span style={{ fontWeight: 700, fontSize: "var(--text-sm)" }}>Decision Logged to Immutable Ledger</span>
+            </div>
+            <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", marginBottom: "var(--space-4)" }}>
+              Record ID: <code style={{ color: "var(--accent)", fontWeight: 600 }}>{result.id}</code> &middot;{" "}
+              Status: <strong>{result.alignedWithAi ? "Aligned with AI recommendation" : "Human Override (Review Obligation Triggered)"}</strong>
+            </p>
+            <div style={{ display: "flex", gap: "var(--space-3)" }}>
+              <Link href="/admin/decisions" className="btn btn--secondary btn--sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                View in Decision Ledger <ArrowSquareOut size={14} />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setResult(null)}
+                style={{ background: "transparent", border: "none", color: "var(--text-tertiary)", fontSize: "var(--text-xs)", cursor: "pointer", textDecoration: "underline" }}
+              >
+                Record another decision
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleRecordDecision} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "var(--space-4)", background: "var(--surface-1)", padding: "var(--space-4)", borderRadius: "var(--radius-md)" }}>
+              <div>
+                <p style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--text-tertiary)", textTransform: "uppercase", marginBottom: 4 }}>
+                  AI Recommendation
+                </p>
+                <span style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "var(--accent)" }}>
+                  {aiRecommendationChoice}
+                </span>
+                <span style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", marginLeft: 6 }}>
+                  (Confidence: {answer.confidence}%)
+                </span>
+              </div>
+              <div>
+                <p style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--text-tertiary)", textTransform: "uppercase", marginBottom: 4 }}>
+                  Governance Model
+                </p>
+                <span style={{ fontSize: "var(--text-sm)", color: "var(--text-primary)" }}>
+                  skillos-grounding-engine
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: "block", fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
+                Human Decision
+              </label>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+                {(["APPROVED", "MODIFIED", "REJECTED", "DEFERRED"] as const).map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    onClick={() => setDecision(choice)}
+                    style={{
+                      padding: "6px 14px",
+                      borderRadius: "var(--radius-md)",
+                      border: `1px solid ${decision === choice ? "var(--accent)" : "var(--border-default)"}`,
+                      background: decision === choice ? "var(--accent)" : "transparent",
+                      color: decision === choice ? "#fff" : "var(--text-secondary)",
+                      fontSize: "var(--text-xs)",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      transition: "all 150ms",
+                    }}
+                  >
+                    {choice}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: "var(--space-4)", flexWrap: "wrap" }}>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <label style={{ display: "block", fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
+                  Human Confidence
+                </label>
+                <div style={{ display: "flex", gap: "var(--space-2)" }}>
+                  {(["HIGH", "MEDIUM", "LOW"] as const).map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      onClick={() => setConfidence(level)}
+                      style={{
+                        padding: "5px 12px",
+                        borderRadius: "var(--radius-sm)",
+                        border: `1px solid ${confidence === level ? "var(--text-primary)" : "var(--border-default)"}`,
+                        background: confidence === level ? "var(--surface-2)" : "transparent",
+                        color: confidence === level ? "var(--text-primary)" : "var(--text-tertiary)",
+                        fontSize: "var(--text-xs)",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {level}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ flex: 2, minWidth: 240 }}>
+                <label style={{ display: "block", fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
+                  Predicted Outcome (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g., Full compliance achieved without regulatory non-compliance fines"
+                  value={outcomePrediction}
+                  onChange={(e) => setOutcomePrediction(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "8px 12px",
+                    background: "var(--surface-1)",
+                    border: "1px solid var(--border-default)",
+                    borderRadius: "var(--radius-sm)",
+                    color: "var(--text-primary)",
+                    fontSize: "var(--text-xs)",
+                  }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-2)" }}>
+                <label style={{ fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", color: "var(--text-secondary)" }}>
+                  Stated Rationale {isOverride && <span style={{ color: "var(--red)" }}>*(Min 50 chars for Override)</span>}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setStatedReason("Institutional risk review confirms compliance with Article 83 parameters and authorizes rollout subject to audit.")}
+                  style={{ background: "transparent", border: "none", color: "var(--accent)", fontSize: "var(--text-xs)", cursor: "pointer", fontWeight: 600 }}
+                >
+                  Insert Sample Rationale
+                </button>
+              </div>
+              <textarea
+                rows={2}
+                placeholder={isOverride ? "Provide detailed justification for overriding the AI recommendation (required min 50 characters)..." : "Reason or justification for this decision (optional)..."}
+                value={statedReason}
+                onChange={(e) => setStatedReason(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "8px 12px",
+                  background: "var(--surface-1)",
+                  border: "1px solid var(--border-default)",
+                  borderRadius: "var(--radius-sm)",
+                  color: "var(--text-primary)",
+                  fontSize: "var(--text-xs)",
+                  fontFamily: "inherit",
+                }}
+              />
+              {isOverride && (
+                <p style={{ fontSize: "var(--text-xs)", color: statedReason.length >= 50 ? "#16a34a" : "var(--text-tertiary)", marginTop: 4 }}>
+                  {statedReason.length}/50 characters minimum {statedReason.length >= 50 && "✓"}
+                </p>
+              )}
+            </div>
+
+            {error && (
+              <p style={{ color: "var(--red)", fontSize: "var(--text-xs)", display: "flex", alignItems: "center", gap: 6, margin: 0 }}>
+                <WarningCircle size={15} /> {error}
+              </p>
+            )}
+
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "var(--space-2)" }}>
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  height: 40,
+                  paddingInline: "var(--space-5)",
+                  background: "var(--accent)",
+                  color: "#fff",
+                  border: "none",
+                  borderRadius: "var(--radius-md)",
+                  fontSize: "var(--text-xs)",
+                  fontWeight: 700,
+                  cursor: loading ? "not-allowed" : "pointer",
+                  opacity: loading ? 0.7 : 1,
+                }}
+              >
+                {loading ? <CircleNotch size={16} style={{ animation: "spin 1s linear infinite" }} /> : <Check size={16} weight="bold" />}
+                {loading ? "Recording..." : "Record Immutable Decision"}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+

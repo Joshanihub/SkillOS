@@ -18,6 +18,7 @@ import { useState, useEffect, useRef } from "react";
 import { ThemeToggle } from "./ThemeProvider";
 import { useSession, signIn, signOut } from "next-auth/react";
 import gsap from "gsap";
+import { ConnectMcpModal } from "./ConnectMcpModal";
 
 // ─── Phosphor-style icon stubs (lightweight inline SVGs) ───────────────────────
 // We use @phosphor-icons/react but keep these as inline fallbacks.
@@ -33,10 +34,12 @@ import {
   List,
   X,
   Storefront,
+  Terminal,
 } from "@phosphor-icons/react";
 
 const NAV_LINKS = [
   { href: "/marketplace", label: "Marketplace",   icon: <Storefront size={15} weight="duotone" /> },
+  { href: "/answers",     label: "Answers",       icon: <Brain size={15} weight="duotone" /> },
   { href: "/skills",      label: "Registry",      icon: <Stack size={15} weight="duotone" /> },
   { href: "/connectors",  label: "Connectors",    icon: <Lightning size={15} weight="duotone" /> },
   { href: "/studio",      label: "Skill Studio",  icon: <Brain size={15} weight="duotone" /> },
@@ -47,6 +50,7 @@ export function Nav() {
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mcpModalOpen, setMcpModalOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
   // GSAP scroll-driven nav backdrop
@@ -156,6 +160,16 @@ export function Nav() {
 
           {/* Actions */}
           <div className="nav__actions">
+            <button
+              className="btn btn--secondary btn--sm"
+              onClick={() => setMcpModalOpen(true)}
+              id="nav-connect-ide-btn"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+              title="Connect SkillOS to Claude, Cursor, or your IDE via MCP"
+            >
+              <Terminal size={14} weight="bold" />
+              Connect IDE
+            </button>
             <ThemeToggle />
 
             {status === "loading" ? (
@@ -288,6 +302,8 @@ export function Nav() {
           .nav__links { display: none !important; }
         }
       `}</style>
+
+      <ConnectMcpModal isOpen={mcpModalOpen} onClose={() => setMcpModalOpen(false)} />
     </>
   );
 }

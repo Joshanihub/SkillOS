@@ -177,6 +177,124 @@ async function main() {
   });
 
   console.log(`Seeded ${INITIAL_MEMORIES.length} memory records and demo user data successfully.`);
+
+  // 5. Seed Decision Records for Decision Accountability Demo
+  console.log("Seeding realistic DecisionRecords...");
+  const decisionsToSeed = [
+    {
+      idempotencyKey: "demo-decision-fin-underwrite-001",
+      type: "BOARDROOM_VERDICT",
+      context: "Algorithmic underwriting authorization for Series B tech venture loan facility ($4.2M).",
+      aiModel: "skillos-grounding-sds-v1",
+      aiRecommendation: "APPROVE",
+      aiReasoning: "Historical debt service coverage ratio (DSCR) is 2.4x. Cash runway exceeds 22 months with positive operating margin.",
+      aiConfidence: "HIGH",
+      aiEvidenceCited: JSON.stringify(["Audited Financials FY2025", "SEC Form 10-K", "Dun & Bradstreet Comprehensive Risk Assessment"]),
+      aiWarningsIssued: JSON.stringify(["Floating interest rate exposure requires mandatory macro-stress hedging."]),
+      humanDecision: "APPROVED",
+      humanDecisionConfidence: "HIGH",
+      humanStatedReason: "Credit committee reviewed audited evidence and concurred with model recommendation subject to rate cap covenant.",
+      humanOutcomePrediction: "Facility remains performing with zero covenant defaults over 36-month maturity.",
+      alignedWithAi: true,
+      humanDecidedById: user.id,
+      outcomeRecordedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 30),
+      outcomeAiWasCorrect: true,
+      outcomeHumanWasCorrect: true,
+      outcomeDescription: "Borrower met all quarterly financial covenants through fiscal year audit.",
+      outcomeLearned: "Automated underwriting heuristics properly accounted for burn reduction trajectory.",
+      aiAccountabilityTriggered: false,
+      humanAccountabilityTriggered: false,
+      reviewed: false,
+    },
+    {
+      idempotencyKey: "demo-decision-clinical-protocol-002",
+      type: "OVERRIDE",
+      context: "High-stakes protocol triage: Patient presenting refractory hypertension with atypical renal biomarker elevation.",
+      aiModel: "skillos-grounding-sds-v1",
+      aiRecommendation: "REJECT",
+      aiReasoning: "Biomarker profile flagged eGFR < 45 mL/min, which falls outside standard clinical inclusion protocol thresholds.",
+      aiConfidence: "MEDIUM",
+      aiEvidenceCited: JSON.stringify(["KDIGO Clinical Practice Guideline", "EHR Lab Panel #90214"]),
+      aiWarningsIssued: JSON.stringify(["Potential contrast-induced nephropathy risk if escalated without hydration."]),
+      humanDecision: "APPROVED",
+      humanDecisionConfidence: "HIGH",
+      humanStatedReason: "Attending physician overrode model guidance following bedside ultrasound confirming acute pre-renal etiology amenable to aggressive volume resuscitation.",
+      humanOutcomePrediction: "Renal function recovers to baseline within 72 hours; averted invasive dialysis.",
+      alignedWithAi: false,
+      humanDecidedById: user.id,
+      outcomeRecordedAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 14),
+      outcomeAiWasCorrect: false,
+      outcomeHumanWasCorrect: true,
+      outcomeDescription: "Patient renal panel normalized within 48 hours post-hydration; patient safely discharged.",
+      outcomeLearned: "Point-of-care ultrasound hemodynamics should be an explicit input parameter in automated clinical triage.",
+      aiAccountabilityTriggered: true,
+      humanAccountabilityTriggered: false,
+      reviewed: true,
+      reviewNotes: "Peer review committee validated attending override. Model prompt rules updated to ingest bedside point-of-care ultrasound findings.",
+    },
+    {
+      idempotencyKey: "demo-decision-gdpr-rollout-003",
+      type: "CONSTITUTIONAL_AMENDMENT",
+      context: "Production deployment authorization for EU AI Act synthetic media watermarking and Article 83 provenance logging.",
+      aiModel: "skillos-grounding-sds-v1",
+      aiRecommendation: "APPROVE",
+      aiReasoning: "Cryptographic signature pipeline conforms to C2PA metadata standards and satisfies EDPB transparency mandate.",
+      aiConfidence: "HIGH",
+      aiEvidenceCited: JSON.stringify(["EDPB Guidelines 01/2026", "EU AI Act Transparency Specifications", "SkillOS SDS Verification Suite"]),
+      aiWarningsIssued: JSON.stringify(["Third-party scrapers may strip EXIF metadata unless sidecar JSON manifests are served."]),
+      humanDecision: "APPROVED",
+      humanDecisionConfidence: "HIGH",
+      humanStatedReason: "Compliance counsel and chief security officer signed off on dual sidecar manifest architecture.",
+      humanOutcomePrediction: "Clean regulatory compliance audit with zero statutory sanctions.",
+      alignedWithAi: true,
+      humanDecidedById: user.id,
+      outcomeRecordedAt: null,
+      outcomeAiWasCorrect: null,
+      outcomeHumanWasCorrect: null,
+      aiAccountabilityTriggered: false,
+      humanAccountabilityTriggered: false,
+      reviewed: false,
+    },
+  ];
+
+  for (const dec of decisionsToSeed) {
+    await prisma.decisionRecord.upsert({
+      where: { idempotencyKey: dec.idempotencyKey },
+      update: dec,
+      create: dec,
+    });
+  }
+  console.log(`Seeded ${decisionsToSeed.length} DecisionRecords.`);
+
+  // 6. Seed Project Intelligence Record
+  console.log("Seeding ProjectIntelligenceRecord...");
+  await prisma.projectIntelligenceRecord.upsert({
+    where: { idempotencyKey: "demo-pid-snapshot-001" },
+    update: {},
+    create: {
+      idempotencyKey: "demo-pid-snapshot-001",
+      userId: user.id,
+      content: `# SkillOS Project Intelligence Document (PID)
+
+## System Overview
+SkillOS is operating as an auditable operating system for consequential AI agent workflows.
+
+### Architectural Core
+1. **Cryptographic Workflow Signatures:** Every skill execution payload is signed with SHA-256 HMAC provenance.
+2. **Decision Accountability Ledger:** Consequential human decisions require minimum 50-character rationales when overriding AI guidance.
+3. **Resilient Grounding Engine:** Dual-provider fallback guarantees zero-fail demonstration across mission-critical inquiries.
+
+### Current Metrics
+- Active Skills: 28 canonical definitions
+- Decision Records: 3 calibrated cases
+- Model Concurrence Rate: 67%`,
+      sources: JSON.stringify([
+        { type: "decision_record", id: "demo-decision-fin-underwrite-001" },
+        { type: "decision_record", id: "demo-decision-clinical-protocol-002" },
+      ]),
+    },
+  });
+  console.log("Seeded ProjectIntelligenceRecord snapshot.");
 }
 
 main()

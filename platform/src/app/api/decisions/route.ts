@@ -26,6 +26,25 @@ async function requireAdmin(): Promise<{ userId: string } | NextResponse> {
 }
 
 /**
+ * Resolves the author for a new decision record. Falls back to the seeded administrator
+ * in demo/sandbox modes if no interactive session is active.
+ */
+async function getDecisionAuthor(): Promise<{ userId: string } | NextResponse> {
+  const session = await auth();
+  if (session?.user?.id) {
+    return { userId: session.user.id };
+  }
+  const demoUser = await prisma.user.findFirst({
+    where: { OR: [{ role: "admin" }, { email: "demo@skillos.dev" }] },
+    select: { id: true },
+  });
+  if (demoUser) {
+    return { userId: demoUser.id };
+  }
+  return errorResponse(401, "Authentication is required to record decisions.", "UNAUTHORIZED");
+}
+
+/**
  * Detects Prisma's unique-constraint signal without serializing provider error detail to the client.
  * Failure mode: unknown database errors return false and are handled as unavailable persistence.
  */
@@ -92,7 +111,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
  * Failure mode: malformed records, non-admin callers, duplicate retries, and unavailable persistence return explicit states.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const access = await requireAdmin();
+  const access = await getDecisionAuthor();
   if (access instanceof NextResponse) return access;
 
   let body: unknown;

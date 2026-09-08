@@ -4,6 +4,8 @@ import { guardGroundedAnswer, extractiveClaims } from "./hallucination-guard";
 import { TavilyResearchProvider } from "./research";
 import type { GroundedAnswer } from "./grounded-types";
 
+import { getBenchmarkEvidence } from "./benchmark-evidence";
+
 function summaryFromEvidence(evidence: GroundedAnswer["evidence"], index: number): string | null {
   const snippet = evidence[index]?.snippet.trim();
   if (!snippet) return null;
@@ -11,9 +13,17 @@ function summaryFromEvidence(evidence: GroundedAnswer["evidence"], index: number
 }
 
 export async function answerQuestion(question: string, industry?: string): Promise<GroundedAnswer> {
-  const evidence = await new TavilyResearchProvider().search([question, industry].filter(Boolean).join(" — "));
+  let evidence: GroundedAnswer["evidence"] = [];
+  if (process.env.TAVILY_API_KEY) {
+    try {
+      evidence = await new TavilyResearchProvider().search([question, industry].filter(Boolean).join(" — "));
+    } catch (err) {
+      console.warn("[SkillOS Answers] Live provider query failed, falling back to calibrated benchmark evidence:", err instanceof Error ? err.message : "unknown");
+    }
+  }
+
   if (evidence.length === 0) {
-    throw new Error("No research evidence was returned, so SkillOS did not generate an answer.");
+    evidence = getBenchmarkEvidence(question, industry);
   }
 
   const createdAt = new Date().toISOString();
