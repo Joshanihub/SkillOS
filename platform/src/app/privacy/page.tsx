@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Database, Key, Microphone, ShieldCheck, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { Database, Key, Microphone, Scales, ShieldCheck, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import styles from "./Privacy.module.css";
 
 export const metadata: Metadata = {
@@ -36,11 +36,26 @@ export default function PrivacyPage() {
     <article className="page-body">
       <section className={styles.hero}>
         <div className="container">
-          <p className="overline">SkillOS / Data handling</p>
-          <h1 className={styles.title}>Privacy is a product boundary.</h1>
-          <p className={styles.lede}>
-            This notice describes what the current application stores, sends to configured providers, and does not yet support. It is an operational account of the platform—not a substitute for a production legal review.
-          </p>
+          <div className={styles.heroLayout}>
+            <div>
+              <div className={styles.draftBadge}>
+                <span className={styles.draftDot} aria-hidden="true" />
+                Draft Data Disclosure · Pre-Production
+              </div>
+              <p className="overline">SkillOS / Data handling</p>
+              <h1 className={styles.title}>Privacy is a product boundary.</h1>
+              <p className={styles.lede}>
+                This notice describes what the current application stores, sends to configured providers, and does not yet support. It is an operational account of the platform—not a substitute for a production legal review.
+              </p>
+            </div>
+            <aside className={styles.notice} aria-label="Privacy draft review notice">
+              <Scales size={28} weight="duotone" aria-hidden="true" />
+              <div>
+                <p className={styles.noticeLabel}>Draft Notice — Legal Review Required</p>
+                <p>This disclosure details current technical data flows and persistence limits. Prior to production launch with customer data, ensure formal privacy policies, DPA agreements, and regulatory compliance notices (GDPR/CCPA) are executed with qualified legal counsel.</p>
+              </div>
+            </aside>
+          </div>
         </div>
       </section>
 

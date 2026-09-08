@@ -33,6 +33,10 @@ export default function TermsPage() {
         <div className="container">
           <div className={styles.heroLayout}>
             <div>
+              <div className={styles.draftBadge}>
+                <span className={styles.draftDot} aria-hidden="true" />
+                Draft Operational Notice · Pre-Production
+              </div>
               <p className="overline">SkillOS / Product terms</p>
               <h1 className={styles.title}>Terms that describe the product we have today.</h1>
               <p className={styles.lede}>
@@ -42,8 +46,8 @@ export default function TermsPage() {
             <aside className={styles.notice} aria-label="Legal review notice">
               <Scales size={28} weight="duotone" aria-hidden="true" />
               <div>
-                <p className={styles.noticeLabel}>Before production launch</p>
-                <p>Have jurisdiction-appropriate terms, privacy disclosures, retention rules, and provider agreements reviewed by qualified counsel.</p>
+                <p className={styles.noticeLabel}>Draft Notice — Legal Review Required</p>
+                <p>These terms describe the platform&apos;s current operational behavior and technical boundaries. Prior to production launch, have jurisdiction-appropriate terms, privacy disclosures, retention rules, and provider agreements reviewed by qualified legal counsel.</p>
               </div>
             </aside>
           </div>
