@@ -1,0 +1,146 @@
+import type {
+  EvaluationCase,
+  EvaluationTrial,
+  EvaluationRun,
+  TrialVerdict,
+  EvaluationVerdict,
+} from "./types";
+import { CodeGrader, ModelGrader, type IGrader } from "./graders";
+import { getModelAdapter } from "../adapters";
+
+export interface EvaluationRunnerOptions {
+  kValue?: number; // Minimum 3, default: 3
+  modelProvider?: string; // Model under test (e.g. "anthropic", "mock")
+  modelName?: string;
+  graderProvider?: string; // Independent grader family (e.g. "openai", "mock")
+  systemPrompt?: string;
+}
+
+export class EvaluationRunner {
+  private codeGrader = new CodeGrader();
+  private modelGrader: ModelGrader;
+  private options: Required<EvaluationRunnerOptions>;
+
+  constructor(options?: EvaluationRunnerOptions) {
+    this.options = {
+      kValue: Math.max(3, options?.kValue ?? 3),
+      modelProvider: options?.modelProvider || "mock",
+      modelName: options?.modelName || "default-model",
+      graderProvider: options?.graderProvider || "mock",
+      systemPrompt: options?.systemPrompt || "",
+    };
+    this.modelGrader = new ModelGrader(this.options.graderProvider);
+  }
+
+  async runEvaluation(cases: EvaluationCase[]): Promise<EvaluationRun> {
+    const runId = `eval_run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const skillId = cases[0]?.skillId || "unknown_skill";
+    const skillVersion = cases[0]?.skillVersion || "1.0.0";
+    const startedAt = new Date().toISOString();
+
+    const trials: EvaluationTrial[] = [];
+    const verdicts: TrialVerdict[] = [];
+
+    const generator = getModelAdapter(this.options.modelProvider, this.options.modelName);
+
+    let casesPassingAllK = 0;
+    let casesPassingAtLeastOne = 0;
+
+    for (const evalCase of cases) {
+      const caseTrialVerdicts: TrialVerdict[] = [];
+
+      for (let trialIdx = 1; trialIdx <= this.options.kValue; trialIdx++) {
+        const trialId = `trial_${evalCase.id}_k${trialIdx}_${Date.now()}`;
+        const trialStart = Date.now();
+
+        let output = "";
+        let error: string | undefined;
+        let tokensUsed = 0;
+
+        try {
+          const messages = [];
+          if (this.options.systemPrompt) {
+            messages.push({ role: "system" as const, content: this.options.systemPrompt });
+          }
+          messages.push({ role: "user" as const, content: evalCase.input });
+
+          const res = await generator.execute({
+            messages,
+            temperature: 0.2,
+          });
+
+          output = res.content;
+          tokensUsed = res.tokensUsed.total;
+        } catch (err) {
+          error = err instanceof Error ? err.message : String(err);
+        }
+
+        const durationMs = Date.now() - trialStart;
+
+        // Immutably record trial
+        const trial: EvaluationTrial = {
+          id: trialId,
+          caseId: evalCase.id,
+          skillVersion: evalCase.skillVersion,
+          model: this.options.modelName,
+          configuration: { ...evalCase.environment, kIndex: trialIdx },
+          toolCalls: [],
+          output,
+          durationMs,
+          tokensUsed,
+          error,
+          timestamp: new Date().toISOString(),
+        };
+        trials.push(trial);
+
+        // Grade trial
+        const grader: IGrader = evalCase.grader === "code" ? this.codeGrader : this.modelGrader;
+        const verdict = await grader.grade(evalCase, trial);
+        verdicts.push(verdict);
+        caseTrialVerdicts.push(verdict);
+      }
+
+      // Compute pass^k and pass@k for this case
+      const allPassed = caseTrialVerdicts.every((v) => v.verdict === "pass");
+      const anyPassed = caseTrialVerdicts.some((v) => v.verdict === "pass");
+
+      if (allPassed) casesPassingAllK++;
+      if (anyPassed) casesPassingAtLeastOne++;
+    }
+
+    const totalCases = cases.length;
+    // Primary Metric: pass^k
+    const passToTheK = totalCases > 0 ? casesPassingAllK / totalCases : 0;
+    // Secondary Metric: pass@k
+    const passAtK = totalCases > 0 ? casesPassingAtLeastOne / totalCases : 0;
+
+    // Determine final verdict
+    let finalVerdict: EvaluationVerdict = "pass";
+    const hasFailures = verdicts.some((v) => v.verdict === "fail");
+    const hasInconclusive = verdicts.some((v) => v.verdict === "inconclusive");
+
+    if (passToTheK < 1.0 || hasFailures) {
+      finalVerdict = "fail";
+    } else if (hasInconclusive) {
+      finalVerdict = "inconclusive";
+    }
+
+    return {
+      id: runId,
+      skillId,
+      skillVersion,
+      status: "complete",
+      finalVerdict,
+      passToTheK,
+      passAtK,
+      kValue: this.options.kValue,
+      totalCases,
+      casesPassingAllK,
+      casesPassingAtLeastOne,
+      trials,
+      verdicts,
+      startedAt,
+      completedAt: new Date().toISOString(),
+    };
+  }
+}
