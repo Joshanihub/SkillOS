@@ -6,10 +6,25 @@
  *
  * Auth: Bearer <api_key>  OR  session cookie.
  * Returns: SkillActivationResponse
+ *
+ * Entitlement gate (runs before activation):
+ *   1. Resolve caller identity (API key or session)
+ *   2. Look up skill accessLevel + user plan from the database
+ *   3. Validate API key scope (if the key has one)
+ *   4. checkEntitlement — 403 if denied
+ *   5. Activate
+ *   6. recordUsage
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { validateApiKey } from "@/lib/entitlements";
+import {
+  validateApiKey,
+  checkEntitlement,
+  recordUsage,
+  type Plan,
+  type SkillAccessLevel,
+} from "@/lib/entitlements";
+import { prisma } from "@/lib/prisma";
 import { SkillOSClient } from "@/lib/sdk";
 import { z } from "zod";
 
@@ -24,16 +39,25 @@ export async function POST(req: NextRequest) {
   try {
     // ── 1. Resolve caller identity ────────────────────────────────────────
     let userId: string | null = null;
-    let region = "global";
+    let callerPlan: Plan = "free";
+    let callerOrgId: string | null = null;
+    let apiKeyScope: string | null = null;
+    const region = "global";
 
     const authHeader = req.headers.get("authorization") ?? "";
     if (authHeader.startsWith("Bearer ")) {
       const rawKey = authHeader.slice(7);
       const keyResult = await validateApiKey(rawKey);
       if (keyResult.valid && keyResult.userId) {
-        userId = keyResult.userId;
+        userId      = keyResult.userId;
+        callerPlan  = keyResult.plan ?? "free";
+        callerOrgId = keyResult.orgId ?? null;
+        apiKeyScope = keyResult.scope ?? null;
       } else {
-        return NextResponse.json({ error: "Invalid API key" }, { status: 401 });
+        return NextResponse.json(
+          { error: "Invalid API key", code: "AUTH_REQUIRED" },
+          { status: 401 },
+        );
       }
     }
 
@@ -41,11 +65,28 @@ export async function POST(req: NextRequest) {
       const session = await auth();
       if (session?.user?.id) {
         userId = session.user.id;
+
+        // Resolve plan + orgId — plan lives on Subscription, orgId on OrgMembership
+        const [sub, membership] = await Promise.all([
+          prisma.subscription.findUnique({
+            where: { userId: session.user.id },
+            select: { plan: true },
+          }),
+          prisma.orgMembership.findFirst({
+            where: { userId: session.user.id, joinedAt: { not: null } },
+            select: { orgId: true },
+          }),
+        ]);
+        callerPlan  = (sub?.plan ?? "free") as Plan;
+        callerOrgId = membership?.orgId ?? null;
       }
     }
 
     if (!userId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Authentication required", code: "AUTH_REQUIRED" },
+        { status: 401 },
+      );
     }
 
     // ── 2. Validate request body ──────────────────────────────────────────
@@ -58,19 +99,92 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ── 3. Activate skill ─────────────────────────────────────────────────
+    const { skillName } = parsed.data;
+
+    // ── 3. Look up the skill's access level from the database ─────────────
+    const skillRecord = await prisma.skill.findUnique({
+      where: { skillName },
+      select: { accessLevel: true },
+    });
+
+    // If skill not found, let the activation step produce the correct error
+    const skillAccessLevel: SkillAccessLevel =
+      (skillRecord?.accessLevel as SkillAccessLevel | undefined) ?? "ordinary";
+
+    // ── 4. Validate API key scope (if the key has a scope defined) ────────
+    if (apiKeyScope !== null) {
+      // scope is stored as a comma-separated list of allowed skill names
+      const allowedSkills = apiKeyScope.split(",").map((s) => s.trim());
+      if (!allowedSkills.includes(skillName)) {
+        return NextResponse.json(
+          {
+            error: "This skill is outside your API key's permitted scope",
+            code: "FORBIDDEN",
+          },
+          { status: 403 },
+        );
+      }
+    }
+
+    // ── 5. Entitlement check ──────────────────────────────────────────────
+    const entitlement = await checkEntitlement({
+      userId,
+      plan: callerPlan,
+      orgId: callerOrgId,
+      skillAccessLevel,
+      skillName,
+    });
+
+    if (!entitlement.allowed) {
+      const isPlanInsufficient = entitlement.reason === "plan_insufficient";
+      return NextResponse.json(
+        {
+          error: isPlanInsufficient
+            ? "Your current plan does not include access to this skill"
+            : "Daily skill activation limit reached",
+          code: "FORBIDDEN",
+          reason: entitlement.reason,
+          upgradeUrl: entitlement.upgradeUrl,
+          resetAt: entitlement.resetAt,
+        },
+        { status: 403 },
+      );
+    }
+
+    // ── 6. Activate skill ─────────────────────────────────────────────────
     const client = new SkillOSClient({ region: region as "global" });
     const response = await client.activateSkill({
-      skillName:       parsed.data.skillName,
+      skillName,
       version:         parsed.data.version,
       temperatureMode: parsed.data.temperatureMode,
-      accessLevel:     parsed.data.accessLevel,
+      accessLevel:     skillAccessLevel,
     });
+
+    // ── 7. Record usage (non-blocking — a failure must not break the response) ──
+    recordUsage({
+      userId,
+      plan: callerPlan,
+      orgId: callerOrgId,
+      skillAccessLevel,
+      skillName,
+    }).catch((err) => {
+      console.error("[MCP /activate] recordUsage failed (non-fatal):", err);
+    });
+
+    // Surface quota warning in response headers so clients can surface it
+    if (entitlement.reason === "quota_warning" && entitlement.warningMessage) {
+      const res = NextResponse.json(response);
+      res.headers.set("X-SkillOS-Quota-Warning", entitlement.warningMessage);
+      return res;
+    }
 
     return NextResponse.json(response);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Internal Server Error";
     console.error("[MCP /activate]", error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: "Internal server error", code: "INTERNAL_ERROR" },
+      { status: 500 },
+    );
   }
 }
