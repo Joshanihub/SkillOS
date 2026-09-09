@@ -297,6 +297,14 @@ export async function testMcpHandshake(): Promise<boolean> {
           const msg = JSON.parse(line.trim());
           if (msg.id === 1 && msg.result) {
             initialized = true;
+            // Send initialized notification per MCP specification
+            const initializedNotification = JSON.stringify({
+              jsonrpc: "2.0",
+              method: "notifications/initialized",
+              params: {},
+            }) + "\n";
+            child.stdin?.write(initializedNotification);
+
             // Now request tools/list
             const listToolsMsg = JSON.stringify({
               jsonrpc: "2.0",
@@ -324,13 +332,7 @@ export async function testMcpHandshake(): Promise<boolean> {
       }
     });
 
-    child.on("error", (err) => {
-      clearTimeout(timeout);
-      console.error(chalk.red("✖ Runtime process error:"), err);
-      resolve(false);
-    });
-
-    // Send JSON-RPC initialize request
+    // Send initial JSON-RPC initialize request
     const initMsg = JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
@@ -338,10 +340,18 @@ export async function testMcpHandshake(): Promise<boolean> {
       params: {
         protocolVersion: "2024-11-05",
         capabilities: {},
-        clientInfo: { name: "skillos-doctor", version: "1.0.0" },
+        clientInfo: {
+          name: "skillos-doctor",
+          version: "1.0.0",
+        },
       },
     }) + "\n";
-
     child.stdin?.write(initMsg);
+
+    child.on("error", (err) => {
+      clearTimeout(timeout);
+      console.error(chalk.red("✖ Runtime process error:"), err);
+      resolve(false);
+    });
   });
 }
