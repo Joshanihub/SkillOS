@@ -119,12 +119,26 @@ async function parseSkillFile(
 
   const { metadata: rawMeta } = parseFrontmatter(content);
 
-  // skill_name fallback: derive from filename (e.g. "software-architect-v1.0.3")
-  if (!rawMeta.skill_name) {
-    rawMeta.skill_name = fileName.replace(/\.md$/, "").replace(/-v\d+\.\d+\.\d+$/, "").replace(/-/g, "_");
-  }
-
-  const metadata = rawMeta as SkillMetadata;
+  const metadata: SkillMetadata = {
+    skill_name: rawMeta.skill_name || fileName.replace(/\.md$/, "").replace(/-v\d+\.\d+\.\d+$/, "").replace(/-/g, "_"),
+    display_name: rawMeta.display_name || rawMeta.skill_name || fileName,
+    version: rawMeta.version || "1.0.0",
+    status: (rawMeta.status as SkillMetadata["status"]) || "stable",
+    domain: rawMeta.domain || "general",
+    subdomain: rawMeta.subdomain || "",
+    tier: (rawMeta.tier ?? 1) as 0 | 1 | 2 | 3 | 4,
+    license: rawMeta.license || "MIT",
+    created: rawMeta.created || "",
+    last_reviewed: rawMeta.last_reviewed || "",
+    languages: Array.isArray(rawMeta.languages) ? rawMeta.languages : [],
+    platforms: Array.isArray(rawMeta.platforms) ? rawMeta.platforms : [],
+    temperature_mode: (rawMeta.temperature_mode as SkillMetadata["temperature_mode"]) || "balanced",
+    confidence_threshold: typeof rawMeta.confidence_threshold === "number" ? rawMeta.confidence_threshold : 0.8,
+    dependencies: Array.isArray(rawMeta.dependencies) ? rawMeta.dependencies : [],
+    compatible_with: Array.isArray(rawMeta.compatible_with) ? rawMeta.compatible_with : [],
+    maintainer: rawMeta.maintainer || "",
+    contributors: Array.isArray(rawMeta.contributors) ? rawMeta.contributors : [],
+  };
   const components = detectComponents(content);
 
   return {

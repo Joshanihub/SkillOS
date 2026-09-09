@@ -265,7 +265,7 @@ function formatSkillSummary(skill: ParsedSkill): string {
     `  Version: ${skill.metadata.version} | Tier: ${skill.metadata.tier} | Status: ${skill.metadata.status}`,
     `  Domain: ${skill.metadata.domain}`,
     `  ${sdsStatus}${warnings}`,
-    `  Compatible with: ${skill.metadata.compatible_with.join(", ") || "standalone"}`,
+    `  Compatible with: ${skill.metadata.compatible_with?.join(", ") || "standalone"}`,
   ].join("\n");
 }
 
@@ -518,8 +518,8 @@ server.tool(
       `- **Domain:** ${skill.metadata.domain}`,
       `- **Subdomain:** ${skill.metadata.subdomain}`,
       `- **Temperature Mode:** ${skill.metadata.temperature_mode}`,
-      `- **Compatible With:** ${skill.metadata.compatible_with.join(", ") || "standalone"}`,
-      `- **Dependencies:** ${skill.metadata.dependencies.join(", ") || "none"}`,
+      `- **Compatible With:** ${skill.metadata.compatible_with?.join(", ") || "standalone"}`,
+      `- **Dependencies:** ${skill.metadata.dependencies?.join(", ") || "none"}`,
       `- **License:** ${skill.metadata.license}`,
       `- **Last Reviewed:** ${skill.metadata.last_reviewed}`,
       ``,
