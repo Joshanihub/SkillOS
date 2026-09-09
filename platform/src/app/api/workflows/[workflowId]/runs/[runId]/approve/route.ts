@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
+import { inngest } from "@/lib/inngest/client";
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ workflowId: string; runId: string }> }) {
   const session = await auth();
@@ -22,6 +23,13 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ wo
     const workflowRun = await tx.workflowRun.update({ where: { id: run.id }, data: { status: "queued" } });
     await tx.workflowEvent.create({ data: { runId: run.id, type: "approved", message: "Run approved and queued for a future executor." } });
     return workflowRun;
+  });
+
+  await inngest.send({
+    name: "workflow/run.queued",
+    data: { runId: updated.id },
+  }).catch((err) => {
+    console.warn(`[Inngest] Failed to dispatch workflow/run.queued for approved run=${updated.id}:`, err);
   });
 
   return NextResponse.json({ run: updated });

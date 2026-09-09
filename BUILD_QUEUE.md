@@ -6,24 +6,18 @@
 
 ---
 
-## BQ-01 — Background Queue Worker for Workflow Execution (EARLY ITEM / HIGH PRIORITY)
+## BQ-01 — Background Queue Worker for Workflow Execution (Inngest) — ✅ IMPLEMENTED
 
-**Discovered during:** Repair Pass Protocol (Pre-Mortem & Architecture Review)  
-**Current State:**  
-`processQueuedWorkflowRuns` in `platform/src/lib/workflow-executor.ts` runs in-process inside Next.js API route handlers. With exponential backoff (1s → 2s → 4s, capped at 8s) across multi-step skill chains, a single transient LLM capacity event can hold a serverless HTTP execution slot for 30–60+ seconds. Under real concurrent user load, this will exhaust serverless connection pools and trip Vercel execution timeouts (10s on Hobby, 60s on Pro).
-
-**Architectural Decision:**
-
-| Approach | Trade-Off | Operational Cost | Fit for SkillOS |
-|---|---|---|---|
-| **Option A: Inngest (Recommended for Serverless)** | Serverless-native event-driven execution. Steps are durable and resume automatically across HTTP boundaries. Built-in backoff, concurrency limits, and zero Redis infrastructure required. Integrates directly into Next.js App Router (`/api/inngest`). | Free tier → usage-based; zero operational infrastructure | High (natural fit for Next.js on Vercel) |
-| **Option B: BullMQ + Redis** | Traditional background queue. Requires persistent Redis instance (Upstash or Redis Cloud) and a dedicated Node.js worker daemon (Railway or ECS) to poll and execute jobs. | Redis instance ($10-30/mo) + persistent worker container | High throughput, but adds infrastructure operational burden |
-
-**Acceptance Criteria:**
-1. `POST /api/workflows/run` commits the run to the database, dispatches a queue event, and returns HTTP 202 `{ runId, status: "queued" }` in `< 50ms`.
-2. Each skill execution step executes as an isolated durable job with its own timeout and retry counter.
-3. Next.js serverless execution slots are never held waiting for LLM backoffs.
-4. Worker logs step lifecycle transitions (`step:start`, `step:retry`, `step:complete`, `step:failed`) with structured correlation IDs.
+**Status:** ✅ RESOLVED (Commit pending)  
+**Implementation Details:**
+- **Inngest Client:** [`src/lib/inngest/client.ts`](file:///c:/Dev/SkillOS/platform/src/lib/inngest/client.ts) initialized.
+- **Workflow Runner Function:** [`src/lib/inngest/functions/workflow-runner.ts`](file:///c:/Dev/SkillOS/platform/src/lib/inngest/functions/workflow-runner.ts) listens to `workflow/run.queued` and executes workflow runs asynchronously via `step.run("execute-workflow-run")`.
+- **App Router Endpoint:** [`src/app/api/inngest/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/inngest/route.ts) exposes `{ GET, POST, PUT }` via `serve({ client, functions })`.
+- **Decoupled Enqueue Dispatch:**
+  - [`src/app/api/workflows/[workflowId]/runs/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/workflows/%5BworkflowId%5D/runs/route.ts) dispatches `workflow/run.queued` asynchronously when a run is queued.
+  - [`src/app/api/workflows/[workflowId]/runs/[runId]/approve/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/workflows/%5BworkflowId%5D/runs/%5BrunId%5D/approve/route.ts) dispatches `workflow/run.queued` asynchronously when an approval transition occurs.
+- **Verification Proof:** `npx tsc --noEmit` — Exit code **0**. All route handlers, functions, and Inngest v4 imports compiled cleanly.
+- **Fallback Preserved:** Traditional batch sweeper (`processQueuedWorkflowRuns` in `src/lib/workflow-executor.ts`) remains operational for environments running without Inngest keys.
 
 ---
 

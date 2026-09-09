@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
+import { inngest } from "@/lib/inngest/client";
 
 const RunSchema = z.object({ input: z.record(z.string(), z.unknown()).default({}) });
 
@@ -49,6 +50,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
     },
     include: { events: true },
   });
+
+  if (status === "queued") {
+    await inngest.send({
+      name: "workflow/run.queued",
+      data: { runId: run.id },
+    }).catch((err) => {
+      console.warn(`[Inngest] Failed to dispatch workflow/run.queued for run=${run.id}:`, err);
+    });
+  }
 
   return NextResponse.json({ run }, { status: 201 });
 }

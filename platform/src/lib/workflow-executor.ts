@@ -228,175 +228,189 @@ async function postToSlack(userId: string, text: string): Promise<WorkflowArtifa
 
 // ─── Main Executor ─────────────────────────────────────────────────────────────
 
+export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorResult> {
+  const run = await prisma.workflowRun.findUnique({
+    where: { id: runId },
+    include: { workflow: true },
+  });
+
+  if (!run) {
+    throw new WorkflowExecutionError(`Workflow run '${runId}' not found.`);
+  }
+
+  // If already finished, return status
+  if (run.status === "succeeded" || run.status === "failed") {
+    return { status: run.status, artifacts: [] };
+  }
+
+  // Optimistic lock — mark running
+  const claimed = await prisma.workflowRun.updateMany({
+    where: { id: run.id, status: { in: ["queued", "running"] } },
+    data: { status: "running", startedAt: run.startedAt ?? new Date() },
+  });
+  if (!claimed.count && run.status !== "running") {
+    return { status: "failed", artifacts: [], error: "Run already claimed by another executor." };
+  }
+
+  const attempt = (await prisma.workflowRunAttempt.count({ where: { runId: run.id } })) + 1;
+  await prisma.workflowRunAttempt.create({ data: { runId: run.id, attempt, status: "claimed" } });
+
+  const { client: mcpClient, transport } = buildMcpClient();
+
+  try {
+    await mcpClient.connect(transport);
+
+    let definition: {
+      trigger?: string;
+      skills?: string[];
+      skillName?: string;
+      outcome?: string;
+      delivery?: "slack" | "none";
+    };
+    try {
+      definition = JSON.parse(run.workflow.definition);
+    } catch {
+      throw new WorkflowExecutionError(
+        "Workflow definition contains invalid JSON — cannot execute.",
+        { workflowId: run.workflow.id, step: "definition_parse" }
+      );
+    }
+
+    let runInput: Record<string, unknown> = {};
+    try {
+      runInput = run.input ? JSON.parse(run.input) : {};
+    } catch {
+      console.warn(`[SkillOS Executor] Malformed run.input for run=${run.id} — using empty input.`);
+    }
+
+    const skillsToRun = definition.skills ?? (definition.skillName ? [definition.skillName] : []);
+    if (skillsToRun.length === 0) {
+      throw new WorkflowExecutionError("Workflow definition does not contain a skill to execute.", {
+        workflowId: run.workflow.id,
+        step: "definition",
+      });
+    }
+
+    process.stderr.write(
+      `[SkillOS Executor] Starting run=${run.id} workflow=${run.workflow.name} ` +
+      `skills=[${skillsToRun.join(", ")}]\n`
+    );
+
+    const artifacts: WorkflowArtifact[] = [];
+    let currentContext = `Input Variables: ${JSON.stringify(runInput)}`;
+    let cumulativeTokens = 0;
+
+    // Sequential skill execution loop
+    for (const skillName of skillsToRun) {
+      const toolResult = await mcpClient.callTool({
+        name: "activate_skill",
+        arguments: { skill_name: skillName },
+      });
+
+      const systemContent = (toolResult.content as Array<{ type: string; text: string }>)
+        .find((c) => c.type === "text")?.text ?? "";
+
+      if (!systemContent) {
+        throw new WorkflowExecutionError(
+          `MCP runtime returned empty content for skill '${skillName}'. ` +
+          "Verify the skill exists in the registry.",
+          { workflowId: run.workflow.id, step: skillName }
+        );
+      }
+
+      const { output, tokensUsed } = await runLLMWithRetry(systemContent, currentContext, {
+        workflowId: run.workflow.id,
+        skillName,
+        cumulativeTokens,
+      });
+      cumulativeTokens += tokensUsed;
+
+      artifacts.push({
+        kind: "skill_output",
+        content: `### ${skillName}\n\n${output}`,
+        createdAt: new Date().toISOString(),
+      });
+
+      // Chain: this step's output becomes the next step's context
+      currentContext = `Previous step (${skillName}) output:\n${output}`;
+    }
+
+    process.stderr.write(
+      `[SkillOS Executor] Run complete: run=${run.id} ` +
+      `total_tokens≈${cumulativeTokens}tk artifacts=${artifacts.length}\n`
+    );
+
+    const finalOutcome: WorkflowArtifact = {
+      kind: "slack_draft",
+      content: `**Outcome:** ${definition.outcome ?? "Workflow completed."}\n\n${currentContext.slice(0, 2000)}`,
+      createdAt: new Date().toISOString(),
+    };
+    artifacts.push(finalOutcome);
+
+    if (definition.delivery === "slack") {
+      artifacts.push(await postToSlack(run.workflow.userId, finalOutcome.content));
+    }
+
+    await prisma.$transaction([
+      prisma.workflowRun.update({
+        where: { id: run.id },
+        data: { status: "succeeded", output: JSON.stringify(artifacts), finishedAt: new Date() },
+      }),
+      prisma.workflowRunAttempt.update({
+        where: { runId_attempt: { runId: run.id, attempt } },
+        data: { status: "succeeded", finishedAt: new Date() },
+      }),
+      prisma.workflowEvent.create({
+        data: { runId: run.id, type: "status_changed", message: "Workflow executed via MCP/SSE + LLM." },
+      }),
+    ]);
+
+    return { status: "succeeded", artifacts };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Workflow execution failed.";
+    const isConfigError = error instanceof WorkflowExecutionError;
+
+    process.stderr.write(
+      `[SkillOS Executor] Run failed: run=${run.id} error="${message}" ` +
+      `config_error=${isConfigError}\n`
+    );
+
+    await prisma.$transaction([
+      prisma.workflowRun.update({
+        where: { id: run.id },
+        data: { status: "failed", error: message, finishedAt: new Date() },
+      }),
+      prisma.workflowRunAttempt.update({
+        where: { runId_attempt: { runId: run.id, attempt } },
+        data: { status: "failed", error: message, finishedAt: new Date() },
+      }),
+      prisma.workflowEvent.create({
+        data: { runId: run.id, type: "status_changed", message: `Workflow failed: ${message}` },
+      }),
+    ]);
+
+    return { status: "failed", artifacts: [], error: message };
+  } finally {
+    try { await transport?.close(); } catch (_) {}
+  }
+}
+
 export async function processQueuedWorkflowRuns(limit = 10): Promise<ExecutorResult[]> {
   const queued = await prisma.workflowRun.findMany({
     where: { status: "queued" },
     orderBy: { createdAt: "asc" },
     take: limit,
-    include: { workflow: true },
+    select: { id: true },
   });
 
   if (queued.length === 0) return [];
 
-  // Build and connect MCP client once for this batch
-  const { client: mcpClient, transport } = buildMcpClient();
-  
-  try {
-    await mcpClient.connect(transport);
-    const results: ExecutorResult[] = [];
-
-  for (const run of queued) {
-    // Optimistic lock — skip if another worker claimed this run
-    const claimed = await prisma.workflowRun.updateMany({
-      where: { id: run.id, status: "queued" },
-      data: { status: "running", startedAt: new Date() },
-    });
-    if (!claimed.count) continue;
-
-    const attempt = (await prisma.workflowRunAttempt.count({ where: { runId: run.id } })) + 1;
-    await prisma.workflowRunAttempt.create({ data: { runId: run.id, attempt, status: "claimed" } });
-
-    try {
-      // SCAN-E: JSON.parse throws on malformed input. Wrap each parse separately
-      // so definition failures are fatal (named error) and input failures are not.
-      let definition: {
-        trigger?: string;
-        skills?: string[];
-        skillName?: string;
-        outcome?: string;
-        delivery?: "slack" | "none";
-      };
-      try {
-        definition = JSON.parse(run.workflow.definition);
-      } catch {
-        throw new WorkflowExecutionError(
-          "Workflow definition contains invalid JSON — cannot execute.",
-          { workflowId: run.workflow.id, step: "definition_parse" }
-        );
-      }
-
-      let runInput: Record<string, unknown> = {};
-      try {
-        runInput = run.input ? JSON.parse(run.input) : {};
-      } catch {
-        // Malformed run input — proceed with empty input rather than failing the run.
-        console.warn(`[SkillOS Executor] Malformed run.input for run=${run.id} — using empty input.`);
-      }
-      const skillsToRun = definition.skills ?? (definition.skillName ? [definition.skillName] : []);
-      if (skillsToRun.length === 0) {
-        throw new WorkflowExecutionError("Workflow definition does not contain a skill to execute.", {
-          workflowId: run.workflow.id,
-          step: "definition",
-        });
-      }
-
-      process.stderr.write(
-        `[SkillOS Executor] Starting run=${run.id} workflow=${run.workflow.name} ` +
-        `skills=[${skillsToRun.join(", ")}]\n`
-      );
-
-      const artifacts: WorkflowArtifact[] = [];
-      let currentContext = `Input Variables: ${JSON.stringify(runInput)}`;
-      let cumulativeTokens = 0;
-
-      // Sequential skill execution loop
-      for (const skillName of skillsToRun) {
-        // Fetch the skill's governance system prompt from MCP
-        const toolResult = await mcpClient.callTool({
-          name: "activate_skill",
-          arguments: { skill_name: skillName },
-        });
-
-        const systemContent = (toolResult.content as Array<{ type: string; text: string }>)
-          .find((c) => c.type === "text")?.text ?? "";
-
-        if (!systemContent) {
-          throw new WorkflowExecutionError(
-            `MCP runtime returned empty content for skill '${skillName}'. ` +
-            "Verify the skill exists in the registry.",
-            { workflowId: run.workflow.id, step: skillName }
-          );
-        }
-
-        const { output, tokensUsed } = await runLLMWithRetry(systemContent, currentContext, {
-          workflowId: run.workflow.id,
-          skillName,
-          cumulativeTokens,
-        });
-        cumulativeTokens += tokensUsed;
-
-        artifacts.push({
-          kind: "skill_output",
-          content: `### ${skillName}\n\n${output}`,
-          createdAt: new Date().toISOString(),
-        });
-
-        // Chain: this step's output becomes the next step's context
-        currentContext = `Previous step (${skillName}) output:\n${output}`;
-      }
-
-      process.stderr.write(
-        `[SkillOS Executor] Run complete: run=${run.id} ` +
-        `total_tokens≈${cumulativeTokens}tk artifacts=${artifacts.length}\n`
-      );
-
-      const finalOutcome: WorkflowArtifact = {
-        kind: "slack_draft",
-        content: `**Outcome:** ${definition.outcome ?? "Workflow completed."}\n\n${currentContext.slice(0, 2000)}`,
-        createdAt: new Date().toISOString(),
-      };
-      artifacts.push(finalOutcome);
-
-      if (definition.delivery === "slack") {
-        artifacts.push(await postToSlack(run.workflow.userId, finalOutcome.content));
-      }
-
-      await prisma.$transaction([
-        prisma.workflowRun.update({
-          where: { id: run.id },
-          data: { status: "succeeded", output: JSON.stringify(artifacts), finishedAt: new Date() },
-        }),
-        prisma.workflowRunAttempt.update({
-          where: { runId_attempt: { runId: run.id, attempt } },
-          data: { status: "succeeded", finishedAt: new Date() },
-        }),
-        prisma.workflowEvent.create({
-          data: { runId: run.id, type: "status_changed", message: "Workflow executed via MCP/SSE + LLM." },
-        }),
-      ]);
-
-      results.push({ status: "succeeded", artifacts });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Workflow execution failed.";
-      const isConfigError = error instanceof WorkflowExecutionError;
-
-      process.stderr.write(
-        `[SkillOS Executor] Run failed: run=${run.id} error="${message}" ` +
-        `config_error=${isConfigError}\n`
-      );
-
-      await prisma.$transaction([
-        prisma.workflowRun.update({
-          where: { id: run.id },
-          data: { status: "failed", error: message, finishedAt: new Date() },
-        }),
-        prisma.workflowRunAttempt.update({
-          where: { runId_attempt: { runId: run.id, attempt } },
-          data: { status: "failed", error: message, finishedAt: new Date() },
-        }),
-        prisma.workflowEvent.create({
-          data: { runId: run.id, type: "status_changed", message: `Workflow failed: ${message}` },
-        }),
-      ]);
-
-      results.push({ status: "failed", artifacts: [], error: message });
-    }
+  const results: ExecutorResult[] = [];
+  for (const item of queued) {
+    const res = await executeSingleWorkflowRun(item.id);
+    results.push(res);
   }
 
   return results;
-
-  } finally {
-    // Clean up MCP connection after the batch — prevents connection leaks!
-    try { await transport?.close(); } catch (_) {}
-  }
 }
+
