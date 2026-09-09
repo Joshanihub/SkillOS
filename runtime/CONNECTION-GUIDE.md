@@ -11,10 +11,14 @@ The SkillOS MCP Runtime exposes the entire skill registry as four MCP tools that
 
 | Tool | What it does |
 |---|---|
-| `list_skills` | Browse all 11+ skills by tier or domain |
+| `list_skills` | Browse all 29+ skills by tier or domain |
 | `activate_skill` | Load a skill as your AI's operating context |
 | `get_skill_info` | Inspect a skill's Collaboration Contract and SDS compliance |
 | `chain_skills` | Run a multi-skill workflow (e.g. Architect → Backend → Database) |
+| `create_workflow` | Design optimal multi-step skill sequences with rationale |
+| `get_skill_routing` | Route user requests to the highest-confidence matching skill |
+| `list_connectors` | List external connectors (GitHub, PostgreSQL, Slack, Stripe, M-Pesa, etc.) |
+| `test_connector` | Validate connector credentials and health |
 
 ---
 

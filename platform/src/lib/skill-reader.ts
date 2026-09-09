@@ -196,7 +196,17 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
 export async function getSkill(skillName: string): Promise<SkillMeta | null> {
   const all = await getAllSkills();
   const normalized = skillName.replace(/-/g, "_");
-  return all.find(s => s.skillName === normalized || s.skillName === skillName) ?? null;
+  const hyphenated = skillName.replace(/_/g, "-");
+  return (
+    all.find(
+      s =>
+        s.skillName === normalized ||
+        s.skillName === skillName ||
+        s.skillName === hyphenated ||
+        s.slug === skillName ||
+        s.slug === hyphenated
+    ) ?? null
+  );
 }
 
 /** Invalidate the in-memory cache (useful after registry edits in admin) */

@@ -136,6 +136,67 @@ async function runLLM(
   }
 }
 
+// ─── Transient Error Classification ────────────────────────────────────────────
+// RQ-02: Identifies errors that are safe to retry (capacity spikes, network hiccups).
+// Non-transient errors (auth failures, bad requests) must NOT be retried —
+// retrying them wastes quota and delays the final failure message.
+
+function isTransientError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  // HTTP 503 (unavailable), 429 (rate limit), 502 (bad gateway)
+  if (/\b(503|429|502)\b/.test(msg)) return true;
+  // Network-level transients
+  if (/econnreset|econnrefused|etimedout|socket hang up|network error/.test(msg)) return true;
+  // Anthropic/OpenAI specific overload messages
+  if (/overloaded|capacity|no capacity|temporarily unavailable/.test(msg)) return true;
+  return false;
+}
+
+// ─── LLM Execution with Retry ──────────────────────────────────────────────────
+// RQ-02: Wraps runLLM with exponential backoff for transient upstream errors.
+// Strategy: max 3 attempts, delays of 1s / 2s / 4s (capped at 8s).
+// Non-retryable errors (400, 401, 403) surface immediately without retry.
+
+async function runLLMWithRetry(
+  systemPrompt: string,
+  userPrompt: string,
+  context: { workflowId: string; skillName: string; cumulativeTokens: number },
+  maxAttempts = 3,
+): Promise<{ output: string; tokensUsed: number }> {
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await runLLM(systemPrompt, userPrompt, context);
+    } catch (err) {
+      lastError = err;
+      const transient = isTransientError(err);
+
+      if (!transient || attempt === maxAttempts) {
+        // Not retryable, or we've exhausted attempts — re-throw as WorkflowExecutionError
+        const message = err instanceof Error ? err.message : "LLM call failed.";
+        throw new WorkflowExecutionError(
+          attempt === maxAttempts && transient
+            ? `LLM call failed after ${maxAttempts} attempts (transient): ${message}`
+            : message,
+          { workflowId: context.workflowId, step: context.skillName }
+        );
+      }
+
+      const delayMs = Math.min(1000 * 2 ** (attempt - 1), 8_000); // 1s, 2s, 4s, cap 8s
+      process.stderr.write(
+        `[SkillOS Executor] Transient LLM error (attempt ${attempt}/${maxAttempts}), ` +
+        `retrying in ${delayMs}ms: ${err instanceof Error ? err.message : err}\n`
+      );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+
+  // Unreachable — loop always throws or returns, but TypeScript needs this
+  throw lastError;
+}
+
 // ─── Slack Delivery ─────────────────────────────────────────────────────────────
 
 async function postToSlack(userId: string, text: string): Promise<WorkflowArtifact> {
@@ -257,7 +318,7 @@ export async function processQueuedWorkflowRuns(limit = 10): Promise<ExecutorRes
           );
         }
 
-        const { output, tokensUsed } = await runLLM(systemContent, currentContext, {
+        const { output, tokensUsed } = await runLLMWithRetry(systemContent, currentContext, {
           workflowId: run.workflow.id,
           skillName,
           cumulativeTokens,
