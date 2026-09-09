@@ -66,5 +66,37 @@
 
 ---
 
-*Last updated: 2026-09-09*
+## BQ-05 — Persistent Knowledge Document Store — ✅ IMPLEMENTED
 
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Prisma Model:** `KnowledgeDocument` added to [`prisma/schema.prisma`](file:///c:/Dev/SkillOS/platform/prisma/schema.prisma). Fields: `sourceId`, `sourceType`, `title`, `content` (up to 10 000 chars), `url` (unique — dedup key), `authorityScore` (0–100), `publishedAt`, `retrievedAt`, `expiresAt` (TTL support), `metadata` (JSON). Indexes on `sourceType`, `authorityScore`, `retrievedAt`, `expiresAt`.
+- **Persisted Source:** [`src/lib/knowledge/sources/persisted.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/sources/persisted.ts) — `PersistedKnowledgeSource` queries the local DB first (zero-latency, zero-cost) before live external sources. Multi-term client-side re-ranking by term hit count × authority score.
+- **Persist Helper:** [`src/lib/knowledge/persist.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/persist.ts) — `persistKnowledgeItems()` upserts on `url` (dedup) or inserts new for URL-less documents. Per-item failure is non-fatal; one bad document never aborts a batch.
+- **Registry:** `PersistedKnowledgeSource` registered first in [`src/lib/knowledge/source-registry.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/source-registry.ts) so local DB is always queried before Tavily.
+- **DB Migration:** `prisma db push` applied to Neon PostgreSQL — `KnowledgeDocument` table live in production.
+
+---
+
+## BQ-06 — Live Knowledge Ingestion API + Async Pipeline — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Ingest Endpoint:** [`src/app/api/knowledge/ingest/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/knowledge/ingest/route.ts) — `POST /api/knowledge/ingest`. Accepts `{ url, text, title, sourceId, authorityScore, expiresAt, ttlDays, metadata }`. Auth: session or Bearer API key. Returns 202 immediately; never blocks on scraping time.
+- **Inngest Function:** [`src/lib/inngest/functions/knowledge-ingest.ts`](file:///c:/Dev/SkillOS/platform/src/lib/inngest/functions/knowledge-ingest.ts) — `knowledge/document.ingested`. Two isolated Inngest steps: (1) acquire-content via Tavily extract API, (2) persist-document via `persistKnowledgeItems`. Retries: 3×. Concurrency: 10 parallel ingests.
+- **Authority Scoring:** Automatic domain heuristic (`.gov`→92, `.edu`→88, major news→85, `.org`→75, `.com`→65). User-overridable.
+- **Registered:** `knowledgeIngest` added to Inngest serve handler in [`src/app/api/inngest/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/inngest/route.ts).
+
+---
+
+## BQ-07 — Workflow Knowledge Grounding (Phase A) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Workflow Executor:** [`src/lib/workflow-executor.ts`](file:///c:/Dev/SkillOS/platform/src/lib/workflow-executor.ts) now runs `knowledgeLayer.retrieveAndTag()` **concurrently** with each `activate_skill` MCP call using `Promise.allSettled`. Retrieved evidence is prepended to the system prompt as a `## Grounded Knowledge Context` block with evidence state and authority score.
+- **Non-fatal Degradation:** If knowledge retrieval fails, execution continues with the ungrounded skill prompt. Grounding failures are logged to stderr but never abort a workflow run.
+- **Autonomous Engine:** [`src/lib/autonomous.ts`](file:///c:/Dev/SkillOS/platform/src/lib/autonomous.ts) — both stubs replaced with real LLM calls: `generateSyntheticBenchmark` uses `callLLM` with knowledge-layer grounding; `triggerContinuousValidation` runs 3 live LLM evaluations and returns actual pass/fail counts.
+
+---
+
+*Last updated: 2026-09-10*

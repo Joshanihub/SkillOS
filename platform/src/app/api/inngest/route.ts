@@ -8,8 +8,10 @@
 import { serve } from "inngest/next";
 import { inngest } from "@/lib/inngest/client";
 import { workflowRunner } from "@/lib/inngest/functions/workflow-runner";
+import { knowledgeIngest } from "@/lib/inngest/functions/knowledge-ingest";
 
 export const { GET, POST, PUT } = serve({
   client: inngest,
-  functions: [workflowRunner],
+  functions: [workflowRunner, knowledgeIngest],
 });
+

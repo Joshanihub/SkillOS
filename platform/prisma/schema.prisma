@@ -732,3 +732,42 @@ model ProjectIntelligenceRecord {
 
   @@index([userId, createdAt])
 }
+
+// ─── Knowledge Document Store (BQ-05) ───────────────────────────────────────
+//
+// Persists retrieved knowledge items so the knowledge layer accumulates a
+// queryable local knowledge base instead of discarding results after each query.
+//
+// Ingestion sources:
+//   "tavily-web"   — live Tavily web search results
+//   "mcp"          — MCP tool output snapshots
+//   "user-upload"  — documents pushed via POST /api/knowledge/ingest
+//   "rss-feed"     — scheduled RSS/news feed pulls (BQ-07)
+//   "api"          — external REST API responses
+//   "database"     — internal DB source snapshots
+//
+// Expiry: expiresAt=null means permanent; set a future datetime for time-sensitive
+// content (news articles, pricing, regulatory updates). Sweep via BQ-07 cron.
+model KnowledgeDocument {
+  id             String    @id @default(cuid())
+  // Source that produced this document
+  sourceId       String    // e.g. "tavily-web", "user-upload", "rss-feed"
+  sourceType     String    // matches KnowledgeSourceType union
+  title          String
+  content        String    // Full extracted text, up to ~10 000 chars
+  // Canonical URL — unique to prevent duplicate ingestion of the same source page.
+  // Null for raw-text uploads or internal documents without a public URL.
+  url            String?   @unique
+  authorityScore Int       @default(50) // 0–100; higher = more authoritative
+  publishedAt    DateTime?
+  retrievedAt    DateTime  @default(now())
+  // TTL: null = keep indefinitely. Stale documents are excluded by PersistedKnowledgeSource.
+  expiresAt      DateTime?
+  // Arbitrary JSON metadata (tags, language, region, vertical, etc.)
+  metadata       String    @default("{}") // JSON
+
+  @@index([sourceType])
+  @@index([authorityScore])
+  @@index([retrievedAt])
+  @@index([expiresAt])
+}

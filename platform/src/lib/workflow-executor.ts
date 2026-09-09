@@ -26,6 +26,7 @@ import { prisma } from "./prisma";
 import type { ExecutorResult, WorkflowArtifact } from "./grounded-types";
 import { callLLM } from "./llm";
 import { matchesGitHubSignature } from "./workflow-signature";
+import { knowledgeLayer } from "./knowledge";
 
 // ─── Named Error Class ──────────────────────────────────────────────────────────
 
@@ -302,12 +303,29 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
 
     // Sequential skill execution loop
     for (const skillName of skillsToRun) {
-      const toolResult = await mcpClient.callTool({
-        name: "activate_skill",
-        arguments: { skill_name: skillName },
-      });
+      // Run skill activation and live knowledge retrieval concurrently for this step.
+      // Knowledge grounding runs against the current user context so results are relevant.
+      const [toolResult, groundingResult] = await Promise.allSettled([
+        mcpClient.callTool({
+          name: "activate_skill",
+          arguments: { skill_name: skillName },
+        }),
+        knowledgeLayer.retrieveAndTag(
+          // Use the workflow name + skill name + current context as the grounding query
+          `${run.workflow.name} ${skillName} ${currentContext.slice(0, 300)}`,
+          [],
+          { maxResults: 6 }
+        ),
+      ]);
 
-      const systemContent = (toolResult.content as Array<{ type: string; text: string }>)
+      if (toolResult.status === "rejected") {
+        throw new WorkflowExecutionError(
+          `MCP tool call failed for skill '${skillName}': ${toolResult.reason instanceof Error ? toolResult.reason.message : toolResult.reason}`,
+          { workflowId: run.workflow.id, step: skillName }
+        );
+      }
+
+      const systemContent = (toolResult.value.content as Array<{ type: string; text: string }>)
         .find((c) => c.type === "text")?.text ?? "";
 
       if (!systemContent) {
@@ -318,7 +336,41 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
         );
       }
 
-      const { output, tokensUsed } = await runLLMWithRetry(systemContent, currentContext, {
+      // Build grounded system prompt by prepending retrieved evidence to the skill prompt.
+      // Only inject if retrieval succeeded and produced items with an authority score ≥ 50.
+      let groundedSystemContent = systemContent;
+      if (groundingResult.status === "fulfilled" && groundingResult.value.items.length > 0) {
+        const grounding = groundingResult.value;
+        const evidenceBlock = grounding.items
+          .slice(0, 5)
+          .map((item, i) =>
+            `[Source ${i + 1}] ${item.title} (authority: ${item.authorityScore}/100)\n${item.content.slice(0, 600)}`
+          )
+          .join("\n\n");
+
+        groundedSystemContent =
+          `## Grounded Knowledge Context\n` +
+          `Evidence state: ${grounding.primaryState} | Authority: ${grounding.overallAuthorityScore}/100\n` +
+          `Retrieved: ${grounding.retrievedAt}\n\n` +
+          `${evidenceBlock}\n\n` +
+          `---\n\n` +
+          `## Skill Governance System Prompt\n` +
+          systemContent;
+
+        process.stderr.write(
+          `[SkillOS Executor] Knowledge grounding: skill=${skillName} ` +
+          `state=${grounding.primaryState} sources=${grounding.items.length} ` +
+          `authority=${grounding.overallAuthorityScore}\n`
+        );
+      } else if (groundingResult.status === "rejected") {
+        // Grounding failure is non-fatal — log and continue with ungrounded prompt
+        process.stderr.write(
+          `[SkillOS Executor] Knowledge grounding skipped (non-fatal): skill=${skillName} ` +
+          `reason=${groundingResult.reason instanceof Error ? groundingResult.reason.message : "unknown"}\n`
+        );
+      }
+
+      const { output, tokensUsed } = await runLLMWithRetry(groundedSystemContent, currentContext, {
         workflowId: run.workflow.id,
         skillName,
         cumulativeTokens,

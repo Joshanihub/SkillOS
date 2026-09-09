@@ -19,6 +19,10 @@ export * from "./sources/mcp";
 export * from "./sources/tavily";
 export * from "./sources/database";
 export * from "./sources/api";
+export * from "./sources/persisted";
+export * from "./persist";
+
+
 
 export class KnowledgeLayer {
   constructor(
