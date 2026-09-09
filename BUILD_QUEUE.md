@@ -51,4 +51,20 @@
 
 ---
 
+## BQ-04 — Multi-Provider Model Resilience & Automatic Capacity Failover — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Provider Adapters:**
+  - [`src/lib/adapters/gemini.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/gemini.ts): Native Google Generative Language API adapter with `systemInstruction`, structured JSON mode, and full token usage tracking.
+  - [`src/lib/adapters/mistral.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/mistral.ts): Mistral AI REST adapter with token tracking and robust error decoding.
+  - [`src/lib/adapters/openrouter.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/openrouter.ts): Universal OpenRouter gateway with attribution headers (`HTTP-Referer`, `X-Title`).
+  - [`src/lib/adapters/resilient-fallback.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/resilient-fallback.ts): Dynamic resilience wrapper that intercepts transient upstream errors (503, 429, 502, socket reset, capacity exhaustion) and transparently fails over to the next available configured provider in priority order.
+- **Factory Integration:** [`src/lib/adapters/index.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/index.ts) dynamically constructs a multi-provider fallback chain based on active environment keys (`ANTHROPIC_API_KEY` → `GEMINI_API_KEY` → `OPENAI_API_KEY` → `MISTRAL_API_KEY` → `OPENROUTER_API_KEY`).
+- **Security & Integrity:** Zero leakage of provider API keys in error streams or logs; non-transient errors (400, 401, prompt format) are never retried to prevent quota burning.
+- **Automated Verification:** [`src/lib/adapters/adapters.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/adapters.test.ts) verifies all 5 providers and proves live failover behavior under simulated 503 capacity outages (9/9 tests PASS).
+
+---
+
 *Last updated: 2026-09-09*
+

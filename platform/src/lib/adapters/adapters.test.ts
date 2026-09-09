@@ -1,6 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getModelAdapter, MockAdapter, AnthropicAdapter, OpenAIAdapter } from "./index";
+import {
+  getModelAdapter,
+  MockAdapter,
+  AnthropicAdapter,
+  OpenAIAdapter,
+  GeminiAdapter,
+  MistralAdapter,
+  OpenRouterAdapter,
+  ResilientFallbackAdapter,
+  type ModelAdapter,
+  type ModelRequest,
+  type ModelResponse,
+} from "./index";
 
 test("MockAdapter returns structured response without API calls", async () => {
   const adapter = new MockAdapter("mock-test-model");
@@ -39,4 +51,82 @@ test("OpenAIAdapter instantiates with gpt-4o-mini default", () => {
   const adapter = new OpenAIAdapter();
   assert.equal(adapter.provider, "openai");
   assert.ok(adapter.defaultModel.includes("gpt-4o"));
+});
+
+test("GeminiAdapter instantiates with gemini-2.5-flash default", () => {
+  const adapter = new GeminiAdapter();
+  assert.equal(adapter.provider, "gemini");
+  assert.ok(adapter.defaultModel.includes("gemini"));
+  assert.equal(typeof adapter.isConfigured(), "boolean");
+});
+
+test("MistralAdapter instantiates with mistral-large default", () => {
+  const adapter = new MistralAdapter();
+  assert.equal(adapter.provider, "mistral");
+  assert.ok(adapter.defaultModel.includes("mistral"));
+  assert.equal(typeof adapter.isConfigured(), "boolean");
+});
+
+test("OpenRouterAdapter instantiates with claude-3.5-sonnet default", () => {
+  const adapter = new OpenRouterAdapter();
+  assert.equal(adapter.provider, "openrouter");
+  assert.ok(adapter.defaultModel.includes("claude"));
+  assert.equal(typeof adapter.isConfigured(), "boolean");
+});
+
+test("ResilientFallbackAdapter fails over on transient 503 capacity error", async () => {
+  class Failing503Adapter implements ModelAdapter {
+    readonly id = "failing-503";
+    readonly provider = "anthropic" as const;
+    readonly defaultModel = "failing-model";
+    isConfigured() {
+      return true;
+    }
+    async execute(): Promise<ModelResponse> {
+      throw new Error("Error: UNAVAILABLE (code 503): No capacity available on the server");
+    }
+  }
+
+  const primary = new Failing503Adapter();
+  const fallback = new MockAdapter("fallback-mock-model");
+
+  const resilient = new ResilientFallbackAdapter([primary, fallback]);
+  assert.equal(resilient.isConfigured(), true);
+
+  const res = await resilient.execute({
+    messages: [{ role: "user", content: "Test prompt under capacity spike" }],
+  });
+
+  assert.ok(res.content.length > 0);
+  assert.equal(res.model, "fallback-mock-model");
+});
+
+test("ResilientFallbackAdapter does NOT fail over on non-transient 400 error", async () => {
+  class Failing400Adapter implements ModelAdapter {
+    readonly id = "failing-400";
+    readonly provider = "anthropic" as const;
+    readonly defaultModel = "failing-model";
+    isConfigured() {
+      return true;
+    }
+    async execute(): Promise<ModelResponse> {
+      throw new Error("HTTP 400: Invalid JSON schema format");
+    }
+  }
+
+  const primary = new Failing400Adapter();
+  const fallback = new MockAdapter("fallback-mock-model");
+
+  const resilient = new ResilientFallbackAdapter([primary, fallback]);
+
+  await assert.rejects(
+    async () => {
+      await resilient.execute({
+        messages: [{ role: "user", content: "Test prompt with schema error" }],
+      });
+    },
+    {
+      message: "HTTP 400: Invalid JSON schema format",
+    }
+  );
 });

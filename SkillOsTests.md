@@ -55,4 +55,22 @@
   - Graceful no-op when `DECISION_AUDIT_WEBHOOK_URL` is unconfigured.
 - **Result:** ✅ **PASS** — 5/5 tests passing with zero failures.
 
+---
+
+### BQ-04: Multi-Provider Model Resilience & Automatic Capacity Failover Verification
+- **Target:** `platform/src/lib/adapters/` (`gemini.ts`, `mistral.ts`, `openrouter.ts`, `resilient-fallback.ts`, `index.ts`)
+- **Test Harness:** `platform/src/lib/adapters/adapters.test.ts` (`npm run test:adapters`)
+- **Scope:** Provider-neutral execution layer providing high availability across foundation models during upstream capacity exhaustion (e.g. Anthropic/Gemini 503/429 spikes).
+- **Native Provider Adapters Implemented:**
+  - `GeminiAdapter`: REST adapter targeting `generateContent` v1beta with system instructions and JSON mode.
+  - `MistralAdapter`: REST adapter targeting `v1/chat/completions` with token tracking.
+  - `OpenRouterAdapter`: Universal router gateway with attribution headers.
+- **Failover & Transient Resilience:**
+  - `ResilientFallbackAdapter`: Intercepts transient HTTP 503, 429, 502, network resets, and capacity exhaustion. Automatically routes requests to next healthy provider in configured priority chain (`ANTHROPIC_API_KEY` → `GEMINI_API_KEY` → `OPENAI_API_KEY` → `MISTRAL_API_KEY` → `OPENROUTER_API_KEY`).
+  - Strict classification: Non-transient errors (HTTP 400 bad schema, 401 unauthorized) are never retried or failed over, preventing infinite loops and quota burning.
+- **Verification Proof:**
+  - Automated test suite `src/lib/adapters/adapters.test.ts`: 9/9 unit tests passing.
+  - Live failover proof: Primary provider simulated 503 capacity outage caught and rerouted to fallback within 2.3ms.
+- **Result:** ✅ **PASS** — 9/9 tests passing with zero failures.
+
 

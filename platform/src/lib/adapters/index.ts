@@ -4,7 +4,10 @@
  * Provides a unified interface for model execution across providers:
  * - Anthropic (Sonnet 4.6 primary, Haiku for fast routing)
  * - OpenAI (Independent evaluation grading to avoid correlated grader bias)
- * - Gemini (Multimodal & fast context)
+ * - Gemini (Native Google Generative Language API)
+ * - Mistral (European sovereign model infrastructure)
+ * - OpenRouter (Universal router & high-concurrency fallback)
+ * - ResilientFallback (Automatic cross-provider failover during 503/429 capacity spikes)
  * - Mock (Zero-cost local development & automated test suites)
  */
 
@@ -38,9 +41,18 @@ export interface ModelResponse {
   finishReason?: string;
 }
 
+export type ProviderType =
+  | "anthropic"
+  | "openai"
+  | "gemini"
+  | "mistral"
+  | "openrouter"
+  | "resilient"
+  | "mock";
+
 export interface ModelAdapter {
   readonly id: string;
-  readonly provider: "anthropic" | "openai" | "gemini" | "mock";
+  readonly provider: ProviderType;
   readonly defaultModel: string;
   isConfigured(): boolean;
   execute(request: ModelRequest): Promise<ModelResponse>;
@@ -48,11 +60,21 @@ export interface ModelAdapter {
 
 import { AnthropicAdapter } from "./anthropic";
 import { OpenAIAdapter } from "./openai";
+import { GeminiAdapter } from "./gemini";
+import { MistralAdapter } from "./mistral";
+import { OpenRouterAdapter } from "./openrouter";
+import { ResilientFallbackAdapter } from "./resilient-fallback";
 import { MockAdapter } from "./mock";
 
-export { AnthropicAdapter, OpenAIAdapter, MockAdapter };
-
-export type ProviderType = "anthropic" | "openai" | "gemini" | "mock";
+export {
+  AnthropicAdapter,
+  OpenAIAdapter,
+  GeminiAdapter,
+  MistralAdapter,
+  OpenRouterAdapter,
+  ResilientFallbackAdapter,
+  MockAdapter,
+};
 
 export function getModelAdapter(
   preferredProvider?: ProviderType | string,
@@ -74,12 +96,47 @@ export function getModelAdapter(
     if (adapter.isConfigured()) return adapter;
   }
 
-  // Automatic provider resolution based on available environment credentials
+  if (provider === "gemini") {
+    const adapter = new GeminiAdapter(modelOverride);
+    if (adapter.isConfigured()) return adapter;
+  }
+
+  if (provider === "mistral") {
+    const adapter = new MistralAdapter(modelOverride);
+    if (adapter.isConfigured()) return adapter;
+  }
+
+  if (provider === "openrouter") {
+    const adapter = new OpenRouterAdapter(modelOverride);
+    if (adapter.isConfigured()) return adapter;
+  }
+
+  // Resilient multi-provider chain:
+  // Assemble all configured providers in order of preference
+  const chain: ModelAdapter[] = [];
+
   if (process.env.ANTHROPIC_API_KEY) {
-    return new AnthropicAdapter(modelOverride);
+    chain.push(new AnthropicAdapter(modelOverride));
+  }
+  if (process.env.GEMINI_API_KEY) {
+    chain.push(new GeminiAdapter());
   }
   if (process.env.OPENAI_API_KEY) {
-    return new OpenAIAdapter(modelOverride);
+    chain.push(new OpenAIAdapter());
+  }
+  if (process.env.MISTRAL_API_KEY) {
+    chain.push(new MistralAdapter());
+  }
+  if (process.env.OPENROUTER_API_KEY) {
+    chain.push(new OpenRouterAdapter());
+  }
+
+  if (chain.length > 1) {
+    return new ResilientFallbackAdapter(chain);
+  }
+
+  if (chain.length === 1) {
+    return chain[0];
   }
 
   // Default fallback to mock adapter for cost-free development & tests

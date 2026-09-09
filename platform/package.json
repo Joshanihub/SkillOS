@@ -14,6 +14,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:integration:start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-integration-db.ps1",
     "test:grounding": "tsx --test src/lib/hallucination-guard.test.ts src/lib/workflow-signature.test.ts src/lib/admin-access.test.ts",
+    "test:adapters": "tsx --test src/lib/adapters/adapters.test.ts",
     "test:decision-accountability": "tsx --test src/lib/decision-accountability.test.ts",
     "test:decision-audit-stream": "tsx --test src/lib/decision-audit-stream.test.ts",
     "test:decision-accountability:integration": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/use-integration-db.ps1 npx.cmd tsx scripts/verify-decision-accountability-integration.ts",
