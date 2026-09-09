@@ -13,6 +13,7 @@ import {
   PuzzlePiece,
   Robot,
   Scales,
+  UsersThree,
   Wrench,
 } from "@phosphor-icons/react/dist/ssr";
 
@@ -146,7 +147,7 @@ const PLATFORM_APPS = [
   { href: "/connectors", icon: PuzzlePiece, title: "Connectors", description: "Review supported connection types.", status: "available" },
   { href: "/studio", icon: Microphone, title: "Skill Studio", description: "Record a skill for human review.", status: "available" },
   { href: "/dashboard/subscription", icon: CreditCard, title: "Subscription", description: "Account billing is pending payment setup.", status: "in-development" },
-  { href: "/dashboard/workforce", icon: Robot, title: "AI Workforce", description: "Agent teams are not available yet.", status: "in-development" },
+  { href: "/dashboard/workforce", icon: UsersThree, title: "AI Workforce", description: "Manage teams, collaborative agents, and pooled resources.", status: "available" },
   { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project context is not available yet.", status: "in-development" },
   { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Log AI-assisted decisions and track human vs. AI alignment.", status: "available" },
   { href: "/dashboard/rules", icon: FileCode, title: "Project Rules", description: "Global constraints and .skillosrules for MCP runtime.", status: "available" },

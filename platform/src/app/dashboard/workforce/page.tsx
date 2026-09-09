@@ -1,19 +1,83 @@
-import Link from "next/link";
-import { Wrench } from "@phosphor-icons/react/dist/ssr";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { Workforce, OrganizationData } from "./Workforce";
 
-export default function WorkforcePage() {
-  return (
-    <div style={{ maxWidth: 600, margin: "0 auto", padding: "var(--space-16) var(--space-4)", textAlign: "center" }}>
-      <div style={{ display: "inline-flex", background: "var(--surface-1)", padding: "var(--space-4)", borderRadius: "var(--radius-full)", marginBottom: "var(--space-6)" }}>
-        <Wrench size={32} weight="duotone" color="var(--accent)" />
-      </div>
-      <h1 style={{ fontSize: "var(--text-3xl)", marginBottom: "var(--space-4)" }}>Multi-Agent Workforce</h1>
-      <p style={{ color: "var(--text-secondary)", marginBottom: "var(--space-8)", lineHeight: 1.6 }}>
-        Swarm deployments and agent orchestration are coming in the next platform release.
-      </p>
-      <Link href="/dashboard" className="btn btn--secondary">
-        ← Back to Dashboard
-      </Link>
-    </div>
-  );
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Multi-Agent Workforce | SkillOS",
+  description: "Collaborative agent orchestration, team workspace management, and shared automation governance.",
+};
+
+export default async function WorkforcePage(): Promise<React.JSX.Element> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    redirect("/login?from=/dashboard/workforce");
+  }
+
+  let initialOrgs: OrganizationData[] = [];
+
+  try {
+    const memberships = await prisma.orgMembership.findMany({
+      where: { userId: session.user.id },
+      include: {
+        org: {
+          include: {
+            members: {
+              include: {
+                user: {
+                  select: { id: true, name: true, email: true, image: true },
+                },
+              },
+              orderBy: { invitedAt: "asc" },
+            },
+            workflows: {
+              select: { id: true, name: true, status: true, triggerType: true, updatedAt: true },
+            },
+            connectors: {
+              select: { id: true, connectorId: true },
+            },
+          },
+        },
+      },
+      orderBy: { invitedAt: "asc" },
+    });
+
+    initialOrgs = memberships.map((m) => ({
+      membershipId: m.id,
+      myRole: m.role,
+      joinedAt: m.joinedAt?.toISOString() ?? null,
+      id: m.org.id,
+      name: m.org.name,
+      slug: m.org.slug,
+      description: m.org.description,
+      plan: m.org.plan,
+      verified: m.org.verified,
+      createdAt: m.org.createdAt.toISOString(),
+      memberCount: m.org.members.length,
+      members: m.org.members.map((mem) => ({
+        id: mem.id,
+        userId: mem.userId,
+        name: mem.user.name ?? "Team Member",
+        email: mem.user.email ?? "no-email",
+        image: mem.user.image,
+        role: mem.role,
+        joinedAt: mem.joinedAt?.toISOString() ?? null,
+      })),
+      workflows: m.org.workflows.map((wf) => ({
+        id: wf.id,
+        name: wf.name,
+        status: wf.status,
+        triggerType: wf.triggerType,
+        updatedAt: wf.updatedAt.toISOString(),
+      })),
+      connectorCount: m.org.connectors.length,
+    }));
+  } catch (error) {
+    console.error("[workforce-page] Failed to pre-fetch user organizations:", error instanceof Error ? error.message : "unknown");
+  }
+
+  return <Workforce initialOrgs={initialOrgs} currentUserId={session.user.id} />;
 }
