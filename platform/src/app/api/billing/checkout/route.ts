@@ -34,7 +34,7 @@ const PRICE_IDS: Record<string, Record<"monthly" | "annual", string | undefined>
 function getStripe(): Stripe {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new Error("STRIPE_SECRET_KEY is not set in environment variables.");
-  return new Stripe(key, { apiVersion: "2026-07-29.dahlia" });
+  return new Stripe(key, { apiVersion: "2026-08-26.dahlia" });
 }
 
 async function getOrCreateStripeCustomer(

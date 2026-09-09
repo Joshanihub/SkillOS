@@ -23,7 +23,7 @@ import { prisma } from "@/lib/prisma";
 function getStripe(): Stripe {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new Error("STRIPE_SECRET_KEY is not set.");
-  return new Stripe(key, { apiVersion: "2026-07-29.dahlia" });
+  return new Stripe(key, { apiVersion: "2026-08-26.dahlia" });
 }
 
 export async function POST(req: NextRequest) {
