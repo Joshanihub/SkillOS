@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import {
   Brain,
+  Cpu,
   CreditCard,
   FileCode,
   Key,
@@ -149,6 +150,7 @@ const PLATFORM_APPS = [
   { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project context is not available yet.", status: "in-development" },
   { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Log AI-assisted decisions and track human vs. AI alignment.", status: "available" },
   { href: "/dashboard/rules", icon: FileCode, title: "Project Rules", description: "Global constraints and .skillosrules for MCP runtime.", status: "available" },
+  { href: "/dashboard/models", icon: Cpu, title: "Model Engine", description: "Multi-provider resilience, routing, and BYOK credentials.", status: "available" },
 ] as const;
 
 type DashboardData = {
