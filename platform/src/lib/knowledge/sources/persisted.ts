@@ -1,31 +1,37 @@
 import type { KnowledgeItem, KnowledgeQueryOptions, KnowledgeSource } from "../types";
 import { prisma } from "@/lib/prisma";
+import {
+  generateEmbedding,
+  generateLocalDenseEmbedding,
+  cosineSimilarity,
+  computeLexicalScore,
+  computeHybridScore,
+} from "../embeddings";
 
 /**
- * PersistedKnowledgeSource (BQ-05)
+ * PersistedKnowledgeSource (BQ-05, BQ-10)
  *
  * Queries the local KnowledgeDocument table that accumulates every document
  * ingested via:
  *   - Tavily retrieval (auto-persisted after each query)
  *   - POST /api/knowledge/ingest (user-pushed documents)
- *   - Scheduled RSS/feed pulls (BQ-07)
+ *   - Scheduled RSS/feed pulls (BQ-08)
  *
- * This source is always preferred over live external sources because it has
- * zero latency and zero API cost. It runs first in the retrieval chain.
- *
- * Expiry: documents with expiresAt in the past are excluded automatically.
- * Authority score filter: only returns documents above minAuthorityScore (default 40).
+ * Employs Hybrid Semantic & Lexical Retrieval (BQ-10):
+ *   1. Broad Candidate Recall: OR-based matching across query terms for non-expired docs.
+ *   2. Semantic Vector Similarity: Compares query embedding against document representation.
+ *   3. Lexical BM25/Frequency Scoring: Rewards exact keyword and phrase matches.
+ *   4. Authority Fusion: Ranks by composite score combining semantic, lexical, and authority factors.
  */
 export class PersistedKnowledgeSource implements KnowledgeSource {
   public readonly id = "persisted-knowledge";
   public readonly name = "Persisted Knowledge Store";
   public readonly type = "database" as const;
   public readonly description =
-    "Local database of ingested and previously-retrieved knowledge documents. Zero-latency, zero-cost.";
+    "Local database of ingested and previously-retrieved knowledge documents with hybrid semantic vector retrieval.";
   public readonly authorityScore = 80;
 
   isEnabled(): boolean {
-    // Always enabled when the DB is available (Prisma is always configured).
     return true;
   }
 
@@ -35,18 +41,23 @@ export class PersistedKnowledgeSource implements KnowledgeSource {
     const now = new Date();
 
     try {
-      // Full-text search via case-insensitive LIKE across title and content.
-      // On PostgreSQL this uses a sequential scan; for production scale,
-      // migrate to tsvector + GIN index or pgvector for semantic search.
       const terms = query
         .toLowerCase()
         .split(/\s+/)
-        .filter((t) => t.length > 3)
-        .slice(0, 8); // cap terms to keep query reasonable
+        .filter((t) => t.length > 2)
+        .slice(0, 10);
 
       if (terms.length === 0) return [];
 
-      const docs = await prisma.knowledgeDocument.findMany({
+      // Broad candidate retrieval: match any key term in title or content
+      const termOrClauses = terms.map((t) => ({
+        OR: [
+          { title: { contains: t, mode: "insensitive" as const } },
+          { content: { contains: t, mode: "insensitive" as const } },
+        ],
+      }));
+
+      const candidateDocs = await prisma.knowledgeDocument.findMany({
         where: {
           AND: [
             { authorityScore: { gte: minScore } },
@@ -57,33 +68,35 @@ export class PersistedKnowledgeSource implements KnowledgeSource {
                 { expiresAt: { gt: now } },
               ],
             },
-            // Match at least the first significant term in title or content
-            {
-              OR: [
-                { title: { contains: terms[0], mode: "insensitive" } },
-                { content: { contains: terms[0], mode: "insensitive" } },
-              ],
-            },
+            { OR: termOrClauses },
           ],
         },
         orderBy: [
           { authorityScore: "desc" },
           { retrievedAt: "desc" },
         ],
-        take: limit * 2, // over-fetch then re-rank client-side
+        take: Math.min(100, limit * 4), // candidate pool for hybrid re-ranking
       });
 
-      // Client-side re-ranking: score by how many query terms appear in the document
-      const scored = docs.map((doc) => {
-        const combined = `${doc.title} ${doc.content}`.toLowerCase();
-        const termHits = terms.filter((t) => combined.includes(t)).length;
-        return { doc, termHits };
+      if (candidateDocs.length === 0) return [];
+
+      // Compute query embedding
+      const queryVector = await generateEmbedding(query);
+
+      // Score each candidate with hybrid fusion (semantic + lexical + authority)
+      const scored = candidateDocs.map((doc) => {
+        const combinedText = `${doc.title}\n${doc.content}`;
+        // Generate document vector representation
+        const docVector = generateLocalDenseEmbedding(combinedText);
+        const sim = cosineSimilarity(queryVector, docVector);
+        const lex = computeLexicalScore(query, combinedText);
+        const hybridScore = computeHybridScore(sim, lex, doc.authorityScore);
+
+        return { doc, hybridScore };
       });
 
-      scored.sort((a, b) => {
-        if (b.termHits !== a.termHits) return b.termHits - a.termHits;
-        return b.doc.authorityScore - a.doc.authorityScore;
-      });
+      // Sort by hybrid composite rank
+      scored.sort((a, b) => b.hybridScore - a.hybridScore);
 
       const retrievedAt = now.toISOString();
 
@@ -105,9 +118,11 @@ export class PersistedKnowledgeSource implements KnowledgeSource {
           }
         })(),
       }));
-    } catch {
-      // DB unavailable — degrade gracefully; other sources will pick up
+    } catch (err) {
+      // Degrade gracefully; other sources will pick up
+      console.error("[persisted-knowledge] Hybrid retrieval query error:", err);
       return [];
     }
   }
 }
+

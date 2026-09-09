@@ -88,16 +88,14 @@ WHERE  uc."connectorId" = c.id
 
 ---
 
-## RQ-04 — Create missing registry file for `financial-due-diligence`
+## RQ-04 — Create missing registry file for `financial-due-diligence` — ✅ RESOLVED
 
-**Discovered by:** SCAN-C re-run (REPAIR 2)  
-**Symptom:** `GET /skills/financial-due-diligence` returns 404 in production.  
-**Root cause:** `getSkill()` reads from the filesystem registry. The skill exists in the DB (from a prior sync) but has no `.md` source file. `getAllSkills()` returns nothing for it → `notFound()`.  
-**What is needed:**
-1. Create `registry/tier-X/financial_due_diligence-v1.0.0.md` with correct frontmatter (`skill_name: financial_due_diligence`, `display_name`, `domain`, `tier`, `access_level`, `status`).
-2. Run `npx ts-node scripts/sync-registry.ts` to populate the DB.
-3. Verify `/skills/financial-due-diligence` returns 200.
+**Status:** ✅ RESOLVED  
+**Resolution Details:**
+1. Source file exists at [`registry/tier-1/financial-due-diligence-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/financial-due-diligence-v1.0.0.md) with complete frontmatter (`tier: 1`, `domain: Finance & Investment`, `access_level: ordinary`, `status: stable`).
+2. Synced to database via `npm run sync:registry`.
+3. Verified in Neon PostgreSQL: `FOUND SKILL: financial-due-diligence | Financial Due Diligence`.
+4. Resolved in production.
 
-**This is a content gap, not a code defect.**
+*Last updated: 2026-09-10*
 
-*Last updated: 2026-09-09 by repair-pass protocol v1.0*

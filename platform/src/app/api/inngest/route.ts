@@ -9,9 +9,11 @@ import { serve } from "inngest/next";
 import { inngest } from "@/lib/inngest/client";
 import { workflowRunner } from "@/lib/inngest/functions/workflow-runner";
 import { knowledgeIngest } from "@/lib/inngest/functions/knowledge-ingest";
+import { scheduledRssIngest } from "@/lib/inngest/functions/rss-ingest";
 
 export const { GET, POST, PUT } = serve({
   client: inngest,
-  functions: [workflowRunner, knowledgeIngest],
+  functions: [workflowRunner, knowledgeIngest, scheduledRssIngest],
 });
+
 

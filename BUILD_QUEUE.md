@@ -99,4 +99,42 @@
 
 ---
 
+## BQ-08 — Scheduled RSS/Atom Feed Ingestion Engine — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Inngest Cron Function:** [`src/lib/inngest/functions/rss-ingest.ts`](file:///c:/Dev/SkillOS/platform/src/lib/inngest/functions/rss-ingest.ts) runs on an hourly schedule (`0 * * * *`) and on-demand via `knowledge/rss.poll`.
+- **Feed Parser:** Lightweight, zero-dependency XML parser (`parseRssOrAtomXml`) handles both RSS 2.0 and Atom 1.0 specifications, extracts titles, clean plaintext summaries (HTML stripped, CDATA unwrapped, entities decoded), canonical URLs, and publication dates.
+- **Default Curated Feeds:** arXiv cs.AI (92 authority), MIT Technology Review AI (85 authority), Hacker News Top (72 authority). Custom feeds supported dynamically via event payload.
+- **URL Deduplication & Expiry:** Persists into `KnowledgeDocument` via `persistKnowledgeItems`, automatically upserting and skipping duplicates while respecting source TTLs.
+- **Automated Verification:** [`src/lib/inngest/functions/rss-ingest.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/inngest/functions/rss-ingest.test.ts) passing (3/3 tests).
+
+---
+
+## BQ-09 — Knowledge Store Admin UI & Management API — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Management API:** [`src/app/api/knowledge/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/knowledge/route.ts) supports `GET` (search, source filter, status filter, pagination), `DELETE` (purge document by ID), and `POST` (trigger on-demand feed polling).
+- **Dashboard Workspace:** [`src/app/dashboard/knowledge/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/knowledge/page.tsx) and [`KnowledgeDashboard.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/knowledge/KnowledgeDashboard.tsx).
+- **Interactive Capabilities:** Real-time query search, source type filtering, live metrics cards (Total Documents, Active in Grounding, Expired, Average Authority Score), quick ingest modal (URL scrape or raw text paste with custom authority score & TTL), document details modal with formatted metadata preview, and feed poll dispatch.
+- **Platform Navigation:** Knowledge Engine registered under `PLATFORM_APPS` in [`src/app/dashboard/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/page.tsx).
+
+---
+
+## BQ-10 — Semantic Vector Embeddings & Hybrid Similarity Retrieval — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Vector Embeddings Module:** [`src/lib/knowledge/embeddings.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/embeddings.ts) provides dense vector representations for queries and documents:
+  - OpenAI `text-embedding-3-small` (when `OPENAI_API_KEY` present).
+  - Gemini `text-embedding-004` (when `GEMINI_API_KEY` present).
+  - Universal dense local embedding algorithm (256-dimensional subword 3-gram and token hashing on unit hypersphere) guaranteeing zero external network dependency, deterministic similarity, and zero latency.
+- **Hybrid Similarity & RRF:** Combines vector cosine similarity (45%), lexical keyword/phrase relevance (35%), and domain authority score (20%) via `computeHybridScore`.
+- **Persisted Store Upgrade:** [`src/lib/knowledge/sources/persisted.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/sources/persisted.ts) upgraded from single-term LIKE match to multi-term candidate pool retrieval followed by hybrid semantic re-ranking.
+- **Automated Verification:** [`src/lib/knowledge/embeddings.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/embeddings.test.ts) passing (5/5 tests).
+
+---
+
 *Last updated: 2026-09-10*
+

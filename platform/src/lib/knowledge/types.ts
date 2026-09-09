@@ -1,6 +1,7 @@
 export type EvidenceState = "KNOWN" | "RETRIEVED" | "VERIFIED" | "INFERRED" | "UNKNOWN";
 
-export type KnowledgeSourceType = "mcp" | "tavily" | "database" | "api" | "internal_doc";
+export type KnowledgeSourceType = "mcp" | "tavily" | "database" | "api" | "internal_doc" | "feed";
+
 
 export interface KnowledgeQueryOptions {
   maxResults?: number;
