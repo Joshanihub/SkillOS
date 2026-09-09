@@ -79,8 +79,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ memory });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
+    // SCAN-B/SCAN-F: Do not leak raw error messages to callers. Align with mcp/activate pattern.
     console.error("[MCP /memory]", error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error", code: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

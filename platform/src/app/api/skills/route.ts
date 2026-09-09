@@ -132,8 +132,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(skills);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
+    // SCAN-B: Do not leak raw error messages (Prisma internals, file paths) to callers.
     console.error("[/api/skills]", error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error", code: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

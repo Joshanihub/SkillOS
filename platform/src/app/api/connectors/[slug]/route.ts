@@ -50,7 +50,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     });
   } catch (error) {
     console.error("[connectors] unable to save encrypted connector configuration", error);
-    return NextResponse.json({ error: "Connector credential storage is not configured." }, { status: 503 });
+    // SCAN-B: 503 implies retry-able temporary unavailability. A Prisma write failure
+    // is an internal error — return 500 so clients don't retry indefinitely.
+    return NextResponse.json({ error: "Connector credential storage failed. Contact support if this persists." }, { status: 500 });
   }
 
   return NextResponse.json({ credentialStored: true, tested: false });

@@ -167,9 +167,19 @@ export async function recordUsage(
       : { userId, orgId: null, date: today, skillAccessLevel },
   });
 
-  const breakdown: Record<string, number> = existingUsage?.skillBreakdown
-    ? JSON.parse(existingUsage.skillBreakdown)
-    : {};
+  // SCAN-E: JSON.parse can throw if skillBreakdown contains malformed JSON from
+  // a previous bad write. Reset to empty rather than crashing recordUsage.
+  let breakdown: Record<string, number> = {};
+  if (existingUsage?.skillBreakdown) {
+    try {
+      breakdown = JSON.parse(existingUsage.skillBreakdown) as Record<string, number>;
+    } catch {
+      console.warn(
+        "[entitlements] Malformed skillBreakdown JSON — resetting to empty.",
+        existingUsage.skillBreakdown.slice(0, 120)
+      );
+    }
+  }
 
   if (skillName) {
     breakdown[skillName] = (breakdown[skillName] ?? 0) + 1;

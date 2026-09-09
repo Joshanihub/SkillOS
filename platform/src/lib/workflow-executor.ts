@@ -196,14 +196,31 @@ export async function processQueuedWorkflowRuns(limit = 10): Promise<ExecutorRes
     await prisma.workflowRunAttempt.create({ data: { runId: run.id, attempt, status: "claimed" } });
 
     try {
-      const definition = JSON.parse(run.workflow.definition) as {
+      // SCAN-E: JSON.parse throws on malformed input. Wrap each parse separately
+      // so definition failures are fatal (named error) and input failures are not.
+      let definition: {
         trigger?: string;
         skills?: string[];
         skillName?: string;
         outcome?: string;
         delivery?: "slack" | "none";
       };
-      const runInput = run.input ? JSON.parse(run.input) : {};
+      try {
+        definition = JSON.parse(run.workflow.definition);
+      } catch {
+        throw new WorkflowExecutionError(
+          "Workflow definition contains invalid JSON — cannot execute.",
+          { workflowId: run.workflow.id, step: "definition_parse" }
+        );
+      }
+
+      let runInput: Record<string, unknown> = {};
+      try {
+        runInput = run.input ? JSON.parse(run.input) : {};
+      } catch {
+        // Malformed run input — proceed with empty input rather than failing the run.
+        console.warn(`[SkillOS Executor] Malformed run.input for run=${run.id} — using empty input.`);
+      }
       const skillsToRun = definition.skills ?? (definition.skillName ? [definition.skillName] : []);
       if (skillsToRun.length === 0) {
         throw new WorkflowExecutionError("Workflow definition does not contain a skill to execute.", {

@@ -57,10 +57,20 @@ export class SkillOSClient {
       }
     });
 
+    // Guard: a skill without content cannot be activated.
+    // content is nullable in Prisma; returning null as systemPrompt causes a
+    // downstream crash in the workflow executor. Throw early with a clear message.
+    if (!skill.content) {
+      throw new Error(
+        `SkillOS Registry Error: Skill '${options.skillName}' exists in the registry ` +
+        `but has no content. Sync the registry to populate the content field.`
+      );
+    }
+
     return {
       skillName: skill.skillName,
       version: skill.version,
-      systemPrompt: skill.content, // Real system prompt/markdown from DB
+      systemPrompt: skill.content,
       allowed: true,
       region: this.region,
     };

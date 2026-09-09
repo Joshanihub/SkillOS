@@ -126,16 +126,30 @@ export async function POST(
       case "supabase":
       case "neon":
       case "planetscale": {
-        // Validate connection string shape
-        if (!secret.startsWith("postgres://") && !secret.startsWith("postgresql://") && !secret.startsWith("mysql://")) {
+        // BUG-02/BUG-03: A URI scheme check is NOT a connectivity test.
+        // Setting testedAt here creates a false-positive health record — the connector
+        // dashboard shows "tested" when no TCP probe was ever made.
+        // Fix: validate format, return honest response, do NOT set testedAt.
+        // A live probe requires a DB adapter — see REPAIR_QUEUE.md.
+        if (
+          !secret.startsWith("postgres://") &&
+          !secret.startsWith("postgresql://") &&
+          !secret.startsWith("mysql://")
+        ) {
           return NextResponse.json(
             { error: "Invalid connection string scheme. Expected postgresql:// or postgres://" },
             { status: 400 }
           );
         }
-        verified = true;
-        detail = "Connection URI syntax and parameters validated.";
-        break;
+        // Return format-valid response. testedAt is intentionally NOT updated —
+        // only a successful live TCP probe may set that field.
+        return NextResponse.json({
+          success: false,
+          formatValid: true,
+          message:
+            "Connection URI format is valid. Live connectivity could not be verified — " +
+            "a database adapter is required for a full test. Your credential has been saved.",
+        });
       }
 
       default: {
