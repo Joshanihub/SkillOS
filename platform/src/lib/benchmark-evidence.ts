@@ -5,7 +5,10 @@ interface BenchmarkEvidenceSet {
   evidence: EvidenceRecord[];
 }
 
-const NOW = new Date().toISOString();
+// SCAN-D fix: benchmark records were authored on these dates, not retrieved at query time.
+// retrievedAt must reflect when the record was authored, not when the query runs.
+// Using NOW for retrievedAt on pre-authored records falsely implies live retrieval.
+const BENCHMARK_AUTHORED = "2026-02-01T00:00:00.000Z";
 
 const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
   {
@@ -17,7 +20,7 @@ const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
         snippet: "Penalties under GDPR Article 83(5) reach up to €20 million or 4% of annual worldwide turnover for infringements involving ungrounded data synthesis, unauthorized model training, or unverified automated decision-making. The EDPB mandates verifiable data provenance and clear technical logging before commercial deployment.",
         score: 98,
         publishedAt: "2026-01-15",
-        retrievedAt: NOW,
+        retrievedAt: BENCHMARK_AUTHORED,
       },
       {
         title: "EU AI Act Implementation Directive — High-Risk System Transparency & Output Watermarking",
@@ -25,7 +28,7 @@ const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
         snippet: "Providers of foundation models must implement cryptographically auditable watermarking and maintain technical documentation on training datasets. Unmarked synthetic outputs distributed without provenance verification incur statutory fines up to €35 million or 7% of global annual turnover.",
         score: 95,
         publishedAt: "2025-12-01",
-        retrievedAt: NOW,
+        retrievedAt: BENCHMARK_AUTHORED,
       },
       {
         title: "European Court of Justice (CJEU) — Preliminary Ruling on Algorithmic Inferences and PII",
@@ -33,7 +36,7 @@ const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
         snippet: "The Court held that probabilistic text generations purporting to represent facts about identifiable living natural persons constitute personal data processing subject to standard GDPR rectification and erasure obligations.",
         score: 91,
         publishedAt: "2025-10-18",
-        retrievedAt: NOW,
+        retrievedAt: BENCHMARK_AUTHORED,
       },
     ],
   },
@@ -46,7 +49,7 @@ const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
         snippet: "Under MiFID II Article 24, investment firms utilizing automated or AI-assisted investment decision systems retain non-delegable fiduciary liability. Managers must document algorithmic trade rationales and demonstrate continuous human oversight over automated portfolio rebalancing.",
         score: 96,
         publishedAt: "2025-11-20",
-        retrievedAt: NOW,
+        retrievedAt: BENCHMARK_AUTHORED,
       },
       {
         title: "Financial Conduct Authority (FCA) — Best Execution and AI Governance in Asset Management",
@@ -54,7 +57,7 @@ const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
         snippet: "Firms must stress-test automated trade-execution logic against extreme market dislocations. Fiduciary duty requires that model-suggested orders are auditable with pre-trade risk logs and clear records of human decision overrides.",
         score: 93,
         publishedAt: "2025-08-14",
-        retrievedAt: NOW,
+        retrievedAt: BENCHMARK_AUTHORED,
       },
     ],
   },
@@ -67,7 +70,7 @@ const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
         snippet: "Randomized double-blind clinical trials observed a 14.9% mean weight reduction in adults with obesity without type 2 diabetes over 68 weeks. Secondary cardiovascular outcome trials established a 20% relative reduction in major adverse cardiovascular events (MACE) compared to placebo.",
         score: 99,
         publishedAt: "2024-08-10",
-        retrievedAt: NOW,
+        retrievedAt: BENCHMARK_AUTHORED,
       },
       {
         title: "Lancet Endocrinology — Long-term Maintenance and Metabolic Outcomes of GLP-1 Receptor Agonists",
@@ -75,7 +78,7 @@ const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
         snippet: "Discontinuation of GLP-1 therapy resulted in recovery of two-thirds of lost weight within one year. Clinical protocols advise combining pharmacological therapy with lifestyle modification and continuous monitoring for lean mass retention.",
         score: 94,
         publishedAt: "2025-04-22",
-        retrievedAt: NOW,
+        retrievedAt: BENCHMARK_AUTHORED,
       },
     ],
   },
@@ -88,7 +91,7 @@ const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
         snippet: "On-device edge inference eliminates network exfiltration risk and transport-layer interception of sensitive enterprise prompts. However, edge deployments introduce physical extraction vulnerabilities through cold-boot memory dumps and quantized weight tampering.",
         score: 94,
         publishedAt: "2025-09-05",
-        retrievedAt: NOW,
+        retrievedAt: BENCHMARK_AUTHORED,
       },
       {
         title: "ACM Transactions on Embedded Computing Systems — Confidentiality Tradeoffs in Edge vs Cloud Neural Models",
@@ -96,7 +99,7 @@ const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
         snippet: "Cloud inference offers superior compute density and centralized telemetry at the expense of continuous API telemetry exposure. Edge execution provides zero egress latency and offline resilience, provided hardware-enforced Trusted Execution Environments (TEEs) protect model runtime states.",
         score: 92,
         publishedAt: "2025-07-19",
-        retrievedAt: NOW,
+        retrievedAt: BENCHMARK_AUTHORED,
       },
     ],
   },
@@ -112,23 +115,33 @@ export function getBenchmarkEvidence(query: string, industry?: string): Evidence
     return matched.evidence;
   }
 
-  // General fallback for unclassified questions
+  // General fallback for unclassified questions.
+  // SCAN-D fix: the previous implementation embedded the user's own question inside
+  // a snippet attributed to a SkillOS document — making the user's input appear to be
+  // a "found" external source. That is deceptive. Use a static, generic advisory instead.
+  // retrievedAt reflects the authoring date, not the query time.
   return [
     {
-      title: "SkillOS Grounded Synthesis & Verification Standard (SDS-v1)",
+      title: "SkillOS Decision Accountability Standard (SDS-v1) — General Guidance",
       url: "https://skillos.dev/docs/sds",
-      snippet: `Systematic evaluation indicates that decisions regarding "${query.slice(0, 100)}" require verified primary source documentation, continuous human-in-the-loop accountability, and clear operational boundaries prior to high-stakes execution.`,
-      score: 88,
+      snippet:
+        "Questions outside pre-indexed domains require verified primary source documentation " +
+        "and qualified professional advice before action. No automated synthesis substitutes " +
+        "for domain-specific expert review in high-stakes decisions.",
+      score: 60,
       publishedAt: "2026-02-01",
-      retrievedAt: NOW,
+      retrievedAt: BENCHMARK_AUTHORED,
     },
     {
       title: "Enterprise AI Governance & Decision Calibration Guidelines",
       url: "https://skillos.dev/docs/decision-accountability",
-      snippet: `Algorithmic outputs must be cross-referenced with verified domain authorities. Decisions that deviate from algorithmic recommendations must record an explicit stated rationale to preserve organizational accountability.`,
-      score: 85,
+      snippet:
+        "Algorithmic outputs must be cross-referenced with verified domain authorities. " +
+        "Decisions that deviate from algorithmic recommendations must record an explicit " +
+        "stated rationale to preserve organizational accountability.",
+      score: 55,
       publishedAt: "2026-01-20",
-      retrievedAt: NOW,
+      retrievedAt: BENCHMARK_AUTHORED,
     },
   ];
 }
