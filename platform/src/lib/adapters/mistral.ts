@@ -5,18 +5,21 @@ export class MistralAdapter implements ModelAdapter {
   readonly provider = "mistral" as const;
   readonly defaultModel: string;
 
-  constructor(model?: string) {
+  private readonly apiKey?: string;
+
+  constructor(model?: string, apiKey?: string) {
     this.defaultModel = model || process.env.MISTRAL_DEFAULT_MODEL || "mistral-large-latest";
+    this.apiKey = apiKey;
   }
 
   isConfigured(): boolean {
-    return Boolean(process.env.MISTRAL_API_KEY);
+    return Boolean(this.apiKey || process.env.MISTRAL_API_KEY);
   }
 
   async execute(request: ModelRequest): Promise<ModelResponse> {
-    const apiKey = process.env.MISTRAL_API_KEY;
+    const apiKey = this.apiKey || process.env.MISTRAL_API_KEY;
     if (!apiKey) {
-      throw new Error("Mistral API key is not configured. Set MISTRAL_API_KEY in environment.");
+      throw new Error("Mistral API key is not configured. Set MISTRAL_API_KEY in environment or provide BYOK key.");
     }
 
     const model = request.model || this.defaultModel;

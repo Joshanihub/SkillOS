@@ -148,7 +148,7 @@ const PLATFORM_APPS = [
   { href: "/studio", icon: Microphone, title: "Skill Studio", description: "Record a skill for human review.", status: "available" },
   { href: "/dashboard/subscription", icon: CreditCard, title: "Subscription", description: "Account billing is pending payment setup.", status: "in-development" },
   { href: "/dashboard/workforce", icon: UsersThree, title: "AI Workforce", description: "Manage teams, collaborative agents, and pooled resources.", status: "available" },
-  { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project context is not available yet.", status: "in-development" },
+  { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project intelligence and decision context.", status: "available" },
   { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Log AI-assisted decisions and track human vs. AI alignment.", status: "available" },
   { href: "/dashboard/rules", icon: FileCode, title: "Project Rules", description: "Global constraints and .skillosrules for MCP runtime.", status: "available" },
   { href: "/dashboard/models", icon: Cpu, title: "Model Engine", description: "Multi-provider resilience, routing, and BYOK credentials.", status: "available" },

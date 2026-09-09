@@ -78,7 +78,8 @@ export {
 
 export function getModelAdapter(
   preferredProvider?: ProviderType | string,
-  modelOverride?: string
+  modelOverride?: string,
+  apiKeyOverride?: string
 ): ModelAdapter {
   const provider = preferredProvider?.toLowerCase();
 
@@ -87,27 +88,27 @@ export function getModelAdapter(
   }
 
   if (provider === "anthropic") {
-    const adapter = new AnthropicAdapter(modelOverride);
+    const adapter = new AnthropicAdapter(modelOverride, apiKeyOverride);
     if (adapter.isConfigured()) return adapter;
   }
 
   if (provider === "openai") {
-    const adapter = new OpenAIAdapter(modelOverride);
+    const adapter = new OpenAIAdapter(modelOverride, apiKeyOverride);
     if (adapter.isConfigured()) return adapter;
   }
 
   if (provider === "gemini") {
-    const adapter = new GeminiAdapter(modelOverride);
+    const adapter = new GeminiAdapter(modelOverride, apiKeyOverride);
     if (adapter.isConfigured()) return adapter;
   }
 
   if (provider === "mistral") {
-    const adapter = new MistralAdapter(modelOverride);
+    const adapter = new MistralAdapter(modelOverride, apiKeyOverride);
     if (adapter.isConfigured()) return adapter;
   }
 
   if (provider === "openrouter") {
-    const adapter = new OpenRouterAdapter(modelOverride);
+    const adapter = new OpenRouterAdapter(modelOverride, apiKeyOverride);
     if (adapter.isConfigured()) return adapter;
   }
 

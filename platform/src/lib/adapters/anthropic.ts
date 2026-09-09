@@ -5,18 +5,21 @@ export class AnthropicAdapter implements ModelAdapter {
   readonly provider = "anthropic" as const;
   readonly defaultModel: string;
 
-  constructor(model?: string) {
+  private readonly apiKey?: string;
+
+  constructor(model?: string, apiKey?: string) {
     this.defaultModel = model || process.env.ANTHROPIC_DEFAULT_MODEL || "claude-3-5-sonnet-20241022";
+    this.apiKey = apiKey;
   }
 
   isConfigured(): boolean {
-    return Boolean(process.env.ANTHROPIC_API_KEY);
+    return Boolean(this.apiKey || process.env.ANTHROPIC_API_KEY);
   }
 
   async execute(request: ModelRequest): Promise<ModelResponse> {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
+    const apiKey = this.apiKey || process.env.ANTHROPIC_API_KEY;
     if (!apiKey) {
-      throw new Error("Anthropic API key is not configured. Set ANTHROPIC_API_KEY in environment.");
+      throw new Error("Anthropic API key is not configured. Set ANTHROPIC_API_KEY in environment or provide BYOK key.");
     }
 
     const model = request.model || this.defaultModel;

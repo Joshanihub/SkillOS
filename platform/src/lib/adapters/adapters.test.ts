@@ -47,6 +47,17 @@ test("AnthropicAdapter instantiates with Sonnet default", () => {
   assert.ok(adapter.defaultModel.includes("sonnet"));
 });
 
+test("AnthropicAdapter with BYOK apiKeyOverride reports configured", () => {
+  const adapter = new AnthropicAdapter("claude-3-5-sonnet-20241022", "sk-ant-test-byok-key");
+  assert.equal(adapter.isConfigured(), true);
+});
+
+test("getModelAdapter resolves with BYOK apiKeyOverride", () => {
+  const adapter = getModelAdapter("anthropic", "claude-3-5-sonnet-20241022", "sk-ant-test-byok-key");
+  assert.equal(adapter.provider, "anthropic");
+  assert.equal(adapter.isConfigured(), true);
+});
+
 test("OpenAIAdapter instantiates with gpt-4o-mini default", () => {
   const adapter = new OpenAIAdapter();
   assert.equal(adapter.provider, "openai");
