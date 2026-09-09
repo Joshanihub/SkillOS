@@ -1031,8 +1031,11 @@ server.tool(
         statusMessage = `✅ Database connection string detected. Protocol: ${dbUrl.split("://")[0]} (${Date.now() - startTime}ms).`;
       }
     } else {
-      statusMessage = `ℹ️ Connector '${connector.name}' definition is active. Configure credentials via SkillOS platform or environment variables.`;
-      isOk = true;
+      // Connector has no local env-key handler — credentials are not configured
+      // in this environment. Report "Needs Configuration" so callers get an
+      // accurate three-state result (Healthy / Needs Configuration / Error).
+      statusMessage = `⚠️ ${connector.name} credentials are not configured locally. Set the required environment variables or configure via the SkillOS platform to enable this connector.`;
+      isOk = false;
     }
 
     return {
