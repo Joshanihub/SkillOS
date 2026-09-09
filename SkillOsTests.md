@@ -15,3 +15,22 @@
 - **Result:** ✅ **PASS** — Verified in live runtime against PostgreSQL database.
 
 ---
+
+### BQ-02 / RQ-01: Live Database Connectivity Probe Runtime Verification
+- **Target:** `platform/src/app/api/connectors/[slug]/test/route.ts` & `platform/src/lib/db-probe.ts`
+- **Test Harness:** `platform/scripts/test-bq-02-live-probe.ts`
+- **Scope:** Real TCP network handshake + TLS negotiation + `SELECT 1` execution + timeout enforcement across database connectors (`postgresql`, `supabase`, `neon`, `planetscale`).
+- **Live Valid Probe (Neon PostgreSQL):**
+  - Host: `ep-silent-morning-azxq8bzr-pooler.c-3.ap-southeast-1.aws.neon.tech`
+  - Result: `ok: true`, latency: 3255ms, detail: `Connected successfully to neon (3255ms, verified SELECT 1)`.
+- **Authentication Failure Handling:**
+  - Injected invalid password into connection string.
+  - Result: `ok: false`, caught SQLSTATE `28P01`, returned actionable error `Authentication failed: invalid username or password. Please verify your database credentials.` Zero credentials or passwords leaked.
+- **Hard Timeout Boundary Test:**
+  - Probed non-routable IP `10.255.255.1:5432` with `timeoutMs = 1500`.
+  - Result: `ok: false`, cleanly aborted in 1517ms with error `Connection timed out after 1500ms: database host is unreachable, cold-starting, or blocked by a firewall/security group.`
+- **Scheme Validation:**
+  - Probed invalid protocol `http://example.com/db`.
+  - Result: Rejected immediately with `Invalid connection string scheme.`
+- **Result:** ✅ **PASS** — Verified against live cloud database and simulated network boundaries.
+

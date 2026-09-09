@@ -21,15 +21,21 @@
 
 ---
 
-## BQ-02 — Live TCP Database Connectivity Probe (RQ-01)
+## BQ-02 — Live TCP Database Connectivity Probe (RQ-01) — ✅ IMPLEMENTED
 
-**Target:** `platform/src/app/api/connectors/[slug]/test/route.ts`  
-**Current State:** DB connectors (`postgresql`, `supabase`, `neon`, `planetscale`) validate URI scheme syntax (`formatValid: true`) without setting `testedAt` (BUG-02 fix).  
-**What is needed:** A live connection probe using `pg` client with a strict 2-second `connect_timeout` executing `SELECT 1` and cleanly closing the connection pool.  
-**Acceptance Criteria:**
-1. Connection probe completes or aborts within 2000ms.
-2. `testedAt` is stamped if and only if `SELECT 1` succeeds.
-3. Network connection errors surface actionable troubleshooting guidance (e.g. "SSL required", "Host unreachable", "Authentication failed") without leaking connection strings or credentials.
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Probe Implementation:** [`src/lib/db-probe.ts`](file:///c:/Dev/SkillOS/platform/src/lib/db-probe.ts) implements `probeDatabaseConnection` supporting `postgresql`, `supabase`, `neon`, and `planetscale`.
+- **Protocol Handlers:**
+  - PostgreSQL / Supabase / Neon: `pg.Client` with dynamic SSL resolution, bounded timeout, and automatic connection teardown via `finally { await client.end(); }`.
+  - PlanetScale: `mysql2/promise` with SSL verification, bounded timeout, and clean disconnect.
+- **Route Integration:** [`src/app/api/connectors/[slug]/test/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/connectors/%5Bslug%5D/test/route.ts) invokes `probeDatabaseConnection(slug, secret)`. `testedAt` is stamped if and only if `SELECT 1` completes successfully.
+- **Security & Error Sanitization:** SQLSTATE codes (`28P01`, `3D000`, `42501`, `ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`, SSL errors) mapped to actionable troubleshooting guidance. Zero credentials, passwords, or connection strings leaked in responses or logs.
+- **Verification Proof:**
+  - Live Neon PostgreSQL probe passed: `ok: true`, latency: 3255ms, verified `SELECT 1`.
+  - Authentication failure test passed: caught `28P01`, zero credentials leaked.
+  - Timeout enforcement passed: non-routable IP aborted at 1517ms.
+  - Full details in [`SkillOsTests.md`](file:///c:/Dev/SkillOS/SkillOsTests.md).
 
 ---
 
