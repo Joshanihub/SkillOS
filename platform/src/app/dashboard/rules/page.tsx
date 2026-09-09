@@ -1,19 +1,97 @@
-import Link from "next/link";
-import { Wrench } from "@phosphor-icons/react/dist/ssr";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { RulesEditor, InitialRulesData } from "./RulesEditor";
 
-export default function RulesPage() {
-  return (
-    <div style={{ maxWidth: 600, margin: "0 auto", padding: "var(--space-16) var(--space-4)", textAlign: "center" }}>
-      <div style={{ display: "inline-flex", background: "var(--surface-1)", padding: "var(--space-4)", borderRadius: "var(--radius-full)", marginBottom: "var(--space-6)" }}>
-        <Wrench size={32} weight="duotone" color="var(--accent)" />
-      </div>
-      <h1 style={{ fontSize: "var(--text-3xl)", marginBottom: "var(--space-4)" }}>Project Rules</h1>
-      <p style={{ color: "var(--text-secondary)", marginBottom: "var(--space-8)", lineHeight: 1.6 }}>
-        Global system prompts and workspace rules are coming in the next platform release.
-      </p>
-      <Link href="/dashboard" className="btn btn--secondary">
-        ← Back to Dashboard
-      </Link>
-    </div>
-  );
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Project Rules | SkillOS",
+  description: "Configure workspace constraints and guidelines automatically injected into MCP skill executions.",
+};
+
+const DEFAULT_RULES_YAML = `# SkillOS Global Workspace Rules
+# File: skillos.rules.yaml (or .skillosrules)
+# These constraints are automatically injected into every activate_skill execution.
+
+version: "1.0"
+workspace:
+  name: "SkillOS Project"
+  environment: "production"
+
+engineering_standards:
+  language: "typescript"
+  framework: "nextjs-app-router"
+  database: "postgresql-with-prisma"
+  principles:
+    - "Server components by default; reserve 'use client' only for interactive leaves."
+    - "Zero unvalidated input: all network and user inputs must pass strict Zod schemas."
+    - "No raw SQL: all relational data queries must use Prisma ORM bindings."
+    - "Every external service failure must be handled explicitly with structured errors."
+
+security_and_privacy:
+  pii_policy: "strict_redaction"
+  prohibited:
+    - "Never log tokens, passwords, credentials, or customer PII in console or traces."
+    - "Never commit raw secrets, .env files, or private keys to source control."
+  cryptography:
+    algorithm: "AES-256-GCM"
+    key_derivation: "PBKDF2-SHA256"
+
+agent_behavior:
+  autonomy_level: "semi_autonomous"
+  quality_gates:
+    pre_execution: "verify_dependencies_and_syntax"
+    pre_presentation: "run_pre_mortem_and_3am_test"
+`;
+
+export default async function RulesPage(): Promise<React.JSX.Element> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    redirect("/login?from=/dashboard/rules");
+  }
+
+  let initialRules: InitialRulesData = {
+    id: null,
+    title: "skillos.rules.yaml",
+    content: DEFAULT_RULES_YAML,
+    timestamp: null,
+    isDefault: true,
+  };
+
+  try {
+    const existing = await prisma.memoryRecord.findFirst({
+      where: {
+        userId: session.user.id,
+        category: "standard",
+        OR: [
+          { title: "skillos.rules.yaml" },
+          { tags: { contains: "project_rules" } },
+        ],
+      },
+      orderBy: { timestamp: "desc" },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        timestamp: true,
+      },
+    });
+
+    if (existing) {
+      initialRules = {
+        id: existing.id,
+        title: existing.title,
+        content: existing.content,
+        timestamp: existing.timestamp.toISOString(),
+        isDefault: false,
+      };
+    }
+  } catch (error) {
+    console.error("[rules-page] Failed to pre-fetch user rules:", error instanceof Error ? error.message : "unknown");
+    // Graceful fallback to default rules
+  }
+
+  return <RulesEditor initialRules={initialRules} />;
 }

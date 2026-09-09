@@ -1,0 +1,192 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+
+const DEFAULT_RULES_YAML = `# SkillOS Global Workspace Rules
+# File: skillos.rules.yaml (or .skillosrules)
+# These constraints are automatically injected into every activate_skill execution.
+
+version: "1.0"
+workspace:
+  name: "SkillOS Project"
+  environment: "production"
+
+engineering_standards:
+  language: "typescript"
+  framework: "nextjs-app-router"
+  database: "postgresql-with-prisma"
+  principles:
+    - "Server components by default; reserve 'use client' only for interactive leaves."
+    - "Zero unvalidated input: all network and user inputs must pass strict Zod schemas."
+    - "No raw SQL: all relational data queries must use Prisma ORM bindings."
+    - "Every external service failure must be handled explicitly with structured errors."
+
+security_and_privacy:
+  pii_policy: "strict_redaction"
+  prohibited:
+    - "Never log tokens, passwords, credentials, or customer PII in console or traces."
+    - "Never commit raw secrets, .env files, or private keys to source control."
+  cryptography:
+    algorithm: "AES-256-GCM"
+    key_derivation: "PBKDF2-SHA256"
+
+agent_behavior:
+  autonomy_level: "semi_autonomous"
+  quality_gates:
+    pre_execution: "verify_dependencies_and_syntax"
+    pre_presentation: "run_pre_mortem_and_3am_test"
+`;
+
+const saveRulesSchema = z.object({
+  title: z.string().trim().min(1).max(100).default("skillos.rules.yaml"),
+  content: z.string().min(1, "Rules content cannot be empty.").max(65536, "Rules content exceeds 64KB limit."),
+}).strict();
+
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
+/**
+ * Retrieves the active project rules for the authenticated user.
+ * Returns the latest saved standard rule or the default SkillOS template.
+ */
+export async function GET(): Promise<NextResponse> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
+  }
+
+  try {
+    const existing = await prisma.memoryRecord.findFirst({
+      where: {
+        userId: session.user.id,
+        category: "standard",
+        OR: [
+          { title: "skillos.rules.yaml" },
+          { tags: { contains: "project_rules" } },
+        ],
+      },
+      orderBy: { timestamp: "desc" },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        timestamp: true,
+      },
+    });
+
+    if (existing) {
+      return NextResponse.json({
+        rules: {
+          id: existing.id,
+          title: existing.title,
+          content: existing.content,
+          timestamp: existing.timestamp.toISOString(),
+          isDefault: false,
+        },
+      });
+    }
+
+    return NextResponse.json({
+      rules: {
+        id: null,
+        title: "skillos.rules.yaml",
+        content: DEFAULT_RULES_YAML,
+        timestamp: null,
+        isDefault: true,
+      },
+    });
+  } catch (error) {
+    console.error("[rules-api] GET failed:", error instanceof Error ? error.message : "unknown");
+    return errorResponse(503, "Failed to load project rules from storage.", "RULES_STORAGE_UNAVAILABLE");
+  }
+}
+
+/**
+ * Upserts the active project rules for the authenticated user.
+ * Stores in the MemoryRecord model with category 'standard' and tag 'project_rules'.
+ */
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse(400, "A valid JSON payload is required.", "INVALID_JSON");
+  }
+
+  const parsed = saveRulesSchema.safeParse(body);
+  if (!parsed.success) {
+    const errorMessage = parsed.error.issues[0]?.message ?? "Invalid rules payload.";
+    return errorResponse(422, errorMessage, "INVALID_RULES_PAYLOAD");
+  }
+
+  try {
+    const existing = await prisma.memoryRecord.findFirst({
+      where: {
+        userId: session.user.id,
+        category: "standard",
+        OR: [
+          { title: "skillos.rules.yaml" },
+          { tags: { contains: "project_rules" } },
+        ],
+      },
+      orderBy: { timestamp: "desc" },
+      select: { id: true },
+    });
+
+    let savedRecord;
+    if (existing) {
+      savedRecord = await prisma.memoryRecord.update({
+        where: { id: existing.id },
+        data: {
+          title: parsed.data.title,
+          content: parsed.data.content,
+          timestamp: new Date(),
+        },
+        select: {
+          id: true,
+          title: true,
+          content: true,
+          timestamp: true,
+        },
+      });
+    } else {
+      savedRecord = await prisma.memoryRecord.create({
+        data: {
+          userId: session.user.id,
+          title: parsed.data.title,
+          category: "standard",
+          content: parsed.data.content,
+          tags: JSON.stringify(["project_rules", "mcp_runtime", "standard"]),
+          timestamp: new Date(),
+        },
+        select: {
+          id: true,
+          title: true,
+          content: true,
+          timestamp: true,
+        },
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      rules: {
+        id: savedRecord.id,
+        title: savedRecord.title,
+        content: savedRecord.content,
+        timestamp: savedRecord.timestamp.toISOString(),
+        isDefault: false,
+      },
+    });
+  } catch (error) {
+    console.error("[rules-api] POST failed:", error instanceof Error ? error.message : "unknown");
+    return errorResponse(503, "Failed to persist project rules to storage.", "RULES_STORAGE_UNAVAILABLE");
+  }
+}

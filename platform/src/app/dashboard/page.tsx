@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import {
   Brain,
   CreditCard,
+  FileCode,
   Key,
   Microphone,
   PuzzlePiece,
@@ -147,6 +148,7 @@ const PLATFORM_APPS = [
   { href: "/dashboard/workforce", icon: Robot, title: "AI Workforce", description: "Agent teams are not available yet.", status: "in-development" },
   { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project context is not available yet.", status: "in-development" },
   { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Log AI-assisted decisions and track human vs. AI alignment.", status: "available" },
+  { href: "/dashboard/rules", icon: FileCode, title: "Project Rules", description: "Global constraints and .skillosrules for MCP runtime.", status: "available" },
 ] as const;
 
 type DashboardData = {
