@@ -6,10 +6,10 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
-    "start": "node dist/index.js",
-    "dev": "tsx src/index.ts",
-    "http": "tsx src/http-server.ts",
-    "http:start": "node dist/http-server.js",
+    "start": "node --env-file=../platform/.env dist/index.js",
+    "dev": "tsx --env-file=../platform/.env src/index.ts",
+    "http": "tsx --env-file=../platform/.env src/http-server.ts",
+    "http:start": "node --env-file=../platform/.env dist/http-server.js",
     "test": "node --test dist/tests/*.test.js"
   },
   "dependencies": {

@@ -1004,22 +1004,48 @@ server.tool(
     if (slug === "github") {
       const token = process.env.GITHUB_TOKEN || process.env.GITHUB_PERSONAL_ACCESS_TOKEN;
       if (!token) {
-        statusMessage = "⚠️ GITHUB_TOKEN environment variable is not set locally. Connector is ready once token is configured.";
+        statusMessage = "⚠️ GITHUB_TOKEN environment variable is not set. Connector is ready once token is configured.";
       } else {
         try {
           const res = await fetch("https://api.github.com/user", {
-            headers: { Authorization: `Bearer ${token}`, "User-Agent": "SkillOS" },
+            headers: { Authorization: `Bearer ${token}`, "User-Agent": "SkillOS/4.0" },
             signal: AbortSignal.timeout(4000),
           });
           if (res.ok) {
-            const data = (await res.json()) as { login?: string };
+            const data = (await res.json()) as { login?: string; plan?: { name?: string } };
             isOk = true;
             statusMessage = `✅ Connected to GitHub API as @${data.login || "user"} (${Date.now() - startTime}ms).`;
           } else {
-            statusMessage = `❌ GitHub API returned ${res.status}: ${res.statusText}. Check token validity.`;
+            statusMessage = `❌ GitHub API returned HTTP ${res.status}. Check token validity or scope.`;
           }
         } catch (err) {
           statusMessage = `❌ GitHub connection failed: ${err instanceof Error ? err.message : err}`;
+        }
+      }
+    } else if (slug === "mpesa") {
+      const consumerKey    = process.env.MPESA_CONSUMER_KEY;
+      const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
+      if (!consumerKey || !consumerSecret) {
+        statusMessage = "⚠️ MPESA_CONSUMER_KEY and MPESA_CONSUMER_SECRET are not set. Add Safaricom Daraja credentials to enable this connector.";
+      } else {
+        try {
+          // Obtain OAuth token from Safaricom sandbox to verify credentials
+          const creds = Buffer.from(`${consumerKey}:${consumerSecret}`).toString("base64");
+          const res = await fetch(
+            "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials",
+            {
+              headers: { Authorization: `Basic ${creds}` },
+              signal: AbortSignal.timeout(6000),
+            }
+          );
+          if (res.ok) {
+            isOk = true;
+            statusMessage = `✅ M-Pesa Daraja sandbox authenticated successfully (${Date.now() - startTime}ms). Credentials are valid.`;
+          } else {
+            statusMessage = `❌ M-Pesa Daraja returned HTTP ${res.status}. Check consumer key/secret.`;
+          }
+        } catch (err) {
+          statusMessage = `❌ M-Pesa connection failed: ${err instanceof Error ? err.message : err}`;
         }
       }
     } else if (slug === "postgresql" || slug === "supabase" || slug === "neon") {
@@ -1029,6 +1055,22 @@ server.tool(
       } else {
         isOk = true;
         statusMessage = `✅ Database connection string detected. Protocol: ${dbUrl.split("://")[0]} (${Date.now() - startTime}ms).`;
+      }
+    } else if (slug === "slack") {
+      const token = process.env.SLACK_BOT_TOKEN;
+      if (!token) {
+        statusMessage = "⚠️ SLACK_BOT_TOKEN is not set. Add a Slack bot token to enable this connector.";
+      } else {
+        isOk = true;
+        statusMessage = `✅ SLACK_BOT_TOKEN detected (${Date.now() - startTime}ms). Connector is ready.`;
+      }
+    } else if (slug === "resend") {
+      const key = process.env.RESEND_API_KEY;
+      if (!key) {
+        statusMessage = "⚠️ RESEND_API_KEY is not set. Add a Resend API key to enable email delivery.";
+      } else {
+        isOk = true;
+        statusMessage = `✅ RESEND_API_KEY detected (${Date.now() - startTime}ms). Note: a verified sending domain is required for production emails.`;
       }
     } else {
       // Connector has no local env-key handler — credentials are not configured
