@@ -57,12 +57,14 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 /**
- * Lists recent private decision records for an administrator.
- * Failure mode: invalid pagination and unavailable storage return structured errors, never an inferred empty list.
+ * Lists decision records. Admins see all records; authenticated users see only their own.
+ * Failure mode: invalid pagination and unavailable storage return structured errors.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const access = await requireAdmin();
-  if (access instanceof NextResponse) return access;
+  const session = await auth();
+  if (!session?.user?.id) return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
+
+  const isAdmin = session.user.role === "admin";
 
   const requestedLimit = Number(new URL(request.url).searchParams.get("limit") ?? DEFAULT_PAGE_SIZE);
   if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > MAX_PAGE_SIZE) {
@@ -71,6 +73,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   try {
     const decisions = await prisma.decisionRecord.findMany({
+      where: isAdmin ? undefined : { humanDecidedById: session.user.id },
       orderBy: { createdAt: "desc" },
       take: requestedLimit,
       select: {

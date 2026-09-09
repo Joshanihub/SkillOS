@@ -1,19 +1,66 @@
-import Link from "next/link";
-import { Wrench } from "@phosphor-icons/react/dist/ssr";
+import type { Metadata } from "next";
+import { auth } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { JudgmentDashboard } from "./JudgmentDashboard";
 
-export default function JudgmentPage() {
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Judgment Layer — SkillOS",
+  description: "Log consequential AI-assisted decisions, record human overrides, and track outcome alignment over time.",
+};
+
+export default async function JudgmentPage() {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login?from=/dashboard/judgment");
+
+  const userId = session.user.id;
+
+  const [decisions, stats] = await Promise.all([
+    prisma.decisionRecord.findMany({
+      where: { humanDecidedById: userId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: {
+        id: true,
+        type: true,
+        context: true,
+        aiModel: true,
+        aiRecommendation: true,
+        aiConfidence: true,
+        humanDecision: true,
+        humanDecisionConfidence: true,
+        humanStatedReason: true,
+        alignedWithAi: true,
+        outcomeDescription: true,
+        outcomeAiWasCorrect: true,
+        outcomeHumanWasCorrect: true,
+        outcomeLearned: true,
+        outcomeRecordedAt: true,
+        reviewed: true,
+        createdAt: true,
+      },
+    }),
+    prisma.decisionRecord.aggregate({
+      where: { humanDecidedById: userId },
+      _count: { id: true },
+    }),
+  ]);
+
+  const total = stats._count.id;
+  const aligned = decisions.filter((d) => d.alignedWithAi).length;
+  const withOutcome = decisions.filter((d) => d.outcomeRecordedAt !== null).length;
+  const aiCorrect = decisions.filter((d) => d.outcomeAiWasCorrect === true).length;
+
   return (
-    <div style={{ maxWidth: 600, margin: "0 auto", padding: "var(--space-16) var(--space-4)", textAlign: "center" }}>
-      <div style={{ display: "inline-flex", background: "var(--surface-1)", padding: "var(--space-4)", borderRadius: "var(--radius-full)", marginBottom: "var(--space-6)" }}>
-        <Wrench size={32} weight="duotone" color="var(--accent)" />
-      </div>
-      <h1 style={{ fontSize: "var(--text-3xl)", marginBottom: "var(--space-4)" }}>Judgment Layer</h1>
-      <p style={{ color: "var(--text-secondary)", marginBottom: "var(--space-8)", lineHeight: 1.6 }}>
-        We are actively building the human-in-the-loop review queue for the next platform release.
-      </p>
-      <Link href="/dashboard" className="btn btn--secondary">
-        ← Back to Dashboard
-      </Link>
-    </div>
+    <JudgmentDashboard
+      decisions={decisions.map((d) => ({
+        ...d,
+        createdAt: d.createdAt.toISOString(),
+        outcomeRecordedAt: d.outcomeRecordedAt?.toISOString() ?? null,
+      }))}
+      stats={{ total, aligned, withOutcome, aiCorrect }}
+    />
   );
 }

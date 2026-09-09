@@ -146,7 +146,7 @@ const PLATFORM_APPS = [
   { href: "/dashboard/subscription", icon: CreditCard, title: "Subscription", description: "Account billing is pending payment setup.", status: "in-development" },
   { href: "/dashboard/workforce", icon: Robot, title: "AI Workforce", description: "Agent teams are not available yet.", status: "in-development" },
   { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project context is not available yet.", status: "in-development" },
-  { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Risk and approval tooling is not available yet.", status: "in-development" },
+  { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Log AI-assisted decisions and track human vs. AI alignment.", status: "available" },
 ] as const;
 
 type DashboardData = {
