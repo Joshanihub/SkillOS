@@ -39,13 +39,15 @@
 
 ---
 
-## BQ-03 — Decision Accountability Audit Stream Export
+## BQ-03 — Decision Accountability Audit Stream Export — ✅ IMPLEMENTED
 
-**Target:** `platform/src/app/api/decisions/route.ts`  
-**What is needed:** Automated export / webhook streaming of immutable decision records and alignment scores to external compliance archives (S3 / CloudWatch / Datadog).  
-**Acceptance Criteria:**
-1. Configurable webhook destination for `decision.created` events.
-2. Cryptographic signature on exported decision payloads.
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Audit Stream Module:** [`src/lib/decision-audit-stream.ts`](file:///c:/Dev/SkillOS/platform/src/lib/decision-audit-stream.ts) handles envelope generation (`specVersion: "1.0"`, `eventType: "decision.created"`, unique `eventId`), HMAC-SHA256 signature calculation, signature verification with `timingSafeEqual`, and resilient HTTP webhook delivery.
+- **Route Integration:** [`src/app/api/decisions/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/decisions/route.ts) dispatches signed audit events asynchronously upon successful creation of a `decisionRecord` without blocking or degrading the primary persistence transaction.
+- **Security & Headers:** Delivers `X-SkillOS-Event`, `X-SkillOS-Delivery`, `X-SkillOS-Timestamp`, and `X-SkillOS-Signature` (`sha256=<hmac>`) to the destination configured via `DECISION_AUDIT_WEBHOOK_URL` and `DECISION_AUDIT_WEBHOOK_SECRET`.
+- **Automated Test Suite:** [`src/lib/decision-audit-stream.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/decision-audit-stream.test.ts) (executed via `npm run test:decision-audit-stream`) verifies envelope compliance, cryptographic signature validation, live HTTP webhook transmission, graceful HTTP 500 error handling, and unconfigured no-op behavior. All 5 tests passing.
+- **Full details in [`SkillOsTests.md`](file:///c:/Dev/SkillOS/SkillOsTests.md).**
 
 ---
 

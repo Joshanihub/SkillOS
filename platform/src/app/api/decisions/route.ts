@@ -5,6 +5,7 @@ import {
   deriveAccountabilityTriggers,
   isHumanDecisionAligned,
 } from "@/lib/decision-accountability";
+import { dispatchDecisionAuditEvent } from "@/lib/decision-audit-stream";
 import { prisma } from "@/lib/prisma";
 
 const DEFAULT_PAGE_SIZE = 25;
@@ -180,6 +181,30 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
       return created;
     });
+
+    // Asynchronously dispatch signed audit event to external compliance stream (BQ-03)
+    dispatchDecisionAuditEvent({
+      id: decision.id,
+      type: decision.type,
+      createdAt: decision.createdAt,
+      alignedWithAi: decision.alignedWithAi,
+      context: parsed.data.context,
+      aiModel: parsed.data.aiRecommendation.model,
+      aiRecommendation: parsed.data.aiRecommendation.recommendation,
+      aiConfidence: parsed.data.aiRecommendation.confidence,
+      aiReasoning: parsed.data.aiRecommendation.reasoning,
+      aiEvidenceCited: parsed.data.aiRecommendation.evidenceCited,
+      aiWarningsIssued: parsed.data.aiRecommendation.warningsIssued,
+      humanDecision: parsed.data.humanDecision.decision,
+      humanDecisionConfidence: parsed.data.humanDecision.confidence,
+      humanStatedReason: parsed.data.humanDecision.statedReason,
+      humanOutcomePrediction: parsed.data.humanDecision.outcomePrediction,
+      aiAccountabilityTriggered: triggers.aiAccountabilityTriggered,
+      humanAccountabilityTriggered: triggers.humanAccountabilityTriggered,
+    }).catch((err) => {
+      console.warn("[decision-accountability] Background audit stream dispatch failed:", err);
+    });
+
     return NextResponse.json({ decision, idempotent: false }, { status: 201 });
   } catch (error) {
     if (isUniqueConstraintError(error)) {

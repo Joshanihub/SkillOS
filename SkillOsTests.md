@@ -34,3 +34,25 @@
   - Result: Rejected immediately with `Invalid connection string scheme.`
 - **Result:** ✅ **PASS** — Verified against live cloud database and simulated network boundaries.
 
+---
+
+### BQ-03: Decision Accountability Audit Stream Export Verification
+- **Target:** `platform/src/app/api/decisions/route.ts` & `platform/src/lib/decision-audit-stream.ts`
+- **Test Harness:** `platform/src/lib/decision-audit-stream.test.ts` (`npm run test:decision-audit-stream`)
+- **Scope:** Automated export of immutable decision records and alignment scores to external compliance archives via signed webhooks.
+- **Envelope Compliance:**
+  - Standardized RFC format: `specVersion: "1.0"`, `eventType: "decision.created"`, unique `eventId`, and ISO timestamp.
+  - Result: Verified envelope creation and payload structure.
+- **Cryptographic Signing & Verification:**
+  - Signed via HMAC-SHA256 with `sha256=` prefix.
+  - Verified with `timingSafeEqual`: legitimate signatures verify as `true`; tampered payloads, tampered secrets, or malformed headers strictly evaluate to `false`.
+- **Live HTTP Webhook Delivery:**
+  - Dispatched signed payload to local HTTP receiver endpoint.
+  - Verified received headers: `X-SkillOS-Event`, `X-SkillOS-Delivery`, `X-SkillOS-Timestamp`, `X-SkillOS-Signature`.
+  - Verified cryptographic authenticity on receiver side.
+- **Failure Resilience:**
+  - When destination returns HTTP 500 or network error, fails gracefully without throwing or blocking primary decision persistence.
+  - Graceful no-op when `DECISION_AUDIT_WEBHOOK_URL` is unconfigured.
+- **Result:** ✅ **PASS** — 5/5 tests passing with zero failures.
+
+
