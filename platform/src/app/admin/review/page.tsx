@@ -1,12 +1,13 @@
 import { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { ChartBar, CheckCircle, ClipboardText, Hash, Lightning, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { CheckCircle, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 import Link from "next/link";
 import styles from "../Admin.module.css";
+import { ADMIN_NAV } from "../nav";
 
 export const metadata: Metadata = { title: "Review Queue — Admin — SkillOS" };
 
@@ -23,13 +24,6 @@ const TYPE_LABEL: Record<string, string> = {
   bug_report:         "Bug Report",
   studio_submission:  "Studio Submission",
 };
-
-const ADMIN_NAV = [
-  { href: "/admin", label: "Overview", icon: ChartBar },
-  { href: "/admin/skills", label: "Skills", icon: Lightning },
-  { href: "/admin/review", label: "PR Review", icon: ClipboardText },
-  { href: "/admin/rate-limits", label: "Rate Limits", icon: Hash },
-];
 
 type ReviewContribution = {
   id: string;
@@ -77,7 +71,11 @@ export default async function AdminReviewPage() {
         <div className={styles.sidebarHeader}>Admin</div>
         <nav className={styles.navMenu}>
           {ADMIN_NAV.map(({ href, icon: Icon, label }) => (
-            <Link key={href} href={href} className={styles.navLink}>
+            <Link
+              key={href}
+              href={href}
+              className={`${styles.navLink} ${href === "/admin/review" ? styles.navLinkActive : ""}`}
+            >
               <span className={styles.navIcon}><Icon size={17} aria-hidden="true" /></span>{label}
               {label === "PR Review" && dataAvailable && contributions.length > 0 && (
                 <span className={styles.navBadge}>

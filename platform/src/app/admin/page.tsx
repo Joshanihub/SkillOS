@@ -2,22 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { ChartBar, ChartLine, ClipboardText, Hash, Lightning, Scales } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
 import { getAllSkills } from "@/lib/skill-reader";
+import { ADMIN_NAV } from "./nav";
 import styles from "./Admin.module.css";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Admin — SkillOS" };
-
-const ADMIN_NAV = [
-  { href: "/admin",             label: "Overview",    icon: ChartBar },
-  { href: "/admin/skills",      label: "Skills",      icon: Lightning },
-  { href: "/admin/rate-limits", label: "Rate Limits", icon: Hash },
-  { href: "/admin/review",      label: "PR Review",   icon: ClipboardText },
-  { href: "/admin/analytics",   label: "Analytics",   icon: ChartLine },
-  { href: "/admin/decisions",   label: "Decisions",   icon: Scales },
-];
 
 export default async function AdminPage() {
   const session = await auth();
@@ -80,7 +71,11 @@ export default async function AdminPage() {
         </div>
         <nav className={styles.navMenu}>
           {ADMIN_NAV.map(({ href, label, icon: Icon }) => (
-            <Link key={href} href={href} className={styles.navLink}>
+            <Link
+              key={href}
+              href={href}
+              className={`${styles.navLink} ${href === "/admin" ? styles.navLinkActive : ""}`}
+            >
               <span className={styles.navIcon}><Icon size={17} aria-hidden="true" /></span>{label}
               {label === "PR Review" && dataAvailable && pendingReviews > 0 && (
                 <span className={styles.navBadge}>

@@ -1,12 +1,13 @@
 import { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { ChartBar, ClipboardText, Hash, Lightning, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 import Link from "next/link";
 import styles from "../Admin.module.css";
+import { ADMIN_NAV } from "../nav";
 
 export const metadata: Metadata = { title: "Rate Limits — Admin — SkillOS" };
 
@@ -19,13 +20,6 @@ const PLAN_COLORS: Record<string, string> = {
   team:       "#a78bfa",
   enterprise: "#60a5fa",
 };
-
-const ADMIN_NAV = [
-  { href: "/admin", label: "Overview", icon: ChartBar },
-  { href: "/admin/skills", label: "Skills", icon: Lightning },
-  { href: "/admin/review", label: "PR Review", icon: ClipboardText },
-  { href: "/admin/rate-limits", label: "Rate Limits", icon: Hash },
-];
 
 type RateLimitPolicy = { id: string; plan: string; skillAccessLevel: string; dailyQuota: number; pooled: boolean };
 

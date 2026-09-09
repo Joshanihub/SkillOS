@@ -6,6 +6,7 @@ import { getAllSkills } from "@/lib/skill-reader";
 import { prisma } from "@/lib/prisma";
 import type { AccessLevel, SkillMeta } from "@/lib/skill-reader";
 import styles from "../Admin.module.css";
+import { ADMIN_NAV } from "../nav";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Skill Management — Admin — SkillOS" };
@@ -56,20 +57,21 @@ export default async function AdminSkillsPage() {
     };
   });
 
-  const ADMIN_NAV = [
-    { href: "/admin",         label: "Overview"   },
-    { href: "/admin/skills",  label: "Skills ←"  },
-    { href: "/admin/review",  label: "PR Review"  },
-  ];
-
   return (
     <div className={styles.adminLayout}>
       {/* Sidebar */}
       <aside className={styles.adminSidebar}>
         <div className={styles.sidebarHeader}>Admin</div>
         <nav className={styles.navMenu}>
-          {ADMIN_NAV.map(({ href, label }) => (
-            <Link key={href} href={href} className={styles.navLink}>{label}</Link>
+          {ADMIN_NAV.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              className={`${styles.navLink} ${href === "/admin/skills" ? styles.navLinkActive : ""}`}
+            >
+              <span className={styles.navIcon}><Icon size={17} aria-hidden="true" /></span>
+              {label}
+            </Link>
           ))}
         </nav>
       </aside>

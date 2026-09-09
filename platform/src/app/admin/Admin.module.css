@@ -57,6 +57,13 @@
   color: var(--text-primary);
 }
 
+.navLinkActive,
+.navLink--active {
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .navIcon {
   font-size: 1.1em;
 }
