@@ -56,5 +56,5 @@ test("counts only frontmatter-backed registry skills, excluding archive document
 
   const analysis = analyzeDocumentation("C:\\Dev\\SkillOS", definitions);
   assert.equal(analysis.facts[0]?.state, "KNOWN");
-  assert.equal(analysis.facts[0]?.value, "28");
+  assert.equal(analysis.facts[0]?.value, "29");
 });
