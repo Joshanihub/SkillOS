@@ -206,8 +206,16 @@ export async function recordUsage(
 
   // Increment global activation counter on the skill record
   if (skillName) {
+    const normalized = skillName.replace(/-/g, "_");
+    const hyphenated = skillName.replace(/_/g, "-");
     await prisma.skill.updateMany({
-      where: { skillName },
+      where: {
+        OR: [
+          { skillName },
+          { skillName: normalized },
+          { skillName: hyphenated },
+        ],
+      },
       data: { activationCount: { increment: 1 } },
     }).catch(() => null); // Non-blocking
   }

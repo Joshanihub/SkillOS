@@ -41,8 +41,17 @@ export class SkillOSClient {
    * Activate a skill by name and retrieve the governance system prompt.
    */
   async activateSkill(options: ActivateSkillOptions): Promise<SkillActivationResponse> {
-    const skill = await prisma.skill.findUnique({
-      where: { skillName: options.skillName }
+    const normalized = options.skillName.replace(/-/g, "_");
+    const hyphenated = options.skillName.replace(/_/g, "-");
+
+    const skill = await prisma.skill.findFirst({
+      where: {
+        OR: [
+          { skillName: options.skillName },
+          { skillName: normalized },
+          { skillName: hyphenated },
+        ],
+      },
     });
 
     if (!skill) {

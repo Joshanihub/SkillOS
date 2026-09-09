@@ -100,11 +100,19 @@ export async function POST(req: NextRequest) {
     }
 
     const { skillName } = parsed.data;
+    const normalized = skillName.replace(/-/g, "_");
+    const hyphenated = skillName.replace(/_/g, "-");
 
     // ── 3. Look up the skill's access level from the database ─────────────
-    const skillRecord = await prisma.skill.findUnique({
-      where: { skillName },
-      select: { accessLevel: true },
+    const skillRecord = await prisma.skill.findFirst({
+      where: {
+        OR: [
+          { skillName },
+          { skillName: normalized },
+          { skillName: hyphenated },
+        ],
+      },
+      select: { skillName: true, accessLevel: true },
     });
 
     // If skill not found, let the activation step produce the correct error
@@ -115,7 +123,12 @@ export async function POST(req: NextRequest) {
     if (apiKeyScope !== null) {
       // scope is stored as a comma-separated list of allowed skill names
       const allowedSkills = apiKeyScope.split(",").map((s) => s.trim());
-      if (!allowedSkills.includes(skillName)) {
+      const effectiveName = skillRecord?.skillName ?? skillName;
+      if (
+        !allowedSkills.includes(effectiveName) &&
+        !allowedSkills.includes(normalized) &&
+        !allowedSkills.includes(hyphenated)
+      ) {
         return NextResponse.json(
           {
             error: "This skill is outside your API key's permitted scope",

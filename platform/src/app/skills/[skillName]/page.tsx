@@ -41,8 +41,16 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
     userPlan = sub?.plan ?? "free";
   }
 
-  const dbSkill = await prisma.skill.findUnique({
-    where: { skillName: params.skillName },
+  const normalized = params.skillName.replace(/-/g, "_");
+  const hyphenated = params.skillName.replace(/_/g, "-");
+  const dbSkill = await prisma.skill.findFirst({
+    where: {
+      OR: [
+        { skillName: params.skillName },
+        { skillName: normalized },
+        { skillName: hyphenated },
+      ],
+    },
     select: { accessLevel: true }
   });
   const accessLevel = dbSkill?.accessLevel ?? "ordinary";

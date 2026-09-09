@@ -59,8 +59,17 @@ export async function GET(req: NextRequest) {
     const specificSkillName = url.searchParams.get("skillName");
 
     if (specificSkillName) {
-      const skill = await prisma.skill.findUnique({
-        where: { skillName: specificSkillName },
+      const normalized = specificSkillName.replace(/-/g, "_");
+      const hyphenated = specificSkillName.replace(/_/g, "-");
+
+      const skill = await prisma.skill.findFirst({
+        where: {
+          OR: [
+            { skillName: specificSkillName },
+            { skillName: normalized },
+            { skillName: hyphenated },
+          ],
+        },
         select: {
           skillName:    true,
           displayName:  true,
@@ -91,7 +100,11 @@ export async function GET(req: NextRequest) {
       // Check API key scope
       if (apiKeyScope !== null) {
         const allowedSkills = apiKeyScope.split(",").map(s => s.trim());
-        if (!allowedSkills.includes(skill.skillName)) {
+        if (
+          !allowedSkills.includes(skill.skillName) &&
+          !allowedSkills.includes(normalized) &&
+          !allowedSkills.includes(hyphenated)
+        ) {
           return NextResponse.json(
             { error: "Skill outside API key scope", code: "FORBIDDEN" },
             { status: 403 }
