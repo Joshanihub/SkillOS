@@ -92,7 +92,14 @@ export async function getProjectMemories(category?: MemoryCategory): Promise<Mem
     title: r.title,
     category: r.category as MemoryCategory,
     content: r.content,
-    tags: JSON.parse(r.tags), // TODO: migrate to native array when switching to PostgreSQL
+    tags: (() => {
+      try {
+        const parsed = JSON.parse(r.tags);
+        return Array.isArray(parsed) ? parsed : [String(parsed)];
+      } catch {
+        return r.tags ? r.tags.split(",").map((t: string) => t.trim()).filter(Boolean) : [];
+      }
+    })(),
     isSeeded: r.isSeeded,
     authorSkill: r.authorSkill ?? undefined,
     timestamp: r.timestamp.toISOString()

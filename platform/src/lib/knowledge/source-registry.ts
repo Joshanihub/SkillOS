@@ -18,7 +18,14 @@ export class KnowledgeSourceRegistry {
     this.registerSource(new McpKnowledgeSource());
     this.registerSource(new TavilyKnowledgeSource());
     this.registerSource(new DatabaseKnowledgeSource());
-    this.registerSource(new ExternalApiKnowledgeSource());
+    this.registerSource(
+      new ExternalApiKnowledgeSource({
+        endpointUrl: process.env.KNOWLEDGE_API_URL ?? "",
+        headers: process.env.KNOWLEDGE_API_KEY
+          ? { Authorization: `Bearer ${process.env.KNOWLEDGE_API_KEY}` }
+          : {},
+      })
+    );
   }
 
   public registerSource(source: KnowledgeSource): void {
