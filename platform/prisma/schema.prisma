@@ -765,6 +765,14 @@ model KnowledgeDocument {
   expiresAt      DateTime?
   // Arbitrary JSON metadata (tags, language, region, vertical, etc.)
   metadata       String    @default("{}") // JSON
+  // Pre-computed embedding vector for hybrid semantic retrieval (BQ-10).
+  // Stored as a JSON-serialized float array. Null for documents ingested before
+  // this field was added — those fall back to live embedding at query time.
+  // embeddingModel records which provider produced the vector so dimension
+  // mismatches can be detected and skipped at query time rather than silently
+  // scoring zero.
+  embeddingVector String?   // JSON: number[]
+  embeddingModel  String?   // e.g. "openai-3-small" | "gemini-004" | "local-256"
 
   @@index([sourceType])
   @@index([authorityScore])

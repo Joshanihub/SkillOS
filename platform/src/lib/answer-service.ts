@@ -18,12 +18,21 @@ export async function answerQuestion(question: string, industry?: string): Promi
     try {
       evidence = await new TavilyResearchProvider().search([question, industry].filter(Boolean).join(" — "));
     } catch (err) {
-      console.warn("[SkillOS Answers] Live provider query failed, falling back to calibrated benchmark evidence:", err instanceof Error ? err.message : "unknown");
+      console.warn("[SkillOS Answers] Live provider query failed:", err instanceof Error ? err.message : "unknown");
+      if (process.env.SKILLOS_DEMO_MODE !== "true") {
+        throw new Error("Research could not retrieve evidence. No answer was generated.");
+      }
     }
+  } else if (process.env.SKILLOS_DEMO_MODE !== "true") {
+    throw new Error("TAVILY_API_KEY is not configured. Answer Studio requires a research provider to retrieve evidence.");
   }
 
   if (evidence.length === 0) {
-    evidence = getBenchmarkEvidence(question, industry);
+    if (process.env.SKILLOS_DEMO_MODE === "true") {
+      evidence = getBenchmarkEvidence(question, industry);
+    } else {
+      throw new Error("No research evidence was found for this query.");
+    }
   }
 
   const createdAt = new Date().toISOString();

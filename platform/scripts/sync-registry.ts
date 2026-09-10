@@ -3,7 +3,11 @@ import path from "path";
 import matter from "gray-matter";
 import { PrismaClient } from "@prisma/client";
 
-const prisma = new PrismaClient();
+try { process.loadEnvFile(".env"); } catch (_) {}
+
+const prisma = new PrismaClient({
+  datasources: process.env.DIRECT_URL ? { db: { url: process.env.DIRECT_URL } } : undefined,
+});
 const REGISTRY_DIR = path.join(__dirname, "../../registry");
 
 async function walkDir(dir: string): Promise<string[]> {

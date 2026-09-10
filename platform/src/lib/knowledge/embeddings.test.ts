@@ -5,9 +5,15 @@ import {
   generateLocalDenseEmbedding,
   computeLexicalScore,
   computeHybridScore,
+  getEmbeddingModel,
 } from "./embeddings";
 
 describe("Semantic Embeddings & Hybrid Similarity (BQ-10)", () => {
+  it("resolves the current active embedding model identifier", () => {
+    const model = getEmbeddingModel();
+    assert.ok(["openai-3-small", "gemini-004", "local-256"].includes(model));
+  });
+
   it("computes cosine similarity accurately", () => {
     const vecA = [1, 0, 0];
     const vecB = [1, 0, 0];

@@ -163,6 +163,19 @@ export async function generateEmbedding(text: string): Promise<number[]> {
 }
 
 /**
+ * Returns the identifier of the embedding provider that generateEmbedding()
+ * would currently use, without making any API calls.
+ * Used to tag stored vectors so dimension mismatches can be detected at
+ * query time (e.g. a vector stored with "local-256" has 256 dims and must
+ * not be compared against an OpenAI query vector with 1536 dims).
+ */
+export function getEmbeddingModel(): string {
+  if (process.env.OPENAI_API_KEY) return "openai-3-small";
+  if (process.env.GEMINI_API_KEY) return "gemini-004";
+  return "local-256";
+}
+
+/**
  * Computes a normalized lexical relevance score between query and document text.
  * Returns a score between 0.0 and 1.0.
  */

@@ -131,7 +131,7 @@ export const knowledgeIngest = inngest.createFunction(
         : (data.authorityScore ?? 70);
 
       const item: KnowledgeItem = {
-        id: `ingest-${Date.now()}`,
+        id: crypto.randomUUID(),
         sourceId: data.sourceId,
         sourceType: "api",
         title: content.title,

@@ -14,6 +14,7 @@
  * a single bad document does not abort the rest of the batch.
  */
 import { prisma } from "@/lib/prisma";
+import { generateEmbedding, getEmbeddingModel } from "./embeddings";
 import type { KnowledgeItem } from "./types";
 
 export interface PersistOptions {
@@ -40,6 +41,23 @@ export async function persistKnowledgeItems(
         ...(options.extraMetadata ?? {}),
       });
 
+      // Compute embedding at persist time (once per document) so retrieval
+      // never needs to re-embed candidates. Failures are non-fatal — the
+      // document is still stored, just without a pre-computed vector.
+      let embeddingVector: string | undefined;
+      let embeddingModel: string | undefined;
+      try {
+        const combinedText = `${item.title}\n${item.content}`;
+        const vector = await generateEmbedding(combinedText);
+        embeddingVector = JSON.stringify(vector);
+        embeddingModel = getEmbeddingModel();
+      } catch (embErr) {
+        process.stderr.write(
+          `[KnowledgePersist] Embedding generation skipped for "${item.title}": ` +
+          `${embErr instanceof Error ? embErr.message : String(embErr)}\n`
+        );
+      }
+
       if (item.url) {
         // Upsert: update existing record for this URL with fresher content
         await prisma.knowledgeDocument.upsert({
@@ -52,6 +70,7 @@ export async function persistKnowledgeItems(
             retrievedAt: new Date(item.retrievedAt),
             expiresAt: options.expiresAt !== undefined ? options.expiresAt : undefined,
             metadata,
+            ...(embeddingVector !== undefined && { embeddingVector, embeddingModel }),
           },
           create: {
             sourceId: item.sourceId,
@@ -64,6 +83,8 @@ export async function persistKnowledgeItems(
             retrievedAt: new Date(item.retrievedAt),
             expiresAt: options.expiresAt ?? null,
             metadata,
+            embeddingVector: embeddingVector ?? null,
+            embeddingModel: embeddingModel ?? null,
           },
         });
       } else {
@@ -80,6 +101,8 @@ export async function persistKnowledgeItems(
             retrievedAt: new Date(item.retrievedAt),
             expiresAt: options.expiresAt ?? null,
             metadata,
+            embeddingVector: embeddingVector ?? null,
+            embeddingModel: embeddingModel ?? null,
           },
         });
       }

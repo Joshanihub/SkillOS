@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { KnowledgeDocument } from "@prisma/client";
 import {
   generateEmbedding,
-  generateLocalDenseEmbedding,
+  getEmbeddingModel,
   cosineSimilarity,
   computeLexicalScore,
   computeHybridScore,
@@ -82,20 +82,36 @@ export class PersistedKnowledgeSource implements KnowledgeSource {
 
       if (candidateDocs.length === 0) return [];
 
-      // Compute query embedding
+      // Compute query embedding once for the whole candidate set.
       const queryVector = await generateEmbedding(query);
+      const currentModel = getEmbeddingModel();
 
-      // Score each candidate with hybrid fusion (semantic + lexical + authority)
-      const scored = candidateDocs.map((doc: KnowledgeDocument) => {
-        const combinedText = `${doc.title}\n${doc.content}`;
-        // Generate document vector representation
-        const docVector = generateLocalDenseEmbedding(combinedText);
-        const sim = cosineSimilarity(queryVector, docVector);
-        const lex = computeLexicalScore(query, combinedText);
-        const hybridScore = computeHybridScore(sim, lex, doc.authorityScore);
+      // Score each candidate with hybrid fusion (semantic + lexical + authority).
+      // Uses the pre-computed embeddingVector from the DB row (stored at ingest).
+      // Falls back to live generateEmbedding() only for:
+      //   – Documents ingested before the embeddingVector column was added (null).
+      //   – Documents whose stored model differs from the current query model
+      //     (provider changed — dimension mismatch would produce sim=0 silently).
+      const scored = await Promise.all(
+        candidateDocs.map(async (doc: KnowledgeDocument) => {
+          const combinedText = `${doc.title}\n${doc.content}`;
 
-        return { doc, hybridScore };
-      });
+          let docVector: number[];
+          if (doc.embeddingVector && doc.embeddingModel === currentModel) {
+            // Happy path: stored vector matches current provider — free retrieval.
+            docVector = JSON.parse(doc.embeddingVector) as number[];
+          } else {
+            // Fallback: re-embed live (pre-migration doc or provider changed).
+            docVector = await generateEmbedding(combinedText);
+          }
+
+          const sim = cosineSimilarity(queryVector, docVector);
+          const lex = computeLexicalScore(query, combinedText);
+          const hybridScore = computeHybridScore(sim, lex, doc.authorityScore);
+
+          return { doc, hybridScore };
+        })
+      );
 
       // Sort by hybrid composite rank
       scored.sort(

@@ -11,7 +11,20 @@ const schema = z.object({
 
 export async function POST(request: NextRequest) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Provide a question with at least eight characters." }, { status: 400 });
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Provide a question with at least eight characters.", code: "INVALID_REQUEST" },
+      { status: 400 }
+    );
+  }
+
+  if (!process.env.TAVILY_API_KEY && process.env.SKILLOS_DEMO_MODE !== "true") {
+    return NextResponse.json(
+      { error: "Research provider not configured", code: "PROVIDER_UNAVAILABLE" },
+      { status: 503 }
+    );
+  }
+
   try {
     const answer = await answerQuestion(parsed.data.question, parsed.data.industry);
     const session = await auth();
@@ -19,10 +32,33 @@ export async function POST(request: NextRequest) {
       try {
         await prisma.answerRecord.create({
           data: {
-            userId: session.user.id, question: answer.question, industry: answer.industry, what: answer.what, why: answer.why, when: answer.when, how: answer.how,
-            confidence: answer.confidence, limitations: JSON.stringify(answer.limitations), requiresCaution: answer.requiresCaution,
-            evidence: { create: answer.evidence.map((item) => ({ title: item.title, url: item.url, snippet: item.snippet, score: item.score, publishedAt: item.publishedAt ? new Date(item.publishedAt) : null, retrievedAt: new Date(item.retrievedAt) })) },
-            claims: { create: answer.claims.map((claim) => ({ content: claim.content, status: claim.status, evidenceIndexes: JSON.stringify(claim.evidenceIndexes) })) },
+            userId: session.user.id,
+            question: answer.question,
+            industry: answer.industry,
+            what: answer.what,
+            why: answer.why,
+            when: answer.when,
+            how: answer.how,
+            confidence: answer.confidence,
+            limitations: JSON.stringify(answer.limitations),
+            requiresCaution: answer.requiresCaution,
+            evidence: {
+              create: answer.evidence.map((item) => ({
+                title: item.title,
+                url: item.url,
+                snippet: item.snippet,
+                score: item.score,
+                publishedAt: item.publishedAt ? new Date(item.publishedAt) : null,
+                retrievedAt: new Date(item.retrievedAt),
+              })),
+            },
+            claims: {
+              create: answer.claims.map((claim) => ({
+                content: claim.content,
+                status: claim.status,
+                evidenceIndexes: JSON.stringify(claim.evidenceIndexes),
+              })),
+            },
           },
         });
       } catch {
@@ -32,8 +68,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ answer });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to generate a grounded answer.";
-    if (message.includes("TAVILY_API_KEY")) return NextResponse.json({ error: "Research is unavailable because its provider is not configured." }, { status: 503 });
-    if (message.startsWith("No research evidence")) return NextResponse.json({ error: message }, { status: 424 });
-    return NextResponse.json({ error: "Research could not retrieve evidence. No answer was generated." }, { status: 502 });
+    if (message.includes("TAVILY_API_KEY") || message === "PROVIDER_UNAVAILABLE") {
+      return NextResponse.json(
+        { error: "Research provider not configured", code: "PROVIDER_UNAVAILABLE" },
+        { status: 503 }
+      );
+    }
+    if (message.startsWith("No research evidence")) {
+      return NextResponse.json({ error: message, code: "NO_EVIDENCE" }, { status: 424 });
+    }
+    return NextResponse.json(
+      { error: "Research could not retrieve evidence. No answer was generated.", code: "RESEARCH_FAILED" },
+      { status: 502 }
+    );
   }
 }
