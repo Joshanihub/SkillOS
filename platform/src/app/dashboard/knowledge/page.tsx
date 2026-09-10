@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import type { KnowledgeDocument } from "@prisma/client";
 import { KnowledgeDashboard, KnowledgeDocumentItem, KnowledgeStats } from "./KnowledgeDashboard";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +51,10 @@ export default async function KnowledgePage(): Promise<React.JSX.Element> {
       }),
     ]);
 
-    const sumScore = scores.reduce((acc, curr) => acc + curr.authorityScore, 0);
+    const sumScore = scores.reduce(
+      (acc: number, curr: { authorityScore: number; sourceType: string }) => acc + curr.authorityScore,
+      0
+    );
     const avgScore = scores.length > 0 ? Math.round(sumScore / scores.length) : 80;
 
     const sourcesBreakdown: Record<string, number> = {};
@@ -66,13 +70,14 @@ export default async function KnowledgePage(): Promise<React.JSX.Element> {
       sourcesBreakdown,
     };
 
-    initialDocs = rawDocs.map((d) => ({
+    initialDocs = rawDocs.map((d: KnowledgeDocument) => ({
       id: d.id,
       sourceId: d.sourceId,
       sourceType: d.sourceType,
       title: d.title,
       url: d.url,
       authorityScore: d.authorityScore,
+
       publishedAt: d.publishedAt ? d.publishedAt.toISOString() : null,
       retrievedAt: d.retrievedAt.toISOString(),
       expiresAt: d.expiresAt ? d.expiresAt.toISOString() : null,

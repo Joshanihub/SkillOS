@@ -1,5 +1,6 @@
 import type { KnowledgeItem, KnowledgeQueryOptions, KnowledgeSource } from "../types";
 import { prisma } from "@/lib/prisma";
+import type { KnowledgeDocument } from "@prisma/client";
 import {
   generateEmbedding,
   generateLocalDenseEmbedding,
@@ -7,6 +8,7 @@ import {
   computeLexicalScore,
   computeHybridScore,
 } from "../embeddings";
+
 
 /**
  * PersistedKnowledgeSource (BQ-05, BQ-10)
@@ -84,7 +86,7 @@ export class PersistedKnowledgeSource implements KnowledgeSource {
       const queryVector = await generateEmbedding(query);
 
       // Score each candidate with hybrid fusion (semantic + lexical + authority)
-      const scored = candidateDocs.map((doc) => {
+      const scored = candidateDocs.map((doc: KnowledgeDocument) => {
         const combinedText = `${doc.title}\n${doc.content}`;
         // Generate document vector representation
         const docVector = generateLocalDenseEmbedding(combinedText);
@@ -96,11 +98,14 @@ export class PersistedKnowledgeSource implements KnowledgeSource {
       });
 
       // Sort by hybrid composite rank
-      scored.sort((a, b) => b.hybridScore - a.hybridScore);
+      scored.sort(
+        (a: { doc: KnowledgeDocument; hybridScore: number }, b: { doc: KnowledgeDocument; hybridScore: number }) =>
+          b.hybridScore - a.hybridScore
+      );
 
       const retrievedAt = now.toISOString();
 
-      return scored.slice(0, limit).map(({ doc }) => ({
+      return scored.slice(0, limit).map(({ doc }: { doc: KnowledgeDocument }) => ({
         id: doc.id,
         sourceId: this.id,
         sourceType: this.type,
