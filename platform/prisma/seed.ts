@@ -13,7 +13,7 @@ async function main() {
         title: memory.title,
         category: memory.category,
         content: memory.content,
-        tags: JSON.stringify(memory.tags),
+        tags: memory.tags,
         isSeeded: true,
         authorSkill: memory.authorSkill,
         timestamp: new Date(memory.timestamp)
@@ -23,7 +23,7 @@ async function main() {
         title: memory.title,
         category: memory.category,
         content: memory.content,
-        tags: JSON.stringify(memory.tags),
+        tags: memory.tags,
         isSeeded: true,
         authorSkill: memory.authorSkill,
         timestamp: new Date(memory.timestamp)

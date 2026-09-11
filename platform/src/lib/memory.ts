@@ -87,19 +87,12 @@ export async function getProjectMemories(category?: MemoryCategory): Promise<Mem
     orderBy: { timestamp: "desc" }
   });
   
-  return records.map((r: any) => ({
+  return records.map((r) => ({
     id: r.id,
     title: r.title,
     category: r.category as MemoryCategory,
     content: r.content,
-    tags: (() => {
-      try {
-        const parsed = JSON.parse(r.tags);
-        return Array.isArray(parsed) ? parsed : [String(parsed)];
-      } catch {
-        return r.tags ? r.tags.split(",").map((t: string) => t.trim()).filter(Boolean) : [];
-      }
-    })(),
+    tags: Array.isArray(r.tags) ? r.tags : [],
     isSeeded: r.isSeeded,
     authorSkill: r.authorSkill ?? undefined,
     timestamp: r.timestamp.toISOString()
@@ -113,7 +106,7 @@ export async function addProjectMemory(record: Partial<MemoryRecordData> & { tit
       title: record.title,
       category: record.category,
       content: record.content,
-      tags: JSON.stringify(record.tags ?? []), // TODO: migrate to native array when switching to PostgreSQL
+      tags: record.tags ?? [],
       isSeeded: record.isSeeded ?? false,
       authorSkill: record.authorSkill,
       timestamp: record.timestamp ? new Date(record.timestamp) : new Date(),

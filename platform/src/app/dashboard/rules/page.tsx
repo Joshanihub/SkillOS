@@ -67,7 +67,7 @@ export default async function RulesPage(): Promise<React.JSX.Element> {
         category: "standard",
         OR: [
           { title: "skillos.rules.yaml" },
-          { tags: { contains: "project_rules" } },
+          { tags: { has: "project_rules" } },
         ],
       },
       orderBy: { timestamp: "desc" },

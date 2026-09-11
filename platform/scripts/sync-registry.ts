@@ -56,7 +56,6 @@ async function main() {
           license: data.license || "Apache-2.0",
           filePath: path.relative(process.cwd(), filePath),
           content: fileText, // Full file text as requested
-          // TODO: migrate to native array when switching to PostgreSQL
           verticalTags: Array.isArray(data.tags) ? data.tags.join(",") : (data.tags || "")
         },
         create: {
@@ -70,7 +69,6 @@ async function main() {
           license: data.license || "Apache-2.0",
           filePath: path.relative(process.cwd(), filePath),
           content: fileText,
-          // TODO: migrate to native array when switching to PostgreSQL
           verticalTags: Array.isArray(data.tags) ? data.tags.join(",") : (data.tags || "")
         }
       });

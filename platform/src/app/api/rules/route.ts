@@ -64,7 +64,7 @@ export async function GET(): Promise<NextResponse> {
         category: "standard",
         OR: [
           { title: "skillos.rules.yaml" },
-          { tags: { contains: "project_rules" } },
+          { tags: { has: "project_rules" } },
         ],
       },
       orderBy: { timestamp: "desc" },
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         category: "standard",
         OR: [
           { title: "skillos.rules.yaml" },
-          { tags: { contains: "project_rules" } },
+          { tags: { has: "project_rules" } },
         ],
       },
       orderBy: { timestamp: "desc" },
@@ -163,7 +163,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           title: parsed.data.title,
           category: "standard",
           content: parsed.data.content,
-          tags: JSON.stringify(["project_rules", "mcp_runtime", "standard"]),
+          tags: ["project_rules", "mcp_runtime", "standard"],
           timestamp: new Date(),
         },
         select: {

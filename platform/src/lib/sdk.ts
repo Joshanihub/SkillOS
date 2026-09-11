@@ -88,7 +88,38 @@ export class SkillOSClient {
   /**
    * Query project memory records
    */
-  async getProjectMemory(userId: string, query?: { category?: string; search?: string }) {
+  async getProjectMemory(
+    userId: string,
+    query?: {
+      category?: string;
+      search?: string;
+      tag?: string;
+      tags?: string[];
+    }
+  ) {
+    const andConditions: any[] = [];
+
+    if (query?.category) {
+      andConditions.push({ category: query.category });
+    }
+
+    if (query?.tag) {
+      andConditions.push({ tags: { has: query.tag } });
+    } else if (query?.tags && query.tags.length > 0) {
+      andConditions.push({ tags: { hasSome: query.tags } });
+    }
+
+    if (query?.search && query.search.trim()) {
+      const s = query.search.trim();
+      andConditions.push({
+        OR: [
+          { title: { contains: s, mode: "insensitive" } },
+          { content: { contains: s, mode: "insensitive" } },
+          { tags: { has: s } },
+        ],
+      });
+    }
+
     const records = await prisma.memoryRecord.findMany({
       where: {
         // Return records owned by this user OR globally seeded records (userId: null)
@@ -96,16 +127,20 @@ export class SkillOSClient {
           { userId },
           { userId: null, isSeeded: true },
         ],
-        ...(query?.category ? { category: query.category } : {}),
+        ...(andConditions.length > 0 ? { AND: andConditions } : {}),
       },
       orderBy: { timestamp: "desc" },
     });
 
-    return records.map((r: any) => ({
+    return records.map((r) => ({
       id: r.id,
       title: r.title,
       category: r.category,
       content: r.content,
+      tags: r.tags,
+      isSeeded: r.isSeeded,
+      authorSkill: r.authorSkill ?? undefined,
+      timestamp: r.timestamp.toISOString(),
       region: this.region,
     }));
   }

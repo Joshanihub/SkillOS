@@ -700,8 +700,7 @@ model MemoryRecord {
   title       String
   category    String   // "adr" | "standard" | "execution_pattern" | "agent_context"
   content     String
-  // TODO: migrate to native array when switching to PostgreSQL
-  tags        String   @default("[]") // JSON string array
+  tags        String[] @default([])
   isSeeded    Boolean  @default(false)
   authorSkill String?
   timestamp   DateTime @default(now())

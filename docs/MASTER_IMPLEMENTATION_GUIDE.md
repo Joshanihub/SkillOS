@@ -93,7 +93,7 @@ As verified during the comprehensive repository audit, all 19 historical repairs
 
 ---
 
-## COMPLETED BUILD BACKLOG (BQ-01 — BQ-11)
+## COMPLETED BUILD BACKLOG (BQ-01 — BQ-12)
 
 - **BQ-01:** Background Queue Worker for Workflow Execution (Inngest v4)
 - **BQ-02:** Live TCP Database Connectivity Probe (`pg` & `mysql2` network handshakes)
@@ -106,6 +106,7 @@ As verified during the comprehensive repository audit, all 19 historical repairs
 - **BQ-09:** Knowledge Store Admin UI & Management API (`/dashboard/knowledge`)
 - **BQ-10:** Semantic Vector Embeddings & Hybrid Similarity Retrieval (Local dense 256-dim + OpenAI + Gemini)
 - **BQ-11:** Transactional Email via Resend — Welcome, upgrade receipt, contribution approval/rejection. All 4 functions live with HTML templates. 3 call sites wired: `auth.ts` (createUser), `admin/contributions/[id]/route.ts` (approve/reject), `billing/webhook/route.ts` (checkout.session.completed). Fire-and-forget pattern; email failures never abort primary transactions.
+- **BQ-12:** Native PostgreSQL Memory Storage & Array Querying — `MemoryRecord.tags` migrated from JSON string to native PostgreSQL `text[]` (`String[]` in Prisma schema). Replaced string parsing and `JSON.stringify` across `memory.ts`, `seed.ts`, `rules/route.ts`, and `rules/page.tsx` with native array operators (`has`, `hasSome`). Enhanced `SkillOSClient.getProjectMemory` and `POST /api/mcp/memory` to support tag, tags, and multi-field case-insensitive search with full metadata return. Zero data loss on live Neon database.
 
 ---
 
