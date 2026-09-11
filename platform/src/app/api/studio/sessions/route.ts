@@ -20,26 +20,34 @@ const GUIDED_QUESTIONS = [
   "Are there any regulatory, ethical, or safety constraints that must always apply? (e.g. always recommend legal review, never make financial predictions as fact)",
 ];
 
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return errorResponse(401, "Authentication required", "UNAUTHORIZED");
   }
 
   let body: { sessionId?: unknown; message?: unknown };
   try {
-    body = await req.json() as { sessionId?: unknown; message?: unknown };
+    body = (await req.json()) as { sessionId?: unknown; message?: unknown };
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return errorResponse(400, "Invalid JSON body", "INVALID_JSON");
   }
 
   const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : undefined;
   const message = typeof body.message === "string" ? body.message.trim() : "";
   if (!message) {
-    return NextResponse.json({ error: "A non-empty message is required" }, { status: 400 });
+    return errorResponse(400, "A non-empty message is required", "EMPTY_MESSAGE");
   }
   if (message.length > MAX_MESSAGE_CHARACTERS) {
-    return NextResponse.json({ error: `Messages must be ${MAX_MESSAGE_CHARACTERS.toLocaleString()} characters or fewer` }, { status: 413 });
+    return errorResponse(
+      413,
+      `Messages must be ${MAX_MESSAGE_CHARACTERS.toLocaleString()} characters or fewer`,
+      "PAYLOAD_TOO_LARGE"
+    );
   }
 
   // Create or retrieve recording session
@@ -47,7 +55,7 @@ export async function POST(req: NextRequest) {
   if (sessionId) {
     recording = await prisma.skillRecording.findUnique({ where: { id: sessionId } });
     if (!recording || recording.userId !== session.user.id) {
-      return NextResponse.json({ error: "Session not found" }, { status: 404 });
+      return errorResponse(404, "Session not found", "NOT_FOUND");
     }
   } else {
     recording = await prisma.skillRecording.create({
@@ -64,13 +72,15 @@ export async function POST(req: NextRequest) {
   try {
     const parsed = JSON.parse(recording.transcript || "[]") as unknown;
     if (!Array.isArray(parsed)) throw new Error("Transcript is not an array");
-    currentMessages = parsed.filter((entry): entry is { role: string; content: string } =>
-      typeof entry === "object" && entry !== null &&
-      typeof (entry as { role?: unknown }).role === "string" &&
-      typeof (entry as { content?: unknown }).content === "string",
+    currentMessages = parsed.filter(
+      (entry): entry is { role: string; content: string } =>
+        typeof entry === "object" &&
+        entry !== null &&
+        typeof (entry as { role?: unknown }).role === "string" &&
+        typeof (entry as { content?: unknown }).content === "string"
     );
   } catch {
-    return NextResponse.json({ error: "Recording transcript is invalid" }, { status: 409 });
+    return errorResponse(409, "Recording transcript is invalid", "INVALID_TRANSCRIPT");
   }
   const userTurnCount = currentMessages.filter((m) => m.role === "user").length;
   const isLastTurn = userTurnCount + 1 >= EXTRACTION_TRIGGER_COUNT;
@@ -87,8 +97,8 @@ export async function POST(req: NextRequest) {
   // Append to transcript
   const updatedMessages = [
     ...currentMessages,
-    { role: "user",      content: message },
-    { role: "assistant", content: reply   },
+    { role: "user", content: message },
+    { role: "assistant", content: reply },
   ];
 
   await prisma.skillRecording.update({
@@ -97,9 +107,9 @@ export async function POST(req: NextRequest) {
   });
 
   return NextResponse.json({
-    sessionId:      recording.id,
+    sessionId: recording.id,
     reply,
     readyToExtract: isLastTurn,
-    turnCount:      userTurnCount + 1,
+    turnCount: userTurnCount + 1,
   });
 }

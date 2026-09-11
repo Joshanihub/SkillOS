@@ -20,18 +20,26 @@ function hasSupportedMediaExtension(fileName: string): boolean {
   return Boolean(extension && ALLOWED_EXTENSIONS.has(extension));
 }
 
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
 export async function POST(request: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return errorResponse(401, "Authentication required", "UNAUTHORIZED");
   }
   if (!process.env.OPENAI_API_KEY) {
-    return NextResponse.json({ error: "Media transcription requires a configured OpenAI provider." }, { status: 503 });
+    return errorResponse(
+      503,
+      "Media transcription requires a configured OpenAI provider.",
+      "PROVIDER_NOT_CONFIGURED"
+    );
   }
 
   const contentLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > MAX_MEDIA_BYTES + 128 * 1024) {
-    return NextResponse.json({ error: "Media files must be 10 MB or smaller." }, { status: 413 });
+    return errorResponse(413, "Media files must be 10 MB or smaller.", "FILE_TOO_LARGE");
   }
 
   let uploadedFile: File;
@@ -39,22 +47,22 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const candidate = formData.get("file");
     if (!(candidate instanceof File)) {
-      return NextResponse.json({ error: "A media file is required." }, { status: 400 });
+      return errorResponse(400, "A media file is required.", "FILE_REQUIRED");
     }
     uploadedFile = candidate;
   } catch {
-    return NextResponse.json({ error: "Invalid upload body." }, { status: 400 });
+    return errorResponse(400, "Invalid upload body.", "INVALID_BODY");
   }
 
   const isMedia = uploadedFile.type.startsWith("audio/") || uploadedFile.type.startsWith("video/");
   if (!isMedia || !hasSupportedMediaExtension(uploadedFile.name)) {
-    return NextResponse.json({ error: "Use a supported audio or video format." }, { status: 415 });
+    return errorResponse(415, "Use a supported audio or video format.", "UNSUPPORTED_MEDIA_TYPE");
   }
   if (uploadedFile.size === 0) {
-    return NextResponse.json({ error: "The media file is empty." }, { status: 400 });
+    return errorResponse(400, "The media file is empty.", "EMPTY_FILE");
   }
   if (uploadedFile.size > MAX_MEDIA_BYTES) {
-    return NextResponse.json({ error: "Media files must be 10 MB or smaller." }, { status: 413 });
+    return errorResponse(413, "Media files must be 10 MB or smaller.", "FILE_TOO_LARGE");
   }
 
   const providerFormData = new FormData();
@@ -70,17 +78,29 @@ export async function POST(request: NextRequest) {
     });
     if (!response.ok) {
       console.error(`[studio] Transcription provider returned ${response.status}.`);
-      return NextResponse.json({ error: "Transcription provider is unavailable. No media was stored." }, { status: 502 });
+      return errorResponse(
+        502,
+        "Transcription provider is unavailable. No media was stored.",
+        "PROVIDER_ERROR"
+      );
     }
 
-    const payload = await response.json() as { text?: unknown };
+    const payload = (await response.json()) as { text?: unknown };
     const text = typeof payload.text === "string" ? payload.text.trim() : "";
     if (!text) {
-      return NextResponse.json({ error: "No speech could be transcribed from that clip." }, { status: 422 });
+      return errorResponse(
+        422,
+        "No speech could be transcribed from that clip.",
+        "NO_SPEECH_DETECTED"
+      );
     }
     return NextResponse.json({ text });
   } catch {
     console.error("[studio] Transcription request failed.");
-    return NextResponse.json({ error: "Transcription provider is unavailable. No media was stored." }, { status: 502 });
+    return errorResponse(
+      502,
+      "Transcription provider is unavailable. No media was stored.",
+      "PROVIDER_ERROR"
+    );
   }
 }

@@ -30,29 +30,37 @@ const submitDraftSchema = z.object({
   }).strict(),
 }).strict();
 
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
   }
 
   let rawBody: unknown;
   try {
     rawBody = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return errorResponse(400, "Invalid JSON body", "INVALID_JSON");
   }
 
   const parsedBody = submitDraftSchema.safeParse(rawBody);
   if (!parsedBody.success) {
-    return NextResponse.json({ error: "A complete, valid 13-component SDS draft is required for review." }, { status: 422 });
+    return errorResponse(
+      422,
+      "A complete, valid 13-component SDS draft is required for review.",
+      "VALIDATION_ERROR"
+    );
   }
   const { sessionId, skillName, displayName, components } = parsedBody.data;
 
   // Verify the recording belongs to this user
   const recording = await prisma.skillRecording.findUnique({ where: { id: sessionId } });
   if (!recording || recording.userId !== session.user.id) {
-    return NextResponse.json({ error: "Recording not found" }, { status: 404 });
+    return errorResponse(404, "Recording not found", "NOT_FOUND");
   }
 
   // The submission remains a draft until the human review and validation gates pass.

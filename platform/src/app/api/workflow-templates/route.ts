@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
 // GET /api/workflow-templates — returns all non-archived templates
 export async function GET() {
   const templates = await prisma.workflowTemplate.findMany({
@@ -17,7 +21,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const session = await auth();
   if (!session || session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return errorResponse(403, "Forbidden", "FORBIDDEN");
   }
   const body = (await request.json()) as {
     name: string; description: string; emoji?: string;

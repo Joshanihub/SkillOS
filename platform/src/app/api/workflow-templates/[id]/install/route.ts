@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
 // POST /api/workflow-templates/[id]/install
 // Creates a Workflow for the authenticated user pre-filled from the template.
 export async function POST(
@@ -10,14 +14,14 @@ export async function POST(
 ) {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
   }
 
   const { id } = await params;
 
   const template = await prisma.workflowTemplate.findUnique({ where: { id } });
   if (!template || template.archived) {
-    return NextResponse.json({ error: "Template not found" }, { status: 404 });
+    return errorResponse(404, "Template not found", "NOT_FOUND");
   }
 
   const skills = JSON.parse(template.skills) as string[];

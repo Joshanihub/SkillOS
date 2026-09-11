@@ -10,6 +10,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface SDSDraft {
@@ -133,19 +137,19 @@ Return ONLY the JSON object. No markdown, no explanation.`;
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
   }
 
   let body: { sessionId?: string };
   try {
-    body = await req.json() as typeof body;
+    body = (await req.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return errorResponse(400, "Invalid JSON body", "INVALID_JSON");
   }
 
   const sessionId = body.sessionId?.trim();
   if (!sessionId) {
-    return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
+    return errorResponse(400, "sessionId is required", "MISSING_SESSION_ID");
   }
 
   const recording = await prisma.skillRecording.findUnique({
@@ -153,30 +157,32 @@ export async function POST(req: NextRequest) {
     select: { id: true, userId: true, transcript: true },
   });
   if (!recording || recording.userId !== session.user.id) {
-    return NextResponse.json({ error: "Recording not found" }, { status: 404 });
+    return errorResponse(404, "Recording not found", "NOT_FOUND");
   }
 
   let transcript: string;
   try {
     const messages = JSON.parse(recording.transcript) as Array<{ role?: unknown; content?: unknown }>;
-    const validMessages = messages.filter((message): message is { role: string; content: string } =>
-      typeof message.role === "string" && typeof message.content === "string",
+    const validMessages = messages.filter(
+      (message): message is { role: string; content: string } =>
+        typeof message.role === "string" && typeof message.content === "string"
     );
     transcript = validMessages
       .map((message) => `${message.role.toUpperCase()}: ${message.content}`)
       .join("\n\n")
       .trim();
   } catch {
-    return NextResponse.json({ error: "Recording transcript is invalid" }, { status: 409 });
+    return errorResponse(409, "Recording transcript is invalid", "INVALID_TRANSCRIPT");
   }
   if (!transcript) {
-    return NextResponse.json({ error: "Record at least one response before extraction" }, { status: 400 });
+    return errorResponse(400, "Record at least one response before extraction", "EMPTY_TRANSCRIPT");
   }
 
   if (!process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) {
-    return NextResponse.json(
-      { error: "Skill Studio extraction requires a configured AI provider. Add OPENAI_API_KEY or ANTHROPIC_API_KEY before generating a draft." },
-      { status: 503 },
+    return errorResponse(
+      503,
+      "Skill Studio extraction requires a configured AI provider. Add OPENAI_API_KEY or ANTHROPIC_API_KEY before generating a draft.",
+      "PROVIDER_NOT_CONFIGURED"
     );
   }
 
@@ -187,9 +193,10 @@ export async function POST(req: NextRequest) {
     provider = process.env.OPENAI_API_KEY ? "openai" : "anthropic";
   } catch (error) {
     console.error("[studio] AI extraction failed.", error);
-    return NextResponse.json(
-      { error: "Skill Studio could not generate a draft from the configured AI provider. Check the provider configuration and try again." },
-      { status: 502 },
+    return errorResponse(
+      502,
+      "Skill Studio could not generate a draft from the configured AI provider. Check the provider configuration and try again.",
+      "EXTRACTION_FAILED"
     );
   }
 
@@ -205,7 +212,11 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     console.error("[studio] Could not mark the recording as extracted.", error);
-    return NextResponse.json({ error: "The draft was generated but could not be attached to its recording." }, { status: 503 });
+    return errorResponse(
+      503,
+      "The draft was generated but could not be attached to its recording.",
+      "STORAGE_UNAVAILABLE"
+    );
   }
 
   return NextResponse.json({
