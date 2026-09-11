@@ -13,6 +13,7 @@ import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { isConfiguredAdminGitHubHandle, normalizeGitHubHandle } from "@/lib/admin-access";
 import { prisma } from "@/lib/prisma";
+import { sendWelcomeEmail } from "@/lib/email";
 
 /**
  * Emits actionable Auth.js failures to the server log without serializing OAuth
@@ -219,6 +220,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           logAuthFailure("subscription-provision", error);
           throw error;
         }
+
+        // Fire-and-forget: a failed welcome email must never abort account creation.
+        sendWelcomeEmail({ email: user.email, name: user.name }).catch((err) =>
+          logAuthFailure("welcome-email", err)
+        );
       }
     },
 

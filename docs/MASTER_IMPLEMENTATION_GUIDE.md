@@ -93,7 +93,7 @@ As verified during the comprehensive repository audit, all 19 historical repairs
 
 ---
 
-## COMPLETED BUILD BACKLOG (BQ-01 — BQ-10)
+## COMPLETED BUILD BACKLOG (BQ-01 — BQ-11)
 
 - **BQ-01:** Background Queue Worker for Workflow Execution (Inngest v4)
 - **BQ-02:** Live TCP Database Connectivity Probe (`pg` & `mysql2` network handshakes)
@@ -105,6 +105,7 @@ As verified during the comprehensive repository audit, all 19 historical repairs
 - **BQ-08:** Scheduled RSS/Atom Feed Ingestion Engine (Automated hourly cron)
 - **BQ-09:** Knowledge Store Admin UI & Management API (`/dashboard/knowledge`)
 - **BQ-10:** Semantic Vector Embeddings & Hybrid Similarity Retrieval (Local dense 256-dim + OpenAI + Gemini)
+- **BQ-11:** Transactional Email via Resend — Welcome, upgrade receipt, contribution approval/rejection. All 4 functions live with HTML templates. 3 call sites wired: `auth.ts` (createUser), `admin/contributions/[id]/route.ts` (approve/reject), `billing/webhook/route.ts` (checkout.session.completed). Fire-and-forget pattern; email failures never abort primary transactions.
 
 ---
 

@@ -21,6 +21,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
+import { sendUpgradeReceiptEmail } from "@/lib/email";
 
 // ── Plan resolution ──────────────────────────────────────────────────────────
 
@@ -106,6 +107,20 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
       cancelAtPeriodEnd:      false,
     },
   });
+
+  // Notify the user of their successful upgrade — fire-and-forget.
+  prisma.user.findUnique({
+    where:  { id: userId },
+    select: { email: true, name: true },
+  }).then((user) => {
+    if (user) {
+      sendUpgradeReceiptEmail({ email: user.email, name: user.name }, plan).catch((err) =>
+        process.stderr.write(`[Webhook] Upgrade receipt email error userId=${maskId(userId)}: ${err}\n`)
+      );
+    }
+  }).catch((err) =>
+    process.stderr.write(`[Webhook] Failed to look up user for upgrade email userId=${maskId(userId)}: ${err}\n`)
+  );
 
   process.stderr.write(`[Webhook] checkout.session.completed: userId=${maskId(userId)} plan=${plan}\n`);
 }

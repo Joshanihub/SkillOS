@@ -8,6 +8,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
+import {
+  sendContributionApprovedEmail,
+  sendContributionRejectedEmail,
+} from "@/lib/email";
 
 const VALID_ACTIONS = ["approve", "reject", "changes_requested"] as const;
 type Action = (typeof VALID_ACTIONS)[number];
@@ -73,6 +77,33 @@ async function handleAction(req: NextRequest, id: string) {
       after:      JSON.stringify({ status: newStatus, reviewNotes }),
     },
   });
+
+  // Notify contributor — fire-and-forget; a transient email failure must not
+  // interrupt the admin review workflow or roll back the status change.
+  if (action === "approve" || action === "reject") {
+    const contributor = await prisma.user.findUnique({
+      where: { id: contribution.userId },
+      select: { email: true, name: true },
+    });
+    if (contributor) {
+      if (action === "approve") {
+        sendContributionApprovedEmail(
+          { email: contributor.email, name: contributor.name },
+          contribution.skillName,
+        ).catch((err) =>
+          process.stderr.write(`[Contributions] Email error on approve ${id}: ${err}\n`)
+        );
+      } else {
+        sendContributionRejectedEmail(
+          { email: contributor.email, name: contributor.name },
+          contribution.skillName,
+          reviewNotes,
+        ).catch((err) =>
+          process.stderr.write(`[Contributions] Email error on reject ${id}: ${err}\n`)
+        );
+      }
+    }
+  }
 
   // If HTML form, redirect back to review queue
   if (!contentType.includes("application/json")) {
