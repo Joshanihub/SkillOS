@@ -14,6 +14,10 @@ const removeMemberSchema = z.object({
   memberId: z.string().trim().min(1),
 });
 
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
 /**
  * Adds a new member to the organization by email.
  * Requires caller to be an 'owner' or 'admin' of the target org.
@@ -24,7 +28,7 @@ export async function POST(
 ): Promise<NextResponse> {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
   }
 
   const { orgId } = await params;
@@ -40,9 +44,10 @@ export async function POST(
   });
 
   if (!callerMembership || (callerMembership.role !== "owner" && callerMembership.role !== "admin")) {
-    return NextResponse.json(
-      { error: "Only team owners or administrators can invite new members." },
-      { status: 403 }
+    return errorResponse(
+      403,
+      "Only team owners or administrators can invite new members.",
+      "FORBIDDEN"
     );
   }
 
@@ -50,14 +55,15 @@ export async function POST(
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    return errorResponse(400, "Invalid JSON payload", "INVALID_JSON");
   }
 
   const parsed = addMemberSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid member data." },
-      { status: 422 }
+    return errorResponse(
+      422,
+      parsed.error.issues[0]?.message ?? "Invalid member data.",
+      "VALIDATION_ERROR"
     );
   }
 
@@ -92,9 +98,10 @@ export async function POST(
     });
 
     if (existingMembership) {
-      return NextResponse.json(
-        { error: "This user is already a member of this organization." },
-        { status: 409 }
+      return errorResponse(
+        409,
+        "This user is already a member of this organization.",
+        "ALREADY_MEMBER"
       );
     }
 
@@ -129,7 +136,7 @@ export async function POST(
     );
   } catch (error) {
     console.error("[org-members-api] POST failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json({ error: "Failed to add member to organization." }, { status: 500 });
+    return errorResponse(500, "Failed to add member to organization.", "INTERNAL_ERROR");
   }
 }
 
@@ -143,7 +150,7 @@ export async function DELETE(
 ): Promise<NextResponse> {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
   }
 
   const { orgId } = await params;
@@ -159,9 +166,10 @@ export async function DELETE(
   });
 
   if (!callerMembership || (callerMembership.role !== "owner" && callerMembership.role !== "admin")) {
-    return NextResponse.json(
-      { error: "Only team owners or administrators can remove members." },
-      { status: 403 }
+    return errorResponse(
+      403,
+      "Only team owners or administrators can remove members.",
+      "FORBIDDEN"
     );
   }
 
@@ -169,12 +177,12 @@ export async function DELETE(
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    return errorResponse(400, "Invalid JSON payload", "INVALID_JSON");
   }
 
   const parsed = removeMemberSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid member identifier." }, { status: 400 });
+    return errorResponse(400, "Invalid member identifier.", "VALIDATION_ERROR");
   }
 
   try {
@@ -183,7 +191,7 @@ export async function DELETE(
     });
 
     if (!target || target.orgId !== orgId) {
-      return NextResponse.json({ error: "Member not found in this organization." }, { status: 404 });
+      return errorResponse(404, "Member not found in this organization.", "NOT_FOUND");
     }
 
     if (target.role === "owner") {
@@ -191,9 +199,10 @@ export async function DELETE(
         where: { orgId, role: "owner" },
       });
       if (ownerCount <= 1) {
-        return NextResponse.json(
-          { error: "Cannot remove the only owner of the organization. Transfer ownership first." },
-          { status: 400 }
+        return errorResponse(
+          400,
+          "Cannot remove the only owner of the organization. Transfer ownership first.",
+          "CANNOT_REMOVE_LAST_OWNER"
         );
       }
     }
@@ -205,6 +214,6 @@ export async function DELETE(
     return NextResponse.json({ success: true, memberId: target.id });
   } catch (error) {
     console.error("[org-members-api] DELETE failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json({ error: "Failed to remove member." }, { status: 500 });
+    return errorResponse(500, "Failed to remove member.", "INTERNAL_ERROR");
   }
 }

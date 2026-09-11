@@ -28,6 +28,7 @@ export default async function KnowledgePage(): Promise<React.JSX.Element> {
     avgAuthority: 0,
     sourcesBreakdown: {},
   };
+  let dataAvailable = true;
 
   try {
     const [total, active, expired, rawDocs, scores] = await Promise.all([
@@ -85,8 +86,9 @@ export default async function KnowledgePage(): Promise<React.JSX.Element> {
       metadata: d.metadata,
     }));
   } catch (err) {
+    dataAvailable = false;
     console.error("[knowledge-page] Error loading initial documents:", err);
   }
 
-  return <KnowledgeDashboard initialDocs={initialDocs} initialStats={stats} />;
+  return <KnowledgeDashboard initialDocs={initialDocs} initialStats={stats} dataAvailable={dataAvailable} />;
 }
