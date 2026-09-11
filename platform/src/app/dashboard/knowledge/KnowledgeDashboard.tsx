@@ -13,6 +13,7 @@ import {
   CheckCircle,
   Clock,
   Rss,
+  Warning,
 } from "@phosphor-icons/react";
 import styles from "./Knowledge.module.css";
 
@@ -41,9 +42,10 @@ export interface KnowledgeStats {
 interface Props {
   initialDocs: KnowledgeDocumentItem[];
   initialStats: KnowledgeStats;
+  dataAvailable?: boolean;
 }
 
-export function KnowledgeDashboard({ initialDocs, initialStats }: Props): React.JSX.Element {
+export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = true }: Props): React.JSX.Element {
   const [docs, setDocs] = useState<KnowledgeDocumentItem[]>(initialDocs);
   const [stats, setStats] = useState<KnowledgeStats>(initialStats);
   const [searchQuery, setSearchQuery] = useState("");
@@ -252,6 +254,19 @@ export function KnowledgeDashboard({ initialDocs, initialStats }: Props): React.
         >
           <CheckCircle size={18} weight="bold" />
           <span>{bannerMsg.text}</span>
+        </div>
+      )}
+
+      {/* Storage unavailable notice */}
+      {!dataAvailable && (
+        <div role="status" style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-3)", padding: "var(--space-4)", background: "rgba(245, 158, 11, 0.1)", border: "1px solid rgba(245, 158, 11, 0.4)", borderRadius: "var(--radius-md)", marginBottom: "var(--space-6)", color: "var(--text-primary)" }}>
+          <Warning size={20} weight="fill" style={{ color: "var(--amber, #f59e0b)", flexShrink: 0, marginTop: "0.125rem" }} aria-hidden="true" />
+          <div>
+            <strong>Knowledge store is temporarily unavailable.</strong>
+            <p style={{ marginTop: "var(--space-1)", fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+              Document data cannot be loaded right now. No content is being inferred. Verify the database connection and try again. Existing documents have not been changed.
+            </p>
+          </div>
         </div>
       )}
 

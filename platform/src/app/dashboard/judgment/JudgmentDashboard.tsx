@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Scales, Plus, CheckCircle, XCircle, ArrowsClockwise, ClockCountdown } from "@phosphor-icons/react";
+import { Scales, Plus, CheckCircle, XCircle, ArrowsClockwise, ClockCountdown, Warning } from "@phosphor-icons/react";
 import styles from "./Judgment.module.css";
 import { DECISION_TYPES, AI_RECOMMENDATIONS, HUMAN_DECISIONS, AI_CONFIDENCES } from "@/lib/decision-accountability";
 
@@ -39,7 +39,15 @@ function genKey(): string {
     .join("");
 }
 
-export function JudgmentDashboard({ decisions: initial, stats }: { decisions: Decision[]; stats: Stats }) {
+export function JudgmentDashboard({
+  decisions: initial,
+  stats,
+  dataAvailable = true,
+}: {
+  decisions: Decision[];
+  stats: Stats;
+  dataAvailable?: boolean;
+}) {
   const [decisions, setDecisions] = useState<Decision[]>(initial);
   const [showForm, setShowForm] = useState(false);
   const [outcomeFor, setOutcomeFor] = useState<Decision | null>(null);
@@ -156,6 +164,19 @@ export function JudgmentDashboard({ decisions: initial, stats }: { decisions: De
           <Plus size={16} weight="bold" aria-hidden="true" /> Log Decision
         </button>
       </div>
+
+      {/* Storage unavailable notice */}
+      {!dataAvailable && (
+        <div role="status" style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-3)", padding: "var(--space-4)", background: "var(--amber-subtle, #fffbeb)", border: "1px solid var(--amber, #f59e0b)", borderRadius: "var(--radius-md)", marginBottom: "var(--space-6)", color: "var(--text-primary)" }}>
+          <Warning size={20} weight="fill" style={{ color: "var(--amber, #f59e0b)", flexShrink: 0, marginTop: "0.125rem" }} aria-hidden="true" />
+          <div>
+            <strong>Decision storage is temporarily unavailable.</strong>
+            <p style={{ marginTop: "var(--space-1)", fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+              No decision data is being inferred. Verify the database connection before logging or reading records. Existing data has not been changed.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Stats bar */}
       <div className={styles.statsRow}>
