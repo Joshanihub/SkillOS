@@ -7,13 +7,21 @@ import { inngest } from "@/lib/inngest/client";
 
 const RunSchema = z.object({ input: z.record(z.string(), z.unknown()).default({}) });
 
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ workflowId: string }> }) {
   const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session?.user?.id) {
+    return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
+  }
   const { workflowId } = await params;
 
   const workflow = await prisma.workflow.findFirst({ where: { id: workflowId, userId: session.user.id } });
-  if (!workflow) return NextResponse.json({ error: "Workflow not found" }, { status: 404 });
+  if (!workflow) {
+    return errorResponse(404, "Workflow not found", "NOT_FOUND");
+  }
 
   const runs = await prisma.workflowRun.findMany({
     where: { workflowId },
@@ -26,18 +34,26 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ wor
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ workflowId: string }> }) {
   const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session?.user?.id) {
+    return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
+  }
   if (!isWorkflowExecutionEnabled()) {
-    return NextResponse.json({ error: "Workflow execution is not enabled in this environment" }, { status: 503 });
+    return errorResponse(503, "Workflow execution is not enabled in this environment", "EXECUTION_DISABLED");
   }
   const { workflowId } = await params;
   const body = await req.json().catch(() => ({}));
   const parsed = RunSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: "Invalid run input" }, { status: 400 });
+  if (!parsed.success) {
+    return errorResponse(400, "Invalid run input", "INVALID_INPUT");
+  }
 
   const workflow = await prisma.workflow.findFirst({ where: { id: workflowId, userId: session.user.id } });
-  if (!workflow) return NextResponse.json({ error: "Workflow not found" }, { status: 404 });
-  if (workflow.status !== "ready") return NextResponse.json({ error: "Workflow is not ready to run" }, { status: 409 });
+  if (!workflow) {
+    return errorResponse(404, "Workflow not found", "NOT_FOUND");
+  }
+  if (workflow.status !== "ready") {
+    return errorResponse(409, "Workflow is not ready to run", "WORKFLOW_NOT_READY");
+  }
 
   const status = workflow.requiresApproval ? "awaiting_approval" : "queued";
   const run = await prisma.workflowRun.create({
@@ -46,7 +62,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
       initiatedBy: session.user.id,
       status,
       input: JSON.stringify(parsed.data.input),
-      events: { create: { type: status === "queued" ? "queued" : "approval_requested", message: status === "queued" ? "Run queued for a future executor." : "Approval is required before this run can execute." } },
+      events: {
+        create: {
+          type: status === "queued" ? "queued" : "approval_requested",
+          message: status === "queued" ? "Run queued for a future executor." : "Approval is required before this run can execute.",
+        },
+      },
     },
     include: { events: true },
   });

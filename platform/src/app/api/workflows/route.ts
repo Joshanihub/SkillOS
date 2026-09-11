@@ -13,9 +13,15 @@ const WorkflowSchema = z.object({
   requiresApproval: z.literal(true).default(true),
 });
 
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
 export async function GET() {
   const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session?.user?.id) {
+    return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
+  }
 
   try {
     const workflows = await prisma.workflow.findMany({
@@ -25,18 +31,24 @@ export async function GET() {
     });
     return NextResponse.json({ workflows });
   } catch {
-    return NextResponse.json({ error: "Workflow storage is temporarily unavailable" }, { status: 503 });
+    return errorResponse(503, "Workflow storage is temporarily unavailable", "STORAGE_UNAVAILABLE");
   }
 }
 
 export async function POST(req: NextRequest) {
   const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session?.user?.id) {
+    return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
+  }
 
   const body = await req.json().catch(() => null);
   const parsed = WorkflowSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid workflow" }, { status: 400 });
+    return errorResponse(
+      400,
+      parsed.error.issues[0]?.message ?? "Invalid workflow",
+      "VALIDATION_ERROR"
+    );
   }
 
   const data = parsed.data;
@@ -50,11 +62,16 @@ export async function POST(req: NextRequest) {
         status: "draft",
         triggerType: data.triggerType,
         requiresApproval: data.requiresApproval,
-        definition: JSON.stringify({ trigger: data.triggerType, skills: [data.skillName], outcome: data.outcome, delivery: data.delivery }),
+        definition: JSON.stringify({
+          trigger: data.triggerType,
+          skills: [data.skillName],
+          outcome: data.outcome,
+          delivery: data.delivery,
+        }),
       },
     });
     return NextResponse.json({ workflow }, { status: 201 });
   } catch {
-    return NextResponse.json({ error: "Workflow storage is temporarily unavailable" }, { status: 503 });
+    return errorResponse(503, "Workflow storage is temporarily unavailable", "STORAGE_UNAVAILABLE");
   }
 }
