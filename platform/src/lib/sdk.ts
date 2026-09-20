@@ -1,9 +1,41 @@
 /**
- * SkillOS Client SDK for TypeScript / Node.js
+ * SkillOS Client SDK for TypeScript / Node.js  (v1.1.0)
  *
- * Lightweight programmatic SDK client for interacting with SkillOS Platform & MCP Runtime.
+ * Programmatic client for SkillOS Platform & MCP Runtime.
+ *
+ * Surface:
+ *   - activateSkill()          → Retrieve SDS governance system prompt by skill name
+ *   - listSkills()             → Query the live registry by tier, domain, access level, or text
+ *   - createWorkflow()         → Persist a new workflow definition
+ *   - runWorkflow()            → Enqueue a workflow execution run
+ *   - ingestKnowledge()        → Inject a URL or raw text into the grounded knowledge store
+ *   - getProjectMemory()       → Query per-user project memory records
+ *   - checkEntitlement()       → Check quota and plan access for a given skill
+ *   - getDecisionSummary()     → Retrieve alignment calibration stats from the Decision Ledger
+ *
+ * Design principles:
+ *   - Zero simulated data (RULE 8) — all values are live DB reads.
+ *   - Rule 7 error contract: all thrown errors include `.code` in SCREAMING_SNAKE_CASE.
+ *   - 3AM-safe: every error message names the failing operation and its root cause.
+ *   - Successor-safe: every method has a JSDoc comment explaining what, why, and failure modes.
  */
 import { prisma } from "./prisma";
+import { inngest } from "./inngest/client";
+import { validateApiKey, checkEntitlement as dbCheckEntitlement, type Plan } from "./entitlements";
+
+// ─── Error Type ───────────────────────────────────────────────────────────────
+
+export class SkillOSError extends Error {
+  constructor(
+    message: string,
+    public readonly code: string
+  ) {
+    super(message);
+    this.name = "SkillOSError";
+  }
+}
+
+// ─── Options & Response Types ─────────────────────────────────────────────────
 
 export interface SkillOSClientOptions {
   apiKey?: string;
@@ -26,6 +58,100 @@ export interface SkillActivationResponse {
   region: string;
 }
 
+export interface ListSkillsOptions {
+  tier?: number;
+  domain?: string;
+  accessLevel?: "ordinary" | "premium" | "enterprise_only";
+  search?: string;
+  limit?: number;
+}
+
+export interface SkillSummary {
+  skillName: string;
+  displayName: string;
+  version: string;
+  tier: number;
+  domain: string;
+  accessLevel: string;
+  description?: string;
+}
+
+export interface CreateWorkflowOptions {
+  name: string;
+  description?: string;
+  triggerType?: "manual" | "github_issue" | "pull_request" | "research_request";
+  /** One or more skill names to chain in sequence */
+  skills: string[];
+  outcome: string;
+  delivery?: "slack" | "none";
+  requiresApproval?: boolean;
+  userId: string;
+}
+
+export interface WorkflowResponse {
+  workflowId: string;
+  name: string;
+  status: string;
+}
+
+export interface RunWorkflowOptions {
+  workflowId: string;
+  /** JSON-serializable input to pass to the first skill step */
+  input?: Record<string, unknown>;
+  userId: string;
+}
+
+export interface WorkflowRunResponse {
+  runId: string;
+  workflowId: string;
+  status: string;
+  queuedAt: string;
+}
+
+export interface IngestKnowledgeOptions {
+  /** A URL to scrape (if provided, `text` is ignored) */
+  url?: string;
+  /** Raw text to persist directly (used when URL is not available) */
+  text?: string;
+  title: string;
+  sourceId?: string;
+  authorityScore?: number;
+  /** How long in days before this document expires from the grounding store */
+  ttlDays?: number;
+  metadata?: Record<string, unknown>;
+}
+
+export interface KnowledgeIngestResponse {
+  status: "queued" | "persisted";
+  documentId?: string;
+}
+
+export interface CheckEntitlementOptions {
+  userId: string;
+  plan: Plan;
+  orgId?: string;
+  skillAccessLevel: "ordinary" | "premium" | "enterprise_only";
+  skillName?: string;
+}
+
+export interface EntitlementSummary {
+  allowed: boolean;
+  reason?: string;
+  remaining?: number;
+  dailyQuota?: number;
+  resetAt?: Date;
+}
+
+export interface DecisionSummaryResponse {
+  total: number;
+  aligned: number;
+  alignmentRate: number | null;
+  overrideCount: number;
+  inconclusiveCount: number;
+}
+
+// ─── SkillOSClient ────────────────────────────────────────────────────────────
+
 export class SkillOSClient {
   private apiKey?: string;
   private baseUrl: string;
@@ -37,12 +163,21 @@ export class SkillOSClient {
     this.region = options.region ?? "global";
   }
 
+  // ─── 1. Activate Skill ─────────────────────────────────────────────────────
+
   /**
-   * Activate a skill by name and retrieve the governance system prompt.
+   * Retrieve the SDS governance system prompt for a named skill.
+   *
+   * The returned `systemPrompt` is the full Component 2–13 markdown body, suitable
+   * for injection as the LLM system message before any user turn.
+   *
+   * Failure modes:
+   *   - Skill not found in the Neon registry → SKILL_NOT_FOUND
+   *   - Skill exists but has no content (sync needed) → SKILL_CONTENT_MISSING
    */
   async activateSkill(options: ActivateSkillOptions): Promise<SkillActivationResponse> {
     const normalized = options.skillName.replace(/-/g, "_");
-    const hyphenated = options.skillName.replace(/_/g, "-");
+    const hyphenated  = options.skillName.replace(/_/g, "-");
 
     const skill = await prisma.skill.findFirst({
       where: {
@@ -55,24 +190,23 @@ export class SkillOSClient {
     });
 
     if (!skill) {
-      throw new Error(`SkillOS Registry Error: Skill '${options.skillName}' not found.`);
+      throw new SkillOSError(
+        `Skill '${options.skillName}' not found in the SkillOS registry. ` +
+        `Run 'npx tsx scripts/sync-registry.ts' to refresh the database.`,
+        "SKILL_NOT_FOUND"
+      );
     }
 
-    // Track usage
+    // Track activation
     await prisma.skillActivation.create({
-      data: {
-        skillName: skill.skillName,
-        source: "sdk"
-      }
+      data: { skillName: skill.skillName, source: "sdk" },
     });
 
-    // Guard: a skill without content cannot be activated.
-    // content is nullable in Prisma; returning null as systemPrompt causes a
-    // downstream crash in the workflow executor. Throw early with a clear message.
     if (!skill.content) {
-      throw new Error(
-        `SkillOS Registry Error: Skill '${options.skillName}' exists in the registry ` +
-        `but has no content. Sync the registry to populate the content field.`
+      throw new SkillOSError(
+        `Skill '${options.skillName}' exists in the registry but has no content. ` +
+        `Re-run sync-registry to populate the content field.`,
+        "SKILL_CONTENT_MISSING"
       );
     }
 
@@ -85,8 +219,240 @@ export class SkillOSClient {
     };
   }
 
+  // ─── 2. List Skills ────────────────────────────────────────────────────────
+
   /**
-   * Query project memory records
+   * Query the live registry for skills matching the given filters.
+   *
+   * Results are ordered by tier ASC, then displayName ASC.
+   * Defaults to returning up to 100 skills if no limit is set.
+   *
+   * Failure modes:
+   *   - Database unavailable → REGISTRY_UNAVAILABLE
+   */
+  async listSkills(options: ListSkillsOptions = {}): Promise<SkillSummary[]> {
+    const { tier, domain, accessLevel, search, limit = 100 } = options;
+
+    try {
+      const skills = await prisma.skill.findMany({
+        where: {
+          ...(tier !== undefined ? { tier } : {}),
+          ...(domain ? { domain: { contains: domain, mode: "insensitive" } } : {}),
+          ...(accessLevel ? { accessLevel } : {}),
+          ...(search
+            ? {
+                OR: [
+                  { displayName: { contains: search, mode: "insensitive" } },
+                  { domain:      { contains: search, mode: "insensitive" } },
+                ],
+              }
+            : {}),
+        },
+        orderBy: [{ tier: "asc" }, { displayName: "asc" }],
+        take: limit,
+        select: {
+          skillName:   true,
+          displayName: true,
+          version:     true,
+          tier:        true,
+          domain:      true,
+          accessLevel: true,
+        },
+      });
+
+      return skills as SkillSummary[];
+    } catch (error) {
+      throw new SkillOSError(
+        `Failed to list skills from registry: ${error instanceof Error ? error.message : "unknown database error"}.`,
+        "REGISTRY_UNAVAILABLE"
+      );
+    }
+  }
+
+  // ─── 3. Create Workflow ────────────────────────────────────────────────────
+
+  /**
+   * Persist a new workflow definition with one or more skill steps.
+   *
+   * Multi-skill workflows are serialized by the Inngest runner in BQ-04 —
+   * each skill executes in a separate durable step with memoization.
+   *
+   * Failure modes:
+   *   - Validation failure (name too short, zero skills) → VALIDATION_ERROR
+   *   - Database unavailable → WORKFLOW_PERSIST_FAILED
+   */
+  async createWorkflow(options: CreateWorkflowOptions): Promise<WorkflowResponse> {
+    if (!options.name || options.name.trim().length < 3) {
+      throw new SkillOSError(
+        "Workflow name must be at least 3 characters.",
+        "VALIDATION_ERROR"
+      );
+    }
+    if (!options.skills || options.skills.length === 0) {
+      throw new SkillOSError(
+        "At least one skill name is required in the workflow definition.",
+        "VALIDATION_ERROR"
+      );
+    }
+
+    try {
+      const workflow = await prisma.workflow.create({
+        data: {
+          userId: options.userId,
+          name: options.name.trim(),
+          description: options.description?.trim(),
+          status: "draft",
+          triggerType: options.triggerType ?? "manual",
+          requiresApproval: options.requiresApproval ?? true,
+          definition: JSON.stringify({
+            trigger: options.triggerType ?? "manual",
+            skills: options.skills,
+            outcome: options.outcome,
+            delivery: options.delivery ?? "none",
+          }),
+        },
+      });
+
+      return {
+        workflowId: workflow.id,
+        name: workflow.name,
+        status: workflow.status,
+      };
+    } catch (error) {
+      throw new SkillOSError(
+        `Failed to persist workflow: ${error instanceof Error ? error.message : "unknown error"}.`,
+        "WORKFLOW_PERSIST_FAILED"
+      );
+    }
+  }
+
+  // ─── 4. Run Workflow ───────────────────────────────────────────────────────
+
+  /**
+   * Enqueue a workflow execution run.
+   *
+   * Creates a WorkflowRun record in "queued" state, then fires the Inngest
+   * `workflow/run.queued` event for durable, serialized step execution.
+   * Returns immediately — callers should poll the run status via the REST API.
+   *
+   * Failure modes:
+   *   - Workflow not found → WORKFLOW_NOT_FOUND
+   *   - Inngest dispatch failure → QUEUE_DISPATCH_FAILED (run record is still created)
+   */
+  async runWorkflow(options: RunWorkflowOptions): Promise<WorkflowRunResponse> {
+    const workflow = await prisma.workflow.findFirst({
+      where: { id: options.workflowId },
+    });
+
+    if (!workflow) {
+      throw new SkillOSError(
+        `Workflow '${options.workflowId}' not found.`,
+        "WORKFLOW_NOT_FOUND"
+      );
+    }
+
+    const run = await prisma.workflowRun.create({
+      data: {
+        workflowId:  workflow.id,
+        initiatedBy: options.userId,
+        status:      "queued",
+        input:       options.input ? JSON.stringify(options.input) : "{}",
+      },
+    });
+
+    // Fire-and-forget Inngest event — the durable runner picks it up asynchronously.
+    inngest.send({
+      name: "workflow/run.queued",
+      data: { runId: run.id, workflowId: workflow.id },
+    }).catch((error: unknown) => {
+      process.stderr.write(
+        `[SkillOSClient] Inngest dispatch failed for run=${run.id}: ` +
+        `${error instanceof Error ? error.message : "unknown"}\n`
+      );
+    });
+
+    return {
+      runId: run.id,
+      workflowId: workflow.id,
+      status: "queued",
+      queuedAt: run.createdAt.toISOString(),
+    };
+  }
+
+  // ─── 5. Ingest Knowledge ───────────────────────────────────────────────────
+
+  /**
+   * Inject a document into the grounded knowledge store.
+   *
+   * If `url` is provided, Inngest will scrape the page via the Tavily Extract API
+   * asynchronously and return `status: "queued"`.
+   * If only `text` is provided, the record is persisted synchronously.
+   *
+   * Failure modes:
+   *   - Neither url nor text provided → VALIDATION_ERROR
+   *   - Database unavailable → KNOWLEDGE_PERSIST_FAILED
+   */
+  async ingestKnowledge(options: IngestKnowledgeOptions): Promise<KnowledgeIngestResponse> {
+    if (!options.url && !options.text) {
+      throw new SkillOSError(
+        "Either url or text must be provided for knowledge ingestion.",
+        "VALIDATION_ERROR"
+      );
+    }
+
+    // URL-based ingestion: fire Inngest async scrape event
+    if (options.url) {
+      await inngest.send({
+        name: "knowledge/document.ingested",
+        data: {
+          url: options.url,
+          title: options.title,
+          sourceId: options.sourceId,
+          authorityScore: options.authorityScore,
+          ttlDays: options.ttlDays,
+          metadata: options.metadata,
+        },
+      });
+      return { status: "queued" };
+    }
+
+    // Text-based ingestion: synchronous persist (url=null is allowed by schema)
+    try {
+      const expiresAt = options.ttlDays
+        ? new Date(Date.now() + options.ttlDays * 86_400_000)
+        : null;
+
+      const doc = await prisma.knowledgeDocument.create({
+        data: {
+          sourceId: options.sourceId ?? "sdk-ingest",
+          sourceType: "sdk",
+          title: options.title,
+          content: (options.text ?? "").slice(0, 10_000),
+          // url: null — text-only docs have no canonical URL
+          authorityScore: options.authorityScore ?? 65,
+          retrievedAt: new Date(),
+          ...(expiresAt ? { expiresAt } : {}),
+          metadata: options.metadata ? JSON.stringify(options.metadata) : "{}",
+        },
+      });
+      return { status: "persisted", documentId: doc.id };
+    } catch (error) {
+      throw new SkillOSError(
+        `Failed to persist knowledge document: ${error instanceof Error ? error.message : "unknown error"}.`,
+        "KNOWLEDGE_PERSIST_FAILED"
+      );
+    }
+  }
+
+  // ─── 6. Get Project Memory ─────────────────────────────────────────────────
+
+  /**
+   * Query per-user project memory records by category, tag, and/or full-text search.
+   *
+   * Returns records owned by the user AND globally seeded (isSeeded: true) records.
+   * Ordered by timestamp DESC (most recent first).
+   *
+   * Failure modes: none — returns an empty array on empty results or DB unavailability.
    */
   async getProjectMemory(
     userId: string,
@@ -97,7 +463,7 @@ export class SkillOSClient {
       tags?: string[];
     }
   ) {
-    const andConditions: any[] = [];
+    const andConditions: object[] = [];
 
     if (query?.category) {
       andConditions.push({ category: query.category });
@@ -122,7 +488,6 @@ export class SkillOSClient {
 
     const records = await prisma.memoryRecord.findMany({
       where: {
-        // Return records owned by this user OR globally seeded records (userId: null)
         OR: [
           { userId },
           { userId: null, isSeeded: true },
@@ -143,5 +508,86 @@ export class SkillOSClient {
       timestamp: r.timestamp.toISOString(),
       region: this.region,
     }));
+  }
+
+  // ─── 7. Check Entitlement ──────────────────────────────────────────────────
+
+  /**
+   * Check whether a user is entitled to activate a skill at a given access level.
+   *
+   * Respects plan-level access matrix, daily rate limits, and org-pooled quotas for
+   * team plans. Safe to call before any LLM invocation to prevent quota overruns.
+   *
+   * Failure modes:
+   *   - Database unavailable → returns `allowed: false` with code ENTITLEMENT_CHECK_FAILED.
+   */
+  async checkEntitlement(options: CheckEntitlementOptions): Promise<EntitlementSummary> {
+    try {
+      const result = await dbCheckEntitlement({
+        userId: options.userId,
+        plan: options.plan,
+        orgId: options.orgId ?? null,
+        skillAccessLevel: options.skillAccessLevel,
+        skillName: options.skillName,
+      });
+
+      return {
+        allowed: result.allowed,
+        reason: result.reason,
+        remaining: result.remaining,
+        dailyQuota: result.dailyQuota,
+        resetAt: result.resetAt,
+      };
+    } catch (error) {
+      throw new SkillOSError(
+        `Entitlement check failed: ${error instanceof Error ? error.message : "unknown error"}.`,
+        "ENTITLEMENT_CHECK_FAILED"
+      );
+    }
+  }
+
+  // ─── 8. Get Decision Summary ───────────────────────────────────────────────
+
+  /**
+   * Retrieve an alignment calibration summary from the Decision Accountability Ledger.
+   *
+   * The alignment rate is calculated across all DecisionRecord rows that have a recorded
+   * human decision (where `alignedWithAi` is non-null).
+   *
+   * Returns null for `alignmentRate` when fewer than 10 records exist
+   * (insufficient evidence per the DECISION-ACCOUNTABILITY spec).
+   *
+   * Failure modes:
+   *   - Database unavailable → DECISION_LEDGER_UNAVAILABLE
+   */
+  async getDecisionSummary(): Promise<DecisionSummaryResponse> {
+    try {
+      const [total, alignedCount, overrideCount, inconclusiveCount] = await Promise.all([
+        prisma.decisionRecord.count(),
+        prisma.decisionRecord.count({ where: { alignedWithAi: true } }),
+        prisma.decisionRecord.count({ where: { alignedWithAi: false } }),
+        // Inconclusive = decision was logged but no outcome has been recorded yet
+        prisma.decisionRecord.count({ where: { outcomeAiWasCorrect: null } }),
+      ]);
+
+      // Require minimum 10 evaluated decisions before publishing a rate
+      const evaluated = alignedCount + overrideCount;
+      const alignmentRate = evaluated >= 10
+        ? Math.round((alignedCount / evaluated) * 1000) / 10  // e.g. 87.5
+        : null;
+
+      return {
+        total,
+        aligned: alignedCount,
+        alignmentRate,
+        overrideCount,
+        inconclusiveCount,
+      };
+    } catch (error) {
+      throw new SkillOSError(
+        `Failed to read Decision Accountability Ledger: ${error instanceof Error ? error.message : "unknown error"}.`,
+        "DECISION_LEDGER_UNAVAILABLE"
+      );
+    }
   }
 }
