@@ -49,9 +49,11 @@ FAILING  = previously verified, now failing
 
 | Claim | Verification Command | Status | Priority |
 |---|---|---|---|
-| REPAIR 1: /api/test-runner removed | `curl https://founderskillos.xyz/api/test-runner` → expect 404 | PENDING — requires live deployment | MUST |
-| REPAIR 2: entitlement bypass fixed | Free user GET premium skill → expect 403 | PENDING — requires live deployment | MUST |
-| Domain resolves: founderskillos.xyz | `curl -I https://founderskillos.xyz` → expect 200 | PENDING — DNS/deployment | MUST |
+| REPAIR 1: /api/test-runner removed | `curl https://founderskillos.xyz/api/test-runner` → expect 404 | ✅ DONE — HTTP 404 confirmed live on founderskillos.xyz (2026-09-20) | DONE |
+| REPAIR 2: entitlement bypass fixed | Free user GET premium skill → expect 403 | PENDING — requires authenticated test session | SHOULD |
+| Domain resolves: founderskillos.xyz | `curl -I https://founderskillos.xyz` → expect 200 | ✅ DONE — HTTP 200 OK, CSP & HSTS confirmed on Vercel (2026-09-20) | DONE |
+| REPAIR 7: Live health & DB connectivity | `curl -s https://founderskillos.xyz/api/health` → expect ok & connected | ✅ DONE — {"status":"ok","database":"connected"} sanitized (2026-09-20) | DONE |
+| REPAIR 10B/20: Live rate limiting headers | `curl -I https://founderskillos.xyz/api/skills` → expect X-Ratelimit headers | ✅ DONE — X-Ratelimit-Limit: 60, X-Ratelimit-Remaining: 59 (2026-09-20) | DONE |
 | 48 skills synced (after codebase-audit skill) | `cd platform && npx tsx scripts/sync-registry.ts` → expect 48 synced | ✅ DONE — 48 synced, 0 removed (2026-09-20) | DONE |
 | M-Pesa BUG-02: test connector | `test_connector({slug: "mpesa"})` → expect "Needs Configuration" | ✅ DONE — returns "Needs Configuration" with isError: false (2026-09-20) | DONE |
 | Inngest end-to-end | Create workflow → check Inngest dashboard for run ID | PENDING | COULD |
