@@ -2,6 +2,7 @@ import {
   ChartBar,
   ChartLine,
   ClipboardText,
+  Crown,
   Hash,
   Lightning,
   Scales,
@@ -9,6 +10,7 @@ import {
 
 export const ADMIN_NAV = [
   { href: "/admin", label: "Overview", icon: ChartBar },
+  { href: "/admin/owner", label: "Owner Cockpit", icon: Crown },
   { href: "/admin/skills", label: "Skills", icon: Lightning },
   { href: "/admin/rate-limits", label: "Rate Limits", icon: Hash },
   { href: "/admin/review", label: "PR Review", icon: ClipboardText },

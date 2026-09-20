@@ -24,6 +24,8 @@
     "docs:propose:check": "tsx scripts/documentation-propagation.ts --check",
     "test:documentation-propagation": "tsx --test scripts/documentation-propagation.test.ts",
     "sync:registry": "tsx scripts/sync-registry.ts",
+    "eval:cross-model": "tsx scripts/cross-model-eval.ts",
+    "test:cross-model": "tsx --test scripts/cross-model-eval.test.ts",
     "connect:claude": "npm run --prefix ../cli build && node ../cli/dist/index.js install --claude --with-connectors",
     "doctor:mcp": "node ../cli/dist/index.js doctor"
   },

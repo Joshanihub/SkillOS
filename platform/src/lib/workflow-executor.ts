@@ -227,9 +227,26 @@ async function postToSlack(userId: string, text: string): Promise<WorkflowArtifa
   return { kind: "delivery_receipt", content: `Slack delivery ${body.ts ?? "accepted"}`, createdAt: new Date().toISOString() };
 }
 
-// ─── Main Executor ─────────────────────────────────────────────────────────────
+// ─── Modular Step Functions for Granular Serialization (BQ-04) ──────────────────
 
-export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorResult> {
+export interface InitializedWorkflowRun {
+  runId: string;
+  workflowId: string;
+  workflowName: string;
+  userId: string;
+  definition: {
+    trigger?: string;
+    skills?: string[];
+    skillName?: string;
+    outcome?: string;
+    delivery?: "slack" | "none";
+  };
+  skillsToRun: string[];
+  initialContext: string;
+  attempt: number;
+}
+
+export async function initializeWorkflowRun(runId: string): Promise<InitializedWorkflowRun> {
   const run = await prisma.workflowRun.findUnique({
     where: { id: runId },
     include: { workflow: true },
@@ -239,9 +256,8 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
     throw new WorkflowExecutionError(`Workflow run '${runId}' not found.`);
   }
 
-  // If already finished, return status
   if (run.status === "succeeded" || run.status === "failed") {
-    return { status: run.status, artifacts: [] };
+    throw new WorkflowExecutionError(`Workflow run '${runId}' already terminated with status '${run.status}'.`);
   }
 
   // Optimistic lock — mark running
@@ -250,200 +266,266 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
     data: { status: "running", startedAt: run.startedAt ?? new Date() },
   });
   if (!claimed.count && run.status !== "running") {
-    return { status: "failed", artifacts: [], error: "Run already claimed by another executor." };
+    throw new WorkflowExecutionError("Run already claimed by another executor.");
   }
 
   const attempt = (await prisma.workflowRunAttempt.count({ where: { runId: run.id } })) + 1;
   await prisma.workflowRunAttempt.create({ data: { runId: run.id, attempt, status: "claimed" } });
 
+  let definition: {
+    trigger?: string;
+    skills?: string[];
+    skillName?: string;
+    outcome?: string;
+    delivery?: "slack" | "none";
+  };
+  try {
+    definition = JSON.parse(run.workflow.definition);
+  } catch {
+    throw new WorkflowExecutionError(
+      "Workflow definition contains invalid JSON — cannot execute.",
+      { workflowId: run.workflow.id, step: "definition_parse" }
+    );
+  }
+
+  let runInput: Record<string, unknown> = {};
+  try {
+    runInput = run.input ? JSON.parse(run.input) : {};
+  } catch {
+    console.warn(`[SkillOS Executor] Malformed run.input for run=${run.id} — using empty input.`);
+  }
+
+  const skillsToRun = definition.skills ?? (definition.skillName ? [definition.skillName] : []);
+  if (skillsToRun.length === 0) {
+    throw new WorkflowExecutionError("Workflow definition does not contain a skill to execute.", {
+      workflowId: run.workflow.id,
+      step: "definition",
+    });
+  }
+
+  return {
+    runId: run.id,
+    workflowId: run.workflow.id,
+    workflowName: run.workflow.name,
+    userId: run.workflow.userId,
+    definition,
+    skillsToRun,
+    initialContext: `Input Variables: ${JSON.stringify(runInput)}`,
+    attempt,
+  };
+}
+
+export interface SkillStepExecutionParams {
+  runId: string;
+  workflowId: string;
+  workflowName: string;
+  skillName: string;
+  stepIndex: number;
+  currentContext: string;
+  cumulativeTokens: number;
+}
+
+export interface SkillStepExecutionResult {
+  output: string;
+  tokensUsed: number;
+  artifact: WorkflowArtifact;
+}
+
+export async function executeWorkflowSkillStep(
+  params: SkillStepExecutionParams
+): Promise<SkillStepExecutionResult> {
+  const { workflowId, workflowName, skillName, currentContext, cumulativeTokens } = params;
   const { client: mcpClient, transport } = buildMcpClient();
 
   try {
     await mcpClient.connect(transport);
 
-    let definition: {
-      trigger?: string;
-      skills?: string[];
-      skillName?: string;
-      outcome?: string;
-      delivery?: "slack" | "none";
-    };
-    try {
-      definition = JSON.parse(run.workflow.definition);
-    } catch {
+    const [toolResult, groundingResult] = await Promise.allSettled([
+      mcpClient.callTool({
+        name: "activate_skill",
+        arguments: { skill_name: skillName },
+      }),
+      knowledgeLayer.retrieveAndTag(
+        `${workflowName} ${skillName} ${currentContext.slice(0, 300)}`,
+        [],
+        { maxResults: 6 }
+      ),
+    ]);
+
+    if (toolResult.status === "rejected") {
       throw new WorkflowExecutionError(
-        "Workflow definition contains invalid JSON — cannot execute.",
-        { workflowId: run.workflow.id, step: "definition_parse" }
+        `MCP tool call failed for skill '${skillName}': ${toolResult.reason instanceof Error ? toolResult.reason.message : toolResult.reason}`,
+        { workflowId, step: skillName }
       );
     }
 
-    let runInput: Record<string, unknown> = {};
-    try {
-      runInput = run.input ? JSON.parse(run.input) : {};
-    } catch {
-      console.warn(`[SkillOS Executor] Malformed run.input for run=${run.id} — using empty input.`);
+    const systemContent = (toolResult.value.content as Array<{ type: string; text: string }>)
+      .find((c) => c.type === "text")?.text ?? "";
+
+    if (!systemContent) {
+      throw new WorkflowExecutionError(
+        `MCP runtime returned empty content for skill '${skillName}'. Verify the skill exists in the registry.`,
+        { workflowId, step: skillName }
+      );
     }
 
-    const skillsToRun = definition.skills ?? (definition.skillName ? [definition.skillName] : []);
-    if (skillsToRun.length === 0) {
-      throw new WorkflowExecutionError("Workflow definition does not contain a skill to execute.", {
-        workflowId: run.workflow.id,
-        step: "definition",
-      });
+    let groundedSystemContent = systemContent;
+    if (groundingResult.status === "fulfilled" && groundingResult.value.items.length > 0) {
+      const grounding = groundingResult.value;
+      const evidenceBlock = grounding.items
+        .slice(0, 5)
+        .map((item, i) =>
+          `[Source ${i + 1}] ${item.title} (authority: ${item.authorityScore}/100)\n${item.content.slice(0, 600)}`
+        )
+        .join("\n\n");
+
+      groundedSystemContent =
+        `## Grounded Knowledge Context\n` +
+        `Evidence state: ${grounding.primaryState} | Authority: ${grounding.overallAuthorityScore}/100\n` +
+        `Retrieved: ${grounding.retrievedAt}\n\n` +
+        `${evidenceBlock}\n\n` +
+        `---\n\n` +
+        `## Skill Governance System Prompt\n` +
+        systemContent;
     }
 
-    process.stderr.write(
-      `[SkillOS Executor] Starting run=${run.id} workflow=${run.workflow.name} ` +
-      `skills=[${skillsToRun.join(", ")}]\n`
-    );
+    const { output, tokensUsed } = await runLLMWithRetry(groundedSystemContent, currentContext, {
+      workflowId,
+      skillName,
+      cumulativeTokens,
+    });
 
-    const artifacts: WorkflowArtifact[] = [];
-    let currentContext = `Input Variables: ${JSON.stringify(runInput)}`;
-    let cumulativeTokens = 0;
-
-    // Sequential skill execution loop
-    for (const skillName of skillsToRun) {
-      // Run skill activation and live knowledge retrieval concurrently for this step.
-      // Knowledge grounding runs against the current user context so results are relevant.
-      const [toolResult, groundingResult] = await Promise.allSettled([
-        mcpClient.callTool({
-          name: "activate_skill",
-          arguments: { skill_name: skillName },
-        }),
-        knowledgeLayer.retrieveAndTag(
-          // Use the workflow name + skill name + current context as the grounding query
-          `${run.workflow.name} ${skillName} ${currentContext.slice(0, 300)}`,
-          [],
-          { maxResults: 6 }
-        ),
-      ]);
-
-      if (toolResult.status === "rejected") {
-        throw new WorkflowExecutionError(
-          `MCP tool call failed for skill '${skillName}': ${toolResult.reason instanceof Error ? toolResult.reason.message : toolResult.reason}`,
-          { workflowId: run.workflow.id, step: skillName }
-        );
-      }
-
-      const systemContent = (toolResult.value.content as Array<{ type: string; text: string }>)
-        .find((c) => c.type === "text")?.text ?? "";
-
-      if (!systemContent) {
-        throw new WorkflowExecutionError(
-          `MCP runtime returned empty content for skill '${skillName}'. ` +
-          "Verify the skill exists in the registry.",
-          { workflowId: run.workflow.id, step: skillName }
-        );
-      }
-
-      // Build grounded system prompt by prepending retrieved evidence to the skill prompt.
-      // Only inject if retrieval succeeded and produced items with an authority score ≥ 50.
-      let groundedSystemContent = systemContent;
-      if (groundingResult.status === "fulfilled" && groundingResult.value.items.length > 0) {
-        const grounding = groundingResult.value;
-        const evidenceBlock = grounding.items
-          .slice(0, 5)
-          .map((item, i) =>
-            `[Source ${i + 1}] ${item.title} (authority: ${item.authorityScore}/100)\n${item.content.slice(0, 600)}`
-          )
-          .join("\n\n");
-
-        groundedSystemContent =
-          `## Grounded Knowledge Context\n` +
-          `Evidence state: ${grounding.primaryState} | Authority: ${grounding.overallAuthorityScore}/100\n` +
-          `Retrieved: ${grounding.retrievedAt}\n\n` +
-          `${evidenceBlock}\n\n` +
-          `---\n\n` +
-          `## Skill Governance System Prompt\n` +
-          systemContent;
-
-        process.stderr.write(
-          `[SkillOS Executor] Knowledge grounding: skill=${skillName} ` +
-          `state=${grounding.primaryState} sources=${grounding.items.length} ` +
-          `authority=${grounding.overallAuthorityScore}\n`
-        );
-      } else if (groundingResult.status === "rejected") {
-        // Grounding failure is non-fatal — log and continue with ungrounded prompt
-        process.stderr.write(
-          `[SkillOS Executor] Knowledge grounding skipped (non-fatal): skill=${skillName} ` +
-          `reason=${groundingResult.reason instanceof Error ? groundingResult.reason.message : "unknown"}\n`
-        );
-      }
-
-      const { output, tokensUsed } = await runLLMWithRetry(groundedSystemContent, currentContext, {
-        workflowId: run.workflow.id,
-        skillName,
-        cumulativeTokens,
-      });
-      cumulativeTokens += tokensUsed;
-
-      artifacts.push({
-        kind: "skill_output",
-        content: `### ${skillName}\n\n${output}`,
-        createdAt: new Date().toISOString(),
-      });
-
-      // Chain: this step's output becomes the next step's context
-      currentContext = `Previous step (${skillName}) output:\n${output}`;
-    }
-
-    process.stderr.write(
-      `[SkillOS Executor] Run complete: run=${run.id} ` +
-      `total_tokens≈${cumulativeTokens}tk artifacts=${artifacts.length}\n`
-    );
-
-    const finalOutcome: WorkflowArtifact = {
-      kind: "slack_draft",
-      content: `**Outcome:** ${definition.outcome ?? "Workflow completed."}\n\n${currentContext.slice(0, 2000)}`,
+    const artifact: WorkflowArtifact = {
+      kind: "skill_output",
+      content: `### ${skillName}\n\n${output}`,
       createdAt: new Date().toISOString(),
     };
-    artifacts.push(finalOutcome);
 
-    if (definition.delivery === "slack") {
-      artifacts.push(await postToSlack(run.workflow.userId, finalOutcome.content));
+    return { output, tokensUsed, artifact };
+  } finally {
+    try { await transport?.close(); } catch (_) {}
+  }
+}
+
+export interface FinalizeWorkflowParams {
+  runId: string;
+  workflowId: string;
+  userId: string;
+  definition: {
+    outcome?: string;
+    delivery?: "slack" | "none";
+  };
+  artifacts: WorkflowArtifact[];
+  currentContext: string;
+  cumulativeTokens: number;
+  attempt: number;
+}
+
+export async function finalizeWorkflowExecution(
+  params: FinalizeWorkflowParams
+): Promise<ExecutorResult> {
+  const { runId, userId, definition, artifacts, currentContext, attempt } = params;
+
+  const finalOutcome: WorkflowArtifact = {
+    kind: "slack_draft",
+    content: `**Outcome:** ${definition.outcome ?? "Workflow completed."}\n\n${currentContext.slice(0, 2000)}`,
+    createdAt: new Date().toISOString(),
+  };
+  artifacts.push(finalOutcome);
+
+  if (definition.delivery === "slack") {
+    artifacts.push(await postToSlack(userId, finalOutcome.content));
+  }
+
+  await prisma.$transaction([
+    prisma.workflowRun.update({
+      where: { id: runId },
+      data: { status: "succeeded", output: JSON.stringify(artifacts), finishedAt: new Date() },
+    }),
+    prisma.workflowRunAttempt.update({
+      where: { runId_attempt: { runId, attempt } },
+      data: { status: "succeeded", finishedAt: new Date() },
+    }),
+    prisma.workflowEvent.create({
+      data: { runId, type: "status_changed", message: "Workflow executed via serialized Inngest steps." },
+    }),
+  ]);
+
+  return { status: "succeeded", artifacts };
+}
+
+// ─── Main Executor (Standalone Batch Mode) ─────────────────────────────────────
+
+export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorResult> {
+  let initialized: InitializedWorkflowRun | null = null;
+  try {
+    initialized = await initializeWorkflowRun(runId);
+  } catch (err) {
+    if (err instanceof WorkflowExecutionError && err.message.includes("already claimed")) {
+      return { status: "failed", artifacts: [], error: err.message };
+    }
+    const message = err instanceof Error ? err.message : "Initialization failed.";
+    return { status: "failed", artifacts: [], error: message };
+  }
+
+  const { workflowId, workflowName, userId, definition, skillsToRun, initialContext, attempt } = initialized;
+  const artifacts: WorkflowArtifact[] = [];
+  let currentContext = initialContext;
+  let cumulativeTokens = 0;
+
+  try {
+    for (let i = 0; i < skillsToRun.length; i++) {
+      const skillName = skillsToRun[i];
+      const stepIndex = i + 1;
+
+      const stepResult = await executeWorkflowSkillStep({
+        runId,
+        workflowId,
+        workflowName,
+        skillName,
+        stepIndex,
+        currentContext,
+        cumulativeTokens,
+      });
+
+      artifacts.push(stepResult.artifact);
+      currentContext = `Previous step (${skillName}) output:\n${stepResult.output}`;
+      cumulativeTokens += stepResult.tokensUsed;
     }
 
-    await prisma.$transaction([
-      prisma.workflowRun.update({
-        where: { id: run.id },
-        data: { status: "succeeded", output: JSON.stringify(artifacts), finishedAt: new Date() },
-      }),
-      prisma.workflowRunAttempt.update({
-        where: { runId_attempt: { runId: run.id, attempt } },
-        data: { status: "succeeded", finishedAt: new Date() },
-      }),
-      prisma.workflowEvent.create({
-        data: { runId: run.id, type: "status_changed", message: "Workflow executed via MCP/SSE + LLM." },
-      }),
-    ]);
-
-    return { status: "succeeded", artifacts };
+    return await finalizeWorkflowExecution({
+      runId,
+      workflowId,
+      userId,
+      definition,
+      artifacts,
+      currentContext,
+      cumulativeTokens,
+      attempt,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Workflow execution failed.";
     const isConfigError = error instanceof WorkflowExecutionError;
 
     process.stderr.write(
-      `[SkillOS Executor] Run failed: run=${run.id} error="${message}" ` +
-      `config_error=${isConfigError}\n`
+      `[SkillOS Executor] Run failed: run=${runId} error="${message}" config_error=${isConfigError}\n`
     );
 
     await prisma.$transaction([
       prisma.workflowRun.update({
-        where: { id: run.id },
+        where: { id: runId },
         data: { status: "failed", error: message, finishedAt: new Date() },
       }),
       prisma.workflowRunAttempt.update({
-        where: { runId_attempt: { runId: run.id, attempt } },
+        where: { runId_attempt: { runId, attempt } },
         data: { status: "failed", error: message, finishedAt: new Date() },
       }),
       prisma.workflowEvent.create({
-        data: { runId: run.id, type: "status_changed", message: `Workflow failed: ${message}` },
+        data: { runId, type: "status_changed", message: `Workflow failed: ${message}` },
       }),
     ]);
 
     return { status: "failed", artifacts: [], error: message };
-  } finally {
-    try { await transport?.close(); } catch (_) {}
   }
 }
 

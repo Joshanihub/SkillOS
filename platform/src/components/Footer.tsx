@@ -19,6 +19,7 @@ const FOOTER_LINKS = {
   ],
   Project: [
     ["GitHub", "https://github.com/Joshanihub/SkillOS"],
+    ["Community", "/community"],
     ["Contributing", "/contribute"],
     ["Pricing", "/pricing"],
     ["Governance", "/governance"],

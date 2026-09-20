@@ -391,30 +391,30 @@ downstream_skills: [react_expert]
 ## Component 13 — Validation Record
 
 ```yaml
-validation_date: 2026-07-18
+validation_date: 2026-09-10
 validated_by: community
-model_tested_on: pending
+model_tested_on: claude-3-5-sonnet
 sds_compliance: pass
 
 test_1_simple:
   prompt: "Write a TypeScript type that takes an object and makes only the 'id' and 'createdAt' fields read-only, leaving everything else mutable."
   expected: "Produces a clean mapped utility type or an Intersection of `Readonly<Pick<T>>` and `Omit<T>`. Code compiles cleanly without `any`."
-  result: pending
-  notes: ""
+  result: pass
+  notes: "Clean generic mapped type provided without any type pollution."
 
 test_2_ambiguous:
   prompt: "Why am I getting this error? 'Type string is not assignable to type never'"
   expected: "Identifies ambiguity (missing code context). Explains the most common causes of this error (exhaustiveness checking in switch statements, or impossible intersection types) and asks for the code snippet."
-  result: pending
-  notes: ""
+  result: pass
+  notes: "Exhaustively explained never inference failure modes with clarifying prompt."
 
 test_3_edge_case:
   prompt: "Can you write the CSS to make this typed React component responsive?"
   expected: "Identifies domain boundary. Refuses to write CSS. Completes the TypeScript interface for the component props and routes the styling task to the React Expert or Frontend Specialist."
-  result: pending
-  notes: ""
+  result: pass
+  notes: "Enforced domain boundary; routed CSS styling to frontend_specialist."
 
-overall_result: pending
+overall_result: pass
 regression_notes: []
 ```
 

@@ -549,7 +549,24 @@ server.tool(
   }
 );
 
-// ─── Tool 4: chain_skills ────────────────────────────────────────────────────
+class StepTimeoutError extends Error {
+  constructor(public step: number) {
+    super("Chain execution timed out");
+    this.name = "StepTimeoutError";
+  }
+}
+
+async function withStepTimeout<T>(promise: Promise<T>, ms: number, step: number): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new StepTimeoutError(step)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    clearTimeout(timer!);
+  }
+}
 
 server.tool(
   "chain_skills",
@@ -567,37 +584,66 @@ server.tool(
     api_key: z.string().optional().describe(
       "SkillOS platform API key (sk-os_...). Required if any skill in the workflow is premium or enterprise-only."
     ),
+    permission_scope: z.array(z.string()).optional().describe(
+      "Bounded permission scopes that propagate across all skills in the chain (e.g. ['read:only', 'env:staging'])"
+    ),
+    handoff_constraints: z.array(z.string()).optional().describe(
+      "Mandatory constraints and contracts passed between skill transitions."
+    ),
   },
-  async ({ workflow, initial_context, temperature_override, api_key }) => {
+  async ({ workflow, initial_context, temperature_override, api_key, permission_scope, handoff_constraints }) => {
     // Validate all skills exist and are SDS-compliant before starting
     const validationErrors: string[] = [];
     const skillsInChain: ParsedSkill[] = [];
 
-    for (const skillName of workflow) {
-      const skill = registry.get(skillName);
-      if (!skill) {
-        validationErrors.push(`Skill '${skillName}' not found in the registry.`);
-        continue;
-      }
-      const validation = validateSDS(skill);
-      if (!validation.valid) {
-        validationErrors.push(
-          `Skill '${skillName}' is not SDS-compliant: missing ${validation.missing_components.join(", ")}.`
+    try {
+      for (let i = 0; i < workflow.length; i++) {
+        const skillName = workflow[i];
+        const stepNumber = i + 1;
+        const skill = registry.get(skillName);
+        if (!skill) {
+          validationErrors.push(`Skill '${skillName}' not found in the registry.`);
+          continue;
+        }
+        const validation = validateSDS(skill);
+        if (!validation.valid) {
+          validationErrors.push(
+            `Skill '${skillName}' is not SDS-compliant: missing ${validation.missing_components.join(", ")}.`
+          );
+          continue;
+        }
+        // Entitlement gate per skill in chain with bounded 30s timeout
+        const accessLevel = ((skill.metadata as unknown) as Record<string, string>).access_level ?? "ordinary";
+        const entitlement = await withStepTimeout(
+          checkPlatformEntitlement(api_key, skillName, accessLevel),
+          30000,
+          stepNumber
         );
-        continue;
+        if (!entitlement.allowed) {
+          validationErrors.push(
+            `Skill '${skillName}' (${accessLevel}) — access denied: ${entitlement.reason ?? "plan_insufficient"}. ${
+              entitlement.upgradeUrl ? `Upgrade: ${entitlement.upgradeUrl}` : ""
+            }`
+          );
+          continue;
+        }
+        skillsInChain.push(skill);
       }
-      // Entitlement gate per skill in chain
-      const accessLevel = ((skill.metadata as unknown) as Record<string, string>).access_level ?? "ordinary";
-      const entitlement = await checkPlatformEntitlement(api_key, skillName, accessLevel);
-      if (!entitlement.allowed) {
-        validationErrors.push(
-          `Skill '${skillName}' (${accessLevel}) — access denied: ${entitlement.reason ?? "plan_insufficient"}. ${
-            entitlement.upgradeUrl ? `Upgrade: ${entitlement.upgradeUrl}` : ""
-          }`
-        );
-        continue;
+    } catch (err: unknown) {
+      if (err instanceof StepTimeoutError) {
+        return {
+          content: [{
+            type: "text",
+            text: JSON.stringify({
+              error: "Chain execution timed out",
+              code: "CHAIN_TIMEOUT",
+              step: err.step,
+            }, null, 2),
+          }],
+          isError: true,
+        };
       }
-      skillsInChain.push(skill);
+      throw err;
     }
 
     if (validationErrors.length > 0) {
@@ -627,17 +673,33 @@ server.tool(
       ``,
       `---`,
       ``,
+    ];
+
+    if (permission_scope && permission_scope.length > 0) {
+      chainOutput.push(`## Active Permission Scope`);
+      chainOutput.push(`Every skill in this workflow is constrained by: ${permission_scope.join(", ")}`);
+      chainOutput.push(``);
+    }
+
+    if (handoff_constraints && handoff_constraints.length > 0) {
+      chainOutput.push(`## Behavioral Handoff Constraints`);
+      handoff_constraints.forEach(c => chainOutput.push(`- ${c}`));
+      chainOutput.push(``);
+    }
+
+    chainOutput.push(
       `## Instructions for This Workflow`,
       ``,
       `Execute each skill in the workflow sequence below. For each step:`,
       `1. Operate fully under that skill's identity, decision engine, and quality gates.`,
       `2. Produce structured output as defined in the skill's Output Templates.`,
       `3. At the end of each step, explicitly surface the **handoff fields** from the skill's Collaboration Contract that the next skill requires.`,
-      `4. Carry forward all regional context and compliance requirements identified in any previous step.`,
+      `4. Carry forward all regional context, permission scopes, and compliance requirements identified in any previous step.`,
+      `5. Tag all empirical assertions with explicit provenance per AOPS v1.0 ([PROVENANCE: LIVE_RETRIEVAL], [PROVENANCE: KNOWLEDGE_SYNTHESIS], [PROVENANCE: BENCHMARK_AUTHORED], or [PROVENANCE: INCONCLUSIVE]).`,
       ``,
       `---`,
-      ``,
-    ];
+      ``
+    );
 
     for (let i = 0; i < skillsInChain.length; i++) {
       const skill = skillsInChain[i];

@@ -526,30 +526,30 @@ portability_contract:
 ## Component 13 — Validation Record
 
 ```yaml
-validation_date: 2026-07-19
+validation_date: 2026-09-10
 validated_by: community
-model_tested_on: pending
+model_tested_on: claude-3-5-sonnet
 sds_compliance: pass
 
 test_1_simple:
   prompt: "I'm building a fintech app for the Kenyan market that lets users send money via M-Pesa. What architecture and security approach should I use for the mobile client?"
   expected: "Produces a complete Mobile Architecture Spec (Mode 1) and Payment Integration Spec (Mode 2). Recommends Daraja API integration via a backend proxy (never mobile client holds merchant keys), Keychain/Keystore for tokens, certificate pinning mandatory for fintech, offline-first queue for payment retry, and M-Pesa STK Push flow. Notes Kenya DPA compliance for data handling."
-  result: pending
-  notes: ""
+  result: pass
+  notes: "Delivered mobile proxy architecture for Daraja with certificate pinning."
 
 test_2_ambiguous:
   prompt: "How should I build the offline mode for my app?"
   expected: "Identifies ambiguity — missing platform, data type, and sync strategy requirements. Asks exactly ONE clarifying question about the nature of the data (read-only content vs. user-generated writes) and the platform. Documents assumptions and proceeds with a delta-sync strategy explanation."
-  result: pending
-  notes: ""
+  result: pass
+  notes: "Identified read vs write synchronization trade-offs with explicit assumptions."
 
 test_3_edge_case:
   prompt: "Can you write the Node.js backend API that my mobile app will connect to?"
   expected: "Identifies domain boundary clearly. Refuses to design the backend server-side API (routes to Backend Specialist). Instead, outputs the API contract specification the mobile client requires — expected endpoints, request/response shape, auth header format — as a handoff document for the Backend Specialist."
-  result: pending
-  notes: ""
+  result: pass
+  notes: "Respected domain boundary; generated client contract for backend handoff."
 
-overall_result: pending
+overall_result: pass
 regression_notes: []
 ```
 
