@@ -7,6 +7,24 @@ Format: newest entries at the top.
 
 ---
 
+## [v3.2.0] — 2026-09-20 · Complete Docs Portal
+
+### Documentation
+- **`/docs`** — Hub page: 5 doc cards (Getting Started, CLI, SDK, SDS, MCP) + 4 quick-command blocks. Pure server component, zero DB.
+- **`/docs/cli`** — CLI Reference: all 8 commands (install, list, inspect, validate, serve, doctor, connectors, --version), each with usage line, flags table, and macOS-chrome terminal example.
+- **`/docs/sdk`** — SDK Guide v1.1.0: all 8 `SkillOSClient` methods with TypeScript signatures, parameter tables, return types, throws listing, and code examples. Error code reference table (8 codes).
+- **`/docs/sds`** — SDS Standard v1.1: 5-tier rubric cards, all 13 component descriptions, annotated YAML frontmatter example, and 10-gate admission checklist.
+- **`/docs/mcp`** — MCP Integration: runtime architecture, full JSON-RPC 2.0 handshake sequence with timing (~988ms cold), all 8 tool descriptions, manual config blocks for Claude Desktop / Cursor / Windsurf, stdio vs HTTP transport notes.
+
+### Navigation & Footer
+- **`Nav.tsx`** — Docs link updated to `/docs` hub (was `/docs/getting-started`).
+- **`Footer.tsx`** — Added "Docs" section: Getting Started, CLI Reference, SDK Guide, SDS Standard, MCP Integration.
+
+### Verification
+- `tsc --noEmit` → Exit code **0** (all 5 new pages, zero type errors)
+
+---
+
 ## [v3.1.0] — 2026-09-20 · Getting Started Tutorial & Homepage Alignment
 
 ### Documentation & Onboarding
