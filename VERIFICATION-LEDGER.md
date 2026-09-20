@@ -56,6 +56,7 @@ FAILING  = previously verified, now failing
 | REPAIR 10B/20: Live rate limiting headers | `curl -I https://founderskillos.xyz/api/skills` → expect X-Ratelimit headers | ✅ DONE — X-Ratelimit-Limit: 60, X-Ratelimit-Remaining: 59 (2026-09-20) | DONE |
 | 48 skills synced (after codebase-audit skill) | `cd platform && npx tsx scripts/sync-registry.ts` → expect 48 synced | ✅ DONE — 48 synced, 0 removed (2026-09-20) | DONE |
 | M-Pesa BUG-02: test connector | `test_connector({slug: "mpesa"})` → expect "Needs Configuration" | ✅ DONE — returns "Needs Configuration" with isError: false (2026-09-20) | DONE |
+| Cloud MCP Gateway: /api/mcp | `POST https://founderskillos.xyz/api/mcp` (JSON-RPC 2.0) | ✅ DONE — tools/list (8 tools) & activate_skill live from Neon DB (2026-09-20) | DONE |
 | Inngest end-to-end | Create workflow → check Inngest dashboard for run ID | PENDING | COULD |
 
 ---
