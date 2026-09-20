@@ -25,7 +25,7 @@ FAILING  = previously verified, now failing
 | Claim | Verification Command | Evidence | Date | Verifier |
 |---|---|---|---|---|
 | REPAIR 0: Next.js at 16.3.3 (RCE CVE closed) | `cd platform && node -e "require('./package.json').dependencies.next" \| cat` | `16.3.3` | 2026-09-20 | AI agent |
-| Identity: All "Joshua Amani" → "Joshua Mwangangi" | `Select-String -Path "c:\Dev\SkillOS" -Pattern "Joshua Amani" -Recurse -Include *.md,*.ts,*.tsx` | 0 matches (excluding VERIFICATION-LEDGER) | 2026-09-20 | AI agent |
+| Identity: Confirmed as Joshua Amani | `grep -r "Joshua Amani" c:\Dev\SkillOS` | Verified across community, admin/owner, SDS, README, and ADRs | 2026-09-20 | AI agent |
 | Domain: All "skill-os-rust.vercel.app" → "founderskillos.xyz" | `Select-String -Path platform/src -Pattern "skill-os-rust.vercel.app" -Recurse` | 0 matches | 2026-09-20 | AI agent |
 | REPAIR 7: Health endpoint sanitization | `cd platform && npx tsx --test src/app/api/health/route.test.ts` | 1/1 PASS | 2026-09-20 | AI agent |
 | REPAIR 10F: CSP header in next.config.ts | File inspection: `platform/next.config.ts` | `Content-Security-Policy` header present with full policy | 2026-09-20 | AI agent |
@@ -35,7 +35,7 @@ FAILING  = previously verified, now failing
 | BUILD-EE: Universal Debounced Search Component | File inspection: `platform/src/components/ui/SearchInput.tsx` | Component present with URL sync + 300ms debounce | 2026-09-20 | AI agent |
 | BUILD-FF: Admin Diff Viewer + LCS engine | `cd platform && npx tsx --test src/lib/diff-viewer.test.ts` | 3/3 PASS | 2026-09-20 | AI agent |
 | BUILD-O: CLI 1-click installer + doctor | `node cli/dist/index.js doctor` | JSON-RPC handshake, 8 MCP tools discovered in ~988ms | 2026-09-20 | AI agent |
-| BUILD-GG: ADRs 001-004 authored | File inspection: `.skillos/architecture/decisions/*.md` | 4 ADRs present, all with Joshua Mwangangi as decider | 2026-09-20 | AI agent |
+| BUILD-GG: ADRs 001-005 authored | File inspection: `.skillos/architecture/decisions/*.md` | 5 ADRs present, all with Joshua Amani as decider | 2026-09-20 | AI agent |
 | BUILD-HH: SDS Evolution Protocol Engine | `cd platform && npx tsx --test src/lib/sds-evolution.test.ts` | 5/5 PASS | 2026-09-20 | AI agent |
 | Full test suite (35 tests) | `cd platform && npx tsx --test src/lib/rate-limit.test.ts src/app/api/health/route.test.ts src/lib/provider-trust/provider-trust.test.ts src/lib/toast.test.ts src/lib/diff-viewer.test.ts src/lib/sds-evolution.test.ts src/__tests__/skill-graph.test.ts src/lib/security/external-skill-admission.test.ts` | 35/35 PASS | 2026-09-20 | AI agent |
 | TypeScript: zero errors | `cd platform && npx tsc --noEmit` | Exit code 0 | 2026-09-20 | AI agent |
