@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
       headers: {
         Authorization: `Bearer ${mcpToken}`,
       },
-      description: "SkillOS AI Skill Registry — 47 Verified Specialist Skills across Tiers 0–4",
+      description: "SkillOS AI Skill Registry — 48 Verified Specialist Skills across Tiers 0–4",
     },
     filesystem: {
       command: "npx",

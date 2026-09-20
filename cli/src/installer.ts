@@ -103,7 +103,13 @@ export function resolveSkillosServerEntry(options: InstallOptions): Record<strin
   }
 
   if (!chosenPath) {
-    chosenPath = path.resolve(__dirname, "../../runtime/dist/index.js");
+    return {
+      command: "npx",
+      args: ["-y", "@skillos/cli", "serve"],
+      env: {
+        NODE_ENV: "production",
+      },
+    };
   }
 
   // Normalize path with forward slashes for cross-platform JSON compatibility

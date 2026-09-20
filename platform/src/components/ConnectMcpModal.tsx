@@ -51,8 +51,8 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         {
           mcpServers: {
             skillos: {
-              command: "node",
-              args: ["C:/Dev/SkillOS/runtime/dist/index.js"],
+              command: "npx",
+              args: ["-y", "@skillos/cli", "serve"],
               env: {
                 NODE_ENV: "production",
               },
