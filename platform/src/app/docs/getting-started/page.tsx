@@ -681,8 +681,8 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
           },
         ].map((s, i) => (
           <div key={i} className={styles.step}>
-            <div />
-            <div>
+            <span className={styles.stepNum}>{i + 1}</span>
+            <div className={styles.stepBody}>
               <div className={styles.stepTitle}>{s.title}</div>
               <div className={styles.stepDesc}>{s.desc}</div>
             </div>
@@ -873,8 +873,8 @@ function ChapterStudio({ onDone }: { onDone: () => void }) {
           },
         ].map((s, i) => (
           <div key={i} className={styles.step}>
-            <div />
-            <div>
+            <span className={styles.stepNum}>{i + 1}</span>
+            <div className={styles.stepBody}>
               <div className={styles.stepTitle}>{s.title}</div>
               <div className={styles.stepDesc}>{s.desc}</div>
             </div>

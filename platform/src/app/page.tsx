@@ -465,7 +465,7 @@ export default async function HomePage() {
           </RevealSection>
 
           <RevealSection delay={0.1}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "var(--space-4)", marginTop: "var(--space-6)" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "var(--space-4)", marginTop: "var(--space-6)" }}>
               {[
                 { step: "01", title: "Install the CLI", desc: "npm install -g skillos-cli — then run skillos install to auto-configure your AI client." },
                 { step: "02", title: "Configure MCP", desc: "One JSON block in claude_desktop_config.json. The CLI writes it for you automatically." },

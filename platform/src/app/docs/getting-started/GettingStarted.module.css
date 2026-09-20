@@ -429,19 +429,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  counter-reset: step-counter;
 }
 
 .step {
-  display: grid;
-  grid-template-columns: 28px 1fr;
+  display: flex;
+  align-items: flex-start;
   gap: var(--space-4);
   position: relative;
 }
 
-.step::before {
-  counter-increment: step-counter;
-  content: counter(step-counter);
+.stepNum {
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -455,6 +452,11 @@
   justify-content: center;
   flex-shrink: 0;
   margin-top: 2px;
+}
+
+.stepBody {
+  flex: 1;
+  min-width: 0;
 }
 
 .stepTitle {

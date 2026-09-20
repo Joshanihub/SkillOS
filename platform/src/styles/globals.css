@@ -1372,7 +1372,8 @@ code, pre, .mono {
 
 .submission-step:hover { border-color: var(--border-default); }
 
-.submission-step__number {
+.submission-step__number,
+.submission-step__num {
   font-family: var(--font-display);
   font-size: var(--text-3xl);
   font-weight: 400;

@@ -130,7 +130,7 @@ Subsequent tool calls: <50ms (warm cache)`}
             </h2>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
               {TOOLS.map((t, i) => (
-                <div key={t.name} style={{ display: "grid", gridTemplateColumns: "260px 1fr", gap: "var(--space-5)", padding: "var(--space-4) var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-md)", alignItems: "center" }}>
+                <div key={t.name} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-2) var(--space-5)", padding: "var(--space-4) var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-md)", alignItems: "center" }}>
                   <code style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "var(--accent)", fontWeight: 600 }}>
                     {String(i + 1).padStart(2, "0")}. {t.name}
                   </code>
