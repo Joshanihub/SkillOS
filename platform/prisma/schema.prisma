@@ -784,3 +784,21 @@ model KnowledgeDocument {
   @@index([retrievedAt])
   @@index([expiresAt])
 }
+
+// ─── Waitlist ─────────────────────────────────────────────────────────────────
+// BUILD P: Early Access Waitlist
+// Captures interest from visitors who are not ready to sign up via GitHub OAuth.
+// PII fields: email (@pii), name (@pii) — governed by Kenya DPA 2019 / GDPR.
+// email is the deduplication key; duplicate submissions return 200 without error.
+
+model WaitlistEntry {
+  id        String   @id @default(cuid())
+  email     String   @unique // @pii — deduplication key; one entry per address
+  name      String?           // @pii — optional display name, max 100 chars
+  useCase   String?           // Self-described intent, max 300 chars
+  source    String   @default("homepage") // "homepage" | "pricing" | "docs" | "cli"
+  plan      String?           // Intended plan: "pro" | "team" | "enterprise"
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

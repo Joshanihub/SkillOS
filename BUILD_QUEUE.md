@@ -621,4 +621,25 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 *Last updated: 2026-09-20 (BUILD O skillos-cli v1.2.0 published to npm; Turbopack fs-trace warnings resolved in skill-graph.ts)*
 
+---
+
+## BUILD P — Early Access Waitlist — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-09-20)  
+**Strategic Rationale:** When Anthropic Startups and Antler outreach lands Monday, visitors will arrive at founderskillos.xyz without a GitHub account. This gives them a frictionless way to register intent without OAuth. Every waitlist entry is a real, verified email — no mocks, no seed data (RULE 8 / Constitutional Rule).  
+
+**Implementation Details:**
+- **`prisma/schema.prisma`** — `WaitlistEntry` model: `email` (unique PII dedup key), `name` (@pii), `useCase`, `source` (`homepage|pricing|docs|cli`), `plan` (`pro|team|enterprise`), `createdAt`. Kenya DPA 2019 / GDPR PII annotations.
+- **Live on Neon** — `prisma db push` executed successfully (18.27s sync).
+- **`src/app/api/waitlist/route.ts`** — `POST` handler: Zod validation, `checkRateLimit` (3/10min per IP), graceful 200 on duplicate, RULE 7 error contract.
+- **`src/components/WaitlistForm.tsx`** — Client component, compact + full variants, idle → loading (spinner) → success (position shown) states.
+- **`src/components/WaitlistForm.module.css`** — Precision Editorial tokens: parchment, saffron accent, JetBrains Mono inputs.
+- **`src/app/page.tsx`** — Compact `<WaitlistForm source="homepage" compact />` embedded in CTA banner below the three CTA buttons.
+- **`src/app/api/admin/waitlist/export/route.ts`** — Admin-only RFC 4180 CSV export with dated filename.
+- **`src/app/admin/waitlist/page.tsx`** — Admin-gated view: stats strip, sortable table, Download CSV button.
+- **`src/app/admin/nav.ts`** — `UserList` icon + Waitlist link added to shared admin sidebar.
+
+**Verification:**
+- `prisma db push` → Exit code **0**, Neon in sync.
+- `tsc --noEmit` → Exit code **0**, zero type errors.
 

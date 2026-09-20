@@ -6,6 +6,7 @@ import {
   Hash,
   Lightning,
   Scales,
+  UserList,
 } from "@phosphor-icons/react/dist/ssr";
 
 export const ADMIN_NAV = [
@@ -16,4 +17,5 @@ export const ADMIN_NAV = [
   { href: "/admin/review", label: "PR Review", icon: ClipboardText },
   { href: "/admin/analytics", label: "Analytics", icon: ChartLine },
   { href: "/admin/decisions", label: "Decisions", icon: Scales },
+  { href: "/admin/waitlist", label: "Waitlist", icon: UserList },
 ] as const;

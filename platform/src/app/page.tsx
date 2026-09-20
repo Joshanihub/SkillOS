@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ThreeHero } from "@/components/ThreeHero";
 import { RevealSection } from "@/components/RevealSection";
+import { WaitlistForm } from "@/components/WaitlistForm";
 import styles from "./page.module.css";
 import { getFeaturedSkills, getAllSkills } from "@/lib/skill-reader";
 import { prisma } from "@/lib/prisma";
@@ -520,6 +521,16 @@ export default async function HomePage() {
                   <Link href="/studio" className="btn btn--xl btn--outline" id="cta-studio-btn" style={{ borderColor: "rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.7)" }}>
                     Open Skill Studio
                   </Link>
+                </div>
+
+                {/* Waitlist — for visitors not ready to connect GitHub */}
+                <div style={{ marginTop: "var(--space-10)", paddingTop: "var(--space-8)", borderTop: "1px solid rgba(255,255,255,0.15)" }}>
+                  <p style={{ fontSize: "var(--text-sm)", color: "rgba(255,255,255,0.65)", marginBottom: "var(--space-4)" }}>
+                    Not ready to connect GitHub yet?
+                  </p>
+                  <div style={{ display: "flex", justifyContent: "center" }}>
+                    <WaitlistForm source="homepage" compact />
+                  </div>
                 </div>
               </div>
             </div>

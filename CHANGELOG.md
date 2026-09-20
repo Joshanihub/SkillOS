@@ -7,6 +7,23 @@ Format: newest entries at the top.
 
 ---
 
+## [v3.4.0] — 2026-09-20 · BUILD P — Early Access Waitlist
+
+### User Acquisition
+- **`WaitlistEntry` Prisma model** — `email` (unique dedup key), `name`, `useCase`, `source`, `plan`, `createdAt`. PII-annotated for Kenya DPA 2019 / GDPR compliance. Live on Neon PostgreSQL via `prisma db push`.
+- **`POST /api/waitlist`** — Zod-validated, rate-limited (3/10 min per IP via `checkRateLimit`). Graceful 200 on duplicate email (no error thrown). Returns `{ joined, position }`. RULE 7 error contract throughout.
+- **`WaitlistForm` client component** — Two variants: `compact` (single-row email+button for CTA banner, white-on-saffron styling) and `full` (card with heading, subheading, disclaimer). Three states: idle → loading (spinner) → success (queue position shown). Phosphor icons only.
+- **Homepage CTA banner** — Compact `<WaitlistForm source="homepage" />` embedded below the three CTA buttons behind a `borderTop` divider: "Not ready to connect GitHub yet?"
+- **`GET /api/admin/waitlist/export`** — Admin-only CSV export. RFC 4180 compliant cell escaping. Returns `Content-Disposition: attachment` with dated filename.
+- **`/admin/waitlist` page** — Admin-gated server component. Stats strip (total count, homepage-source count, most recent date). Table: email, name, use case, source badge, plan badge, timestamp. "Download CSV" button. Matches Admin design system.
+- **`admin/nav.ts`** — Added `UserList` icon + `/admin/waitlist` entry to shared admin sidebar.
+
+### Verification
+- `prisma db push` → `Your database is now in sync with your Prisma schema` (Neon, 18.27s)
+- `tsc --noEmit` → Exit code **0**
+
+---
+
 ## [v3.3.1] — 2026-09-20 · Turbopack Build Warning Fix
 
 ### Infrastructure
