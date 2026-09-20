@@ -95,11 +95,12 @@ Current `.env` has placeholder values. Joshua must create real products in Strip
 
 ---
 
-## VISION-004: Getting Started Tutorial Page (`/docs/getting-started`)
+## VISION-004: Getting Started Tutorial Page (`/docs/getting-started`) — ✅ IMPLEMENTED
 
-**Status:** RECORDED — Build when first external user signs up and feedback is needed.  
+**Status:** ✅ RESOLVED (2026-09-20) — Live at `/docs/getting-started`, linked from Nav ("Docs").  
 **MID Reference:** MID v12 Section 13 (Full App Tutorial)  
 **Priority When Unlocked:** P1
+
 
 ### Scope
 An interactive, multi-chapter tutorial page at `/docs/getting-started`:

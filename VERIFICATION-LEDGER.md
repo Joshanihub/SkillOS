@@ -57,6 +57,8 @@ FAILING  = previously verified, now failing
 | 48 skills synced (after codebase-audit skill) | `cd platform && npx tsx scripts/sync-registry.ts` → expect 48 synced | ✅ DONE — 48 synced, 0 removed (2026-09-20) | DONE |
 | M-Pesa BUG-02: test connector | `test_connector({slug: "mpesa"})` → expect "Needs Configuration" | ✅ DONE — returns "Needs Configuration" with isError: false (2026-09-20) | DONE |
 | Cloud MCP Gateway: /api/mcp | `POST https://founderskillos.xyz/api/mcp` (JSON-RPC 2.0) | ✅ DONE — tools/list (8 tools) & activate_skill live from Neon DB (2026-09-20) | DONE |
+| NPM Package: skillos-mcp-server | `npm view skillos-mcp-server` | ✅ DONE — v3.0.0 published by joshanion, 0 secrets, clean files (2026-09-20) | DONE |
+| NPM Package: skillos-cli | `npx -y skillos-cli --version` | ✅ DONE — v1.0.0 published by joshanion, resolves globally worldwide (2026-09-20) | DONE |
 | Inngest end-to-end | Create workflow → check Inngest dashboard for run ID | PENDING | COULD |
 
 ---
@@ -73,6 +75,6 @@ FAILING  = previously verified, now failing
 ---
 
 *Last updated: 2026-09-20*
-*Maintained by: AI agent + Joshua Mwangangi*
+*Maintained by: AI agent + Joshua Amani*
 *Governed by: MID v12 Section 10, RULE 7 (P7), RULE 8 (P5)*
 *founderskillos.xyz · founder@founderskillos.xyz*

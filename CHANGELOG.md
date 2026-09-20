@@ -7,7 +7,28 @@ Format: newest entries at the top.
 
 ---
 
+## [v3.1.0] — 2026-09-20 · Getting Started Tutorial & Homepage Alignment
+
+### Documentation & Onboarding
+- **VISION-004 — `/docs/getting-started`** — Interactive five-chapter tutorial:
+  - Ch 1: Install CLI; Ch 2: Browse Registry (live search); Ch 3: Activate in Claude/Cursor/Windsurf (tab switcher + JSON configs); Ch 4: Connect Tools (6 connector cards); Ch 5: Build with Studio (5-step guide + SDS validation demo)
+  - UX: progress bar, per-chapter done-tracking, sticky sidebar, mobile TOC pills, macOS terminal blocks with copy buttons, completion banner
+  - Layout: separate `layout.tsx` for SEO metadata (required by `"use client"` page)
+  - Verification: `tsc --noEmit` exit code **0**
+
+### Navigation
+- **`Nav.tsx`** — Added "Docs" link (`BookOpen` icon → `/docs/getting-started`) to desktop nav and mobile drawer.
+
+### Homepage
+- **`page.tsx`** — Stale MCP config updated: `node path/to/SkillOS/runtime/dist/index.js` → `npx -y skillos-mcp-server`
+- Install step cards updated from "clone repo" flow to `npm install -g skillos-cli` + `skillos install` flow
+- "Full interactive tutorial →" link added below install steps
+- CTA banner: "Get started free →" (→ `/docs/getting-started`) promoted as primary CTA
+
+---
+
 ## [v3.0.0] — 2026-09-20 · MID v12 Full Release
+
 
 ### Security — Lane 1 (Release Gates)
 - **REPAIR 0:** Confirmed Next.js 16.3.3 (active RCE CVE closed). No patch required.

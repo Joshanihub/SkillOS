@@ -11,6 +11,13 @@ const FOOTER_LINKS = {
     ["Connectors", "/connectors"],
     ["Skill Studio", "/studio"],
   ],
+  Docs: [
+    ["Getting Started", "/docs/getting-started"],
+    ["CLI Reference", "/docs/cli"],
+    ["SDK Guide", "/docs/sdk"],
+    ["SDS Standard", "/docs/sds"],
+    ["MCP Integration", "/docs/mcp"],
+  ],
   Verticals: [
     ["Healthcare", "/verticals/healthcare"],
     ["Fintech", "/verticals/fintech"],
@@ -29,6 +36,7 @@ const FOOTER_LINKS = {
     ["Privacy", "/privacy"],
   ],
 };
+
 
 export function Footer() {
   return (

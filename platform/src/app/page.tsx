@@ -455,8 +455,8 @@ export default async function HomePage() {
                 <pre style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "var(--text-primary)", lineHeight: 1.7, margin: 0 }}><code>{`{
   "mcpServers": {
     "skillos": {
-      "command": "node",
-      "args": ["path/to/SkillOS/runtime/dist/index.js"]
+      "command": "npx",
+      "args": ["-y", "skillos-mcp-server"]
     }
   }
 }`}</code></pre>
@@ -467,9 +467,9 @@ export default async function HomePage() {
           <RevealSection delay={0.1}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "var(--space-4)", marginTop: "var(--space-6)" }}>
               {[
-                { step: "01", title: "Install runtime", desc: "Clone the repo and run npm install in /runtime." },
-                { step: "02", title: "Configure MCP", desc: "Add the server config to Claude Desktop or any MCP host." },
-                { step: "03", title: "Activate skills", desc: "Say \"activate the Backend Specialist\" and start working." },
+                { step: "01", title: "Install the CLI", desc: "npm install -g skillos-cli — then run skillos install to auto-configure your AI client." },
+                { step: "02", title: "Configure MCP", desc: "One JSON block in claude_desktop_config.json. The CLI writes it for you automatically." },
+                { step: "03", title: "Activate skills", desc: 'Say "activate the Backend Specialist" and start working. No local setup required.' },
               ].map((s) => (
                 <div key={s.step} style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-xl)" }}>
                   <div style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--accent)", fontWeight: 700, marginBottom: "var(--space-3)" }}>
@@ -479,6 +479,11 @@ export default async function HomePage() {
                   <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.6 }}>{s.desc}</p>
                 </div>
               ))}
+            </div>
+            <div style={{ marginTop: "var(--space-5)", textAlign: "center" }}>
+              <Link href="/docs/getting-started" className="btn btn--secondary" id="install-section-tutorial-link">
+                Full interactive tutorial →
+              </Link>
             </div>
           </RevealSection>
         </div>
@@ -506,10 +511,13 @@ export default async function HomePage() {
                   Keep the workflow accountable — not opaque.
                 </p>
                 <div style={{ display: "flex", gap: "var(--space-4)", justifyContent: "center", flexWrap: "wrap" }}>
-                  <Link href="/contribute" className="btn btn--xl" id="cta-contribute-btn" style={{ background: "#fff", color: "var(--accent)", fontWeight: 700 }}>
-                    Contribute a skill →
+                  <Link href="/docs/getting-started" className="btn btn--xl" id="cta-getstarted-btn" style={{ background: "#fff", color: "var(--accent)", fontWeight: 700 }}>
+                    Get started free →
                   </Link>
-                  <Link href="/studio" className="btn btn--xl btn--outline" id="cta-studio-btn" style={{ borderColor: "rgba(255,255,255,0.35)", color: "#fff" }}>
+                  <Link href="/contribute" className="btn btn--xl btn--outline" id="cta-contribute-btn" style={{ borderColor: "rgba(255,255,255,0.35)", color: "#fff" }}>
+                    Contribute a skill
+                  </Link>
+                  <Link href="/studio" className="btn btn--xl btn--outline" id="cta-studio-btn" style={{ borderColor: "rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.7)" }}>
                     Open Skill Studio
                   </Link>
                 </div>

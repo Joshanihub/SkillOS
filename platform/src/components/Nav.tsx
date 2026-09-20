@@ -35,15 +35,17 @@ import {
   X,
   Storefront,
   Terminal,
+  BookOpen,
 } from "@phosphor-icons/react";
 
 const NAV_LINKS = [
-  { href: "/marketplace", label: "Marketplace",   icon: <Storefront size={15} weight="duotone" /> },
-  { href: "/answers",     label: "Answers",       icon: <Brain size={15} weight="duotone" /> },
-  { href: "/skills",      label: "Registry",      icon: <Stack size={15} weight="duotone" /> },
-  { href: "/connectors",  label: "Connectors",    icon: <Lightning size={15} weight="duotone" /> },
-  { href: "/studio",      label: "Skill Studio",  icon: <Brain size={15} weight="duotone" /> },
-  { href: "/pricing",     label: "Pricing",       icon: <Tag size={15} weight="duotone" /> },
+  { href: "/marketplace",            label: "Marketplace",   icon: <Storefront size={15} weight="duotone" /> },
+  { href: "/answers",                label: "Answers",       icon: <Brain size={15} weight="duotone" /> },
+  { href: "/skills",                 label: "Registry",      icon: <Stack size={15} weight="duotone" /> },
+  { href: "/connectors",             label: "Connectors",    icon: <Lightning size={15} weight="duotone" /> },
+  { href: "/studio",                 label: "Skill Studio",  icon: <Brain size={15} weight="duotone" /> },
+  { href: "/docs/getting-started",   label: "Docs",          icon: <BookOpen size={15} weight="duotone" /> },
+  { href: "/pricing",                label: "Pricing",       icon: <Tag size={15} weight="duotone" /> },
 ];
 
 export function Nav() {

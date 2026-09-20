@@ -570,3 +570,27 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 *Last updated: 2026-09-20 (v3.0.0 full release documentation and Lane 5 vision backlog recorded)*
 
+---
+
+## VISION-004 — Getting Started Tutorial Page (`/docs/getting-started`) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-09-20)  
+**MID Reference:** MID v12 Section 13 / LANE-5-VISION-BACKLOG `VISION-004`  
+**Implementation Details:**
+- **[`platform/src/app/docs/getting-started/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/docs/getting-started/page.tsx)** — Interactive five-chapter tutorial (client component):
+  - Chapter 1: Install the CLI (`npm install -g skillos-cli`, npx fallback, feature grid)
+  - Chapter 2: Browse the Registry (live interactive search + skill cards mirroring the registry)
+  - Chapter 3: Activate in Your AI Client (tab switcher for Claude / Cursor / Windsurf, JSON config blocks, auto-install path)
+  - Chapter 4: Connect External Tools (six connector cards with OAuth scope details + CLI commands)
+  - Chapter 5: Build with Skill Studio (5-step authoring guide, SDS validation demo, Studio link)
+- **[`platform/src/app/docs/getting-started/layout.tsx`](file:///c:/Dev/SkillOS/platform/src/app/docs/getting-started/layout.tsx)** — SEO metadata layout (title, description, OpenGraph), necessary because `page.tsx` is `"use client"`.
+- **[`platform/src/app/docs/getting-started/GettingStarted.module.css`](file:///c:/Dev/SkillOS/platform/src/app/docs/getting-started/GettingStarted.module.css)** — Full CSS module adhering to Precision Editorial design system (Parchment, Playfair Display, Saffron accent, JetBrains Mono terminal blocks).
+- **[`platform/src/components/Nav.tsx`](file:///c:/Dev/SkillOS/platform/src/components/Nav.tsx)** — Added `BookOpen` icon + `/docs/getting-started` "Docs" link to desktop and mobile nav.
+- **UX Features:** Chapter progress bar (0–5/5), per-chapter completion tracking, sticky sidebar with done-state, mobile TOC pills, copyable terminal blocks (macOS chrome), chapter connector animations, completion banner.
+- **Design Compliance:** `@phosphor-icons/react` only (no emojis, no raw SVGs), all design tokens from CSS variables.
+- **Verification:** `npx tsc --noEmit` → Exit code **0**. Zero type errors.
+
+---
+
+*Last updated: 2026-09-20 (VISION-004 Getting Started tutorial implemented)*
+
