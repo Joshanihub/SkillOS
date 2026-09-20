@@ -517,5 +517,42 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 ---
 
-*Last updated: 2026-09-20 (MID v12 continuation: pricing alignment, ADR name fix, codebase-audit skill, verification ledger)*
+*Last updated: 2026-09-20 (MID v12 continuation: pricing alignment, codebase-audit skill, verification ledger)*
 
+---
+
+## ADR-005 — Codebase Audit Before Build Architectural Decision — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **[`.skillos/architecture/decisions/ADR-005-codebase-audit-before-build.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-005-codebase-audit-before-build.md)**: Records the decision to encode MID v12 P3 (Audit Before Build) as a Tier-0 SDS v1.1 machine-activatable skill.
+  - Context: pre-build audits existed as written protocol only — not verifiable or versioned.
+  - Decision: encode as SDS skill producing YAML verdict `READY | BLOCKED | PARTIAL | EMERGENCY` across 10 audit dimensions.
+  - Consequences: epistemic integrity markers (`VERIFIED | INFERRED | ASSUMED | UNKNOWN`), CONSTITUTIONAL VIOLATION escalation for mock detection, YAML output parseable by future CI gates.
+
+---
+
+## LANE 4 — Business Activation Materials — ✅ DRAFTED
+
+**Status:** ✅ DRAFTED — Joshua reviews and sends  
+
+### LANE 4.A — Anthropic Startups Outreach Proposal
+- **File:** [`anthropic_startups_proposal.md`](file:///C:/Users/amani/.gemini/antigravity-ide/brain/4cecc264-c2d7-4b38-bf43-d0d242d413e3/anthropic_startups_proposal.md)
+- **Subject line:** "SkillOS — AI Governance Infrastructure for the Rogue-Agent Era"
+- **Lead narrative:** 2026 rogue-AI incidents (OpenAI/Hugging Face 700 agents, Claude unauthorized connections, Jacob Coxon resignation) as documented evidence of the governance gap
+- **Technical evidence:** 48-skill registry, 35/35 tests PASS, tsc exit code 0, MCP runtime 988ms handshake
+- **Incident-to-defense mapping:** 7 specific incidents mapped to 7 specific SkillOS defenses
+- **Ask:** API credits + 30-min technical feedback + enterprise introductions (not investment at this stage)
+- **Strategic framing:** Claude + SkillOS = complete enterprise deployment stack for regulated industries
+
+### LANE 4.B — Antler Nairobi Application  
+- **File:** [`antler_nairobi_application.md`](file:///C:/Users/amani/.gemini/antigravity-ide/brain/4cecc264-c2d7-4b38-bf43-d0d242d413e3/antler_nairobi_application.md)
+- **Angle:** East Africa leapfrog framing (M-Pesa precedent), Kenya DPA regulatory pressure, 12 vertical registry including Fintech/M-Pesa
+- **Market:** $2.1B (2024) → $19.7B (2030) AI governance market, 44% CAGR
+- **Traction:** Verified — 48 skills, 35 tests PASS, 5 users (pre-marketing), working CLI
+- **Ask:** $150K–$300K (Antler standard) + co-founder matching + portfolio distribution
+- **Round context:** $1.5M pre-seed SAFE at $10M post-money cap, 18-month runway; Antler anchors the round
+
+---
+
+*Last updated: 2026-09-20 (Lane 4 business activation materials drafted; ADR-005 added)*
