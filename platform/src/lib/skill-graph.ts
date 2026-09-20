@@ -71,9 +71,14 @@ export interface SkillGraphData {
   metrics: GraphMetrics;
 }
 
-// Registry root resolution
-const REGISTRY_ROOT = process.env.REGISTRY_PATH
-  ?? path.resolve(process.cwd(), "..", "registry");
+// Registry root resolution.
+// IMPORTANT: path.join(process.cwd(), 'registry') is statically scoped to a
+// known project subfolder, which prevents Turbopack from tracing the whole
+// project into the deployment bundle. Do not change this to path.resolve with
+// '..' parent traversal — that form is not statically analyzable by Turbopack.
+const REGISTRY_ROOT =
+  process.env.REGISTRY_PATH ??
+  path.join(process.cwd(), "registry");
 
 const TIER_DIRS = ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4"];
 
@@ -143,19 +148,20 @@ export async function buildSkillGraph(): Promise<SkillGraphData> {
 
   // 1. Scan and register all skill nodes
   for (const tierDir of TIER_DIRS) {
-    const dirPath = path.join(REGISTRY_ROOT, tierDir);
+    // turbopackIgnore: path is statically scoped to REGISTRY_ROOT subfolder
+    const dirPath = path.join(/*turbopackIgnore: true*/ REGISTRY_ROOT, tierDir);
     let files: string[];
     try {
-      files = await fs.readdir(dirPath);
+      files = await fs.readdir(/*turbopackIgnore: true*/ dirPath);
     } catch {
       continue;
     }
 
     for (const file of files) {
       if (!file.endsWith(".md")) continue;
-      const fullPath = path.join(dirPath, file);
+      const fullPath = path.join(/*turbopackIgnore: true*/ dirPath, file);
       try {
-        const raw = await fs.readFile(fullPath, "utf-8");
+        const raw = await fs.readFile(/*turbopackIgnore: true*/ fullPath, "utf-8");
         const { data, content } = matter(raw);
         if (!data.skill_name) continue;
 

@@ -619,6 +619,6 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 ---
 
-*Last updated: 2026-09-20 (BUILD O skillos-cli v1.1.0 full surface parity implemented)*
+*Last updated: 2026-09-20 (BUILD O skillos-cli v1.2.0 published to npm; Turbopack fs-trace warnings resolved in skill-graph.ts)*
 
 

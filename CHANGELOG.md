@@ -7,10 +7,18 @@ Format: newest entries at the top.
 
 ---
 
-## [v3.3.0] — 2026-09-20 · skillos-cli v1.1.0 Full Surface Parity
+## [v3.3.1] — 2026-09-20 · Turbopack Build Warning Fix
+
+### Infrastructure
+- **`platform/src/lib/skill-graph.ts`** — Resolved 4 Turbopack deployment warnings about dynamic filesystem access. Changed `REGISTRY_ROOT` from `path.resolve(cwd, '..', 'registry')` (parent traversal — not statically analyzable by Turbopack) to `path.join(cwd, 'registry')` (statically scoped subfolder). Added `/*turbopackIgnore: true*/` annotations on all four flagged call sites: `fs.readdir`, `fs.readFile`, and the two `path.join` invocations inside `buildSkillGraph()`. Prevents Turbopack from tracing the entire project into the deployment output bundle, which could cause Vercel size limit failures at scale.
+- **Verification:** `tsc --noEmit` → Exit code **0**. Zero type errors.
+
+---
+
+## [v3.3.0] — 2026-09-20 · skillos-cli v1.2.0 Full Surface Parity
 
 ### Command Line Interface
-- **`skillos-cli@1.1.0`** — Achieved 100% surface parity with `/docs/cli` and Getting Started tutorial across all 8 commands:
+- **`skillos-cli@1.2.0`** — Achieved 100% surface parity with `/docs/cli` and Getting Started tutorial across all 8 commands:
   - `skillos list` — Real-time querying against `https://founderskillos.xyz/api/skills` with tier/vertical filtering, `--json` formatting, and offline local fallback.
   - `skillos inspect <slug>` — Full manifest inspection, tier resolution, and 13-component verification check.
   - `skillos validate <path>` — Semantic and schema validator testing frontmatter, 13 mandatory SDS components, tier rubric compliance, and admission tests.
@@ -18,7 +26,7 @@ Format: newest entries at the top.
   - `skillos install` — Enhanced with `--client <claude|cursor|windsurf|vscode>`, non-destructive backup merge (`.bak`), and fallback to published `skillos-mcp-server@3.0.0`.
   - `skillos doctor` — Diagnostic tool verifying detected client paths, stdio JSON-RPC handshake, and active MCP tool registry.
   - `skillos serve` — Stdio & HTTP/SSE transport startup.
-  - `skillos --version` — Bumped to `1.1.0`.
+  - `skillos --version` — Bumped and published to npm as `1.2.0`.
 
 ### Layout & Style Polish
 - **Tutorial & Docs Steps:** Refactored `.step` in `GettingStarted.module.css` to resilient Flexbox (`.stepNum` + `.stepBody`) eliminating CSS Grid pseudo-element cell blowout across Chapter 3 and Chapter 5.
