@@ -13,6 +13,7 @@ import {
   TreeStructure,
   Lightning,
 } from "@phosphor-icons/react/dist/ssr";
+import styles from "./DocsHub.module.css";
 
 export const metadata: Metadata = {
   title: "Documentation — SkillOS",
@@ -157,25 +158,7 @@ export default function DocsIndexPage() {
               <Link
                 key={q.label}
                 href={q.href}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "var(--space-1)",
-                  padding: "var(--space-3) var(--space-4)",
-                  background: "var(--bg-surface)",
-                  border: "1px solid var(--border-subtle)",
-                  borderLeft: "3px solid var(--accent)",
-                  borderRadius: "var(--radius-md)",
-                  textDecoration: "none",
-                  transition: "box-shadow 0.15s, border-color 0.15s",
-                }}
-                onMouseEnter={(e) => {
-                  (e.currentTarget as HTMLElement).style.boxShadow =
-                    "0 2px 12px rgba(232,96,31,0.1)";
-                }}
-                onMouseLeave={(e) => {
-                  (e.currentTarget as HTMLElement).style.boxShadow = "none";
-                }}
+                className={styles.quickLink}
               >
                 <code
                   style={{
@@ -216,32 +199,7 @@ export default function DocsIndexPage() {
                 key={doc.href}
                 href={doc.href}
                 id={doc.id}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "var(--space-4)",
-                  padding: "var(--space-6)",
-                  background: "var(--bg-surface)",
-                  border: "1px solid var(--border-subtle)",
-                  borderRadius: "var(--radius-xl)",
-                  textDecoration: "none",
-                  transition:
-                    "border-color 0.18s, box-shadow 0.18s, transform 0.18s",
-                  position: "relative",
-                  overflow: "hidden",
-                }}
-                onMouseEnter={(e) => {
-                  const el = e.currentTarget as HTMLElement;
-                  el.style.borderColor = "var(--accent-border)";
-                  el.style.boxShadow = "0 4px 24px rgba(232,96,31,0.09)";
-                  el.style.transform = "translateY(-2px)";
-                }}
-                onMouseLeave={(e) => {
-                  const el = e.currentTarget as HTMLElement;
-                  el.style.borderColor = "var(--border-subtle)";
-                  el.style.boxShadow = "none";
-                  el.style.transform = "translateY(0)";
-                }}
+                className={styles.docCard}
               >
                 {/* Icon + badge row */}
                 <div
