@@ -9,9 +9,14 @@
  * 5. RULE 7 API Error Contract on GET /api/skills/graph
  */
 
+import path from "path";
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
+
+// Ensure tests locate the root registry regardless of invocation working directory
+process.env.REGISTRY_PATH = process.env.REGISTRY_PATH || path.resolve(__dirname, "../../../registry");
+
 import { buildSkillGraph, filterEgoGraph, normalizeSkillId } from "../lib/skill-graph";
 import { GET as graphHandler } from "../app/api/skills/graph/route";
 

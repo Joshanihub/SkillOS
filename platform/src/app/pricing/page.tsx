@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle, Clock, MinusCircle } from "@phosphor-icons/react/dist/ssr";
 import { isBillingEnabled } from "@/lib/billing-availability";
+import { WaitlistForm } from "@/components/WaitlistForm";
 import styles from "./Pricing.module.css";
 
 export const metadata: Metadata = {
@@ -227,6 +228,31 @@ export default async function PricingPage() {
             ))}
           </div>
         </div>
+
+        {/* Waitlist — capture intent from visitors not ready to purchase */}
+        {!billingConfigured && (
+          <div
+            style={{
+              marginTop: "var(--space-16)",
+              paddingTop: "var(--space-12)",
+              borderTop: "1px solid var(--border-subtle)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: "var(--space-4)",
+              textAlign: "center",
+            }}
+          >
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", margin: 0 }}>
+              Paid plans aren&apos;t available yet — but you can reserve your spot.
+            </p>
+            <WaitlistForm
+              source="pricing"
+              heading="Join the early access list"
+              subheading="Be the first to know when Pro, Team, and Enterprise plans open. We'll reach out before public launch."
+            />
+          </div>
+        )}
       </div>
     </div>
   );

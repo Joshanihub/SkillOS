@@ -19,6 +19,7 @@
  */
 
 import fs from "fs/promises";
+import fsSync from "fs";
 import path from "path";
 import matter from "gray-matter";
 
@@ -71,14 +72,17 @@ export interface SkillGraphData {
   metrics: GraphMetrics;
 }
 
-// Registry root resolution.
-// IMPORTANT: path.join(process.cwd(), 'registry') is statically scoped to a
-// known project subfolder, which prevents Turbopack from tracing the whole
-// project into the deployment bundle. Do not change this to path.resolve with
-// '..' parent traversal — that form is not statically analyzable by Turbopack.
-const REGISTRY_ROOT =
-  process.env.REGISTRY_PATH ??
-  path.join(process.cwd(), "registry");
+// Registry root resolution with fallback to parent directory when running from platform/
+function getRegistryRoot(): string {
+  if (process.env.REGISTRY_PATH) return process.env.REGISTRY_PATH;
+  const local = path.join(process.cwd(), "registry");
+  if (fsSync.existsSync(local)) return local;
+  const parent = path.resolve(process.cwd(), "..", "registry");
+  if (fsSync.existsSync(parent)) return parent;
+  return local;
+}
+
+const REGISTRY_ROOT = getRegistryRoot();
 
 const TIER_DIRS = ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4"];
 

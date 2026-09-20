@@ -643,3 +643,39 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 - `prisma db push` → Exit code **0**, Neon in sync.
 - `tsc --noEmit` → Exit code **0**, zero type errors.
 
+---
+
+## BUILD Q — 50-Skill Canonical Registry Milestone & Pricing Waitlist Integration — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-09-20)  
+**Context:** Expands the canonical skill registry to exactly 50 skills across all 5 tiers, closing critical technical gaps in Data Science and Containerization, while adding early-access waitlist capture to `/pricing`.
+
+**Implementation Details:**
+- **50th Skill Milestone:**
+  - `registry/tier-1/data-science-specialist-v1.0.0.md` (49th): Statistical analysis, causal inference, dbt data pipelines, A/B experimentation, BI governance.
+  - `registry/tier-2/docker-specialist-v1.0.0.md` (50th): Multi-stage Dockerfiles, non-root execution, cache mounts, capability drops, signal propagation (`tini`), Docker Compose orchestration.
+  - Both skills satisfy all 13 SDS v1.1 components and pass all 4 admission tests (`node cli/dist/index.js validate`).
+- **Canonical Tier Distribution (50 Total):**
+  - Tier 0 (System Primaries): 6
+  - Tier 1 (Domain Specialists): 24
+  - Tier 2 (Tool & Language Specialists): 8
+  - Tier 3 (Design, Quality, Patterns): 10
+  - Tier 4 (Meta-Governance & Judgment): 2
+- **Pricing Waitlist Embed:**
+  - `platform/src/app/pricing/page.tsx`: Embedded `<WaitlistForm source="pricing" />` in a dedicated section beneath the pricing cards, capturing prospective Pro, Team, and Enterprise users while live Stripe price IDs are pending.
+- **Graph Engine Path Resilience:**
+  - `platform/src/lib/skill-graph.ts`: Dynamic `getRegistryRoot()` helper resolving the registry directory whether running from repo root or `platform/`.
+  - `platform/src/__tests__/skill-graph.test.ts`: Isolated test execution path.
+
+**Verification Proofs:**
+- `node cli/dist/index.js validate registry/tier-1/data-science-specialist-v1.0.0.md` → PASS (All 4 gates).
+- `node cli/dist/index.js validate registry/tier-2/docker-specialist-v1.0.0.md` → PASS (All 4 gates).
+- `npm run docs:propose:check` → `registry.skill_count: 50 (KNOWN)`.
+- `node cli/dist/index.js list` → `✓ 50 skills available`.
+- `npx tsx --test src/__tests__/skill-graph.test.ts` → 11/11 tests pass (0 failures).
+- `npm run test:grounding` → 8/8 pass.
+- `npm run test:adapters` → 11/11 pass.
+- `npm run test:decision-accountability` → 7/7 pass.
+- `npx tsc --noEmit` → Exit code **0**. Zero type errors.
+
+

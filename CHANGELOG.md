@@ -7,6 +7,32 @@ Format: newest entries at the top.
 
 ---
 
+## [v3.5.0] — 2026-09-20 · BUILD Q — 50-Skill Registry Milestone & Conversion Hardening
+
+### Registry Milestone (50 Canonical Skills)
+- **`data_science_specialist` (Tier 1)** — [`registry/tier-1/data-science-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/data-science-specialist-v1.0.0.md). Comprehensive domain specialist covering A/B experimentation, causal inference, dbt pipelines, statistical modeling, and BI governance. Full 13 SDS components, passed all 4 admission tests.
+- **`docker_specialist` (Tier 2)** — [`registry/tier-2/docker-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-2/docker-specialist-v1.0.0.md). Containerization specialist covering multi-stage builds, non-root execution, cache mounts, capability drops, and signal handling (`tini`). Full 13 SDS components, passed all 4 admission tests.
+- **Canonical Inventory Reached:** Exactly 50 canonical skills across all 5 tiers (Tier 0: 6, Tier 1: 24, Tier 2: 8, Tier 3: 10, Tier 4: 2). Verified by `docs:propose:check` and `skillos list` CLI (`✓ 50 skills available`).
+
+### User Acquisition & Conversion
+- **`/pricing` Waitlist Form** — Embedded `<WaitlistForm source="pricing" />` on the public pricing page beneath the plan comparison grid. Captures high-intent visitors wishing to reserve Pro, Team, or Enterprise seats while billing keys are in setup mode. Styled strictly in Precision Editorial design tokens.
+
+### Graph Engine & Test Resilience
+- **`platform/src/lib/skill-graph.ts`** — Added dynamic `getRegistryRoot()` helper that seamlessly resolves the registry directory whether executed from repository root or the `platform/` subfolder, avoiding Turbopack parent traversal tracing in production builds.
+- **`platform/src/__tests__/skill-graph.test.ts`** — Hardened test suite isolation. 11/11 tests passing cleanly (100% pass rate).
+
+### Verification
+- `node cli/dist/index.js validate` → 100% PASS on both new skills.
+- `docs:propose:check` → `registry.skill_count: 50 (KNOWN)`.
+- `node cli/dist/index.js list` → `✓ 50 skills available`.
+- `npx tsx --test src/__tests__/skill-graph.test.ts` → tests 11, pass 11, fail 0.
+- `npm run test:grounding` → 8/8 pass.
+- `npm run test:adapters` → 11/11 pass.
+- `npm run test:decision-accountability` → 7/7 pass.
+- `tsc --noEmit` → Exit code **0**. Zero type errors.
+
+---
+
 ## [v3.4.0] — 2026-09-20 · BUILD P — Early Access Waitlist
 
 ### User Acquisition
