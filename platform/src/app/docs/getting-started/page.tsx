@@ -253,7 +253,7 @@ function ChapterInstall({ onDone }: { onDone: () => void }) {
         lines={[
           { type: "comment", text: "Verify" },
           { type: "cmd", text: "skillos --version" },
-          { type: "output", text: "1.1.0" },
+          { type: "output", text: "1.2.0" },
         ]}
       />
 

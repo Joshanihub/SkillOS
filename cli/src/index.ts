@@ -13,7 +13,7 @@ const program = new Command();
 program
   .name("skillos")
   .description("SkillOS Command Line Interface & Automated MCP Connector")
-  .version("1.1.0");
+  .version("1.2.0");
 
 /* ── install / connect ── */
 program

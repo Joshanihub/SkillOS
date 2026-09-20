@@ -116,7 +116,7 @@ $ skillos connectors connect notion
     usage: "skillos --version",
     desc: "Prints the installed CLI version.",
     flags: [],
-    example: `$ skillos --version\n1.1.0`,
+    example: `$ skillos --version\n1.2.0`,
   },
 ];
 
