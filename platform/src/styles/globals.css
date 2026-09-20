@@ -1750,7 +1750,7 @@ hr {
 .grid--skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-5); }
 .skill-card { display: flex; flex-direction: column; padding: var(--space-6); background: var(--surface-0); border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); text-decoration: none; transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s; height: 100%; }
 .skill-card:hover { transform: translateY(-2px); border-color: var(--accent-border); box-shadow: var(--shadow-md); }
-.skill-card--ordinary { }
+.skill-card--ordinary { background: var(--surface-0); border-color: var(--border-subtle); }
 .skill-card--premium { background: var(--bg-surface); border-color: var(--border-default); }
 .skill-card__icon { width: 48px; height: 48px; border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; margin-bottom: var(--space-4); }
 .skill-card__domain { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-tertiary); font-weight: 700; margin-bottom: var(--space-2); }
