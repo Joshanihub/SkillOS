@@ -104,7 +104,7 @@ Current `.env` has placeholder values. Joshua must create real products in Strip
 ### Scope
 An interactive, multi-chapter tutorial page at `/docs/getting-started`:
 - **Chapter 1:** What SkillOS is (3-paragraph plain language, no jargon)
-- **Chapter 2:** Install the CLI (`npx @skillos/cli install`) — animated terminal demo
+- **Chapter 2:** Install the CLI (`npx skillos-cli install`) — animated terminal demo
 - **Chapter 3:** Browse the registry — link to `/skills` with a curated "start here" list
 - **Chapter 4:** Activate your first skill in Claude Desktop (screenshot guide)
 - **Chapter 5:** Connect a data source (connector walkthrough)
