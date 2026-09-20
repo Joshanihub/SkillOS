@@ -255,6 +255,48 @@
 - **Ecosystem Partners:** Multi-provider frontier model network (Anthropic, Gemini, OpenAI, Mistral), cloud database infrastructure (Neon PostgreSQL, Inngest, Model Context Protocol), and enterprise VPC integrations.
 - **Institutional Investor Portal:** Pre-seed SAFE investment summary ($1.5M target, $10M valuation cap, 18-month runway), founder narrative (Joshua Amani, Nairobi), and confidential deck request gateway.
 
+## PHASE-4.26 — SkillOS SDK Expansion (v1.1.0) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (Commit `2d907ab`)
+**Implementation Details:**
+- **Expanded `SkillOSClient`:** [`platform/src/lib/sdk.ts`](file:///c:/Dev/SkillOS/platform/src/lib/sdk.ts) expanded from 2 to 8 production methods:
+  - `activateSkill()`: Retrieves SDS governance system prompt by skill name. Throws typed `SkillOSError` with `SKILL_NOT_FOUND`.
+  - `listSkills()`: Queries live registry by tier, domain, accessLevel, or text search.
+  - `createWorkflow()`: Persists multi-skill workflow definitions to Neon DB.
+  - `runWorkflow()`: Enqueues a `WorkflowRun`.
+  - `getProjectMemory()`: Queries project memory layer with native PostgreSQL array tag matching (`has`, `hasSome`).
+  - `ingestKnowledge()`: Scrapes external documents via Tavily or persists plaintext knowledge directly.
+  - `getDecisionSummary()`: Computes real-time decision statistics from Decision Ledger with $\ge$10 evidence guard.
+- **Automated Verification:** [`platform/src/__tests__/sdk.test.ts`](file:///c:/Dev/SkillOS/platform/src/__tests__/sdk.test.ts) — 12 test suites, 32 assertions passing against live Neon PostgreSQL.
+- **Documentation:** [`docs/SDK-GUIDE.md`](file:///c:/Dev/SkillOS/docs/SDK-GUIDE.md) updated with full v1.1.0 method reference and error code table.
+
+---
+
+## BQ-13 — Stripe Billing Integration Dashboard & Subscription Portal — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED
+**Implementation Details:**
+- **RULE 7 Structured Error Contract:**
+  - [`platform/src/app/api/billing/checkout/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/billing/checkout/route.ts): Standardized all error responses with typed SCREAMING_SNAKE_CASE codes (`UNAUTHORIZED`, `BILLING_DISABLED`, `INVALID_REQUEST`, `INVALID_PLAN`, `STRIPE_PRICE_NOT_CONFIGURED`, `STRIPE_API_ERROR`). Wrapped Stripe checkout session creation in safe try/catch blocks.
+  - [`platform/src/app/api/billing/portal/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/billing/portal/route.ts): Standardized error codes (`UNAUTHORIZED`, `BILLING_DISABLED`, `NO_BILLING_ACCOUNT`, `STRIPE_PORTAL_ERROR`).
+  - [`platform/src/app/api/billing/webhook/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/billing/webhook/route.ts): Standardized error codes (`WEBHOOK_NOT_CONFIGURED`, `MISSING_SIGNATURE`, `INVALID_SIGNATURE`, `PROCESSING_FAILED`).
+- **Subscription & Billing Dashboard:**
+  - [`platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx): Interactive client component featuring:
+    - Active plan overview card with plan status badge, daily ordinary/premium quota consumption telemetry, and billing renewal dates.
+    - Customer Portal dispatch: "Manage Billing & Invoices" button triggers `/api/billing/portal` and redirects to Stripe Customer Portal for active subscribers.
+    - Tier upgrade grid (Pro $19/mo, Team $79/mo, Enterprise Custom) with interactive Monthly vs. Annual toggle (20% discount badge) and direct Stripe Checkout redirection via `/api/billing/checkout`.
+    - Truthful self-hosted/dev mode status banner when `BILLING_ENABLED=false` ensuring zero fake charges or mock transactions (Constitutional Rule & RULE 8 compliance).
+    - Query parameter alert banners for Stripe checkout completion (`?success=1`) and session cancellation (`?cancelled=1`).
+    - Comprehensive platform entitlements matrix comparing quotas, connectors, Studio authoring, and audit streams.
+  - [`platform/src/app/dashboard/subscription/Subscription.module.css`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/subscription/Subscription.module.css): Designed in strict adherence to Joshua's Precision Editorial design tokens, `@phosphor-icons/react`, zero emojis, and zero raw SVGs.
+  - [`platform/src/app/dashboard/subscription/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/subscription/page.tsx): Server component fetching authenticated session, live `prisma.subscription`, rate limit policies, and today's aggregate usage from Neon DB.
+- **Platform Navigation & Route Forwarding:**
+  - [`platform/src/app/dashboard/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/page.tsx): Subscription promoted in `PLATFORM_APPS` from `in-development` to `available` with direct link to `/dashboard/subscription`.
+  - [`platform/src/app/dashboard/billing/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/billing/page.tsx): Updated to preserve and forward all search parameters (e.g. `?success=1`, `?session_id=...`, `?cancelled=1`) from Stripe redirect callbacks to `/dashboard/subscription`.
+- **Automated Verification:**
+  - [`platform/src/__tests__/billing.test.ts`](file:///c:/Dev/SkillOS/platform/src/__tests__/billing.test.ts): 8/8 unit tests passing verifying `isBillingEnabled` environment permutations and RULE 7 error contracts across checkout, portal, and webhook endpoints.
+  - `npx tsc --noEmit`: Exit code **0**. Zero type errors across all platform routes.
+
 ---
 
 *Last updated: 2026-09-20*

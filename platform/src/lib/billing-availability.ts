@@ -1,5 +1,3 @@
-import "server-only";
-
 /**
  * Payment actions stay disabled until an operator explicitly enables billing
  * and all minimum Stripe configuration is present. Possessing a key alone must

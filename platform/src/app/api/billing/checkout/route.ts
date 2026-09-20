@@ -70,67 +70,81 @@ async function getOrCreateStripeCustomer(
 // ── Route handler ─────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
+  let session;
+  try {
+    session = await auth();
+  } catch {
+    session = null;
+  }
+
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
   }
   if (!isBillingEnabled()) {
-    return NextResponse.json({ error: "Billing is not enabled in this environment" }, { status: 503 });
+    return NextResponse.json({ error: "Billing is not enabled in this environment", code: "BILLING_DISABLED" }, { status: 503 });
   }
 
   let body: { plan?: string; interval?: string };
   try {
     body = await req.json() as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid JSON body", code: "INVALID_REQUEST" }, { status: 400 });
   }
 
   const plan     = (body.plan     ?? "pro")     as "pro" | "team";
   const interval = (body.interval ?? "monthly") as "monthly" | "annual";
 
   if (!["pro", "team"].includes(plan)) {
-    return NextResponse.json({ error: "plan must be 'pro' or 'team'" }, { status: 400 });
+    return NextResponse.json({ error: "plan must be 'pro' or 'team'", code: "INVALID_PLAN" }, { status: 400 });
   }
 
   const priceId = PRICE_IDS[plan]?.[interval];
   if (!priceId) {
     return NextResponse.json(
-      { error: `STRIPE_PRICE_${plan.toUpperCase()}_${interval.toUpperCase()} is not configured in environment variables.` },
+      {
+        error: `STRIPE_PRICE_${plan.toUpperCase()}_${interval.toUpperCase()} is not configured in environment variables.`,
+        code: "STRIPE_PRICE_NOT_CONFIGURED",
+      },
       { status: 503 },
     );
   }
 
-  const stripe = getStripe();
+  try {
+    const stripe = getStripe();
 
-  const user = await prisma.user.findUnique({
-    where:  { id: session.user.id },
-    select: { email: true, name: true },
-  });
+    const user = await prisma.user.findUnique({
+      where:  { id: session.user.id },
+      select: { email: true, name: true },
+    });
 
-  const customerId = await getOrCreateStripeCustomer(
-    stripe,
-    session.user.id,
-    user?.email,
-    user?.name,
-  );
+    const customerId = await getOrCreateStripeCustomer(
+      stripe,
+      session.user.id,
+      user?.email,
+      user?.name,
+    );
 
-  const baseUrl = process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000";
+    const baseUrl = process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000";
 
-  const checkoutSession = await stripe.checkout.sessions.create({
-    customer:   customerId,
-    mode:       "subscription",
-    line_items: [{ price: priceId, quantity: 1 }],
-    success_url: `${baseUrl}/dashboard/billing?success=1&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url:  `${baseUrl}/pricing?cancelled=1`,
-    metadata:    { skillos_user_id: session.user.id, plan, interval },
-    subscription_data: {
-      metadata: { skillos_user_id: session.user.id, plan },
-    },
-    allow_promotion_codes: true,
-    billing_address_collection: "auto",
-    // Africa-friendly: accept M-Pesa, cards, bank transfers
-    payment_method_types: ["card"],
-  });
+    const checkoutSession = await stripe.checkout.sessions.create({
+      customer:   customerId,
+      mode:       "subscription",
+      line_items: [{ price: priceId, quantity: 1 }],
+      success_url: `${baseUrl}/dashboard/billing?success=1&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url:  `${baseUrl}/dashboard/subscription?cancelled=1`,
+      metadata:    { skillos_user_id: session.user.id, plan, interval },
+      subscription_data: {
+        metadata: { skillos_user_id: session.user.id, plan },
+      },
+      allow_promotion_codes: true,
+      billing_address_collection: "auto",
+      payment_method_types: ["card"],
+    });
 
-  return NextResponse.json({ url: checkoutSession.url });
+    return NextResponse.json({ url: checkoutSession.url });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to create checkout session";
+    process.stderr.write(`[Checkout] Error for user=${session.user.id}: ${message}\n`);
+    return NextResponse.json({ error: message, code: "STRIPE_API_ERROR" }, { status: 500 });
+  }
 }

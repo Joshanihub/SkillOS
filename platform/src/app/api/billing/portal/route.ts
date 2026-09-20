@@ -27,12 +27,18 @@ function getStripe(): Stripe {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
+  let session;
+  try {
+    session = await auth();
+  } catch {
+    session = null;
+  }
+
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
   }
   if (!isBillingEnabled()) {
-    return NextResponse.json({ error: "Billing is not enabled in this environment" }, { status: 503 });
+    return NextResponse.json({ error: "Billing is not enabled in this environment", code: "BILLING_DISABLED" }, { status: 503 });
   }
 
   const subscription = await prisma.subscription.findUnique({
@@ -42,18 +48,24 @@ export async function POST(req: NextRequest) {
 
   if (!subscription?.paymentCustomerId) {
     return NextResponse.json(
-      { error: "No billing account found. Please upgrade to a paid plan first." },
+      { error: "No billing account found. Please upgrade to a paid plan first.", code: "NO_BILLING_ACCOUNT" },
       { status: 404 },
     );
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000";
-  const stripe  = getStripe();
+  try {
+    const baseUrl = process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000";
+    const stripe  = getStripe();
 
-  const portalSession = await stripe.billingPortal.sessions.create({
-    customer:   subscription.paymentCustomerId,
-    return_url: `${baseUrl}/dashboard/billing`,
-  });
+    const portalSession = await stripe.billingPortal.sessions.create({
+      customer:   subscription.paymentCustomerId,
+      return_url: `${baseUrl}/dashboard/subscription`,
+    });
 
-  return NextResponse.json({ url: portalSession.url });
+    return NextResponse.json({ url: portalSession.url });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to create customer portal session";
+    process.stderr.write(`[Portal] Error for user=${session.user.id}: ${message}\n`);
+    return NextResponse.json({ error: message, code: "STRIPE_PORTAL_ERROR" }, { status: 500 });
+  }
 }

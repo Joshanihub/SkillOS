@@ -148,7 +148,7 @@ const PLATFORM_APPS = [
   { href: "/dashboard/workflows", icon: Robot, title: "Workflow Drafts", description: "Save automation designs before activation.", status: "available" },
   { href: "/connectors", icon: PuzzlePiece, title: "Connectors", description: "Review supported connection types.", status: "available" },
   { href: "/studio", icon: Microphone, title: "Skill Studio", description: "Record a skill for human review.", status: "available" },
-  { href: "/dashboard/subscription", icon: CreditCard, title: "Subscription", description: "Account billing is pending payment setup.", status: "in-development" },
+  { href: "/dashboard/subscription", icon: CreditCard, title: "Subscription", description: "Manage subscription plan, invoices, and payment methods.", status: "available" },
   { href: "/dashboard/workforce", icon: UsersThree, title: "AI Workforce", description: "Manage teams, collaborative agents, and pooled resources.", status: "available" },
   { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project intelligence and decision context.", status: "available" },
   { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Log AI-assisted decisions and track human vs. AI alignment.", status: "available" },

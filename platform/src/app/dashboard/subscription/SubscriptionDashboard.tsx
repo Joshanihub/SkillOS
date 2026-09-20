@@ -1,0 +1,689 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Buildings,
+  CheckCircle,
+  CircleNotch,
+  Clock,
+  CreditCard,
+  Lightning,
+  ShieldCheck,
+  Sparkle,
+  WarningCircle,
+  XCircle,
+} from "@phosphor-icons/react";
+import styles from "./Subscription.module.css";
+
+export interface SubscriptionData {
+  id: string;
+  plan: string;
+  status: string;
+  paymentProvider: string | null;
+  paymentCustomerId: string | null;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  trialEndsAt: string | null;
+}
+
+export interface QuotaMetrics {
+  ordinaryUsed: number;
+  ordinaryQuota: number | null;
+  premiumUsed: number;
+  premiumQuota: number | null;
+}
+
+interface SubscriptionDashboardProps {
+  user: {
+    id: string;
+    name?: string | null;
+    email?: string | null;
+    plan: string;
+    orgSlug?: string | null;
+  };
+  subscription: SubscriptionData | null;
+  billingEnabled: boolean;
+  searchParams: {
+    success?: string;
+    cancelled?: string;
+    canceled?: string;
+    session_id?: string;
+  };
+  quotaMetrics: QuotaMetrics;
+}
+
+const PLAN_INFO: Record<string, { name: string; tag: string; description: string }> = {
+  free: {
+    name: "Free",
+    tag: "Open Access",
+    description: "Open access to ordinary skills, public registry, and MCP runtime integration.",
+  },
+  pro: {
+    name: "Pro",
+    tag: "Individual Practitioner",
+    description: "Full access to premium skills, connectors, Skill Studio, and higher daily quotas.",
+  },
+  team: {
+    name: "Team",
+    tag: "Organization & Collaborative",
+    description: "Pooled organizational quotas, multi-seat admin governance, and shared memory.",
+  },
+  enterprise: {
+    name: "Enterprise",
+    tag: "Sovereign & Dedicated",
+    description: "Dedicated deployment, custom SLAs, unlimited activations, and custom domain skills.",
+  },
+};
+
+export default function SubscriptionDashboard({
+  user,
+  subscription,
+  billingEnabled,
+  searchParams,
+  quotaMetrics,
+}: SubscriptionDashboardProps) {
+  const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
+  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [errorNotice, setErrorNotice] = useState<{ message: string; code?: string } | null>(null);
+  const [showSuccess, setShowSuccess] = useState(Boolean(searchParams.success));
+  const [showCancelled, setShowCancelled] = useState(Boolean(searchParams.cancelled || searchParams.canceled));
+
+  const currentPlan = (subscription?.plan ?? user.plan ?? "free").toLowerCase();
+  const subscriptionStatus = subscription?.status ?? "active";
+  const planDetails = PLAN_INFO[currentPlan] ?? PLAN_INFO.free;
+
+  const formatDate = (iso: string | null) => {
+    if (!iso) return "—";
+    try {
+      return new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }).format(new Date(iso));
+    } catch {
+      return iso;
+    }
+  };
+
+  const handleUpgrade = async (targetPlan: "pro" | "team") => {
+    setErrorNotice(null);
+    if (!billingEnabled) {
+      setErrorNotice({
+        message: "Billing checkout is not enabled in this environment. Configure Stripe credentials to activate live transactions.",
+        code: "BILLING_DISABLED",
+      });
+      return;
+    }
+
+    setLoadingPlan(targetPlan);
+    try {
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: targetPlan, interval }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorNotice({
+          message: data.error || "Failed to initiate Stripe Checkout session.",
+          code: data.code || "CHECKOUT_FAILED",
+        });
+        setLoadingPlan(null);
+        return;
+      }
+
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        setErrorNotice({ message: "No checkout URL returned from billing service.", code: "NO_URL" });
+        setLoadingPlan(null);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Network error during checkout initiation";
+      setErrorNotice({ message: msg, code: "NETWORK_ERROR" });
+      setLoadingPlan(null);
+    }
+  };
+
+  const handleOpenPortal = async () => {
+    setErrorNotice(null);
+    if (!billingEnabled) {
+      setErrorNotice({
+        message: "Customer portal is not enabled in this environment. Configure Stripe credentials to activate portal sessions.",
+        code: "BILLING_DISABLED",
+      });
+      return;
+    }
+
+    setPortalLoading(true);
+    try {
+      const res = await fetch("/api/billing/portal", {
+        method: "POST",
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorNotice({
+          message: data.error || "Failed to open Stripe Customer Portal.",
+          code: data.code || "PORTAL_FAILED",
+        });
+        setPortalLoading(false);
+        return;
+      }
+
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        setErrorNotice({ message: "No portal URL returned.", code: "NO_URL" });
+        setPortalLoading(false);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Network error connecting to customer portal";
+      setErrorNotice({ message: msg, code: "NETWORK_ERROR" });
+      setPortalLoading(false);
+    }
+  };
+
+  return (
+    <div className={styles.container}>
+      <nav className="breadcrumb" aria-label="Breadcrumb" style={{ marginBottom: "var(--space-6)" }}>
+        <Link href="/dashboard" className="breadcrumb__link">Dashboard</Link>
+        <span className="breadcrumb__sep" aria-hidden="true">›</span>
+        <span className="breadcrumb__current">Subscription</span>
+      </nav>
+
+      <header className={styles.header}>
+        <div className={styles.headerIcon}>
+          <CreditCard size={36} weight="duotone" aria-hidden="true" />
+        </div>
+        <h1>Subscription &amp; Billing</h1>
+        <p className={styles.headerSubtitle}>
+          Inspect your active plan, manage renewal schedules and payment methods via Stripe, or upgrade your organization&apos;s governance capacity.
+        </p>
+      </header>
+
+      {/* ── Alerts & Status Banners ── */}
+
+      {showSuccess && (
+        <div className={`${styles.banner} ${styles.bannerSuccess}`} role="alert">
+          <CheckCircle size={22} weight="duotone" className={styles.bannerIcon} aria-hidden="true" />
+          <div style={{ flexGrow: 1 }}>
+            <div className={styles.bannerTitle}>Subscription Activated</div>
+            <p className={styles.bannerText}>
+              Your checkout completed successfully. Your plan quotas and entitlements have been synchronized with the live ledger.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowSuccess(false)}
+            aria-label="Dismiss success notification"
+            style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--text-tertiary)" }}
+          >
+            <XCircle size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {showCancelled && (
+        <div className={`${styles.banner} ${styles.bannerNotice}`} role="status">
+          <Clock size={22} weight="duotone" className={styles.bannerIcon} aria-hidden="true" />
+          <div style={{ flexGrow: 1 }}>
+            <div className={styles.bannerTitle}>Checkout Cancelled</div>
+            <p className={styles.bannerText}>
+              The checkout session was canceled. Your existing subscription status and account quotas remain unchanged.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCancelled(false)}
+            aria-label="Dismiss cancellation notification"
+            style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--text-tertiary)" }}
+          >
+            <XCircle size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {errorNotice && (
+        <div className={`${styles.banner} ${styles.bannerError}`} role="alert">
+          <WarningCircle size={22} weight="duotone" className={styles.bannerIcon} aria-hidden="true" />
+          <div style={{ flexGrow: 1 }}>
+            <div className={styles.bannerTitle}>
+              Billing Action Error {errorNotice.code && `(${errorNotice.code})`}
+            </div>
+            <p className={styles.bannerText}>{errorNotice.message}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorNotice(null)}
+            aria-label="Dismiss error notification"
+            style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--text-tertiary)" }}
+          >
+            <XCircle size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {!billingEnabled && (
+        <div className={`${styles.banner} ${styles.bannerWarning}`} role="note">
+          <Clock size={22} weight="duotone" className={styles.bannerIcon} aria-hidden="true" />
+          <div>
+            <div className={styles.bannerTitle}>Self-Hosted / Staging Deployment</div>
+            <p className={styles.bannerText}>
+              Stripe billing is not configured in this environment (<code>BILLING_ENABLED=false</code>). Plan quotas reflect the database record directly. In production, setting Stripe API keys activates live payment processing.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* ── Active Plan Summary Card ── */}
+
+      <section className={styles.currentPlanCard} aria-labelledby="active-plan-title">
+        <div className={styles.planCardTop}>
+          <div className={styles.planMeta}>
+            <div className={styles.planTitleRow}>
+              <h2 id="active-plan-title" className={styles.planName}>{planDetails.name} Plan</h2>
+              <span className={`badge badge--${currentPlan}`}>{planDetails.tag}</span>
+              {subscriptionStatus === "active" && (
+                <span className="badge" style={{ background: "var(--green-subtle)", color: "var(--green)", border: "1px solid rgba(34,197,94,0.3)" }}>
+                  Active
+                </span>
+              )}
+              {subscriptionStatus === "past_due" && (
+                <span className="badge" style={{ background: "var(--amber-subtle)", color: "var(--amber)", border: "1px solid rgba(245,158,11,0.3)" }}>
+                  Past Due
+                </span>
+              )}
+              {subscriptionStatus === "cancelled" && (
+                <span className="badge" style={{ background: "var(--surface-2)", color: "var(--text-tertiary)" }}>
+                  Cancelled
+                </span>
+              )}
+            </div>
+            <p className={styles.planDescription}>{planDetails.description}</p>
+          </div>
+
+          <div className={styles.planActions}>
+            {subscription?.paymentCustomerId ? (
+              <button
+                type="button"
+                onClick={handleOpenPortal}
+                disabled={portalLoading || !billingEnabled}
+                className={`btn btn--secondary ${!billingEnabled ? styles.actionBtnDisabled : ""}`}
+                id="manage-billing-portal-btn"
+              >
+                {portalLoading ? (
+                  <>
+                    <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
+                    Opening Portal...
+                  </>
+                ) : (
+                  <>
+                    <ArrowUpRight size={16} aria-hidden="true" />
+                    Manage Billing &amp; Invoices
+                  </>
+                )}
+              </button>
+            ) : currentPlan === "free" ? (
+              <a href="#available-plans" className="btn btn--primary">
+                <Lightning size={16} weight="fill" aria-hidden="true" />
+                Upgrade Plan
+              </a>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Telemetry / Metadata breakdown */}
+        <div className={styles.telemetryGrid}>
+          <div className={styles.telemetryItem}>
+            <span className={styles.telemetryLabel}>Ordinary Skills</span>
+            <span className={styles.telemetryValue}>
+              {quotaMetrics.ordinaryUsed} / {quotaMetrics.ordinaryQuota !== null ? quotaMetrics.ordinaryQuota : "∞"} / day
+            </span>
+          </div>
+
+          <div className={styles.telemetryItem}>
+            <span className={styles.telemetryLabel}>Premium Skills</span>
+            <span className={styles.telemetryValue}>
+              {quotaMetrics.premiumUsed} / {quotaMetrics.premiumQuota !== null ? quotaMetrics.premiumQuota : "∞"} / day
+            </span>
+          </div>
+
+          <div className={styles.telemetryItem}>
+            <span className={styles.telemetryLabel}>Billing Period End</span>
+            <span className={styles.telemetryValue}>
+              {formatDate(subscription?.currentPeriodEnd ?? null)}
+            </span>
+          </div>
+
+          <div className={styles.telemetryItem}>
+            <span className={styles.telemetryLabel}>Payment Rail</span>
+            <span className={styles.telemetryValue}>
+              {subscription?.paymentProvider ? `${subscription.paymentProvider.toUpperCase()} Verified` : "Local Database"}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Plan Switcher / Upgrade Grid ── */}
+
+      <section className={styles.plansSection} id="available-plans" aria-labelledby="plans-section-title">
+        <div className={styles.plansSectionHeader}>
+          <div>
+            <h2 id="plans-section-title" className={styles.plansSectionTitle}>Available Plans &amp; Capabilities</h2>
+            <p className={styles.plansSectionDesc}>
+              Choose the tier that matches your production throughput and team governance requirements.
+            </p>
+          </div>
+
+          {/* Billing Interval Toggle */}
+          <div className={styles.intervalToggle} role="radiogroup" aria-label="Billing frequency">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={interval === "monthly"}
+              className={`${styles.toggleBtn} ${interval === "monthly" ? styles.toggleBtnActive : ""}`}
+              onClick={() => setInterval("monthly")}
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={interval === "annual"}
+              className={`${styles.toggleBtn} ${interval === "annual" ? styles.toggleBtnActive : ""}`}
+              onClick={() => setInterval("annual")}
+            >
+              Annual
+              <span className={styles.discountBadge}>Save 20%</span>
+            </button>
+          </div>
+        </div>
+
+        <div className={styles.plansGrid}>
+          {/* Pro Plan Card */}
+          <div className={`${styles.planCard} ${currentPlan === "free" ? styles.planCardHighlight : ""}`}>
+            {currentPlan === "free" && (
+              <div className={styles.featuredBadge}>Recommended</div>
+            )}
+            <div className={styles.cardHeader}>
+              <h3 className={styles.cardPlanName}>Pro</h3>
+              <p className={styles.cardPlanDesc}>
+                For senior engineers and specialists requiring unmetered access to advanced skills and persistent memory.
+              </p>
+            </div>
+
+            <div className={styles.cardPricing}>
+              <span className={styles.cardPrice}>
+                {interval === "monthly" ? "$19" : "$190"}
+              </span>
+              <span className={styles.cardInterval}>
+                {interval === "monthly" ? "/ month" : "/ year (2 mo free)"}
+              </span>
+            </div>
+
+            <ul className={styles.featuresList}>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span><strong>200 ordinary</strong> skill activations / day</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span><strong>20 premium</strong> skill activations / day</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>Full access to 15+ external database connectors</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>Skill Studio: record, author &amp; validate custom skills</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>Up to 5 persistent MCP API keys</span>
+              </li>
+            </ul>
+
+            <div className={styles.cardAction}>
+              {currentPlan === "pro" ? (
+                <button type="button" disabled className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnDisabled}`}>
+                  <ShieldCheck size={16} weight="fill" aria-hidden="true" />
+                  Current Active Plan
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleUpgrade("pro")}
+                  disabled={loadingPlan === "pro" || !billingEnabled}
+                  className={`${styles.actionBtn} ${styles.actionBtnPrimary} ${!billingEnabled ? styles.actionBtnDisabled : ""}`}
+                  id="upgrade-pro-btn"
+                >
+                  {loadingPlan === "pro" ? (
+                    <>
+                      <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
+                      Redirecting to Stripe...
+                    </>
+                  ) : (
+                    <>
+                      <span>Upgrade to Pro</span>
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Team Plan Card */}
+          <div className={`${styles.planCard} ${currentPlan === "pro" ? styles.planCardHighlight : ""}`}>
+            <div className={styles.cardHeader}>
+              <h3 className={styles.cardPlanName}>Team</h3>
+              <p className={styles.cardPlanDesc}>
+                For cross-functional teams collaborating with shared quota pools, team memory, and administrative control.
+              </p>
+            </div>
+
+            <div className={styles.cardPricing}>
+              <span className={styles.cardPrice}>
+                {interval === "monthly" ? "$79" : "$790"}
+              </span>
+              <span className={styles.cardInterval}>
+                {interval === "monthly" ? "/ month · 10 seats" : "/ year · 10 seats"}
+              </span>
+            </div>
+
+            <ul className={styles.featuresList}>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span><strong>500 ordinary</strong> pooled activations / day</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span><strong>100 premium</strong> pooled activations / day</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>Organization-shared connectors &amp; database probes</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>Shared team memory layer &amp; cross-session context</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>Up to 25 programmatic API keys with role scoping</span>
+              </li>
+            </ul>
+
+            <div className={styles.cardAction}>
+              {currentPlan === "team" ? (
+                <button type="button" disabled className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnDisabled}`}>
+                  <ShieldCheck size={16} weight="fill" aria-hidden="true" />
+                  Current Active Plan
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleUpgrade("team")}
+                  disabled={loadingPlan === "team" || !billingEnabled}
+                  className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${!billingEnabled ? styles.actionBtnDisabled : ""}`}
+                  id="upgrade-team-btn"
+                >
+                  {loadingPlan === "team" ? (
+                    <>
+                      <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
+                      Redirecting to Stripe...
+                    </>
+                  ) : (
+                    <>
+                      <span>Upgrade to Team</span>
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Enterprise Card */}
+          <div className={styles.planCard}>
+            <div className={styles.cardHeader}>
+              <h3 className={styles.cardPlanName}>Enterprise</h3>
+              <p className={styles.cardPlanDesc}>
+                For defense, healthcare, and financial institutions requiring sovereign VPC deployment and custom compliance.
+              </p>
+            </div>
+
+            <div className={styles.cardPricing}>
+              <span className={styles.cardPrice}>Custom</span>
+              <span className={styles.cardInterval}>Contract &amp; SLA</span>
+            </div>
+
+            <ul className={styles.featuresList}>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>Unlimited skill activations &amp; custom domain models</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>HIPAA, SOC 2 Type II, and NDPA compliance governance</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>On-premises or sovereign cloud tenant isolation</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>Dedicated Enterprise Success Engineer &amp; 99.99% SLA</span>
+              </li>
+              <li className={styles.featureItem}>
+                <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
+                <span>Custom connector integration &amp; private skill registry</span>
+              </li>
+            </ul>
+
+            <div className={styles.cardAction}>
+              {currentPlan === "enterprise" ? (
+                <button type="button" disabled className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnDisabled}`}>
+                  <Buildings size={16} weight="fill" aria-hidden="true" />
+                  Current Active Plan
+                </button>
+              ) : (
+                <a
+                  href="mailto:enterprise@skillos.dev?subject=Enterprise%20Inquiry"
+                  className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}
+                  id="contact-enterprise-btn"
+                >
+                  <span>Contact Sales</span>
+                  <ArrowUpRight size={16} aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Entitlements Matrix Comparison ── */}
+
+      <section className={styles.entitlementsSection} aria-labelledby="entitlements-matrix-title">
+        <h2 id="entitlements-matrix-title" className={styles.entitlementsTitle}>Platform Entitlements Matrix</h2>
+        <p className={styles.entitlementsSubtitle}>
+          Complete structural comparison of execution limits, storage retention, and multi-provider models.
+        </p>
+
+        <div style={{ overflowX: "auto" }}>
+          <table className={styles.entitlementsTable}>
+            <thead>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col" className={currentPlan === "free" ? styles.activePlanCol : ""}>Free</th>
+                <th scope="col" className={currentPlan === "pro" ? styles.activePlanCol : ""}>Pro</th>
+                <th scope="col" className={currentPlan === "team" ? styles.activePlanCol : ""}>Team</th>
+                <th scope="col" className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Enterprise</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className={styles.featureNameCell}>Daily Ordinary Skill Activations</td>
+                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>10 / day</td>
+                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>200 / day</td>
+                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>500 / day (pooled)</td>
+                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Unlimited</td>
+              </tr>
+              <tr>
+                <td className={styles.featureNameCell}>Daily Premium Skill Activations</td>
+                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>—</td>
+                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>20 / day</td>
+                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>100 / day (pooled)</td>
+                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Unlimited</td>
+              </tr>
+              <tr>
+                <td className={styles.featureNameCell}>External Database Connectors</td>
+                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>Browse only</td>
+                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>Full access (15+)</td>
+                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>Shared team connectors</td>
+                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Custom VPC connectors</td>
+              </tr>
+              <tr>
+                <td className={styles.featureNameCell}>Skill Studio &amp; Authoring</td>
+                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>View submissions</td>
+                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>Author &amp; validate</td>
+                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>Team private registry</td>
+                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Dedicated air-gapped registry</td>
+              </tr>
+              <tr>
+                <td className={styles.featureNameCell}>Persistent MCP API Keys</td>
+                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>1 key</td>
+                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>5 keys</td>
+                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>25 keys</td>
+                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Unlimited keys</td>
+              </tr>
+              <tr>
+                <td className={styles.featureNameCell}>Decision Ledger Stream &amp; Webhooks</td>
+                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>Standard logging</td>
+                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>Signed HMAC stream</td>
+                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>Multi-endpoint audit stream</td>
+                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>SIEM &amp; Splunk / Datadog sync</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Footer environment notice */}
+      <footer className={styles.envNote}>
+        <Sparkle size={14} aria-hidden="true" />
+        <span>
+          SkillOS Subscription Gateway · Dual licensed Apache 2.0 / BSL 1.1 · Stripe API 2026-08-26.dahlia
+        </span>
+      </footer>
+    </div>
+  );
+}
