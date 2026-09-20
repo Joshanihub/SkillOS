@@ -105,7 +105,7 @@ export function resolveSkillosServerEntry(options: InstallOptions): Record<strin
   if (!chosenPath) {
     return {
       command: "npx",
-      args: ["-y", "@skillos/cli", "serve"],
+      args: ["-y", "skillos-cli", "serve"],
       env: {
         NODE_ENV: "production",
       },
@@ -284,11 +284,35 @@ export async function testMcpHandshake(): Promise<boolean> {
       resolve(false);
     }, 5000);
 
+    // Send initial JSON-RPC initialize request
+    const initMsg = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2024-11-05",
+        capabilities: {},
+        clientInfo: {
+          name: "skillos-doctor",
+          version: "1.0.0",
+        },
+      },
+    }) + "\n";
+
+    const sendInit = () => {
+      if (!initialized && child.stdin?.writable) {
+        child.stdin.write(initMsg);
+      }
+    };
+
     child.stderr?.on("data", (chunk: Buffer) => {
       // MCP runtime outputs diagnostic info to stderr
       const text = chunk.toString();
       if (text.includes("SkillOS Runtime")) {
         process.stderr.write(chalk.gray(`  [stderr] ${text.trim()}\n`));
+      }
+      if (text.includes("Connected via stdio")) {
+        sendInit();
       }
     });
 
@@ -339,20 +363,7 @@ export async function testMcpHandshake(): Promise<boolean> {
     });
 
     // Send initial JSON-RPC initialize request
-    const initMsg = JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2024-11-05",
-        capabilities: {},
-        clientInfo: {
-          name: "skillos-doctor",
-          version: "1.0.0",
-        },
-      },
-    }) + "\n";
-    child.stdin?.write(initMsg);
+    sendInit();
 
     child.on("error", (err) => {
       clearTimeout(timeout);

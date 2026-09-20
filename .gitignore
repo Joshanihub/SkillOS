@@ -94,6 +94,7 @@ build/
 dist/
 *.tar.gz
 *.zip
+*.tgz
 
 ### Logs ###
 *.log

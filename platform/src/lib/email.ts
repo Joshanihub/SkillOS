@@ -18,7 +18,7 @@
 
 import { Resend } from "resend";
 
-const FROM = process.env.RESEND_FROM_EMAIL ?? "noreply@skillos.dev";
+const FROM = process.env.RESEND_FROM_EMAIL ?? "noreply@founderskillos.xyz";
 
 /** Returns a Resend client or null when the key is not configured. */
 function getResend(): Resend | null {
@@ -65,7 +65,7 @@ function htmlShell(title: string, bodyHtml: string): string {
   <div class="wrapper">
     <div class="header"><h1>SkillOS</h1></div>
     <div class="body">${bodyHtml}</div>
-    <div class="footer">SkillOS · Built in Nairobi, Kenya · <a href="https://skillos.dev" style="color:#E8601F;">skillos.dev</a></div>
+    <div class="footer">SkillOS · Built in Nairobi, Kenya · <a href="https://founderskillos.xyz" style="color:#E8601F;">founderskillos.xyz</a></div>
   </div>
 </body>
 </html>`;
@@ -87,9 +87,9 @@ export async function sendWelcomeEmail(user: EmailUser): Promise<void> {
     <p>Your SkillOS account is ready. You're on the <span class="badge">Free</span> plan — you can activate any ordinary-tier skill immediately.</p>
     <p>A few things worth knowing:</p>
     <ul>
-      <li>Browse the <a href="https://skillos.dev/skills" style="color:#E8601F;">skill registry</a> to find skills that match your domain.</li>
-      <li>Use the <a href="https://skillos.dev/dashboard" style="color:#E8601F;">dashboard</a> to manage workflows and connectors.</li>
-      <li>Contribute a skill via the <a href="https://skillos.dev/studio" style="color:#E8601F;">Skill Studio</a> — every accepted contribution is credited to you.</li>
+      <li>Browse the <a href="https://founderskillos.xyz/skills" style="color:#E8601F;">skill registry</a> to find skills that match your domain.</li>
+      <li>Use the <a href="https://founderskillos.xyz/dashboard" style="color:#E8601F;">dashboard</a> to manage workflows and connectors.</li>
+      <li>Contribute a skill via the <a href="https://founderskillos.xyz/studio" style="color:#E8601F;">Skill Studio</a> — every accepted contribution is credited to you.</li>
     </ul>
     <p>Questions? Reply to this email or open an issue on <a href="https://github.com/Joshanihub/SkillOS" style="color:#E8601F;">GitHub</a>.</p>
   `);
@@ -125,7 +125,7 @@ export async function sendContributionApprovedEmail(
     <p>Hi ${name},</p>
     <p>Great news — your skill contribution <strong>${skillName}</strong> has been reviewed and <strong>approved</strong>. It is now live in the SkillOS registry.</p>
     <p>Thank you for improving the platform. Your contribution is credited to your profile.</p>
-    <p>You can view the published skill in the <a href="https://skillos.dev/skills" style="color:#E8601F;">skill registry</a>.</p>
+    <p>You can view the published skill in the <a href="https://founderskillos.xyz/skills" style="color:#E8601F;">skill registry</a>.</p>
   `);
 
   try {
@@ -164,7 +164,7 @@ export async function sendContributionRejectedEmail(
     <p>Hi ${name},</p>
     <p>Your skill contribution <strong>${skillName}</strong> was reviewed and was not accepted in its current form.</p>
     ${notesBlock}
-    <p>You are welcome to revise and resubmit via the <a href="https://skillos.dev/studio" style="color:#E8601F;">Skill Studio</a>. If you have questions about the feedback, reply to this email.</p>
+    <p>You are welcome to revise and resubmit via the <a href="https://founderskillos.xyz/studio" style="color:#E8601F;">Skill Studio</a>. If you have questions about the feedback, reply to this email.</p>
   `);
 
   try {
@@ -199,7 +199,7 @@ export async function sendUpgradeReceiptEmail(
     <p>Hi ${name},</p>
     <p>Your upgrade to the <span class="badge">${planLabel}</span> plan is confirmed. You now have access to premium skills, higher rate limits, and all plan features.</p>
     <p>A receipt for this charge has been sent by Stripe separately. If you have billing questions, reply to this email with your account email and we'll look into it.</p>
-    <p>Head to your <a href="https://skillos.dev/dashboard" style="color:#E8601F;">dashboard</a> to start using your new plan.</p>
+    <p>Head to your <a href="https://founderskillos.xyz/dashboard" style="color:#E8601F;">dashboard</a> to start using your new plan.</p>
   `);
 
   try {

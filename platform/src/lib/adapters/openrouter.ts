@@ -35,7 +35,7 @@ export class OpenRouterAdapter implements ModelAdapter {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
-        "HTTP-Referer": "https://skillos.dev",
+        "HTTP-Referer": "https://founderskillos.xyz",
         "X-Title": "SkillOS",
       },
       body: JSON.stringify({

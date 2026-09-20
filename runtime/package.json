@@ -4,6 +4,26 @@
   "description": "SkillOS MCP Runtime — exposes the SkillOS skill registry as activatable MCP tools",
   "type": "module",
   "main": "dist/index.js",
+  "bin": {
+    "skillos-mcp-server": "dist/index.js"
+  },
+  "files": [
+    "dist/*.js",
+    "dist/*.d.ts",
+    "dist/*.map",
+    "!dist/tests/**",
+    "CONNECTION-GUIDE.md",
+    "LICENSE"
+  ],
+  "author": "Joshua Amani",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "skillos",
+    "claude",
+    "cursor",
+    "ai-agents"
+  ],
   "scripts": {
     "build": "tsc",
     "start": "node --env-file=../platform/.env dist/index.js",

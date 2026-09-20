@@ -159,7 +159,7 @@ export class SkillOSClient {
 
   constructor(options: SkillOSClientOptions = {}) {
     this.apiKey = options.apiKey ?? process.env.SKILLOS_API_KEY;
-    this.baseUrl = options.baseUrl ?? "https://skillos.dev";
+    this.baseUrl = options.baseUrl ?? "https://founderskillos.xyz";
     this.region = options.region ?? "global";
   }
 

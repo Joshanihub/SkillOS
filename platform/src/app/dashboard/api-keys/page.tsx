@@ -150,7 +150,7 @@ export default async function ApiKeysPage() {
       "command": "node",
       "args": ["path/to/skillos/runtime/dist/index.js"],
       "env": {
-        "PLATFORM_API_URL": "https://skillos.dev",
+        "PLATFORM_API_URL": "https://founderskillos.xyz",
         "SKILLOS_API_KEY": "sk-os_your_key_here"
       }
     }

@@ -82,7 +82,7 @@ const PLANS = [
     period: "contact us",
     description: "Unlimited usage, enterprise-only skills, SSO, on-prem, and SLA.",
     cta: "Contact Sales",
-    ctaHref: "mailto:enterprise@skillos.dev",
+    ctaHref: "mailto:enterprise@founderskillos.xyz",
     highlight: false,
     features: [
       "+ Everything in Team",

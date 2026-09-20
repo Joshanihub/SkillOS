@@ -1,11 +1,33 @@
 {
-  "name": "@skillos/cli",
+  "name": "skillos-cli",
   "version": "1.0.0",
-  "description": "SkillOS Command Line Interface",
+  "description": "Official CLI for SkillOS — install MCP connectors, serve runtime, and test AI client connections",
   "main": "dist/index.js",
   "bin": {
-    "skillos": "dist/index.js"
+    "skillos": "dist/index.js",
+    "skillos-cli": "dist/index.js"
   },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "author": "Joshua Amani",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Joshanihub/SkillOS"
+  },
+  "keywords": [
+    "skillos",
+    "mcp",
+    "agent",
+    "claude",
+    "cursor",
+    "windsurf",
+    "skills",
+    "cli"
+  ],
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",

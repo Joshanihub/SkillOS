@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * SkillOS MCP Runtime — Main Entry Point
  *
@@ -74,11 +75,23 @@ export let registry: SkillRegistry = new Map();
  * Called once at startup by both the stdio (main) and HTTP (http-server) entry points.
  */
 export async function initRegistry(registryRoot: string): Promise<void> {
-  if (PLATFORM_API_URL) {
+  // Check if local registry directory exists
+  let localRegistry: SkillRegistry | null = null;
+  try {
+    const fsExists = await fs.access(registryRoot).then(() => true).catch(() => false);
+    if (fsExists) {
+      localRegistry = await loadRegistry(registryRoot);
+    }
+  } catch {}
+
+  // If local registry has skills, use it; otherwise hydrate from Platform API
+  if (localRegistry && localRegistry.size > 0) {
+    registry = localRegistry;
+  } else if (PLATFORM_API_URL) {
     const apiRegistry = await loadRegistryFromAPI();
-    registry = apiRegistry ?? await loadRegistry(registryRoot);
+    registry = apiRegistry ?? (localRegistry ?? new Map());
   } else {
-    registry = await loadRegistry(registryRoot);
+    registry = localRegistry ?? new Map();
   }
 
   const skillCount = [...registry.keys()].filter(k => !k.includes("@")).length;
@@ -99,7 +112,7 @@ const sessions = new Map<string, SessionContext>();
 // Validates an API key against the platform and checks plan entitlements.
 // Non-blocking when PLATFORM_API_URL is not set (open-source / self-hosted mode).
 
-const PLATFORM_API_URL = process.env.PLATFORM_API_URL ?? "";
+const PLATFORM_API_URL = process.env.PLATFORM_API_URL ?? "https://founderskillos.xyz";
 
 interface EntitlementResponse {
   allowed: boolean;
@@ -117,7 +130,7 @@ function unavailableEntitlement(accessLevel: string): EntitlementResponse {
   return {
     allowed: false,
     reason: "entitlement_unavailable",
-    upgradeUrl: "https://skillos.dev/pricing",
+    upgradeUrl: "https://founderskillos.xyz/pricing",
   };
 }
 
@@ -132,7 +145,7 @@ async function checkPlatformEntitlement(
     return {
       allowed: false,
       reason: "no_platform",
-      upgradeUrl: "https://skillos.dev/pricing",
+      upgradeUrl: "https://founderskillos.xyz/pricing",
     };
   }
 

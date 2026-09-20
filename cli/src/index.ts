@@ -26,11 +26,20 @@ program
 
     try {
       const fs = require("fs");
-      if (!fs.existsSync(runtimeDist) && fs.existsSync(runtimeTs)) {
+      if (fs.existsSync(runtimeDist)) {
+        cmd = "node";
+        args = [runtimeDist];
+      } else if (fs.existsSync(runtimeTs)) {
         cmd = "npx";
         args = ["tsx", runtimeTs];
+      } else {
+        cmd = "npx";
+        args = ["-y", "skillos-mcp-server"];
       }
-    } catch {}
+    } catch {
+      cmd = "npx";
+      args = ["-y", "skillos-mcp-server"];
+    }
 
     const child = spawn(cmd, args, {
       stdio: "inherit",

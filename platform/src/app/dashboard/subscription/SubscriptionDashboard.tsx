@@ -597,7 +597,7 @@ export default function SubscriptionDashboard({
                 </button>
               ) : (
                 <a
-                  href="mailto:enterprise@skillos.dev?subject=Enterprise%20Inquiry"
+                  href="mailto:enterprise@founderskillos.xyz?subject=Enterprise%20Inquiry"
                   className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}
                   id="contact-enterprise-btn"
                 >

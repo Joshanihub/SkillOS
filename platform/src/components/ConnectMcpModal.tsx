@@ -52,7 +52,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
           mcpServers: {
             skillos: {
               command: "npx",
-              args: ["-y", "@skillos/cli", "serve"],
+              args: ["-y", "skillos-cli", "serve"],
               env: {
                 NODE_ENV: "production",
               },
@@ -134,7 +134,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
   }
 
   function copyInstallCommand() {
-    navigator.clipboard.writeText("npx @skillos/cli install --with-connectors");
+    navigator.clipboard.writeText("npx skillos-cli install --with-connectors");
     setCopiedCommand(true);
     setTimeout(() => setCopiedCommand(false), 2000);
   }
@@ -313,7 +313,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   }}
                 >
                   <code style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--accent, #e8601f)", fontWeight: 600, fontFamily: "monospace" }}>
-                    npx @skillos/cli install --with-connectors
+                    npx skillos-cli install --with-connectors
                   </code>
                   <button
                     type="button"
