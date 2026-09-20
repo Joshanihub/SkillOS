@@ -7,6 +7,29 @@ Format: newest entries at the top.
 
 ---
 
+## [v3.3.0] — 2026-09-20 · skillos-cli v1.1.0 Full Surface Parity
+
+### Command Line Interface
+- **`skillos-cli@1.1.0`** — Achieved 100% surface parity with `/docs/cli` and Getting Started tutorial across all 8 commands:
+  - `skillos list` — Real-time querying against `https://founderskillos.xyz/api/skills` with tier/vertical filtering, `--json` formatting, and offline local fallback.
+  - `skillos inspect <slug>` — Full manifest inspection, tier resolution, and 13-component verification check.
+  - `skillos validate <path>` — Semantic and schema validator testing frontmatter, 13 mandatory SDS components, tier rubric compliance, and admission tests.
+  - `skillos connectors` — Manage external tool connectors (GitHub, Notion, Jira, Slack, Linear, Google Drive) with `list`, `connect`, `disconnect`, and `test`.
+  - `skillos install` — Enhanced with `--client <claude|cursor|windsurf|vscode>`, non-destructive backup merge (`.bak`), and fallback to published `skillos-mcp-server@3.0.0`.
+  - `skillos doctor` — Diagnostic tool verifying detected client paths, stdio JSON-RPC handshake, and active MCP tool registry.
+  - `skillos serve` — Stdio & HTTP/SSE transport startup.
+  - `skillos --version` — Bumped to `1.1.0`.
+
+### Layout & Style Polish
+- **Tutorial & Docs Steps:** Refactored `.step` in `GettingStarted.module.css` to resilient Flexbox (`.stepNum` + `.stepBody`) eliminating CSS Grid pseudo-element cell blowout across Chapter 3 and Chapter 5.
+- **`globals.css`:** Added explicit baseline styling to `.skill-card--ordinary` and configured `.vscode/settings.json` for Tailwind CSS v4 `@theme` compatibility.
+
+### Verification
+- `npm run build` in `cli/` → Exit code **0**.
+- Live command verification: `list` (48 skills), `list --tier 2` (7 skills), `inspect`, `validate`, `connectors list`, `doctor`, and `install --dry-run` all passed.
+
+---
+
 ## [v3.2.0] — 2026-09-20 · Complete Docs Portal
 
 ### Documentation

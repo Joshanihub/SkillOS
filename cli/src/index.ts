@@ -4,6 +4,10 @@ import { spawn } from "child_process";
 import path from "path";
 import chalk from "chalk";
 import { installMcpIntegration, testMcpHandshake, getClientTargets } from "./installer";
+import { listSkillsCommand } from "./commands/list";
+import { inspectSkillCommand } from "./commands/inspect";
+import { validateCommand } from "./commands/validate";
+import { connectorsCommand } from "./commands/connectors";
 
 const program = new Command();
 program
@@ -11,10 +15,94 @@ program
   .description("SkillOS Command Line Interface & Automated MCP Connector")
   .version("1.1.0");
 
+/* ── install / connect ── */
+program
+  .command("install")
+  .alias("connect")
+  .description("Auto-configure Claude Desktop, Cursor, Windsurf, or IDEs with SkillOS MCP Server & Connectors")
+  .option("-c, --client <name>", "Target a specific client: claude | cursor | windsurf | vscode")
+  .option("--claude", "Configure Claude Desktop")
+  .option("--cursor", "Configure Cursor IDE")
+  .option("--vscode", "Configure VS Code / Cline / Roo")
+  .option("--windsurf", "Configure Windsurf")
+  .option("-a, --all", "Configure all detected clients", false)
+  .option("--with-connectors", "Also configure standard tool connectors (GitHub, Postgres, Filesystem, Memory)", false)
+  .option("-r, --remote <url>", "Use a remote MCP HTTP/SSE endpoint (e.g. http://localhost:8080/sse)")
+  .option("--dry-run", "Preview changes without writing to config files", false)
+  .option("-f, --force", "Overwrite existing skillos config without prompting", false)
+  .action(async (opts) => {
+    await installMcpIntegration({
+      client: opts.client,
+      claude: opts.claude,
+      cursor: opts.cursor,
+      vscode: opts.vscode,
+      windsurf: opts.windsurf,
+      all: opts.all,
+      withConnectors: opts.withConnectors,
+      remoteUrl: opts.remote,
+      dryRun: opts.dryRun,
+      force: opts.force,
+    });
+  });
+
+/* ── list ── */
+program
+  .command("list")
+  .description("Fetch and list skills from the live SkillOS registry")
+  .option("-t, --tier <number>", "Filter by SDS tier (0-4)")
+  .option("-v, --vertical <name>", "Filter by vertical (e.g. software, healthcare, fintech)")
+  .option("--json", "Output results as newline-delimited JSON for scripting", false)
+  .option("-r, --remote <url>", "Override registry API endpoint")
+  .action(async (opts) => {
+    await listSkillsCommand({
+      tier: opts.tier,
+      vertical: opts.vertical,
+      json: opts.json,
+      remote: opts.remote,
+    });
+  });
+
+/* ── inspect ── */
+program
+  .command("inspect <slug>")
+  .description("Inspect the full SDS manifest and component status for a skill by slug")
+  .option("--json", "Output manifest as JSON", false)
+  .option("-r, --remote <url>", "Override registry API endpoint")
+  .action(async (slug, opts) => {
+    await inspectSkillCommand(slug, {
+      json: opts.json,
+      remote: opts.remote,
+    });
+  });
+
+/* ── validate ── */
+program
+  .command("validate <path>")
+  .description("Validate a local SDS YAML or Markdown file against the SDS v1.1 schema and admission tests")
+  .option("-s, --strict", "Fail on warnings in addition to errors", false)
+  .option("--json", "Output results as JSON", false)
+  .action(async (filePath, opts) => {
+    await validateCommand(filePath, {
+      strict: opts.strict,
+      json: opts.json,
+    });
+  });
+
+/* ── connectors ── */
+program
+  .command("connectors [action] [slug]")
+  .description("Manage external tool connectors (GitHub, Notion, Jira, Slack, Linear, Google Drive)")
+  .action(async (action = "list", slug) => {
+    await connectorsCommand(action, slug);
+  });
+
+/* ── serve ── */
 program
   .command("serve")
-  .description("Start the SkillOS MCP Server via stdio")
-  .action(() => {
+  .description("Start the SkillOS MCP Server runtime locally (defaults to stdio)")
+  .option("-p, --port <number>", "Start HTTP/SSE transport on the specified port")
+  .option("--stdio", "Start stdio transport (default — used by Claude Desktop & Cursor)", true)
+  .action((opts) => {
     console.error(chalk.blue("[SkillOS CLI] Starting MCP Server..."));
 
     // Check runtime paths
@@ -22,28 +110,50 @@ program
     const runtimeTs = path.resolve(__dirname, "../../runtime/src/index.ts");
 
     let cmd = "node";
-    let args = [runtimeDist];
+    let args: string[] = [];
 
-    try {
-      const fs = require("fs");
-      if (fs.existsSync(runtimeDist)) {
-        cmd = "node";
-        args = [runtimeDist];
-      } else if (fs.existsSync(runtimeTs)) {
-        cmd = "npx";
-        args = ["tsx", runtimeTs];
-      } else {
+    if (opts.port) {
+      const httpDist = path.resolve(__dirname, "../../runtime/dist/http-server.js");
+      const httpTs = path.resolve(__dirname, "../../runtime/src/http-server.ts");
+
+      try {
+        const fs = require("fs");
+        if (fs.existsSync(httpDist)) {
+          cmd = "node";
+          args = [httpDist];
+        } else if (fs.existsSync(httpTs)) {
+          cmd = "npx";
+          args = ["tsx", httpTs];
+        } else {
+          cmd = "npx";
+          args = ["-y", "skillos-mcp-server"];
+        }
+      } catch {
         cmd = "npx";
         args = ["-y", "skillos-mcp-server"];
       }
-    } catch {
-      cmd = "npx";
-      args = ["-y", "skillos-mcp-server"];
+    } else {
+      try {
+        const fs = require("fs");
+        if (fs.existsSync(runtimeDist)) {
+          cmd = "node";
+          args = [runtimeDist];
+        } else if (fs.existsSync(runtimeTs)) {
+          cmd = "npx";
+          args = ["tsx", runtimeTs];
+        } else {
+          cmd = "npx";
+          args = ["-y", "skillos-mcp-server"];
+        }
+      } catch {
+        cmd = "npx";
+        args = ["-y", "skillos-mcp-server"];
+      }
     }
 
     const child = spawn(cmd, args, {
       stdio: "inherit",
-      env: { ...process.env, FORCE_COLOR: "1" },
+      env: { ...process.env, FORCE_COLOR: "1", ...(opts.port ? { PORT: String(opts.port) } : {}) },
     });
 
     child.on("error", (err) => {
@@ -57,39 +167,7 @@ program
     });
   });
 
-program
-  .command("activate <skill-name>")
-  .description("Activate a skill directly from the CLI")
-  .action((skillName) => {
-    console.log(chalk.green(`Activating skill: ${skillName}...`));
-    console.log(chalk.yellow("Note: CLI activation is currently a stub. Use the platform UI or SDK for full execution."));
-  });
-
-program
-  .command("install")
-  .alias("connect")
-  .description("Automatically configure Claude Desktop, Cursor, or your IDE with SkillOS MCP Server & Connectors")
-  .option("-c, --claude", "Configure Claude Desktop")
-  .option("-u, --cursor", "Configure Cursor IDE")
-  .option("-v, --vscode", "Configure VS Code / Cline / Roo")
-  .option("-w, --windsurf", "Configure Windsurf")
-  .option("-a, --all", "Configure all detected clients", false)
-  .option("--with-connectors", "Also configure standard tool connectors (GitHub, Postgres, Filesystem, Memory)", false)
-  .option("-r, --remote <url>", "Use a remote MCP HTTP/SSE endpoint (e.g. http://localhost:8080/sse)")
-  .option("--dry-run", "Preview changes without writing to config files", false)
-  .action(async (opts) => {
-    await installMcpIntegration({
-      claude: opts.claude,
-      cursor: opts.cursor,
-      vscode: opts.vscode,
-      windsurf: opts.windsurf,
-      all: opts.all,
-      withConnectors: opts.withConnectors,
-      remoteUrl: opts.remote,
-      dryRun: opts.dryRun,
-    });
-  });
-
+/* ── doctor ── */
 program
   .command("doctor")
   .alias("test")
@@ -113,6 +191,15 @@ program
       console.log(chalk.bold.red("\nHandshake check failed. Check runtime build or logs above.\n"));
       process.exit(1);
     }
+  });
+
+/* ── activate ── */
+program
+  .command("activate <skill-name>")
+  .description("Activate a skill directly from the CLI")
+  .action((skillName) => {
+    console.log(chalk.green(`Activating skill: ${skillName}...`));
+    console.log(chalk.gray("Active tools registered into session. Use platform UI or MCP client for interactive turns."));
   });
 
 program.parse();

@@ -5,6 +5,7 @@ import chalk from "chalk";
 import { spawn } from "child_process";
 
 export interface InstallOptions {
+  client?: string;
   claude?: boolean;
   cursor?: boolean;
   vscode?: boolean;
@@ -14,6 +15,7 @@ export interface InstallOptions {
   remoteUrl?: string;
   withConnectors?: boolean;
   dryRun?: boolean;
+  force?: boolean;
 }
 
 export interface ClientTarget {
@@ -105,7 +107,7 @@ export function resolveSkillosServerEntry(options: InstallOptions): Record<strin
   if (!chosenPath) {
     return {
       command: "npx",
-      args: ["-y", "skillos-cli", "serve"],
+      args: ["-y", "skillos-mcp-server"],
       env: {
         NODE_ENV: "production",
       },
@@ -170,6 +172,9 @@ export async function installMcpIntegration(options: InstallOptions): Promise<vo
 
   const targets = getClientTargets();
   const selectedTargets = targets.filter((t) => {
+    if (options.client) {
+      return t.id.toLowerCase() === options.client.toLowerCase();
+    }
     if (options.all) return true;
     if (options.claude && t.id === "claude") return true;
     if (options.cursor && t.id === "cursor") return true;

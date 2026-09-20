@@ -1,0 +1,138 @@
+import chalk from "chalk";
+import fs from "fs";
+import path from "path";
+
+export interface ListOptions {
+  tier?: string;
+  vertical?: string;
+  json?: boolean;
+  remote?: string;
+}
+
+export interface SkillListItem {
+  slug: string;
+  name: string;
+  tier: number;
+  vertical: string;
+  status?: string;
+}
+
+const DEFAULT_REGISTRY_URL = process.env.SKILLOS_REGISTRY_URL || "https://founderskillos.xyz";
+
+function findLocalRegistryDir(): string | null {
+  const candidates = [
+    path.resolve(process.cwd(), "registry"),
+    path.resolve(process.cwd(), "../registry"),
+    path.resolve(__dirname, "../../registry"),
+    path.resolve(__dirname, "../../../registry"),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c) && fs.existsSync(path.join(c, "tier-1"))) {
+      return c;
+    }
+  }
+  return null;
+}
+
+function loadLocalSkills(registryDir: string): SkillListItem[] {
+  const items: SkillListItem[] = [];
+  const tiers = ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4"];
+
+  for (const t of tiers) {
+    const tierDir = path.join(registryDir, t);
+    if (!fs.existsSync(tierDir)) continue;
+
+    const files = fs.readdirSync(tierDir);
+    for (const f of files) {
+      if (!f.endsWith(".md")) continue;
+      try {
+        const content = fs.readFileSync(path.join(tierDir, f), "utf-8");
+        const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+        if (!fmMatch) continue;
+
+        const lines = fmMatch[1].split("\n");
+        let slug = f.replace(/\.md$/, "");
+        let name = slug;
+        let tier = parseInt(t.replace("tier-", ""), 10);
+        let vertical = "General";
+        let status = "active";
+
+        for (const line of lines) {
+          const colon = line.indexOf(":");
+          if (colon === -1) continue;
+          const k = line.slice(0, colon).trim();
+          const v = line.slice(colon + 1).trim().replace(/^['"]|['"]$/g, "");
+          if (k === "skill_name") slug = v;
+          if (k === "name") name = v;
+          if (k === "vertical") vertical = v;
+          if (k === "tier") tier = parseInt(v, 10);
+          if (k === "status") status = v;
+        }
+
+        items.push({ slug, name, tier, vertical, status });
+      } catch {
+        // Skip unreadable files
+      }
+    }
+  }
+
+  return items;
+}
+
+export async function listSkillsCommand(opts: ListOptions): Promise<void> {
+  const registryUrl = opts.remote || DEFAULT_REGISTRY_URL;
+  let skills: SkillListItem[] = [];
+
+  try {
+    const res = await fetch(`${registryUrl}/api/skills`, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(4000),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      skills = Array.isArray(data) ? data : data.skills || [];
+    } else {
+      throw new Error(`HTTP ${res.status}`);
+    }
+  } catch {
+    // Fallback to local registry directory if available
+    const localDir = findLocalRegistryDir();
+    if (localDir) {
+      skills = loadLocalSkills(localDir);
+    }
+  }
+
+  // Filter
+  if (opts.tier !== undefined) {
+    const targetTier = parseInt(opts.tier, 10);
+    skills = skills.filter((s) => s.tier === targetTier);
+  }
+
+  if (opts.vertical) {
+    const targetVert = opts.vertical.toLowerCase();
+    skills = skills.filter((s) => s.vertical?.toLowerCase().includes(targetVert));
+  }
+
+  // JSON output
+  if (opts.json) {
+    console.log(JSON.stringify(skills, null, 2));
+    return;
+  }
+
+  if (skills.length === 0) {
+    console.log(chalk.yellow("No skills found matching filter criteria."));
+    return;
+  }
+
+  console.log(chalk.gray(`Fetching registry from ${registryUrl} …\n`));
+
+  for (const s of skills) {
+    const slugStr = chalk.cyan((s.slug || s.name).padEnd(26));
+    const tierStr = chalk.magenta(`tier:${s.tier}`.padEnd(8));
+    const vertStr = chalk.gray(s.vertical || "Cross-vertical");
+    console.log(`  ${slugStr} ${tierStr} ${vertStr}`);
+  }
+
+  console.log(chalk.bold.green(`\n✓ ${skills.length} skills available`));
+}

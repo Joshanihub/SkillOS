@@ -590,7 +590,35 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 - **Design Compliance:** `@phosphor-icons/react` only (no emojis, no raw SVGs), all design tokens from CSS variables.
 - **Verification:** `npx tsc --noEmit` → Exit code **0**. Zero type errors.
 
+
 ---
 
-*Last updated: 2026-09-20 (VISION-004 Getting Started tutorial implemented)*
+## BUILD O — skillos-cli v1.1.0 Full Surface Parity — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-09-20)  
+**Package:** `cli/` (`skillos-cli@1.1.0`)  
+**Implementation Details:**
+- **Full Parity with `/docs/cli`:**
+  - `skillos install`: `--client <claude|cursor|windsurf|vscode>`, `--dry-run`, `--force`, `--with-connectors`, non-destructive backup merge.
+  - `skillos list`: `--tier <0-4>`, `--vertical <name>`, `--json`, `--remote <url>`. Live registry API query with local offline fallback.
+  - `skillos inspect <slug>`: manifest introspection, tier decoding, 13/13 component verification.
+  - `skillos validate <path>`: `--strict`, `--json`. Frontmatter validation, 13 component checks, tier rubric constraints, prompt injection resistance.
+  - `skillos connectors`: `list`, `connect <slug>`, `disconnect <slug>`, `test <slug>`.
+  - `skillos serve`: `--port <n>`, `--stdio` transport.
+  - `skillos doctor`: detected client checks, stdio JSON-RPC handshake, 8 MCP tool discovery.
+  - `skillos --version`: `1.1.0`.
+- **Verification Proofs:**
+  - `npm run build` in `cli/` → Exit code **0**.
+  - `node dist/index.js list` → 48 skills retrieved and formatted.
+  - `node dist/index.js list --tier 2` → 7 skills filtered.
+  - `node dist/index.js inspect typescript_specialist` → 13/13 components verified.
+  - `node dist/index.js validate ../registry/tier-2/typescript-specialist-v1.0.0.md` → All 4 gates passed (`✓ Skill is ready to submit`).
+  - `node dist/index.js connectors list` → 6 connectors rendered with status.
+  - `node dist/index.js doctor` → JSON-RPC handshake ok, 8 tools verified.
+  - `node dist/index.js install --client claude --dry-run` → Passed.
+
+---
+
+*Last updated: 2026-09-20 (BUILD O skillos-cli v1.1.0 full surface parity implemented)*
+
 
