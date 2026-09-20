@@ -555,4 +555,18 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 ---
 
-*Last updated: 2026-09-20 (Lane 4 business activation materials drafted; ADR-005 added)*
+## LANE 5 — Vision Backlog & v3.0.0 Release Documentation — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **[`LANE-5-VISION-BACKLOG.md`](file:///c:/Dev/SkillOS/LANE-5-VISION-BACKLOG.md)**: Formally captured deferred strategic initiatives per MID v12 P1 (New Ideas Protocol: record → brief → defer → sequence):
+  - `VISION-001`: Model Certification Authority (MCA) — ed25519-signed public certificates (`SKILLOS-CERT-...`) for regulated frontier model deployments.
+  - `VISION-002`: Physical Deployment Constitution (DCS) for Humanoids and Embodied Robotics.
+  - `VISION-003`: Freemium Subscription Checkout Flow (Full Implementation when live Stripe price keys are provisioned).
+  - `VISION-004`: Getting Started Tutorial Page (`/docs/getting-started`).
+- **[`CHANGELOG.md`](file:///c:/Dev/SkillOS/CHANGELOG.md)**: Added `[v3.0.0] — 2026-09-20 · MID v12 Full Release` capturing all release gates, security repairs (REPAIR 0, 7, 10F, 10B/20, BUILD-CC), 48-skill registry, UX upgrades (AsyncButton, Toast, Search, DiffViewer), governance ADRs, and SDK v1.1.0.
+
+---
+
+*Last updated: 2026-09-20 (v3.0.0 full release documentation and Lane 5 vision backlog recorded)*
+

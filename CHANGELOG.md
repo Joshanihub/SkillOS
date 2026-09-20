@@ -7,7 +7,59 @@ Format: newest entries at the top.
 
 ---
 
+## [v3.0.0] — 2026-09-20 · MID v12 Full Release
+
+### Security — Lane 1 (Release Gates)
+- **REPAIR 0:** Confirmed Next.js 16.3.3 (active RCE CVE closed). No patch required.
+- **REPAIR 7:** `platform/src/app/api/health/route.ts` — Anonymous requests receive clean `{status, database, timestamp}` only; row counts stripped. Admin session gets full telemetry. DB failures return HTTP 503 `DATABASE_UNAVAILABLE`. Test: 1/1 PASS.
+- **REPAIR 10F:** `platform/next.config.ts` — Full Content-Security-Policy header: `default-src 'self'`, Stripe script/frame domains, Google Fonts, GitHub avatar CDN, WebSocket support. Studio camera/mic permissions preserved.
+- **REPAIR 10B / REPAIR 20:** `platform/src/lib/rate-limit.ts` + `platform/src/proxy.ts` — Sliding-window token bucket, bounded 10K keys, LRU eviction, 30s TTL GC, RFC headers (`X-RateLimit-*`, `Retry-After`). `/api/auth/*`: 30 req/min. General API: 60 req/min. Webhooks and health check exempted. Tests: 4/4 PASS.
+- **BUILD-CC:** Provider Trust Verification System — `platform/src/lib/provider-trust/` — 5-tier classification (CERTIFIED → QUARANTINED), SVD pattern matching, prompt injection detection, HTTP endpoint flagging, immutable liability transfer to `AdminAuditLog`, accessible modal with Phosphor icons. Tests: 5/5 PASS.
+- **`platform/src/lib/security/external-skill-admission.ts`** — External skill supply chain admission: artifact hash verification, instruction-override detection, behavioral probe. Tests: 3/3 PASS.
+
+### Skills Registry
+- **48 verified skills** in Neon PostgreSQL across Tiers 0–4, 12 industry verticals.
+- **New Tier 0:** `registry/tier-0/codebase-audit-before-build-v1.0.0.md` — Process-governance meta-skill. `READY | BLOCKED | PARTIAL | EMERGENCY` verdicts across 10 audit dimensions (A–J). Enforces MID v12 P3 (Audit Before Build), P5 (No Mocks), RULE 1 (Security first). 13/13 SDS components. 4 test scenarios PASS.
+- **New Tier 0:** `registry/tier-0/alignment-guardian-v1.0.0.md` — Meta-governance skill for drift detection, 6-step Structured Intervention Protocol, Drift Detector, Clean Baseline Reset.
+- **New Tier 1 (Media, Retail):** `registry/tier-1/media-specialist-v1.0.0.md`, `registry/tier-1/retail-specialist-v1.0.0.md` — Completing 12/12 core industry vertical coverage.
+- **Registry sync:** `npx tsx scripts/sync-registry.ts` → **48 synced, 0 removed, 0 errors**.
+
+### UX & System — Lane 3
+- **BUILD-DD — AsyncButton + Toast + SDS Stepper:**
+  - `platform/src/components/ui/AsyncButton.tsx` — 5-state lifecycle (`idle | loading | success | error | partial`), double-submission lock.
+  - `platform/src/lib/toast.ts` + `ToastContainer.tsx` — Zero-dependency event bus, 5 active toast limit, TTL eviction. Mounted in `Providers.tsx`. Tests: 3/3 PASS.
+  - `platform/src/components/skill/ValidationProgress.tsx` — Real-time 13-gate SDS stepper.
+- **BUILD-EE — Universal Search:** `platform/src/components/ui/SearchInput.tsx` — URL `searchParams` sync, 300ms debounce, pagination reset, integrated into `/admin/review`.
+- **BUILD-FF — Admin Diff Viewer:** `platform/src/lib/diff-viewer.ts` + `DiffViewer.tsx` — LCS line diff engine, semantic SDS component classification, "All Lines" / "Changes Only" toggle. Tests: 3/3 PASS.
+- **BUILD O — `@skillos/cli` 1-click installer:** Auto-detects Claude Desktop, Windsurf, Cursor, VS Code. Non-destructive JSON merge with `.bak` backups. `doctor` command: JSON-RPC handshake, 8 MCP tools in ~988ms.
+
+### Governance
+- **BUILD-GG — ADRs:** `.skillos/architecture/decisions/` — 5 Architecture Decision Records (ADR-001 through ADR-005).
+- **BUILD-HH — SDS Evolution Protocol:** `platform/src/lib/sds-evolution.ts` — Semver parser, 90-day grace period, PROVISIONAL state, MIGRATION_REQUIRED gate. Tests: 5/5 PASS.
+- **BUILD-II — Pricing Alignment:** `platform/src/app/pricing/page.tsx` + `SubscriptionDashboard.tsx` — Canonical MID v12 pricing: Pro $29/mo, Team $99/mo.
+- **`VERIFICATION-LEDGER.md`** — Evidence trail for all implementation claims: 17 completed verifications, no-mocks audit log (CLEAN).
+
+### Business Activation — Lane 4
+- **Anthropic Startups Proposal** — Drafted and ready to send. Subject: "SkillOS — AI Governance Infrastructure for the Rogue-Agent Era." Leads with 2026 rogue-AI incidents, 7 incident-to-defense mappings, verified technical evidence.
+- **Antler Nairobi Application** — Drafted and ready to submit. East Africa framing, $1.5M pre-seed SAFE at $10M post-money cap, $150K–$300K Antler ask + co-founder matching.
+
+### SDK
+- **`platform/src/lib/sdk.ts` v1.1.0** — Expanded `SkillOSClient` from 2 to 8 production methods: `activateSkill`, `listSkills`, `createWorkflow`, `runWorkflow`, `getProjectMemory`, `ingestKnowledge`, `getDecisionSummary`, `checkEntitlement`. Tests: 32/32 PASS.
+
+### Stripe Billing (BQ-13)
+- `platform/src/app/dashboard/subscription/` — Subscription portal with real Prisma data, Stripe Checkout + Customer Portal dispatch, entitlements matrix, Monthly/Annual toggle.
+- `platform/src/app/api/billing/{checkout,portal,webhook}/route.ts` — RULE 7 structured error codes across all billing routes.
+
+### Infrastructure
+- Platform TypeScript: ✅ 0 errors (`tsc --noEmit` exit code 0)
+- Full test suite: ✅ **35/35 PASS** (8 test files, ~8.5s)
+- Neon PostgreSQL: ✅ 48 skills synced, 0 errors
+- MCP runtime: ✅ JSON-RPC handshake, 8 tools discovered
+
+---
+
 ## [Unreleased] — 2026-08-24
+
 
 ### Added — Provisional Design DNA review drafts
 - `drafts/provisional-design-dna/` contains five generated Tier-3 candidate skills, a generated Prompt Quality Evaluator candidate, an explicit review boundary, and a reproducible structural audit.
