@@ -56,9 +56,11 @@ As verified during the comprehensive repository audit, all 19 historical repairs
 4. **REPAIR 4 (`/api/skills`):** Plan and API key scope filtering scrub premium content from unauthorized callers.
 5. **REPAIR 5 (`/api/mcp/memory`):** Strict session scoping to `session.user.id`; client-provided user IDs rejected.
 6. **REPAIR 6 (`/api/studio/submit`):** Skill proposals do not forge admin audit logs; logging deferred to review.
-7. **REPAIR 7 (`/api/health`):** Database exceptions sanitized; returns `{ status: "degraded", error: "Database connectivity check failed", code: "DATABASE_UNAVAILABLE" }`.
+7. **REPAIR 7 (`/api/health`):** Database exceptions sanitized; returns `{ status: "degraded", error: "Database connectivity check failed", code: "DATABASE_UNAVAILABLE" }` (HTTP 503). Public callers receive sanitized status without leaking DB row metrics; authenticated admins receive detailed telemetry.
 8. **REPAIR 8 (Safe Login Redirect):** `isSafeRedirect()` verifies relative URLs on the server to prevent open-redirect exploits.
 9. **REPAIR 9 (Billing Webhook):** Returns HTTP 400 on signature failures and HTTP 500 on execution exceptions.
+10. **REPAIR 10F (Content-Security-Policy):** Strict CSP configured in `next.config.ts` covering scripts, styles, Google fonts, Stripe SDK/frames, and avatar sources.
+11. **REPAIR 20 / REPAIR 10B (API Rate Limiting):** Sliding window rate limiter in `src/lib/rate-limit.ts` wired into `src/proxy.ts` enforcing limits with standard RFC headers and RULE 7 HTTP 429 contract.
 
 ### Integrity Tier (Repairs 10–14) — ✅ ALL RESOLVED
 10. **REPAIR 10 (Encryption Key Check):** Validates 64-char hex non-zero key in `connector-crypto.ts`; renders accessible warning banner in `ConnectorGrid.tsx`.

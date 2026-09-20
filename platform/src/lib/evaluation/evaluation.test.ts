@@ -6,6 +6,26 @@ import {
   type EvaluationCase,
   type EvaluationTrial,
 } from "./index";
+import type { ModelAdapter, ModelRequest, ModelResponse } from "../adapters";
+
+class EvaluationTestAdapter implements ModelAdapter {
+  readonly id = "evaluation-test-adapter";
+  readonly provider = "anthropic" as const;
+  readonly defaultModel = "evaluation-test-model";
+
+  isConfigured(): boolean {
+    return true;
+  }
+
+  async execute(_request: ModelRequest): Promise<ModelResponse> {
+    return {
+      content: "A governed system architecture.",
+      model: this.defaultModel,
+      latencyMs: 0,
+      tokensUsed: { input: 1, output: 1, total: 2 },
+    };
+  }
+}
 
 test("CodeGrader checks expected props and flags forbidden props", async () => {
   const grader = new CodeGrader();
@@ -65,8 +85,8 @@ test("EvaluationRunner computes pass^k and pass@k asymmetry correctly", async ()
 
   const runner = new EvaluationRunner({
     kValue: 3,
-    modelProvider: "mock",
-    modelName: "mock-model",
+    modelAdapter: new EvaluationTestAdapter(),
+    modelName: "evaluation-test-model",
   });
 
   const run = await runner.runEvaluation(cases);

@@ -610,7 +610,7 @@ SkillOS is community-maintained and free forever. If it saves you time,
 helps your team, or advances a project you care about — consider supporting it.
 
 **Fund the project:**
-- [GitHub Sponsors](https://github.com/sponsors/joshuamwangangi) — support
+- [GitHub Sponsors](https://github.com/sponsors/joshuaAmani) — support
   the maintainer directly; appears on your GitHub profile
 - [Open Collective](https://opencollective.com/skillos) — transparent community
   fund; all income and spending publicly visible; preferred for infrastructure
@@ -650,7 +650,7 @@ contributors understand what changed and why.
 
 SkillOS emerged from a multi-assistant collaboration between Claude
 (Anthropic), ChatGPT / Mira (OpenAI), and Gemini (Google), synthesized
-and built by Joshua Mwangangi and the SkillOS community.
+and built by Joshua Amani and the SkillOS community.
 
 The design was influenced by real production engineering patterns from
 across the global software engineering community — not from any single

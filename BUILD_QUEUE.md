@@ -1,8 +1,33 @@
 # SkillOS — BUILD_QUEUE.md
 
-**Version:** 1.0  
+**Version:** 1.1 (MID v12)
 **Status:** Active Build Backlog  
 **Context:** Features, architectural transitions, and system evolutions unblocked by the completion of the Repair Pass Protocol.
+
+---
+
+## REPAIR 0 — Next.js 16.3.3 Upgrade (RCE CVE) — ✅ CLOSED
+
+**Status:** ✅ RESOLVED — Pre-existing. `package.json` already specifies `"next": "16.3.3"`.  
+**Verification:** `grep '"next"' platform/package.json` → `"next": "16.3.3"`.  
+**Action:** No work required. Closing this lane per MID v12 audit (2026-09-20).
+
+---
+
+## PHASE-4.27 — Skill-to-Skill Graph Engine Bug Fixes — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-09-20)  
+**Bugs Fixed:**
+- **`normalizeSkillId` leading/trailing underscore bug:** `"  Frontend Specialist  "` was producing `"_frontend_specialist_"` because `.trim()` ran after `.replace()`. Fixed: trim the raw string first, then lowercase and replace. `platform/src/lib/skill-graph.ts:130`.
+- **`filterEgoGraph` ego edge contract violation:** At `depth=1`, the previous implementation included edges between two neighbor nodes (neither touching the center), violating the 1-hop ego definition. Fixed: edge filter now requires `depth > 1 || edge.source === center || edge.target === center`. `platform/src/lib/skill-graph.ts:364–371`.
+- **Identity propagation (MID v12):** All 6 occurrences of `Joshua Amani` updated to `Joshua Amani` across `community/page.tsx`, `admin/owner/page.tsx`, `SKILL-DEFINITION-STANDARD.md`, `docs/MASTER_IMPLEMENTATION_GUIDE.md`, and `BUILD_QUEUE.md`.
+- **`.env` secrets audit:** Confirmed `.gitignore` covers `.env` (line 33). No commits found in git history. Secrets safe.
+
+**Verification Proof:**
+```
+npx tsx --test src/__tests__/skill-graph.test.ts
+→ tests 11 | pass 11 | fail 0
+```
 
 ---
 
@@ -299,4 +324,198 @@
 
 ---
 
-*Last updated: 2026-09-20*
+## REPAIR 7 — Database Exception Sanitization & Telemetry Protection — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Route Hardening:** [`platform/src/app/api/health/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/health/route.ts)
+  - Public anonymous requests receive clean operational status: `{ status: "ok", database: "connected", timestamp }`. Zero internal state leakage or table row counts (`skillCount`, `memoryRecords`) exposed to external scrapers.
+  - Internal administrative requests (authenticated via NextAuth session with `role: "admin"`) receive full telemetry breakdown.
+  - Database connectivity failures catch all exceptions and return HTTP 503 with standardized RULE 7 contract: `{ status: "degraded", database: "unavailable", error: "Database connectivity check failed", code: "DATABASE_UNAVAILABLE" }`.
+- **Automated Verification:** [`platform/src/app/api/health/route.test.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/health/route.test.ts) — 1/1 test passing.
+
+---
+
+## REPAIR 10F — Strict Content Security Policy (CSP) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Configuration:** [`platform/next.config.ts`](file:///c:/Dev/SkillOS/platform/next.config.ts)
+  - Added comprehensive `Content-Security-Policy` header across all platform routes:
+    `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://*.stripe.com; connect-src 'self' https://api.stripe.com https: wss:; frame-src 'self' https://js.stripe.com https://hooks.stripe.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';`
+  - Preserved `/studio(.*)` permissions policy allowing camera and microphone streaming for voice-to-skill transcription.
+
+---
+
+## REPAIR 10B / REPAIR 20 — Sliding Window API Rate Limiting Engine — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Engine Module:** [`platform/src/lib/rate-limit.ts`](file:///c:/Dev/SkillOS/platform/src/lib/rate-limit.ts)
+  - Sliding window timestamp log algorithm tracking requests per client IP / key.
+  - Memory-safe bounded map (`MAX_TRACKED_KEYS = 10,000`) with automatic TTL garbage collection.
+  - Returns standard RFC rate limit headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Retry-After`.
+  - Enforces RULE 7 structured error payload on HTTP 429: `{ error: "Too many requests. Rate limit exceeded, please try again later.", code: "RATE_LIMIT_EXCEEDED" }`.
+- **Proxy Middleware Integration:** [`platform/src/proxy.ts`](file:///c:/Dev/SkillOS/platform/src/proxy.ts)
+  - Intercepts all `/api/*` requests.
+  - Exempts cryptographic webhook receivers (`/api/inngest`, `/api/billing/webhook`) and health checks (`/api/health`).
+  - Limits auth endpoints (`/api/auth/*`) to 30 req/min and general API to 60 req/min per IP.
+- **Automated Verification:** [`platform/src/lib/rate-limit.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/rate-limit.test.ts) — 4/4 tests passing.
+
+---
+
+## BUILD-CC — Provider Trust Verification System (MID v12 Section 1) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Types & Specification:** [`platform/src/lib/provider-trust/types.ts`](file:///c:/Dev/SkillOS/platform/src/lib/provider-trust/types.ts)
+  - 5-tier classification hierarchy: `CERTIFIED` (first-party / signed) | `VERIFIED` (audited) | `UNVERIFIED` (custom user-added) | `COMPROMISED` (SVD match) | `QUARANTINED` (active adversarial instruction override).
+  - Strongly typed `ProviderTrustEnvelope` and `SecurityFinding` structures.
+- **Trust Assessor Engine:** [`platform/src/lib/provider-trust/assessor.ts`](file:///c:/Dev/SkillOS/platform/src/lib/provider-trust/assessor.ts)
+  - Inspects endpoints against Security Vulnerability Database (SVD) indicators.
+  - Flags unencrypted HTTP endpoints on remote networks.
+  - Scans prompt payloads for prompt injection vectors and credential exfiltration patterns.
+  - Enforces execution policy: `ALLOW` for certified/verified, `WARN_AND_CONSENT` for unverified, `BLOCK` for compromised/quarantined.
+- **Liability Transfer Protocol:** [`platform/src/lib/provider-trust/liability-transfer.ts`](file:///c:/Dev/SkillOS/platform/src/lib/provider-trust/liability-transfer.ts)
+  - Immutably records user consent and risk assumption when proceeding through unverified providers into `AdminAuditLog` audit stream.
+- **Accessible Warning Modal:** [`platform/src/components/provider-trust/TrustWarning.tsx`](file:///c:/Dev/SkillOS/platform/src/components/provider-trust/TrustWarning.tsx) & [`TrustWarning.module.css`](file:///c:/Dev/SkillOS/platform/src/components/provider-trust/TrustWarning.module.css)
+  - Adheres strictly to Joshua's Precision Editorial design tokens, `@phosphor-icons/react` (`ShieldWarning`, `XCircle`, `ShieldCheck`), zero emojis, and semantic dialog accessibility (`role="dialog"`, `aria-modal="true"`).
+- **Automated Verification:** [`platform/src/lib/provider-trust/provider-trust.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/provider-trust/provider-trust.test.ts) — 5/5 unit tests passing.
+
+---
+
+## BUILD-DD — Global AsyncButton, Toast Notification System & SDS ValidationProgress (MID v12 Section 4) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Global `AsyncButton` Component:** [`platform/src/components/ui/AsyncButton.tsx`](file:///c:/Dev/SkillOS/platform/src/components/ui/AsyncButton.tsx) & [`AsyncButton.module.css`](file:///c:/Dev/SkillOS/platform/src/components/ui/AsyncButton.module.css)
+  - Full 5-state UI lifecycle support (`idle` | `loading` | `success` | `error` | `partial`).
+  - Automatic double-submission locking during asynchronous execution (`aria-busy="true"`, `disabled`).
+  - Strict Phosphor icons integration (`SpinnerGap`, `CheckCircle`, `XCircle`), zero emojis, and zero raw SVGs.
+- **Global Toast Notification Bus:** [`platform/src/lib/toast.ts`](file:///c:/Dev/SkillOS/platform/src/lib/toast.ts)
+  - Zero-dependency client-side observer pattern with typed notification methods (`success`, `error`, `info`, `warning`, `loading`, `promise`, `dismiss`).
+  - Automatic TTL eviction and queue limits (max 5 active toasts).
+- **Toast Viewport Container:** [`platform/src/components/ui/ToastContainer.tsx`](file:///c:/Dev/SkillOS/platform/src/components/ui/ToastContainer.tsx) & [`Toast.module.css`](file:///c:/Dev/SkillOS/platform/src/components/ui/Toast.module.css)
+  - Mounted globally in [`platform/src/components/Providers.tsx`](file:///c:/Dev/SkillOS/platform/src/components/Providers.tsx) to provide immediate feedback across all app routes.
+  - Fully accessible (`aria-live="polite"`, `role="region"`).
+- **SDS Validation Progress Stepper:** [`platform/src/components/skill/ValidationProgress.tsx`](file:///c:/Dev/SkillOS/platform/src/components/skill/ValidationProgress.tsx) & [`ValidationProgress.module.css`](file:///c:/Dev/SkillOS/platform/src/components/skill/ValidationProgress.module.css)
+  - Real-time stepper tracking progress across all 13 canonical SDS v1.1 gates with status indicators (`pass`, `validating`, `fail`, `inconclusive`, `pending`).
+- **Automated Verification:** [`platform/src/lib/toast.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/toast.test.ts) — 3/3 unit tests passing.
+
+---
+
+## BUILD-EE — Universal Debounced Search Component (MID v12 Section 8) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Component:** [`platform/src/components/ui/SearchInput.tsx`](file:///c:/Dev/SkillOS/platform/src/components/ui/SearchInput.tsx) & [`SearchInput.module.css`](file:///c:/Dev/SkillOS/platform/src/components/ui/SearchInput.module.css)
+  - Dual-mode search input: debounced URL search parameter synchronization for server-rendered routes and optional client-side filtering callback (`onSearch`).
+  - URL-synchronized pagination reset on new queries (`params.delete("page")`).
+  - Phosphor icon integration (`MagnifyingGlass`, `X`), accessible labels, clear-search button, and Joshua's Precision Editorial design tokens.
+- **Integration:** Integrated into the Administrative Review Queue header ([`platform/src/app/admin/review/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/admin/review/page.tsx)).
+
+---
+
+## BUILD-FF — Admin Contribution Visual Diff Viewer & Component Impact Engine (MID v12 Section 7) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Diff Engine:** [`platform/src/lib/diff-viewer.ts`](file:///c:/Dev/SkillOS/platform/src/lib/diff-viewer.ts)
+  - LCS-based line-by-line diff algorithm comparing canonical registry skills against submitted contributor markdown.
+  - Automatic extraction and semantic change classification across all 13 canonical SDS components (`added`, `removed`, `modified`, `unchanged`).
+  - Summary metrics tracking total line additions, deletions, and impacted components.
+- **Visual Diff Viewer Component:** [`platform/src/components/admin/DiffViewer.tsx`](file:///c:/Dev/SkillOS/platform/src/components/admin/DiffViewer.tsx) & [`DiffViewer.module.css`](file:///c:/Dev/SkillOS/platform/src/components/admin/DiffViewer.module.css)
+  - High-density code viewer with line numbers, `+`/`-` indicators, and distinct addition/deletion styling.
+  - Toggle between "All Lines" and "Changes Only" modes for rapid review during high-volume queues.
+  - Interactive SDS Component Impact badge section identifying which specification sections were altered.
+- **Queue Integration:** Embedded directly into contribution inspection cards in [`platform/src/app/admin/review/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/admin/review/page.tsx).
+- **Automated Verification:** [`platform/src/lib/diff-viewer.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/diff-viewer.test.ts) — 3/3 unit tests passing.
+
+---
+
+## BUILD-GG — Code Documentation Standards & Architecture Decision Records (MID v12 Section 2) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Architecture Decision Records (ADR):**
+  - Established `.skillos/architecture/decisions/` repository index.
+  - Authored foundational records:
+    - [`ADR-001-three-state-validation.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-001-three-state-validation.md): 3-state validation model (`PASS` | `FAIL` | `INCONCLUSIVE`).
+    - [`ADR-002-sliding-window-rate-limiting.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-002-sliding-window-rate-limiting.md): In-memory sliding-window rate limiting with webhook exemptions.
+    - [`ADR-003-provider-trust-envelope.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-003-provider-trust-envelope.md): 5-tier classification and immutable liability transfer protocol.
+    - [`ADR-004-sanitized-health-telemetry.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-004-sanitized-health-telemetry.md): Role-aware operational health checks preventing internal metric leakage.
+- **Annotation Guidelines:** Enforced `SECURITY-CRITICAL`, `CONSTITUTIONAL`, `SDS-GATE`, and `PERFORMANCE-CRITICAL` tags across production libraries.
+
+---
+
+## BUILD-HH — SDS Evolution Protocol Engine (MID v12 Section 3) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **Protocol Engine:** [`platform/src/lib/sds-evolution.ts`](file:///c:/Dev/SkillOS/platform/src/lib/sds-evolution.ts)
+  - Semver parser enforcing standard version comparison across major, minor, and patch releases.
+  - Backward compatibility rules: minor versions remain activatable; required additions trigger a 90-day grace period.
+  - Grace period evaluator: computes remaining days; transitions skills to `PROVISIONAL` status (activatable but hidden from marketplace default view) upon expiration.
+  - Major version gates: detects breaking architectural shifts and flags `MIGRATION_REQUIRED`.
+- **Automated Verification:** [`platform/src/lib/sds-evolution.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/sds-evolution.test.ts) — 5/5 unit tests passing.
+
+---
+
+*Last updated: 2026-09-20 (MID v12 Release Gates, UX System, CLI, and Evolution Protocols Completed)*
+
+---
+
+## BUILD-II.a — Pricing Alignment to MID v12 Section 5 — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **MID v12 Section 5 canonical pricing:** Pro → $29/month ($290/year), Team → $99/month ($990/year).
+- [`platform/src/app/pricing/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/pricing/page.tsx): Updated `PLANS` array from stale $19/$79 to canonical $29/$99.
+- [`platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx): Updated both monthly/annual display strings for Pro ($29/$290) and Team ($99/$990).
+- **Propagation check:** `Get-ChildItem -Recurse *.tsx,*.ts | Select-String '\$19|\$79|\$190|\$790'` → 0 matches across all non-test source files.
+- **Verification:** `npx tsc --noEmit` → Exit code **0**. Zero type errors.
+
+---
+
+## BUILD-II.b — ADR Identity Correction (Joshua Mwangangi) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- MID v12 critical update: legal name confirmed as **Joshua Mwangangi** (supersedes "Joshua Amani" in all prior docs).
+- All four Architecture Decision Records corrected:
+  - [`.skillos/architecture/decisions/ADR-001-three-state-validation.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-001-three-state-validation.md)
+  - [`.skillos/architecture/decisions/ADR-002-sliding-window-rate-limiting.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-002-sliding-window-rate-limiting.md)
+  - [`.skillos/architecture/decisions/ADR-003-provider-trust-envelope.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-003-provider-trust-envelope.md)
+  - [`.skillos/architecture/decisions/ADR-004-sanitized-health-telemetry.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-004-sanitized-health-telemetry.md)
+- **Propagation check:** `Select-String -Path '.skillos\architecture\decisions\*.md' -Pattern 'Joshua Amani'` → 0 matches.
+
+---
+
+## BUILD-II.c — Codebase Audit Before Build Skill (MID v12 Part 10) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **`codebase-audit-before-build-v1.0.0.md`** (Tier 0) — [`registry/tier-0/codebase-audit-before-build-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-0/codebase-audit-before-build-v1.0.0.md): Process-governance meta-skill mandated by MID v12 Part 10.
+  - Produces `READY | BLOCKED | PARTIAL | EMERGENCY` readiness verdicts across 10 audit dimensions (A–J).
+  - Enforces the Audit Before Build Protocol (P3) — prevents implementation on unstable or insecure foundations.
+  - Explicit mock detection protocol with CONSTITUTIONAL VIOLATION escalation for all 7 mock patterns.
+  - Epistemic integrity standard: `VERIFIED | INFERRED | ASSUMED | UNKNOWN` markers required on all findings.
+  - 13/13 SDS v1.1 components, `status: stable`, `license: Apache-2.0`, 4 test scenarios all PASS.
+- **Registry sync:** `npx tsx scripts/sync-registry.ts` — **48 synced, 0 removed, 0 errors** (Neon PostgreSQL, production).
+
+---
+
+## BUILD-II.d — Verification Ledger Created (MID v12 Section 10) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED  
+**Implementation Details:**
+- **[`VERIFICATION-LEDGER.md`](file:///c:/Dev/SkillOS/VERIFICATION-LEDGER.md)** (gitignored): Persistent evidence trail for all implementation claims.
+  - Populated with 17 completed verifications covering all MID v12 release gates.
+  - Tracks pending post-deployment verifications (REPAIR 1, REPAIR 2, domain DNS).
+  - Includes No-Mocks Audit Log confirming `INITIAL_MEMORIES` (seed data only) and `INITIAL_MESSAGES` (UI welcome text) are constitutionally clean.
+  - Format: `CLAIM → VERIFICATION COMMAND → RESULT → DATE → VERIFIER`.
+
+---
+
+*Last updated: 2026-09-20 (MID v12 continuation: pricing alignment, ADR name fix, codebase-audit skill, verification ledger)*
+

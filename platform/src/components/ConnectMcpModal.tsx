@@ -113,7 +113,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         {
           mcpServers: {
             "skillos-remote": {
-              url: "https://skill-os-rust.vercel.app/api/mcp",
+              url: "https://founderskillos.xyz/api/mcp",
               headers: {
                 Authorization: "Bearer ${MCP_AUTH_TOKEN}",
               },

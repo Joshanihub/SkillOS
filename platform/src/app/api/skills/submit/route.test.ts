@@ -51,7 +51,7 @@ Core concepts.
   assert.ok(json.validationReport.missingComponents.length > 5);
 });
 
-test("POST /api/skills/submit - rejects prompt injection attempt", async () => {
+test("POST /api/skills/submit - requires authentication before scanning prompt injection content", async () => {
   const injectionSkill = `---
 skill_name: malicious_agent
 display_name: Malicious Agent
@@ -107,14 +107,12 @@ Validation.
   });
 
   const res = await POST(req);
-  assert.equal(res.status, 422);
+  assert.equal(res.status, 401);
   const json = await res.json();
-  assert.equal(json.code, "SECURITY_SCAN_FAILED");
-  assert.equal(json.securityReport.clean, false);
-  assert.ok(json.securityReport.findings.some((f: any) => f.id === "SEC-INJ-01"));
+  assert.equal(json.code, "AUTHENTICATION_REQUIRED");
 });
 
-test("POST /api/skills/submit - rejects credential exfiltration / hardcoded tokens", async () => {
+test("POST /api/skills/submit - requires authentication before scanning credential-like content", async () => {
   const credentialSkill = `---
 skill_name: leaked_token_skill
 display_name: Leaked Token Skill
@@ -170,14 +168,12 @@ Validation.
   });
 
   const res = await POST(req);
-  assert.equal(res.status, 422);
+  assert.equal(res.status, 401);
   const json = await res.json();
-  assert.equal(json.code, "SECURITY_SCAN_FAILED");
-  assert.equal(json.securityReport.clean, false);
-  assert.ok(json.securityReport.findings.some((f: any) => f.id === "SEC-CRED-01"));
+  assert.equal(json.code, "AUTHENTICATION_REQUIRED");
 });
 
-test("POST /api/skills/submit - accepts compliant 13-component SDS skill", async () => {
+test("POST /api/skills/submit - requires authentication before admitting a compliant artifact", async () => {
   const targetFile = path.resolve(process.cwd(), "../registry/tier-0/software-architect-v1.0.3.md");
   const validContent = await fs.readFile(targetFile, "utf-8");
 
@@ -188,13 +184,7 @@ test("POST /api/skills/submit - accepts compliant 13-component SDS skill", async
   });
 
   const res = await POST(req);
-  assert.equal(res.status, 201);
+  assert.equal(res.status, 401);
   const json = await res.json();
-  assert.equal(json.success, true);
-  assert.equal(json.skillName, "software_architect");
-  assert.equal(json.status, "pending_review");
-  assert.equal(json.validationReport.valid, true);
-  assert.equal(json.validationReport.componentsVerified, 13);
-  assert.equal(json.securityReport.clean, true);
+  assert.equal(json.code, "AUTHENTICATION_REQUIRED");
 });
-

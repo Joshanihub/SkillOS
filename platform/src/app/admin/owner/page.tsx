@@ -52,7 +52,7 @@ export default async function OwnerCockpitPage() {
     createdAt: Date;
   }> = [];
   let knowledgeDocCount = 0;
-  let avgAuthorityScore = 0;
+  let avgAuthorityScore: number | null = null;
   let allSkills: Array<{ tier: number; domain: string }> = [];
   let dataAvailable = true;
 
@@ -101,7 +101,7 @@ export default async function OwnerCockpitPage() {
     alignedDecisions = aligned;
     recentDecisions = decisionsList;
     knowledgeDocCount = knowledgeDocs;
-    avgAuthorityScore = Math.round(avgAuth._avg.authorityScore ?? 85);
+    avgAuthorityScore = avgAuth._avg.authorityScore === null ? null : Math.round(avgAuth._avg.authorityScore);
     allSkills = registrySkills;
   } catch (err) {
     dataAvailable = false;
@@ -125,7 +125,7 @@ export default async function OwnerCockpitPage() {
   const estimatedMRR = (planMap.pro * 29) + (planMap.team * 99) + (planMap.enterprise * 499);
 
   // Alignment rate
-  const alignmentRate = totalDecisions > 0 ? Math.round((alignedDecisions / totalDecisions) * 100) : 100;
+  const alignmentRate = totalDecisions > 0 ? Math.round((alignedDecisions / totalDecisions) * 100) : null;
 
   // Active Foundation Model Adapters
   const modelProviders = [
@@ -136,24 +136,24 @@ export default async function OwnerCockpitPage() {
     { name: "OpenRouter Gateway", configured: Boolean(process.env.OPENROUTER_API_KEY), tier: "Universal Fallback" },
   ];
 
-  // Investor & Partnership Pipeline
+  // Founder planning register. These entries are not external application or partnership evidence.
   const investorPipeline = [
-    { target: "Anthropic Startups", type: "API Credits & MCP Listing", status: "READY_TO_SEND", notes: "1-paragraph pitch prepared; Skills API GA aligned" },
-    { target: "Antler Nairobi", type: "Pre-Seed ($100K for 8%)", status: "PREPARED", notes: "Oct 12 cohort application drafted; founder thesis aligned" },
-    { target: "Microsoft for Startups", type: "$150K Azure Credits", status: "PREPARED", notes: "Founders Hub application ready; zero-equity grant" },
-    { target: "AWS Activate", type: "$100K Cloud Credits", status: "PREPARED", notes: "Covers Bedrock inference costs for skill enrichment" },
+    { target: "Anthropic Startups", type: "API credits and MCP listing", status: "PLANNING_ONLY", notes: "Confirm submission and program eligibility outside this dashboard." },
+    { target: "Antler Nairobi", type: "Pre-seed program", status: "PLANNING_ONLY", notes: "Confirm cohort dates, terms, and submission state outside this dashboard." },
+    { target: "Microsoft for Startups", type: "Cloud credits", status: "PLANNING_ONLY", notes: "Confirm current program terms and application state outside this dashboard." },
+    { target: "AWS Activate", type: "Cloud credits", status: "PLANNING_ONLY", notes: "Confirm current program terms and application state outside this dashboard." },
   ];
 
   // Legal & IP Protection Checklist
   const legalChecklist = [
-    { item: "Multi-Tier License Architecture", status: "IMPLEMENTED", detail: "Apache 2.0 (Standard) + BSL 1.1 (Platform)" },
-    { item: "Contributor License Agreement (CLA)", status: "CONFIGURED", detail: "CLA Assistant integration ready for public launch" },
-    { item: "Delaware C-Corp Incorporation", status: "PENDING_FUNDING", detail: "SkillOS Inc. via Stripe Atlas ($500) post-Antler" },
-    { item: "Kenya Subsidiary Registration", status: "PENDING_FUNDING", detail: "SkillOS Kenya Ltd via eCitizen (~$15)" },
-    { item: "USPTO & KIPI Provisional Patents", status: "PENDING_FUNDING", detail: "SDS validation algorithm & compiler prior art" },
+    { item: "Multi-Tier License Architecture", status: "NEEDS_VERIFICATION", detail: "Repository license text exists; confirm scope with legal counsel before relying on it." },
+    { item: "Contributor License Agreement (CLA)", status: "NEEDS_VERIFICATION", detail: "Verify any integration and its policy before public launch." },
+    { item: "Delaware C-Corp Incorporation", status: "NOT_STARTED", detail: "No company-registration evidence is stored in this application." },
+    { item: "Kenya Subsidiary Registration", status: "NOT_STARTED", detail: "No company-registration evidence is stored in this application." },
+    { item: "Patent strategy", status: "NEEDS_LEGAL_REVIEW", detail: "Do not treat a product idea as patentable without qualified counsel." },
   ];
 
-  // Autonomous AI Team (Phase 5.2 Workforce)
+  // Proposed operating model, not a live roster of deployed agents.
   const aiWorkforce = [
     { role: "Governance Agent", model: "Claude Opus 4.6", scope: "Strategy, ethics review, legal coordination", escalation: "External comms, decisions > $500" },
     { role: "Engineering Agent", model: "Claude Sonnet 4.6", scope: "Code review, PR evaluation, migration verification", escalation: "Auth, payment, or schema PRs" },
@@ -196,13 +196,13 @@ export default async function OwnerCockpitPage() {
             <div className={styles.badgeRow}>
               <span className={`${styles.badgePill} ${styles.badgePillActive}`}>
                 <CheckCircle size={14} weight="fill" />
-                Registry: {totalSkillCount} Skills (100% Core Verticals)
+                Registry: {dataAvailable ? `${totalSkillCount} skills loaded` : "inventory unavailable"}
               </span>
               <span className={styles.badgePill}>
                 Founder: Joshua Amani · Nairobi, Kenya
               </span>
               <span className={styles.badgePill}>
-                Runtime: MCP v4.0 Active
+                Runtime health: not probed by this dashboard
               </span>
               <span className={`${styles.badgePill} ${styles.badgePillWarning}`}>
                 Pre-Seed Bootstrap
@@ -220,8 +220,8 @@ export default async function OwnerCockpitPage() {
         <div className={adminStyles.statsRow}>
           <div className={adminStyles.statCard}>
             <div className={adminStyles.statLabel}>Total Registry Skills</div>
-            <div className={adminStyles.statValue}>{dataAvailable ? totalSkillCount : "47"}</div>
-            <div className={adminStyles.statDelta}>All 13/13 SDS v1.1 compliant</div>
+            <div className={adminStyles.statValue}>{dataAvailable ? totalSkillCount : "—"}</div>
+            <div className={adminStyles.statDelta}>{dataAvailable ? "Inventory loaded from the registry source." : "Live inventory is unavailable."}</div>
           </div>
           <div className={adminStyles.statCard}>
             <div className={adminStyles.statLabel}>Registered Users / Orgs</div>
@@ -230,18 +230,18 @@ export default async function OwnerCockpitPage() {
           </div>
           <div className={adminStyles.statCard}>
             <div className={adminStyles.statLabel}>Estimated MRR</div>
-            <div className={adminStyles.statValue}>{dataAvailable ? `$${estimatedMRR}` : "$0"}</div>
-            <div className={adminStyles.statDelta}>Annualized: ${estimatedMRR * 12}</div>
+            <div className={adminStyles.statValue}>{dataAvailable ? `$${estimatedMRR}` : "—"}</div>
+            <div className={adminStyles.statDelta}>{dataAvailable ? `Annualized: $${estimatedMRR * 12}` : "Subscription data is unavailable."}</div>
           </div>
           <div className={adminStyles.statCard}>
             <div className={adminStyles.statLabel}>AI-Human Alignment</div>
-            <div className={adminStyles.statValue}>{dataAvailable ? `${alignmentRate}%` : "100%"}</div>
-            <div className={adminStyles.statDelta}>{alignedDecisions} of {totalDecisions} decisions</div>
+            <div className={adminStyles.statValue}>{dataAvailable && alignmentRate !== null ? `${alignmentRate}%` : "—"}</div>
+            <div className={adminStyles.statDelta}>{totalDecisions > 0 ? `${alignedDecisions} of ${totalDecisions} decisions` : "No recorded decisions yet."}</div>
           </div>
           <div className={adminStyles.statCard}>
             <div className={adminStyles.statLabel}>Knowledge Grounding</div>
-            <div className={adminStyles.statValue}>{knowledgeDocCount} Docs</div>
-            <div className={adminStyles.statDelta}>Avg Authority: {avgAuthorityScore}/100</div>
+            <div className={adminStyles.statValue}>{dataAvailable ? `${knowledgeDocCount} Docs` : "—"}</div>
+            <div className={adminStyles.statDelta}>{avgAuthorityScore === null ? "No authority average available." : `Avg Authority: ${avgAuthorityScore}/100`}</div>
           </div>
         </div>
 
@@ -254,16 +254,16 @@ export default async function OwnerCockpitPage() {
                 <Lightning size={20} weight="duotone" />
                 Registry Inventory by Tier
               </div>
-              <span className={styles.submetric}>{totalSkillCount} Active Skills</span>
+              <span className={styles.submetric}>{dataAvailable ? `${totalSkillCount} loaded skills` : "inventory unavailable"}</span>
             </div>
 
             <div className={styles.tierBarContainer}>
               {[
-                { tier: 0, label: "Tier 0 — Meta-Cognitive", count: tierDistribution[0] ?? 5, target: 5 },
-                { tier: 1, label: "Tier 1 — Domain Specialists", count: tierDistribution[1] ?? 23, target: 23 },
-                { tier: 2, label: "Tier 2 — Methodology/Tech", count: tierDistribution[2] ?? 7, target: 10 },
-                { tier: 3, label: "Tier 3 — Patterns & Evaluators", count: tierDistribution[3] ?? 10, target: 15 },
-                { tier: 4, label: "Tier 4 — Autonomous Governance", count: tierDistribution[4] ?? 2, target: 5 },
+                { tier: 0, label: "Tier 0 — Meta-Cognitive", count: tierDistribution[0] },
+                { tier: 1, label: "Tier 1 — Domain Specialists", count: tierDistribution[1] },
+                { tier: 2, label: "Tier 2 — Methodology/Tech", count: tierDistribution[2] },
+                { tier: 3, label: "Tier 3 — Patterns & Evaluators", count: tierDistribution[3] },
+                { tier: 4, label: "Tier 4 — Autonomous Governance", count: tierDistribution[4] },
               ].map((row) => {
                 const percent = Math.min(100, Math.round((row.count / Math.max(1, totalSkillCount)) * 100));
                 return (
@@ -279,7 +279,7 @@ export default async function OwnerCockpitPage() {
             </div>
 
             <div style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.5, marginTop: "8px" }}>
-              <strong>Domain Coverage Milestone:</strong> 100% of all 12 core industry verticals from <code>industry_knowledge_anchor</code> (Healthcare, Legal, Financial, Agriculture, Education, Manufacturing, Logistics, Real Estate, Government, Media, Retail, Energy) are now live with dedicated Tier-1 specialist definitions.
+              Counts reflect the loaded registry only. This dashboard does not verify domain coverage, readiness, or production execution.
             </div>
           </div>
 
@@ -303,14 +303,14 @@ export default async function OwnerCockpitPage() {
                     <span className={styles.agentModel}>{prov.tier}</span>
                   </div>
                   <span className={`${styles.statusTag} ${prov.configured ? styles.statusComplete : styles.statusPending}`}>
-                    {prov.configured ? "LIVE / READY" : "KEY UNSET (MOCK)"}
+                    {prov.configured ? "KEY CONFIGURED" : "KEY UNSET / UNAVAILABLE"}
                   </span>
                 </div>
               ))}
             </div>
 
             <div style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
-              Resilient Fallback Wrapper intercepts upstream 503/429 errors and automatically promotes the next available provider. Zero hardcoded mock results in production.
+              Failover is available only among configured providers and transient upstream failures. This screen does not perform a live provider-health check.
             </div>
           </div>
         </div>
@@ -324,7 +324,7 @@ export default async function OwnerCockpitPage() {
                 <RocketLaunch size={20} weight="duotone" />
                 Fundraising & Non-Dilutive Grant Pipeline
               </div>
-              <span className={styles.submetric}>Pre-Seed Horizon</span>
+              <span className={styles.submetric}>Planning register, not verified external status</span>
             </div>
 
             <table className={styles.checklistTable}>
@@ -344,7 +344,7 @@ export default async function OwnerCockpitPage() {
                       <div style={{ fontSize: "11px", color: "var(--text-tertiary)" }}>{inv.notes}</div>
                     </td>
                     <td>
-                      <span className={`${styles.statusTag} ${styles.statusReady}`}>
+                      <span className={`${styles.statusTag} ${styles.statusPending}`}>
                         {inv.status}
                       </span>
                     </td>
@@ -361,7 +361,7 @@ export default async function OwnerCockpitPage() {
                 <ShieldCheck size={20} weight="duotone" />
                 Legal Structure & IP Protection
               </div>
-              <span className={styles.submetric}>Pre-Public Repository Gate</span>
+              <span className={styles.submetric}>Requires external legal verification</span>
             </div>
 
             <table className={styles.checklistTable}>
@@ -379,13 +379,8 @@ export default async function OwnerCockpitPage() {
                     <td>{leg.detail}</td>
                     <td>
                       <span
-                        className={`${styles.statusTag} ${
-                          leg.status === "IMPLEMENTED"
-                            ? styles.statusComplete
-                            : leg.status === "CONFIGURED"
-                            ? styles.statusReady
-                            : styles.statusPending
-                        }`}
+                        className={`${styles.statusTag} ${styles.statusPending
+                          }`}
                       >
                         {leg.status}
                       </span>
@@ -404,9 +399,9 @@ export default async function OwnerCockpitPage() {
             <div className={styles.cardHeader}>
               <div className={styles.cardTitle}>
                 <Robot size={20} weight="duotone" />
-                Autonomous AI Model Workforce (Phase 5.2)
+                Proposed AI Operating Model
               </div>
-              <span className={styles.submetric}>5 Specialized Roles</span>
+              <span className={styles.submetric}>Not a live agent roster</span>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>

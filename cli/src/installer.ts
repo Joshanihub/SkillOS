@@ -229,7 +229,7 @@ export async function installMcpIntegration(options: InstallOptions): Promise<vo
   if (successCount > 0) {
     console.log(chalk.bold.green("\n🎉 All MCP & Tool Connections Configured Successfully!"));
     console.log(chalk.white("\nWhat was connected:"));
-    console.log(`  ${chalk.cyan("•")} ${chalk.bold("skillos")} — 28 verified SDS skills (Architect, Backend, Security, ML, etc.)`);
+    console.log(`  ${chalk.cyan("•")} ${chalk.bold("skillos")} — 47 verified SDS skills across Tiers 0–4`);
     if (options.withConnectors) {
       for (const name of Object.keys(connectorServers)) {
         console.log(`  ${chalk.cyan("•")} ${chalk.bold(name)} — Standard automated connector`);

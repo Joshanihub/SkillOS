@@ -6,29 +6,35 @@ import type {
   EvaluationVerdict,
 } from "./types";
 import { CodeGrader, ModelGrader, type IGrader } from "./graders";
-import { getModelAdapter } from "../adapters";
+import { getModelAdapter, type ModelAdapter } from "../adapters";
 
 export interface EvaluationRunnerOptions {
   kValue?: number; // Minimum 3, default: 3
-  modelProvider?: string; // Model under test (e.g. "anthropic", "mock")
+  modelProvider?: string; // Explicit real model under test (e.g. "anthropic")
   modelName?: string;
-  graderProvider?: string; // Independent grader family (e.g. "openai", "mock")
+  graderProvider?: string; // Independent real grader family (e.g. "openai")
   systemPrompt?: string;
+  /** Test-only seam. Production callers must select a configured provider. */
+  modelAdapter?: ModelAdapter;
 }
 
 export class EvaluationRunner {
   private codeGrader = new CodeGrader();
   private modelGrader: ModelGrader;
-  private options: Required<EvaluationRunnerOptions>;
+  private options: Omit<Required<EvaluationRunnerOptions>, "modelAdapter"> & { modelAdapter?: ModelAdapter };
 
   constructor(options?: EvaluationRunnerOptions) {
     this.options = {
       kValue: Math.max(3, options?.kValue ?? 3),
-      modelProvider: options?.modelProvider || "mock",
+      modelProvider: options?.modelProvider || "",
       modelName: options?.modelName || "default-model",
-      graderProvider: options?.graderProvider || "mock",
+      graderProvider: options?.graderProvider || "openai",
       systemPrompt: options?.systemPrompt || "",
+      modelAdapter: options?.modelAdapter,
     };
+    if (!this.options.modelProvider && !this.options.modelAdapter) {
+      throw new Error("EvaluationRunner requires an explicitly configured model provider; no simulated model is available.");
+    }
     this.modelGrader = new ModelGrader(this.options.graderProvider);
   }
 
@@ -41,7 +47,7 @@ export class EvaluationRunner {
     const trials: EvaluationTrial[] = [];
     const verdicts: TrialVerdict[] = [];
 
-    const generator = getModelAdapter(this.options.modelProvider, this.options.modelName);
+    const generator = this.options.modelAdapter ?? getModelAdapter(this.options.modelProvider, this.options.modelName);
 
     let casesPassingAllK = 0;
     let casesPassingAtLeastOne = 0;

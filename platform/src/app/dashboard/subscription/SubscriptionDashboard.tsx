@@ -421,7 +421,7 @@ export default function SubscriptionDashboard({
 
             <div className={styles.cardPricing}>
               <span className={styles.cardPrice}>
-                {interval === "monthly" ? "$19" : "$190"}
+                {interval === "monthly" ? "$29" : "$290"}
               </span>
               <span className={styles.cardInterval}>
                 {interval === "monthly" ? "/ month" : "/ year (2 mo free)"}
@@ -492,7 +492,7 @@ export default function SubscriptionDashboard({
 
             <div className={styles.cardPricing}>
               <span className={styles.cardPrice}>
-                {interval === "monthly" ? "$79" : "$790"}
+                {interval === "monthly" ? "$99" : "$990"}
               </span>
               <span className={styles.cardInterval}>
                 {interval === "monthly" ? "/ month · 10 seats" : "/ year · 10 seats"}

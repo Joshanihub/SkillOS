@@ -8,7 +8,6 @@
  * - Mistral (European sovereign model infrastructure)
  * - OpenRouter (Universal router & high-concurrency fallback)
  * - ResilientFallback (Automatic cross-provider failover during 503/429 capacity spikes)
- * - Mock (Zero-cost local development & automated test suites)
  */
 
 export interface ModelMessage {
@@ -47,8 +46,7 @@ export type ProviderType =
   | "gemini"
   | "mistral"
   | "openrouter"
-  | "resilient"
-  | "mock";
+  | "resilient";
 
 export interface ModelAdapter {
   readonly id: string;
@@ -64,7 +62,6 @@ import { GeminiAdapter } from "./gemini";
 import { MistralAdapter } from "./mistral";
 import { OpenRouterAdapter } from "./openrouter";
 import { ResilientFallbackAdapter } from "./resilient-fallback";
-import { MockAdapter } from "./mock";
 
 export {
   AnthropicAdapter,
@@ -73,8 +70,19 @@ export {
   MistralAdapter,
   OpenRouterAdapter,
   ResilientFallbackAdapter,
-  MockAdapter,
 };
+
+/** Raised when execution would otherwise return fabricated model output. */
+export class ModelProviderNotConfiguredError extends Error {
+  constructor(preferredProvider?: string) {
+    super(
+      preferredProvider
+        ? `Model provider '${preferredProvider}' is not configured. Add its API key or choose a configured provider.`
+        : "No model provider is configured. Add a provider API key before requesting model execution.",
+    );
+    this.name = "ModelProviderNotConfiguredError";
+  }
+}
 
 export function getModelAdapter(
   preferredProvider?: ProviderType | string,
@@ -83,8 +91,8 @@ export function getModelAdapter(
 ): ModelAdapter {
   const provider = preferredProvider?.toLowerCase();
 
-  if (provider === "mock") {
-    return new MockAdapter(modelOverride);
+  if (provider && !["anthropic", "openai", "gemini", "mistral", "openrouter", "resilient"].includes(provider)) {
+    throw new ModelProviderNotConfiguredError(provider);
   }
 
   if (provider === "anthropic") {
@@ -140,6 +148,5 @@ export function getModelAdapter(
     return chain[0];
   }
 
-  // Default fallback to mock adapter for cost-free development & tests
-  return new MockAdapter(modelOverride);
+  throw new ModelProviderNotConfiguredError(provider);
 }

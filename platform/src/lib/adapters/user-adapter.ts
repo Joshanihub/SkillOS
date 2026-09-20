@@ -13,7 +13,7 @@ export async function getUserModelAdapter(
   preferredProvider?: string,
   modelOverride?: string
 ): Promise<ModelAdapter> {
-  if (preferredProvider && preferredProvider !== "mock" && preferredProvider !== "resilient") {
+  if (preferredProvider && preferredProvider !== "resilient") {
     try {
       const userConnector = await prisma.userConnector.findFirst({
         where: {

@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   getModelAdapter,
-  MockAdapter,
   AnthropicAdapter,
   OpenAIAdapter,
   GeminiAdapter,
@@ -14,10 +13,29 @@ import {
   type ModelResponse,
 } from "./index";
 
-test("MockAdapter returns structured response without API calls", async () => {
-  const adapter = new MockAdapter("mock-test-model");
+class SuccessfulTestAdapter implements ModelAdapter {
+  readonly id = "successful-test-adapter";
+  readonly provider = "anthropic" as const;
+  readonly defaultModel = "test-model";
+
+  isConfigured(): boolean {
+    return true;
+  }
+
+  async execute(_request: ModelRequest): Promise<ModelResponse> {
+    return {
+      content: JSON.stringify({ verdict: "pass", score: 100 }),
+      model: this.defaultModel,
+      latencyMs: 0,
+      tokensUsed: { input: 1, output: 1, total: 2 },
+    };
+  }
+}
+
+test("test adapter returns structured response without network calls", async () => {
+  const adapter = new SuccessfulTestAdapter();
   assert.equal(adapter.isConfigured(), true);
-  assert.equal(adapter.provider, "mock");
+  assert.equal(adapter.provider, "anthropic");
 
   const res = await adapter.execute({
     messages: [
@@ -28,7 +46,7 @@ test("MockAdapter returns structured response without API calls", async () => {
   });
 
   assert.ok(res.content.length > 0);
-  assert.equal(res.model, "mock-test-model");
+  assert.equal(res.model, "test-model");
   assert.ok(res.tokensUsed.total > 0);
   assert.ok(res.latencyMs >= 0);
 
@@ -36,9 +54,8 @@ test("MockAdapter returns structured response without API calls", async () => {
   assert.equal(parsed.verdict, "pass");
 });
 
-test("getModelAdapter resolves mock provider explicitly", () => {
-  const adapter = getModelAdapter("mock");
-  assert.equal(adapter.provider, "mock");
+test("getModelAdapter never falls back to a simulated provider", () => {
+  assert.throws(() => getModelAdapter("not-configured"), /not configured/);
 });
 
 test("AnthropicAdapter instantiates with Sonnet default", () => {
@@ -99,7 +116,7 @@ test("ResilientFallbackAdapter fails over on transient 503 capacity error", asyn
   }
 
   const primary = new Failing503Adapter();
-  const fallback = new MockAdapter("fallback-mock-model");
+  const fallback = new SuccessfulTestAdapter();
 
   const resilient = new ResilientFallbackAdapter([primary, fallback]);
   assert.equal(resilient.isConfigured(), true);
@@ -109,7 +126,7 @@ test("ResilientFallbackAdapter fails over on transient 503 capacity error", asyn
   });
 
   assert.ok(res.content.length > 0);
-  assert.equal(res.model, "fallback-mock-model");
+  assert.equal(res.model, "test-model");
 });
 
 test("ResilientFallbackAdapter does NOT fail over on non-transient 400 error", async () => {
@@ -126,7 +143,7 @@ test("ResilientFallbackAdapter does NOT fail over on non-transient 400 error", a
   }
 
   const primary = new Failing400Adapter();
-  const fallback = new MockAdapter("fallback-mock-model");
+  const fallback = new SuccessfulTestAdapter();
 
   const resilient = new ResilientFallbackAdapter([primary, fallback]);
 

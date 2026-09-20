@@ -16,6 +16,21 @@ const nextConfig: NextConfig = {
         // Global security headers applied to every route
         source: "/(.*)",
         headers: [
+          {
+            key: "Content-Security-Policy",
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com",
+              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+              "font-src 'self' https://fonts.gstatic.com data:",
+              "img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://*.stripe.com",
+              "connect-src 'self' https://api.stripe.com https: wss:",
+              "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
+              "frame-ancestors 'none'",
+              "base-uri 'self'",
+              "form-action 'self'",
+            ].join("; "),
+          },
           { key: "X-Content-Type-Options",    value: "nosniff"          },
           { key: "X-Frame-Options",            value: "DENY"             },
           { key: "X-XSS-Protection",           value: "1; mode=block"   },

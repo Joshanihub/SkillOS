@@ -13,6 +13,7 @@ import { SessionProvider } from "next-auth/react";
 import type { Session } from "next-auth";
 import { ThemeProvider } from "./ThemeProvider";
 import { LenisProvider } from "./LenisProvider";
+import { ToastContainer } from "./ui/ToastContainer";
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -25,6 +26,7 @@ export function Providers({ children, session }: ProvidersProps) {
       <ThemeProvider>
         <LenisProvider>
           {children}
+          <ToastContainer />
         </LenisProvider>
       </ThemeProvider>
     </SessionProvider>

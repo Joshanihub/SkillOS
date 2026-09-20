@@ -1,0 +1,125 @@
+.toastContainer {
+  position: fixed;
+  bottom: var(--space-6, 1.5rem);
+  right: var(--space-6, 1.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 0.75rem);
+  z-index: 9999;
+  max-width: 420px;
+  width: calc(100vw - 2rem);
+  pointer-events: none;
+}
+
+.toastItem {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3, 0.75rem);
+  padding: 0.875rem 1rem;
+  background: var(--surface-0, #141416);
+  border: 1px solid var(--border-color, #27272a);
+  border-radius: var(--radius-md, 8px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  color: var(--text-primary, #f4f4f5);
+  font-family: var(--font-sans, "Instrument Sans", sans-serif);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  animation: slideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.2s ease;
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateY(12px) scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.iconWrapper {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.typeSuccess {
+  border-left: 3px solid #22c55e;
+}
+
+.typeSuccess .iconWrapper {
+  color: #22c55e;
+}
+
+.typeError {
+  border-left: 3px solid var(--error, #ef4444);
+}
+
+.typeError .iconWrapper {
+  color: var(--error, #ef4444);
+}
+
+.typeWarning {
+  border-left: 3px solid var(--warning, #f59e0b);
+}
+
+.typeWarning .iconWrapper {
+  color: var(--warning, #f59e0b);
+}
+
+.typeInfo {
+  border-left: 3px solid #3b82f6;
+}
+
+.typeInfo .iconWrapper {
+  color: #3b82f6;
+}
+
+.typeLoading {
+  border-left: 3px solid var(--accent, #f59e0b);
+}
+
+.typeLoading .iconWrapper {
+  color: var(--accent, #f59e0b);
+}
+
+.message {
+  flex: 1;
+  word-break: break-word;
+}
+
+.dismissBtn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted, #71717a);
+  cursor: pointer;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: color 0.15s ease;
+  margin-top: 1px;
+}
+
+.dismissBtn:hover {
+  color: var(--text-primary, #f4f4f5);
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

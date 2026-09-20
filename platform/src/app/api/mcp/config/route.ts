@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   const isDownload = searchParams.get("download") === "true";
 
   // Build standard SkillOS MCP Server entry
-  const baseUrl = process.env.NEXT_PUBLIC_URL || "https://skill-os-rust.vercel.app";
+  const baseUrl = process.env.NEXT_PUBLIC_URL || "https://founderskillos.xyz";
   const mcpToken = process.env.MCP_AUTH_TOKEN || "sk-os_public_demo";
 
   const mcpServers: Record<string, unknown> = {
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
       headers: {
         Authorization: `Bearer ${mcpToken}`,
       },
-      description: "SkillOS AI Skill Registry — 28 Verified Specialist Skills",
+      description: "SkillOS AI Skill Registry — 47 Verified Specialist Skills across Tiers 0–4",
     },
     filesystem: {
       command: "npx",

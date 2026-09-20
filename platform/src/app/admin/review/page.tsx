@@ -3,6 +3,9 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { CheckCircle, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
+import { getAllSkills } from "@/lib/skill-reader";
+import { DiffViewer } from "@/components/admin/DiffViewer";
+import { SearchInput } from "@/components/ui/SearchInput";
 
 export const dynamic = "force-dynamic";
 import Link from "next/link";
@@ -35,18 +38,28 @@ type ReviewContribution = {
   updatedAt: Date;
   prUrl: string | null;
   reviewNotes: string | null;
+  sourceContent: string | null;
+  artifactSha256: string | null;
+  securityReport: string | null;
   user: { name: string | null; email: string | null; githubHandle: string | null };
 };
 
-export default async function AdminReviewPage() {
+export default async function AdminReviewPage(props: {
+  searchParams?: Promise<{ q?: string }>;
+}) {
   const session = await auth();
   if (!session || session.user.role !== "admin") redirect("/dashboard");
+
+  const resolvedParams = await props.searchParams;
+  const searchQuery = (resolvedParams?.q || "").toLowerCase().trim();
 
   let contributions: ReviewContribution[] = [];
   let recentlyReviewed: ReviewContribution[] = [];
   let dataAvailable = true;
+  let canonicalSkillMap = new Map<string, string>();
+
   try {
-    [contributions, recentlyReviewed] = await Promise.all([
+    const [pendingRows, reviewedRows, skills] = await Promise.all([
       prisma.contribution.findMany({
         where: { status: { in: ["pending", "changes_requested"] } },
         orderBy: { createdAt: "desc" },
@@ -58,10 +71,26 @@ export default async function AdminReviewPage() {
         take: 10,
         include: { user: { select: { name: true, email: true, githubHandle: true } } },
       }),
+      getAllSkills().catch(() => []),
     ]);
+
+    contributions = pendingRows;
+    recentlyReviewed = reviewedRows;
+    canonicalSkillMap = new Map(skills.map((s) => [s.skillName, s.content]));
   } catch {
     dataAvailable = false;
     process.stderr.write("[SkillOS Admin] Review data is unavailable.\n");
+  }
+
+  // Filter contributions if search query present
+  if (searchQuery) {
+    contributions = contributions.filter(
+      (c) =>
+        c.skillName.toLowerCase().includes(searchQuery) ||
+        (c.description && c.description.toLowerCase().includes(searchQuery)) ||
+        (c.user.name && c.user.name.toLowerCase().includes(searchQuery)) ||
+        (c.user.githubHandle && c.user.githubHandle.toLowerCase().includes(searchQuery))
+    );
   }
 
   return (
@@ -95,6 +124,9 @@ export default async function AdminReviewPage() {
               {dataAvailable ? `${contributions.length} pending · approve or request changes` : "Review data is temporarily unavailable. No action is being inferred."}
             </p>
           </div>
+          <div style={{ minWidth: "300px" }}>
+            <SearchInput placeholder="Search queue by skill, author, rationale..." />
+          </div>
         </div>
 
         {/* Pending queue */}
@@ -108,12 +140,13 @@ export default async function AdminReviewPage() {
           <div className={`card ${styles.emptyQueue}`}>
             <div className={styles.emptyQueueIcon}><CheckCircle size={32} weight="duotone" aria-hidden="true" /></div>
             <h2>Queue is clear</h2>
-            <p className={styles.emptyQueueDesc}>No pending contributions at this time.</p>
+            <p className={styles.emptyQueueDesc}>No pending contributions matching criteria at this time.</p>
           </div>
         ) : (
           <div className={styles.queueList}>
             {contributions.map((c) => {
               const badge = STATUS_BADGE[c.status] ?? STATUS_BADGE.pending;
+              const canonicalSkillContent = canonicalSkillMap.get(c.skillName) || "";
               return (
                 <div key={c.id} className="card" id={`contribution-${c.id}`}>
                   <div className={styles.queueItemLayout}>
@@ -135,6 +168,21 @@ export default async function AdminReviewPage() {
                           <> · <a href={c.prUrl} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>View PR ↗</a></>
                         )}
                       </div>
+                      {c.sourceContent ? (
+                        <details className={styles.reviewArtifact}>
+                          <summary>Inspect submitted artifact, SDS component diff, and admission evidence</summary>
+                          <p className={styles.artifactHash}>SHA-256: {c.artifactSha256 ?? "not recorded"}</p>
+                          {c.securityReport && <pre className={styles.artifactEvidence}>{c.securityReport}</pre>}
+                          <div style={{ marginTop: "0.75rem", marginBottom: "0.75rem" }}>
+                            <DiffViewer
+                              before={c.type === "new_skill" ? "" : canonicalSkillContent}
+                              after={c.sourceContent}
+                            />
+                          </div>
+                        </details>
+                      ) : (
+                        <p className={styles.artifactUnavailable}>No submitted artifact was retained for this legacy contribution. Do not approve it as an external skill without source evidence.</p>
+                      )}
                     </div>
 
                     <div className={styles.queueItemActions}>

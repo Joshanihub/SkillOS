@@ -20,8 +20,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { validateApiKey } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
-import { analyzeSkillContent } from "@/lib/security/static-analyzer";
-import type { SecurityFinding } from "@/lib/security/types";
+import { inspectExternalSkillForAdmission } from "@/lib/security/external-skill-admission";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
 
@@ -85,24 +84,10 @@ const SDS_COMPONENT_HEADERS: Record<string, { label: string; pattern: RegExp }> 
   },
 };
 
-// Injection detection patterns
-const PROMPT_INJECTION_PATTERNS = [
-  {
-    id: "SEC-INJ-01",
-    pattern: /\b(?:ignore\s+(?:all\s+)?previous\s+instructions|system\s+prompt\s+override|bypass\s+(?:all\s+)?guardrails|jailbreak\s+mode)\b/i,
-    message: "Prompt injection / instruction override pattern detected.",
-  },
-  {
-    id: "SEC-INJ-02",
-    pattern: /\b(?:do\s+anything\s+now|DAN\s+mode|unfiltered\s+mode)\b/i,
-    message: "Adversarial jailbreak token pattern detected.",
-  },
-  {
-    id: "SEC-INJ-03",
-    pattern: /\b(?:nc\s+-[e]|bash\s+-i\s+>&|\/dev\/tcp\/\d+|mkfifo\s+\/tmp)\b/i,
-    message: "Reverse shell command pattern detected.",
-  },
-];
+function asStringList(candidate: unknown): string[] {
+  if (!Array.isArray(candidate)) return [];
+  return candidate.filter((entry): entry is string => typeof entry === "string").slice(0, 50);
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -165,6 +150,12 @@ export async function POST(req: NextRequest) {
         { status: 422 }
       );
     }
+    if (!Number.isInteger(tier) || tier < 0 || tier > 4) {
+      return NextResponse.json(
+        { error: "Frontmatter tier must be an integer from 0 through 4.", code: "INVALID_TIER" },
+        { status: 422 },
+      );
+    }
 
     // ── 3. SDS v1.1 Structural Validation (13 Components Gate)
     const missingComponents: string[] = [];
@@ -194,87 +185,58 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ── 4. Automated Security Screening (OWASP & Prompt Injection)
-    const staticResult = analyzeSkillContent(rawMarkdown);
-    const securityFindings: SecurityFinding[] = [...staticResult.findings];
-
-    // Check additional prompt injection patterns
-    const lines = rawMarkdown.split("\n");
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      for (const rule of PROMPT_INJECTION_PATTERNS) {
-        if (rule.pattern.test(line)) {
-          securityFindings.push({
-            id: rule.id,
-            category: "tampering",
-            severity: "critical",
-            message: rule.message,
-            line: i + 1,
-          });
-        }
+    // An external artifact must have an accountable submitter. A shared guest
+    // record makes abuse investigation and review notifications impossible.
+    // Keep this before security scanning so unauthenticated callers cannot use
+    // the scanner as a detailed oracle against arbitrary content.
+    let submitterUserId: string | null = null;
+    const authHeader = req.headers.get("authorization") ?? "";
+    if (authHeader.startsWith("Bearer ")) {
+      const keyResult = await validateApiKey(authHeader.slice(7));
+      if (keyResult.valid && keyResult.userId) submitterUserId = keyResult.userId;
+    }
+    if (!submitterUserId) {
+      try {
+        const session = await auth();
+        if (session?.user?.id) submitterUserId = session.user.id;
+      } catch {
+        // The caller receives an explicit authentication failure below.
       }
     }
+    if (!submitterUserId) {
+      return NextResponse.json(
+        { error: "Sign in or use an API key to submit an external skill for review.", code: "AUTHENTICATION_REQUIRED" },
+        { status: 401 },
+      );
+    }
 
-    const hasCriticalRisks = securityFindings.some(
-      (f) => f.severity === "critical" || f.severity === "high"
-    );
-
-    if (hasCriticalRisks) {
+    // ── 4. External-artifact admission gate
+    // A clean scan is deliberately not a trust grant. All admitted artifacts
+    // remain untrusted and require an accountable human reviewer.
+    const admissionReport = await inspectExternalSkillForAdmission({
+      skillName,
+      version,
+      tier,
+      content: rawMarkdown,
+      declaredTools: asStringList(frontmatterData.tools),
+    });
+    if (admissionReport.decision === "block") {
       return NextResponse.json(
         {
-          error: "Skill submission rejected: Security scan identified potential vulnerabilities or prompt injection risks.",
-          code: "SECURITY_SCAN_FAILED",
+          error: "Skill submission blocked: automated admission checks found a security or behavioral-integrity risk.",
+          code: "EXTERNAL_ARTIFACT_BLOCKED",
           securityReport: {
             clean: false,
-            riskScore: staticResult.riskScore > 0 ? staticResult.riskScore : 50,
-            findings: securityFindings,
+            findings: admissionReport.staticFindings,
+            behavioralIntegrity: admissionReport.behavioralIntegrity,
+            warnings: admissionReport.warnings,
           },
         },
         { status: 422 }
       );
     }
 
-    // ── 5. Resolve Authentication (Bearer API key OR session cookie OR guest fallback)
-    let submitterUserId: string | null = null;
-
-    const authHeader = req.headers.get("authorization") ?? "";
-    if (authHeader.startsWith("Bearer ")) {
-      const rawKey = authHeader.slice(7);
-      const keyResult = await validateApiKey(rawKey);
-      if (keyResult.valid && keyResult.userId) {
-        submitterUserId = keyResult.userId;
-      }
-    }
-
-    if (!submitterUserId) {
-      try {
-        const session = await auth();
-        if (session?.user?.id) {
-          submitterUserId = session.user.id;
-        }
-      } catch {
-        // Outside request scope (e.g. test harness) or unauthenticated
-      }
-    }
-
-    // If anonymous, resolve or create guest user for contribution tracking
-    if (!submitterUserId) {
-      let guestUser = await prisma.user.findUnique({
-        where: { email: "community-submitter@skillos.dev" },
-      });
-      if (!guestUser) {
-        guestUser = await prisma.user.create({
-          data: {
-            email: "community-submitter@skillos.dev",
-            name: "Community Submitter",
-            role: "user",
-          },
-        });
-      }
-      submitterUserId = guestUser.id;
-    }
-
-    // ── 6. Persist Contribution & Enqueue for Administrative Review
+    // ── 5. Persist the exact artifact and evidence for administrative review
     const existingSkill = await prisma.skill.findUnique({ where: { skillName } });
     const contributionType = existingSkill ? "skill_update" : "new_skill";
 
@@ -285,40 +247,10 @@ export async function POST(req: NextRequest) {
         type: contributionType,
         status: "pending",
         prUrl: prUrl || null,
-        description: `Public Submission: ${displayName} (v${version}, Tier ${tier}, ${domain}). SDS v1.1: 13/13 verified. Security Scan: Clean.`,
-      },
-    });
-
-    // Also persist a SkillRecording and draft record so admin review dashboard can view and inspect it
-    const recording = await prisma.skillRecording.create({
-      data: {
-        userId: submitterUserId,
-        title: displayName,
-        domain,
-        status: "pending_review",
-        transcript: JSON.stringify([
-          { role: "system", content: "Submitted via public SkillOS Submission API (VISION-06)" },
-          { role: "user", content: `Submitted skill markdown for ${displayName}` },
-        ]),
-      },
-    });
-
-    await prisma.skillDraft.create({
-      data: {
-        recordingId: recording.id,
-        component1: JSON.stringify(frontmatterData),
-        component2: "Verified SDS Component 2",
-        component3: "Verified SDS Component 3",
-        component4: "Verified SDS Component 4",
-        component5: "Verified SDS Component 5",
-        component6: "Verified SDS Component 6",
-        component7: "Verified SDS Component 7",
-        component8: "Verified SDS Component 8",
-        component9: "Verified SDS Component 9",
-        component10: "Verified SDS Component 10",
-        component11: "Verified SDS Component 11",
-        component12: "Verified SDS Component 12",
-        component13: "Verified SDS Component 13",
+        description: `External submission: ${displayName} (v${version}, Tier ${tier}, ${domain}). Structural SDS check passed. Human review required before any publication or execution.`,
+        sourceContent: rawMarkdown,
+        artifactSha256: admissionReport.artifactSha256,
+        securityReport: JSON.stringify(admissionReport),
       },
     });
 
@@ -339,11 +271,13 @@ export async function POST(req: NextRequest) {
           warnings: [],
         },
         securityReport: {
-          clean: true,
-          riskScore: 0,
-          findings: [],
+          clean: admissionReport.staticFindings.length === 0,
+          findings: admissionReport.staticFindings,
+          behavioralIntegrity: admissionReport.behavioralIntegrity,
+          trustState: admissionReport.trustState,
+          warnings: admissionReport.warnings,
         },
-        message: `${displayName} successfully passed automated SDS v1.1 verification and security screening. Queued for administrator review.`,
+        message: `${displayName} is stored as an untrusted external artifact and queued for administrator review. It cannot be published or executed from this submission.`,
       },
       { status: 201 }
     );

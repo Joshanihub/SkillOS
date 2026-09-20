@@ -1,0 +1,123 @@
+.asyncButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2, 0.5rem);
+  font-family: var(--font-sans, "Instrument Sans", sans-serif);
+  font-weight: 500;
+  border-radius: var(--radius-md, 8px);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  border: 1px solid transparent;
+}
+
+/* Sizes */
+.sizeSm {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.sizeMd {
+  padding: 0.5rem 1.125rem;
+  font-size: 0.875rem;
+}
+
+.sizeLg {
+  padding: 0.75rem 1.5rem;
+  font-size: 1rem;
+}
+
+/* Variants */
+.variantPrimary {
+  background: var(--accent, #f59e0b);
+  color: #000;
+  border-color: var(--accent, #f59e0b);
+}
+
+.variantPrimary:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.variantSecondary {
+  background: var(--surface-1, #18181b);
+  color: var(--text-primary, #f4f4f5);
+  border-color: var(--border-color, #27272a);
+}
+
+.variantSecondary:hover:not(:disabled) {
+  background: var(--surface-2, #27272a);
+  border-color: var(--border-color-hover, #3f3f46);
+}
+
+.variantGhost {
+  background: transparent;
+  color: var(--text-secondary, #a1a1aa);
+  border-color: transparent;
+}
+
+.variantGhost:hover:not(:disabled) {
+  background: var(--surface-1, #18181b);
+  color: var(--text-primary, #f4f4f5);
+}
+
+.variantOutline {
+  background: transparent;
+  color: var(--text-primary, #f4f4f5);
+  border-color: var(--border-color, #27272a);
+}
+
+.variantOutline:hover:not(:disabled) {
+  background: var(--surface-1, #18181b);
+  border-color: var(--text-primary, #f4f4f5);
+}
+
+.variantDanger {
+  background: var(--error-subtle, rgba(239, 68, 68, 0.1));
+  color: var(--error, #ef4444);
+  border-color: var(--error-border, rgba(239, 68, 68, 0.3));
+}
+
+.variantDanger:hover:not(:disabled) {
+  background: var(--error, #ef4444);
+  color: #fff;
+}
+
+/* State Modifiers */
+.stateLoading {
+  cursor: wait;
+  opacity: 0.85;
+}
+
+.stateSuccess {
+  border-color: #22c55e;
+  color: #22c55e;
+}
+
+.stateError {
+  border-color: var(--error, #ef4444);
+  color: var(--error, #ef4444);
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.asyncButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}

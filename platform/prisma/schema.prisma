@@ -564,6 +564,11 @@ model Contribution {
   status      String   @default("pending") // "pending" | "approved" | "rejected" | "changes_requested"
   skillName   String
   description String
+  // Immutable source submitted for review. This is never an executable runtime artifact.
+  sourceContent String? @db.Text
+  artifactSha256 String?
+  // Sanitized automated admission report; it is evidence for review, not a safety guarantee.
+  securityReport String? @db.Text
   prUrl       String?
   reviewNotes String?
   reviewedBy  String?  // Admin userId who reviewed
@@ -577,6 +582,7 @@ model Contribution {
 
   @@index([status])
   @@index([userId])
+  @@index([artifactSha256])
 }
 
 model ValidationResult {

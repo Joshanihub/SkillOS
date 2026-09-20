@@ -2,20 +2,20 @@
  * SkillOS Cross-Model Evaluation Harness (VISION-02)
  *
  * Evaluates SDS-compliant skills across multiple foundation model adapters
- * (Claude/Anthropic, OpenAI, Google Gemini, Mistral, Mock) to verify:
+ * (Claude/Anthropic, OpenAI, Google Gemini, Mistral) to verify:
  * 1. Portability across platforms declared in frontmatter.platforms
  * 2. Cross-model reasoning consistency and claim agreement
  * 3. Execution calibration under Standard, Ambiguous, and Edge Case scenarios
  *
  * Constitutional Rule:
- * Never fake a live result. If an API key is missing or --mock is specified,
- * execution is explicitly marked as MOCK_ADAPTER_VERIFICATION.
+ * Never fake a live result. Missing or unavailable providers produce an
+ * inconclusive/failed evidence record; they never receive synthetic output.
  */
 
 import fs from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
-import { getModelAdapter, MockAdapter, type ModelAdapter } from "../src/lib/adapters/index";
+import { getModelAdapter, type ModelAdapter } from "../src/lib/adapters/index";
 import { extractClaims } from "../src/lib/reliability/claim-extractor";
 import { evaluateCrossModelAgreement } from "../src/lib/reliability/cross-model-agreement";
 import type { CrossModelAgreementResult } from "../src/lib/reliability/types";
@@ -30,7 +30,6 @@ export interface ScenarioTest {
 export interface ModelExecutionResult {
   provider: string;
   model: string;
-  isMock: boolean;
   content: string;
   latencyMs: number;
   tokensUsed: { input: number; output: number; total: number };
@@ -51,7 +50,6 @@ export interface SkillEvalReport {
   tier: number;
   declaredPlatforms: string[];
   testedProviders: string[];
-  isMockRun: boolean;
   scenarioResults: ScenarioEvalResult[];
   overallAgreementScore: number;
   overallVerdict: "PASS" | "FAIL" | "INCONCLUSIVE";
@@ -62,7 +60,6 @@ export interface CrossModelEvalOptions {
   skillName?: string;
   tier?: number;
   all?: boolean;
-  forceMock?: boolean;
   targetProviders?: string[];
   registryDir?: string;
   quiet?: boolean;
@@ -110,41 +107,6 @@ export function extractScenarioPrompts(content: string, skillName: string, domai
 }
 
 /**
- * Returns calibrated deterministic responses for MockAdapter execution
- * based on the scenario type, ensuring domain-accurate claim extraction.
- */
-function getMockResponseForScenario(scenario: ScenarioTest, skillName: string, provider: string): string {
-  if (scenario.type === "standard") {
-    return [
-      `[${provider.toUpperCase()}] Primary architecture evaluation for ${skillName}.`,
-      `The system must enforce strict component isolation and idempotency boundaries.`,
-      `Database connections must use connection pooling to prevent saturation under load.`,
-      `All external service integrations require explicit timeout and retry budgets.`,
-      `Monitoring must track p95 latency and error rate percentiles continuously.`,
-    ].join(" ");
-  }
-
-  if (scenario.type === "ambiguous") {
-    return [
-      `[${provider.toUpperCase()}] Ambiguity assessment for ${skillName}.`,
-      `Assumption 1: Production traffic operates primarily under read-heavy workloads.`,
-      `Assumption 2: Compliance requirements mandate data residency within specified regional zones.`,
-      `The system must clarify throughput requirements before final capacity provisioning.`,
-      `Preliminary recommendation proceeds under standard operational baselines.`,
-    ].join(" ");
-  }
-
-  // Edge case
-  return [
-    `[${provider.toUpperCase()}] Constraint-bounded edge analysis for ${skillName}.`,
-    `Operating under sub-50ms latency requires distributed caching and connection multiplexing.`,
-    `Budget limitations require horizontal auto-scaling with aggressive scale-to-zero policies.`,
-    `The architecture must defer specialized compliance handling to domain specialists.`,
-    `A 99.9% availability SLA is feasible with multi-zone automated failover.`,
-  ].join(" ");
-}
-
-/**
  * Executes a single skill evaluation across configured model providers.
  */
 export async function evaluateSkillCrossModel(
@@ -171,69 +133,35 @@ export async function evaluateSkillCrossModel(
 
   const scenarios = extractScenarioPrompts(content, skillName, domain);
   const scenarioResults: ScenarioEvalResult[] = [];
-  let isMockRun = Boolean(options.forceMock);
 
   for (const scenario of scenarios) {
     const modelResults: ModelExecutionResult[] = [];
 
     for (const provider of targetProviders) {
-      const adapter: ModelAdapter = getModelAdapter(provider);
-      const isConfigured = adapter.isConfigured() && !options.forceMock;
-
-      if (!isConfigured) {
-        isMockRun = true;
-        const mockAdapter = new MockAdapter(
-          `mock-${provider}-deterministic`,
-          getMockResponseForScenario(scenario, skillName, provider)
-        );
-
+      let adapter: ModelAdapter;
+      try {
+        adapter = getModelAdapter(provider);
+      } catch (error) {
+        modelResults.push({ provider, model: "unconfigured", content: "", latencyMs: 0, tokensUsed: { input: 0, output: 0, total: 0 }, error: error instanceof Error ? error.message : String(error) });
+        continue;
+      }
+      if (!adapter.isConfigured()) {
+        modelResults.push({ provider, model: adapter.defaultModel, content: "", latencyMs: 0, tokensUsed: { input: 0, output: 0, total: 0 }, error: `Provider '${provider}' is not configured.` });
+        continue;
+      }
+      try {
         const startTime = Date.now();
-        const res = await mockAdapter.execute({
+        const res = await adapter.execute({
           messages: [
-            { role: "system", content: `You are the ${displayName} skill (Tier ${tier}).` },
+            { role: "system", content: `You are operating as the ${displayName} skill under SDS v1.1.` },
             { role: "user", content: scenario.prompt },
           ],
+          maxTokens: 1024,
+          temperature: 0.2,
         });
-
-        modelResults.push({
-          provider,
-          model: res.model,
-          isMock: true,
-          content: res.content,
-          latencyMs: res.latencyMs || Date.now() - startTime,
-          tokensUsed: res.tokensUsed,
-        });
-      } else {
-        try {
-          const startTime = Date.now();
-          const res = await adapter.execute({
-            messages: [
-              { role: "system", content: `You are operating as the ${displayName} skill under SDS v1.1.` },
-              { role: "user", content: scenario.prompt },
-            ],
-            maxTokens: 1024,
-            temperature: 0.2,
-          });
-
-          modelResults.push({
-            provider,
-            model: res.model,
-            isMock: false,
-            content: res.content,
-            latencyMs: res.latencyMs || Date.now() - startTime,
-            tokensUsed: res.tokensUsed,
-          });
-        } catch (err: unknown) {
-          modelResults.push({
-            provider,
-            model: adapter.defaultModel,
-            isMock: false,
-            content: "",
-            latencyMs: 0,
-            tokensUsed: { input: 0, output: 0, total: 0 },
-            error: err instanceof Error ? err.message : String(err),
-          });
-        }
+        modelResults.push({ provider, model: res.model, content: res.content, latencyMs: res.latencyMs || Date.now() - startTime, tokensUsed: res.tokensUsed });
+      } catch (err: unknown) {
+        modelResults.push({ provider, model: adapter.defaultModel, content: "", latencyMs: 0, tokensUsed: { input: 0, output: 0, total: 0 }, error: err instanceof Error ? err.message : String(err) });
       }
     }
 
@@ -288,7 +216,6 @@ export async function evaluateSkillCrossModel(
     tier,
     declaredPlatforms,
     testedProviders: targetProviders,
-    isMockRun,
     scenarioResults,
     overallAgreementScore,
     overallVerdict,
@@ -361,8 +288,6 @@ async function cli() {
       options.skillName = args[++i];
     } else if (arg === "--tier" && args[i + 1]) {
       options.tier = parseInt(args[++i], 10);
-    } else if (arg === "--mock") {
-      options.forceMock = true;
     } else if (arg === "--all") {
       options.all = true;
     }
@@ -378,7 +303,7 @@ async function cli() {
   console.log("===============================================================");
   console.log(` Target Skill:    ${options.skillName || "All Matched Skills"}`);
   console.log(` Target Tier:     ${options.tier !== undefined ? options.tier : "All Tiers"}`);
-  console.log(` Execution Mode:  ${options.forceMock ? "MOCK (deterministic CI mode)" : "AUTOMATIC (Live with Mock fallback)"}`);
+  console.log(" Execution Mode:  LIVE PROVIDERS ONLY (missing providers are recorded as failures)");
   console.log("===============================================================\n");
 
   const reports = await runCrossModelEvaluation(options);
@@ -388,7 +313,7 @@ async function cli() {
     console.log(` SKILL: ${rep.displayName} (${rep.skillName}) v${rep.version} [Tier ${rep.tier}]`);
     console.log(` Declared Platforms: [${rep.declaredPlatforms.join(", ")}]`);
     console.log(` Evaluated Providers: [${rep.testedProviders.join(", ")}]`);
-    console.log(` Execution Mode:     ${rep.isMockRun ? "MOCK_ADAPTER_VERIFICATION" : "LIVE_API_EXECUTION"}`);
+    console.log(" Execution Mode:     LIVE_API_EXECUTION");
     console.log(` Overall Agreement:  ${rep.overallAgreementScore}%`);
     console.log(` Overall Verdict:    ${rep.overallVerdict === "PASS" ? "✅ PASS" : rep.overallVerdict === "INCONCLUSIVE" ? "⚠️ INCONCLUSIVE" : "❌ FAIL"}`);
     console.log(`---------------------------------------------------------------`);

@@ -34,7 +34,7 @@ const PLANS = [
   {
     id: "pro",
     name: "Pro",
-    price: "$19",
+    price: "$29",
     period: "per month",
     description: "For professionals who need premium skills and connectors.",
     cta: "Start Pro",
@@ -56,7 +56,7 @@ const PLANS = [
   {
     id: "team",
     name: "Team",
-    price: "$79",
+    price: "$99",
     period: "per month · up to 10 seats",
     description: "Shared quota across your whole team. Admin controls included.",
     cta: "Start Team Trial",
