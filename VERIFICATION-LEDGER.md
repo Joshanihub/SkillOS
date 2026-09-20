@@ -53,7 +53,7 @@ FAILING  = previously verified, now failing
 | REPAIR 2: entitlement bypass fixed | Free user GET premium skill → expect 403 | PENDING — requires live deployment | MUST |
 | Domain resolves: founderskillos.xyz | `curl -I https://founderskillos.xyz` → expect 200 | PENDING — DNS/deployment | MUST |
 | 48 skills synced (after codebase-audit skill) | `cd platform && npx tsx scripts/sync-registry.ts` → expect 48 synced | ✅ DONE — 48 synced, 0 removed (2026-09-20) | DONE |
-| M-Pesa BUG-02: test connector | `test_connector({slug: "mpesa"})` → expect "Needs Configuration" | FAILING — known open issue | SHOULD |
+| M-Pesa BUG-02: test connector | `test_connector({slug: "mpesa"})` → expect "Needs Configuration" | ✅ DONE — returns "Needs Configuration" with isError: false (2026-09-20) | DONE |
 | Inngest end-to-end | Create workflow → check Inngest dashboard for run ID | PENDING | COULD |
 
 ---
