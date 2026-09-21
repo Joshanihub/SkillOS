@@ -745,3 +745,34 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 - `npx tsx --test src/__tests__/billing.test.ts` → 8/8 pass.
 - `npx tsx --test src/__tests__/skill-graph.test.ts` → 11/11 pass.
 
+---
+
+## BUILD T & U — UI Copy Modernization, Six-Capability Suite & skillos-cli v1.3.0 — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-09-21)  
+**Context:** Eliminates clinical and awkward "human operator" / "human decision" terminology across user-facing pages, adds 6 core capabilities (**Search, Crawl, Inngest, Research, Share, Publish**), and publishes `skillos-cli@1.3.0` to npm with full 12-client ecosystem support.
+
+**Implementation Details:**
+- **Copy & Language Modernization (Stream A):**
+  - Replaced awkward "human" technical phrasing across `page.tsx`, `dashboard/page.tsx`, `AnswerStudio.tsx`, `workforce/Workforce.tsx`, `docs/sdk`, and `rules/RulesEditor`.
+  - Display labels now read naturally: "your decision", "team members", "reviewer-approved", "manual approval".
+  - Internal database columns (`humanDecision`, `humanWasCorrect`) remain strictly intact to preserve migrations and backward compatibility.
+- **Six Core Capabilities (Stream B):**
+  - **Search**: Added dedicated "Search Skills" card to `PLATFORM_APPS` linking to `/marketplace` across all 50 canonical skills.
+  - **Crawl**: Implemented `POST /api/knowledge/crawl` with domain link discovery and multi-page Inngest background queueing. Added "Crawl Website (Inngest)" tab to the Knowledge Store modal.
+  - **Inngest**: Integrated background crawler directly with `knowledge/document.ingested` durable workers. Surfaced Inngest status in the Knowledge Store header.
+  - **Research**: Elevated **Answer Studio (Research)** as a top app in the dashboard.
+  - **Share**:
+    - Built `ShareSkillButton.tsx` (`@phosphor-icons/react`) with Web Share API and 1-click clipboard copy for all 50 canonical skill pages.
+    - Added `Share Research` button in `AnswerStudio.tsx` to export grounded research with full evidence receipts.
+  - **Publish**: Integrated "Publish Skill" (`/contribute`) into the main dashboard launcher for community and enterprise SDS v1.1 authoring.
+- **CLI v1.3.0 Release:**
+  - `skillos-cli@1.3.0` compiled and published to npm with 12 client auto-installers and default `serve` stdio runtime.
+
+**Verification Proofs:**
+- `npx tsc --noEmit` in `platform/` → Exit code **0**.
+- `npm run test:grounding` → 8/8 tests pass.
+- `npm run test:decision-accountability` → 7/7 tests pass.
+- `npm publish` in `cli/` → `+ skillos-cli@1.3.0` successfully processed on npm.
+
+

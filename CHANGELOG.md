@@ -7,6 +7,31 @@ Format: newest entries at the top.
 
 ---
 
+## [v3.8.0] — 2026-09-21 · BUILD T & U — UI Copy Modernization, Six Capabilities & CLI v1.3.0
+
+### UI & Language Modernization
+- **Respectful & Natural Terminology** — Eliminated clinical "human operator" and "human decision" jargon across the public landing, dashboard, and Answer Studio in favor of "your decision", "team members", and "reviewer-approved" next steps.
+- **Database Schema Protection** — Preserved all internal schema columns (`humanDecision`, `humanWasCorrect`) to guarantee zero migration downtime or backward-compatibility breakage.
+
+### Six Core Capabilities
+- **Search** — Added dedicated "Search Skills" card to `PLATFORM_APPS` linking directly to `/marketplace` across 50 canonical skills.
+- **Crawl** — Implemented `POST /api/knowledge/crawl` with domain link discovery and multi-page Inngest background queueing. Added "Crawl Website (Inngest)" tab to Knowledge Store.
+- **Inngest** — Surfaced durable Inngest execution engine status in the Knowledge Store header and connected the background multi-page crawler to durable workers.
+- **Research** — Elevated Answer Studio (Research) as a top-level application on the user dashboard.
+- **Share** — Added 1-click `ShareSkillButton` component with Web Share API and clipboard copy to all 50 canonical skill detail pages, and added `Share Research` in Answer Studio with complete evidence receipts.
+- **Publish** — Integrated "Publish Skill" (`/contribute`) directly into the main dashboard launcher for community and enterprise SDS v1.1 authoring.
+
+### CLI Package Release
+- **`skillos-cli@1.3.0` Published to npm** — Full support for 12 MCP clients (including Antigravity and Zed), `--all` multi-client flag, and default stdio runtime.
+
+### Verification
+- `npx tsc --noEmit` in `platform/` → Exit code **0**.
+- `npm run test:grounding` → 8/8 tests pass.
+- `npm run test:decision-accountability` → 7/7 tests pass.
+- `npm publish` in `cli/` → Published `skillos-cli@1.3.0`.
+
+---
+
 ## [v3.7.0] — 2026-09-21 · BUILD S — 12-Client MCP Ecosystem & Remote Connector Parity
 
 ### MCP Client Expansion (12 Supported Environments)
