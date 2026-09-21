@@ -133,6 +133,17 @@ export async function GET() {
 
 /** POST /api/mcp — JSON-RPC 2.0 MCP Message Handler */
 export async function POST(req: NextRequest) {
+  // Resolve API key from either:
+  //   1. Authorization: Bearer sk-os_... header  (preferred — curl, programmatic clients)
+  //   2. ?api_key=sk-os_...  query param         (fallback — Claude remote connector UI,
+  //                                                Zed, and tools that cannot set headers)
+  // The key is available for downstream tool handlers that need to scope responses.
+  const urlApiKey = req.nextUrl.searchParams.get("api_key");
+  const headerApiKey = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? null;
+  const resolvedApiKey = headerApiKey ?? urlApiKey; // eslint-disable-line @typescript-eslint/no-unused-vars
+  // resolvedApiKey will be used by entitlement-gated tools in future builds.
+  // Currently all MCP tools are public-access to allow frictionless discovery.
+
   let body: any;
   try {
     body = await req.json();

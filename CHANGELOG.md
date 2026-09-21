@@ -7,6 +7,56 @@ Format: newest entries at the top.
 
 ---
 
+## [v3.7.0] — 2026-09-21 · BUILD S — 12-Client MCP Ecosystem & Remote Connector Parity
+
+### MCP Client Expansion (12 Supported Environments)
+- **12 AI Client Installer Detection** — `cli/src/installer.ts` detects and configures all 12 major MCP AI environments across macOS, Linux, and Windows:
+  - Claude Desktop (`claude`)
+  - Google DeepMind Antigravity / Gemini CLI (`antigravity`)
+  - Cursor IDE Workspace & Global (`cursor`, `cursor-global`)
+  - VS Code / Cline / Roo (`vscode`, `cline`)
+  - Windsurf Codeium (`windsurf`)
+  - Zed Editor (`zed` via `context_servers` schema)
+  - Continue.dev (`continue`)
+  - Warp Terminal (`warp`)
+  - Amp Sourcegraph (`amp`)
+  - Goose Block (`goose`)
+- **CLI Flags** — Added `--all` flag to `skillos install` to configure all detected clients in one pass, plus `--client <id>` for granular control.
+- **Dynamic API Key Query Parameter** — `platform/src/app/api/mcp/route.ts` parses `?api_key=sk-os_...` as an alternative to `Authorization: Bearer` header, unlocking Claude Custom Connectors and headerless proxy clients.
+
+### Platform UI & Documentation Parity
+- **Connect MCP Modal** — `platform/src/components/ConnectMcpModal.tsx` upgraded with dedicated tabs and copyable configurations for Antigravity, Claude, Cursor, Windsurf, Zed, VS Code, and Remote Connector. Added 1-Click Antigravity JSON download.
+- **Getting Started Tutorial** — `platform/src/app/docs/getting-started/page.tsx` Chapter 3 includes Antigravity and Zed tabs.
+- **Docs Parity** — `platform/src/app/docs/mcp/page.tsx` and `platform/src/app/docs/cli/page.tsx` updated with complete 12-client reference and 50-skill count synchronization.
+
+### Verification
+- `npm run build` in `cli/` → Exit code **0**.
+- `npx tsc --noEmit` in `platform/` → Exit code **0**.
+- `npx tsx --test src/__tests__/billing.test.ts` → 8/8 pass.
+- `npx tsx --test src/__tests__/skill-graph.test.ts` → 11/11 pass.
+
+---
+
+## [v3.6.0] -- 2026-09-20 - BUILD R -- Stripe Go-Live Wiring
+
+### Billing & Payments
+- **`PricingCTA` client component** -- `platform/src/components/PricingCTA.tsx`. Handles the upgrade CTA on `/pricing` when `BILLING_ENABLED=true`. Logged-out users redirected to `/login?plan={plan}`; logged-in users have `POST /api/billing/checkout` called, then forwarded to the Stripe-hosted Checkout URL. Shows `SpinnerGap` during the async call; surfaces RULE 7 `error` field inline on failure.
+- **`PricingCTA.module.css`** -- Full-width CTA layout, CSS-only spinner animation, `--error` token inline error display. Precision Editorial tokens throughout.
+- **`/pricing` page CTA wiring** -- Pro and Team plan cards use `<PricingCTA>` when billing is enabled; Free and Enterprise keep their static `<Link>` targets unchanged.
+- **`/dashboard/billing` redirect** -- Confirmed existing page correctly passes all Stripe query params through to `/dashboard/subscription` -- no changes required.
+- **`.env.example`** -- Added full Stripe billing configuration block with all 7 vars and inline setup instructions.
+
+### Verification
+- `npx tsc --noEmit` -> Exit code **0**. Zero type errors.
+- `npx tsx --test src/__tests__/billing.test.ts` -> tests 8, pass **8**, fail 0.
+
+### What activates billing (Joshua's action required)
+1. Create 4 Stripe products (Pro Monthly/Annual, Team Monthly/Annual).
+2. Register webhook `https://founderskillos.xyz/api/billing/webhook` -- events: checkout.session.completed, customer.subscription.updated, customer.subscription.deleted, invoice.payment_failed.
+3. Set 7 env vars in Vercel: BILLING_ENABLED=true, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO_MONTHLY, STRIPE_PRICE_PRO_ANNUAL, STRIPE_PRICE_TEAM_MONTHLY, STRIPE_PRICE_TEAM_ANNUAL.
+4. Redeploy -- isBillingEnabled() returns true -- pricing page CTAs go live instantly.
+
+---
 ## [v3.5.0] — 2026-09-20 · BUILD Q — 50-Skill Registry Milestone & Conversion Hardening
 
 ### Registry Milestone (50 Canonical Skills)

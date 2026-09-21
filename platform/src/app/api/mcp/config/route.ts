@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
       headers: {
         Authorization: `Bearer ${mcpToken}`,
       },
-      description: "SkillOS AI Skill Registry — 48 Verified Specialist Skills across Tiers 0–4",
+      description: "SkillOS AI Skill Registry — 50 Verified Specialist Skills across Tiers 0–4",
     },
     filesystem: {
       command: "npx",
@@ -78,7 +78,11 @@ export async function GET(req: NextRequest) {
   const payload = { mcpServers };
 
   if (isDownload) {
-    const filename = client === "cursor" ? "mcp.json" : "claude_desktop_config.json";
+    const filename = client === "antigravity"
+      ? "mcp_config.json"
+      : client === "cursor"
+        ? "mcp.json"
+        : "claude_desktop_config.json";
     return new NextResponse(JSON.stringify(payload, null, 2), {
       status: 200,
       headers: {

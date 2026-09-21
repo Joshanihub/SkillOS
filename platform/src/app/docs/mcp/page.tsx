@@ -21,13 +21,25 @@ const TOOLS = [
 
 const CLIENTS: Array<{ name: string; path: string; config: string }> = [
   {
+    name: "Antigravity / Gemini CLI (DeepMind)",
+    path: "~/.gemini/antigravity-ide/mcp_config.json",
+    config: `{
+  "mcpServers": {
+    "skillos": {
+      "command": "npx",
+      "args": ["-y", "skillos-cli", "serve"]
+    }
+  }
+}`,
+  },
+  {
     name: "Claude Desktop",
     path: "~/Library/Application Support/Claude/claude_desktop_config.json",
     config: `{
   "mcpServers": {
     "skillos": {
       "command": "npx",
-      "args": ["-y", "skillos-mcp-server"]
+      "args": ["-y", "skillos-cli", "serve"]
     }
   }
 }`,
@@ -39,7 +51,21 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
   "mcpServers": {
     "skillos": {
       "command": "npx",
-      "args": ["-y", "skillos-mcp-server"]
+      "args": ["-y", "skillos-cli", "serve"]
+    }
+  }
+}`,
+  },
+  {
+    name: "Zed Editor",
+    path: "~/.config/zed/settings.json",
+    config: `{
+  "context_servers": {
+    "skillos": {
+      "command": {
+        "path": "npx",
+        "args": ["-y", "skillos-cli", "serve"]
+      }
     }
   }
 }`,
@@ -51,9 +77,18 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
   "mcpServers": {
     "skillos": {
       "command": "npx",
-      "args": ["-y", "skillos-mcp-server"]
+      "args": ["-y", "skillos-cli", "serve"]
     }
   }
+}`,
+  },
+  {
+    name: "Claude Remote Connector (Streamable HTTP)",
+    path: "Claude Desktop → Connectors → Add Custom Connector",
+    config: `{
+  "url": "https://founderskillos.xyz/api/mcp",
+  "authentication": "No sign-in (or ?api_key=sk-os_YOUR_KEY)",
+  "transport": "Streamable HTTP"
 }`,
   },
 ];
@@ -76,8 +111,8 @@ export default function McpIntegrationPage() {
           </h1>
           <p style={{ fontSize: "var(--text-lg)", color: "var(--text-secondary)", lineHeight: 1.7, maxWidth: "54ch", marginBottom: "var(--space-6)" }}>
             SkillOS exposes 8 tools over the Model Context Protocol (MCP). The runtime
-            uses stdio transport by default — compatible with Claude Desktop, Cursor,
-            Windsurf, and any MCP-compliant host.
+            supports stdio transport and Streamable HTTP — compatible with Claude Desktop,
+            Antigravity, Cursor, Zed, Windsurf, and any MCP-compliant host.
           </p>
         </div>
       </section>

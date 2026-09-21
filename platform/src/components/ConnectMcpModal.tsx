@@ -20,7 +20,7 @@ interface ConnectMcpModalProps {
   onClose: () => void;
 }
 
-type TabType = "auto" | "claude" | "cursor" | "vscode" | "remote";
+type TabType = "auto" | "antigravity" | "claude" | "cursor" | "windsurf" | "zed" | "vscode" | "remote";
 
 export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
   const [activeTab, setActiveTab] = useState<TabType>("auto");
@@ -43,7 +43,27 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
 
   if (!isOpen) return null;
 
-  const SNIPPETS: Record<"claude" | "cursor" | "vscode" | "remote", { title: string; filename: string; code: string; notes: string }> = {
+  const SNIPPETS: Record<
+    "antigravity" | "claude" | "cursor" | "windsurf" | "zed" | "vscode" | "remote",
+    { title: string; filename: string; code: string; notes: string }
+  > = {
+    antigravity: {
+      title: "Google DeepMind Antigravity / Gemini CLI",
+      filename: "mcp_config.json",
+      code: JSON.stringify(
+        {
+          mcpServers: {
+            skillos: {
+              command: "npx",
+              args: ["-y", "skillos-cli", "serve"],
+            },
+          },
+        },
+        null,
+        2
+      ),
+      notes: "Place in ~/.gemini/antigravity-ide/mcp_config.json or configure via agy mcp add skillos.",
+    },
     claude: {
       title: "Claude Desktop Integration",
       filename: "claude_desktop_config.json",
@@ -53,9 +73,6 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
             skillos: {
               command: "npx",
               args: ["-y", "skillos-cli", "serve"],
-              env: {
-                NODE_ENV: "production",
-              },
             },
             filesystem: {
               command: "npx",
@@ -79,43 +96,43 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         {
           mcpServers: {
             skillos: {
-              command: "node",
-              args: ["${workspaceFolder}/runtime/dist/index.js"],
+              command: "npx",
+              args: ["-y", "skillos-cli", "serve"],
             },
           },
         },
         null,
         2
       ),
-      notes: "Place this in your workspace's .cursor/mcp.json file to give Cursor's agent access to all SkillOS tools.",
+      notes: "Place in ~/.cursor/mcp.json (global) or <project>/.cursor/mcp.json (workspace).",
     },
-    vscode: {
-      title: "VS Code / Cline / Roo Integration",
-      filename: ".vscode/mcp.json",
+    windsurf: {
+      title: "Windsurf (Codeium) Integration",
+      filename: "mcp_config.json",
       code: JSON.stringify(
         {
           mcpServers: {
             skillos: {
-              command: "node",
-              args: ["${workspaceFolder}/runtime/dist/index.js"],
+              command: "npx",
+              args: ["-y", "skillos-cli", "serve"],
             },
           },
         },
         null,
         2
       ),
-      notes: "Place this in .vscode/mcp.json or import into Cline / Roo Code settings.",
+      notes: "Place in ~/.codeium/windsurf/mcp_config.json (macOS/Linux) or %APPDATA%\\Codeium\\windsurf\\mcp_config.json (Windows).",
     },
-    remote: {
-      title: "Remote MCP Server (HTTP / SSE)",
-      filename: "Environment Config",
+    zed: {
+      title: "Zed Editor Integration",
+      filename: "settings.json",
       code: JSON.stringify(
         {
-          mcpServers: {
-            "skillos-remote": {
-              url: "https://founderskillos.xyz/api/mcp",
-              headers: {
-                Authorization: "Bearer ${MCP_AUTH_TOKEN}",
+          context_servers: {
+            skillos: {
+              command: {
+                path: "npx",
+                args: ["-y", "skillos-cli", "serve"],
               },
             },
           },
@@ -123,7 +140,40 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         null,
         2
       ),
-      notes: "Connects your local IDE to the hosted SkillOS MCP server via Server-Sent Events (SSE).",
+      notes: "Add this context_servers block to your Zed settings.json (~/.config/zed/settings.json or %APPDATA%\\Zed\\settings.json).",
+    },
+    vscode: {
+      title: "VS Code / Cline / Continue / Roo Integration",
+      filename: ".vscode/mcp.json",
+      code: JSON.stringify(
+        {
+          mcpServers: {
+            skillos: {
+              command: "npx",
+              args: ["-y", "skillos-cli", "serve"],
+            },
+          },
+        },
+        null,
+        2
+      ),
+      notes: "Place in .vscode/mcp.json or import into Cline / Continue / Roo Code settings.",
+    },
+    remote: {
+      title: "Remote MCP Server (HTTP / Streamable / Claude Remote)",
+      filename: "Remote Connector URL",
+      code: JSON.stringify(
+        {
+          serverUrl: "https://founderskillos.xyz/api/mcp",
+          queryParamAuth: "https://founderskillos.xyz/api/mcp?api_key=sk-os_YOUR_KEY",
+          headers: {
+            Authorization: "Bearer sk-os_YOUR_KEY",
+          },
+        },
+        null,
+        2
+      ),
+      notes: "For Claude Desktop's Custom Connector, select 'No sign-in' + 'Streamable HTTP' with https://founderskillos.xyz/api/mcp (or append ?api_key=...).",
     },
   };
 
@@ -139,7 +189,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
     setTimeout(() => setCopiedCommand(false), 2000);
   }
 
-  function downloadConfigFile(client: "claude" | "cursor") {
+  function downloadConfigFile(client: "claude" | "cursor" | "antigravity") {
     window.location.href = `/api/mcp/config?client=${client}&download=true`;
   }
 
@@ -206,7 +256,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                 Connect SkillOS to your Agent
               </h2>
               <p style={{ fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)", margin: 0 }}>
-                Instant Model Context Protocol (MCP) plug-and-play integration
+                Instant Model Context Protocol (MCP) plug-and-play integration for 12+ AI tools
               </p>
             </div>
           </div>
@@ -242,10 +292,13 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         >
           {[
             { id: "auto", label: "⚡ 1-Click Auto Install", icon: <Lightning size={14} weight="fill" /> },
+            { id: "antigravity", label: "Antigravity", icon: <Terminal size={14} /> },
             { id: "claude", label: "Claude Desktop", icon: <Desktop size={14} /> },
             { id: "cursor", label: "Cursor IDE", icon: <Sparkle size={14} /> },
+            { id: "windsurf", label: "Windsurf", icon: <Sparkle size={14} /> },
+            { id: "zed", label: "Zed Editor", icon: <Code size={14} /> },
             { id: "vscode", label: "VS Code / Cline", icon: <Code size={14} /> },
-            { id: "remote", label: "Remote SSE", icon: <Terminal size={14} /> },
+            { id: "remote", label: "Remote Connector", icon: <Terminal size={14} /> },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -296,7 +349,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   </span>
                 </div>
                 <p style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--text-primary, #fff)", lineHeight: 1.6, margin: 0 }}>
-                  Run this single command in your terminal. It auto-detects Claude Desktop, Cursor, and VS Code, creates safe backups, and merges SkillOS tools and connectors with zero manual JSON editing.
+                  Run this single command in your terminal. It auto-detects Claude Desktop, Antigravity / Gemini CLI, Cursor, Windsurf, Zed, and 7 more tools, creates safe backups, and merges SkillOS tools with zero manual JSON editing.
                 </p>
 
                 <div
@@ -363,7 +416,27 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                     Download dynamic configs pre-configured with your active connectors.
                   </p>
                 </div>
-                <div style={{ display: "flex", gap: "var(--space-2)" }}>
+                <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => downloadConfigFile("antigravity")}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      background: "var(--surface-2, rgba(255,255,255,0.08))",
+                      color: "var(--text-primary, #fff)",
+                      border: "1px solid var(--border-default, rgba(255,255,255,0.12))",
+                      borderRadius: "var(--radius-md, 6px)",
+                      padding: "6px 12px",
+                      fontSize: "var(--text-xs, 0.75rem)",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <DownloadSimple size={14} />
+                    Antigravity JSON
+                  </button>
                   <button
                     type="button"
                     onClick={() => downloadConfigFile("claude")}

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CheckCircle, Clock, MinusCircle } from "@phosphor-icons/react/dist/ssr";
 import { isBillingEnabled } from "@/lib/billing-availability";
 import { WaitlistForm } from "@/components/WaitlistForm";
+import PricingCTA from "@/components/PricingCTA";
 import styles from "./Pricing.module.css";
 
 export const metadata: Metadata = {
@@ -160,7 +161,15 @@ export default async function PricingPage() {
               <p className={styles.description}>
                 {plan.description}
               </p>
-              {billingConfigured || plan.id === "free" ? (
+              {/* Billing active + paid plan: use PricingCTA to initiate Stripe Checkout.
+                  Billing inactive, or free/enterprise: static link / disabled button. */}
+              {billingConfigured && (plan.id === "pro" || plan.id === "team") ? (
+                <PricingCTA
+                  plan={plan.id as "pro" | "team"}
+                  label={plan.cta}
+                  highlight={plan.highlight}
+                />
+              ) : billingConfigured || plan.id === "free" ? (
                 <Link
                   href={plan.ctaHref}
                   className={`btn ${plan.highlight ? "btn--primary" : "btn--secondary"} ${styles.cta}`}

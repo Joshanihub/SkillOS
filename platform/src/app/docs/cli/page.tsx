@@ -17,17 +17,19 @@ export const metadata: Metadata = {
 const COMMANDS = [
   {
     cmd: "skillos install",
-    usage: "skillos install [--client <name>] [--dry-run]",
-    desc: "Auto-detects Claude Desktop, Cursor, and Windsurf on the current machine and writes the MCP server config to each client's config file. Non-destructive: backs up existing files to .bak before modifying.",
+    usage: "skillos install [--client <name>] [--all] [--dry-run] [--force]",
+    desc: "Auto-detects supported AI clients (Claude Desktop, Antigravity/Gemini CLI, Cursor, Windsurf, Zed, Continue, Cline, Warp, Amp, Goose) on the current machine and writes the MCP server config to each client's config file. Non-destructive: backs up existing files to .bak before modifying.",
     flags: [
-      { flag: "--client <name>", desc: "Target a specific client: claude | cursor | windsurf" },
-      { flag: "--dry-run", desc: "Print the config that would be written without writing it" },
+      { flag: "--client <name>", desc: "Target a specific client: claude | antigravity | cursor | cursor-global | vscode | windsurf | zed | continue | cline | warp | amp | goose" },
+      { flag: "--all", desc: "Install to all supported and detected clients simultaneously" },
+      { flag: "--dry-run", desc: "Print the config that would be written without modifying files" },
       { flag: "--force", desc: "Overwrite existing skillos config without prompting" },
     ],
     example: `$ skillos install
-  Detected: Claude Desktop, Cursor
+  Detected: Claude Desktop, Antigravity, Cursor
   Writing MCP config…
   ✓ Installed for Claude Desktop
+  ✓ Installed for Antigravity
   ✓ Installed for Cursor`,
   },
   {

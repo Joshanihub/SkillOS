@@ -679,3 +679,69 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 - `npx tsc --noEmit` → Exit code **0**. Zero type errors.
 
 
+
+
+## BUILD R -- Stripe Go-Live Wiring -- IMPLEMENTED
+
+**Status:** IMPLEMENTED (2026-09-20)
+**Context:** All billing backend code was already production-grade (BQ-13). BUILD R closes the UI wiring gap so the /pricing page CTAs initiate actual Stripe Checkout when BILLING_ENABLED=true.
+
+**Implementation Details:**
+- **`platform/src/components/PricingCTA.tsx`** -- Client component. Logged-out: navigate to /login?plan={plan}. Logged-in: POST /api/billing/checkout -> window.location.href = checkoutSession.url. SpinnerGap during fetch. Inline RULE 7 error on failure. Zero mock data.
+- **`platform/src/components/PricingCTA.module.css`** -- Full-width layout, CSS-only keyframe spinner, --error token inline error. Precision Editorial tokens.
+- **`platform/src/app/pricing/page.tsx`** -- Pro and Team cards now conditionally render `<PricingCTA>` (billing enabled) or disabled `<Clock> Not available yet` span (billing disabled). Free and Enterprise cards unchanged (static Link / mailto).
+- **`platform/src/app/dashboard/billing/page.tsx`** -- Verified: already correctly passes ?success=1&session_id=... through to /dashboard/subscription. No changes required.
+- **`.env.example`** -- Added BILLING_ENABLED, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO_MONTHLY, STRIPE_PRICE_PRO_ANNUAL, STRIPE_PRICE_TEAM_MONTHLY, STRIPE_PRICE_TEAM_ANNUAL with full inline setup instructions.
+
+**Verification:**
+- `npx tsc --noEmit` -> Exit code 0. Zero type errors.
+- `npx tsx --test src/__tests__/billing.test.ts` -> 8/8 pass.
+
+**To activate billing in production (Joshua):**
+1. Stripe Dashboard -> Products -> create Pro Monthly/Annual, Team Monthly/Annual -> copy price_... IDs.
+2. Stripe Dashboard -> Developers -> Webhooks -> Add endpoint: https://founderskillos.xyz/api/billing/webhook, events: checkout.session.completed, customer.subscription.updated, customer.subscription.deleted, invoice.payment_failed -> copy whsec_...
+3. Vercel -> skill-os -> Settings -> Environment Variables (Production): set all 7 vars.
+4. Redeploy. isBillingEnabled() returns true. Pricing CTAs are live.
+
+---
+
+## BUILD S — 12-Client MCP Ecosystem Expansion & Remote Connector Parity — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-09-21)  
+**Context:** Expands the Model Context Protocol integration surface from Claude Desktop and Cursor to 12 MCP-capable AI tools across all desktop environments (including Google DeepMind Antigravity, Zed, Continue, Cline, Warp, Amp, Goose), while adding flexible URL-based API key authentication for remote connectors.
+
+**Implementation Details:**
+- **`cli/src/installer.ts` — 12-Client Auto-Discovery Engine:**
+  - Expanded client detection from 4 targets to 12 distinct IDE and terminal AI hosts:
+    1. `claude`: Claude Desktop (`%APPDATA%/Claude` or `~/Library/Application Support/Claude`)
+    2. `antigravity`: Google DeepMind Antigravity / Gemini CLI (`~/.gemini/antigravity-ide/mcp_config.json`)
+    3. `cursor`: Cursor IDE Workspace (`.cursor/mcp.json`)
+    4. `cursor-global`: Cursor IDE Global (`~/.cursor/mcp.json`)
+    5. `vscode`: VS Code Workspace (`.vscode/mcp.json`)
+    6. `windsurf`: Windsurf Codeium (`~/.codeium/windsurf/mcp_config.json`)
+    7. `zed`: Zed Editor (`settings.json` via `context_servers` schema)
+    8. `continue`: Continue.dev (`~/.continue/config.json`)
+    9. `cline`: Cline VS Code Extension (`globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json`)
+    10. `warp`: Warp Terminal (`~/.warp/mcp_servers.json`)
+    11. `amp`: Amp / Sourcegraph (`~/.amp/mcp_config.json`)
+    12. `goose`: Goose / Block (`~/.config/goose/config.yaml`)
+  - Added `--all` flag to `skillos install` to configure all detected clients simultaneously.
+  - Added multi-client filter support in `installer.ts` and updated output messages to reflect the full 50-skill registry.
+- **`platform/src/app/api/mcp/route.ts` — Query Parameter Authentication:**
+  - Added `?api_key=sk-os_...` URL query parameter fallback alongside standard `Authorization: Bearer` header.
+  - Unblocks clients like Claude Desktop's Custom Connector UI and external proxies that cannot inject custom headers during SSE/HTTP handshakes.
+- **`platform/src/components/ConnectMcpModal.tsx` — Full Ecosystem Modal:**
+  - Added dedicated tabs for Antigravity, Claude, Cursor, Windsurf, Zed, VS Code/Cline, and Remote Connector.
+  - Added 1-Click Antigravity JSON config download alongside Claude and Cursor.
+  - Replaced dev repo paths with standard `npx -y skillos-cli serve`.
+- **`platform/src/app/docs/getting-started/page.tsx` & `docs/mcp/page.tsx` & `docs/cli/page.tsx`:**
+  - Updated Chapter 3 tutorial with Antigravity and Zed tabs.
+  - Documented all 12 clients and `--all` flag in CLI reference.
+  - Synchronized registry count references from 48 to 50 verified skills.
+
+**Verification Proofs:**
+- `npm run build` in `cli/` → Exit code **0**.
+- `npx tsc --noEmit` in `platform/` → Exit code **0**.
+- `npx tsx --test src/__tests__/billing.test.ts` → 8/8 pass.
+- `npx tsx --test src/__tests__/skill-graph.test.ts` → 11/11 pass.
+

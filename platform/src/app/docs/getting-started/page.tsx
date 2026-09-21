@@ -74,7 +74,7 @@ const CHAPTERS: Chapter[] = [
     icon: <Lightning weight="duotone" size={20} />,
     eyebrow: "Chapter 3",
     title: "Activate in Your AI Client",
-    desc: "One command configures Claude, Cursor, or Windsurf automatically.",
+    desc: "One command configures Claude, Antigravity, Cursor, Windsurf, Zed, or any MCP client.",
   },
   {
     id: "connectors",
@@ -551,7 +551,7 @@ function ChapterRegistry({ onDone }: { onDone: () => void }) {
 
 /* ── Chapter 3 — Activate ─────────────────────────────────────────────────── */
 
-type AiClient = "claude" | "cursor" | "windsurf";
+type AiClient = "claude" | "antigravity" | "cursor" | "windsurf" | "zed";
 
 const CLIENT_INFO: Record<
   AiClient,
@@ -564,7 +564,19 @@ const CLIENT_INFO: Record<
   <span class="${styles.configKey}">"mcpServers"</span>: {
     <span class="${styles.configKey}">"skillos"</span>: {
       <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-mcp-server"</span>]
+      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+    }
+  }
+}`,
+  },
+  antigravity: {
+    label: "Antigravity / Gemini",
+    configPath: "~/.gemini/antigravity-ide/mcp_config.json",
+    config: `{
+  <span class="${styles.configKey}">"mcpServers"</span>: {
+    <span class="${styles.configKey}">"skillos"</span>: {
+      <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
+      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
     }
   }
 }`,
@@ -576,7 +588,7 @@ const CLIENT_INFO: Record<
   <span class="${styles.configKey}">"mcpServers"</span>: {
     <span class="${styles.configKey}">"skillos"</span>: {
       <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-mcp-server"</span>]
+      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
     }
   }
 }`,
@@ -588,7 +600,21 @@ const CLIENT_INFO: Record<
   <span class="${styles.configKey}">"mcpServers"</span>: {
     <span class="${styles.configKey}">"skillos"</span>: {
       <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-mcp-server"</span>]
+      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+    }
+  }
+}`,
+  },
+  zed: {
+    label: "Zed Editor",
+    configPath: "~/.config/zed/settings.json",
+    config: `{
+  <span class="${styles.configKey}">"context_servers"</span>: {
+    <span class="${styles.configKey}">"skillos"</span>: {
+      <span class="${styles.configKey}">"command"</span>: {
+        <span class="${styles.configKey}">"path"</span>: <span class="${styles.configStr}">"npx"</span>,
+        <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+      }
     }
   }
 }`,
@@ -615,13 +641,14 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
         label="shell"
         copyText="skillos install"
         lines={[
-          { type: "comment", text: "One command — auto-detects Claude, Cursor, Windsurf" },
+          { type: "comment", text: "One command — auto-detects Claude, Antigravity, Cursor, Zed, Windsurf" },
           { type: "cmd", text: "skillos install" },
           { type: "output", text: "" },
-          { type: "output", text: "  Detected: Claude Desktop, Cursor" },
+          { type: "output", text: "  Detected: Claude Desktop, Antigravity, Cursor" },
           { type: "output", text: "  Writing MCP config…" },
           { type: "output", text: "" },
           { type: "success", text: "Installed for Claude Desktop" },
+          { type: "success", text: "Installed for Antigravity" },
           { type: "success", text: "Installed for Cursor" },
           { type: "output", text: "" },
           { type: "output", text: "  Restart your AI client to load SkillOS tools." },
@@ -635,7 +662,7 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
 
       {/* Tab selector */}
       <div className={styles.tabList} role="tablist" aria-label="AI client selector">
-        {(["claude", "cursor", "windsurf"] as AiClient[]).map((c) => (
+        {(["claude", "antigravity", "cursor", "windsurf", "zed"] as AiClient[]).map((c) => (
           <button
             key={c}
             role="tab"
