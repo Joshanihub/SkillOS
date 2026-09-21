@@ -13,6 +13,7 @@ import {
   CheckCircle,
   ArrowSquareOut,
   Check,
+  ShareNetwork,
 } from "@phosphor-icons/react";
 import type { GroundedAnswer } from "@/lib/grounded-types";
 import { isHumanDecisionAligned, type AiRecommendation } from "@/lib/decision-accountability";
@@ -32,6 +33,32 @@ export function AnswerStudio() {
   const [answer, setAnswer] = useState<GroundedAnswer | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+
+  const handleShareAnswer = async () => {
+    if (!answer) return;
+    const receipts = answer.evidence.map((e, idx) => `${idx + 1}. ${e.title} (${e.url})`).join("\n");
+    const markdownText = `# Research: ${question}\n\nTrust Score: ${answer.confidence}%\nIndustry: ${answer.industry ?? "General"}\n\n## What\n${answer.what}\n\n## Why\n${answer.why}\n\n## When\n${answer.when}\n\n## How\n${answer.how}\n\n## Evidence Receipts\n${receipts}\n\nGenerated with SkillOS Answer Studio — https://founderskillos.xyz/answers`;
+
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({
+          title: `Research: ${question}`,
+          text: markdownText,
+          url: window.location.href,
+        });
+        return;
+      } catch {
+        // user dismissed share or unsupported
+      }
+    }
+
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      await navigator.clipboard.writeText(markdownText);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2500);
+    }
+  };
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -214,6 +241,25 @@ export function AnswerStudio() {
                   <CheckCircle size={14} weight="fill" />
                   Trust Score: {answer.confidence}%
                 </span>
+                <button
+                  type="button"
+                  onClick={handleShareAnswer}
+                  className="btn btn--secondary btn--sm"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--text-xs)" }}
+                  title="Share complete research with evidence receipts"
+                >
+                  {shareCopied ? (
+                    <>
+                      <Check size={14} weight="bold" color="#22c55e" />
+                      <span style={{ color: "#22c55e" }}>Copied Research!</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShareNetwork size={14} weight="duotone" />
+                      <span>Share Research</span>
+                    </>
+                  )}
+                </button>
               </div>
               <AnswerSection label="What" copy={answer.what} evidenceIndexes={answer.sectionEvidence.what} />
               <AnswerSection label="Why" copy={answer.why} evidenceIndexes={answer.sectionEvidence.why} />
@@ -352,7 +398,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
 
         <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", marginBottom: "var(--space-5)", lineHeight: 1.6 }}>
           Turn this grounded research into a consequential, auditable enterprise decision record.
-          SkillOS tracks whether the human operator concurred or overrode the model, measuring long-term calibration.
+          SkillOS tracks whether your decision concurred or overrode the model, measuring long-term calibration.
         </p>
 
         {result ? (
@@ -363,7 +409,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
             </div>
             <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", marginBottom: "var(--space-4)" }}>
               Record ID: <code style={{ color: "var(--accent)", fontWeight: 600 }}>{result.id}</code> &middot;{" "}
-              Status: <strong>{result.alignedWithAi ? "Aligned with AI recommendation" : "Human Override (Review Obligation Triggered)"}</strong>
+              Status: <strong>{result.alignedWithAi ? "Aligned with AI recommendation" : "Reviewer Override (Review Obligation Triggered)"}</strong>
             </p>
             <div style={{ display: "flex", gap: "var(--space-3)" }}>
               <Link href="/admin/decisions" className="btn btn--secondary btn--sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -404,7 +450,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
 
             <div>
               <label style={{ display: "block", fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
-                Human Decision
+                Your Decision
               </label>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
                 {(["APPROVED", "MODIFIED", "REJECTED", "DEFERRED"] as const).map((choice) => (
@@ -433,7 +479,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
             <div style={{ display: "flex", gap: "var(--space-4)", flexWrap: "wrap" }}>
               <div style={{ flex: 1, minWidth: 200 }}>
                 <label style={{ display: "block", fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
-                  Human Confidence
+                  Decision Confidence
                 </label>
                 <div style={{ display: "flex", gap: "var(--space-2)" }}>
                   {(["HIGH", "MEDIUM", "LOW"] as const).map((level) => (

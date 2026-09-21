@@ -141,14 +141,14 @@ export default async function ApiKeysPage() {
       <div className="card">
         <h2 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-4)" }}>MCP Configuration</h2>
         <p style={{ fontSize: "var(--text-sm)", marginBottom: "var(--space-4)" }}>
-          Add this to your <code>claude_desktop_config.json</code> to connect SkillOS:
+          Add this to your AI client's MCP configuration (Antigravity, Claude Desktop, Cursor, Zed, Windsurf, etc.):
         </p>
         <div className="code-block" style={{ marginBottom: "var(--space-4)", fontSize: "var(--text-xs)" }}>
           <pre style={{ margin: 0 }}>{`{
   "mcpServers": {
     "skillos": {
-      "command": "node",
-      "args": ["path/to/skillos/runtime/dist/index.js"],
+      "command": "npx",
+      "args": ["-y", "skillos-cli", "serve"],
       "env": {
         "PLATFORM_API_URL": "https://founderskillos.xyz",
         "SKILLOS_API_KEY": "sk-os_your_key_here"

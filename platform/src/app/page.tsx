@@ -134,7 +134,7 @@ export default async function HomePage() {
 
           <p className="hero__subtitle">
             SkillOS turns expert practice into a structured operating system for agents.
-            Research with receipts, route work safely, and keep a human at the moment that matters.
+            Research with receipts, route work safely, and keep you in control at the moment that matters.
           </p>
 
           <div className="hero__cta">
@@ -158,11 +158,11 @@ export default async function HomePage() {
           </div>
         </div>
 
-        <div className="hero__visual" aria-label="Skill Atlas: skills connect to evidence and human-approved next steps">
+        <div className="hero__visual" aria-label="Skill Atlas: skills connect to evidence and reviewer-approved next steps">
           <ThreeHero />
           <div className="hero__visual-label hero__visual-label--top">01 / Skill</div>
           <div className="hero__visual-label hero__visual-label--middle">02 / Evidence</div>
-          <div className="hero__visual-label hero__visual-label--bottom">03 / Human-approved next step</div>
+          <div className="hero__visual-label hero__visual-label--bottom">03 / Reviewer-approved next step</div>
           <div className="hero__visual-caption"><span>LIVE ATLAS</span><strong>Expertise becomes an accountable system.</strong></div>
         </div>
         </div>
@@ -264,7 +264,7 @@ export default async function HomePage() {
                 {
                   icon: <Lightning size={22} weight="duotone" />,
                   title: "MCP-Native Runtime",
-                  desc: "The SkillOS MCP server exposes every skill as an activatable tool. One config line in Claude Desktop or Cursor.",
+                  desc: "The SkillOS MCP server exposes every skill as an activatable tool. Connects with Antigravity, Claude, Cursor, Windsurf, Zed, and 12+ AI tools via one config.",
                 },
                 {
                   icon: <Brain size={22} weight="duotone" />,
@@ -450,14 +450,14 @@ export default async function HomePage() {
           <RevealSection>
             <div className="code-block">
               <div className="code-block__header">
-                <span className="code-block__lang">claude_desktop_config.json</span>
+                <span className="code-block__lang">mcp_config.json (Claude, Cursor, Antigravity, &amp; 12+ tools)</span>
               </div>
               <div className="code-block__body">
                 <pre style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "var(--text-primary)", lineHeight: 1.7, margin: 0 }}><code>{`{
   "mcpServers": {
     "skillos": {
       "command": "npx",
-      "args": ["-y", "skillos-mcp-server"]
+      "args": ["-y", "skillos-cli", "serve"]
     }
   }
 }`}</code></pre>
@@ -469,7 +469,7 @@ export default async function HomePage() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "var(--space-4)", marginTop: "var(--space-6)" }}>
               {[
                 { step: "01", title: "Install the CLI", desc: "npm install -g skillos-cli — then run skillos install to auto-configure your AI client." },
-                { step: "02", title: "Configure MCP", desc: "One JSON block in claude_desktop_config.json. The CLI writes it for you automatically." },
+                { step: "02", title: "Configure MCP", desc: "One JSON block in your client's MCP configuration. The CLI writes it for you automatically." },
                 { step: "03", title: "Activate skills", desc: 'Say "activate the Backend Specialist" and start working. No local setup required.' },
               ].map((s) => (
                 <div key={s.step} style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-xl)" }}>

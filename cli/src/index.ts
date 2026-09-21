@@ -13,14 +13,14 @@ const program = new Command();
 program
   .name("skillos")
   .description("SkillOS Command Line Interface & Automated MCP Connector")
-  .version("1.2.0");
+  .version("1.3.0");
 
 /* ── install / connect ── */
 program
   .command("install")
   .alias("connect")
-  .description("Auto-configure Claude Desktop, Cursor, Windsurf, or IDEs with SkillOS MCP Server & Connectors")
-  .option("-c, --client <name>", "Target a specific client: claude | cursor | windsurf | vscode")
+  .description("Auto-configure AI clients (Claude, Antigravity, Cursor, Windsurf, Zed, etc.) with SkillOS MCP")
+  .option("-c, --client <name>", "Target a specific client: claude | antigravity | cursor | cursor-global | vscode | windsurf | zed | continue | cline | warp | amp | goose")
   .option("--claude", "Configure Claude Desktop")
   .option("--cursor", "Configure Cursor IDE")
   .option("--vscode", "Configure VS Code / Cline / Roo")

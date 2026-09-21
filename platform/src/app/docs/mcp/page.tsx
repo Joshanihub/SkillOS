@@ -5,7 +5,7 @@ import { Plugs, ArrowLeft } from "@phosphor-icons/react/dist/ssr";
 export const metadata: Metadata = {
   title: "MCP Integration — SkillOS",
   description:
-    "Model Context Protocol deep-dive: runtime architecture, the 8 MCP tools, JSON-RPC 2.0 handshake sequence, stdio vs HTTP transport, and config examples for Claude Desktop, Cursor, and Windsurf.",
+    "Model Context Protocol deep-dive: runtime architecture, the 8 MCP tools, JSON-RPC 2.0 handshake sequence, stdio vs HTTP transport, and config examples for Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ AI tools.",
 };
 
 const TOOLS = [
@@ -124,7 +124,7 @@ export default function McpIntegrationPage() {
           <div style={{ marginBottom: "var(--space-16)" }}>
             <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-5)" }}>Architecture</h2>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
-              The MCP runtime (<code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>skillos-mcp-server</code>) runs as a child
+              The MCP runtime (<code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>skillos-cli serve</code>) runs as a child
               process spawned by the AI client. It communicates over stdin/stdout using JSON-RPC 2.0.
               On first connection it fetches the skill registry from
               {" "}<code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>founderskillos.xyz/api/skills</code>{" "}
@@ -214,8 +214,8 @@ Subsequent tool calls: <50ms (warm cache)`}
             <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-3)" }}>stdio vs HTTP transport</h3>
             <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65 }}>
               <strong>stdio (default)</strong> — The runtime is spawned as a child process. No port needed.
-              Claude Desktop, Cursor, and Windsurf all use this mode. Start with{" "}
-              <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>npx -y skillos-mcp-server</code>.
+              Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ AI tools use this mode. Start with{" "}
+              <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>npx -y skillos-cli serve</code>.
               <br /><br />
               <strong>HTTP/SSE</strong> — For custom integrations or remote clients, run{" "}
               <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>skillos serve --port 3001</code>.

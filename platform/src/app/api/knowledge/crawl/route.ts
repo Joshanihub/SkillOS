@@ -1,0 +1,157 @@
+/**
+ * POST /api/knowledge/crawl
+ *
+ * Crawls a website from a root URL, discovers subpages on the same origin,
+ * and queues durable Inngest background jobs to extract and ingest each page into
+ * the SkillOS Knowledge Document store.
+ *
+ * Auth: Active user session OR Bearer API key.
+ * Concurrency & execution: Inngest durable workers.
+ */
+
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { inngest } from "@/lib/inngest/client";
+import { z } from "zod";
+
+function errorResponse(status: number, error: string, code: string): NextResponse {
+  return NextResponse.json({ error, code }, { status });
+}
+
+const crawlSchema = z.object({
+  url: z.string().url("Must be a valid HTTP or HTTPS URL"),
+  maxPages: z.number().int().min(1).max(10).default(5),
+  sourceId: z.string().min(1).max(100).default("site-crawl"),
+  authorityScore: z.number().int().min(0).max(100).optional(),
+});
+
+async function resolveIdentity(request: NextRequest): Promise<{ userId: string } | null> {
+  const session = await auth();
+  if (session?.user?.id) return { userId: session.user.id };
+
+  const authHeader = request.headers.get("Authorization");
+  const rawKey = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
+  if (!rawKey) return null;
+
+  const { createHash } = await import("crypto");
+  const keyHash = createHash("sha256").update(rawKey).digest("hex");
+
+  const apiKey = await prisma.apiKey.findUnique({
+    where: { keyHash },
+    select: { userId: true, revokedAt: true, expiresAt: true },
+  });
+
+  if (!apiKey || apiKey.revokedAt) return null;
+  if (apiKey.expiresAt && apiKey.expiresAt < new Date()) return null;
+
+  return { userId: apiKey.userId };
+}
+
+/**
+ * Extracts same-origin links from HTML content.
+ */
+function extractLinks(html: string, rootUrl: string, limit: number): string[] {
+  const discovered = new Set<string>();
+  discovered.add(rootUrl);
+
+  try {
+    const root = new URL(rootUrl);
+    const linkRegex = /href=["']([^"'#\s>]+)["']/gi;
+    let match: RegExpExecArray | null;
+
+    while ((match = linkRegex.exec(html)) !== null && discovered.size < limit) {
+      const href = match[1];
+      try {
+        const resolved = new URL(href, root.origin);
+        // Only crawl same origin and http/https protocols
+        if (
+          resolved.origin === root.origin &&
+          (resolved.protocol === "http:" || resolved.protocol === "https:") &&
+          !/\.(png|jpg|jpeg|gif|svg|pdf|zip|tar|gz|css|js|woff|woff2)$/i.test(resolved.pathname)
+        ) {
+          discovered.add(resolved.href);
+        }
+      } catch {
+        // Skip malformed URLs
+      }
+    }
+  } catch {
+    // If URL parsing fails, return at least the root
+  }
+
+  return Array.from(discovered).slice(0, limit);
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const identity = await resolveIdentity(request);
+  if (!identity) {
+    return errorResponse(401, "Authentication required. Provide a session or API key.", "UNAUTHORIZED");
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse(400, "Request body must be valid JSON.", "INVALID_JSON");
+  }
+
+  const parsed = crawlSchema.safeParse(body);
+  if (!parsed.success) {
+    const message = parsed.error.issues.map((i) => i.message).join(" ");
+    return errorResponse(400, message, "INVALID_BODY");
+  }
+
+  const { url, maxPages, sourceId, authorityScore } = parsed.data;
+
+  let discoveredUrls: string[] = [url];
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "SkillOS-Crawler/1.0 (+https://founderskillos.xyz/bot)",
+        Accept: "text/html,application/xhtml+xml",
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (res.ok) {
+      const html = await res.text();
+      discoveredUrls = extractLinks(html, url, maxPages);
+    }
+  } catch {
+    // Fall back to just the root URL if preliminary discovery times out
+    discoveredUrls = [url];
+  }
+
+  try {
+    const events = discoveredUrls.map((targetUrl) => ({
+      name: "knowledge/document.ingested" as const,
+      data: {
+        url: targetUrl,
+        sourceId: `${sourceId}:${new URL(targetUrl).hostname}`,
+        authorityScore,
+        metadata: {
+          rootUrl: url,
+          crawlDispatchedAt: new Date().toISOString(),
+          requestedBy: identity.userId,
+        },
+      },
+    }));
+
+    await inngest.send(events);
+
+    return NextResponse.json(
+      {
+        status: "queued",
+        rootUrl: url,
+        pagesQueued: discoveredUrls.length,
+        urls: discoveredUrls,
+        message: `Successfully dispatched ${discoveredUrls.length} page(s) to Inngest background workers for extraction and ingestion.`,
+      },
+      { status: 202 }
+    );
+  } catch (err) {
+    console.error("[crawl/route] Failed to dispatch Inngest crawl events:", err);
+    return errorResponse(503, "Failed to dispatch crawl background jobs to Inngest engine.", "INNGEST_DISPATCH_FAILED");
+  }
+}

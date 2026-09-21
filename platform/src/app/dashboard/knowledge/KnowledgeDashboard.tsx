@@ -14,6 +14,7 @@ import {
   Clock,
   Rss,
   Warning,
+  Globe,
 } from "@phosphor-icons/react";
 import styles from "./Knowledge.module.css";
 
@@ -52,13 +53,14 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
   const [sourceFilter, setSourceFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [isIngestOpen, setIsIngestOpen] = useState(false);
-  const [ingestTab, setIngestTab] = useState<"url" | "text">("url");
+  const [ingestTab, setIngestTab] = useState<"url" | "text" | "crawl">("url");
   const [selectedDoc, setSelectedDoc] = useState<KnowledgeDocumentItem | null>(null);
 
   // Form State
   const [urlInput, setUrlInput] = useState("");
   const [titleInput, setTitleInput] = useState("");
   const [textInput, setTextInput] = useState("");
+  const [crawlPagesInput, setCrawlPagesInput] = useState("5");
   const [sourceIdInput, setSourceIdInput] = useState("manual-ingest");
   const [authorityInput, setAuthorityInput] = useState<string>("80");
   const [ttlInput, setTtlInput] = useState<string>("90");
@@ -144,6 +146,36 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
         payload.ttlDays = parseInt(ttlInput, 10);
       }
 
+      if (ingestTab === "crawl") {
+        if (!urlInput.trim()) {
+          showBanner("Please enter a valid website URL to crawl.", "error");
+          setIsSubmitting(false);
+          return;
+        }
+        const crawlRes = await fetch("/api/knowledge/crawl", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: urlInput.trim(),
+            maxPages: parseInt(crawlPagesInput, 10) || 5,
+            sourceId: sourceIdInput || "site-crawl",
+            authorityScore: parseInt(authorityInput, 10) || 80,
+          }),
+        });
+        if (crawlRes.ok) {
+          const data = await crawlRes.json();
+          showBanner(`Crawl queued: ${data.pagesQueued} page(s) dispatched to Inngest background engine.`);
+          setIsIngestOpen(false);
+          setUrlInput("");
+          setTimeout(() => handleSearch(searchQuery, sourceFilter, statusFilter), 2000);
+          return;
+        } else {
+          const errData = await crawlRes.json().catch(() => ({}));
+          showBanner(errData.error || "Failed to dispatch crawl.", "error");
+          return;
+        }
+      }
+
       if (ingestTab === "url") {
         if (!urlInput.trim()) {
           showBanner("Please enter a valid URL.", "error");
@@ -206,10 +238,10 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
           <div>
             <div className={styles.titleRow}>
               <h1>Knowledge Store</h1>
-              <span className={styles.badge}>BQ-09 Live</span>
+              <span className={styles.badge}>Inngest Engine Active</span>
             </div>
             <p className={styles.subtitle}>
-              Persistent knowledge document store and grounding engine. Every workflow execution queries this local store with zero latency to eliminate hallucinations and integrate current domain intelligence.
+              Persistent knowledge document store and grounding engine. Powered by Inngest durable workers for multi-page crawling, URL scraping, and automated RSS polling.
             </p>
           </div>
         </div>
@@ -471,6 +503,13 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
               </button>
               <button
                 type="button"
+                className={`${styles.tab} ${ingestTab === "crawl" ? styles.tabActive : ""}`}
+                onClick={() => setIngestTab("crawl")}
+              >
+                Crawl Website (Inngest)
+              </button>
+              <button
+                type="button"
                 className={`${styles.tab} ${ingestTab === "text" ? styles.tabActive : ""}`}
                 onClick={() => setIngestTab("text")}
               >
@@ -479,7 +518,35 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
             </div>
 
             <form onSubmit={handleIngestSubmit} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-              {ingestTab === "url" ? (
+              {ingestTab === "crawl" ? (
+                <>
+                  <div className={styles.formGroup}>
+                    <label>Website Root URL to Crawl *</label>
+                    <input
+                      type="url"
+                      required
+                      placeholder="https://docs.example.com or https://company.org"
+                      className={styles.formInput}
+                      value={urlInput}
+                      onChange={(e) => setUrlInput(e.target.value)}
+                    />
+                    <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", marginTop: "4px" }}>
+                      Discovers same-origin links and queues each page into Inngest for background extraction.
+                    </span>
+                  </div>
+                  <div className={styles.formGroup}>
+                    <label>Max Pages to Crawl (1–10)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="10"
+                      className={styles.formInput}
+                      value={crawlPagesInput}
+                      onChange={(e) => setCrawlPagesInput(e.target.value)}
+                    />
+                  </div>
+                </>
+              ) : ingestTab === "url" ? (
                 <>
                   <div className={styles.formGroup}>
                     <label>Article or Webpage URL *</label>

@@ -291,7 +291,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
           }}
         >
           {[
-            { id: "auto", label: "⚡ 1-Click Auto Install", icon: <Lightning size={14} weight="fill" /> },
+            { id: "auto", label: "1-Click Auto Install", icon: <Lightning size={14} weight="fill" /> },
             { id: "antigravity", label: "Antigravity", icon: <Terminal size={14} /> },
             { id: "claude", label: "Claude Desktop", icon: <Desktop size={14} /> },
             { id: "cursor", label: "Cursor IDE", icon: <Sparkle size={14} /> },

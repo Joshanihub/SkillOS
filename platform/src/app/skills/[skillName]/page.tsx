@@ -8,6 +8,7 @@ import styles from "@/styles/markdown.module.css";
 import { getSkill } from "@/lib/skill-reader";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { ShareSkillButton } from "@/components/ShareSkillButton";
 
 export async function generateMetadata(props: { params: Promise<{ skillName: string }> }): Promise<Metadata> {
   const params = await props.params;
@@ -104,19 +105,22 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
           <h1 style={{ fontFamily: "var(--font-display)", fontSize: "3.5rem", fontWeight: 400, margin: 0, color: "var(--text-primary)", lineHeight: 1.1 }}>
             {skill.displayName}
           </h1>
-          <div style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "0.5rem",
-            padding: "0.5rem 1rem",
-            borderRadius: "9999px",
-            backgroundColor: tierBg,
-            color: tierColor,
-            fontWeight: 600,
-            fontSize: "0.875rem",
-          }}>
-            {skill.tier >= 3 ? <ShieldWarning size={18} weight="bold" /> : <ShieldCheck size={18} weight="bold" />}
-            Tier {skill.tier} (Risk: {skill.tier === 1 ? "Low" : skill.tier === 2 ? "Moderate" : skill.tier === 3 ? "High" : "Critical"})
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+            <div style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+              padding: "0.5rem 1rem",
+              borderRadius: "9999px",
+              backgroundColor: tierBg,
+              color: tierColor,
+              fontWeight: 600,
+              fontSize: "0.875rem",
+            }}>
+              {skill.tier >= 3 ? <ShieldWarning size={18} weight="bold" /> : <ShieldCheck size={18} weight="bold" />}
+              Tier {skill.tier} (Risk: {skill.tier === 1 ? "Low" : skill.tier === 2 ? "Moderate" : skill.tier === 3 ? "High" : "Critical"})
+            </div>
+            <ShareSkillButton skillName={skill.skillName} displayName={skill.displayName} />
           </div>
         </div>
 

@@ -24,7 +24,7 @@ const PLANS = [
     features: [
       "+ Full registry browse",
       "+ 10 ordinary-skill activations / day",
-      "+ GitHub OAuth sign-in",
+      "+ GitHub or Google sign-in",
       "+ 1 API key",
       "+ Community support",
       "- Premium skills",
@@ -108,7 +108,7 @@ const VERTICAL_ADDONS = [
 ];
 
 const FAQS = [
-  { q: "Does the free tier require a credit card?", a: "No. Sign in with GitHub and you're in. No card until you upgrade." },
+  { q: "Does the free tier require a credit card?", a: "No. Sign in with GitHub or Google and you're in. No card until you upgrade." },
   { q: "What counts as a 'skill activation'?", a: "Each call to activate_skill or chain_skills (via MCP or API) that successfully loads a skill. Browse, search, and info calls are never counted." },
   { q: "When does my daily quota reset?", a: "At midnight UTC every day. You'll see the exact reset time in your dashboard when you're close to the limit." },
   { q: "Can I cancel anytime?", a: "When paid billing is enabled, cancellation will be managed through the provider portal. Until then, no paid plan can be purchased." },

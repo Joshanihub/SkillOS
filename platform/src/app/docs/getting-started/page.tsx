@@ -6,7 +6,7 @@
  * Five chapters:
  *   1. Install the CLI
  *   2. Browse the Registry
- *   3. Activate a Skill in Claude / Cursor / Windsurf
+ *   3. Activate a Skill in Antigravity / Claude / Cursor / Zed
  *   4. Connect External Tools (Connectors)
  *   5. Build Your Own Skill (Studio)
  *
@@ -35,6 +35,12 @@ import {
   Wrench,
   Star,
   CaretRight,
+  GitMerge,
+  NotionLogo,
+  Kanban,
+  SlackLogo,
+  CheckSquareOffset,
+  GoogleDriveLogo,
 } from "@phosphor-icons/react";
 import styles from "./GettingStarted.module.css";
 
@@ -287,7 +293,7 @@ function ChapterInstall({ onDone }: { onDone: () => void }) {
           {
             icon: <Robot size={18} />,
             title: "Model-agnostic",
-            desc: "Works with Claude, Cursor, Windsurf, and any MCP-compatible client.",
+            desc: "Works with Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ MCP clients.",
           },
         ].map((f) => (
           <div key={f.title} className={styles.featureCard}>
@@ -696,15 +702,15 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
           },
           {
             title: "Restart the AI client",
-            desc: "Claude Desktop, Cursor, and Windsurf all load MCP servers at startup.",
+            desc: "Antigravity, Claude Desktop, Cursor, Windsurf, and Zed all load MCP servers at startup.",
           },
           {
             title: "Open a new conversation",
-            desc: 'In Claude, check Settings → MCP Servers. You should see "skillos" listed.',
+            desc: 'In your AI client (e.g. Antigravity MCP config, or Claude Settings → MCP Servers), verify "skillos" is listed.',
           },
           {
             title: "Try a skill",
-            desc: 'Ask: "Activate the senior-rails-engineer skill" or type @skillos in Cursor.',
+            desc: 'Ask: "Activate the senior-rails-engineer skill" or invoke @skillos in your IDE.',
           },
         ].map((s, i) => (
           <div key={i} className={styles.step}>
@@ -731,40 +737,40 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
 
 /* ── Chapter 4 — Connectors ───────────────────────────────────────────────── */
 
-const CONNECTORS = [
+const CONNECTORS: Array<{ name: string; icon: React.ReactNode; scope: string; use: string }> = [
   {
     name: "GitHub",
-    icon: "🐙",
+    icon: <GitMerge size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
     scope: "repo, issues, pull requests",
     use: "Code review, PR summaries, issue triage",
   },
   {
     name: "Notion",
-    icon: "📄",
+    icon: <NotionLogo size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
     scope: "pages, databases",
     use: "Knowledge search, page drafting, database queries",
   },
   {
     name: "Jira",
-    icon: "🔵",
+    icon: <Kanban size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
     scope: "projects, issues, sprints",
     use: "Sprint planning, ticket creation, velocity tracking",
   },
   {
     name: "Slack",
-    icon: "💬",
+    icon: <SlackLogo size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
     scope: "channels, messages (read)",
     use: "Thread summarisation, decision archaeology",
   },
   {
     name: "Linear",
-    icon: "📐",
+    icon: <CheckSquareOffset size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
     scope: "issues, teams, cycles",
     use: "Issue management, roadmap queries",
   },
   {
     name: "Google Drive",
-    icon: "📁",
+    icon: <GoogleDriveLogo size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
     scope: "files, sheets (read/write)",
     use: "Document retrieval, spreadsheet analysis",
   },
@@ -1102,7 +1108,7 @@ export default function GettingStartedPage() {
           </h1>
           <p className={styles.heroSub}>
             Five chapters. Thirty minutes. Go from a fresh machine to running
-            domain-expert AI skills in Claude, Cursor, or Windsurf — with your
+            domain-expert AI skills in Antigravity, Claude, Cursor, Windsurf, or Zed — with your
             own data sources connected.
           </p>
           <div className={styles.heroCtas}>

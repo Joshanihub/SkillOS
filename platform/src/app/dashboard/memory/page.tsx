@@ -52,7 +52,7 @@ export default async function MemoryPage(): Promise<React.JSX.Element> {
 
       <section className={styles.notice} aria-label="External synchronization status">
         <WarningCircle size={20} weight="duotone" aria-hidden="true" />
-        <p><strong>Provider not configured.</strong> This platform stores PID snapshots locally. It does not currently pin or sync them to Claude or Codex project knowledge.</p>
+        <p><strong>Provider not configured.</strong> This platform stores PID snapshots locally. It does not currently pin or sync them to external AI project knowledge.</p>
       </section>
 
       {storageUnavailable ? (

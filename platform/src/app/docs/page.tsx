@@ -36,7 +36,7 @@ const DOCS = [
     badge: "Interactive",
     badgeColor: "#22C55E",
     title: "Getting Started",
-    desc: "Five-chapter interactive tutorial. Install the CLI, browse the registry, activate skills in Claude or Cursor, connect your tools, and publish your first skill. ~30 min.",
+    desc: "Five-chapter interactive tutorial. Install the CLI, browse the registry, activate skills in Antigravity, Claude, Cursor, or 12+ AI tools, connect your tools, and publish your first skill. ~30 min.",
     time: "30 min",
     id: "doc-getting-started",
   },
@@ -83,7 +83,7 @@ const DOCS = [
 ];
 
 const QUICK_LINKS = [
-  { label: "npx -y skillos-mcp-server", desc: "Run the MCP runtime", href: "/docs/mcp" },
+  { label: "npx -y skillos-cli serve", desc: "Run the MCP runtime", href: "/docs/mcp" },
   { label: "npm install -g skillos-cli", desc: "Install the CLI globally", href: "/docs/cli" },
   { label: "skillos install", desc: "Auto-configure your AI client", href: "/docs/getting-started#chapter-activate" },
   { label: "skillos validate skill.sds.yml", desc: "Validate an SDS file locally", href: "/docs/sds" },

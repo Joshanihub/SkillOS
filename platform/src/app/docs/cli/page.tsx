@@ -75,9 +75,9 @@ const COMMANDS = [
   {
     cmd: "skillos serve",
     usage: "skillos serve [--port <n>] [--stdio]",
-    desc: "Starts the skillos-mcp-server runtime locally. Defaults to stdio transport (used by Claude Desktop and Cursor). Use --port for HTTP/SSE transport.",
+    desc: "Starts the SkillOS MCP runtime locally. Defaults to stdio transport (used by Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ clients). Use --port for HTTP/SSE transport.",
     flags: [
-      { flag: "--stdio", desc: "stdio transport (default — used by Claude Desktop)" },
+      { flag: "--stdio", desc: "stdio transport (default — used by Claude, Cursor, Antigravity, & 12+ tools)" },
       { flag: "--port <n>", desc: "HTTP/SSE transport on the specified port" },
     ],
     example: `$ skillos serve

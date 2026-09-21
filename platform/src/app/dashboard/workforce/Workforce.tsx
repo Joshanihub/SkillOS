@@ -244,7 +244,7 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
               <span className={styles.badge}>Team Governance</span>
             </div>
             <p className={styles.subtitle}>
-              Manage organization teams, invite collaborative agents and human operators, and share pooled workflows and connectors.
+              Manage organization teams, invite collaborative agents and team members, and share pooled workflows and connectors.
             </p>
           </div>
         </div>

@@ -179,7 +179,7 @@ export default async function CommunityPage() {
                 </div>
                 <div className={styles.licenseItem}>
                   <CheckCircle size={16} weight="fill" />
-                  <span><strong>The Canonical Registry:</strong> All 47 verified skills across Tiers 0 to 4.</span>
+                  <span><strong>The Canonical Registry:</strong> All 50 verified skills across Tiers 0 to 4.</span>
                 </div>
                 <div className={styles.licenseItem}>
                   <CheckCircle size={16} weight="fill" />
@@ -355,7 +355,7 @@ export default async function CommunityPage() {
             <div className={styles.partnerCard}>
               <div className={styles.partnerName}>Model Context Protocol</div>
               <div className={styles.partnerRole}>Open Agent Interop</div>
-              <div className={styles.partnerDetail}>Standardized tool interfaces connecting Claude Desktop, Cursor, and custom hosts.</div>
+              <div className={styles.partnerDetail}>Standardized tool interfaces connecting Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ agent environments.</div>
             </div>
 
             <div className={styles.partnerCard}>
@@ -402,7 +402,7 @@ export default async function CommunityPage() {
             </p>
             <br />
             <p>
-              With 47 canonical skills live in production across all 12 core industry verticals, an active MCP runtime,
+              With 50 canonical skills live in production across all 12 core industry verticals, an active MCP runtime,
               and a multi-model failover pipeline, SkillOS is positioned to capture the enterprise agent governance market.
               We are currently in active conversations with premier venture partners across London, San Francisco, and global hubs.
             </p>
@@ -410,7 +410,7 @@ export default async function CommunityPage() {
 
           <div className={styles.investorActions}>
             <a
-              href="mailto:joshua@skillos.org?subject=SkillOS%20Pre-Seed%20Investment%20Inquiry"
+              href="mailto:founder@founderskillos.xyz?subject=SkillOS%20Pre-Seed%20Investment%20Inquiry"
               className={styles.btnPrimary}
             >
               <EnvelopeSimple size={16} weight="bold" />

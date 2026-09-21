@@ -167,7 +167,7 @@ export function Nav() {
               onClick={() => setMcpModalOpen(true)}
               id="nav-connect-ide-btn"
               style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-              title="Connect SkillOS to Claude, Cursor, or your IDE via MCP"
+              title="Connect SkillOS to Antigravity, Claude, Cursor, or any AI tool via MCP"
             >
               <Terminal size={14} weight="bold" />
               Connect IDE
