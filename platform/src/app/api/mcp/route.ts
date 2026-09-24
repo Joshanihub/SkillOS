@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { checkEntitlement, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
 import { inngest } from "@/lib/inngest/client";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
+import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -373,13 +374,22 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
   if (!session?.user?.id) return null;
   const [user, subscription] = await Promise.all([
     prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true } }),
-    prisma.subscription.findUnique({ where: { userId: session.user.id }, select: { plan: true } }),
+    prisma.subscription.findUnique({
+      where: { userId: session.user.id },
+      select: {
+        id: true, plan: true, status: true, paymentProvider: true,
+        paymentSubscriptionId: true, currentPeriodEnd: true,
+      },
+    }),
   ]);
   if (!user) return null;
+  if (user.role !== "admin") {
+    await expireOneOffPaystackPeriodIfNeeded(subscription);
+  }
   return {
     userId: session.user.id,
     role: user.role,
-    plan: user.role === "admin" ? "enterprise" : (subscription?.plan ?? "free") as Plan,
+    plan: user.role === "admin" ? "enterprise" : effectivePlanAfterOneOffPaystackExpiry(subscription) as Plan,
     orgId: null,
     scope: "full",
   };

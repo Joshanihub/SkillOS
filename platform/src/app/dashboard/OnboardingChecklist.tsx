@@ -14,53 +14,51 @@ interface OnboardingChecklistProps {
 export function OnboardingChecklist({ apiKeyCreated, registryOpened, skillActivated }: OnboardingChecklistProps): React.JSX.Element | null {
   const [dismissed, setDismissed] = useState(false);
   const [recordingRegistry, setRecordingRegistry] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
   const completedCount = [apiKeyCreated, registryOpened, skillActivated].filter(Boolean).length;
   if (dismissed || completedCount === 3) return null;
 
   async function recordRegistryOpen(): Promise<void> {
     setRecordingRegistry(true);
+    window.location.assign("/marketplace");
+  }
+
+  async function dismissChecklist(): Promise<void> {
+    setDismissing(true);
+    setDismissed(true);
     try {
       await fetch("/api/onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "registry_opened" }),
+        body: JSON.stringify({ action: "dismiss" }),
       });
     } finally {
-      window.location.assign("/marketplace");
+      setDismissing(false);
     }
-  }
-
-  async function dismissChecklist(): Promise<void> {
-    setDismissed(true);
-    await fetch("/api/onboarding", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "dismiss" }),
-    }).catch(() => undefined);
   }
 
   return (
     <section className={styles.onboarding} aria-labelledby="onboarding-title">
       <div className={styles.onboardingHeader}>
-        <div><h2 id="onboarding-title">Get started</h2><p>{completedCount} of 3 server-observed steps complete.</p></div>
-        <button type="button" className={styles.onboardingDismiss} onClick={dismissChecklist} aria-label="Dismiss onboarding checklist"><X size={18} /></button>
+        <div><h2 id="onboarding-title">Get started</h2><p>{completedCount} of 3 independently tracked steps complete. Do them in any order; your plan does not affect this checklist.</p></div>
+        <button type="button" className={styles.onboardingDismiss} onClick={dismissChecklist} disabled={dismissing} aria-busy={dismissing} aria-label="Dismiss onboarding checklist">{dismissing ? <CircleNotch size={18} className="animate-spin" /> : <X size={18} />}</button>
       </div>
       <ol className={styles.onboardingList}>
-        <ChecklistItem complete={apiKeyCreated} number={1} title="Create an API key" description="Create a key before connecting the SkillOS MCP server to your AI tool." href="/dashboard/api-keys" linkLabel="Open API keys" />
+        <ChecklistItem complete={apiKeyCreated} title="Create an API key" description="Create a key before connecting the SkillOS MCP server to your AI tool." href="/dashboard/api-keys" linkLabel="Open API keys" />
         <li className={styles.onboardingItem}>
           <StepIcon complete={registryOpened} />
           <div><strong>Browse the registry</strong><p>Review the available skills and their access tiers.</p>
             {registryOpened ? <span className={styles.onboardingDone}>Opened</span> : <button type="button" className="btn btn--secondary btn--sm" onClick={recordRegistryOpen} disabled={recordingRegistry}>{recordingRegistry ? <><CircleNotch size={14} className="animate-spin" /> Opening…</> : "Browse skills"}</button>}
           </div>
         </li>
-        <ChecklistItem complete={skillActivated} number={3} title="Activate a skill" description="The final step completes only after SkillOS records a real skill activation." href="/marketplace" linkLabel="Choose a skill" />
+        <ChecklistItem complete={skillActivated} title="Activate a skill" description="Marks complete whenever SkillOS records a real activation — it does not need to be done last." href="/marketplace" linkLabel="Choose a skill" />
       </ol>
     </section>
   );
 }
 
-function ChecklistItem({ complete, number, title, description, href, linkLabel }: { complete: boolean; number: number; title: string; description: string; href: string; linkLabel: string }): React.JSX.Element {
-  return <li className={styles.onboardingItem}><StepIcon complete={complete} /><div><strong>{number}. {title}</strong><p>{description}</p>{complete ? <span className={styles.onboardingDone}>Completed</span> : <Link href={href} className="btn btn--secondary btn--sm">{linkLabel}</Link>}</div></li>;
+function ChecklistItem({ complete, title, description, href, linkLabel }: { complete: boolean; title: string; description: string; href: string; linkLabel: string }): React.JSX.Element {
+  return <li className={styles.onboardingItem}><StepIcon complete={complete} /><div><strong>{title}</strong><p>{description}</p>{complete ? <span className={styles.onboardingDone}>Completed</span> : <Link href={href} className="btn btn--secondary btn--sm">{linkLabel}</Link>}</div></li>;
 }
 
 function StepIcon({ complete }: { complete: boolean }): React.JSX.Element {

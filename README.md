@@ -2,7 +2,7 @@
 
 ![License](https://img.shields.io/badge/License-Apache%202.0%20%2B%20BSL%201.1-blue.svg)
 ![Version](https://img.shields.io/badge/Version-v5.0-green.svg)
-![Skills](https://img.shields.io/badge/Skills-28-orange.svg)
+![Skills](https://img.shields.io/badge/Skills-50-orange.svg)
 ![MCP](https://img.shields.io/badge/MCP-Compatible-purple.svg)
 ![Platform](https://img.shields.io/badge/Platform-Next.js%2016-black.svg)
 
@@ -526,7 +526,7 @@ NEVER                       → Block indefinitely waiting for perfect informati
 - [x] GitHub Actions: SDS compliance validator on PRs
 
 **v2.0 — Registry Expansion** *(complete)*
-- [x] 28 skills across all tiers
+- [x] 50 skills across all tiers
 - [x] Community contribution pipeline mature
 - [x] Automated SDS compliance check live in GitHub Actions
 
@@ -539,7 +539,7 @@ NEVER                       → Block indefinitely waiting for perfect informati
 - [x] Next.js 16 Web interface for browsing, searching, and testing skills
 - [x] Studio: Visual skill composition tool with full SDS extraction pipeline
 - [x] Admin dashboards for skill review and rate-limit policy management
-- [x] Stripe subscription integration for Pro/Team tiers
+- [x] Stripe and Paystack billing integrations for Pro/Team tiers (provider configuration required)
 - [x] Resend email notifications
 
 **v5.0 — Ecosystem** *(complete)*

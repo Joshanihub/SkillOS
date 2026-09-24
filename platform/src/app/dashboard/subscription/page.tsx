@@ -72,6 +72,7 @@ export default async function SubscriptionPage(props: PageProps) {
         status: dbSubscription.status,
         paymentProvider: dbSubscription.paymentProvider,
         paymentCustomerId: dbSubscription.paymentCustomerId,
+        canManagePaystackSubscription: dbSubscription.paymentProvider === "paystack" && dbSubscription.paymentSubscriptionId?.startsWith("SUB_") === true,
         currentPeriodStart: dbSubscription.currentPeriodStart?.toISOString() ?? null,
         currentPeriodEnd: dbSubscription.currentPeriodEnd?.toISOString() ?? null,
         cancelAtPeriodEnd: dbSubscription.cancelAtPeriodEnd,

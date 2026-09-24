@@ -3,6 +3,7 @@ import { getAllSkills } from "@/lib/skill-reader";
 import { MarketplaceBrowser } from "./MarketplaceBrowser";
 import styles from "./Marketplace.module.css";
 import { Globe } from "@phosphor-icons/react/dist/ssr";
+import { RegistryOnboardingMarker } from "@/components/RegistryOnboardingMarker";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,7 @@ export default async function MarketplacePage({
 
   return (
     <div className="page-body">
+      <RegistryOnboardingMarker />
       <section className={styles.hero}>
         <div className="container">
           <div className={styles.heroEyebrow}>

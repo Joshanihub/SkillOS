@@ -12,6 +12,7 @@ import {
   X,
   CheckCircle,
   Clock,
+  CircleNotch,
   Rss,
   Warning,
   Globe,
@@ -66,6 +67,8 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
   const [ttlInput, setTtlInput] = useState<string>("90");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPolling, setIsPolling] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null);
   const [bannerMsg, setBannerMsg] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
   const showBanner = (text: string, type: "success" | "error" = "success") => {
@@ -74,6 +77,7 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
   };
 
   const handleSearch = async (q: string, source: string, status: string) => {
+    setIsSearching(true);
     try {
       const params = new URLSearchParams();
       if (q) params.set("q", q);
@@ -84,9 +88,13 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
       if (res.ok) {
         const data = await res.json();
         setDocs(data.items);
+      } else {
+        showBanner("Could not refresh knowledge documents.", "error");
       }
-    } catch (err) {
-      console.error("Search failed:", err);
+    } catch {
+      showBanner("Could not refresh knowledge documents.", "error");
+    } finally {
+      setIsSearching(false);
     }
   };
 
@@ -94,6 +102,7 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
     e.stopPropagation();
     if (!confirm("Are you sure you want to delete this document from the knowledge store?")) return;
 
+    setDeletingDocumentId(id);
     try {
       const res = await fetch(`/api/knowledge?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
@@ -106,9 +115,13 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
           active: Math.max(0, prev.active - 1),
         }));
         showBanner("Document removed from persistent store.");
+      } else {
+        showBanner("Failed to delete document.", "error");
       }
     } catch {
       showBanner("Failed to delete document.", "error");
+    } finally {
+      setDeletingDocumentId(null);
     }
   };
 
@@ -330,7 +343,7 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
 
       {/* Controls Bar */}
       <div className={styles.controlsBar}>
-        <div className={styles.searchBox}>
+          <div className={styles.searchBox} aria-busy={isSearching}>
           <MagnifyingGlass size={18} color="var(--text-secondary)" />
           <input
             type="text"
@@ -380,9 +393,11 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
             type="button"
             className="btn btn--secondary btn--sm"
             onClick={() => handleSearch(searchQuery, sourceFilter, statusFilter)}
+            disabled={isSearching}
+            aria-busy={isSearching}
             title="Refresh list"
           >
-            <ArrowClockwise size={16} />
+            {isSearching ? <CircleNotch size={16} className="animate-spin" /> : <ArrowClockwise size={16} />}
           </button>
         </div>
       </div>
@@ -466,9 +481,11 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
                       type="button"
                       className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
                       onClick={(e) => handleDelete(doc.id, e)}
+                      disabled={deletingDocumentId === doc.id}
+                      aria-busy={deletingDocumentId === doc.id}
                       title="Delete document"
                     >
-                      <Trash size={14} />
+                      {deletingDocumentId === doc.id ? <CircleNotch size={14} className="animate-spin" /> : <Trash size={14} />}
                     </button>
                   </div>
                 </div>

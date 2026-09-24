@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { validateApiKey, type Plan } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
+import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 
 export async function GET(req: NextRequest) {
   try {
@@ -38,9 +39,13 @@ export async function GET(req: NextRequest) {
       if (sessionUserId) {
         const sub = await prisma.subscription.findUnique({
           where: { userId: sessionUserId },
-          select: { plan: true },
+          select: {
+            id: true, plan: true, status: true, paymentProvider: true,
+            paymentSubscriptionId: true, currentPeriodEnd: true,
+          },
         });
-        callerPlan = (sub?.plan ?? "free") as Plan;
+        await expireOneOffPaystackPeriodIfNeeded(sub);
+        callerPlan = effectivePlanAfterOneOffPaystackExpiry(sub) as Plan;
         apiKeyScope = null; // Web sessions have full scope
       }
     }

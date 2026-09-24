@@ -14,6 +14,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import { isConfiguredAdminGitHubHandle, normalizeGitHubHandle } from "@/lib/admin-access";
 import { prisma } from "@/lib/prisma";
 import { sendWelcomeEmail } from "@/lib/email";
+import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 
 /**
  * Emits actionable Auth.js failures to the server log without serializing OAuth
@@ -154,7 +155,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           id: true,
           role: true,
           githubHandle: true,
-          subscription: { select: { plan: true, status: true, verticalAddons: true } },
+          subscription: {
+            select: {
+              id: true, plan: true, status: true, verticalAddons: true,
+              paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true,
+            },
+          },
           orgMemberships: {
             where: { joinedAt: { not: null } },
             select: { orgId: true, role: true, org: { select: { slug: true } } },
@@ -169,15 +175,19 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // GitHub allowlist remains the live authorization gate. This makes a
         // handle removal effective for existing sessions after a server reload.
         const isAdmin = dbUser.role === "admin" && isConfiguredAdminGitHubHandle(dbUser.githubHandle);
+        if (!isAdmin) {
+          await expireOneOffPaystackPeriodIfNeeded(dbUser.subscription);
+        }
+        const effectivePlan = isAdmin
+          ? "enterprise"
+          : effectivePlanAfterOneOffPaystackExpiry(dbUser.subscription) as "free" | "pro" | "team" | "enterprise";
         session.user.role = isAdmin ? "admin" : "user";
         // Admin role gets an automatic free pass across all premium and enterprise features
-        session.user.plan = isAdmin
-          ? "enterprise"
-          : ((dbUser.subscription?.plan ?? "free") as "free" | "pro" | "team" | "enterprise");
+        session.user.plan = effectivePlan;
         session.user.planStatus = isAdmin ? "active" : (dbUser.subscription?.status ?? "active");
         session.user.verticalAddons = isAdmin
           ? ["healthcare", "fintech", "legal", "cybersecurity"]
-          : (dbUser.subscription?.verticalAddons
+          : (effectivePlan !== "free" && dbUser.subscription?.verticalAddons
               ? dbUser.subscription.verticalAddons.split(",").filter(Boolean)
               : []);
         session.user.orgId = dbUser.orgMemberships[0]?.orgId ?? null;

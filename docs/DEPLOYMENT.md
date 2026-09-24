@@ -7,7 +7,7 @@ This guide covers deploying the SkillOS Platform to production.
 1. A GitHub account
 2. A [Vercel](https://vercel.com) account (for hosting)
 3. A [Neon](https://neon.tech) or [Supabase](https://supabase.com) account (for Serverless PostgreSQL)
-4. A [Stripe](https://stripe.com) account (for billing)
+4. A [Stripe](https://stripe.com) and/or [Paystack](https://paystack.com) account (for billing)
 5. A [Resend](https://resend.com) account (for emails)
 
 ## 1. Database Setup
@@ -23,11 +23,10 @@ SkillOS uses SQLite in development but requires PostgreSQL in production (Vercel
      url      = env("DATABASE_URL")
    }
    ```
-4. Run migrations locally to push the schema to production:
+4. Apply reviewed migrations to production:
    ```bash
    cd platform
-   npm i -g prisma
-   DATABASE_URL="your-postgres-url" npx prisma db push
+   npx prisma migrate deploy
    ```
 5. Seed the database (creates admin user, loads registry skills):
    ```bash
@@ -54,7 +53,7 @@ GITHUB_SECRET=your_github_oauth_app_secret
 DATABASE_URL=your_postgres_connection_string
 ```
 
-### Billing (Stripe)
+### Billing (Stripe, optional)
 ```env
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_PUBLISHABLE_KEY=pk_test_...
@@ -68,10 +67,32 @@ STRIPE_PRICE_TEAM_MONTHLY=price_...
 STRIPE_PRICE_TEAM_ANNUAL=price_...
 ```
 
+### Billing (Paystack USD, optional)
+Use one billing provider per deployed environment. Paystack values must match
+the plan amounts configured in its dashboard exactly; amounts are integer minor
+currency units.
+
+```env
+PAYSTACK_BILLING_ENABLED=true
+PAYSTACK_SECRET_KEY=sk_live_...
+PAYSTACK_CURRENCY=USD
+PAYSTACK_CALLBACK_URL=https://your-domain.com/dashboard/subscription
+PAYSTACK_WEBHOOK_URL=https://your-domain.com/api/billing/paystack/webhook
+PAYSTACK_PLAN_PRO_MONTHLY=PLN_...
+PAYSTACK_AMOUNT_PRO_MONTHLY=1900
+PAYSTACK_PLAN_PRO_ANNUAL=PLN_...
+PAYSTACK_AMOUNT_PRO_ANNUAL=19000
+PAYSTACK_PLAN_TEAM_MONTHLY=PLN_...
+PAYSTACK_AMOUNT_TEAM_MONTHLY=7900
+PAYSTACK_PLAN_TEAM_ANNUAL=PLN_...
+PAYSTACK_AMOUNT_TEAM_ANNUAL=79000
+```
+
 ### Email (Resend)
 ```env
 RESEND_API_KEY=re_...
 RESEND_FROM_EMAIL=noreply@your-domain.com
+SALES_INBOX_EMAIL=sales@your-domain.com
 ```
 
 ### Misc
@@ -112,6 +133,11 @@ If you are developing locally and need to test Stripe webhooks:
    ```bash
    stripe trigger checkout.session.completed
    ```
+
+For Paystack, use a public HTTPS preview or tunnel for webhook delivery. A
+localhost URL can support the browser callback but cannot receive Paystack's
+server-to-server webhook. See [PAYSTACK-BILLING-RUNBOOK.md](PAYSTACK-BILLING-RUNBOOK.md)
+for the verification and rollback procedure.
 
 ## 5. Domain Verification
 

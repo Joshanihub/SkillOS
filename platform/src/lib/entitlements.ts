@@ -15,6 +15,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -239,7 +240,12 @@ export async function validateApiKey(rawKey: string): Promise<{
         select: {
           id: true,
           role: true,
-          subscription: { select: { plan: true } },
+          subscription: {
+            select: {
+              id: true, plan: true, status: true, paymentProvider: true,
+              paymentSubscriptionId: true, currentPeriodEnd: true,
+            },
+          },
           orgMemberships: {
             where: { joinedAt: { not: null } },
             select: { orgId: true },
@@ -261,10 +267,13 @@ export async function validateApiKey(rawKey: string): Promise<{
   }).catch(() => null);
 
   const isAdmin = apiKey.user.role === "admin";
+  if (!isAdmin) {
+    await expireOneOffPaystackPeriodIfNeeded(apiKey.user.subscription);
+  }
   return {
     valid: true,
     userId: apiKey.userId,
-    plan: (isAdmin ? "enterprise" : (apiKey.user.subscription?.plan ?? "free")) as Plan,
+    plan: (isAdmin ? "enterprise" : effectivePlanAfterOneOffPaystackExpiry(apiKey.user.subscription)) as Plan,
     orgId: apiKey.user.orgMemberships[0]?.orgId ?? null,
     scope: apiKey.scope,
   };

@@ -34,6 +34,10 @@ export interface PaystackVerifiedTransaction {
   metadata: Record<string, unknown>;
 }
 
+export interface PaystackSubscriptionManagementLink {
+  url: string;
+}
+
 export class PaystackConfigurationError extends Error {
   constructor(message: string) {
     super(message);
@@ -293,4 +297,28 @@ export async function verifyPaystackTransaction(reference: string): Promise<Pays
   }
   const payload = await paystackRequest(`/transaction/verify/${encodeURIComponent(reference)}`, { method: "GET" });
   return parseVerifiedTransaction(payload);
+}
+
+/**
+ * Returns Paystack's customer-hosted subscription management URL.
+ *
+ * Failure modes: only provider-issued SUB_ codes are accepted; provider
+ * rejection or transport failure throws PaystackApiError. The URL is returned
+ * only to the owner after the caller's route handler verifies ownership.
+ */
+export async function getPaystackSubscriptionManagementLink(subscriptionCode: string): Promise<PaystackSubscriptionManagementLink> {
+  if (!/^SUB_[A-Za-z0-9]+$/.test(subscriptionCode)) {
+    throw new PaystackApiError("Paystack subscription code has an invalid format.");
+  }
+  const response = readObject(await paystackRequest(`/subscription/${encodeURIComponent(subscriptionCode)}/manage/link`, { method: "GET" }));
+  const data = readObject(response.data);
+  const url = readString(data.link);
+  if (!url) throw new PaystackApiError("Paystack returned an incomplete subscription management link.");
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") throw new Error("unsupported protocol");
+  } catch {
+    throw new PaystackApiError("Paystack returned an invalid subscription management link.");
+  }
+  return { url };
 }

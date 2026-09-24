@@ -26,6 +26,7 @@ export interface SubscriptionData {
   status: string;
   paymentProvider: string | null;
   paymentCustomerId: string | null;
+  canManagePaystackSubscription: boolean;
   currentPeriodStart: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
@@ -93,8 +94,15 @@ export default function SubscriptionDashboard({
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [portalLoading, setPortalLoading] = useState(false);
+  const [downgradeLoading, setDowngradeLoading] = useState<"free" | "pro" | null>(null);
   const [errorNotice, setErrorNotice] = useState<{ message: string; code?: string } | null>(null);
-  const [showSuccess, setShowSuccess] = useState(Boolean(searchParams.success));
+  const [successNotice, setSuccessNotice] = useState<{
+    title: string;
+    message: string;
+  } | null>(searchParams.success ? {
+    title: "Subscription Updated",
+    message: "Your subscription and plan entitlements have been synchronized with the live ledger.",
+  } : null);
   const [showCancelled, setShowCancelled] = useState(Boolean(searchParams.cancelled || searchParams.canceled));
   const billingEnabled = billingProvider !== null;
   const providerName = billingProvider === "paystack" ? "Paystack" : "Stripe";
@@ -102,6 +110,7 @@ export default function SubscriptionDashboard({
   const currentPlan = (subscription?.plan ?? user.plan ?? "free").toLowerCase();
   const subscriptionStatus = subscription?.status ?? "active";
   const hasActivePaystackSubscription = subscription?.paymentProvider === "paystack" && subscriptionStatus === "active" && currentPlan !== "free";
+  const canManagePaystackSubscription = hasActivePaystackSubscription && subscription?.canManagePaystackSubscription === true;
   const planDetails = PLAN_INFO[currentPlan] ?? PLAN_INFO.free;
 
   const formatDate = (iso: string | null) => {
@@ -135,7 +144,10 @@ export default function SubscriptionDashboard({
           });
           return;
         }
-        setShowSuccess(true);
+        setSuccessNotice({
+          title: "Subscription Activated",
+          message: "Your payment was verified server-side. Your plan quotas and entitlements have been synchronized with the live ledger.",
+        });
         // The server-rendered subscription was loaded before this browser-side
         // verification. Replace the one-time reference and refresh so plan
         // cards and entitlements cannot continue to show a stale free tier.
@@ -245,6 +257,54 @@ export default function SubscriptionDashboard({
     }
   };
 
+  const handlePaystackManagement = async () => {
+    setErrorNotice(null);
+    setPortalLoading(true);
+    try {
+      const response = await fetch("/api/billing/paystack/manage", { method: "POST" });
+      const payload = await response.json() as { url?: string; error?: string; code?: string };
+      if (!response.ok || !payload.url) {
+        setErrorNotice({ message: payload.error ?? "Paystack management could not be opened.", code: payload.code ?? "PAYSTACK_MANAGEMENT_FAILED" });
+        return;
+      }
+      window.location.assign(payload.url);
+    } catch {
+      setErrorNotice({ message: "Paystack management could not be reached. No subscription changes were made.", code: "NETWORK_ERROR" });
+    } finally {
+      setPortalLoading(false);
+    }
+  };
+
+  const handlePaystackDowngrade = async (targetPlan: "free" | "pro") => {
+    const targetName = targetPlan === "free" ? "Free" : "Pro";
+    if (!window.confirm(`Downgrade to ${targetName} now? This immediately removes higher-tier access. It does not refund the already paid Paystack period.`)) return;
+
+    setErrorNotice(null);
+    setDowngradeLoading(targetPlan);
+    try {
+      const response = await fetch("/api/billing/paystack/downgrade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetPlan }),
+      });
+      const payload = await response.json() as { plan?: string; effective?: string; error?: string; code?: string };
+      if (!response.ok || !payload.plan) {
+        setErrorNotice({ message: payload.error ?? "The downgrade was not applied.", code: payload.code ?? "DOWNGRADE_FAILED" });
+        return;
+      }
+      setSuccessNotice({
+        title: "Plan Downgraded",
+        message: `Your access has changed to ${targetName}. The already paid Paystack period was not refunded.`,
+      });
+      router.replace("/dashboard/subscription?success=1");
+      router.refresh();
+    } catch {
+      setErrorNotice({ message: "The downgrade could not reach SkillOS. Your plan has not changed.", code: "NETWORK_ERROR" });
+    } finally {
+      setDowngradeLoading(null);
+    }
+  };
+
   return (
     <div className={styles.container}>
       <nav className="breadcrumb" aria-label="Breadcrumb" style={{ marginBottom: "var(--space-6)" }}>
@@ -265,18 +325,18 @@ export default function SubscriptionDashboard({
 
       {/* ── Alerts & Status Banners ── */}
 
-      {showSuccess && (
+      {successNotice && (
         <div className={`${styles.banner} ${styles.bannerSuccess}`} role="alert">
           <CheckCircle size={22} weight="duotone" className={styles.bannerIcon} aria-hidden="true" />
           <div style={{ flexGrow: 1 }}>
-            <div className={styles.bannerTitle}>Subscription Activated</div>
+            <div className={styles.bannerTitle}>{successNotice.title}</div>
             <p className={styles.bannerText}>
-              Your payment was verified server-side. Your plan quotas and entitlements have been synchronized with the live ledger.
+              {successNotice.message}
             </p>
           </div>
           <button
             type="button"
-            onClick={() => setShowSuccess(false)}
+            onClick={() => setSuccessNotice(null)}
             aria-label="Dismiss success notification"
             style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--text-tertiary)" }}
           >
@@ -386,10 +446,25 @@ export default function SubscriptionDashboard({
                 )}
               </button>
             ) : hasActivePaystackSubscription ? (
-              <Link href="/contact?topic=billing" className="btn btn--secondary">
-                <ArrowUpRight size={16} aria-hidden="true" />
-                Contact Billing Support
-              </Link>
+              <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                {canManagePaystackSubscription ? (
+                  <button type="button" onClick={handlePaystackManagement} disabled={portalLoading} className="btn btn--secondary" aria-busy={portalLoading}>
+                    {portalLoading ? <><CircleNotch size={16} className="animate-spin" /> Opening Paystack…</> : <><ArrowUpRight size={16} aria-hidden="true" /> Manage or cancel in Paystack</>}
+                  </button>
+                ) : (
+                  <>
+                    {currentPlan === "team" && (
+                      <button type="button" onClick={() => handlePaystackDowngrade("pro")} disabled={downgradeLoading !== null} className="btn btn--secondary" aria-busy={downgradeLoading === "pro"}>
+                        {downgradeLoading === "pro" ? <><CircleNotch size={16} className="animate-spin" /> Downgrading…</> : "Downgrade to Pro"}
+                      </button>
+                    )}
+                    <button type="button" onClick={() => handlePaystackDowngrade("free")} disabled={downgradeLoading !== null} className="btn btn--secondary" aria-busy={downgradeLoading === "free"}>
+                      {downgradeLoading === "free" ? <><CircleNotch size={16} className="animate-spin" /> Switching…</> : "Switch to Free"}
+                    </button>
+                  </>
+                )}
+                <Link href="/contact?topic=billing" className="btn btn--secondary">Billing support</Link>
+              </div>
             ) : currentPlan === "free" ? (
               <a href="#available-plans" className="btn btn--primary">
                 <Lightning size={16} weight="fill" aria-hidden="true" />
@@ -517,11 +592,12 @@ export default function SubscriptionDashboard({
                   <ShieldCheck size={16} weight="fill" aria-hidden="true" />
                   Current Active Plan
                 </button>
+              ) : hasActivePaystackSubscription && currentPlan === "team" && !canManagePaystackSubscription ? (
+                <button type="button" onClick={() => handlePaystackDowngrade("pro")} disabled={downgradeLoading !== null} className={`${styles.actionBtn} ${styles.actionBtnSecondary}`} aria-busy={downgradeLoading === "pro"}>
+                  {downgradeLoading === "pro" ? <><CircleNotch size={16} className="animate-spin" /> Downgrading…</> : <>Downgrade to Pro <ArrowRight size={16} aria-hidden="true" /></>}
+                </button>
               ) : hasActivePaystackSubscription ? (
-                <Link href="/contact?topic=billing" className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>
-                  Contact Billing Support
-                  <ArrowUpRight size={16} aria-hidden="true" />
-                </Link>
+                <Link href="/contact?topic=billing" className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>Contact Billing Support <ArrowUpRight size={16} aria-hidden="true" /></Link>
               ) : (
                 <button
                   type="button"

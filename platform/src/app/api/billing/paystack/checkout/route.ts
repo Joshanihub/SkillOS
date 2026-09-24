@@ -51,10 +51,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "A verified account email is required for Paystack checkout.", code: "EMAIL_REQUIRED" }, { status: 409 });
   }
 
-  // Paystack subscriptions do not yet have a self-service plan-change flow in
-  // SkillOS. Starting another checkout would create a second billing mandate,
-  // so reject it before creating a provider transaction. The sales/support
-  // route handles upgrades, downgrades, interval changes, and cancellations.
+  // Starting another checkout for an active paid Paystack plan could create a
+  // second billing mandate. Recurring subscriptions use Paystack's hosted
+  // management page; one-off periods can only move downward in SkillOS.
   const [activeSubscription, recentAttempt] = await Promise.all([
     prisma.subscription.findUnique({
       where: { userId: session.user.id },

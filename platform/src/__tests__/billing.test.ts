@@ -18,6 +18,7 @@ import { POST as checkoutHandler } from "../app/api/billing/checkout/route";
 import { POST as portalHandler } from "../app/api/billing/portal/route";
 import { POST as webhookHandler } from "../app/api/billing/webhook/route";
 import { POST as paystackWebhookHandler } from "../app/api/billing/paystack/webhook/route";
+import { effectivePlanAfterOneOffPaystackExpiry } from "../lib/subscription-lifecycle";
 
 describe("Billing Availability Guard (isBillingEnabled)", () => {
   const originalEnv = { ...process.env };
@@ -213,5 +214,18 @@ describe("Paystack Billing Guard and Webhook Error Contract", () => {
     const response = await paystackWebhookHandler(request);
     assert.equal(response.status, 400);
     assert.equal((await response.json()).code, "INVALID_SIGNATURE");
+  });
+});
+
+describe("Paystack self-service safeguards", () => {
+  test("treats expired one-off Paystack periods as free but preserves recurring subscriptions", () => {
+    const expiredAt = new Date("2026-01-01T00:00:00.000Z");
+    const now = new Date("2026-01-02T00:00:00.000Z");
+    assert.equal(effectivePlanAfterOneOffPaystackExpiry({
+      plan: "team", paymentProvider: "paystack", paymentSubscriptionId: "skillos-reference", currentPeriodEnd: expiredAt,
+    }, now), "free");
+    assert.equal(effectivePlanAfterOneOffPaystackExpiry({
+      plan: "team", paymentProvider: "paystack", paymentSubscriptionId: "SUB_abc123", currentPeriodEnd: expiredAt,
+    }, now), "team");
   });
 });
