@@ -7,6 +7,9 @@ import { createFounderKnowledgeItem, FounderKnowledgeConfigurationError } from "
 import { answerQuestion } from "@/lib/answer-service";
 import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
 import { inngest } from "@/lib/inngest/client";
+import { probeStoredConnector } from "@/lib/connector-probe";
+import { designWorkflow } from "@/lib/workflow-designer";
+import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 
 export const dynamic = "force-dynamic";
 
@@ -60,11 +63,12 @@ const MCP_TOOLS = [
   },
   {
     name: "create_workflow",
-    description: "Design an optimal multi-skill workflow for a given task, returning sequenced stages and routing rationale.",
+    description: "Propose a validated, non-persistent multi-skill workflow for a task using a configured model. It never creates or runs a workflow automatically.",
     inputSchema: {
       type: "object",
       properties: {
         task: { type: "string", description: "Description of the goal or task to decompose into a multi-skill workflow" },
+        model: { type: "string", description: "Optional configured model override for this design request" },
       },
       required: ["task"],
     },
@@ -128,7 +132,7 @@ const MCP_TOOLS = [
   // ── Knowledge Tools ───────────────────────────────────────────────────────────
   {
     name: "knowledge_query",
-    description: "Run a semantic query against the SkillOS knowledge store. Returns grounded answers with source attribution.",
+    description: "Search the caller's private founder knowledge feed by text. It does not search shared or other users' material.",
     inputSchema: {
       type: "object",
       properties: {
@@ -140,13 +144,13 @@ const MCP_TOOLS = [
   },
   {
     name: "knowledge_add",
-    description: "Add a URL or text document to the knowledge store for indexing and RAG retrieval.",
+    description: "Add a public URL to the caller's private founder knowledge feed for extraction. It does not write to the shared knowledge corpus.",
     inputSchema: {
       type: "object",
       properties: {
         url: { type: "string", description: "Public URL to crawl and index (e.g. documentation page, article)" },
-        title: { type: "string", description: "Human-readable title for the document" },
-        tags: { type: "array", items: { type: "string" }, description: "Tags for categorisation" },
+        title: { type: "string", description: "Optional label retained with the private intake record" },
+        tags: { type: "array", items: { type: "string" }, description: "Optional private topic labels" },
       },
       required: ["url"],
     },
@@ -229,7 +233,7 @@ const MCP_TOOLS = [
   // ── Session / Context ─────────────────────────────────────────────────────────
   {
     name: "user_context",
-    description: "Return the current authenticated user's profile, plan tier, entitlements, and active organisation.",
+    description: "Return the authenticated caller's non-sensitive plan, API-key scope, organisation memberships, and recent activation counts.",
     inputSchema: { type: "object", properties: {} },
   },
   // ── Crawl, Share & Publish Tools ──────────────────────────────────────────
@@ -248,7 +252,7 @@ const MCP_TOOLS = [
   },
   {
     name: "research_share",
-    description: "Package structured research findings into a shareable dossier with evidence receipts and exportable markdown.",
+    description: "Store a cited research dossier in the caller's private founder knowledge feed. It remains private until a separate review explicitly approves broader use.",
     inputSchema: {
       type: "object",
       properties: {
@@ -343,6 +347,15 @@ function validateSdsArtifact(content: unknown) {
   }
   const present = SDS_COMPONENTS.filter((component) => SDS_COMPONENT_PATTERNS[component].test(content));
   return { valid: present.length === SDS_COMPONENTS.length, present, missing: SDS_COMPONENTS.filter((component) => !present.includes(component)) };
+}
+
+function parseStringList(serializedValue: string): string[] {
+  try {
+    const parsed = JSON.parse(serializedValue) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null> {
@@ -487,7 +500,7 @@ export async function POST(req: NextRequest) {
     const caller = await resolveMcpCaller(req);
     if (!caller) return toolError(id, "AUTH_REQUIRED", "A valid API key or authenticated session is required.", 401);
 
-    const writeTools = new Set(["workflow_trigger", "knowledge_add", "knowledge_crawl", "knowledge_share", "research_share", "skill_contribute", "skill_publish"]);
+    const writeTools = new Set(["test_connector", "workflow_trigger", "knowledge_add", "knowledge_crawl", "knowledge_share", "research_share", "skill_contribute", "skill_publish"]);
     if (caller.scope === "read_only" && writeTools.has(toolName)) {
       return toolError(id, "FORBIDDEN", "This API key is read-only.", 403);
     }
@@ -696,7 +709,26 @@ export async function POST(req: NextRequest) {
       }
 
       if (toolName === "test_connector") {
-        return toolError(id, "CONNECTOR_TEST_UNAVAILABLE", "Live connector tests require a configured executor. No connection was attempted.", 503);
+        const slug = typeof args.slug === "string" ? args.slug.trim() : "";
+        if (!slug || !/^[a-z0-9_-]{2,64}$/.test(slug)) {
+          return toolError(id, "INVALID_INPUT", "slug must be a connector identifier containing lowercase letters, numbers, hyphens, or underscores.", 400);
+        }
+        const probe = await probeStoredConnector({ userId: caller.userId, slug });
+        if (!probe.ok) return toolError(id, probe.code, probe.message, probe.status);
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                status: probe.verificationLevel,
+                testedAt: probe.testedAt.toISOString(),
+                message: probe.message,
+              }, null, 2),
+            }],
+          },
+        });
       }
 
       if (toolName === "chain_skills") {
@@ -704,7 +736,43 @@ export async function POST(req: NextRequest) {
       }
 
       if (toolName === "create_workflow") {
-        return toolError(id, "WORKFLOW_DESIGN_UNAVAILABLE", "Automated workflow design is not configured. No workflow was created.", 503);
+        const task = typeof args.task === "string" ? args.task.trim() : "";
+        const model = typeof args.model === "string" ? args.model.trim() : undefined;
+        if (task.length < 10 || task.length > 4_000) {
+          return toolError(id, "INVALID_INPUT", "task must be between 10 and 4,000 characters.", 400);
+        }
+        const skillCatalog = await prisma.skill.findMany({
+          where: { featureFlag: true, status: { not: "deprecated" } },
+          select: { skillName: true, displayName: true, domain: true },
+          orderBy: [{ tier: "asc" }, { skillName: "asc" }],
+          take: 80,
+        });
+        try {
+          const proposal = await designWorkflow({ task, catalog: skillCatalog, model });
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  status: "proposed_not_persisted",
+                  rationale: proposal.rationale,
+                  requiresApproval: proposal.requiresApproval,
+                  stages: proposal.stages,
+                  limitations: proposal.limitations,
+                  modelTokensUsed: proposal.tokensUsed,
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          if (error instanceof ModelProviderNotConfiguredError) {
+            return toolError(id, "MODEL_PROVIDER_UNAVAILABLE", error.message, 503);
+          }
+          console.error("[mcp] create_workflow failed", error instanceof Error ? error.message : "unknown");
+          return toolError(id, "WORKFLOW_DESIGN_UNAVAILABLE", "Workflow design could not produce a validated proposal. No workflow was created.", 503);
+        }
       }
 
       if (toolName === "get_skill_routing") {
@@ -893,12 +961,97 @@ export async function POST(req: NextRequest) {
 
       // ── knowledge_query ──────────────────────────────────────────────────────
       if (toolName === "knowledge_query") {
-        return toolError(id, "KNOWLEDGE_SCOPE_UNAVAILABLE", "Knowledge retrieval is disabled until documents have an enforceable owner or public visibility policy.", 503);
+        const query = typeof args.query === "string" ? args.query.trim() : "";
+        const requestedLimit = typeof args.limit === "number" && Number.isInteger(args.limit) ? args.limit : 5;
+        const limit = Math.min(Math.max(requestedLimit, 1), 20);
+        if (query.length < 2 || query.length > 500) {
+          return toolError(id, "INVALID_INPUT", "query must be between 2 and 500 characters.", 400);
+        }
+        const matches = await prisma.founderKnowledgeItem.findMany({
+          where: {
+            ownerId: caller.userId,
+            ingestionStatus: "ready",
+            OR: [
+              { rawContent: { contains: query, mode: "insensitive" } },
+              { extractedContent: { contains: query, mode: "insensitive" } },
+              { topics: { contains: query, mode: "insensitive" } },
+              { sourceUrl: { contains: query, mode: "insensitive" } },
+            ],
+          },
+          select: {
+            id: true,
+            sourceType: true,
+            sourceUrl: true,
+            rawContent: true,
+            extractedContent: true,
+            topics: true,
+            visibility: true,
+            sharedAt: true,
+          },
+          orderBy: { sharedAt: "desc" },
+          take: limit,
+        });
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                status: "owner_private_results",
+                query,
+                resultCount: matches.length,
+                results: matches.map((item) => ({
+                  id: item.id,
+                  sourceType: item.sourceType,
+                  sourceUrl: item.sourceUrl,
+                  content: (item.extractedContent ?? item.rawContent).slice(0, 4_000),
+                  topics: parseStringList(item.topics),
+                  visibility: item.visibility,
+                  sharedAt: item.sharedAt.toISOString(),
+                })),
+              }, null, 2),
+            }],
+          },
+        });
       }
 
       // ── knowledge_add ────────────────────────────────────────────────────────
       if (toolName === "knowledge_add") {
-        return toolError(id, "KNOWLEDGE_SCOPE_UNAVAILABLE", "Knowledge ingestion is disabled until document ownership is persisted end-to-end.", 503);
+        const url = typeof args.url === "string" ? args.url.trim() : "";
+        try {
+          const parsedUrl = new URL(url);
+          if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") throw new Error("unsupported protocol");
+        } catch {
+          return toolError(id, "INVALID_INPUT", "url must be a valid http or https URL.", 400);
+        }
+        const title = typeof args.title === "string" ? args.title.trim().slice(0, 300) : "";
+        const rawTags: unknown[] = Array.isArray(args.tags) ? args.tags : [];
+        const tags = rawTags
+          .filter((tag): tag is string => typeof tag === "string")
+          .map((tag: string) => tag.trim())
+          .filter(Boolean)
+          .slice(0, 20);
+        try {
+          const item = await createFounderKnowledgeItem({
+            ownerId: caller.userId,
+            sourceType: "url",
+            sourceUrl: url,
+            rawContent: title ? `Source label: ${title}` : undefined,
+            topics: tags,
+            linkedSkills: [],
+            visibility: "personal",
+          });
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text: JSON.stringify({ id: item.id, status: "queued", visibility: "personal" }, null, 2) }] },
+          });
+        } catch (error) {
+          if (error instanceof FounderKnowledgeConfigurationError) return toolError(id, "KNOWLEDGE_ADD_UNAVAILABLE", error.message, 503);
+          console.error("[mcp] knowledge_add failed", error instanceof Error ? error.message : "unknown");
+          return toolError(id, "KNOWLEDGE_ADD_FAILED", "The private knowledge item could not be queued.", 503);
+        }
       }
 
       if (toolName === "knowledge_share") {
@@ -1063,15 +1216,40 @@ export async function POST(req: NextRequest) {
 
       // ── user_context ─────────────────────────────────────────────────────────
       if (toolName === "user_context") {
-        const text = [
-          "# User Context",
-          "",
-          "To retrieve your full profile, entitlements, and organisation context, authenticate with your API key.",
-          "This endpoint is available at `/api/entitlements` when called with `Authorization: Bearer sk-os_...`",
-          "",
-          "**Available context fields:** userId, email, plan, skillActivations, apiKeyCount, orgMemberships",
-        ].join("\n");
-        return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+        try {
+          const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1_000);
+          const [activeApiKeyCount, recentActivationCount, memberships] = await Promise.all([
+            prisma.apiKey.count({ where: { userId: caller.userId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } }),
+            prisma.skillActivation.count({ where: { userId: caller.userId, createdAt: { gte: thirtyDaysAgo } } }),
+            prisma.orgMembership.findMany({
+              where: { userId: caller.userId },
+              select: { role: true, org: { select: { id: true, slug: true, name: true, plan: true } } },
+              orderBy: { invitedAt: "asc" },
+              take: 25,
+            }),
+          ]);
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  userId: caller.userId,
+                  role: caller.role,
+                  plan: caller.plan,
+                  apiKeyScope: caller.scope,
+                  activeApiKeyCount,
+                  skillActivationsLast30Days: recentActivationCount,
+                  organisations: memberships.map((membership) => ({ ...membership.org, role: membership.role })),
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] user_context failed", error instanceof Error ? error.message : "unknown");
+          return toolError(id, "USER_CONTEXT_UNAVAILABLE", "Caller context could not be loaded from storage.", 503);
+        }
       }
 
       // ── knowledge_crawl ──────────────────────────────────────────────────────
@@ -1081,41 +1259,58 @@ export async function POST(req: NextRequest) {
 
       // ── research_share ───────────────────────────────────────────────────────
       if (toolName === "research_share") {
-        const topic = args.topic;
-        const findings = args.findings;
-        if (!topic || !findings) {
-          return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: "❌ Missing required parameters: 'topic' and 'findings'" }], isError: true } });
+        const topic = typeof args.topic === "string" ? args.topic.trim() : "";
+        const findings = typeof args.findings === "string" ? args.findings.trim() : "";
+        if (topic.length < 3 || topic.length > 300 || findings.length < 3 || findings.length > 40_000) {
+          return toolError(id, "INVALID_INPUT", "topic must be 3–300 characters and findings must be 3–40,000 characters.", 400);
         }
-        const citationsList = Array.isArray(args.citations) && args.citations.length > 0
-          ? args.citations.map((c: string, i: number) => `${i + 1}. ${c}`).join("\n")
-          : "No external citations attached.";
-
-        const shareDossier = [
+        const rawCitations: unknown[] = Array.isArray(args.citations) ? args.citations : [];
+        const citations = rawCitations
+          .filter((citation): citation is string => typeof citation === "string" && citation.length <= 2_000)
+          .map((citation: string) => citation.trim())
+          .filter(Boolean)
+          .slice(0, 30);
+        const citedUrls = citations.filter((citation: string) => {
+          try {
+            const url = new URL(citation);
+            return url.protocol === "https:" || url.protocol === "http:";
+          } catch {
+            return false;
+          }
+        });
+        const dossier = [
           `# Research Dossier: ${topic}`,
-          `*Published via SkillOS Answer Studio — Verifiable Evidence Receipts*`,
           "",
-          `## Executive Findings`,
+          "## Findings",
           findings,
           "",
-          `## Evidence & Citations`,
-          citationsList,
-          "",
-          `---`,
-          `*Platform Grounding: https://founderskillos.xyz/answers*`,
+          "## Evidence receipts",
+          citedUrls.length ? citedUrls.map((citation: string, index: number) => `${index + 1}. ${citation}`).join("\n") : "No URL citations were supplied. Treat this dossier as uncited user-provided material.",
         ].join("\n");
-
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [
-              {
+        try {
+          const item = await createFounderKnowledgeItem({
+            ownerId: caller.userId,
+            sourceType: "text",
+            rawContent: dossier,
+            topics: ["research", topic],
+            linkedSkills: [],
+            visibility: "personal",
+          });
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
                 type: "text",
-                text: `✅ Research dossier prepared for sharing:\n\n${shareDossier}`,
-              },
-            ],
-          },
-        });
+                text: JSON.stringify({ id: item.id, status: "queued", visibility: "personal", citationCount: citedUrls.length }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          if (error instanceof FounderKnowledgeConfigurationError) return toolError(id, "RESEARCH_SHARE_UNAVAILABLE", error.message, 503);
+          console.error("[mcp] research_share failed", error instanceof Error ? error.message : "unknown");
+          return toolError(id, "RESEARCH_SHARE_FAILED", "The dossier could not be saved. No knowledge item was created.", 503);
+        }
       }
 
       // ── skill_validate ───────────────────────────────────────────────────────

@@ -1,0 +1,42 @@
+# SkillOS deployment readiness
+
+This is a configuration checklist, not a claim that any provider is funded or
+live. Features fail closed when their corresponding entries are absent.
+
+## Free or existing-platform configuration
+
+| Capability | Required setup | Status to verify after deploy |
+| --- | --- | --- |
+| Database and migrations | Neon `DATABASE_URL`; run `prisma.ps1 migrate deploy` from `platform` | `prisma migrate status` says up to date |
+| Authentication | Auth secret plus GitHub/Google OAuth callback configuration | Sign-in succeeds for a consented test account |
+| Connector credentials | A 64-hex-character `CONNECTOR_ENCRYPTION_KEY` | Store then explicitly test one connector credential |
+| Workflow safety gate | `WORKFLOW_EXECUTION_ENABLED=true`, `WORKER_SECRET`, `MCP_SERVER_URL`, `MCP_AUTH_TOKEN` | An approval-required workflow records `awaiting_approval`; a worker run is tested separately |
+| Private media storage | Cloudflare R2 bucket, bucket-scoped Object Read/Write token, and documented CORS | A small JPEG uploads and remains owner-bound |
+
+## Services that may need credits or paid plans
+
+| Capability | Provider | Required configuration | Do not claim live until |
+| --- | --- | --- | --- |
+| Evidence-backed web research | Tavily | `TAVILY_API_KEY` | MCP `research_query` returns real evidence for a test question |
+| Photo analysis and voice transcription | OpenAI | `OPENAI_API_KEY`, optional `OPENAI_VISION_MODEL` | One private photo and one short voice note reach `ready` |
+| Skill Studio extraction and workflow model steps | OpenAI, Anthropic, Gemini, Mistral, or OpenRouter | At least one provider key with available quota | A manually approved test run completes without a simulated response |
+| Durable workflow execution | Inngest | production event key/signing configuration and sufficient plan limits | A queued run reaches a terminal state once, with no duplicate execution |
+| Billing | Stripe | `BILLING_ENABLED=true`, Stripe secret/webhook keys, price IDs | Checkout, webhook, and customer portal succeed in Stripe test mode before live mode |
+| Email | Resend | `RESEND_API_KEY` and a verified sending domain | A transactional email is accepted and delivered |
+| Provider-specific connectors | GitHub, Slack, databases, M-Pesa, and others | User-owned credentials plus each provider's scopes and, for OAuth, callback/app setup | An explicit `test_connector` result reports `provider_verified` |
+
+## Before enabling money-moving or externally visible actions
+
+1. Use sandbox/test mode where the provider offers one.
+2. Set approval-required workflows to true.
+3. Confirm error alerts and retry paths without spending production funds.
+4. Rotate any credential that was copied into a local test shell or external tool.
+
+## Boundaries intentionally still enforced
+
+- MCP global knowledge crawling remains disabled. The platform does not yet have
+  end-to-end ownership metadata for shared crawled documents.
+- A stored connector can report `format_validated` when no provider-specific
+  probe exists; that is not a live integration guarantee.
+- Private founder media never becomes shared knowledge merely because its
+  requested visibility is broader. A separate review/promotion flow is required.
