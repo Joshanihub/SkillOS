@@ -126,7 +126,7 @@ Skills are rejected if they:
 - ❌ Are missing any of the 13 SDS components
 - ❌ Fail any of the three validation tests
 - ❌ Assume a default language, region, or infrastructure
-- ❌ Use a proprietary license (must be MIT)
+- ❌ Submit a skill, standard, runtime, CLI, or DCS contribution under terms other than Apache 2.0
 - ❌ Have vague capability boundaries
 - ❌ Have generic failure modes (not domain-specific)
 - ❌ Recommend deprecated practices as current best practice
@@ -231,11 +231,15 @@ The CLA protects both you as a contributor and the global user base:
 4. **Permanent Open Source**: Guarantees that public skill definitions remain accessible and unencumbered forever.
 
 ### Signing the CLA
-When you open your first Pull Request, the automated CLA Assistant workflow will prompt you to review and sign the agreement directly within the PR discussion by adding a comment:
-```markdown
-I have read the CLA Document and I hereby sign the CLA
-```
-For corporate contributions made on behalf of an employer, please ensure your organization's legal/open-source contact coordinates corporate CLA execution.
+The repository does not currently have an automated CLA signer configured.
+Before accepting external contributions to the BSL-licensed platform, a
+maintainer must publish the approved agreement and configure its GitHub
+enforcement. Until then, contributors must not be told that a comment alone is
+a binding or recorded CLA acceptance.
+
+For corporate contributions made on behalf of an employer, ensure your
+organization's legal/open-source contact coordinates the required agreement
+before submission.
 
 ---
 

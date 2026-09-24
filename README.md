@@ -1,6 +1,6 @@
 # SkillOS
 
-![License](https://img.shields.io/badge/License-MIT-blue.svg)
+![License](https://img.shields.io/badge/License-Apache%202.0%20%2B%20BSL%201.1-blue.svg)
 ![Version](https://img.shields.io/badge/Version-v5.0-green.svg)
 ![Skills](https://img.shields.io/badge/Skills-28-orange.svg)
 ![MCP](https://img.shields.io/badge/MCP-Compatible-purple.svg)
@@ -65,8 +65,9 @@ Every skill carries this principle. No skill in this registry assumes
 a default language, a default region, a default jurisdiction, or a
 default infrastructure stack. Ever.
 
-**License:** MIT — the most permissive open-source license available,
-because this belongs to the world.
+**License:** Apache 2.0 (standard, registry, runtime) · BSL 1.1 (platform).
+See the root `LICENSE` scope notice and the component license file that applies
+to the work you use.
 
 ---
 
@@ -593,7 +594,7 @@ skill and trust it to represent their field accurately? If not — revise.
 **What gets merged:**
 - All 13 SDS components present and complete
 - Validation Record showing all three tests passed
-- MIT license
+- Apache 2.0 for standard, registry, and runtime contributions
 - No default language, region, or infrastructure assumed
 - Domain-specific failure modes (not generic engineering advice)
 - Domain-specific ethical constraints (beyond the universal three)
@@ -638,11 +639,11 @@ open an issue with the label `compute-offer`.
 
 ## License
 
-MIT — because this belongs to everyone.
+Apache 2.0 (standard, registry, runtime) · BSL 1.1 (platform).
 
-Attribution is required in forks. Not for ownership — for traceability.
-When a skill gets forked and modified, its lineage helps future
-contributors understand what changed and why.
+The open standard, registry, runtime, CLI, and DCS remain Apache 2.0. The
+hosted web platform is under BSL 1.1. Read the component license file before
+using, redistributing, or contributing to that component.
 
 ---
 
@@ -660,4 +661,4 @@ No single assistant, company, or region owns this. That's the point.
 
 ---
 
-*SkillOS v5.0 · MIT License · Built for the world*
+*SkillOS v5.0 · Apache 2.0 (standard, registry, runtime) · BSL 1.1 (platform)*

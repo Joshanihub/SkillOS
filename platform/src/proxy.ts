@@ -26,7 +26,8 @@ const PROTECTED_ROUTES = ["/dashboard", "/studio", "/org"];
 const ADMIN_ROUTES = ["/admin", "/api/admin"];
 
 export default auth(async (req: NextRequest & { auth: any }) => {
-  const { pathname } = req.nextUrl;
+  const { pathname, search } = req.nextUrl;
+  const requestedPath = `${pathname}${search}`;
   const session = (req as any).auth;
 
   const isApi = pathname.startsWith("/api/");
@@ -63,7 +64,7 @@ export default auth(async (req: NextRequest & { auth: any }) => {
     if (!session) {
       return isApi
         ? NextResponse.json({ error: "Authentication required", code: "UNAUTHORIZED" }, { status: 401 })
-        : NextResponse.redirect(new URL(`/login?from=${encodeURIComponent(pathname)}`, req.url));
+        : NextResponse.redirect(new URL(`/login?from=${encodeURIComponent(requestedPath)}`, req.url));
     }
     if (session.user?.role !== "admin") {
       return isApi
@@ -75,7 +76,7 @@ export default auth(async (req: NextRequest & { auth: any }) => {
   // Protected route check
   if (isProtectedRoute && !session) {
     return NextResponse.redirect(
-      new URL(`/login?from=${encodeURIComponent(pathname)}`, req.url)
+      new URL(`/login?from=${encodeURIComponent(requestedPath)}`, req.url)
     );
   }
 

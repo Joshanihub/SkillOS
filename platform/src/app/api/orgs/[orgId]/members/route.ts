@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sendOrganizationInvitationEmail } from "@/lib/email";
+import { createInvitationSecret, normalizeInvitationEmail } from "@/lib/org-invitations";
 
 export const dynamic = "force-dynamic";
 
@@ -67,76 +69,58 @@ export async function POST(
     );
   }
 
-  const { email, role } = parsed.data;
+  const email = normalizeInvitationEmail(parsed.data.email);
+  const role = parsed.data.role;
 
   try {
-    // Look for existing user or create a placeholder for this email
-    let targetUser = await prisma.user.findUnique({
-      where: { email },
-      select: { id: true, name: true, email: true, image: true },
+    const organization = await prisma.orgAccount.findUnique({
+      where: { id: orgId },
+      select: { id: true, name: true },
     });
+    if (!organization) return errorResponse(404, "Organization not found.", "ORG_NOT_FOUND");
 
-    if (!targetUser) {
-      targetUser = await prisma.user.create({
-        data: {
-          email,
-          name: email.split("@")[0],
-          role: "user",
-        },
-        select: { id: true, name: true, email: true, image: true },
-      });
+    const existingUser = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (existingUser) {
+      const existingMembership = await prisma.orgMembership.findUnique({ where: { userId_orgId: { userId: existingUser.id, orgId } } });
+      if (existingMembership) return errorResponse(409, "This user is already a member of this organization.", "ALREADY_MEMBER");
     }
 
-    // Check if already in org
-    const existingMembership = await prisma.orgMembership.findUnique({
-      where: {
-        userId_orgId: {
-          userId: targetUser.id,
-          orgId,
-        },
-      },
+    const secret = createInvitationSecret();
+    const invitation = await prisma.orgInvitation.upsert({
+      where: { orgId_email: { orgId, email } },
+      create: { orgId, email, role, tokenHash: secret.tokenHash, invitedByUserId: session.user.id, expiresAt: secret.expiresAt },
+      update: { role, tokenHash: secret.tokenHash, invitedByUserId: session.user.id, expiresAt: secret.expiresAt, acceptedAt: null },
     });
 
-    if (existingMembership) {
-      return errorResponse(
-        409,
-        "This user is already a member of this organization.",
-        "ALREADY_MEMBER"
-      );
+    const platformOrigin = process.env.NEXTAUTH_URL?.trim() || req.nextUrl.origin;
+    const acceptanceUrl = new URL("/dashboard/workforce", platformOrigin);
+    acceptanceUrl.searchParams.set("invite", secret.token);
+    const delivery = await sendOrganizationInvitationEmail({
+      recipientEmail: email,
+      organizationName: organization.name,
+      inviterName: session.user.name,
+      role,
+      acceptanceUrl: acceptanceUrl.toString(),
+    });
+
+    if (delivery !== "sent") {
+      return NextResponse.json({
+        error: "Invitation is pending but email delivery is unavailable. Configure Resend and retry to send it.",
+        code: delivery === "unconfigured" ? "INVITATION_EMAIL_UNCONFIGURED" : "INVITATION_EMAIL_FAILED",
+        invitation: { id: invitation.id, email: invitation.email, role: invitation.role, expiresAt: invitation.expiresAt.toISOString() },
+      }, { status: 503 });
     }
-
-    const newMembership = await prisma.orgMembership.create({
-      data: {
-        orgId,
-        userId: targetUser.id,
-        role,
-        joinedAt: new Date(),
-      },
-      include: {
-        user: {
-          select: { id: true, name: true, email: true, image: true },
-        },
-      },
-    });
 
     return NextResponse.json(
       {
-        success: true,
-        member: {
-          id: newMembership.id,
-          userId: newMembership.userId,
-          name: newMembership.user.name ?? email.split("@")[0],
-          email: newMembership.user.email ?? email,
-          image: newMembership.user.image,
-          role: newMembership.role,
-          joinedAt: newMembership.joinedAt?.toISOString() ?? null,
-        },
+        invitation: { id: invitation.id, email: invitation.email, role: invitation.role, expiresAt: invitation.expiresAt.toISOString() },
+        delivery: "sent",
       },
-      { status: 201 }
+      { status: 202 }
     );
   } catch (error) {
-    console.error("[org-members-api] POST failed:", error instanceof Error ? error.message : "unknown");
-    return errorResponse(500, "Failed to add member to organization.", "INTERNAL_ERROR");
+    console.error("[org-members-api] invitation failed:", error instanceof Error ? error.name : "unknown");
+    return errorResponse(500, "Failed to create organization invitation.", "INVITATION_UNAVAILABLE");
   }
 }
 

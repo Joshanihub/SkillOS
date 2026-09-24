@@ -32,10 +32,16 @@ export interface EmailUser {
   name:  string | null | undefined;
 }
 
+export type EmailDeliveryStatus = "sent" | "unconfigured" | "failed";
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function firstName(user: EmailUser): string {
   return (user.name ?? "").split(" ")[0] || "there";
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character] ?? character);
 }
 
 /**
@@ -217,3 +223,41 @@ export async function sendUpgradeReceiptEmail(
   }
 }
 
+/**
+ * Delivers an organization invitation when Resend is configured.
+ * Failure mode: returns an explicit delivery state; callers must not represent
+ * an invitation as delivered when email infrastructure is unavailable.
+ */
+export async function sendOrganizationInvitationEmail(input: {
+  recipientEmail: string;
+  organizationName: string;
+  inviterName: string | null | undefined;
+  role: "admin" | "member";
+  acceptanceUrl: string;
+}): Promise<EmailDeliveryStatus> {
+  const resend = getResend();
+  if (!resend) return "unconfigured";
+
+  const inviter = escapeHtml(firstName({ name: input.inviterName, email: null }));
+  const organization = escapeHtml(input.organizationName);
+  const role = input.role === "admin" ? "administrator" : "member";
+  const subject = `You are invited to join ${input.organizationName} on SkillOS`;
+  const html = htmlShell(subject, `
+    <p>Hi,</p>
+    <p>${inviter} invited you to join <strong>${organization}</strong> as a ${role}.</p>
+    <p><a href="${escapeHtml(input.acceptanceUrl)}" style="color:#E8601F;">Review and accept this invitation</a></p>
+    <p>This invitation expires in seven days. If you were not expecting it, you can ignore this email.</p>
+  `);
+
+  try {
+    const { error } = await resend.emails.send({ from: FROM, to: input.recipientEmail, subject, html });
+    if (error) {
+      process.stderr.write(`[Email] organization invitation delivery failed: ${error.name ?? "provider_error"}\n`);
+      return "failed";
+    }
+    return "sent";
+  } catch (error) {
+    process.stderr.write(`[Email] organization invitation delivery failed: ${error instanceof Error ? error.name : "unknown"}\n`);
+    return "failed";
+  }
+}

@@ -224,6 +224,7 @@ model OrgAccount {
   updatedAt   DateTime @updatedAt
 
   members      OrgMembership[]
+  invitations  OrgInvitation[]
   usageRecords RateLimitUsage[]
   connectors   OrgConnector[]
   workflows    Workflow[]
@@ -244,6 +245,26 @@ model OrgMembership {
 
   @@unique([userId, orgId])
   @@index([orgId])
+}
+
+// An invitation is not a membership. It grants no organization access until the
+// authenticated recipient accepts the single-use token for their own email.
+model OrgInvitation {
+  id              String   @id @default(cuid())
+  orgId           String
+  email           String   // normalized lowercase email; @pii
+  role            String   @default("member") // "admin" | "member"
+  tokenHash       String   @unique
+  invitedByUserId String
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  org OrgAccount @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, email])
+  @@index([email, expiresAt])
 }
 
 // ─── Rate Limiting ───────────────────────────────────────────────────────────
@@ -320,6 +341,9 @@ model Skill {
   featureFlag     Boolean @default(true)  // false = hidden from public browse (pre-launch)
   activationCount Int     @default(0)     // Incremented on each activate_skill call
   verticalTags    String  @default("")    // "healthcare,fintech" — industry verticals
+  // Anthropic custom-Skill synchronization is optional and never grants publication status.
+  anthropicSkillId String? @unique
+  anthropicSkillSyncedAt DateTime?
 
   successorSkillId String?
   successorSkill   Skill?  @relation("SkillSuccession", fields: [successorSkillId], references: [id])

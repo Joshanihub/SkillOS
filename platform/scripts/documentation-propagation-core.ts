@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export type FactKind = "package_dependency" | "registry_skill_definition_count" | "license_header";
+export type FactKind = "package_dependency" | "registry_skill_definition_count" | "license_scope_notice";
 export type EvidenceState = "KNOWN" | "INCONCLUSIVE";
 export type ProposalStatus = "ACTION_REQUIRED" | "REVIEW_REQUIRED";
 
@@ -90,11 +90,11 @@ export function observeFact(repositoryRoot: string, definition: DocumentationFac
           evidence: `${count} frontmatter-backed skill definitions under ${definition.source}`,
         };
       }
-      case "license_header": {
-        const firstLine = fs.readFileSync(sourcePath, "utf8").split(/\r?\n/, 1)[0]?.trim();
-        const license = firstLine === "MIT License" ? "MIT" : null;
-        if (!license) return inconclusiveFact(definition, "The root license header is not a recognized managed license.");
-        return { id: definition.id, source: definition.source, value: license, state: "KNOWN", evidence: firstLine };
+      case "license_scope_notice": {
+        const contents = fs.readFileSync(sourcePath, "utf8");
+        const scope = contents.match(/^Scope:\s*(?<scope>.+)$/m)?.groups?.scope?.trim();
+        if (!scope) return inconclusiveFact(definition, "The root license scope notice has no declared scope.");
+        return { id: definition.id, source: definition.source, value: scope, state: "KNOWN", evidence: `Scope: ${scope}` };
       }
     }
   } catch (error) {
@@ -189,7 +189,7 @@ function isImpactMap(value: unknown): value is DocumentationImpactMap {
 }
 
 function isFactKind(value: unknown): value is FactKind {
-  return value === "package_dependency" || value === "registry_skill_definition_count" || value === "license_header";
+  return value === "package_dependency" || value === "registry_skill_definition_count" || value === "license_scope_notice";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

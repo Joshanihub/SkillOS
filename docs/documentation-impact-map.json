@@ -42,26 +42,15 @@
     },
     {
       "id": "repository.license",
-      "kind": "license_header",
+      "kind": "license_scope_notice",
       "source": "LICENSE",
       "destinations": [
         {
           "path": "README.md",
           "patterns": [
-            "License-(?<license>MIT|Apache%202\\.0|BSL%201\\.1)",
-            "\\*\\*License:\\*\\* (?<license>MIT|Apache 2\\.0|BSL 1\\.1)",
-            "(?<license>MIT|Apache 2\\.0|BSL 1\\.1) — because this belongs"
+            "(?<license>Apache 2\\.0 \\(standard, registry, runtime\\) · BSL 1\\.1 \\(platform\\))"
           ],
-          "instruction": "Update license references only after the root LICENSE and any required platform license files have been reviewed together."
-        },
-        {
-          "path": "CONTRIBUTING.md",
-          "patterns": [
-            "License is (?<license>MIT|Apache 2\\.0|BSL 1\\.1)",
-            "must be (?<license>MIT|Apache 2\\.0|BSL 1\\.1)",
-            "SkillOS v[\\d.]+ · (?<license>MIT|Apache 2\\.0|BSL 1\\.1) License"
-          ],
-          "instruction": "Update contribution-license requirements only after maintainers approve the repository licensing policy."
+          "instruction": "Update the published license scope only after the root scope notice and component license files have been reviewed together."
         }
       ]
     }

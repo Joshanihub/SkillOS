@@ -11,10 +11,12 @@ export const metadata: Metadata = {
   description: "Collaborative agent orchestration, team workspace management, and shared automation governance.",
 };
 
-export default async function WorkforcePage(): Promise<React.JSX.Element> {
+export default async function WorkforcePage({ searchParams }: { searchParams: Promise<{ invite?: string }> }): Promise<React.JSX.Element> {
   const session = await auth();
+  const params = await searchParams;
   if (!session?.user?.id) {
-    redirect("/login?from=/dashboard/workforce");
+    const destination = params.invite ? `/dashboard/workforce?invite=${encodeURIComponent(params.invite)}` : "/dashboard/workforce";
+    redirect(`/login?from=${encodeURIComponent(destination)}`);
   }
 
   let initialOrgs: OrganizationData[] = [];
@@ -79,5 +81,5 @@ export default async function WorkforcePage(): Promise<React.JSX.Element> {
     console.error("[workforce-page] Failed to pre-fetch user organizations:", error instanceof Error ? error.message : "unknown");
   }
 
-  return <Workforce initialOrgs={initialOrgs} currentUserId={session.user.id} />;
+  return <Workforce initialOrgs={initialOrgs} currentUserId={session.user.id} invitationToken={params.invite} />;
 }

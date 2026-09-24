@@ -77,8 +77,9 @@ If CONDITIONAL, explain what converts it to PASS:
 
 ### License
 
-- [ ] This contribution is submitted under the MIT License
-- [ ] I understand this skill belongs to the world and may be used, forked, and built upon by anyone
+- [ ] I identified the destination component and its license before submitting this PR
+- [ ] For a skill, standard, registry, runtime, CLI, or DCS contribution: this contribution is submitted under Apache 2.0
+- [ ] For a `platform/` contribution: I understand it is subject to `platform/LICENSE` and may require an approved CLA before acceptance
 
 ---
 

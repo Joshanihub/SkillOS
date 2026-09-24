@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   UsersThree,
   Plus,
@@ -83,10 +84,13 @@ const AGENT_PRESETS = [
 export function Workforce({
   initialOrgs,
   currentUserId,
+  invitationToken,
 }: {
   initialOrgs: OrganizationData[];
   currentUserId: string;
+  invitationToken?: string;
 }) {
+  const router = useRouter();
   const [orgs, setOrgs] = useState<OrganizationData[]>(initialOrgs);
   const [activeOrgId, setActiveOrgId] = useState<string>(initialOrgs[0]?.id ?? "");
   const [showCreateOrg, setShowCreateOrg] = useState(false);
@@ -111,6 +115,30 @@ export function Workforce({
 
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!invitationToken) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch("/api/org-invitations/accept", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: invitationToken }) });
+        const payload = await response.json();
+        if (cancelled) return;
+        if (!response.ok) {
+          setNotification({ type: "error", message: payload.error ?? "This invitation could not be accepted." });
+          router.replace("/dashboard/workforce");
+          return;
+        }
+        window.location.assign("/dashboard/workforce");
+      } catch {
+        if (!cancelled) {
+          setNotification({ type: "error", message: "This invitation could not be accepted. Please try again." });
+          router.replace("/dashboard/workforce");
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [invitationToken, router]);
 
   const activeOrg = orgs.find((o) => o.id === activeOrgId) || orgs[0] || null;
   const isOwnerOrAdmin = activeOrg?.myRole === "owner" || activeOrg?.myRole === "admin";
@@ -207,23 +235,11 @@ export function Workforce({
           return;
         }
 
-        setOrgs((prev) =>
-          prev.map((o) =>
-            o.id === activeOrg.id
-              ? {
-                  ...o,
-                  memberCount: o.memberCount + 1,
-                  members: [...o.members, data.member],
-                }
-              : o
-          )
-        );
-
         setShowInviteMember(false);
         setInviteEmail("");
         setNotification({
           type: "success",
-          message: `Added ${data.member.name} (${data.member.email}) as ${data.member.role}.`,
+          message: `Invitation sent to ${data.invitation.email} as ${data.invitation.role}. Access begins only after acceptance.`,
         });
       } catch (err) {
         setNotification({

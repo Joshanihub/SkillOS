@@ -15,6 +15,7 @@
     "db:integration:start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-integration-db.ps1",
     "test:grounding": "tsx --test src/lib/hallucination-guard.test.ts src/lib/workflow-signature.test.ts src/lib/admin-access.test.ts",
     "test:adapters": "tsx --test src/lib/adapters/adapters.test.ts",
+    "test:anthropic-skills": "tsx --test src/lib/anthropic-skills.test.ts src/app/api/admin/skills/anthropic-sync-route.test.ts",
     "test:autonomous": "tsx --test src/lib/autonomous.test.ts",
     "test:approvals": "tsx --test src/app/api/approvals/request/route.test.ts src/app/api/approvals/respond/route.test.ts src/app/api/user/delegations/route.test.ts",
     "test:ai-costs": "tsx --test src/lib/ai-cost-tracker.test.ts",
