@@ -8,7 +8,7 @@
 export interface ModelSpec {
   id: string;
   name: string;
-  provider: "Anthropic" | "OpenAI" | "Google" | "DeepSeek" | "Meta";
+  provider: "Anthropic" | "OpenAI" | "Google" | "Mistral" | "DeepSeek" | "Meta";
   contextWindow: string; // e.g. "200k"
   inputPricePerM: number; // USD per 1M tokens
   outputPricePerM: number; // USD per 1M tokens
@@ -19,65 +19,81 @@ export interface ModelSpec {
 }
 
 export const AI_MODELS: ModelSpec[] = [
+  // ── Anthropic ────────────────────────────────────────────────────────────
   {
-    id: "claude-3-7-sonnet",
-    name: "Claude 3.7 Sonnet",
+    id: "claude-sonnet-4-6",
+    name: "Claude Sonnet 4.6",
     provider: "Anthropic",
-    contextWindow: "200k",
+    contextWindow: "1M",
     inputPricePerM: 3.00,
     outputPricePerM: 15.00,
-    latencyMs: 1200,
-    recommendedTiers: [0, 1, 4],
-    badge: "Recommended for Architecture",
-    description: "Best-in-class reasoning, architectural system design, and SDS governance compliance."
+    latencyMs: 700,
+    recommendedTiers: [0, 1, 2, 4],
+    badge: "Balanced Default · 1M Context",
+    description: "Primary SkillOS execution engine. Standard implementation, architecture, and complex debugging. Supports prompt caching and MCP tool integration."
   },
+  {
+    id: "claude-haiku-4-5",
+    name: "Claude Haiku 4.5",
+    provider: "Anthropic",
+    contextWindow: "200k",
+    inputPricePerM: 0.80,
+    outputPricePerM: 4.00,
+    latencyMs: 280,
+    recommendedTiers: [1, 2, 3],
+    badge: "Cost-Optimised Routing · 200K",
+    description: "Default for classification, routing, tagging, bulk processing, and free-tier skill activations. Target cost < $0.002 per activation."
+  },
+  {
+    id: "claude-opus-4-6",
+    name: "Claude Opus 4.6",
+    provider: "Anthropic",
+    contextWindow: "200k",
+    inputPricePerM: 15.00,
+    outputPricePerM: 75.00,
+    latencyMs: 1300,
+    recommendedTiers: [0, 4],
+    badge: "Deep Reasoning · Approval Required",
+    description: "Reserved for novel architectural problems and deep multi-step reasoning. Requires explicit per-task approval per MID v12 P9."
+  },
+  // ── Google ───────────────────────────────────────────────────────────────
+  {
+    id: "gemini-2.5-flash",
+    name: "Gemini 2.5 Flash",
+    provider: "Google",
+    contextWindow: "1M",
+    inputPricePerM: 0.15,
+    outputPricePerM: 0.60,
+    latencyMs: 350,
+    recommendedTiers: [1, 2, 3],
+    badge: "Fast Failover · 1M Context",
+    description: "Independent evaluation grader and fast failover tier. Ultra-low latency and high throughput for analytics and knowledge ingestion tasks."
+  },
+  // ── OpenAI ───────────────────────────────────────────────────────────────
   {
     id: "gpt-4o",
     name: "GPT-4o",
     provider: "OpenAI",
     contextWindow: "128k",
-    inputPricePerM: 2.50,
-    outputPricePerM: 10.00,
-    latencyMs: 850,
+    inputPricePerM: 5.00,
+    outputPricePerM: 15.00,
+    latencyMs: 800,
     recommendedTiers: [1, 2],
-    badge: "Fast Code Gen",
-    description: "High speed multimodal flagship model. Ideal for React, TypeScript, and frontend execution."
+    badge: "Independent Evaluation Grader",
+    description: "Used exclusively as an independent cross-provider evaluation grader. Separate budget from primary providers per MID v12 P9."
   },
+  // ── Mistral ──────────────────────────────────────────────────────────────
   {
-    id: "gemini-1-5-pro",
-    name: "Gemini 1.5 Pro",
-    provider: "Google",
-    contextWindow: "2M",
-    inputPricePerM: 1.25,
-    outputPricePerM: 5.00,
-    latencyMs: 950,
-    recommendedTiers: [0, 1, 3],
-    badge: "2M Token Window",
-    description: "Ultra-large 2M context window. Excellent for analyzing massive codebases and global compliance."
-  },
-  {
-    id: "deepseek-r1",
-    name: "DeepSeek R1",
-    provider: "DeepSeek",
-    contextWindow: "64k",
-    inputPricePerM: 0.55,
-    outputPricePerM: 2.19,
-    latencyMs: 1400,
-    recommendedTiers: [0, 3],
-    badge: "Cost-Optimized Reasoning",
-    description: "Open reasoning model with chain-of-thought verification at 1/5th the cost."
-  },
-  {
-    id: "gpt-4-5",
-    name: "GPT-4.5 Preview",
-    provider: "OpenAI",
+    id: "mistral-large-latest",
+    name: "Mistral Large (Latest)",
+    provider: "Mistral",
     contextWindow: "128k",
-    inputPricePerM: 75.00,
-    outputPricePerM: 150.00,
-    latencyMs: 2100,
-    recommendedTiers: [0, 4],
-    badge: "Ultra-High IQ",
-    description: "Maximum capability model for critical enterprise architectural reviews."
+    inputPricePerM: 2.00,
+    outputPricePerM: 6.00,
+    latencyMs: 650,
+    recommendedTiers: [0, 2, 3],
+    badge: "EU Sovereign · GDPR Compliant",
+    description: "European sovereign AI for GDPR-regulated workloads and data residency requirements. Open-weights lineage with strong code and multilingual capability."
   }
 ];
 

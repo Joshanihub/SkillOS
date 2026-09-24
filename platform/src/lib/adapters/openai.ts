@@ -8,7 +8,9 @@ export class OpenAIAdapter implements ModelAdapter {
   private readonly apiKey?: string;
 
   constructor(model?: string, apiKey?: string) {
-    this.defaultModel = model || process.env.OPENAI_DEFAULT_MODEL || "gpt-4o-mini";
+    // Default: gpt-4o per MID v12 P9 — used as independent cross-provider evaluation grader only.
+    // NOT used for primary skill execution. Separate budget line.
+    this.defaultModel = model || process.env.OPENAI_DEFAULT_MODEL || "gpt-4o";
     this.apiKey = apiKey;
   }
 

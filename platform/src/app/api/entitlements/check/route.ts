@@ -49,12 +49,15 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    let userRole: string | undefined = undefined;
+
     // 2. Try session (web calls)
     if (!userId) {
       const session = await auth();
       if (session?.user?.id) {
         userId = session.user.id;
-        plan = session.user.plan ?? "free";
+        userRole = session.user.role;
+        plan = session.user.role === "admin" ? "enterprise" : (session.user.plan ?? "free");
         orgId = session.user.orgId ?? null;
       }
     }
@@ -71,7 +74,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ allowed: true, remaining: null });
     }
 
-    const ctx = { userId, plan, orgId, skillAccessLevel: accessLevel as SkillAccessLevel, skillName };
+    const ctx = {
+      userId,
+      plan,
+      orgId,
+      skillAccessLevel: accessLevel as SkillAccessLevel,
+      skillName,
+      role: userRole,
+    };
     const result = await checkEntitlement(ctx);
 
     // Record usage only if allowed and not a dry-run

@@ -80,11 +80,15 @@ async function main() {
   }
 
   // Find and remove stale database records not present in filesystem
-  const dbSkills = await prisma.skill.findMany({ select: { id: true, skillName: true } });
+  const dbSkills = await prisma.skill.findMany({ select: { id: true, skillName: true, filePath: true } });
   let removed = 0;
 
   for (const dbSkill of dbSkills) {
     if (!filesystemSkillNames.has(dbSkill.skillName)) {
+      if (dbSkill.filePath.startsWith("mcp-submissions/")) {
+        console.log(`[CLEANUP] Preserving approved MCP submission: ${dbSkill.skillName}`);
+        continue;
+      }
       console.log(`[CLEANUP] Removing stale skill record: ${dbSkill.skillName}`);
       await prisma.skill.delete({ where: { id: dbSkill.id } });
       removed++;

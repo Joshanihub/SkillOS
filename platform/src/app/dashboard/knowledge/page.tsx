@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import type { KnowledgeDocument } from "@prisma/client";
 import { KnowledgeDashboard, KnowledgeDocumentItem, KnowledgeStats } from "./KnowledgeDashboard";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,15 @@ export default async function KnowledgePage(): Promise<React.JSX.Element> {
   const session = await auth();
   if (!session?.user?.id) {
     redirect("/login?from=/dashboard/knowledge");
+  }
+  if (session.user.role !== "admin") {
+    return (
+      <div className="page-body"><div className="container section" style={{ maxWidth: 760 }}>
+        <h1>Knowledge administration</h1>
+        <p>The shared knowledge store is restricted to administrators while it has no per-document ownership model.</p>
+        <Link className="btn btn--primary" href="/dashboard/knowledge/feed">Open your personal knowledge feed</Link>
+      </div></div>
+    );
   }
 
   const now = new Date();

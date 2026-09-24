@@ -48,6 +48,11 @@ async function resolveIdentity(request: NextRequest): Promise<{ userId: string }
   return { userId: apiKey.userId };
 }
 
+async function isKnowledgeAdministrator(userId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  return user?.role === "admin";
+}
+
 /**
  * Extracts same-origin links from HTML content.
  */
@@ -87,6 +92,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const identity = await resolveIdentity(request);
   if (!identity) {
     return errorResponse(401, "Authentication required. Provide a session or API key.", "UNAUTHORIZED");
+  }
+  if (!await isKnowledgeAdministrator(identity.userId)) {
+    return errorResponse(403, "Knowledge administration access required.", "FORBIDDEN");
+  }
+  if (!process.env.TAVILY_API_KEY) {
+    return errorResponse(503, "Crawling requires TAVILY_API_KEY. No crawl was queued.", "KNOWLEDGE_EXTRACTION_UNAVAILABLE");
   }
 
   let body: unknown;

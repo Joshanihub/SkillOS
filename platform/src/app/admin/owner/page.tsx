@@ -129,10 +129,10 @@ export default async function OwnerCockpitPage() {
 
   // Active Foundation Model Adapters
   const modelProviders = [
-    { name: "Anthropic (Claude)", configured: Boolean(process.env.ANTHROPIC_API_KEY), tier: "Primary Tier 0/1" },
-    { name: "Google DeepMind (Gemini)", configured: Boolean(process.env.GEMINI_API_KEY), tier: "Fast Failover & Embeddings" },
-    { name: "OpenAI (GPT-4o)", configured: Boolean(process.env.OPENAI_API_KEY), tier: "General Coding & Synthesis" },
-    { name: "Mistral AI", configured: Boolean(process.env.MISTRAL_API_KEY), tier: "EU Sovereign Compliance" },
+    { name: "Anthropic (claude-sonnet-4-6 / haiku-4-5 / opus-4-6)", configured: Boolean(process.env.ANTHROPIC_API_KEY), tier: "Primary — Sonnet default, Haiku for routing, Opus approval-only" },
+    { name: "Google Gemini (gemini-2.5-flash)", configured: Boolean(process.env.GEMINI_API_KEY), tier: "Fast Failover & Independent Evaluation Grader" },
+    { name: "OpenAI (gpt-4o)", configured: Boolean(process.env.OPENAI_API_KEY), tier: "Evaluation Grading Only — separate budget" },
+    { name: "Mistral AI (mistral-large-latest)", configured: Boolean(process.env.MISTRAL_API_KEY), tier: "EU Sovereign Compliance & GDPR Workloads" },
     { name: "OpenRouter Gateway", configured: Boolean(process.env.OPENROUTER_API_KEY), tier: "Universal Fallback" },
   ];
 
@@ -155,11 +155,11 @@ export default async function OwnerCockpitPage() {
 
   // Proposed operating model, not a live roster of deployed agents.
   const aiWorkforce = [
-    { role: "Governance Agent", model: "Claude Opus 4.6", scope: "Strategy, ethics review, legal coordination", escalation: "External comms, decisions > $500" },
-    { role: "Engineering Agent", model: "Claude Sonnet 4.6", scope: "Code review, PR evaluation, migration verification", escalation: "Auth, payment, or schema PRs" },
-    { role: "Support Agent", model: "Claude Haiku 4.5", scope: "Developer docs, skill guidance, triage", escalation: "Billing disputes, security reports" },
-    { role: "Registry Gatekeeper", model: "Claude Sonnet 4.6", scope: "SDS v1.1 20-gate compliance, trial grading", escalation: "Policy revisions, new tiers" },
-    { role: "Analytics Agent", model: "Gemini 2.5 Flash", scope: "Daily executive digest compilation", escalation: "Stat anomaly, p95 latency spikes" },
+    { role: "Governance Agent", model: "claude-opus-4-6", scope: "Strategy, ethics review, legal coordination", escalation: "External comms, decisions > $500" },
+    { role: "Engineering Agent", model: "claude-sonnet-4-6", scope: "Code review, PR evaluation, migration verification", escalation: "Auth, payment, or schema PRs" },
+    { role: "Support Agent", model: "claude-haiku-4-5", scope: "Developer docs, skill guidance, triage", escalation: "Billing disputes, security reports" },
+    { role: "Registry Gatekeeper", model: "claude-sonnet-4-6", scope: "SDS v1.1 20-gate compliance, trial grading", escalation: "Policy revisions, new tiers" },
+    { role: "Analytics Agent", model: "gemini-2.5-flash", scope: "Daily executive digest compilation", escalation: "Stat anomaly, p95 latency spikes" },
   ];
 
   return (

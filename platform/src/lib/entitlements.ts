@@ -37,6 +37,7 @@ interface QuotaCheckContext {
   orgId: string | null;
   skillAccessLevel: SkillAccessLevel;
   skillName?: string;
+  role?: string;
 }
 
 // ─── Plan Access Matrix ───────────────────────────────────────────────────────
@@ -62,13 +63,15 @@ const DEFAULT_QUOTAS: Record<Plan, Record<"ordinary" | "premium", number>> = {
 export async function checkEntitlement(
   ctx: QuotaCheckContext
 ): Promise<EntitlementResult> {
-  const { userId, plan, orgId, skillAccessLevel, skillName } = ctx;
+  const { userId, plan, orgId, skillAccessLevel, skillName, role } = ctx;
 
-  // 1. Enterprise_only skill — only enterprise plan
-  if (
-    skillAccessLevel === "enterprise_only" &&
-    plan !== "enterprise"
-  ) {
+  // 0. Admin role gets an automatic free pass on all skills, models, and quotas
+  if (role === "admin" || plan === "enterprise") {
+    return { allowed: true, remaining: -1 };
+  }
+
+  // 1. Enterprise_only skill — only enterprise plan (already bypassed above if enterprise/admin)
+  if (skillAccessLevel === "enterprise_only") {
     return {
       allowed: false,
       reason: "plan_insufficient",
@@ -88,10 +91,7 @@ export async function checkEntitlement(
     };
   }
 
-  // 3. Enterprise = unlimited, skip quota check
-  if (plan === "enterprise") {
-    return { allowed: true, remaining: -1 };
-  }
+  // 3. Quota check
 
   // 4. Quota check
   const today = todayUTC();
@@ -102,12 +102,12 @@ export async function checkEntitlement(
 
   // Get policy from DB (falls back to hardcoded defaults)
   const policy = await prisma.rateLimitPolicy.findUnique({
-    where: { plan_skillAccessLevel: { plan, skillAccessLevel: skillAccessLevel === "enterprise_only" ? "premium" : skillAccessLevel } },
+    where: { plan_skillAccessLevel: { plan, skillAccessLevel } },
   }).catch(() => null);
 
   const dailyQuota =
     policy?.dailyQuota ??
-    DEFAULT_QUOTAS[plan]?.[skillAccessLevel === "enterprise_only" ? "premium" : skillAccessLevel] ??
+    DEFAULT_QUOTAS[plan]?.[skillAccessLevel] ??
     10;
 
   // Unlimited
@@ -260,10 +260,11 @@ export async function validateApiKey(rawKey: string): Promise<{
     data: { lastUsedAt: new Date() },
   }).catch(() => null);
 
+  const isAdmin = apiKey.user.role === "admin";
   return {
     valid: true,
     userId: apiKey.userId,
-    plan: (apiKey.user.subscription?.plan ?? "free") as Plan,
+    plan: (isAdmin ? "enterprise" : (apiKey.user.subscription?.plan ?? "free")) as Plan,
     orgId: apiKey.user.orgMemberships[0]?.orgId ?? null,
     scope: apiKey.scope,
   };

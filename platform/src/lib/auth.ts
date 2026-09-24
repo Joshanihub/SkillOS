@@ -168,14 +168,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // The persisted role is necessary for auditability, but the configured
         // GitHub allowlist remains the live authorization gate. This makes a
         // handle removal effective for existing sessions after a server reload.
-        session.user.role = dbUser.role === "admin" && isConfiguredAdminGitHubHandle(dbUser.githubHandle)
-          ? "admin"
-          : "user";
-        session.user.plan = (dbUser.subscription?.plan ?? "free") as "free" | "pro" | "team" | "enterprise";
-        session.user.planStatus = dbUser.subscription?.status ?? "active";
-        session.user.verticalAddons = dbUser.subscription?.verticalAddons
-          ? dbUser.subscription.verticalAddons.split(",").filter(Boolean)
-          : [];
+        const isAdmin = dbUser.role === "admin" && isConfiguredAdminGitHubHandle(dbUser.githubHandle);
+        session.user.role = isAdmin ? "admin" : "user";
+        // Admin role gets an automatic free pass across all premium and enterprise features
+        session.user.plan = isAdmin
+          ? "enterprise"
+          : ((dbUser.subscription?.plan ?? "free") as "free" | "pro" | "team" | "enterprise");
+        session.user.planStatus = isAdmin ? "active" : (dbUser.subscription?.status ?? "active");
+        session.user.verticalAddons = isAdmin
+          ? ["healthcare", "fintech", "legal", "cybersecurity"]
+          : (dbUser.subscription?.verticalAddons
+              ? dbUser.subscription.verticalAddons.split(",").filter(Boolean)
+              : []);
         session.user.orgId = dbUser.orgMemberships[0]?.orgId ?? null;
         session.user.orgSlug = dbUser.orgMemberships[0]?.org?.slug ?? null;
         session.user.orgRole = (dbUser.orgMemberships[0]?.role ?? null) as "owner" | "admin" | "member" | null;

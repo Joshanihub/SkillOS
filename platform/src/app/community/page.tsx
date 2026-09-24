@@ -40,6 +40,14 @@ interface CommunityMetrics {
   totalUsers: number;
   totalKnowledgeDocs: number;
   totalActivations: number;
+  available: boolean;
+}
+
+interface CommunityActivity {
+  available: boolean;
+  featuredSkills: Array<{ skillName: string; displayName: string; activations: number }>;
+  contributors: Array<{ name: string; contributions: number }>;
+  recentSkills: Array<{ skillName: string; displayName: string; version: string; createdAt: Date }>;
 }
 
 async function getCommunityMetrics(): Promise<CommunityMetrics> {
@@ -49,19 +57,78 @@ async function getCommunityMetrics(): Promise<CommunityMetrics> {
       prisma.knowledgeDocument.count(),
       prisma.skillActivation.count(),
     ]);
-    return { totalUsers, totalKnowledgeDocs, totalActivations };
+    return { totalUsers, totalKnowledgeDocs, totalActivations, available: true };
   } catch (error) {
     console.warn("[community] database metrics fallback", {
       error: error instanceof Error ? error.message : "unknown",
     });
-    return { totalUsers: 0, totalKnowledgeDocs: 0, totalActivations: 0 };
+    return { totalUsers: 0, totalKnowledgeDocs: 0, totalActivations: 0, available: false };
+  }
+}
+
+async function getCommunityActivity(): Promise<CommunityActivity> {
+  try {
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1_000);
+    const [activationGroups, contributorGroups, recentSkills] = await Promise.all([
+      prisma.skillActivation.groupBy({
+        by: ["skillName"],
+        where: { createdAt: { gte: since } },
+        _count: { skillName: true },
+        orderBy: { _count: { skillName: "desc" } },
+        take: 5,
+      }),
+      prisma.contribution.groupBy({
+        by: ["userId"],
+        where: { status: "approved" },
+        _count: { userId: true },
+        orderBy: { _count: { userId: "desc" } },
+        take: 5,
+      }),
+      prisma.skill.findMany({
+        where: { featureFlag: true, status: { not: "deprecated" } },
+        select: { skillName: true, displayName: true, version: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+      }),
+    ]);
+    const [featuredRecords, contributorUsers] = await Promise.all([
+      prisma.skill.findMany({
+        where: { skillName: { in: activationGroups.map((group) => group.skillName) } },
+        select: { skillName: true, displayName: true },
+      }),
+      prisma.user.findMany({
+        where: { id: { in: contributorGroups.map((group) => group.userId) } },
+        select: { id: true, name: true, githubHandle: true },
+      }),
+    ]);
+    const featuredByName = new Map(featuredRecords.map((skill) => [skill.skillName, skill]));
+    const usersById = new Map(contributorUsers.map((user) => [user.id, user]));
+    return {
+      available: true,
+      featuredSkills: activationGroups.flatMap((group) => {
+        const skill = featuredByName.get(group.skillName);
+        return skill ? [{ ...skill, activations: group._count.skillName }] : [];
+      }),
+      contributors: contributorGroups.map((group) => {
+        const contributor = usersById.get(group.userId);
+        return {
+          name: contributor?.githubHandle ? `@${contributor.githubHandle}` : contributor?.name ?? "Anonymous contributor",
+          contributions: group._count.userId,
+        };
+      }),
+      recentSkills,
+    };
+  } catch (error) {
+    console.warn("[community] activity data unavailable", error instanceof Error ? error.message : "unknown");
+    return { available: false, featuredSkills: [], contributors: [], recentSkills: [] };
   }
 }
 
 export default async function CommunityPage() {
-  const [skills, metrics] = await Promise.all([
+  const [skills, metrics, activity] = await Promise.all([
     getAllSkills(),
     getCommunityMetrics(),
+    getCommunityActivity(),
   ]);
 
   const tierCounts: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
@@ -129,7 +196,7 @@ export default async function CommunityPage() {
                 <span>Grounding</span>
               </div>
               <div className={styles.metricValue}>
-                {metrics.totalKnowledgeDocs > 0 ? metrics.totalKnowledgeDocs : "48+"}
+                {metrics.available ? metrics.totalKnowledgeDocs : "—"}
               </div>
               <div className={styles.metricLabel}>Knowledge Base Records</div>
             </div>
@@ -140,12 +207,38 @@ export default async function CommunityPage() {
                 <span>Community</span>
               </div>
               <div className={styles.metricValue}>
-                {metrics.totalUsers > 0 ? metrics.totalUsers : "250+"}
+                {metrics.available ? metrics.totalUsers : "—"}
               </div>
               <div className={styles.metricLabel}>Active Platform Accounts</div>
             </div>
           </div>
         </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="community-activity-heading">
+        <div className={styles.sectionHeader}>
+          <div className={styles.sectionEyebrow}>Live community activity</div>
+          <h2 id="community-activity-heading" className={styles.sectionTitle}>Evidence, not leaderboards.</h2>
+          <p className={styles.sectionDescription}>Featured skills reflect activations in the last seven days. Contributors reflect approved submissions only.</p>
+        </div>
+        {!activity.available ? (
+          <p className="card">Community activity is temporarily unavailable.</p>
+        ) : (
+          <div className={styles.partnerCards}>
+            <article className={styles.partnerCard}>
+              <h3>Featured skills this week</h3>
+              {activity.featuredSkills.length === 0 ? <p>No activations recorded in the last seven days.</p> : <ul>{activity.featuredSkills.map((skill) => <li key={skill.skillName}><Link href={`/skills/${skill.skillName.replace(/_/g, "-")}`}>{skill.displayName}</Link> · {skill.activations} activation{skill.activations === 1 ? "" : "s"}</li>)}</ul>}
+            </article>
+            <article className={styles.partnerCard}>
+              <h3>Approved contributors</h3>
+              {activity.contributors.length === 0 ? <p>No approved community submissions yet.</p> : <ul>{activity.contributors.map((contributor) => <li key={contributor.name}>{contributor.name} · {contributor.contributions} approved contribution{contributor.contributions === 1 ? "" : "s"}</li>)}</ul>}
+            </article>
+            <article className={styles.partnerCard}>
+              <h3>Recent registry additions</h3>
+              {activity.recentSkills.length === 0 ? <p>No published skills are currently available.</p> : <ul>{activity.recentSkills.map((skill) => <li key={skill.skillName}><Link href={`/skills/${skill.skillName.replace(/_/g, "-")}`}>{skill.displayName}</Link> · v{skill.version}</li>)}</ul>}
+            </article>
+          </div>
+        )}
       </section>
 
       {/* ── DUAL LICENSING & GOVERNANCE ──────────────────────────────────────── */}
@@ -313,26 +406,26 @@ export default async function CommunityPage() {
           <div className={styles.partnerCards}>
             <div className={styles.partnerCard}>
               <div className={styles.partnerName}>Anthropic</div>
-              <div className={styles.partnerRole}>Claude 3.5 Sonnet / Opus</div>
-              <div className={styles.partnerDetail}>Primary reference provider with strict prompt caching and native tool use.</div>
+              <div className={styles.partnerRole}>Claude Sonnet 4.6 · Haiku 4.5 · Opus 4.6</div>
+              <div className={styles.partnerDetail}>Primary execution engine. 1M context, prompt caching, and native MCP tool integration. Haiku handles high-volume routing; Sonnet runs standard skill execution; Opus reserved for deep reasoning with approval.</div>
             </div>
 
             <div className={styles.partnerCard}>
               <div className={styles.partnerName}>Google Gemini</div>
-              <div className={styles.partnerRole}>Gemini 1.5 Pro / Flash</div>
-              <div className={styles.partnerDetail}>Native systemInstruction adapter and high-throughput semantic embeddings.</div>
+              <div className={styles.partnerRole}>Gemini 2.5 Flash</div>
+              <div className={styles.partnerDetail}>Fast failover provider and independent evaluation grader. 1M context window, ultra-low latency, and high throughput for analytics and knowledge ingestion pipelines.</div>
             </div>
 
             <div className={styles.partnerCard}>
               <div className={styles.partnerName}>OpenAI</div>
-              <div className={styles.partnerRole}>GPT-4o / o1 / o3</div>
-              <div className={styles.partnerDetail}>Strict JSON schema output modes and dense vector similarity pipelines.</div>
+              <div className={styles.partnerRole}>GPT-4o (Evaluation Grader)</div>
+              <div className={styles.partnerDetail}>Used exclusively as an independent cross-provider evaluation grader during skill certification. Separate budget from primary providers — not used for skill execution.</div>
             </div>
 
             <div className={styles.partnerCard}>
               <div className={styles.partnerName}>Mistral AI</div>
-              <div className={styles.partnerRole}>Mistral Large / Codestral</div>
-              <div className={styles.partnerDetail}>European sovereign model hosting with low-latency tool execution.</div>
+              <div className={styles.partnerRole}>Mistral Large (Latest)</div>
+              <div className={styles.partnerDetail}>European sovereign AI infrastructure for GDPR-regulated and data-residency workloads. Open-weights lineage, 128k context, strong multilingual and code reasoning.</div>
             </div>
           </div>
         </div>
@@ -402,9 +495,8 @@ export default async function CommunityPage() {
             </p>
             <br />
             <p>
-              With 50 canonical skills live in production across all 12 core industry verticals, an active MCP runtime,
-              and a multi-model failover pipeline, SkillOS is positioned to capture the enterprise agent governance market.
-              We are currently in active conversations with premier venture partners across London, San Francisco, and global hubs.
+              SkillOS is building an auditable skill registry, an MCP runtime, and a multi-model resilience layer.
+              Platform claims are published only when backed by live operational evidence.
             </p>
           </div>
 

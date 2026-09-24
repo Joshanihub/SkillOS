@@ -4,13 +4,22 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const WorkflowSchema = z.object({
-  name: z.string().trim().min(3).max(96),
+  name: z.string().trim().min(3, "Name must be at least 3 characters").max(96),
   description: z.string().trim().max(500).optional(),
-  triggerType: z.enum(["manual", "github_issue", "pull_request", "research_request"]),
-  skillName: z.string().trim().min(2).max(128),
-  outcome: z.string().trim().min(3).max(500),
-  delivery: z.literal("none").default("none"),
-  requiresApproval: z.literal(true).default(true),
+  triggerType: z.enum([
+    "manual",
+    "github_issue",
+    "pull_request",
+    "research_request",
+    "webhook",
+    "scheduled_cron",
+    "custom_event",
+  ]),
+  skillName: z.string().trim().min(2, "Skill name must be at least 2 characters").max(128),
+  outcome: z.string().trim().min(3, "Outcome must be at least 3 characters").max(500),
+  delivery: z.string().default("none"),
+  requiresApproval: z.boolean().default(true),
+  steps: z.array(z.string().trim().min(1)).optional(),
 });
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
@@ -67,6 +76,7 @@ export async function POST(req: NextRequest) {
           skills: [data.skillName],
           outcome: data.outcome,
           delivery: data.delivery,
+          steps: data.steps ?? [],
         }),
       },
     });

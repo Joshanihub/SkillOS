@@ -35,7 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
           <Nav />
 
-          <main id="main-content" className="flex-1" tabIndex={-1}>
+          <main id="main-content" className="flex-1 min-h-[calc(100vh-5rem)] flex flex-col" tabIndex={-1}>
             {children}
           </main>
 

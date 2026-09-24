@@ -24,7 +24,7 @@ import { ParsedSkill, SkillMetadata, SkillRegistry, SessionContext } from "./typ
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const REGISTRY_ROOT = path.resolve(__dirname, "..", "..", "registry");
+const REGISTRY_ROOT = path.resolve(__dirname, "..", "registry");
 
 // Helper to recursively find skillos.rules.yaml upward from startDir
 async function findProjectRules(currDir: string): Promise<string | null> {
@@ -82,7 +82,7 @@ export async function initRegistry(registryRoot: string): Promise<void> {
     if (fsExists) {
       localRegistry = await loadRegistry(registryRoot);
     }
-  } catch {}
+  } catch { }
 
   // If local registry has skills, use it; otherwise hydrate from Platform API
   if (localRegistry && localRegistry.size > 0) {
@@ -217,44 +217,44 @@ async function loadRegistryFromAPI(): Promise<SkillRegistry | null> {
       // validation logic (validateSDS, enforceSDSCompliance) continues to work.
       const parsed: ParsedSkill = {
         metadata: {
-          skill_name:           s.skillName,
-          display_name:         s.displayName,
-          version:              s.version,
-          tier:                 s.tier as 0 | 1 | 2 | 3 | 4,
-          status:               (s.status ?? "experimental") as SkillMetadata["status"],
-          domain:               s.domain,
-          subdomain:            s.subdomain ?? "",
-          temperature_mode:     "balanced" as const,
-          compatible_with:      [],
-          dependencies:         [],
-          license:              s.license ?? "MIT",
-          created:              "",
-          last_reviewed:        "",
-          languages:            [],
-          platforms:            [],
+          skill_name: s.skillName,
+          display_name: s.displayName,
+          version: s.version,
+          tier: s.tier as 0 | 1 | 2 | 3 | 4,
+          status: (s.status ?? "experimental") as SkillMetadata["status"],
+          domain: s.domain,
+          subdomain: s.subdomain ?? "",
+          temperature_mode: "balanced" as const,
+          compatible_with: [],
+          dependencies: [],
+          license: s.license ?? "MIT",
+          created: "",
+          last_reviewed: "",
+          languages: [],
+          platforms: [],
           confidence_threshold: 0.8,
-          maintainer:           "",
-          contributors:         [],
+          maintainer: "",
+          contributors: [],
         },
-        raw_content:               s.content,
-        file_path:                 s.filePath,
-        is_archived:               false,
+        raw_content: s.content,
+        file_path: s.filePath,
+        is_archived: false,
         components: {
-          identity:               true,
-          knowledge_taxonomy:     true,
-          capability_boundaries:  true,
-          decision_engine:        true,
-          constraint_matrix:      true,
-          failure_mode_library:   true,
-          quality_gates:          true,
-          output_templates:       true,
-          ethical_constraints:    true,
-          safety_layer:           true,
+          identity: true,
+          knowledge_taxonomy: true,
+          capability_boundaries: true,
+          decision_engine: true,
+          constraint_matrix: true,
+          failure_mode_library: true,
+          quality_gates: true,
+          output_templates: true,
+          ethical_constraints: true,
+          safety_layer: true,
           collaboration_contract: true,
-          validation_record:      true,
+          validation_record: true,
         },
         collaboration_contract_raw: "",
-        validation_record_raw:     "",
+        validation_record_raw: "",
       };
       registry.set(s.skillName, parsed);
     }
@@ -418,12 +418,12 @@ server.tool(
         reason === "plan_insufficient"
           ? `This skill requires a higher plan. ${upgradeMsg}`
           : reason === "rate_limit_exceeded"
-          ? `Daily rate limit reached.${resetMsg} ${upgradeMsg}`
-          : reason === "no_platform"
-          ? `Premium skills require a SkillOS platform subscription. ${upgradeMsg}`
-          : reason === "entitlement_unavailable"
-          ? `Premium access cannot be verified right now. Please retry shortly. ${upgradeMsg}`
-          : `Access denied: ${reason}.`;
+            ? `Daily rate limit reached.${resetMsg} ${upgradeMsg}`
+            : reason === "no_platform"
+              ? `Premium skills require a SkillOS platform subscription. ${upgradeMsg}`
+              : reason === "entitlement_unavailable"
+                ? `Premium access cannot be verified right now. Please retry shortly. ${upgradeMsg}`
+                : `Access denied: ${reason}.`;
 
       return {
         content: [{
@@ -634,8 +634,7 @@ server.tool(
         );
         if (!entitlement.allowed) {
           validationErrors.push(
-            `Skill '${skillName}' (${accessLevel}) — access denied: ${entitlement.reason ?? "plan_insufficient"}. ${
-              entitlement.upgradeUrl ? `Upgrade: ${entitlement.upgradeUrl}` : ""
+            `Skill '${skillName}' (${accessLevel}) — access denied: ${entitlement.reason ?? "plan_insufficient"}. ${entitlement.upgradeUrl ? `Upgrade: ${entitlement.upgradeUrl}` : ""
             }`
           );
           continue;
@@ -772,27 +771,27 @@ server.tool(
 
     // Simple keyword-based routing (deterministic, no LLM call)
     const DOMAIN_SIGNALS: Record<string, string[]> = {
-      software_architect:        ["architecture", "design", "system", "scale", "microservice", "monolith", "api"],
-      backend_specialist:        ["backend", "server", "api", "rest", "grpc", "endpoint", "service"],
-      frontend_specialist:       ["frontend", "ui", "ux", "css", "html", "component", "responsive"],
-      react_expert:              ["react", "component", "hooks", "state", "jsx", "tsx"],
-      nextjs_expert:             ["next.js", "nextjs", "app router", "ssr", "rsc", "server component"],
-      typescript_specialist:     ["typescript", "types", "generics", "type safety"],
-      nodejs_expert:             ["node", "nodejs", "express", "fastify", "event loop", "streams"],
-      python_specialist:         ["python", "django", "fastapi", "asyncio", "flask"],
-      database_specialist:       ["database", "schema", "orm", "prisma", "drizzle", "migration"],
-      postgresql_specialist:     ["postgresql", "postgres", "sql", "query", "index", "rls"],
-      devops_specialist:         ["devops", "kubernetes", "docker", "terraform", "deploy", "infrastructure"],
-      ml_ai_specialist:          ["ml", "ai", "machine learning", "model", "training", "llm", "embeddings"],
-      mobile_specialist:         ["mobile", "ios", "android", "react native", "flutter"],
-      security_principles:       ["security", "auth", "vulnerability", "owasp", "threat", "xss", "csrf"],
-      auth_patterns:             ["authentication", "oauth", "jwt", "session", "login", "sso"],
-      testing_patterns:          ["test", "testing", "tdd", "unit test", "e2e", "coverage"],
-      cicd_patterns:             ["ci", "cd", "pipeline", "github actions", "deploy", "workflow"],
-      systems_thinking:          ["tradeoff", "trade-off", "complexity", "emergent", "feedback loop"],
+      software_architect: ["architecture", "design", "system", "scale", "microservice", "monolith", "api"],
+      backend_specialist: ["backend", "server", "api", "rest", "grpc", "endpoint", "service"],
+      frontend_specialist: ["frontend", "ui", "ux", "css", "html", "component", "responsive"],
+      react_expert: ["react", "component", "hooks", "state", "jsx", "tsx"],
+      nextjs_expert: ["next.js", "nextjs", "app router", "ssr", "rsc", "server component"],
+      typescript_specialist: ["typescript", "types", "generics", "type safety"],
+      nodejs_expert: ["node", "nodejs", "express", "fastify", "event loop", "streams"],
+      python_specialist: ["python", "django", "fastapi", "asyncio", "flask"],
+      database_specialist: ["database", "schema", "orm", "prisma", "drizzle", "migration"],
+      postgresql_specialist: ["postgresql", "postgres", "sql", "query", "index", "rls"],
+      devops_specialist: ["devops", "kubernetes", "docker", "terraform", "deploy", "infrastructure"],
+      ml_ai_specialist: ["ml", "ai", "machine learning", "model", "training", "llm", "embeddings"],
+      mobile_specialist: ["mobile", "ios", "android", "react native", "flutter"],
+      security_principles: ["security", "auth", "vulnerability", "owasp", "threat", "xss", "csrf"],
+      auth_patterns: ["authentication", "oauth", "jwt", "session", "login", "sso"],
+      testing_patterns: ["test", "testing", "tdd", "unit test", "e2e", "coverage"],
+      cicd_patterns: ["ci", "cd", "pipeline", "github actions", "deploy", "workflow"],
+      systems_thinking: ["tradeoff", "trade-off", "complexity", "emergent", "feedback loop"],
       // v2.2.0 — three new skills
-      hallucination_guard:       ["hallucination", "fabricat", "wrong", "incorrect", "confiden", "fact check", "verify", "inaccurate", "made up", "false", "grounding"],
-      "agentic-orchestrator":   ["agent", "agentic", "multi-agent", "workflow automation", "orchestrat", "tool use", "react loop", "memory system", "human in the loop", "hitl", "subagent"],
+      hallucination_guard: ["hallucination", "fabricat", "wrong", "incorrect", "confiden", "fact check", "verify", "inaccurate", "made up", "false", "grounding"],
+      "agentic-orchestrator": ["agent", "agentic", "multi-agent", "workflow automation", "orchestrat", "tool use", "react loop", "memory system", "human in the loop", "hitl", "subagent"],
       industry_knowledge_anchor: ["healthcare", "medical", "legal", "compliance", "finance", "fintech", "agriculture", "education", "manufacturing", "logistics", "retail", "energy", "industry", "regulation", "vertical"],
     };
 
@@ -916,25 +915,25 @@ server.tool(
       .map(([, skill]) => skill);
 
     const ROUTING_SIGNALS: Record<string, string[]> = {
-      software_architect:      ["architect", "design", "system design", "scale", "trade-off", "microservice"],
-      backend_specialist:      ["api", "backend", "rest", "graphql", "server", "endpoint", "service layer"],
-      frontend_specialist:     ["frontend", "css", "html", "responsive", "ui", "layout", "accessibility"],
-      react_expert:            ["react", "component", "hooks", "useState", "useEffect", "context", "redux"],
-      nextjs_expert:           ["next.js", "nextjs", "app router", "server component", "rsc", "next config"],
-      typescript_specialist:   ["typescript", "type error", "generic", "interface", "type guard"],
-      nodejs_expert:           ["node", "nodejs", "event loop", "stream", "buffer", "npm", "module"],
-      python_specialist:       ["python", "django", "flask", "fastapi", "pip", "virtual env", "pytest"],
-      database_specialist:     ["database", "schema design", "orm", "entity", "relation", "prisma"],
-      postgresql_specialist:   ["postgres", "postgresql", "slow query", "index", "vacuum", "rls", "explain"],
-      devops_specialist:       ["kubernetes", "k8s", "docker", "terraform", "helm", "ci/cd", "infra"],
-      ml_ai_specialist:        ["machine learning", "model", "train", "llm", "embedding", "vector", "ai"],
-      mobile_specialist:       ["ios", "android", "mobile", "react native", "flutter", "app store"],
-      security_principles:     ["security", "vulnerability", "owasp", "xss", "sql injection", "threat model"],
-      auth_patterns:           ["authentication", "login", "oauth", "jwt", "session", "password", "mfa"],
-      testing_patterns:        ["test", "unit test", "integration test", "e2e", "coverage", "tdd", "mock"],
-      cicd_patterns:           ["ci", "pipeline", "github actions", "deployment", "rollback", "canary"],
-      systems_thinking:        ["complexity", "trade-off", "emergent", "first principles", "mental model"],
-      hallucination_guard:     ["hallucination", "fabricat", "wrong", "incorrect", "confiden", "fact check", "verify", "inaccurate", "made up", "false", "grounding"],
+      software_architect: ["architect", "design", "system design", "scale", "trade-off", "microservice"],
+      backend_specialist: ["api", "backend", "rest", "graphql", "server", "endpoint", "service layer"],
+      frontend_specialist: ["frontend", "css", "html", "responsive", "ui", "layout", "accessibility"],
+      react_expert: ["react", "component", "hooks", "useState", "useEffect", "context", "redux"],
+      nextjs_expert: ["next.js", "nextjs", "app router", "server component", "rsc", "next config"],
+      typescript_specialist: ["typescript", "type error", "generic", "interface", "type guard"],
+      nodejs_expert: ["node", "nodejs", "event loop", "stream", "buffer", "npm", "module"],
+      python_specialist: ["python", "django", "flask", "fastapi", "pip", "virtual env", "pytest"],
+      database_specialist: ["database", "schema design", "orm", "entity", "relation", "prisma"],
+      postgresql_specialist: ["postgres", "postgresql", "slow query", "index", "vacuum", "rls", "explain"],
+      devops_specialist: ["kubernetes", "k8s", "docker", "terraform", "helm", "ci/cd", "infra"],
+      ml_ai_specialist: ["machine learning", "model", "train", "llm", "embedding", "vector", "ai"],
+      mobile_specialist: ["ios", "android", "mobile", "react native", "flutter", "app store"],
+      security_principles: ["security", "vulnerability", "owasp", "xss", "sql injection", "threat model"],
+      auth_patterns: ["authentication", "login", "oauth", "jwt", "session", "password", "mfa"],
+      testing_patterns: ["test", "unit test", "integration test", "e2e", "coverage", "tdd", "mock"],
+      cicd_patterns: ["ci", "pipeline", "github actions", "deployment", "rollback", "canary"],
+      systems_thinking: ["complexity", "trade-off", "emergent", "first principles", "mental model"],
+      hallucination_guard: ["hallucination", "fabricat", "wrong", "incorrect", "confiden", "fact check", "verify", "inaccurate", "made up", "false", "grounding"],
       industry_knowledge_anchor: ["healthcare", "medical", "legal", "compliance", "finance", "fintech", "agriculture", "education", "manufacturing", "logistics", "retail", "energy", "industry", "regulation", "vertical"],
       "agentic-orchestrator": ["agent", "agentic", "multi-agent", "workflow automation", "orchestrat", "tool use", "human in the loop", "hitl", "subagent"],
     };
@@ -1098,7 +1097,7 @@ server.tool(
         }
       }
     } else if (slug === "mpesa") {
-      const consumerKey    = process.env.MPESA_CONSUMER_KEY;
+      const consumerKey = process.env.MPESA_CONSUMER_KEY;
       const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
       if (!consumerKey || !consumerSecret) {
         statusMessage = "⚠️ MPESA_CONSUMER_KEY and MPESA_CONSUMER_SECRET are not set. Add Safaricom Daraja credentials to enable this connector.";

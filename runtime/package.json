@@ -1,6 +1,7 @@
 {
   "name": "skillos-mcp-server",
-  "version": "3.0.0",
+  "version": "3.0.2",
+  "mcpName": "io.github.Joshanihub/skillos-mcp-server",
   "description": "SkillOS MCP Runtime — exposes the SkillOS skill registry as activatable MCP tools",
   "type": "module",
   "main": "dist/index.js",
@@ -12,6 +13,8 @@
     "dist/*.d.ts",
     "dist/*.map",
     "!dist/tests/**",
+    "registry/**/*.md",
+    "registry/LICENSE",
     "CONNECTION-GUIDE.md",
     "LICENSE"
   ],

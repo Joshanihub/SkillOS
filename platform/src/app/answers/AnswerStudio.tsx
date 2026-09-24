@@ -215,6 +215,97 @@ export function AnswerStudio() {
         </div>
       )}
 
+      {/* Active Research Loading State (prevents layout collapse & footer jump) */}
+      {loading && (
+        <div className="container" style={{ paddingBlock: "var(--space-12)", minHeight: "650px" }}>
+          <div
+            style={{
+              display: "grid",
+              gap: "var(--space-10)",
+              gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 0.7fr)",
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
+              {/* Progress status card */}
+              <div
+                style={{
+                  padding: "var(--space-6)",
+                  borderRadius: "var(--radius-xl)",
+                  border: "1px solid var(--accent-border)",
+                  background: "var(--accent-muted)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "var(--space-3)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+                  <CircleNotch size={20} color="var(--accent)" style={{ animation: "spin 1s linear infinite" }} />
+                  <strong style={{ color: "var(--text-primary)", fontSize: "var(--text-base)" }}>
+                    Researching: &ldquo;{question.slice(0, 80)}{question.length > 80 ? "…" : ""}&rdquo;
+                  </strong>
+                </div>
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", margin: 0 }}>
+                  Querying live domain sources, scoring factual claim authority, and validating evidence citations...
+                </p>
+                <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-2)" }}>
+                  <span style={{ fontSize: "var(--text-xs)", padding: "2px 8px", borderRadius: "var(--radius-full)", background: "rgba(232, 96, 31, 0.2)", color: "var(--accent)", fontWeight: 600 }}>Phase 1: Search & Crawl</span>
+                  <span style={{ fontSize: "var(--text-xs)", padding: "2px 8px", borderRadius: "var(--radius-full)", background: "var(--surface-2)", color: "var(--text-secondary)" }}>Phase 2: Fact Scoring</span>
+                  <span style={{ fontSize: "var(--text-xs)", padding: "2px 8px", borderRadius: "var(--radius-full)", background: "var(--surface-2)", color: "var(--text-secondary)" }}>Phase 3: Grounded Synthesis</span>
+                </div>
+              </div>
+
+              {/* Shimmer sections */}
+              {["What", "Why", "When", "How"].map((label, idx) => (
+                <div
+                  key={label}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "6rem 1fr",
+                    gap: "var(--space-5)",
+                    borderTop: "1px solid var(--border-subtle)",
+                    paddingTop: "var(--space-5)",
+                    animation: `pulse 1.8s ease-in-out infinite ${idx * 0.15}s`,
+                  }}
+                >
+                  <p style={{ fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.18em", textTransform: "uppercase", color: "var(--text-tertiary)", paddingTop: 4 }}>
+                    {label}
+                  </p>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                    <div style={{ width: "95%", height: "20px", background: "var(--surface-2)", borderRadius: "var(--radius-sm)" }} />
+                    <div style={{ width: "88%", height: "20px", background: "var(--surface-2)", borderRadius: "var(--radius-sm)" }} />
+                    <div style={{ width: "65%", height: "20px", background: "var(--surface-2)", borderRadius: "var(--radius-sm)", opacity: 0.7 }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Aside Evidence Skeleton */}
+            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
+              <div
+                style={{
+                  borderRadius: "var(--radius-xl)",
+                  border: "1px solid var(--border-default)",
+                  background: "var(--bg-surface)",
+                  padding: "var(--space-6)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "var(--space-4)",
+                }}
+              >
+                <div style={{ width: "120px", height: "16px", background: "var(--surface-2)", borderRadius: "var(--radius-sm)" }} />
+                {[1, 2, 3].map((item) => (
+                  <div key={item} style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", borderBottom: "1px solid var(--border-subtle)", paddingBottom: "var(--space-4)" }}>
+                    <div style={{ width: "80%", height: "18px", background: "var(--surface-2)", borderRadius: "var(--radius-sm)" }} />
+                    <div style={{ width: "100%", height: "14px", background: "var(--surface-2)", borderRadius: "var(--radius-sm)", opacity: 0.7 }} />
+                    <div style={{ width: "40%", height: "12px", background: "var(--surface-2)", borderRadius: "var(--radius-sm)", opacity: 0.5 }} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Answer Results */}
       {answer && (
         <div className="container" style={{ paddingBlock: "var(--space-12)" }}>

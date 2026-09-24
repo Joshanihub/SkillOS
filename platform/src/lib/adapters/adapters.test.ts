@@ -65,17 +65,17 @@ test("AnthropicAdapter instantiates with Sonnet default", () => {
 });
 
 test("AnthropicAdapter with BYOK apiKeyOverride reports configured", () => {
-  const adapter = new AnthropicAdapter("claude-3-5-sonnet-20241022", "sk-ant-test-byok-key");
+  const adapter = new AnthropicAdapter("claude-sonnet-4-6", "sk-ant-test-byok-key");
   assert.equal(adapter.isConfigured(), true);
 });
 
 test("getModelAdapter resolves with BYOK apiKeyOverride", () => {
-  const adapter = getModelAdapter("anthropic", "claude-3-5-sonnet-20241022", "sk-ant-test-byok-key");
+  const adapter = getModelAdapter("anthropic", "claude-sonnet-4-6", "sk-ant-test-byok-key");
   assert.equal(adapter.provider, "anthropic");
   assert.equal(adapter.isConfigured(), true);
 });
 
-test("OpenAIAdapter instantiates with gpt-4o-mini default", () => {
+test("OpenAIAdapter instantiates with gpt-4o default", () => {
   const adapter = new OpenAIAdapter();
   assert.equal(adapter.provider, "openai");
   assert.ok(adapter.defaultModel.includes("gpt-4o"));
@@ -95,7 +95,7 @@ test("MistralAdapter instantiates with mistral-large default", () => {
   assert.equal(typeof adapter.isConfigured(), "boolean");
 });
 
-test("OpenRouterAdapter instantiates with claude-3.5-sonnet default", () => {
+test("OpenRouterAdapter instantiates with claude-sonnet-4-6 default", () => {
   const adapter = new OpenRouterAdapter();
   assert.equal(adapter.provider, "openrouter");
   assert.ok(adapter.defaultModel.includes("claude"));

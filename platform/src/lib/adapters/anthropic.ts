@@ -8,7 +8,8 @@ export class AnthropicAdapter implements ModelAdapter {
   private readonly apiKey?: string;
 
   constructor(model?: string, apiKey?: string) {
-    this.defaultModel = model || process.env.ANTHROPIC_DEFAULT_MODEL || "claude-3-5-sonnet-20241022";
+    // Default: claude-sonnet-4-6 per MID v12 P9 — balanced, 1M ctx, supports prompt caching and MCP
+    this.defaultModel = model || process.env.ANTHROPIC_DEFAULT_MODEL || "claude-sonnet-4-6";
     this.apiKey = apiKey;
   }
 

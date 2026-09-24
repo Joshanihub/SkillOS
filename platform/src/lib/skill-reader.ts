@@ -131,7 +131,7 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
       vertical:        data.vertical ? String(data.vertical) : null,
       tags,
       platforms,
-      license:        String(data.license ?? "MIT"),
+      license:        String(data.license ?? "Apache-2.0"),
       filePath:        path.relative(process.cwd(), filePath),
       content,
       description:     extractDescription(content),
@@ -168,6 +168,52 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
       const skill = await parseSkillFile(path.join(/* turbopackIgnore: true */ dirPath, file));
       if (skill && skill.status !== "deprecated") skills.push(skill);
     }
+  }
+
+  // MCP contributions are deliberately stored in the database rather than written
+  // into the deployed filesystem. Filesystem artifacts remain canonical when a
+  // name exists in both places; approved database-only skills are still visible
+  // after publication and can be promoted to source control separately.
+  try {
+    const databaseOnlySkills = await prisma.skill.findMany({
+      where: { featureFlag: true, status: { not: "deprecated" }, filePath: { startsWith: "mcp-submissions/" } },
+      select: {
+        skillName: true, displayName: true, version: true, status: true, domain: true,
+        subdomain: true, tier: true, accessLevel: true, license: true, filePath: true,
+        content: true, verticalTags: true, platforms: true, activationCount: true,
+      },
+    });
+    for (const databaseSkill of databaseOnlySkills) {
+      if (skills.some((filesystemSkill) => filesystemSkill.skillName === databaseSkill.skillName)) continue;
+      const accessLevel = VALID_ACCESS.includes(databaseSkill.accessLevel as AccessLevel)
+        ? databaseSkill.accessLevel as AccessLevel
+        : "ordinary";
+      const status = VALID_STATUS.includes(databaseSkill.status as SkillStatus)
+        ? databaseSkill.status as SkillStatus
+        : "experimental";
+      skills.push({
+        skillName: databaseSkill.skillName,
+        slug: databaseSkill.skillName.replace(/_/g, "-").toLowerCase(),
+        displayName: databaseSkill.displayName,
+        version: databaseSkill.version,
+        tier: databaseSkill.tier,
+        domain: databaseSkill.domain,
+        subdomain: databaseSkill.subdomain,
+        status,
+        accessLevel,
+        temperatureMode: "balanced",
+        vertical: null,
+        tags: databaseSkill.verticalTags.split(",").map((tag) => tag.trim()).filter(Boolean),
+        platforms: databaseSkill.platforms.split(",").map((platform) => platform.trim()).filter(Boolean),
+        license: databaseSkill.license || "Apache-2.0",
+        filePath: databaseSkill.filePath,
+        content: databaseSkill.content,
+        description: extractDescription(databaseSkill.content),
+        activationCount: databaseSkill.activationCount,
+      });
+    }
+  } catch {
+    // The registry stays available from source files when the database is down.
   }
 
   skills.sort((a, b) => a.tier - b.tier || a.displayName.localeCompare(b.displayName));

@@ -15,6 +15,10 @@ import {
   Plugs,
   Sparkle,
   ArrowClockwise,
+  ArrowRight,
+  UserSwitch,
+  Check,
+  X,
 } from "@phosphor-icons/react";
 import styles from "./Workforce.module.css";
 
@@ -53,12 +57,53 @@ export interface OrganizationData {
   connectorCount: number;
 }
 
-export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: OrganizationData[]; currentUserId: string }) {
+const AGENT_PRESETS = [
+  {
+    name: "Fact-Checker & Research Analyst",
+    skill: "fact_checker",
+    description: "Crawls live domain sources, validates citations, and verifies claim receipts.",
+  },
+  {
+    name: "Architecture & Security Auditor",
+    skill: "software_architect",
+    description: "Reviews code changes, dependency trees, and checks for regression vulnerabilities.",
+  },
+  {
+    name: "Hallucination Guard",
+    skill: "hallucination_guard",
+    description: "Evaluates AI outputs against ground truth data before ship-ready signoff.",
+  },
+  {
+    name: "Compliance & Operations Officer",
+    skill: "compliance_officer",
+    description: "Enforces data residency, regulatory guardrails, and decision logging.",
+  },
+];
+
+export function Workforce({
+  initialOrgs,
+  currentUserId,
+}: {
+  initialOrgs: OrganizationData[];
+  currentUserId: string;
+}) {
   const [orgs, setOrgs] = useState<OrganizationData[]>(initialOrgs);
   const [activeOrgId, setActiveOrgId] = useState<string>(initialOrgs[0]?.id ?? "");
   const [showCreateOrg, setShowCreateOrg] = useState(false);
   const [showInviteMember, setShowInviteMember] = useState(false);
+  const [showAssignAgent, setShowAssignAgent] = useState(false);
 
+  // Transfer modal state
+  const [transferAgent, setTransferAgent] = useState<OrgMember | null>(null);
+  const [transferTargetUserId, setTransferTargetUserId] = useState<string>("");
+  const [transferNotes, setTransferNotes] = useState("");
+
+  // Agent form state
+  const [customAgentName, setCustomAgentName] = useState("");
+  const [customAgentSkill, setCustomAgentSkill] = useState("fact_checker");
+  const [customAgentDescription, setCustomAgentDescription] = useState("");
+
+  // Forms
   const [orgName, setOrgName] = useState("");
   const [orgDescription, setOrgDescription] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -69,6 +114,9 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
 
   const activeOrg = orgs.find((o) => o.id === activeOrgId) || orgs[0] || null;
   const isOwnerOrAdmin = activeOrg?.myRole === "owner" || activeOrg?.myRole === "admin";
+
+  const humanMembers = activeOrg ? activeOrg.members.filter((m) => m.role !== "agent") : [];
+  const agentMembers = activeOrg ? activeOrg.members.filter((m) => m.role === "agent") : [];
 
   async function handleCreateOrg(e: React.FormEvent) {
     e.preventDefault();
@@ -186,8 +234,99 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
     });
   }
 
+  async function handleAssignAgent(name: string, skillName: string, description?: string) {
+    if (!activeOrg) return;
+    setNotification(null);
+
+    startTransition(async () => {
+      try {
+        const res = await fetch(`/api/orgs/${activeOrg.id}/agents`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name,
+            skillName,
+            description,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          setNotification({ type: "error", message: data.error || "Failed to assign agent." });
+          return;
+        }
+
+        setOrgs((prev) =>
+          prev.map((o) =>
+            o.id === activeOrg.id
+              ? {
+                  ...o,
+                  memberCount: o.memberCount + 1,
+                  members: [...o.members, data.agent],
+                }
+              : o
+          )
+        );
+
+        setShowAssignAgent(false);
+        setCustomAgentName("");
+        setCustomAgentDescription("");
+        setNotification({
+          type: "success",
+          message: `Assigned autonomous agent "${data.agent.name}" to ${activeOrg.name}.`,
+        });
+      } catch (err) {
+        setNotification({
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to assign agent.",
+        });
+      }
+    });
+  }
+
+  async function handleTransferAgent(e: React.FormEvent) {
+    e.preventDefault();
+    if (!transferAgent || !transferTargetUserId || !activeOrg) return;
+    setNotification(null);
+
+    startTransition(async () => {
+      try {
+        const res = await fetch(`/api/orgs/${activeOrg.id}/agents/transfer`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            agentMembershipId: transferAgent.id,
+            targetUserId: transferTargetUserId,
+            notes: transferNotes.trim() || undefined,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          setNotification({ type: "error", message: data.error || "Failed to transfer agent duties." });
+          return;
+        }
+
+        setNotification({
+          type: "success",
+          message: data.message || `Successfully transferred responsibilities to ${data.transferredTo.name}.`,
+        });
+
+        setTransferAgent(null);
+        setTransferTargetUserId("");
+        setTransferNotes("");
+      } catch (err) {
+        setNotification({
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to transfer duties.",
+        });
+      }
+    });
+  }
+
   async function handleRemoveMember(member: OrgMember) {
     if (!activeOrg) return;
+    const isAgent = member.role === "agent";
     if (!window.confirm(`Remove ${member.name} from ${activeOrg.name}?`)) return;
 
     setNotification(null);
@@ -244,7 +383,8 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
               <span className={styles.badge}>Team Governance</span>
             </div>
             <p className={styles.subtitle}>
-              Manage organization teams, invite collaborative agents and team members, and share pooled workflows and connectors.
+              Deploy autonomous specialist agents for your company, coordinate shared workflows, and smoothly
+              transfer responsibilities to human staff when team members join.
             </p>
           </div>
         </div>
@@ -280,6 +420,7 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
               onClick={() => {
                 setActiveOrgId(o.id);
                 setShowInviteMember(false);
+                setShowAssignAgent(false);
               }}
             >
               <Buildings size={16} weight="duotone" />
@@ -298,18 +439,18 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
         </button>
       </div>
 
-      {/* Create Org Form Card */}
+      {/* Create Org Form Modal/Drawer */}
       {showCreateOrg && (
         <form className={styles.formCard} onSubmit={handleCreateOrg}>
-          <h3>Create New Organization Workspace</h3>
+          <h3>Create a New Team Workspace</h3>
           <div className={styles.formGrid}>
             <div className={styles.formField}>
-              <label htmlFor="teamName">Organization Name *</label>
+              <label htmlFor="orgName">Team Name *</label>
               <input
-                id="teamName"
+                id="orgName"
                 type="text"
                 className={styles.formInput}
-                placeholder="e.g. Acme Engineering, Fintech Ops"
+                placeholder="e.g. Acme Research Labs"
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
                 required
@@ -317,12 +458,12 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
               />
             </div>
             <div className={styles.formField}>
-              <label htmlFor="teamDesc">Description (optional)</label>
+              <label htmlFor="orgDesc">Mission / Domain Description</label>
               <input
-                id="teamDesc"
+                id="orgDesc"
                 type="text"
                 className={styles.formInput}
-                placeholder="e.g. Cross-functional autonomous agents team"
+                placeholder="e.g. Healthcare AI governance & grounded triage"
                 value={orgDescription}
                 onChange={(e) => setOrgDescription(e.target.value)}
               />
@@ -340,7 +481,7 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
                   <span>Creating Team...</span>
                 </>
               ) : (
-                <span>Create Organization</span>
+                <span>Create Workspace</span>
               )}
             </button>
             <button
@@ -354,23 +495,22 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
         </form>
       )}
 
-      {/* Main Workspace Display */}
       {activeOrg ? (
         <>
-          {/* Organization Overview Card */}
-          <div className={styles.overviewCard}>
-            <div className={styles.overviewTop}>
+          {/* Org Summary Card */}
+          <div className={styles.orgCard}>
+            <div className={styles.orgCardHeader}>
               <div>
-                <div className={styles.orgHeading}>
+                <div className={styles.orgNameRow}>
                   <h2>{activeOrg.name}</h2>
                   {activeOrg.verified && (
                     <span className={styles.verifiedBadge} title="Verified Organization">
-                      <ShieldCheck size={20} weight="fill" />
+                      <ShieldCheck size={16} weight="fill" />
+                      <span>Verified</span>
                     </span>
                   )}
-                  <span className={styles.badge}>{activeOrg.plan.toUpperCase()}</span>
+                  <span className={styles.planBadge}>{activeOrg.plan.toUpperCase()}</span>
                 </div>
-                <div className={styles.orgSlug}>org/{activeOrg.slug}</div>
                 {activeOrg.description && (
                   <p className={styles.orgDescription}>{activeOrg.description}</p>
                 )}
@@ -379,24 +519,245 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
 
             <div className={styles.statsGrid}>
               <div className={styles.statItem}>
-                <div className={styles.statValue}>{activeOrg.memberCount}</div>
-                <div className={styles.statLabel}>Team Members</div>
+                <div className={styles.statValue}>{humanMembers.length}</div>
+                <div className={styles.statLabel}>Staff & Members</div>
+              </div>
+              <div className={styles.statItem}>
+                <div className={styles.statValue}>{agentMembers.length}</div>
+                <div className={styles.statLabel}>Autonomous Agents</div>
               </div>
               <div className={styles.statItem}>
                 <div className={styles.statValue}>{activeOrg.workflows.length}</div>
                 <div className={styles.statLabel}>Team Workflows</div>
               </div>
               <div className={styles.statItem}>
-                <div className={styles.statValue}>{activeOrg.connectorCount}</div>
-                <div className={styles.statLabel}>Shared Connectors</div>
-              </div>
-              <div className={styles.statItem}>
                 <div className={styles.statValue} style={{ textTransform: "capitalize" }}>
                   {activeOrg.myRole}
                 </div>
-                <div className={styles.statLabel}>Your Team Role</div>
+                <div className={styles.statLabel}>Your Role</div>
               </div>
             </div>
+          </div>
+
+          {/* Autonomous Agents Section */}
+          <div className={styles.sectionContainer}>
+            <div className={styles.sectionHeader}>
+              <div className={styles.sectionTitle}>
+                <Robot size={20} weight="bold" />
+                <span>Assigned Autonomous Agents</span>
+              </div>
+              {isOwnerOrAdmin && (
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => setShowAssignAgent(!showAssignAgent)}
+                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                >
+                  <Plus size={16} weight="bold" />
+                  <span>Assign Agent to Company</span>
+                </button>
+              )}
+            </div>
+
+            {/* Assign Agent Panel */}
+            {showAssignAgent && (
+              <div className={styles.formCard} style={{ border: "1px solid var(--accent-border)" }}>
+                <h3>Assign Autonomous Specialist to {activeOrg.name}</h3>
+                <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", marginBottom: "var(--space-4)" }}>
+                  Assign AI specialist agents to your company organization. When real employees join your team, you can transfer ownership and workflow execution directly to them.
+                </p>
+
+                {/* Agent Presets */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
+                  {AGENT_PRESETS.map((p) => (
+                    <button
+                      key={p.name}
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => void handleAssignAgent(p.name, p.skill, p.description)}
+                      style={{
+                        padding: "var(--space-4)",
+                        background: "var(--surface-1)",
+                        border: "1px solid var(--border-subtle)",
+                        borderRadius: "var(--radius-lg)",
+                        textAlign: "left",
+                        cursor: "pointer",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "var(--space-2)",
+                        transition: "border-color 0.2s ease, transform 0.2s ease",
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.borderColor = "var(--accent)";
+                        e.currentTarget.style.transform = "translateY(-2px)";
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.borderColor = "var(--border-subtle)";
+                        e.currentTarget.style.transform = "translateY(0)";
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <Robot size={18} color="var(--accent)" />
+                        <strong style={{ fontSize: "var(--text-sm)" }}>{p.name}</strong>
+                      </div>
+                      <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", margin: 0, lineHeight: 1.4 }}>
+                        {p.description}
+                      </p>
+                      <span style={{ fontSize: "11px", color: "var(--accent)", marginTop: "auto", fontWeight: 600 }}>
+                        + Deploy Preset →
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Custom Agent Form */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!customAgentName.trim()) return;
+                    void handleAssignAgent(customAgentName.trim(), customAgentSkill, customAgentDescription.trim());
+                  }}
+                  style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "var(--space-4)" }}
+                >
+                  <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-tertiary)", display: "block", marginBottom: "var(--space-3)" }}>
+                    Or Define Custom Agent
+                  </span>
+                  <div className={styles.formGrid}>
+                    <div className={styles.formField}>
+                      <label htmlFor="agentName">Agent Designation *</label>
+                      <input
+                        id="agentName"
+                        type="text"
+                        className={styles.formInput}
+                        placeholder="e.g. FinTech Data Risk Agent"
+                        value={customAgentName}
+                        onChange={(e) => setCustomAgentName(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className={styles.formField}>
+                      <label htmlFor="agentSkill">Specialist Skill *</label>
+                      <input
+                        id="agentSkill"
+                        type="text"
+                        className={styles.formInput}
+                        placeholder="e.g. financial_analyst or custom skill"
+                        value={customAgentSkill}
+                        onChange={(e) => setCustomAgentSkill(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className={styles.formField} style={{ marginTop: "var(--space-3)" }}>
+                    <label htmlFor="agentDesc">Operational Scope</label>
+                    <input
+                      id="agentDesc"
+                      type="text"
+                      className={styles.formInput}
+                      placeholder="e.g. Audits incoming financial ledger updates and logs decision records"
+                      value={customAgentDescription}
+                      onChange={(e) => setCustomAgentDescription(e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.formButtons} style={{ marginTop: "var(--space-4)" }}>
+                    <button
+                      type="submit"
+                      className="btn btn--primary btn--sm"
+                      disabled={isPending || !customAgentName.trim()}
+                    >
+                      {isPending ? (
+                        <>
+                          <ArrowClockwise size={16} className="spin" />
+                          <span>Assigning...</span>
+                        </>
+                      ) : (
+                        <span>Assign Custom Agent</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => setShowAssignAgent(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {/* Agent Roster Grid */}
+            {agentMembers.length > 0 ? (
+              <div className={styles.agentsGrid}>
+                {agentMembers.map((agent) => (
+                  <div key={agent.id} className={styles.agentCard}>
+                    <div className={styles.agentCardHeader}>
+                      <div className={styles.agentAvatar}>
+                        <Robot size={24} weight="duotone" />
+                      </div>
+                      <div className={styles.agentInfo}>
+                        <div className={styles.agentName}>{agent.name}</div>
+                        <div className={styles.agentSpecialty}>{agent.email}</div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                      <span className="badge badge--stable" style={{ fontSize: "11px" }}>
+                        Autonomous Agent
+                      </span>
+                      <span className="badge badge--neutral" style={{ fontSize: "11px" }}>
+                        Active Status
+                      </span>
+                    </div>
+
+                    {isOwnerOrAdmin && (
+                      <div className={styles.agentActions}>
+                        <button
+                          type="button"
+                          className="btn btn--secondary btn--sm"
+                          onClick={() => {
+                            setTransferAgent(agent);
+                            setTransferTargetUserId(humanMembers[0]?.userId ?? "");
+                          }}
+                          style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "var(--text-xs)" }}
+                          title="Transfer agent workflows and responsibilities to a staff member"
+                        >
+                          <UserSwitch size={15} weight="bold" />
+                          <span>Transfer to Teammate</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => handleRemoveMember(agent)}
+                          disabled={isPending}
+                          title="Remove agent from organization"
+                        >
+                          <Trash size={15} color="var(--color-danger, #ef4444)" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ textAlign: "center", padding: "var(--space-8) var(--space-4)", background: "var(--surface-1)", borderRadius: "var(--radius-xl)", border: "1px dashed var(--border-default)" }}>
+                <Robot size={36} weight="duotone" style={{ color: "var(--accent)", marginBottom: "var(--space-2)" }} />
+                <h4 style={{ margin: "0 0 var(--space-1)", fontSize: "var(--text-base)" }}>No Autonomous Agents Assigned</h4>
+                <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-xs)", margin: "0 0 var(--space-4)", maxWidth: "450px", marginInline: "auto" }}>
+                  Assign autonomous AI agents to your team to automate triage, research, and audits. You can hand off their duties to real colleagues at any time.
+                </p>
+                {isOwnerOrAdmin && (
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => setShowAssignAgent(true)}
+                  >
+                    <Plus size={16} weight="bold" />
+                    <span>Assign First Agent</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Team Members Roster */}
@@ -404,7 +765,7 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
             <div className={styles.sectionHeader}>
               <div className={styles.sectionTitle}>
                 <UsersThree size={20} weight="bold" />
-                <span>Team Roster & Roles</span>
+                <span>Team Roster & Specialists</span>
               </div>
               {isOwnerOrAdmin && (
                 <button
@@ -421,7 +782,7 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
             {/* Inline Invite Form */}
             {showInviteMember && (
               <form className={styles.formCard} onSubmit={handleInviteMember}>
-                <h3>Invite Member to {activeOrg.name}</h3>
+                <h3>Invite Colleague to {activeOrg.name}</h3>
                 <div className={styles.formGrid}>
                   <div className={styles.formField}>
                     <label htmlFor="memberEmail">Email Address *</label>
@@ -429,7 +790,7 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
                       id="memberEmail"
                       type="email"
                       className={styles.formInput}
-                      placeholder="teammate@company.com"
+                      placeholder="colleague@company.com"
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
                       required
@@ -486,7 +847,7 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
                   </tr>
                 </thead>
                 <tbody>
-                  {activeOrg.members.map((mem) => {
+                  {humanMembers.map((mem) => {
                     const isMe = mem.userId === currentUserId;
                     const initial = (mem.name || mem.email)[0]?.toUpperCase() || "U";
 
@@ -609,6 +970,110 @@ export function Workforce({ initialOrgs, currentUserId }: { initialOrgs: Organiz
             <Plus size={18} weight="bold" />
             <span>Create Team Organization</span>
           </button>
+        </div>
+      )}
+
+      {/* Transfer to Staff Modal */}
+      {transferAgent && (
+        <div className={styles.modalBackdrop}>
+          <div className={styles.modalCard}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+                <UserSwitch size={28} color="var(--accent)" weight="duotone" />
+                <div>
+                  <h3 style={{ margin: 0, fontSize: "var(--text-lg)" }}>
+                    Transfer {transferAgent.name}
+                  </h3>
+                  <p style={{ margin: 0, fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
+                    Hand off automated responsibilities to incoming team member
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => setTransferAgent(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div
+              style={{
+                padding: "var(--space-4)",
+                borderRadius: "var(--radius-lg)",
+                background: "var(--surface-1)",
+                border: "1px solid var(--border-subtle)",
+                fontSize: "var(--text-xs)",
+                color: "var(--text-secondary)",
+                lineHeight: 1.5,
+              }}
+            >
+              When new team members join your company, you can smoothly reassign all workflows, active automation jobs, and operational duties from this autonomous agent directly to them.
+            </div>
+
+            <form onSubmit={handleTransferAgent} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
+                  Transfer Responsibilities To *
+                </label>
+                <select
+                  className={styles.formInput}
+                  value={transferTargetUserId}
+                  onChange={(e) => setTransferTargetUserId(e.target.value)}
+                  required
+                >
+                  {humanMembers.map((mem) => (
+                    <option key={mem.userId} value={mem.userId}>
+                      {mem.name} ({mem.email}) — {mem.role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
+                  Handover Notes & Context (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  className={styles.formInput}
+                  placeholder="e.g. Taking over weekly research sweeps and PR review triage..."
+                  value={transferNotes}
+                  onChange={(e) => setTransferNotes(e.target.value)}
+                  style={{ resize: "vertical" }}
+                />
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-3)", marginTop: "var(--space-2)" }}>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => setTransferAgent(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn--primary btn--sm"
+                  disabled={isPending || !transferTargetUserId}
+                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                >
+                  {isPending ? (
+                    <>
+                      <ArrowClockwise size={16} className="spin" />
+                      <span>Transferring...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check size={16} weight="bold" />
+                      <span>Confirm & Hand Off</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>
