@@ -9,18 +9,19 @@
  * Steps:
  *   1. Scrape URL (if provided) via Tavily extract, or accept raw text directly
  *   2. Score the content (authority heuristic based on domain + source type)
- *   3. Persist to KnowledgeDocument via persistKnowledgeItems
+ *   3. Persist non-founder sources to KnowledgeDocument via persistKnowledgeItems
  *   4. Return a summary for Inngest dashboard visibility
  *
  * Failure model:
  *   - Scraping failures surface as step errors (Inngest retries up to 3×)
  *   - Persistence failures are caught inside persistKnowledgeItems (non-fatal per item)
- *   - Missing TAVILY_API_KEY: falls back to raw-text-only mode (no scrape)
+ *   - Missing TAVILY_API_KEY: URL extraction fails rather than fabricating content
  */
 
 import { inngest } from "../client";
 import { persistKnowledgeItems } from "@/lib/knowledge/persist";
 import type { KnowledgeItem } from "@/lib/knowledge/types";
+import { prisma } from "@/lib/prisma";
 
 export interface KnowledgeIngestEventData {
   /** URL to scrape and ingest. Mutually exclusive with text. */
@@ -70,61 +71,93 @@ export const knowledgeIngest = inngest.createFunction(
   },
   async ({ event, step }) => {
     const data = event.data as KnowledgeIngestEventData;
+    const founderKnowledgeItemId = typeof data.metadata?.founderKnowledgeItemId === "string"
+      ? data.metadata.founderKnowledgeItemId
+      : null;
+
+    if (founderKnowledgeItemId) {
+      await step.run("mark-founder-item-processing", async () => {
+        await prisma.founderKnowledgeItem.update({
+          where: { id: founderKnowledgeItemId },
+          data: { ingestionStatus: "processing", ingestionError: null },
+        });
+      });
+    }
 
     // Step 1: Acquire content — scrape URL or use provided text
-    const content = await step.run("acquire-content", async () => {
-      if (data.text) {
-        return {
-          title: data.title ?? "User-submitted document",
-          body: data.text,
-          url: undefined as string | undefined,
+    let content: { title: string; body: string; url?: string };
+    try {
+      content = await step.run("acquire-content", async () => {
+        if (data.text) {
+          return {
+            title: data.title ?? "User-submitted document",
+            body: data.text,
+            url: undefined as string | undefined,
+          };
+        }
+
+        if (!data.url) {
+          throw new Error("Either url or text must be provided to knowledge/document.ingested.");
+        }
+
+        const tavilyKey = process.env.TAVILY_API_KEY;
+        if (!tavilyKey) {
+          throw new Error("TAVILY_API_KEY is required for URL knowledge extraction.");
+        }
+
+        // Use Tavily extract API to get clean article text from the URL
+        const response = await fetch("https://api.tavily.com/extract", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${tavilyKey}` },
+          body: JSON.stringify({ urls: [data.url] }),
+          signal: AbortSignal.timeout(20_000),
+        });
+
+        if (!response.ok) {
+          throw new Error(`Knowledge extraction failed with HTTP ${response.status}.`);
+        }
+
+        const body = await response.json() as {
+          results?: Array<{ url?: string; raw_content?: string; title?: string }>;
         };
-      }
+        const result = body.results?.[0];
+        const extractedContent = (result?.raw_content ?? "").slice(0, 10_000);
+        if (!extractedContent) throw new Error("Knowledge extraction returned no readable content.");
 
-      if (!data.url) {
-        throw new Error("Either url or text must be provided to knowledge/document.ingested.");
-      }
-
-      const tavilyKey = process.env.TAVILY_API_KEY;
-      if (!tavilyKey) {
-        // No scraping capability — store the URL reference with empty content
         return {
-          title: data.title ?? data.url,
-          body: `[Content not extracted — TAVILY_API_KEY not configured. URL: ${data.url}]`,
+          title: data.title ?? result?.title ?? data.url,
+          body: extractedContent,
           url: data.url,
         };
-      }
-
-      // Use Tavily extract API to get clean article text from the URL
-      const response = await fetch("https://api.tavily.com/extract", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${tavilyKey}` },
-        body: JSON.stringify({ urls: [data.url] }),
-        signal: AbortSignal.timeout(20_000),
       });
-
-      if (!response.ok) {
-        // Fall back to URL reference — don't abort the whole ingest
-        return {
-          title: data.title ?? data.url,
-          body: `[Extraction failed (HTTP ${response.status}). URL: ${data.url}]`,
-          url: data.url,
-        };
+    } catch (error) {
+      if (founderKnowledgeItemId) {
+        await prisma.founderKnowledgeItem.update({
+          where: { id: founderKnowledgeItemId },
+          data: { ingestionStatus: "failed", ingestionError: "Extraction failed. No knowledge was added to this item." },
+        }).catch(() => null);
       }
+      throw error;
+    }
 
-      const body = await response.json() as {
-        results?: Array<{ url?: string; raw_content?: string; title?: string }>;
-      };
-      const result = body.results?.[0];
-
+    // Founder material remains owner-bound even when its requested visibility is
+    // broader. A later review workflow must explicitly promote it.
+    if (founderKnowledgeItemId) {
+      await step.run("complete-founder-item", async () => {
+        await prisma.founderKnowledgeItem.update({
+          where: { id: founderKnowledgeItemId },
+          data: { extractedContent: content.body, ingestionStatus: "ready", ingestionError: null },
+        });
+      });
       return {
-        title: data.title ?? result?.title ?? data.url,
-        body: (result?.raw_content ?? "").slice(0, 10_000),
-        url: data.url,
+        status: "ready_private_review_required",
+        documentsStored: 0,
+        title: content.title,
+        url: content.url,
       };
-    });
+    }
 
-    // Step 2: Build KnowledgeItem and persist
+    // Step 2: Build KnowledgeItem and persist non-founder material.
     const persisted = await step.run("persist-document", async () => {
       const authorityScore = content.url
         ? deriveAuthorityScore(content.url, data.authorityScore)

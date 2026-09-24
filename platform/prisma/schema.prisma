@@ -66,6 +66,7 @@ model User {
   decisionOutcomesRecorded DecisionRecord[] @relation("DecisionRecordOutcomeRecorder")
   memoryRecords  MemoryRecord[]
   projectIntelligenceRecords ProjectIntelligenceRecord[]
+  founderKnowledgeItems FounderKnowledgeItem[]
 }
 
 model Account {
@@ -783,6 +784,36 @@ model KnowledgeDocument {
   @@index([authorityScore])
   @@index([retrievedAt])
   @@index([expiresAt])
+}
+
+// ─── Founder Knowledge Feed ──────────────────────────────────────────────────
+//
+// Owner-bound human-curated material. This is intentionally separate from the
+// shared KnowledgeDocument store: a founder must explicitly opt into
+// skill-enrichment or public visibility before material can leave this feed.
+model FounderKnowledgeItem {
+  id               String   @id @default(cuid())
+  ownerId          String
+  sourceUrl        String?
+  mediaObjectKey   String?  @unique // Private R2 object key; never exposed to clients
+  mediaContentType String?
+  mediaBytes       Int?
+  sourceType       String   // "url" | "photo" | "video" | "voice_note" | "text"
+  rawContent       String   @db.Text
+  extractedContent String?  @db.Text
+  topics           String   @default("[]") // JSON string[]
+  linkedSkills     String   @default("[]") // JSON string[]
+  visibility       String   @default("personal") // "personal" | "skill-enrichment" | "public"
+  ingestionStatus  String   @default("pending") // "pending" | "processing" | "ready" | "failed"
+  ingestionError   String?
+  sharedAt         DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, sharedAt])
+  @@index([ownerId, visibility])
+  @@index([ingestionStatus])
 }
 
 // ─── Waitlist ─────────────────────────────────────────────────────────────────
