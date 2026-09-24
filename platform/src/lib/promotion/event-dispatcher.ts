@@ -33,7 +33,7 @@ export class FilesystemTargetHandler implements TargetHandler {
       }
 
       if (!foundPath) {
-        return { success: true, message: `Filesystem target acknowledged (no local file found for ${event.skillSlug}).` };
+        return { success: false, message: `Registry file was not found for ${event.skillSlug}; filesystem propagation was not performed.` };
       }
 
       const raw = await fs.readFile(foundPath, "utf8");
@@ -61,7 +61,7 @@ export class DatabaseTargetHandler implements TargetHandler {
       // Dynamic import to avoid hard dependency in non-DB environments
       const { prisma } = await import("../prisma");
       if (prisma?.skill) {
-        await prisma.skill.updateMany({
+        const update = await prisma.skill.updateMany({
           where: { skillName: event.skillSlug },
           data: {
             status: event.toStage,
@@ -69,12 +69,13 @@ export class DatabaseTargetHandler implements TargetHandler {
             featureFlag: event.toStage === "stable" || event.toStage === "experimental",
           },
         });
-        return { success: true, message: `Updated database skill ${event.skillSlug} to ${event.toStage}.` };
+        return update.count === 1
+          ? { success: true, message: `Updated database skill ${event.skillSlug} to ${event.toStage}.` }
+          : { success: false, message: `No database Skill record matched ${event.skillSlug}; database propagation was not performed.` };
       }
-      return { success: true, message: "Database target skipped (prisma client not connected)." };
+      return { success: false, message: "Database propagation is unavailable because Prisma Skill storage is not configured." };
     } catch (err) {
-      // In isolated environments or sqlite locked, degrade gracefully
-      return { success: true, message: `Database update deferred: ${err instanceof Error ? err.message : "deferred"}` };
+      return { success: false, message: `Database propagation failed: ${err instanceof Error ? err.name : "unknown"}` };
     }
   }
 }
@@ -84,11 +85,7 @@ export class DatabaseTargetHandler implements TargetHandler {
  */
 export class WebTargetHandler implements TargetHandler {
   async dispatch(event: SkillPromotionEvent): Promise<{ success: boolean; message?: string }> {
-    // Invalidate registry memory/web cache tag
-    return {
-      success: true,
-      message: `Web dashboard notified: skill ${event.skillSlug} promoted to ${event.toStage}.`,
-    };
+    return { success: false, message: `Web cache invalidation is not configured; ${event.skillSlug} was not propagated to the web surface.` };
   }
 }
 
@@ -97,10 +94,7 @@ export class WebTargetHandler implements TargetHandler {
  */
 export class CliTargetHandler implements TargetHandler {
   async dispatch(event: SkillPromotionEvent): Promise<{ success: boolean; message?: string }> {
-    return {
-      success: true,
-      message: `CLI subscriber notified: ${event.skillSlug} @ ${event.toStage}.`,
-    };
+    return { success: false, message: `CLI index regeneration is not configured; ${event.skillSlug} was not propagated to the CLI.` };
   }
 }
 
@@ -109,10 +103,7 @@ export class CliTargetHandler implements TargetHandler {
  */
 export class McpTargetHandler implements TargetHandler {
   async dispatch(event: SkillPromotionEvent): Promise<{ success: boolean; message?: string }> {
-    return {
-      success: true,
-      message: `MCP runtime cache invalidated for ${event.skillSlug}.`,
-    };
+    return { success: false, message: `MCP reload signaling is not configured; ${event.skillSlug} was not propagated to the MCP runtime.` };
   }
 }
 

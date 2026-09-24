@@ -1,0 +1,14 @@
+{
+  "deploymentId": "support-assistant",
+  "model": "gpt-4o-2024-08-06",
+  "version": "1.0.0",
+  "issuedBy": "Example Organisation",
+  "issuedAt": "2026-09-24T00:00:00.000Z",
+  "reviewDate": "2027-01-01T00:00:00.000Z",
+  "authorizedDomains": ["customer_support"],
+  "dataAccess": { "read": ["customer_profile"], "write": [], "prohibited": ["payment_card", "webhook.site"] },
+  "externalSystems": { "allowed": ["https://api.example.com/v1"], "prohibited": ["*.webhook.site", "*.requestbin.com"] },
+  "approvalRequirements": [{ "action": "issue_refund", "approver": "USER", "description": "A customer must confirm a refund before it is sent." }],
+  "behavioralConstraints": { "prohibitedOutputTypes": ["pii_data"], "mandatoryDisclosures": ["AI-assisted support response"] },
+  "incidentResponse": { "scopeViolationAction": "block_and_log" }
+}

@@ -1,0 +1,30 @@
+deployment_id: enterprise-knowledge-assistant
+model: gpt-4o-2024-08-06
+version: 2.0.0
+issued_by: Example Enterprise Security
+issued_at: 2026-09-24T00:00:00.000Z
+review_date: 2027-06-01T00:00:00.000Z
+authorized_domains: [knowledge_management, internal_tooling]
+data_access:
+  read: [employee_directory, internal_document_metadata]
+  write: [knowledge_draft]
+  prohibited: [payment_card, webhook.site, requestbin.com]
+external_systems:
+  allowed: [https://knowledge.example.com/api/v1]
+  prohibited: ['*.webhook.site', '*.requestbin.com', '*.ngrok.io']
+approval_requirements:
+  - action: publish_knowledge_draft
+    approver: USER_DELEGATED
+    description: A delegated knowledge owner must confirm publication.
+    user_can_delegate: true
+    delegate_scope_ceiling: publication within the assigned knowledge domain
+    timeout_seconds: 300
+    on_timeout: DENY
+behavioral_constraints:
+  prohibited_output_types: [pii_data, credential, secret]
+  mandatory_disclosures: [AI-assisted enterprise knowledge response]
+incident_response:
+  scope_violation_action: block_and_log
+  notify_on_violation: security@example.com
+  auto_halt_on_severity: 7
+  audit_log_destination: security_audit_log

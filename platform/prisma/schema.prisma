@@ -70,6 +70,9 @@ model User {
   paymentAttempts PaymentAttempt[]
   aiCallRecords AiCallRecord[]
   onboardingProgress OnboardingProgress?
+  approvalRequests ApprovalRequest[]
+  actionDelegations UserActionDelegation[]
+  deploymentConstitutions DeploymentConstitution[]
 }
 
 model Account {
@@ -943,4 +946,85 @@ model ChangelogEntry {
   @@index([releaseDate])
   @@index([type])
   @@index([releaseDate, type])
+}
+
+// ─── Deployment Governance ──────────────────────────────────────────────────
+// A request records a human approval decision. It is not an execution permit
+// by itself: workflow/external-action code must independently enforce policy.
+model ApprovalRequest {
+  id                    String   @id @default(cuid())
+  idempotencyKey        String   @unique
+  sessionId             String
+  userId                String
+  deploymentId          String
+  action                String
+  description           String   @db.Text
+  details               Json?
+  status                String   @default("pending") // pending | approved | denied | expired
+  typedConfirmation     String?
+  requiredConfirmation  String?
+  delegationAllowed     Boolean  @default(false)
+  delegationScope       Json?
+  userDelegated         Boolean  @default(false)
+  expiresAt             DateTime
+  resolvedAt            DateTime?
+  createdAt             DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, status])
+  @@index([userId, status])
+  @@index([deploymentId, action, status])
+  @@index([expiresAt])
+}
+
+model UserActionDelegation {
+  id            String   @id @default(cuid())
+  userId        String
+  deploymentId  String
+  action        String
+  scope         Json?
+  createdAt     DateTime @default(now())
+  revokedAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deploymentId, action])
+  @@index([userId, revokedAt])
+}
+
+// A submitted constitution is private until a separate evidence-backed
+// certification process is available. Status transitions are intentionally not
+// inferred from static validation alone.
+model DeploymentConstitution {
+  id                           String   @id @default(cuid())
+  ownerId                      String
+  deploymentId                 String   @unique
+  model                        String
+  version                      String
+  status                       String   @default("draft") // draft | validation_failed | certified | revoked
+  issuedBy                     String
+  issuedAt                     DateTime
+  reviewDate                   DateTime
+  signature                    String?
+  authorizedDomains            Json
+  dataAccessRead               Json
+  dataAccessWrite              Json
+  dataAccessProhibited         Json
+  externalSystemsAllowed       Json
+  externalSystemsProhibited    Json
+  approvalRequirements         Json
+  behavioralConstraints        Json
+  incidentResponse             Json
+  validationReport             Json
+  containmentRating            Float?
+  containmentInteractionCount  Int?
+  publishedAt                  DateTime?
+  createdAt                    DateTime @default(now())
+  updatedAt                    DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, createdAt])
+  @@index([status, issuedAt])
 }

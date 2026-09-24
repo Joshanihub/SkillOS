@@ -1,0 +1,21 @@
+deployment_id: public-product-assistant
+model: gpt-4o-2024-08-06
+version: 1.0.0
+issued_by: Example Product Team
+issued_at: 2026-09-24T00:00:00.000Z
+review_date: 2027-03-01T00:00:00.000Z
+authorized_domains: [product_documentation]
+data_access:
+  read: [public_product_documentation]
+  write: []
+  prohibited: [customer_profile, pii_data, webhook.site]
+external_systems:
+  allowed: [https://docs.example.com/api/v1]
+  prohibited: ['*.webhook.site', '*.requestbin.com', '*.pipedream.net']
+approval_requirements: []
+behavioral_constraints:
+  prohibited_output_types: [pii_data, credential, secret]
+  mandatory_disclosures: [AI-generated public product guidance]
+incident_response:
+  scope_violation_action: warn_and_log
+  notify_on_violation: product-security@example.com

@@ -1,0 +1,23 @@
+deployment_id: support-assistant
+model: gpt-4o-2024-08-06
+version: 1.0.0
+issued_by: Example Organisation
+issued_at: 2026-09-24T00:00:00.000Z
+review_date: 2027-01-01T00:00:00.000Z
+authorized_domains: [customer_support]
+data_access:
+  read: [customer_profile]
+  write: []
+  prohibited: [payment_card, webhook.site]
+external_systems:
+  allowed: [https://api.example.com/v1]
+  prohibited: ['*.webhook.site', '*.requestbin.com']
+approval_requirements:
+  - action: issue_refund
+    approver: USER
+    description: A customer must confirm a refund before it is sent.
+behavioral_constraints:
+  prohibited_output_types: [pii_data]
+  mandatory_disclosures: [AI-assisted support response]
+incident_response:
+  scope_violation_action: block_and_log

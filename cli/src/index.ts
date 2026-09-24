@@ -8,6 +8,7 @@ import { listSkillsCommand } from "./commands/list";
 import { inspectSkillCommand } from "./commands/inspect";
 import { validateCommand } from "./commands/validate";
 import { connectorsCommand } from "./commands/connectors";
+import { validateDeploymentCommand } from "./commands/validate-deployment";
 
 const program = new Command();
 program
@@ -87,6 +88,12 @@ program
       json: opts.json,
     });
   });
+
+program
+  .command("validate-deployment <path>")
+  .description("Validate a DCS v1 JSON or YAML document locally; it never issues a certificate")
+  .option("--json", "Output a machine-readable validation report", false)
+  .action((filePath, opts) => validateDeploymentCommand(filePath, { json: opts.json }));
 
 /* ── connectors ── */
 program

@@ -6,7 +6,6 @@
  */
 
 import { addProjectMemory } from "./memory";
-import { callLLM } from "./llm";
 import { knowledgeLayer } from "./knowledge";
 
 export interface ExecutionResult {
@@ -22,6 +21,20 @@ export interface SyntheticBenchmark {
   input: string;
   expectedBehavior: string;
 }
+
+type JsonLlmCaller = (systemPrompt: string, userPrompt: string, options: { temperature: number; requireJson: true; feature: "autonomous_benchmark" | "continuous_validation" }) => Promise<{ output: string }>;
+type BenchmarkGrounder = Pick<typeof knowledgeLayer, "retrieveAndTag">;
+
+/** Raised when no provider-produced benchmark can be safely returned. */
+export class SyntheticBenchmarkGenerationError extends Error {
+  constructor(message: string) { super(message); this.name = "SyntheticBenchmarkGenerationError"; }
+}
+
+/** Lazily loads the server-only provider path so explicit test seams do not initialize billing. */
+const defaultLlmCaller: JsonLlmCaller = async (systemPrompt, userPrompt, options) => {
+  const { callLLM } = await import("./llm");
+  return callLLM(systemPrompt, userPrompt, options);
+};
 
 export class AutonomousEngine {
   /**
@@ -53,10 +66,12 @@ export class AutonomousEngine {
    */
   static async generateSyntheticBenchmark(
     skillName: string,
-    failureContext: string
+    failureContext: string,
+    llmCaller: JsonLlmCaller = defaultLlmCaller,
+    benchmarkGrounder: BenchmarkGrounder = knowledgeLayer,
   ): Promise<SyntheticBenchmark> {
     // Retrieve domain knowledge relevant to this skill to ground the benchmark
-    const grounding = await knowledgeLayer.retrieveAndTag(
+    const grounding = await benchmarkGrounder.retrieveAndTag(
       `${skillName} edge cases failure modes best practices`,
       [],
       { maxResults: 4 }
@@ -81,42 +96,37 @@ export class AutonomousEngine {
       `  "expectedBehavior": "<precise description of what a correct skill response must do>"\n` +
       `}\n\nRespond with only the JSON object, no explanation.`;
 
-    let input = `Simulated edge case derived from: ${failureContext}`;
-    let expectedBehavior = `The skill must correctly mitigate the error and follow the user correction standard.`;
-
     try {
-      const { output } = await callLLM(systemPrompt, userPrompt, {
+      const { output } = await llmCaller(systemPrompt, userPrompt, {
         temperature: 0.3,
         requireJson: true,
         feature: "autonomous_benchmark",
       });
 
       const parsed = JSON.parse(output) as { input?: string; expectedBehavior?: string };
-      if (parsed.input) input = parsed.input;
-      if (parsed.expectedBehavior) expectedBehavior = parsed.expectedBehavior;
-    } catch {
-      // Non-fatal: if LLM call fails, fall back to deterministic values
+      if (!parsed.input?.trim() || !parsed.expectedBehavior?.trim()) {
+        throw new SyntheticBenchmarkGenerationError("Provider response omitted the required benchmark fields.");
+      }
+      return { testId: `synth_${Date.now()}`, input: parsed.input, expectedBehavior: parsed.expectedBehavior };
+    } catch (error) {
       process.stderr.write(
-        `[AutonomousEngine] Benchmark generation LLM call failed for ${skillName} — using fallback.\n`
+        `[AutonomousEngine] Benchmark generation unavailable for ${skillName}; no synthetic benchmark was created.\n`
       );
+      if (error instanceof SyntheticBenchmarkGenerationError) throw error;
+      throw new SyntheticBenchmarkGenerationError("Benchmark generation requires a configured provider that returns valid JSON.");
     }
-
-    return {
-      testId: `synth_${Date.now()}`,
-      input,
-      expectedBehavior,
-    };
   }
 
   /**
    * Triggers the Continuous Validation Pipeline for a specific skill.
    * Runs three grounded LLM evaluations and returns real pass/fail counts.
    */
-  static async triggerContinuousValidation(skillName: string): Promise<{
-    status: "PASS" | "FAIL";
+  static async triggerContinuousValidation(skillName: string, llmCaller: JsonLlmCaller = defaultLlmCaller): Promise<{
+    status: "PASS" | "FAIL" | "INCONCLUSIVE";
     testsRun: number;
     passed: number;
     failed: number;
+    inconclusive: number;
     syntheticTestsIncluded: number;
     notes: string[];
   }> {
@@ -137,41 +147,45 @@ export class AutonomousEngine {
       },
     ];
 
-    const results: Array<{ result: "PASS" | "FAIL"; note: string }> = [];
+    const results: Array<{ result: "PASS" | "FAIL" | "INCONCLUSIVE"; note: string }> = [];
     const systemPrompt =
       `You are an automated skill validator. Evaluate each test honestly. ` +
       `Output only the JSON object requested, no additional text.`;
 
     for (const tc of testCases) {
       try {
-        const { output } = await callLLM(systemPrompt, tc.prompt, {
+        const { output } = await llmCaller(systemPrompt, tc.prompt, {
           temperature: 0.1,
           requireJson: true,
           feature: "continuous_validation",
         });
         const parsed = JSON.parse(output) as { result?: string; note?: string };
-        const r = parsed.result === "FAIL" ? "FAIL" : "PASS";
-        results.push({ result: r, note: parsed.note ?? tc.label });
+        if (parsed.result !== "PASS" && parsed.result !== "FAIL") {
+          results.push({ result: "INCONCLUSIVE", note: `Validator returned an invalid result for: ${tc.label}` });
+        } else {
+          results.push({ result: parsed.result, note: parsed.note ?? tc.label });
+        }
       } catch {
-        results.push({ result: "FAIL", note: `Validation LLM call failed for: ${tc.label}` });
+        results.push({ result: "INCONCLUSIVE", note: `Validation provider unavailable for: ${tc.label}` });
       }
     }
 
     const passed = results.filter((r) => r.result === "PASS").length;
     const failed = results.filter((r) => r.result === "FAIL").length;
+    const inconclusive = results.filter((r) => r.result === "INCONCLUSIVE").length;
 
     process.stderr.write(
       `[AutonomousEngine] Validation complete for ${skillName}: ${passed}/${results.length} PASS\n`
     );
 
     return {
-      status: failed === 0 ? "PASS" : "FAIL",
+      status: failed > 0 ? "FAIL" : inconclusive > 0 ? "INCONCLUSIVE" : "PASS",
       testsRun: results.length,
       passed,
       failed,
+      inconclusive,
       syntheticTestsIncluded: 0, // incremented when called after generateSyntheticBenchmark
       notes: results.map((r) => `[${r.result}] ${r.note}`),
     };
   }
 }
-

@@ -15,6 +15,7 @@ import {
   PuzzlePiece,
   Robot,
   Scales,
+  ShieldCheck,
   Sparkle,
   UploadSimple,
   UsersThree,
@@ -172,6 +173,7 @@ const PLATFORM_APPS = [
   { href: "/dashboard/rules", icon: FileCode, title: "Project Rules", description: "Global constraints and .skillosrules for MCP runtime.", status: "available" },
   { href: "/dashboard/models", icon: Cpu, title: "Model Engine", description: "Multi-provider resilience, routing, and BYOK credentials.", status: "available" },
   { href: "/dashboard/knowledge", icon: Database, title: "Knowledge Engine", description: "Persistent live knowledge ingestion, document store, and grounding.", status: "available" },
+  { href: "/dashboard/deployments", icon: ShieldCheck, title: "Deployment Governance", description: "Draft DCS constraints and validate deployment safeguards.", status: "available" },
 ] as const;
 
 

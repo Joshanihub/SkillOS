@@ -41,12 +41,14 @@ export async function promoteSkill(
   }
 
   const dispatchResults = await dispatcher.dispatchAll(event);
-  event.status = "dispatched";
+  const failedTargets = Object.values(dispatchResults).filter((result) => !result.success);
+  event.status = failedTargets.length === 0 ? "dispatched" : "failed";
 
   return {
-    success: true,
+    success: failedTargets.length === 0,
     event,
     dispatchResults,
     promotedAt: event.timestamp,
+    error: failedTargets.length > 0 ? `Propagation incomplete: ${failedTargets.map((result) => result.target).join(", ")}.` : undefined,
   };
 }

@@ -136,3 +136,16 @@ test("allows admin override with documented reason", () => {
   assert.equal(result.eligible, true);
   assert.ok(result.reasons.some((r) => r.includes("INC-4091")));
 });
+
+test("does not report a promotion successful when any propagation target fails", async () => {
+  const context: PromotionEvaluationContext = {
+    skillSlug: "agentic-orchestrator", currentStage: "experimental", tier: 4, targetStage: "stable", trigger: "biv_certified", bivReport: mockBivReport, securityAudit: mockSecurityAudit,
+  };
+  const dispatcher = new PromotionEventDispatcher({
+    filesystem: { dispatch: async () => ({ success: true }) }, database: { dispatch: async () => ({ success: true }) }, web: { dispatch: async () => ({ success: false, message: "cache unavailable" }) }, cli: { dispatch: async () => ({ success: true }) }, mcp: { dispatch: async () => ({ success: true }) },
+  });
+  const outcome = await promoteSkill(context, dispatcher);
+  assert.equal(outcome.success, false);
+  assert.equal(outcome.event.status, "failed");
+  assert.match(outcome.error ?? "", /web/);
+});
