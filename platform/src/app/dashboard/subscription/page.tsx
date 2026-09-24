@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { isBillingEnabled } from "@/lib/billing-availability";
+import { getBillingProvider } from "@/lib/billing-availability";
 import SubscriptionDashboard from "./SubscriptionDashboard";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Subscription & Billing — SkillOS",
-  description: "View current plan, manage renewals via Stripe, or upgrade your organization's capability.",
+  description: "View your current plan and upgrade through a configured payment provider.",
 };
 
 interface PageProps {
@@ -31,6 +31,7 @@ export default async function SubscriptionPage(props: PageProps) {
     cancelled: typeof rawSearchParams.cancelled === "string" ? rawSearchParams.cancelled : undefined,
     canceled: typeof rawSearchParams.canceled === "string" ? rawSearchParams.canceled : undefined,
     session_id: typeof rawSearchParams.session_id === "string" ? rawSearchParams.session_id : undefined,
+    paystack_reference: typeof rawSearchParams.paystack_reference === "string" ? rawSearchParams.paystack_reference : undefined,
   };
 
   const todayStart = new Date();
@@ -78,7 +79,7 @@ export default async function SubscriptionPage(props: PageProps) {
       }
     : null;
 
-  const billingEnabled = isBillingEnabled();
+  const billingProvider = getBillingProvider();
 
   return (
     <SubscriptionDashboard
@@ -90,7 +91,7 @@ export default async function SubscriptionPage(props: PageProps) {
         orgSlug: session.user.orgSlug,
       }}
       subscription={serializedSubscription}
-      billingEnabled={billingEnabled}
+      billingProvider={billingProvider}
       searchParams={searchParams}
       quotaMetrics={quotaMetrics}
     />

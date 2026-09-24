@@ -67,6 +67,7 @@ model User {
   memoryRecords  MemoryRecord[]
   projectIntelligenceRecords ProjectIntelligenceRecord[]
   founderKnowledgeItems FounderKnowledgeItem[]
+  paymentAttempts PaymentAttempt[]
 }
 
 model Account {
@@ -114,7 +115,7 @@ model Subscription {
   status               String    @default("active") // "active" | "past_due" | "cancelled" | "trialing"
   // Vertical add-ons (stored as comma-separated string for SQLite; JSON array in Postgres)
   verticalAddons       String    @default("") // "healthcare,fintech,legal"
-  paymentProvider      String?   // "stripe" | "lemon_squeezy" | "paddle"
+  paymentProvider      String?   // "stripe" | "paystack" | "lemon_squeezy" | "paddle"
   paymentCustomerId    String?
   paymentSubscriptionId String?
   currentPeriodStart   DateTime?
@@ -128,6 +129,36 @@ model Subscription {
 
   @@index([plan])
   @@index([status])
+}
+
+// ─── Payment Attempts ───────────────────────────────────────────────────────
+//
+// Provider callbacks are never treated as proof of payment by themselves. A
+// PaymentAttempt records the exact plan, currency, and minor-unit amount that
+// SkillOS expects, so the server can compare them against the provider's verify
+// API response before granting a paid entitlement.
+model PaymentAttempt {
+  id                    String   @id @default(cuid())
+  userId                String
+  provider              String   // "paystack"
+  reference             String   @unique
+  plan                  String   // "pro" | "team"
+  interval              String   // "monthly" | "annual"
+  expectedAmount        Int      // minor currency unit, never a floating-point amount
+  currency              String
+  status                String   @default("initialized") // "initialized" | "pending" | "verified" | "failed"
+  providerTransactionId String?
+  providerCustomerId    String?
+  providerSubscriptionId String?
+  failureCode           String?
+  verifiedAt            DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([provider, status])
 }
 
 // ─── Organisation / Team Management ──────────────────────────────────────────

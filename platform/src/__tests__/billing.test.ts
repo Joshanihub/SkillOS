@@ -13,9 +13,11 @@ import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { isBillingEnabled } from "../lib/billing-availability";
+import { isPaystackBillingEnabled } from "../lib/paystack";
 import { POST as checkoutHandler } from "../app/api/billing/checkout/route";
 import { POST as portalHandler } from "../app/api/billing/portal/route";
 import { POST as webhookHandler } from "../app/api/billing/webhook/route";
+import { POST as paystackWebhookHandler } from "../app/api/billing/paystack/webhook/route";
 
 describe("Billing Availability Guard (isBillingEnabled)", () => {
   const originalEnv = { ...process.env };
@@ -154,5 +156,62 @@ describe("Webhook Route (/api/billing/webhook) Error Contract", () => {
     const data = await res.json();
     assert.equal(data.code, "INVALID_SIGNATURE");
     assert.ok(data.error);
+  });
+});
+
+describe("Paystack Billing Guard and Webhook Error Contract", () => {
+  const originalEnv = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  test("returns false until the explicit flag, secret, prices, and amounts exist", () => {
+    delete process.env.PAYSTACK_SECRET_KEY;
+    delete process.env.PAYSTACK_API_KEY;
+    delete process.env.PAYSTACK_PLAN_PRO_MONTHLY;
+    delete process.env.PAYSTACK_AMOUNT_PRO_MONTHLY;
+    process.env.PAYSTACK_BILLING_ENABLED = "true";
+    assert.equal(isPaystackBillingEnabled(), false);
+
+    process.env.PAYSTACK_SECRET_KEY = "sk_test_server_only";
+    process.env.PAYSTACK_CURRENCY = "KES";
+    process.env.PAYSTACK_CALLBACK_URL = "https://app.example.test/dashboard/subscription";
+    process.env.PAYSTACK_WEBHOOK_URL = "https://app.example.test/api/billing/paystack/webhook";
+    process.env.PAYSTACK_PLAN_PRO_MONTHLY = "PLN_pro_monthly";
+    process.env.PAYSTACK_AMOUNT_PRO_MONTHLY = "2900";
+    process.env.PAYSTACK_PLAN_PRO_ANNUAL = "PLN_pro_annual";
+    process.env.PAYSTACK_AMOUNT_PRO_ANNUAL = "29000";
+    process.env.PAYSTACK_PLAN_TEAM_MONTHLY = "PLN_team_monthly";
+    process.env.PAYSTACK_AMOUNT_TEAM_MONTHLY = "9900";
+    process.env.PAYSTACK_PLAN_TEAM_ANNUAL = "PLN_team_annual";
+    process.env.PAYSTACK_AMOUNT_TEAM_ANNUAL = "99000";
+    assert.equal(isPaystackBillingEnabled(), true);
+  });
+
+  test("rejects a Paystack webhook when the secret is unset", async () => {
+    delete process.env.PAYSTACK_SECRET_KEY;
+    delete process.env.PAYSTACK_API_KEY;
+    const request = new NextRequest("http://localhost:3000/api/billing/paystack/webhook", {
+      method: "POST",
+      body: "raw_payload",
+    });
+
+    const response = await paystackWebhookHandler(request);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, "WEBHOOK_NOT_CONFIGURED");
+  });
+
+  test("rejects an invalid Paystack raw-body signature", async () => {
+    process.env.PAYSTACK_SECRET_KEY = "sk_test_server_only";
+    const request = new NextRequest("http://localhost:3000/api/billing/paystack/webhook", {
+      method: "POST",
+      body: JSON.stringify({ event: "charge.success" }),
+      headers: { "x-paystack-signature": "00" },
+    });
+
+    const response = await paystackWebhookHandler(request);
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, "INVALID_SIGNATURE");
   });
 });

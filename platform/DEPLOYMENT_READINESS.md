@@ -22,6 +22,7 @@ live. Features fail closed when their corresponding entries are absent.
 | Skill Studio extraction and workflow model steps | OpenAI, Anthropic, Gemini, Mistral, or OpenRouter | At least one provider key with available quota | A manually approved test run completes without a simulated response |
 | Durable workflow execution | Inngest | production event key/signing configuration and sufficient plan limits | A queued run reaches a terminal state once, with no duplicate execution |
 | Billing | Stripe | `BILLING_ENABLED=true`, Stripe secret/webhook keys, price IDs | Checkout, webhook, and customer portal succeed in Stripe test mode before live mode |
+| Billing | Paystack | Live secret key, currency, and matching plan codes plus minor-unit amounts | A test payment is independently verified before `PAYSTACK_BILLING_ENABLED=true` |
 | Email | Resend | `RESEND_API_KEY` and a verified sending domain | A transactional email is accepted and delivered |
 | Provider-specific connectors | GitHub, Slack, databases, M-Pesa, and others | User-owned credentials plus each provider's scopes and, for OAuth, callback/app setup | An explicit `test_connector` result reports `provider_verified` |
 
@@ -31,6 +32,17 @@ live. Features fail closed when their corresponding entries are absent.
 2. Set approval-required workflows to true.
 3. Confirm error alerts and retry paths without spending production funds.
 4. Rotate any credential that was copied into a local test shell or external tool.
+
+### Paystack deployment notes
+
+Set `PAYSTACK_CALLBACK_URL` to the public `/dashboard/subscription` URL and
+`PAYSTACK_WEBHOOK_URL` to the public `/api/billing/paystack/webhook` URL, then
+enter the webhook URL in the Paystack dashboard. A Paystack browser callback
+never activates a plan by itself: SkillOS verifies the provider transaction and
+matches its reference, amount, currency, and user metadata before it updates the
+subscription. Paystack subscription availability depends on the account country
+and payment channel, so confirm the intended recurring method in the Paystack
+dashboard before turning the dedicated feature flag on.
 
 ## Boundaries intentionally still enforced
 

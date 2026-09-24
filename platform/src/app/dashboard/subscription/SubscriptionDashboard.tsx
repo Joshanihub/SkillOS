@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -46,12 +46,13 @@ interface SubscriptionDashboardProps {
     orgSlug?: string | null;
   };
   subscription: SubscriptionData | null;
-  billingEnabled: boolean;
+  billingProvider: "stripe" | "paystack" | null;
   searchParams: {
     success?: string;
     cancelled?: string;
     canceled?: string;
     session_id?: string;
+    paystack_reference?: string;
   };
   quotaMetrics: QuotaMetrics;
 }
@@ -82,7 +83,7 @@ const PLAN_INFO: Record<string, { name: string; tag: string; description: string
 export default function SubscriptionDashboard({
   user,
   subscription,
-  billingEnabled,
+  billingProvider,
   searchParams,
   quotaMetrics,
 }: SubscriptionDashboardProps) {
@@ -92,6 +93,8 @@ export default function SubscriptionDashboard({
   const [errorNotice, setErrorNotice] = useState<{ message: string; code?: string } | null>(null);
   const [showSuccess, setShowSuccess] = useState(Boolean(searchParams.success));
   const [showCancelled, setShowCancelled] = useState(Boolean(searchParams.cancelled || searchParams.canceled));
+  const billingEnabled = billingProvider !== null;
+  const providerName = billingProvider === "paystack" ? "Paystack" : "Stripe";
 
   const currentPlan = (subscription?.plan ?? user.plan ?? "free").toLowerCase();
   const subscriptionStatus = subscription?.status ?? "active";
@@ -110,11 +113,45 @@ export default function SubscriptionDashboard({
     }
   };
 
+  useEffect(() => {
+    const reference = searchParams.paystack_reference;
+    if (!reference) return;
+
+    let cancelled = false;
+    setErrorNotice(null);
+    setLoadingPlan("paystack-verification");
+    fetch(`/api/billing/paystack/verify?reference=${encodeURIComponent(reference)}`, { cache: "no-store" })
+      .then(async (response) => ({ response, payload: await response.json() as { error?: string; code?: string; verified?: boolean } }))
+      .then(({ response, payload }) => {
+        if (cancelled) return;
+        if (!response.ok || !payload.verified) {
+          setErrorNotice({
+            message: payload.error || "Payment has not been verified. Your SkillOS plan has not changed.",
+            code: payload.code || "PAYSTACK_VERIFY_FAILED",
+          });
+          return;
+        }
+        setShowSuccess(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setErrorNotice({
+            message: "Paystack verification could not be reached. Your SkillOS plan has not changed.",
+            code: "NETWORK_ERROR",
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPlan(null);
+      });
+    return () => { cancelled = true; };
+  }, [searchParams.paystack_reference]);
+
   const handleUpgrade = async (targetPlan: "pro" | "team") => {
     setErrorNotice(null);
     if (!billingEnabled) {
       setErrorNotice({
-        message: "Billing checkout is not enabled in this environment. Configure Stripe credentials to activate live transactions.",
+        message: "Billing checkout is not enabled in this environment. Configure a supported payment provider before accepting live transactions.",
         code: "BILLING_DISABLED",
       });
       return;
@@ -122,7 +159,8 @@ export default function SubscriptionDashboard({
 
     setLoadingPlan(targetPlan);
     try {
-      const res = await fetch("/api/billing/checkout", {
+      const checkoutPath = billingProvider === "paystack" ? "/api/billing/paystack/checkout" : "/api/billing/checkout";
+      const res = await fetch(checkoutPath, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ plan: targetPlan, interval }),
@@ -131,7 +169,7 @@ export default function SubscriptionDashboard({
       const data = await res.json();
       if (!res.ok) {
         setErrorNotice({
-          message: data.error || "Failed to initiate Stripe Checkout session.",
+          message: data.error || `Failed to initiate ${providerName} checkout.`,
           code: data.code || "CHECKOUT_FAILED",
         });
         setLoadingPlan(null);
@@ -141,7 +179,7 @@ export default function SubscriptionDashboard({
       if (data.url) {
         window.location.href = data.url;
       } else {
-        setErrorNotice({ message: "No checkout URL returned from billing service.", code: "NO_URL" });
+        setErrorNotice({ message: `No checkout URL returned from ${providerName}.`, code: "NO_URL" });
         setLoadingPlan(null);
       }
     } catch (err) {
@@ -155,8 +193,16 @@ export default function SubscriptionDashboard({
     setErrorNotice(null);
     if (!billingEnabled) {
       setErrorNotice({
-        message: "Customer portal is not enabled in this environment. Configure Stripe credentials to activate portal sessions.",
+        message: "Customer portal is not enabled in this environment.",
         code: "BILLING_DISABLED",
+      });
+      return;
+    }
+
+    if (billingProvider !== "stripe") {
+      setErrorNotice({
+        message: "Self-service billing management is not available for this payment rail yet. Contact support to change or cancel a Paystack subscription.",
+        code: "PORTAL_UNAVAILABLE",
       });
       return;
     }
@@ -204,7 +250,7 @@ export default function SubscriptionDashboard({
         </div>
         <h1>Subscription &amp; Billing</h1>
         <p className={styles.headerSubtitle}>
-          Inspect your active plan, manage renewal schedules and payment methods via Stripe, or upgrade your organization&apos;s governance capacity.
+          Inspect your active plan and upgrade through the payment provider enabled by your operator.
         </p>
       </header>
 
@@ -216,7 +262,7 @@ export default function SubscriptionDashboard({
           <div style={{ flexGrow: 1 }}>
             <div className={styles.bannerTitle}>Subscription Activated</div>
             <p className={styles.bannerText}>
-              Your checkout completed successfully. Your plan quotas and entitlements have been synchronized with the live ledger.
+              Your payment was verified server-side. Your plan quotas and entitlements have been synchronized with the live ledger.
             </p>
           </div>
           <button
@@ -276,7 +322,7 @@ export default function SubscriptionDashboard({
           <div>
             <div className={styles.bannerTitle}>Self-Hosted / Staging Deployment</div>
             <p className={styles.bannerText}>
-              Stripe billing is not configured in this environment (<code>BILLING_ENABLED=false</code>). Plan quotas reflect the database record directly. In production, setting Stripe API keys activates live payment processing.
+              No payment provider is fully configured in this environment. Plan quotas reflect the database record directly. Live processing requires an explicitly enabled provider and its webhook secret.
             </p>
           </div>
         </div>
@@ -314,8 +360,8 @@ export default function SubscriptionDashboard({
               <button
                 type="button"
                 onClick={handleOpenPortal}
-                disabled={portalLoading || !billingEnabled}
-                className={`btn btn--secondary ${!billingEnabled ? styles.actionBtnDisabled : ""}`}
+                disabled={portalLoading || !billingEnabled || billingProvider !== "stripe"}
+                className={`btn btn--secondary ${(!billingEnabled || billingProvider !== "stripe") ? styles.actionBtnDisabled : ""}`}
                 id="manage-billing-portal-btn"
               >
                 {portalLoading ? (
@@ -401,7 +447,7 @@ export default function SubscriptionDashboard({
               onClick={() => setInterval("annual")}
             >
               Annual
-              <span className={styles.discountBadge}>Save 20%</span>
+              {billingProvider !== "paystack" && <span className={styles.discountBadge}>Save 20%</span>}
             </button>
           </div>
         </div>
@@ -421,10 +467,10 @@ export default function SubscriptionDashboard({
 
             <div className={styles.cardPricing}>
               <span className={styles.cardPrice}>
-                {interval === "monthly" ? "$29" : "$290"}
+                {billingProvider === "paystack" ? "At checkout" : interval === "monthly" ? "$29" : "$290"}
               </span>
               <span className={styles.cardInterval}>
-                {interval === "monthly" ? "/ month" : "/ year (2 mo free)"}
+                {billingProvider === "paystack" ? "Paystack plan price" : interval === "monthly" ? "/ month" : "/ year (2 mo free)"}
               </span>
             </div>
 
@@ -468,7 +514,7 @@ export default function SubscriptionDashboard({
                   {loadingPlan === "pro" ? (
                     <>
                       <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
-                      Redirecting to Stripe...
+                      Redirecting to {providerName}...
                     </>
                   ) : (
                     <>
@@ -492,10 +538,10 @@ export default function SubscriptionDashboard({
 
             <div className={styles.cardPricing}>
               <span className={styles.cardPrice}>
-                {interval === "monthly" ? "$99" : "$990"}
+                {billingProvider === "paystack" ? "At checkout" : interval === "monthly" ? "$99" : "$990"}
               </span>
               <span className={styles.cardInterval}>
-                {interval === "monthly" ? "/ month · 10 seats" : "/ year · 10 seats"}
+                {billingProvider === "paystack" ? "Paystack plan price" : interval === "monthly" ? "/ month · 10 seats" : "/ year · 10 seats"}
               </span>
             </div>
 
@@ -539,7 +585,7 @@ export default function SubscriptionDashboard({
                   {loadingPlan === "team" ? (
                     <>
                       <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
-                      Redirecting to Stripe...
+                      Redirecting to {providerName}...
                     </>
                   ) : (
                     <>
