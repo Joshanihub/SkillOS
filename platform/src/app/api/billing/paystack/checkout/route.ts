@@ -51,6 +51,41 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "A verified account email is required for Paystack checkout.", code: "EMAIL_REQUIRED" }, { status: 409 });
   }
 
+  // Paystack subscriptions do not yet have a self-service plan-change flow in
+  // SkillOS. Starting another checkout would create a second billing mandate,
+  // so reject it before creating a provider transaction. The sales/support
+  // route handles upgrades, downgrades, interval changes, and cancellations.
+  const [activeSubscription, recentAttempt] = await Promise.all([
+    prisma.subscription.findUnique({
+      where: { userId: session.user.id },
+      select: { plan: true, status: true, paymentProvider: true },
+    }),
+    prisma.paymentAttempt.findFirst({
+      where: {
+        userId: session.user.id,
+        provider: "paystack",
+        status: { in: ["initialized", "pending"] },
+        createdAt: { gte: new Date(Date.now() - 30 * 60 * 1_000) },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { plan: true, interval: true },
+    }),
+  ]);
+
+  if (activeSubscription?.paymentProvider === "paystack" && activeSubscription.status === "active" && activeSubscription.plan !== "free") {
+    return NextResponse.json({
+      error: "You already have an active Paystack subscription. Contact billing support to change plans, switch billing intervals, or cancel without creating a second subscription.",
+      code: "ACTIVE_SUBSCRIPTION_EXISTS",
+    }, { status: 409 });
+  }
+
+  if (recentAttempt) {
+    return NextResponse.json({
+      error: `A ${recentAttempt.plan} ${recentAttempt.interval} checkout is already in progress. Finish it or wait for it to expire before starting another checkout.`,
+      code: "CHECKOUT_IN_PROGRESS",
+    }, { status: 409 });
+  }
+
   try {
     const configuration = getPaystackPlanConfiguration(parsedRequest.plan, parsedRequest.interval);
     // Paystack permits alphanumeric references plus '.', '=', and '-'.

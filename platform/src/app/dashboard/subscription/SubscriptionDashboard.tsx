@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -17,6 +18,7 @@ import {
   XCircle,
 } from "@phosphor-icons/react";
 import styles from "./Subscription.module.css";
+import { priceForInterval } from "@/lib/plan-pricing";
 
 export interface SubscriptionData {
   id: string;
@@ -87,6 +89,7 @@ export default function SubscriptionDashboard({
   searchParams,
   quotaMetrics,
 }: SubscriptionDashboardProps) {
+  const router = useRouter();
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [portalLoading, setPortalLoading] = useState(false);
@@ -98,6 +101,7 @@ export default function SubscriptionDashboard({
 
   const currentPlan = (subscription?.plan ?? user.plan ?? "free").toLowerCase();
   const subscriptionStatus = subscription?.status ?? "active";
+  const hasActivePaystackSubscription = subscription?.paymentProvider === "paystack" && subscriptionStatus === "active" && currentPlan !== "free";
   const planDetails = PLAN_INFO[currentPlan] ?? PLAN_INFO.free;
 
   const formatDate = (iso: string | null) => {
@@ -132,6 +136,11 @@ export default function SubscriptionDashboard({
           return;
         }
         setShowSuccess(true);
+        // The server-rendered subscription was loaded before this browser-side
+        // verification. Replace the one-time reference and refresh so plan
+        // cards and entitlements cannot continue to show a stale free tier.
+        router.replace("/dashboard/subscription?success=1");
+        router.refresh();
       })
       .catch(() => {
         if (!cancelled) {
@@ -145,7 +154,7 @@ export default function SubscriptionDashboard({
         if (!cancelled) setLoadingPlan(null);
       });
     return () => { cancelled = true; };
-  }, [searchParams.paystack_reference]);
+  }, [router, searchParams.paystack_reference]);
 
   const handleUpgrade = async (targetPlan: "pro" | "team") => {
     setErrorNotice(null);
@@ -356,12 +365,12 @@ export default function SubscriptionDashboard({
           </div>
 
           <div className={styles.planActions}>
-            {subscription?.paymentCustomerId ? (
+            {subscription?.paymentCustomerId && billingProvider === "stripe" ? (
               <button
                 type="button"
                 onClick={handleOpenPortal}
-                disabled={portalLoading || !billingEnabled || billingProvider !== "stripe"}
-                className={`btn btn--secondary ${(!billingEnabled || billingProvider !== "stripe") ? styles.actionBtnDisabled : ""}`}
+                disabled={portalLoading || !billingEnabled}
+                className="btn btn--secondary"
                 id="manage-billing-portal-btn"
               >
                 {portalLoading ? (
@@ -376,6 +385,11 @@ export default function SubscriptionDashboard({
                   </>
                 )}
               </button>
+            ) : hasActivePaystackSubscription ? (
+              <Link href="/contact?topic=billing" className="btn btn--secondary">
+                <ArrowUpRight size={16} aria-hidden="true" />
+                Contact Billing Support
+              </Link>
             ) : currentPlan === "free" ? (
               <a href="#available-plans" className="btn btn--primary">
                 <Lightning size={16} weight="fill" aria-hidden="true" />
@@ -447,7 +461,7 @@ export default function SubscriptionDashboard({
               onClick={() => setInterval("annual")}
             >
               Annual
-              {billingProvider !== "paystack" && <span className={styles.discountBadge}>Save 20%</span>}
+              <span className={styles.discountBadge}>Save 17%</span>
             </button>
           </div>
         </div>
@@ -467,10 +481,10 @@ export default function SubscriptionDashboard({
 
             <div className={styles.cardPricing}>
               <span className={styles.cardPrice}>
-                {billingProvider === "paystack" ? "At checkout" : interval === "monthly" ? "$29" : "$290"}
+                {`$${priceForInterval("pro", interval)}`}
               </span>
               <span className={styles.cardInterval}>
-                {billingProvider === "paystack" ? "Paystack plan price" : interval === "monthly" ? "/ month" : "/ year (2 mo free)"}
+                {interval === "monthly" ? "/ month" : "/ year (2 mo free)"}
               </span>
             </div>
 
@@ -503,6 +517,11 @@ export default function SubscriptionDashboard({
                   <ShieldCheck size={16} weight="fill" aria-hidden="true" />
                   Current Active Plan
                 </button>
+              ) : hasActivePaystackSubscription ? (
+                <Link href="/contact?topic=billing" className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>
+                  Contact Billing Support
+                  <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
               ) : (
                 <button
                   type="button"
@@ -538,10 +557,10 @@ export default function SubscriptionDashboard({
 
             <div className={styles.cardPricing}>
               <span className={styles.cardPrice}>
-                {billingProvider === "paystack" ? "At checkout" : interval === "monthly" ? "$99" : "$990"}
+                {`$${priceForInterval("team", interval)}`}
               </span>
               <span className={styles.cardInterval}>
-                {billingProvider === "paystack" ? "Paystack plan price" : interval === "monthly" ? "/ month · 10 seats" : "/ year · 10 seats"}
+                {interval === "monthly" ? "/ month · 10 seats" : "/ year · 10 seats (2 mo free)"}
               </span>
             </div>
 
@@ -574,6 +593,11 @@ export default function SubscriptionDashboard({
                   <ShieldCheck size={16} weight="fill" aria-hidden="true" />
                   Current Active Plan
                 </button>
+              ) : hasActivePaystackSubscription ? (
+                <Link href="/contact?topic=billing" className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>
+                  Contact Billing Support
+                  <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
               ) : (
                 <button
                   type="button"
@@ -642,14 +666,14 @@ export default function SubscriptionDashboard({
                   Current Active Plan
                 </button>
               ) : (
-                <a
-                  href="mailto:enterprise@founderskillos.xyz?subject=Enterprise%20Inquiry"
+                <Link
+                  href="/contact?topic=enterprise"
                   className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}
                   id="contact-enterprise-btn"
                 >
                   <span>Contact Sales</span>
                   <ArrowUpRight size={16} aria-hidden="true" />
-                </a>
+                </Link>
               )}
             </div>
           </div>

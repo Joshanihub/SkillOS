@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle, Clock, MinusCircle } from "@phosphor-icons/react/dist/ssr";
-import { isBillingEnabled } from "@/lib/billing-availability";
+import { getBillingProvider } from "@/lib/billing-availability";
+import { PLAN_PRICING } from "@/lib/plan-pricing";
 import { WaitlistForm } from "@/components/WaitlistForm";
 import PricingCTA from "@/components/PricingCTA";
 import styles from "./Pricing.module.css";
@@ -36,7 +37,7 @@ const PLANS = [
   {
     id: "pro",
     name: "Pro",
-    price: "$29",
+    price: `$${PLAN_PRICING.pro.monthlyUsd}`,
     period: "per month",
     description: "For professionals who need premium skills and connectors.",
     cta: "Start Pro",
@@ -58,10 +59,10 @@ const PLANS = [
   {
     id: "team",
     name: "Team",
-    price: "$99",
+    price: `$${PLAN_PRICING.team.monthlyUsd}`,
     period: "per month · up to 10 seats",
     description: "Shared quota across your whole team. Admin controls included.",
-    cta: "Start Team Trial",
+    cta: "Start Team",
     ctaHref: "/login?plan=team",
     highlight: false,
     features: [
@@ -84,7 +85,7 @@ const PLANS = [
     period: "contact us",
     description: "Unlimited usage, enterprise-only skills, SSO, on-prem, and SLA.",
     cta: "Contact Sales",
-    ctaHref: "mailto:enterprise@founderskillos.xyz",
+    ctaHref: "/contact?topic=enterprise",
     highlight: false,
     features: [
       "+ Everything in Team",
@@ -102,22 +103,23 @@ const PLANS = [
 ];
 
 const VERTICAL_ADDONS = [
-  { name: "Healthcare Pack", price: "$29/mo", features: ["HIPAA Compliance Specialist", "HL7 FHIR Specialist", "Clinical Documentation Specialist", "Patient Safety Auditor"] },
-  { name: "Fintech Pack", price: "$29/mo", features: ["Financial Compliance Specialist", "Payment Integration Specialist (M-Pesa, Paystack, Stripe)", "Risk & Fraud Detection", "Open Banking Specialist"] },
-  { name: "Legal Pack", price: "$29/mo", features: ["Contract Review Specialist", "Legal Research Specialist", "Legal Document Drafter", "Compliance Monitoring Specialist"] },
+  { name: "Healthcare Pack", price: "Not for sale yet", features: ["HIPAA Compliance Specialist", "HL7 FHIR Specialist", "Clinical Documentation Specialist", "Patient Safety Auditor"] },
+  { name: "Fintech Pack", price: "Not for sale yet", features: ["Financial Compliance Specialist", "Payment Integration Specialist (M-Pesa, Paystack, Stripe)", "Risk & Fraud Detection", "Open Banking Specialist"] },
+  { name: "Legal Pack", price: "Not for sale yet", features: ["Contract Review Specialist", "Legal Research Specialist", "Legal Document Drafter", "Compliance Monitoring Specialist"] },
 ];
 
 const FAQS = [
   { q: "Does the free tier require a credit card?", a: "No. Sign in with GitHub or Google and you're in. No card until you upgrade." },
   { q: "What counts as a 'skill activation'?", a: "Each call to activate_skill or chain_skills (via MCP or API) that successfully loads a skill. Browse, search, and info calls are never counted." },
   { q: "When does my daily quota reset?", a: "At midnight UTC every day. You'll see the exact reset time in your dashboard when you're close to the limit." },
-  { q: "Can I cancel anytime?", a: "When paid billing is enabled, cancellation will be managed through the provider portal. Until then, no paid plan can be purchased." },
+  { q: "Can I cancel or change my plan?", a: "Stripe subscriptions can be managed through its customer portal. Paystack subscription changes are handled through SkillOS billing support so a second payment mandate is never created accidentally." },
   { q: "Is SkillOS open source?", a: "The registry uses the licenses declared with its skill definitions. The platform licensing is stated in the site footer and repository documentation." },
   { q: "Do vertical add-ons require a base plan?", a: "Vertical add-ons are planned and are not available for purchase yet." },
 ];
 
 export default async function PricingPage() {
-  const billingConfigured = isBillingEnabled();
+  const billingProvider = getBillingProvider();
+  const billingConfigured = billingProvider !== null;
 
   return (
     <div className="section">
@@ -161,13 +163,14 @@ export default async function PricingPage() {
               <p className={styles.description}>
                 {plan.description}
               </p>
-              {/* Billing active + paid plan: use PricingCTA to initiate Stripe Checkout.
+              {/* Billing active + paid plan: use PricingCTA to initiate the selected provider checkout.
                   Billing inactive, or free/enterprise: static link / disabled button. */}
               {billingConfigured && (plan.id === "pro" || plan.id === "team") ? (
                 <PricingCTA
                   plan={plan.id as "pro" | "team"}
                   label={plan.cta}
                   highlight={plan.highlight}
+                  billingProvider={billingProvider}
                 />
               ) : billingConfigured || plan.id === "free" ? (
                 <Link
@@ -201,9 +204,9 @@ export default async function PricingPage() {
         {/* Vertical Add-ons */}
         <div className={styles.addonsSection}>
           <div className={styles.addonsHeader}>
-            <h2>{billingConfigured ? "Vertical Add-ons" : "Planned Vertical Add-ons"}</h2>
+            <h2>Vertical Add-ons — planned</h2>
             <p>
-              {billingConfigured ? "Industry-specific premium skill packs. Available on Pro and above." : "These bundles describe intended coverage. They are not currently sold or activated."}
+              These bundles describe intended coverage only. They are not currently sold or activated, so upgrading a plan never implies that an add-on has been granted.
             </p>
           </div>
           <div className={styles.addonsGrid}>
@@ -211,7 +214,7 @@ export default async function PricingPage() {
               <div key={addon.name} className={styles.addonCard} id={`addon-${addon.name.toLowerCase().replace(/\s+/g, "-")}`}>
                 <div className={styles.addonHeader}>
                   <h3 className={styles.addonTitle}>{addon.name}</h3>
-                  <span className={styles.addonPrice}>{billingConfigured ? addon.price : "Planned"}</span>
+                  <span className={styles.addonPrice}>{addon.price}</span>
                 </div>
                 <ul className={styles.featureList}>
                   {addon.features.map((f) => (

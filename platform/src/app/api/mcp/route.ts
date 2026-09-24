@@ -513,6 +513,8 @@ export async function POST(req: NextRequest) {
 
         const skills = await prisma.skill.findMany({
           where: {
+            featureFlag: true,
+            status: { not: "deprecated" },
             tier: tier !== undefined ? tier : undefined,
             domain: domain ? { contains: domain, mode: "insensitive" } : undefined,
           },
@@ -570,6 +572,8 @@ export async function POST(req: NextRequest) {
 
         const record = await prisma.skill.findFirst({
           where: {
+            featureFlag: true,
+            status: { not: "deprecated" },
             OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
           },
         });
@@ -642,6 +646,8 @@ export async function POST(req: NextRequest) {
 
         const record = await prisma.skill.findFirst({
           where: {
+            featureFlag: true,
+            status: { not: "deprecated" },
             OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
           },
         });
@@ -1196,6 +1202,7 @@ export async function POST(req: NextRequest) {
         const skills = await prisma.skill.findMany({
           where: {
             featureFlag: true,
+            status: { not: "deprecated" },
             accessLevel: { in: ["ordinary", "premium", "enterprise_only"] },
             AND: [
               {

@@ -64,6 +64,8 @@ export async function GET(req: NextRequest) {
 
       const skill = await prisma.skill.findFirst({
         where: {
+          featureFlag: true,
+          status: { not: "deprecated" },
           OR: [
             { skillName: specificSkillName },
             { skillName: normalized },
@@ -124,6 +126,7 @@ export async function GET(req: NextRequest) {
     const skills = await prisma.skill.findMany({
       where: {
         featureFlag: true,
+        status: { not: "deprecated" },
         accessLevel: { in: allowedAccessLevels },
         ...(allowedSkillsList ? { skillName: { in: allowedSkillsList } } : {}),
       },

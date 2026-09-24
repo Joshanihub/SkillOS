@@ -22,6 +22,34 @@ export interface PaystackSettlement {
   alreadyVerified: boolean;
 }
 
+function subscriptionPeriod(interval: string, verifiedAt: Date): { start: Date; end: Date } {
+  const end = new Date(verifiedAt);
+  if (interval === "annual") end.setUTCFullYear(end.getUTCFullYear() + 1);
+  else end.setUTCMonth(end.getUTCMonth() + 1);
+  return { start: verifiedAt, end };
+}
+
+function paymentFailureForProviderStatus(status: string): { code: string; message: string } {
+  switch (status.toLowerCase()) {
+    case "abandoned":
+      return {
+        code: "PAYMENT_ABANDONED",
+        message: "Paystack recorded this checkout as abandoned. No charge was completed and your SkillOS plan has not changed.",
+      };
+    case "failed":
+    case "reversed":
+      return {
+        code: "PAYMENT_FAILED",
+        message: "Paystack did not complete this payment. Your SkillOS plan has not changed.",
+      };
+    default:
+      return {
+        code: "PAYMENT_PENDING",
+        message: "Paystack has not settled this payment yet. Your SkillOS plan will update only after server-side verification succeeds.",
+      };
+  }
+}
+
 function metadataUserId(transaction: PaystackVerifiedTransaction): string | null {
   const userId = transaction.metadata.skillos_user_id;
   return typeof userId === "string" && userId.length > 0 ? userId : null;
@@ -60,13 +88,18 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
   const userMatches = transactionUserId === expectedUserId;
 
   if (transaction.status !== "success") {
-    // Some rails redirect before settlement is final. Preserve a pending attempt
-    // so a subsequent, signed charge.success webhook can safely reconcile it.
-    await prisma.paymentAttempt.updateMany({
-      where: { id: paymentAttempt.id, status: "initialized" },
-      data: { status: "pending" },
-    });
-    throw new PaystackPaymentVerificationError("The Paystack payment is not settled yet.", "PAYMENT_PENDING");
+    const paymentFailure = paymentFailureForProviderStatus(transaction.status);
+    // A terminal failure must not hold the checkout lock. Non-terminal states
+    // stay pending so the signed charge.success webhook can reconcile them.
+    if (paymentFailure.code === "PAYMENT_PENDING") {
+      await prisma.paymentAttempt.updateMany({
+        where: { id: paymentAttempt.id, status: "initialized" },
+        data: { status: "pending" },
+      });
+    } else {
+      await markAttemptFailed(paymentAttempt.id, paymentFailure.code.toLowerCase());
+    }
+    throw new PaystackPaymentVerificationError(paymentFailure.message, paymentFailure.code);
   }
 
   if (!amountMatches || !currencyMatches || !referenceMatches || !userMatches) {
@@ -82,6 +115,8 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
   }
 
   const settlement = await prisma.$transaction(async (transactionClient) => {
+    const verifiedAt = new Date();
+    const period = subscriptionPeriod(paymentAttempt.interval, verifiedAt);
     const claimedAttempt = await transactionClient.paymentAttempt.updateMany({
       where: { id: paymentAttempt.id, status: { in: ["initialized", "pending"] } },
       data: {
@@ -89,7 +124,7 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
         providerTransactionId: transaction.id,
         providerCustomerId: transaction.customerCode,
         providerSubscriptionId: transaction.subscriptionCode,
-        verifiedAt: new Date(),
+        verifiedAt,
         failureCode: null,
       },
     });
@@ -111,6 +146,8 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
         paymentProvider: "paystack",
         paymentCustomerId: transaction.customerCode,
         paymentSubscriptionId: transaction.subscriptionCode ?? transaction.reference,
+        currentPeriodStart: period.start,
+        currentPeriodEnd: period.end,
         cancelAtPeriodEnd: false,
       },
       update: {
@@ -119,6 +156,8 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
         paymentProvider: "paystack",
         paymentCustomerId: transaction.customerCode,
         paymentSubscriptionId: transaction.subscriptionCode ?? transaction.reference,
+        currentPeriodStart: period.start,
+        currentPeriodEnd: period.end,
         cancelAtPeriodEnd: false,
       },
     });

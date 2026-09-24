@@ -9,6 +9,7 @@ import { getSkill } from "@/lib/skill-reader";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ShareSkillButton } from "@/components/ShareSkillButton";
+import { SkillActions } from "@/components/SkillActions";
 
 export async function generateMetadata(props: { params: Promise<{ skillName: string }> }): Promise<Metadata> {
   const params = await props.params;
@@ -52,7 +53,7 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
         { skillName: hyphenated },
       ],
     },
-    select: { accessLevel: true }
+    select: { accessLevel: true, featureFlag: true, status: true }
   });
   const accessLevel = dbSkill?.accessLevel ?? "ordinary";
 
@@ -74,6 +75,7 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
       }
     }
   }
+  const isActivatable = Boolean(dbSkill?.featureFlag && dbSkill.status !== "deprecated" && canViewBody);
 
   let tierColor = "var(--text-secondary)";
   let tierBg = "var(--bg-elevated)";
@@ -122,6 +124,11 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
             </div>
             <ShareSkillButton skillName={skill.skillName} displayName={skill.displayName} />
           </div>
+          <SkillActions
+            skillName={skill.skillName}
+            canActivate={isActivatable}
+            loginRequired={!session?.user}
+          />
         </div>
 
         <div style={{ display: "flex", gap: "2rem", flexWrap: "wrap", color: "var(--text-secondary)" }}>
@@ -149,7 +156,7 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
       </header>
 
       {canViewBody ? (
-        <article className={styles.markdown}>
+        <article id="skill-specification" className={styles.markdown}>
           {/* We use ReactMarkdown to render the raw skill documentation securely */}
           <ReactMarkdown>{skill.content}</ReactMarkdown>
         </article>
@@ -179,17 +186,9 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
         <p style={{ color: "var(--text-tertiary)", fontSize: "0.875rem", margin: 0 }}>
           Registry source: <code>{skill.filePath}</code>
         </p>
-        <button style={{
-          padding: "0.75rem 1.5rem",
-          backgroundColor: "var(--accent)",
-          color: "white",
-          borderRadius: "var(--radius-full)",
-          fontWeight: 600,
-          cursor: "not-allowed",
-          opacity: 0.7,
-        }} disabled>
-          Install Skill
-        </button>
+        <p style={{ color: "var(--text-tertiary)", fontSize: "0.875rem", margin: 0, textAlign: "right" }}>
+          SkillOS skills run through the web API or MCP connection; they are not local downloads.
+        </p>
       </div>
     </div>
   );

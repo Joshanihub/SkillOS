@@ -19,6 +19,7 @@
     "test:autonomous": "tsx --test src/lib/autonomous.test.ts",
     "test:approvals": "tsx --test src/app/api/approvals/request/route.test.ts src/app/api/approvals/respond/route.test.ts src/app/api/user/delegations/route.test.ts",
     "test:ai-costs": "tsx --test src/lib/ai-cost-tracker.test.ts",
+    "test:pricing": "tsx --test src/lib/plan-pricing.test.ts",
     "test:changelog": "tsx --test src/app/api/changelog/route.test.ts",
     "test:decision-accountability": "tsx --test src/lib/decision-accountability.test.ts",
     "test:dcs": "tsx --test src/lib/dcs/validator.test.ts src/lib/dcs/behavioral-monitor.test.ts src/app/api/dcs/validate/route.test.ts src/app/api/dcs/evaluate/route.test.ts",

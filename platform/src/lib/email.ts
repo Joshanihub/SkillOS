@@ -194,6 +194,7 @@ export async function sendContributionRejectedEmail(
 export async function sendUpgradeReceiptEmail(
   user: EmailUser,
   plan: string,
+  paymentProvider: "stripe" | "paystack" = "stripe",
 ): Promise<void> {
   const resend = getResend();
   if (!resend || !user.email) return;
@@ -204,7 +205,7 @@ export async function sendUpgradeReceiptEmail(
   const html = htmlShell(subject, `
     <p>Hi ${name},</p>
     <p>Your upgrade to the <span class="badge">${planLabel}</span> plan is confirmed. You now have access to premium skills, higher rate limits, and all plan features.</p>
-    <p>A receipt for this charge has been sent by Stripe separately. If you have billing questions, reply to this email with your account email and we'll look into it.</p>
+    <p>${paymentProvider === "stripe" ? "Stripe will send its payment receipt separately." : "Paystack will provide the payment confirmation for this charge."} If you have billing questions, use the billing support form with your account email.</p>
     <p>Head to your <a href="https://founderskillos.xyz/dashboard" style="color:#E8601F;">dashboard</a> to start using your new plan.</p>
   `);
 
@@ -258,6 +259,45 @@ export async function sendOrganizationInvitationEmail(input: {
     return "sent";
   } catch (error) {
     process.stderr.write(`[Email] organization invitation delivery failed: ${error instanceof Error ? error.name : "unknown"}\n`);
+    return "failed";
+  }
+}
+
+/**
+ * Delivers a sales or billing enquiry to the operator-designated inbox.
+ *
+ * The recipient is deliberately an explicit environment value rather than the
+ * sender address: a verified Resend sender cannot be assumed to receive mail.
+ * It returns a delivery state so callers never claim that a message was sent
+ * when the mail rail is unavailable.
+ */
+export async function sendSalesInquiryEmail(input: {
+  senderName: string;
+  senderEmail: string;
+  topic: "enterprise" | "billing" | "general";
+  message: string;
+}): Promise<EmailDeliveryStatus> {
+  const resend = getResend();
+  const salesInbox = process.env.SALES_INBOX_EMAIL?.trim();
+  if (!resend || !salesInbox) return "unconfigured";
+
+  const subject = `[SkillOS ${input.topic}] enquiry from ${input.senderName}`;
+  const html = htmlShell(subject, `
+    <p><strong>Topic:</strong> ${escapeHtml(input.topic)}</p>
+    <p><strong>From:</strong> ${escapeHtml(input.senderName)} (${escapeHtml(input.senderEmail)})</p>
+    <p><strong>Message:</strong></p>
+    <p>${escapeHtml(input.message).replace(/\n/g, "<br />")}</p>
+  `);
+
+  try {
+    const { error } = await resend.emails.send({ from: FROM, to: salesInbox, replyTo: input.senderEmail, subject, html });
+    if (error) {
+      process.stderr.write(`[Email] sales enquiry delivery failed: ${error.name ?? "provider_error"}\n`);
+      return "failed";
+    }
+    return "sent";
+  } catch (error) {
+    process.stderr.write(`[Email] sales enquiry delivery failed: ${error instanceof Error ? error.name : "unknown"}\n`);
     return "failed";
   }
 }

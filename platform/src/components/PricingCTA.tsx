@@ -6,7 +6,7 @@
  * Handles the upgrade CTA on the public /pricing page.
  *
  * Logged-out  → navigate to /login?plan={plan}  (unchanged from before billing was enabled)
- * Logged-in   → POST /api/billing/checkout → redirect to Stripe-hosted checkout URL
+ * Logged-in   → POST to the selected payment provider's checkout endpoint.
  *
  * Uses next-auth useSession so the session check is instant (no extra fetch).
  * Shows a SpinnerGap icon during the async API call.
@@ -18,18 +18,21 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { SpinnerGap, ArrowRight } from "@phosphor-icons/react";
 import styles from "./PricingCTA.module.css";
+import { priceForInterval } from "@/lib/plan-pricing";
 
 interface PricingCTAProps {
   plan: "pro" | "team";
   label: string;
   highlight?: boolean;
+  billingProvider: "stripe" | "paystack";
 }
 
-export default function PricingCTA({ plan, label, highlight = false }: PricingCTAProps) {
+export default function PricingCTA({ plan, label, highlight = false, billingProvider }: PricingCTAProps) {
   const { status } = useSession();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
 
   async function handleClick() {
     setError(null);
@@ -44,13 +47,14 @@ export default function PricingCTA({ plan, label, highlight = false }: PricingCT
     // Still loading session — wait for it (button is disabled in this state).
     if (status === "loading") return;
 
-    // Authenticated — initiate Stripe Checkout.
+    // Authenticated — initiate checkout through the explicitly selected rail.
     setLoading(true);
     try {
-      const res = await fetch("/api/billing/checkout", {
+      const checkoutPath = billingProvider === "paystack" ? "/api/billing/paystack/checkout" : "/api/billing/checkout";
+      const res = await fetch(checkoutPath, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan, interval: "monthly" }),
+        body: JSON.stringify({ plan, interval }),
       });
 
       const data = (await res.json()) as { url?: string; error?: string; code?: string };
@@ -60,7 +64,7 @@ export default function PricingCTA({ plan, label, highlight = false }: PricingCT
         return;
       }
 
-      // Hard navigate to Stripe-hosted checkout page.
+      // Hard navigate to the provider-hosted checkout page.
       window.location.href = data.url;
     } catch {
       setError("Network error. Please check your connection and try again.");
@@ -73,6 +77,19 @@ export default function PricingCTA({ plan, label, highlight = false }: PricingCT
 
   return (
     <div className={styles.wrapper}>
+      <label className={styles.intervalLabel} htmlFor={`plan-interval-${plan}`}>
+        Billing interval
+        <select
+          id={`plan-interval-${plan}`}
+          value={interval}
+          onChange={(event) => setInterval(event.target.value as "monthly" | "annual")}
+          disabled={isDisabled}
+          className={styles.intervalSelect}
+        >
+          <option value="monthly">Monthly — ${priceForInterval(plan, "monthly")}/month</option>
+          <option value="annual">Annual — ${priceForInterval(plan, "annual")}/year (2 months free)</option>
+        </select>
+      </label>
       <button
         id={`plan-cta-${plan}`}
         className={`btn ${highlight ? "btn--primary" : "btn--secondary"} ${styles.cta} ${loading ? styles.ctaLoading : ""}`}

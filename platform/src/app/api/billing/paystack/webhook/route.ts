@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
         select: { email: true, name: true },
       });
       if (recipient) {
-        void sendUpgradeReceiptEmail(recipient, settlement.plan).catch(() => {
+        void sendUpgradeReceiptEmail(recipient, settlement.plan, "paystack").catch(() => {
           process.stderr.write("[Paystack webhook] Upgrade receipt email was not sent.\n");
         });
       }

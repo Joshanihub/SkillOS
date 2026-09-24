@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
         select: { email: true, name: true },
       });
       if (recipient) {
-        void sendUpgradeReceiptEmail(recipient, settlement.plan).catch(() => {
+        void sendUpgradeReceiptEmail(recipient, settlement.plan, "paystack").catch(() => {
           process.stderr.write("[Paystack verify] Upgrade receipt email was not sent.\n");
         });
       }
