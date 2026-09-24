@@ -68,6 +68,8 @@ model User {
   projectIntelligenceRecords ProjectIntelligenceRecord[]
   founderKnowledgeItems FounderKnowledgeItem[]
   paymentAttempts PaymentAttempt[]
+  aiCallRecords AiCallRecord[]
+  onboardingProgress OnboardingProgress?
 }
 
 model Account {
@@ -159,6 +161,49 @@ model PaymentAttempt {
 
   @@index([userId, createdAt])
   @@index([provider, status])
+}
+
+// ─── AI Cost Attribution ────────────────────────────────────────────────────
+//
+// One row per completed model call. Cost is stored in integer micro-USD to avoid
+// floating-point accounting drift. A null cost means the provider supplied real
+// token counts but the operator has not configured a price for that model.
+model AiCallRecord {
+  id             String   @id @default(cuid())
+  userId         String?
+  feature        String
+  provider       String
+  model          String
+  inputTokens    Int
+  outputTokens   Int
+  cacheHit       Boolean  @default(false)
+  costMicrousd   BigInt?
+  pricingStatus  String   @default("unpriced") // "priced" | "unpriced" | "reserved_maximum"
+  status         String   @default("completed") // "reserved" | "completed" | "indeterminate"
+  latencyMs      Int
+  createdAt      DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([model, createdAt])
+  @@index([feature, createdAt])
+  @@index([userId, createdAt])
+}
+
+// ─── In-product onboarding ──────────────────────────────────────────────────
+// Timestamps are evidence of a server-observed action. Skill activation stays
+// in SkillActivation, which is already the source of truth for that step.
+model OnboardingProgress {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  apiKeyCreatedAt  DateTime?
+  registryOpenedAt DateTime?
+  dismissedAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // ─── Organisation / Team Management ──────────────────────────────────────────
@@ -863,4 +908,39 @@ model WaitlistEntry {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// ─── Changelog ──────────────────────────────────────────────────────────────
+//
+// Public, operator-authored release records. This is deliberately separate from
+// git history: entries explain user-impacting changes, while commits remain the
+// low-level implementation provenance.
+enum ChangeType {
+  FEATURE
+  FIX
+  SECURITY
+  BREAKING
+  IMPROVEMENT
+  GOVERNANCE
+  DOCS
+}
+
+model ChangelogEntry {
+  id               String     @id @default(cuid())
+  version          String
+  releaseDate      DateTime   @default(now())
+  type             ChangeType
+  title            String
+  description      String     @db.Text
+  technicalDetails String?    @db.Text
+  affectedSections String[]   @default([])
+  repairRef        String?
+  buildRef         String?
+  isBreaking       Boolean    @default(false)
+  commitHash       String?
+  createdAt        DateTime   @default(now())
+
+  @@index([releaseDate])
+  @@index([type])
+  @@index([releaseDate, type])
 }

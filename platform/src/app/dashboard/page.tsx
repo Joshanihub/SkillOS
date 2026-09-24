@@ -24,6 +24,8 @@ import {
 
 export const dynamic = "force-dynamic";
 import styles from "./Dashboard.module.css";
+import { OnboardingChecklist } from "./OnboardingChecklist";
+import { WhatsNew } from "@/components/WhatsNew";
 
 export const metadata: Metadata = { title: "Dashboard — SkillOS" };
 
@@ -37,6 +39,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="container section">
+      <WhatsNew />
       <div className={styles.dashboardHeader}>
         <div>
           <h1>
@@ -52,6 +55,14 @@ export default async function DashboardPage() {
           <Link href="/skills" className="btn btn--secondary">Browse Skills</Link>
         </div>
       </div>
+
+      {dashboardData?.onboarding && !dashboardData.onboarding.dismissed && (
+        <OnboardingChecklist
+          apiKeyCreated={dashboardData.onboarding.apiKeyCreated}
+          registryOpened={dashboardData.onboarding.registryOpened}
+          skillActivated={dashboardData.onboarding.skillActivated}
+        />
+      )}
 
       {!dashboardData ? (
         <div className={styles.dataUnavailable} role="status">
@@ -171,6 +182,12 @@ type DashboardData = {
   premiumQuota: number | null;
   recentSkills: Array<{ name: string; count: number; ago: string }>;
   resetHours: number;
+  onboarding: {
+    apiKeyCreated: boolean;
+    registryOpened: boolean;
+    skillActivated: boolean;
+    dismissed: boolean;
+  };
 };
 
 async function loadDashboardData(userId: string, plan: string): Promise<DashboardData | null> {
@@ -179,7 +196,7 @@ async function loadDashboardData(userId: string, plan: string): Promise<Dashboar
   const todayISO = todayStart.toISOString().split("T")[0];
 
   try {
-    const [ordinaryToday, premiumToday, ordinaryPolicy, premiumPolicy, recentActivations] = await Promise.all([
+    const [ordinaryToday, premiumToday, ordinaryPolicy, premiumPolicy, recentActivations, onboardingProgress, activatedSkillCount] = await Promise.all([
       prisma.rateLimitUsage.aggregate({
         where: {
           userId,
@@ -210,6 +227,11 @@ async function loadDashboardData(userId: string, plan: string): Promise<Dashboar
         take: 8,
         select: { skillName: true, createdAt: true },
       }),
+      prisma.onboardingProgress.findUnique({
+        where: { userId },
+        select: { apiKeyCreatedAt: true, registryOpenedAt: true, dismissedAt: true },
+      }),
+      prisma.skillActivation.count({ where: { userId } }),
     ]);
 
     const skillCounts = recentActivations.reduce<Record<string, { count: number; lastUsed: Date }>>((acc, activation) => {
@@ -235,6 +257,12 @@ async function loadDashboardData(userId: string, plan: string): Promise<Dashboar
           ago: formatAgo(lastUsed),
         })),
       resetHours: Math.max(1, Math.ceil((nextReset.getTime() - Date.now()) / 3600000)),
+      onboarding: {
+        apiKeyCreated: onboardingProgress?.apiKeyCreatedAt !== null && onboardingProgress?.apiKeyCreatedAt !== undefined,
+        registryOpened: onboardingProgress?.registryOpenedAt !== null && onboardingProgress?.registryOpenedAt !== undefined,
+        skillActivated: activatedSkillCount > 0,
+        dismissed: onboardingProgress?.dismissedAt !== null && onboardingProgress?.dismissedAt !== undefined,
+      },
     };
   } catch {
     console.error("[dashboard] Usage data is unavailable.");

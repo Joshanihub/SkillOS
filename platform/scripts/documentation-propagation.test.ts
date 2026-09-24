@@ -56,5 +56,6 @@ test("counts only frontmatter-backed registry skills, excluding archive document
 
   const analysis = analyzeDocumentation("C:\\Dev\\SkillOS", definitions);
   assert.equal(analysis.facts[0]?.state, "KNOWN");
-  assert.equal(analysis.facts[0]?.value, "29");
+  // Canonical skill definitions reached 50; archive prose must not affect it.
+  assert.equal(analysis.facts[0]?.value, "50");
 });

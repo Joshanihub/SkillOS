@@ -19,6 +19,7 @@ import { ThemeToggle } from "./ThemeProvider";
 import { useSession, signIn, signOut } from "next-auth/react";
 import gsap from "gsap";
 import { ConnectMcpModal } from "./ConnectMcpModal";
+import { ChangelogNavBadge } from "./ChangelogNavBadge";
 
 // ─── Phosphor-style icon stubs (lightweight inline SVGs) ───────────────────────
 // We use @phosphor-icons/react but keep these as inline fallbacks.
@@ -39,11 +40,11 @@ import {
 } from "@phosphor-icons/react";
 
 const NAV_LINKS = [
-  { href: "/marketplace",            label: "Marketplace",   icon: <Storefront size={15} weight="duotone" /> },
+  { href: "/marketplace",            label: "Marketplace",   section: "marketplace", icon: <Storefront size={15} weight="duotone" /> },
   { href: "/answers",                label: "Answers",       icon: <Brain size={15} weight="duotone" /> },
-  { href: "/skills",                 label: "Registry",      icon: <Stack size={15} weight="duotone" /> },
-  { href: "/connectors",             label: "Connectors",    icon: <Lightning size={15} weight="duotone" /> },
-  { href: "/studio",                 label: "Skill Studio",  icon: <Brain size={15} weight="duotone" /> },
+  { href: "/skills",                 label: "Registry",      section: "skills", icon: <Stack size={15} weight="duotone" /> },
+  { href: "/connectors",             label: "Connectors",    section: "connectors", icon: <Lightning size={15} weight="duotone" /> },
+  { href: "/studio",                 label: "Skill Studio",  section: "studio", icon: <Brain size={15} weight="duotone" /> },
   { href: "/docs",                 label: "Docs",          icon: <BookOpen size={15} weight="duotone" /> },
   { href: "/pricing",                label: "Pricing",       icon: <Tag size={15} weight="duotone" /> },
 ];
@@ -104,7 +105,7 @@ export function Nav() {
 
           {/* Desktop links */}
           <nav className="nav__links" aria-label="Main navigation">
-            {NAV_LINKS.map(({ href, label, icon }) => {
+            {NAV_LINKS.map(({ href, label, icon, section }) => {
               const active = pathname === href || pathname.startsWith(href + "/");
               return (
                 <Link
@@ -139,6 +140,7 @@ export function Nav() {
                 >
                   {icon}
                   {label}
+                  {section && <ChangelogNavBadge section={section} />}
                 </Link>
               );
             })}
@@ -243,7 +245,7 @@ export function Nav() {
             overflowY: "auto",
           }}
         >
-          {NAV_LINKS.map(({ href, label, icon }) => (
+          {NAV_LINKS.map(({ href, label, icon, section }) => (
             <Link
               key={href}
               href={href}
@@ -253,6 +255,7 @@ export function Nav() {
             >
               {icon}
               {label}
+              {section && <ChangelogNavBadge section={section} />}
             </Link>
           ))}
           <hr style={{ borderColor: "var(--border-subtle)", margin: "var(--space-2) 0" }} />

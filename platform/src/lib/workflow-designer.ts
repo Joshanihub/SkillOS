@@ -31,6 +31,7 @@ export async function designWorkflow(input: {
   task: string;
   catalog: Array<{ skillName: string; displayName: string; domain: string }>;
   model?: string;
+  userId?: string;
 }): Promise<WorkflowDesign> {
   const catalogNames = new Set(input.catalog.map((skill) => skill.skillName));
   if (catalogNames.size === 0) throw new Error("No eligible skills are available for workflow design.");
@@ -40,7 +41,7 @@ export async function designWorkflow(input: {
       task: input.task,
       skillCatalog: input.catalog,
     }),
-    { temperature: 0, requireJson: true, model: input.model },
+    { temperature: 0, requireJson: true, model: input.model, feature: "workflow_design", userId: input.userId },
   );
   const parsedJson = JSON.parse(response.output) as unknown;
   const parsedDesign = WorkflowDesignSchema.parse(parsedJson);

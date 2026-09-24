@@ -70,6 +70,7 @@ export const workflowRunner = inngest.createFunction(
         return await executeWorkflowSkillStep({
           runId,
           workflowId,
+          userId,
           workflowName,
           skillName,
           stepIndex,
@@ -106,4 +107,3 @@ export const workflowRunner = inngest.createFunction(
     });
   }
 );
-

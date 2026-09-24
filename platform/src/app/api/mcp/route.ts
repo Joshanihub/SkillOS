@@ -3,12 +3,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { checkEntitlement, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
-import { createFounderKnowledgeItem, FounderKnowledgeConfigurationError } from "@/lib/founder-knowledge";
-import { answerQuestion } from "@/lib/answer-service";
-import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
 import { inngest } from "@/lib/inngest/client";
-import { probeStoredConnector } from "@/lib/connector-probe";
-import { designWorkflow } from "@/lib/workflow-designer";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 
 export const dynamic = "force-dynamic";
@@ -369,7 +364,12 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
     return { userId: apiKey.userId, role: user.role, plan: apiKey.plan ?? "free", orgId: apiKey.orgId ?? null, scope: apiKey.scope ?? "full" };
   }
 
-  const session = await auth();
+  let session: { user: { id?: string } } | null = null;
+  try {
+    session = await auth();
+  } catch (error) {
+    console.error("[mcp] Unable to resolve session authentication.", { errorType: error instanceof Error ? error.name : "unknown" });
+  }
   if (!session?.user?.id) return null;
   const [user, subscription] = await Promise.all([
     prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true } }),
@@ -713,6 +713,7 @@ export async function POST(req: NextRequest) {
         if (!slug || !/^[a-z0-9_-]{2,64}$/.test(slug)) {
           return toolError(id, "INVALID_INPUT", "slug must be a connector identifier containing lowercase letters, numbers, hyphens, or underscores.", 400);
         }
+        const { probeStoredConnector } = await import("@/lib/connector-probe");
         const probe = await probeStoredConnector({ userId: caller.userId, slug });
         if (!probe.ok) return toolError(id, probe.code, probe.message, probe.status);
         return NextResponse.json({
@@ -748,7 +749,8 @@ export async function POST(req: NextRequest) {
           take: 80,
         });
         try {
-          const proposal = await designWorkflow({ task, catalog: skillCatalog, model });
+          const { designWorkflow } = await import("@/lib/workflow-designer");
+          const proposal = await designWorkflow({ task, catalog: skillCatalog, model, userId: caller.userId });
           return NextResponse.json({
             jsonrpc: "2.0",
             id,
@@ -891,6 +893,7 @@ export async function POST(req: NextRequest) {
 
       // ── workflow_trigger ─────────────────────────────────────────────────────
       if (toolName === "workflow_trigger") {
+        const { isWorkflowExecutionEnabled } = await import("@/lib/workflow-execution");
         if (!isWorkflowExecutionEnabled()) {
           return toolError(id, "WORKER_UNAVAILABLE", "Workflow execution is not enabled in this environment. No run was created.", 503);
         }
@@ -1032,8 +1035,9 @@ export async function POST(req: NextRequest) {
           .map((tag: string) => tag.trim())
           .filter(Boolean)
           .slice(0, 20);
+        const founderKnowledge = await import("@/lib/founder-knowledge");
         try {
-          const item = await createFounderKnowledgeItem({
+          const item = await founderKnowledge.createFounderKnowledgeItem({
             ownerId: caller.userId,
             sourceType: "url",
             sourceUrl: url,
@@ -1048,7 +1052,7 @@ export async function POST(req: NextRequest) {
             result: { content: [{ type: "text", text: JSON.stringify({ id: item.id, status: "queued", visibility: "personal" }, null, 2) }] },
           });
         } catch (error) {
-          if (error instanceof FounderKnowledgeConfigurationError) return toolError(id, "KNOWLEDGE_ADD_UNAVAILABLE", error.message, 503);
+          if (error instanceof founderKnowledge.FounderKnowledgeConfigurationError) return toolError(id, "KNOWLEDGE_ADD_UNAVAILABLE", error.message, 503);
           console.error("[mcp] knowledge_add failed", error instanceof Error ? error.message : "unknown");
           return toolError(id, "KNOWLEDGE_ADD_FAILED", "The private knowledge item could not be queued.", 503);
         }
@@ -1062,8 +1066,9 @@ export async function POST(req: NextRequest) {
         }
         const topics = Array.isArray(args.topics) ? args.topics.filter((topic: unknown): topic is string => typeof topic === "string") : [];
         const linkedSkills = Array.isArray(args.linked_skills) ? args.linked_skills.filter((skill: unknown): skill is string => typeof skill === "string") : [];
+        const founderKnowledge = await import("@/lib/founder-knowledge");
         try {
-          const item = await createFounderKnowledgeItem({
+          const item = await founderKnowledge.createFounderKnowledgeItem({
             ownerId: caller.userId,
             sourceType,
             sourceUrl: typeof args.source_url === "string" ? args.source_url : undefined,
@@ -1074,7 +1079,7 @@ export async function POST(req: NextRequest) {
           });
           return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify({ id: item.id, status: "queued", visibility: item.visibility, sourceType: item.sourceType }, null, 2) }] } });
         } catch (error) {
-          if (error instanceof FounderKnowledgeConfigurationError) return toolError(id, "KNOWLEDGE_SHARE_UNAVAILABLE", error.message, 503);
+          if (error instanceof founderKnowledge.FounderKnowledgeConfigurationError) return toolError(id, "KNOWLEDGE_SHARE_UNAVAILABLE", error.message, 503);
           console.error("[mcp] knowledge_share failed", error);
           return toolError(id, "KNOWLEDGE_SHARE_FAILED", "The share could not be queued.", 503);
         }
@@ -1093,6 +1098,7 @@ export async function POST(req: NextRequest) {
           return toolError(id, "RESEARCH_UNAVAILABLE", "MCP research requires a live provider. Demo evidence is intentionally disabled for this tool.", 503);
         }
         try {
+          const { answerQuestion } = await import("@/lib/answer-service");
           const researchBrief = await answerQuestion(question);
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -1287,8 +1293,9 @@ export async function POST(req: NextRequest) {
           "## Evidence receipts",
           citedUrls.length ? citedUrls.map((citation: string, index: number) => `${index + 1}. ${citation}`).join("\n") : "No URL citations were supplied. Treat this dossier as uncited user-provided material.",
         ].join("\n");
+        const founderKnowledge = await import("@/lib/founder-knowledge");
         try {
-          const item = await createFounderKnowledgeItem({
+          const item = await founderKnowledge.createFounderKnowledgeItem({
             ownerId: caller.userId,
             sourceType: "text",
             rawContent: dossier,
@@ -1307,7 +1314,7 @@ export async function POST(req: NextRequest) {
             },
           });
         } catch (error) {
-          if (error instanceof FounderKnowledgeConfigurationError) return toolError(id, "RESEARCH_SHARE_UNAVAILABLE", error.message, 503);
+          if (error instanceof founderKnowledge.FounderKnowledgeConfigurationError) return toolError(id, "RESEARCH_SHARE_UNAVAILABLE", error.message, 503);
           console.error("[mcp] research_share failed", error instanceof Error ? error.message : "unknown");
           return toolError(id, "RESEARCH_SHARE_FAILED", "The dossier could not be saved. No knowledge item was created.", 503);
         }

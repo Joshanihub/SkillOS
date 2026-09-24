@@ -2,6 +2,8 @@ import {
   ChartBar,
   ChartLine,
   ClipboardText,
+  CurrencyDollar,
+  FileText,
   Crown,
   Hash,
   Lightning,
@@ -16,6 +18,8 @@ export const ADMIN_NAV = [
   { href: "/admin/rate-limits", label: "Rate Limits", icon: Hash },
   { href: "/admin/review", label: "PR Review", icon: ClipboardText },
   { href: "/admin/analytics", label: "Analytics", icon: ChartLine },
+  { href: "/admin/ai-costs", label: "AI Costs", icon: CurrencyDollar },
+  { href: "/admin/changelog", label: "Changelog", icon: FileText },
   { href: "/admin/decisions", label: "Decisions", icon: Scales },
   { href: "/admin/waitlist", label: "Waitlist", icon: UserList },
 ] as const;

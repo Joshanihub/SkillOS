@@ -26,6 +26,15 @@ export interface ClientTarget {
   configKey: string; // "mcpServers" or "mcp.servers"
 }
 
+function isRecord(candidate: unknown): candidate is Record<string, unknown> {
+  return typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
+}
+
+function backupPathFor(configPath: string): string {
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  return `${configPath}.${timestamp}.bak`;
+}
+
 export function getClientTargets(): ClientTarget[] {
   const home = os.homedir();
   const platform = os.platform();
@@ -302,7 +311,7 @@ export async function installMcpIntegration(options: InstallOptions): Promise<vo
     if (options.client) {
       return t.id.toLowerCase() === options.client.toLowerCase();
     }
-    if (options.all) return true;
+    if (options.all) return t.detected;
     if (options.claude && t.id === "claude") return true;
     if (options.cursor && (t.id === "cursor" || t.id === "cursor-global")) return true;
     if (options.vscode && t.id === "vscode") return true;
@@ -325,39 +334,64 @@ export async function installMcpIntegration(options: InstallOptions): Promise<vo
     const configDir = path.dirname(target.configPath);
 
     try {
-      if (!fs.existsSync(configDir)) {
-        fs.mkdirSync(configDir, { recursive: true });
-      }
-
-      let config: Record<string, any> = {};
+      let config: Record<string, unknown> = {};
+      let originalConfig: string | null = null;
       if (fs.existsSync(target.configPath)) {
         try {
-          const raw = fs.readFileSync(target.configPath, "utf-8");
-          config = JSON.parse(raw);
-          // Safety backup
-          const bakPath = `${target.configPath}.bak`;
-          fs.writeFileSync(bakPath, raw, "utf-8");
-        } catch {
-          config = {};
+          originalConfig = fs.readFileSync(target.configPath, "utf-8");
+          const parsedConfig: unknown = JSON.parse(originalConfig);
+          if (!isRecord(parsedConfig)) {
+            throw new Error("configuration root must be a JSON object");
+          }
+          config = parsedConfig;
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : "unknown parse error";
+          throw new Error(`refusing to modify invalid JSON config (${detail})`);
         }
       }
 
-      if (!config[target.configKey] || typeof config[target.configKey] !== "object") {
+      if (config[target.configKey] === undefined) {
         config[target.configKey] = {};
+      } else if (!isRecord(config[target.configKey])) {
+        throw new Error(`refusing to replace non-object '${target.configKey}' configuration`);
       }
 
-      // Merge servers without destroying existing user configs
-      for (const [name, srv] of Object.entries(serversToInject)) {
-        config[target.configKey][name] = srv;
+      const configuredServers = config[target.configKey] as Record<string, unknown>;
+      const entriesToInject = Object.fromEntries(
+        Object.entries(serversToInject).filter(([name]) => configuredServers[name] === undefined || options.force),
+      );
+      const preservedEntries = Object.keys(serversToInject).filter((name) => configuredServers[name] !== undefined && !options.force);
+      if (preservedEntries.length > 0) {
+        console.log(chalk.yellow(`! ${target.name} already has ${preservedEntries.join(", ")}; use --force to replace existing entries.`));
       }
 
-      if (!options.dryRun) {
+      if (Object.keys(entriesToInject).length === 0) {
+        continue;
+      }
+
+      // Merge named servers without deleting unrelated user configuration.
+      for (const [name, serverConfig] of Object.entries(entriesToInject)) {
+        configuredServers[name] = serverConfig;
+      }
+
+      if (options.dryRun) {
+        console.log(chalk.cyan(`• Would configure ${chalk.bold(target.name)}`));
+        console.log(chalk.gray(`  Config: ${target.configPath}`));
+        console.log(chalk.gray(`  Would inject: ${Object.keys(entriesToInject).join(", ")}`));
+      } else {
+        if (!fs.existsSync(configDir)) {
+          fs.mkdirSync(configDir, { recursive: true });
+        }
+        if (originalConfig !== null) {
+          const backupPath = backupPathFor(target.configPath);
+          fs.writeFileSync(backupPath, originalConfig, "utf-8");
+          console.log(chalk.gray(`  Backup: ${backupPath}`));
+        }
         fs.writeFileSync(target.configPath, JSON.stringify(config, null, 2), "utf-8");
+        console.log(chalk.green(`✔ Configured ${chalk.bold(target.name)}`));
+        console.log(chalk.gray(`  Config: ${target.configPath}`));
+        console.log(chalk.gray(`  Injected: ${Object.keys(entriesToInject).join(", ")}`));
       }
-
-      console.log(chalk.green(`✔ Configured ${chalk.bold(target.name)}`));
-      console.log(chalk.gray(`  Config: ${target.configPath}`));
-      console.log(chalk.gray(`  Injected: ${Object.keys(serversToInject).join(", ")}`));
       successCount++;
     } catch (err) {
       console.error(chalk.red(`✖ Failed configuring ${target.name}:`), err instanceof Error ? err.message : err);

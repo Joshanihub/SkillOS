@@ -1,0 +1,23 @@
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text-primary);
+}
+
+.banner > svg { color: var(--accent); flex: 0 0 auto; }
+.banner p { flex: 1; margin: 0; font-size: var(--text-sm); }
+.banner a { color: var(--accent); font-size: var(--text-sm); font-weight: 700; white-space: nowrap; }
+.banner button { display: inline-grid; place-items: center; padding: var(--space-1); color: var(--text-secondary); }
+.banner button:hover, .banner button:focus-visible { color: var(--text-primary); }
+
+@media (max-width: 560px) {
+  .banner { align-items: flex-start; flex-wrap: wrap; }
+  .banner a { margin-left: 32px; }
+  .banner button { margin-left: auto; }
+}

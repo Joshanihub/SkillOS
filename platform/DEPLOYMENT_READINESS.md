@@ -23,6 +23,7 @@ live. Features fail closed when their corresponding entries are absent.
 | Durable workflow execution | Inngest | production event key/signing configuration and sufficient plan limits | A queued run reaches a terminal state once, with no duplicate execution |
 | Billing | Stripe | `BILLING_ENABLED=true`, Stripe secret/webhook keys, price IDs | Checkout, webhook, and customer portal succeed in Stripe test mode before live mode |
 | Billing | Paystack | Live secret key, currency, and matching plan codes plus minor-unit amounts | A test payment is independently verified before `PAYSTACK_BILLING_ENABLED=true` |
+| AI cost attribution | SkillOS database | `AI_COST_TRACKING_ENABLED=true`; verified per-model rates before enforcement | Admin AI Costs shows completed calls, with unknown prices labelled unpriced |
 | Email | Resend | `RESEND_API_KEY` and a verified sending domain | A transactional email is accepted and delivered |
 | Provider-specific connectors | GitHub, Slack, databases, M-Pesa, and others | User-owned credentials plus each provider's scopes and, for OAuth, callback/app setup | An explicit `test_connector` result reports `provider_verified` |
 
@@ -43,6 +44,16 @@ matches its reference, amount, currency, and user metadata before it updates the
 subscription. Paystack subscription availability depends on the account country
 and payment channel, so confirm the intended recurring method in the Paystack
 dashboard before turning the dedicated feature flag on.
+
+### AI cost tracking deployment notes
+
+Enable `AI_COST_TRACKING_ENABLED=true` after the `AiCallRecord` migration is
+deployed. Set an input and output price together for every active model; an
+unknown model remains visible as `unpriced`. Only enable
+`AI_COST_ENFORCEMENT_ENABLED=true` after supplying a monthly budget for every
+model which may execute. Enforcement reserves the configured maximum output
+before a provider call, so it may stop requests slightly early rather than
+allowing an overage.
 
 ## Boundaries intentionally still enforced
 

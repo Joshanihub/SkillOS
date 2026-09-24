@@ -109,7 +109,7 @@ function buildMcpClient(): { client: Client; transport: SSEClientTransport } {
 async function runLLM(
   systemPrompt: string,
   userPrompt: string,
-  context: { workflowId: string; skillName: string; cumulativeTokens: number }
+  context: { workflowId: string; userId: string; skillName: string; cumulativeTokens: number }
 ): Promise<{ output: string; tokensUsed: number }> {
   try {
     const inputTokens = approxTokens(systemPrompt) + approxTokens(userPrompt);
@@ -118,7 +118,11 @@ async function runLLM(
       `input≈${inputTokens}tk cumulative≈${context.cumulativeTokens}tk\n`
     );
 
-    const { output, tokensUsed } = await callLLM(systemPrompt, userPrompt, { temperature: 0.2 });
+    const { output, tokensUsed } = await callLLM(systemPrompt, userPrompt, {
+      temperature: 0.2,
+      feature: "workflow_execution",
+      userId: context.userId,
+    });
 
     process.stderr.write(
       `[SkillOS Executor] LLM response: skill=${context.skillName} ` +
@@ -162,7 +166,7 @@ function isTransientError(err: unknown): boolean {
 async function runLLMWithRetry(
   systemPrompt: string,
   userPrompt: string,
-  context: { workflowId: string; skillName: string; cumulativeTokens: number },
+  context: { workflowId: string; userId: string; skillName: string; cumulativeTokens: number },
   maxAttempts = 3,
 ): Promise<{ output: string; tokensUsed: number }> {
   let lastError: unknown;
@@ -318,6 +322,7 @@ export async function initializeWorkflowRun(runId: string): Promise<InitializedW
 export interface SkillStepExecutionParams {
   runId: string;
   workflowId: string;
+  userId: string;
   workflowName: string;
   skillName: string;
   stepIndex: number;
@@ -334,7 +339,7 @@ export interface SkillStepExecutionResult {
 export async function executeWorkflowSkillStep(
   params: SkillStepExecutionParams
 ): Promise<SkillStepExecutionResult> {
-  const { workflowId, workflowName, skillName, currentContext, cumulativeTokens } = params;
+  const { workflowId, userId, workflowName, skillName, currentContext, cumulativeTokens } = params;
   const { client: mcpClient, transport } = buildMcpClient();
 
   try {
@@ -391,6 +396,7 @@ export async function executeWorkflowSkillStep(
 
     const { output, tokensUsed } = await runLLMWithRetry(groundedSystemContent, currentContext, {
       workflowId,
+      userId,
       skillName,
       cumulativeTokens,
     });
@@ -481,6 +487,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
       const stepResult = await executeWorkflowSkillStep({
         runId,
         workflowId,
+        userId,
         workflowName,
         skillName,
         stepIndex,
@@ -547,4 +554,3 @@ export async function processQueuedWorkflowRuns(limit = 10): Promise<ExecutorRes
 
   return results;
 }
-

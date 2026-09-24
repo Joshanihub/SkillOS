@@ -93,6 +93,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "API key service is temporarily unavailable" }, { status: 503 });
   }
 
+  // Onboarding is supplementary: an unapplied onboarding migration must never
+  // turn a successfully-created, one-time plaintext key into a false failure.
+  try {
+    // This timestamp represents a real key issuance, not a claimed client install.
+    await prisma.onboardingProgress.upsert({
+      where: { userId: session.user.id },
+      create: { userId: session.user.id, apiKeyCreatedAt: apiKey.createdAt },
+      update: { apiKeyCreatedAt: apiKey.createdAt, dismissedAt: null },
+    });
+  } catch {
+    console.error("[api-keys] API key created but onboarding progress was not recorded.");
+  }
+
   // Return plaintext exactly once — never stored in DB
   return NextResponse.json({
     ...apiKey,

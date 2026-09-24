@@ -88,6 +88,7 @@ export class AutonomousEngine {
       const { output } = await callLLM(systemPrompt, userPrompt, {
         temperature: 0.3,
         requireJson: true,
+        feature: "autonomous_benchmark",
       });
 
       const parsed = JSON.parse(output) as { input?: string; expectedBehavior?: string };
@@ -146,6 +147,7 @@ export class AutonomousEngine {
         const { output } = await callLLM(systemPrompt, tc.prompt, {
           temperature: 0.1,
           requireJson: true,
+          feature: "continuous_validation",
         });
         const parsed = JSON.parse(output) as { result?: string; note?: string };
         const r = parsed.result === "FAIL" ? "FAIL" : "PASS";
@@ -172,5 +174,4 @@ export class AutonomousEngine {
     };
   }
 }
-
 

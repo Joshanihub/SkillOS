@@ -84,7 +84,11 @@ Respond with a JSON object exactly matching this format:
   "verdict": "<PASS|WARNING|VIOLATION>"
 }`;
 
-      const { output: rawContent } = await callLLM("", prompt, { temperature: 0.1, requireJson: true });
+      const { output: rawContent } = await callLLM("", prompt, {
+        temperature: 0.1,
+        requireJson: true,
+        feature: "judgment_evaluation",
+      });
 
       // Validate with Zod — guards against hallucinated types/ranges
       const parseResult = LlmJudgmentSchema.safeParse(JSON.parse(rawContent));
