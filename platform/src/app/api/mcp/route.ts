@@ -508,12 +508,6 @@ export async function POST(req: NextRequest) {
     const args = params?.arguments || {};
 
     const caller = await resolveMcpCaller(req);
-    if (!caller) return toolError(id, "AUTH_REQUIRED", "A valid API key or authenticated session is required.", 401);
-
-    const writeTools = new Set(["test_connector", "workflow_trigger", "knowledge_add", "knowledge_crawl", "knowledge_share", "research_share", "skill_contribute", "skill_publish"]);
-    if (caller.scope === "read_only" && writeTools.has(toolName)) {
-      return toolError(id, "FORBIDDEN", "This API key is read-only.", 403);
-    }
 
     try {
       if (toolName === "list_skills") {
@@ -562,6 +556,13 @@ export async function POST(req: NextRequest) {
             content: [{ type: "text", text }],
           },
         });
+      }
+
+      if (!caller) return toolError(id, "AUTH_REQUIRED", "A valid API key or authenticated session is required.", 401);
+
+      const writeTools = new Set(["test_connector", "workflow_trigger", "knowledge_add", "knowledge_crawl", "knowledge_share", "research_share", "skill_contribute", "skill_publish"]);
+      if (caller.scope === "read_only" && writeTools.has(toolName)) {
+        return toolError(id, "FORBIDDEN", "This API key is read-only.", 403);
       }
 
       if (toolName === "activate_skill") {

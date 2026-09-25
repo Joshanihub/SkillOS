@@ -401,7 +401,7 @@ export async function installMcpIntegration(options: InstallOptions): Promise<vo
   if (successCount > 0) {
     console.log(chalk.bold.green("\n✅ SkillOS MCP Configured Successfully!"));
     console.log(chalk.white("\nWhat was connected:"));
-    console.log(`  ${chalk.cyan("•")} ${chalk.bold("skillos")} — 50 verified SDS skills across Tiers 0–4`);
+    console.log(`  ${chalk.cyan("•")} ${chalk.bold("skillos")} — 50 registry definitions across Tiers 0–4`);
     if (options.withConnectors) {
       for (const name of Object.keys(connectorServers)) {
         console.log(`  ${chalk.cyan("•")} ${chalk.bold(name)} — Standard automated connector`);

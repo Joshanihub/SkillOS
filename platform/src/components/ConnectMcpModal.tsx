@@ -165,7 +165,6 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
       code: JSON.stringify(
         {
           serverUrl: "https://founderskillos.xyz/api/mcp",
-          queryParamAuth: "https://founderskillos.xyz/api/mcp?api_key=sk-os_YOUR_KEY",
           headers: {
             Authorization: "Bearer sk-os_YOUR_KEY",
           },
@@ -173,7 +172,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         null,
         2
       ),
-      notes: "For Claude Desktop's Custom Connector, select 'No sign-in' + 'Streamable HTTP' with https://founderskillos.xyz/api/mcp (or append ?api_key=...).",
+      notes: "For Claude Desktop's Custom Connector, use Streamable HTTP with an Authorization: Bearer API key header.",
     },
   };
 

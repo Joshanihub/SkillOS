@@ -5,14 +5,21 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
   const searchParams = req.nextUrl.searchParams;
   const client = searchParams.get("client") || "claude"; // "claude" | "cursor" | "vscode"
   const isDownload = searchParams.get("download") === "true";
 
   // Build standard SkillOS MCP Server entry
   const baseUrl = process.env.NEXT_PUBLIC_URL || "https://founderskillos.xyz";
-  const mcpToken = process.env.MCP_AUTH_TOKEN || "sk-os_public_demo";
+  const mcpToken = process.env.MCP_AUTH_TOKEN?.trim();
+  if (!mcpToken) {
+    return NextResponse.json(
+      { error: "MCP authentication is not configured", code: "MCP_AUTH_NOT_CONFIGURED" },
+      { status: 503 },
+    );
+  }
+
+  const session = await auth();
 
   const mcpServers: Record<string, unknown> = {
     skillos: {
@@ -20,7 +27,7 @@ export async function GET(req: NextRequest) {
       headers: {
         Authorization: `Bearer ${mcpToken}`,
       },
-      description: "SkillOS AI Skill Registry — 50 Verified Specialist Skills across Tiers 0–4",
+      description: "SkillOS AI Skill Registry — authenticated cloud MCP gateway",
     },
     filesystem: {
       command: "npx",

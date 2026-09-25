@@ -65,12 +65,32 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.ok(names.includes("test_connector"));
   });
 
-  it("POST /api/mcp requires authentication before a connector inventory call", async () => {
+  it("POST /api/mcp allows unauthenticated list_skills discovery", async () => {
     const req = new NextRequest("http://localhost:3000/api/mcp", {
       method: "POST",
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 3,
+        method: "tools/call",
+        params: { name: "list_skills", arguments: {} },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+
+    const data = await res.json();
+    assert.equal(data.id, 3);
+    assert.equal(data.result.isError, undefined);
+    assert.match(data.result.content[0].text, /^# SkillOS Registry \(/);
+  });
+
+  it("POST /api/mcp requires authentication before a connector inventory call", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 4,
         method: "tools/call",
         params: {
           name: "list_connectors",
@@ -83,7 +103,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.equal(res.status, 401);
 
     const data = await res.json();
-    assert.equal(data.id, 3);
+    assert.equal(data.id, 4);
     assert.equal(data.result.isError, true);
     assert.match(data.result.content[0].text, /^AUTH_REQUIRED:/);
   });
@@ -93,7 +113,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
       method: "POST",
       body: JSON.stringify({
         jsonrpc: "2.0",
-        id: 4,
+        id: 5,
         method: "ping",
       }),
     });
@@ -102,7 +122,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.equal(res.status, 200);
 
     const data = await res.json();
-    assert.equal(data.id, 4);
+    assert.equal(data.id, 5);
     assert.deepEqual(data.result, {});
   });
 
@@ -111,14 +131,14 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
       method: "POST",
       body: JSON.stringify({
         jsonrpc: "2.0",
-        id: 5,
+        id: 6,
         method: "unsupported_method",
       }),
     });
 
     const res = await POST(req);
     const data = await res.json();
-    assert.equal(data.id, 5);
+    assert.equal(data.id, 6);
     assert.equal(data.error.code, -32601);
   });
 });

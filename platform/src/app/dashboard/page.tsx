@@ -161,7 +161,7 @@ export default async function DashboardPage() {
 const PLATFORM_APPS = [
   { href: "/dashboard/api-keys", icon: Key, title: "API Keys", description: "Manage programmatic access.", status: "available" },
   { href: "/answers", icon: Sparkle, title: "Answer Studio (Research)", description: "Grounded research engine with web receipts and decision recording.", status: "available" },
-  { href: "/marketplace", icon: MagnifyingGlass, title: "Search Skills", description: "Search and filter 50 verified canonical skills across 5 tiers.", status: "available" },
+  { href: "/marketplace", icon: MagnifyingGlass, title: "Search Skills", description: "Search and filter 50 registry definitions across 5 tiers.", status: "available" },
   { href: "/dashboard/workflows", icon: Robot, title: "Workflow Drafts", description: "Save automation designs before activation.", status: "available" },
   { href: "/connectors", icon: PuzzlePiece, title: "Connectors", description: "Review supported connection types.", status: "available" },
   { href: "/studio", icon: Microphone, title: "Skill Studio", description: "Record a skill for governance review.", status: "available" },

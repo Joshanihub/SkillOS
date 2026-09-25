@@ -9,16 +9,16 @@
 
 The SkillOS MCP Runtime exposes the entire skill registry as four MCP tools that any compatible AI client can call:
 
-| Tool | What it does |
-|---|---|
-| `list_skills` | Browse all 29+ skills by tier or domain |
-| `activate_skill` | Load a skill as your AI's operating context |
-| `get_skill_info` | Inspect a skill's Collaboration Contract and SDS compliance |
-| `chain_skills` | Run a multi-skill workflow (e.g. Architect → Backend → Database) |
-| `create_workflow` | Design optimal multi-step skill sequences with rationale |
-| `get_skill_routing` | Route user requests to the highest-confidence matching skill |
-| `list_connectors` | List external connectors (GitHub, PostgreSQL, Slack, Stripe, M-Pesa, etc.) |
-| `test_connector` | Validate connector credentials and health |
+| Tool                | What it does                                                               |
+| ------------------- | -------------------------------------------------------------------------- |
+| `list_skills`       | Browse all 29+ skills by tier or domain                                    |
+| `activate_skill`    | Load a skill as your AI's operating context                                |
+| `get_skill_info`    | Inspect a skill's Collaboration Contract and SDS compliance                |
+| `chain_skills`      | Run a multi-skill workflow (e.g. Architect → Backend → Database)           |
+| `create_workflow`   | Design optimal multi-step skill sequences with rationale                   |
+| `get_skill_routing` | Route user requests to the highest-confidence matching skill               |
+| `list_connectors`   | List external connectors (GitHub, PostgreSQL, Slack, Stripe, M-Pesa, etc.) |
+| `test_connector`    | Validate connector credentials and health                                  |
 
 ---
 
@@ -148,13 +148,13 @@ node dist/index.js
 
 ## Troubleshooting
 
-| Problem | Fix |
-|---|---|
-| `Cannot find module '@modelcontextprotocol/sdk'` | Run `npm install` in `runtime/` |
-| `0 active skills` | Check that `REGISTRY_ROOT` resolves to the `registry/` directory two levels above `runtime/src/` |
-| Server listed in Claude but tools don't appear | Restart Claude Desktop after editing the config |
-| Skills show as SDS-invalid | The skill file is missing one or more `## Component N` section headers |
+| Problem                                          | Fix                                                                                              |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `Cannot find module '@modelcontextprotocol/sdk'` | Run `npm install` in `runtime/`                                                                  |
+| `0 active skills`                                | Check that `REGISTRY_ROOT` resolves to the `registry/` directory two levels above `runtime/src/` |
+| Server listed in Claude but tools don't appear   | Restart Claude Desktop after editing the config                                                  |
+| Skills show as SDS-invalid                       | The skill file is missing one or more `## Component N` section headers                           |
 
 ---
 
-*runtime/CONNECTION-GUIDE.md · SkillOS v3.0 · MIT License*
+_runtime/CONNECTION-GUIDE.md · SkillOS v3.0 · MIT License_

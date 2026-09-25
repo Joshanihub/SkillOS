@@ -5,7 +5,7 @@ import { Plugs, ArrowLeft } from "@phosphor-icons/react/dist/ssr";
 export const metadata: Metadata = {
   title: "MCP Integration — SkillOS",
   description:
-    "Model Context Protocol deep-dive: runtime architecture, the 8 MCP tools, JSON-RPC 2.0 handshake sequence, stdio vs HTTP transport, and config examples for Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ AI tools.",
+    "Model Context Protocol deep-dive: the 25-tool cloud gateway, 8-tool local runtime, JSON-RPC 2.0 handshake sequence, transports, and client configuration.",
 };
 
 const TOOLS = [
@@ -87,7 +87,7 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
     path: "Claude Desktop → Connectors → Add Custom Connector",
     config: `{
   "url": "https://founderskillos.xyz/api/mcp",
-  "authentication": "No sign-in (or ?api_key=sk-os_YOUR_KEY)",
+          "authentication": "Authorization: Bearer <api_key>",
   "transport": "Streamable HTTP"
 }`,
   },
@@ -110,9 +110,9 @@ export default function McpIntegrationPage() {
             MCP Integration
           </h1>
           <p style={{ fontSize: "var(--text-lg)", color: "var(--text-secondary)", lineHeight: 1.7, maxWidth: "54ch", marginBottom: "var(--space-6)" }}>
-            SkillOS exposes 8 tools over the Model Context Protocol (MCP). The runtime
-            supports stdio transport and Streamable HTTP — compatible with Claude Desktop,
-            Antigravity, Cursor, Zed, Windsurf, and any MCP-compliant host.
+            SkillOS has two MCP surfaces: the cloud gateway currently advertises 25 tools,
+            while the local standalone runtime exposes 8 tools over stdio. The local runtime
+            supports stdio transport and the cloud gateway supports Streamable HTTP.
           </p>
         </div>
       </section>
@@ -141,13 +141,13 @@ export default function McpIntegrationPage() {
                 <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: "rgba(255,255,255,0.3)" }}>stdio</span>
               </div>
               <pre style={{ padding: "var(--space-5) var(--space-6)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0", lineHeight: 1.7, margin: 0, overflowX: "auto" }}>{`→ Client sends:   initialize (protocolVersion, capabilities)
-← Server responds: initialized + serverInfo + 8 capabilities
+← Server responds: initialized + serverInfo + tool capability
 
 → Client sends:   notifications/initialized
 ← Server logs:    [SkillOS MCP] Connected via stdio
 
 → Client sends:   tools/list
-← Server responds: 8 tools with inputSchema for each
+← Server responds: 8 local-runtime tools with inputSchema for each
 
 → Client sends:   tools/call { name: "activate_skill", arguments: { skillName: "senior-rails-engineer" } }
 ← Server responds: { content: [{ type: "text", text: "<full SDS system prompt>" }] }
@@ -158,10 +158,10 @@ Subsequent tool calls: <50ms (warm cache)`}
             </div>
           </div>
 
-          {/* 8 Tools */}
+          {/* Local runtime tools */}
           <div style={{ marginBottom: "var(--space-16)" }}>
             <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-6)" }}>
-              The 8 MCP Tools
+              The 8 Local Runtime Tools
             </h2>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
               {TOOLS.map((t, i) => (

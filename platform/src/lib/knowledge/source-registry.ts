@@ -1,5 +1,4 @@
 import type { KnowledgeSource, KnowledgeSourceType } from "./types";
-import { McpKnowledgeSource } from "./sources/mcp";
 import { TavilyKnowledgeSource } from "./sources/tavily";
 import { DatabaseKnowledgeSource } from "./sources/database";
 import { ExternalApiKnowledgeSource } from "./sources/api";
@@ -15,7 +14,6 @@ export class KnowledgeSourceRegistry {
   private registerDefaultSources(): void {
     // Persisted source runs first — local DB, zero latency, zero cost.
     this.registerSource(new PersistedKnowledgeSource());
-    this.registerSource(new McpKnowledgeSource());
     this.registerSource(new TavilyKnowledgeSource());
     this.registerSource(new DatabaseKnowledgeSource());
     this.registerSource(

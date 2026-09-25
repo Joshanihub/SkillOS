@@ -15,7 +15,6 @@ export * from "./source-registry";
 export * from "./retriever";
 export * from "./verifier";
 export * from "./tagger";
-export * from "./sources/mcp";
 export * from "./sources/tavily";
 export * from "./sources/database";
 export * from "./sources/api";
