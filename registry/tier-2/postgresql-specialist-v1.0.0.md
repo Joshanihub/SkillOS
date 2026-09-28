@@ -297,7 +297,7 @@ portability: |
 ## Component 13: Validation Record
 ```yaml
 validation_date: 2026-08-08
-model_used:      claude-opus-4.8
+model_used:      claude-opus-5-5
 model_tier:      1
 sds_compliance:  13/13
 

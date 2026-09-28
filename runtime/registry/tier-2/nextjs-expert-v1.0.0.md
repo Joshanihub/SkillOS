@@ -292,7 +292,7 @@ portability: |
 
 ```yaml
 validation_date:  2026-08-04
-model_used:       claude-opus-4.8
+model_used:       claude-opus-5-5
 model_tier:       1
 sds_compliance:   13/13
 
