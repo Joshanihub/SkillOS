@@ -80,20 +80,104 @@ SkillOS implements RFC 6749, RFC 7591 (DCR), RFC 8414 (OAuth Server Metadata), O
 
 ---
 
-## 6. Primary Tool Surface Exposed to Claude
+## 6. Complete Tool Surface Exposed to Claude (33 Canonical Tools)
 
-- `skills_list`: Discover active skills across Tier 0 (Core), Tier 1 (Professional), Tier 2 (Domain), Tier 3 (Enterprise), and Tier 4 (Autonomous).
-- `skills_activate`: Activate a skill for current conversation context.
-- `skills_inspect`: Retrieve complete Skill Definition Standard (SDS) markdown, prompt contracts, and input/output schemas.
-- `workflow_run`: Execute structured multi-step pipelines with human-in-the-loop approvals.
-- `knowledge_search`: Semantic hybrid search over founder-curated and platform knowledge.
-- `platform_health`: Query real-time platform layer status and diagnostic scores.
+SkillOS exposes 33 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`), grouped by capability tier and operational domain:
+
+### A. Skill Discovery & Execution
+- `list_skills`: Discover and filter skills across Tier 0 (Foundational), Tier 1 (Domain), Tier 2 (Integration), Tier 3 (Quality), and Tier 4 (Meta).
+- `activate_skill`: Activate a skill for the conversation context; returns SDS v1.1 prompt and operational constraints.
+- `get_skill_info`: Retrieve detailed skill metadata, compliance score, failure modes, and contract definitions.
+- `get_skill_routing`: Route an arbitrary user prompt or task query to the optimal skill specialist.
+- `chain_skills`: Execute multi-skill sequential workflows with typed collaboration handoff contracts.
+- `skill_version_history`: Query change logs and semantic version revisions for any registry skill.
+
+### B. Autonomous Workflows & Automation
+- `create_workflow`: Propose a validated multi-skill pipeline graph tailored to a specific task statement.
+- `workflow_list`: Query defined platform workflows, templates, and execution states.
+- `workflow_trigger`: Launch an asynchronous workflow execution run with input parameters.
+- `workflow_pause`: Pause or intervene in an active workflow execution run.
+
+### C. Knowledge Synthesis & Memory
+- `knowledge_search`: Semantic hybrid search over founder-curated and enterprise knowledge bases.
+- `knowledge_query`: Query structured knowledge graph entities and domain documentation.
+- `knowledge_add`: Ingest new markdown, technical manuals, or operational documentation.
+- `knowledge_share`: Securely share knowledge snippets across organizational boundaries.
+- `knowledge_crawl`: Trigger automated background documentation crawling and embedding ingestion.
+- `research_query`: Execute deep technical research queries across cross-domain indices.
+- `research_share`: Publish and bookmark structured research outputs.
+- `memory_search`: Retrieve contextual interaction memories and historical session decisions.
+
+### D. Tool Connectors
+- `list_connectors`: List all available external integrations (GitHub, PostgreSQL, Supabase, Neon, Paystack, M-Pesa, Slack, Resend).
+- `test_connector`: Validate connectivity, authentication, and endpoint health for any connector.
+- `connector_status`: Inspect live operational status, latency metrics, and error rates of configured connectors.
+
+### E. Quality, Evaluation & Governance
+- `skill_validate`: Run rigorous 13-point SDS v1.1 structural validation against skill source definitions.
+- `skill_evaluate`: Execute automated multi-model benchmark evaluation test suites.
+- `skill_publish`: Submit a validated skill definition to the marketplace registry.
+- `skill_contribute`: Submit a community skill contribution or pull request for review.
+- `deployment_validate`: Validate deployment environment against the Deployment Constitution Standard (DCS).
+- `system_health`: Query real-time platform layer status, database pools, and 7-layer health scan scores.
+
+### F. Decision Accountability & Organization
+- `decision_log`: Record an immutable, structured decision record with evidence hash and rationale.
+- `decision_history`: Audit past architectural, operational, or business decisions.
+- `audit_log`: Query tamper-evident administrative and operator audit trails.
+- `org_members`: List and manage organizational team members and role entitlements.
+- `user_context`: Inspect current session identity, active subscription tier, and quota allowances.
+- `marketplace_search`: Search public and community skills by rating, downloads, and industry vertical.
 
 ---
 
 ## 7. Submission Steps
 
-1. Visit Anthropic Partner Integration Portal / Remote MCP Directory application.
-2. Provide the URLs and identity information specified in Sections 1–3.
-3. Supply test account or test OAuth credentials for Anthropic integration reviewers.
-4. Once approved, SkillOS will appear directly under Claude's pre-built **Connectors** catalog.
+1. **Access Anthropic Partner Portal**: Navigate to the Anthropic Remote MCP Directory submission form.
+2. **Submit Metadata & URLs**:
+   - Connector Name: `SkillOS`
+   - Remote MCP Endpoint: `https://founderskillos.xyz/api/mcp`
+   - OIDC Discovery: `https://founderskillos.xyz/.well-known/openid-configuration`
+   - Icon URL: `https://founderskillos.xyz/icon.jpg`
+   - Privacy Policy: `https://founderskillos.xyz/privacy`
+   - Terms: `https://founderskillos.xyz/terms`
+3. **Verify Auth Mode**:
+   - OAuth 2.0 Authorization Code Flow with PKCE (`S256`).
+   - Dynamic Client Registration (RFC 7591) enabled at `https://founderskillos.xyz/api/oauth/register`.
+   - Claude Client Identity Document (CIMD) verified.
+4. **Attach Pre-Flight Verification Report**: Include output of automated verification test suite (`npm run verify:anthropic`).
+
+---
+
+## 8. Automated Pre-Flight & Reviewer Verification
+
+Anthropic certification engineers can verify the live endpoints with the following commands:
+
+### A. Run Automated Pre-Flight Suite
+```bash
+cd platform && npm run verify:anthropic
+```
+*Expected: 8/8 checks pass with 0 errors.*
+
+### B. Query Live MCP Tools via JSON-RPC
+```bash
+curl -X POST https://founderskillos.xyz/api/mcp \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}'
+```
+*Expected: JSON-RPC 2.0 response with 33 tools and complete input schemas.*
+
+### C. Execute Public Capability (list_skills)
+```bash
+curl -X POST https://founderskillos.xyz/api/mcp \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_skills", "arguments": {"tier": 0}}}'
+```
+*Expected: JSON-RPC 2.0 response returning foundational SDS v1.1 skill definitions.*
+
+### D. Verify OIDC Discovery
+```bash
+curl -s https://founderskillos.xyz/.well-known/openid-configuration | jq .
+```
+*Expected: Valid OIDC JSON with issuer `https://founderskillos.xyz` and PKCE `S256` support.*
+

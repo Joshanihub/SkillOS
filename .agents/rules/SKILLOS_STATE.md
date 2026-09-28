@@ -84,12 +84,13 @@ Remote HTTP endpoint: `https://founderskillos.xyz/api/mcp` (auth required for pr
 - ✅ Persistent MCP Stdio Client Multi-Turn Edge Testing — 7/7 test suite passing: sequential chained calls, tool error resilience, concurrent multiplexing, idempotent teardown
 - ✅ BUILD W — Dashboard universal defense-in-depth layout guard (`/dashboard/layout.tsx`), Enterprise page auth & tier gating, Admin Users page relation fixes, and complete auth audit across all protected routes
 - ✅ BUILD X — Production Changelog seeded in Neon PostgreSQL (12 v6.0 entries), Industry Verticals directory (`/verticals`), Footer navigation updates, `/api/admin/users/export` CSV streaming with formula injection protection, programmatic `/api/admin/users` JSON API, and admin export UI
+- ✅ Anthropic Remote MCP Directory Submission Package — 8/8 automated pre-flight checks passing (`npm run verify:anthropic`), verified against live production endpoint (`https://founderskillos.xyz/api/mcp`), canonical 33-tool surface mapped, and step-by-step reviewer guide documented in `docs/ANTHROPIC-REMOTE-CONNECTOR-SUBMISSION.md`
 
 ---
 
 ## Remaining External Milestones
 
-- Anthropic Remote MCP Directory Submission — application package ready in `docs/ANTHROPIC-REMOTE-CONNECTOR-SUBMISSION.md`
+- Anthropic Remote MCP Directory Submission — submit verified package via Anthropic Partner Portal (partner form action)
 
 ---
 
