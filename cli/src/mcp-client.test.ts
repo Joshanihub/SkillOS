@@ -35,6 +35,56 @@ test("MCP Client — initializes persistent stdio session with local runtime", a
   }
 });
 
+test("MCP Client — multi-turn stress: maintains session across sequential tool calls", async () => {
+  const session = await createMcpSession({ transport: "stdio" });
+  try {
+    const skillList = ["systems_thinking", "software_architect", "cybersecurity-specialist"];
+    for (const skill of skillList) {
+      const res = await session.callTool("activate_skill", { skill_name: skill });
+      assert.equal(res.isError, false, `Failed activating ${skill}: ${res.content}`);
+      assert.ok(res.content.length > 20);
+    }
+  } finally {
+    await session.close();
+  }
+});
+
+test("MCP Client — error resilience: invalid tool call does not crash persistent session", async () => {
+  const session = await createMcpSession({ transport: "stdio" });
+  try {
+    // Calling with nonexistent skill should return gracefully or error flag without killing process
+    const errorRes = await session.callTool("activate_skill", {
+      skill_name: "nonexistent_skill_xyz_123",
+    });
+    assert.ok(errorRes.isError || errorRes.content.toLowerCase().includes("not found"));
+
+    // Crucial: Subsequent valid call on the SAME session MUST still succeed!
+    const validRes = await session.callTool("activate_skill", {
+      skill_name: "systems_thinking",
+    });
+    assert.equal(validRes.isError, false);
+    assert.ok(validRes.content.length > 20);
+  } finally {
+    await session.close();
+  }
+});
+
+test("MCP Client — concurrency: handles concurrent parallel requests on same session", async () => {
+  const session = await createMcpSession({ transport: "stdio" });
+  try {
+    const [r1, r2, r3] = await Promise.all([
+      session.callTool("list_skills", {}),
+      session.callTool("activate_skill", { skill_name: "software_architect" }),
+      session.callTool("list_connectors", {}),
+    ]);
+    assert.equal(r1.isError, false);
+    assert.equal(r2.isError, false);
+    assert.equal(r3.isError, false);
+  } finally {
+    await session.close();
+  }
+});
+
 test("MCP Client — executeMcpTool executes single-shot with auto teardown", async () => {
   const result = await executeMcpTool(
     "activate_skill",
@@ -56,4 +106,13 @@ test("MCP Client — HttpMcpSession requires API key when connecting to remote",
     },
     { message: /SKILLOS_API_KEY is not set/ }
   );
+});
+
+test("MCP Client — close is idempotent", async () => {
+  const session = await createMcpSession({ transport: "stdio" });
+  await session.close();
+  // Second close should resolve cleanly without throwing
+  await assert.doesNotReject(async () => {
+    await session.close();
+  });
 });

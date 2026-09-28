@@ -80,14 +80,14 @@ Remote HTTP endpoint: `https://founderskillos.xyz/api/mcp` (auth required for pr
 - ✅ Engineering Vision H4 "Full Body Scan" — automated 7-layer health diagnostic system live at `/admin/health-scan` & `/api/admin/health-scan`
 - ✅ MCP OAuth 2.0 Authorization Server — RFC 6749, RFC 7591 (DCR), RFC 8414 & OpenID Connect Discovery (`/.well-known/openid-configuration`), JWKS, CIMD (Claude published identity support), and PKCE S256
 - ✅ Next.js 16 Proxy Architecture — migrated `middleware.ts` to `src/proxy.ts` with lightweight edge session presence guards and sliding-window rate limiting; authoritative database session & admin role resolution in Node.js runtime and universal `AdminLayout`
+- ✅ Dynamic Connectors Catalog & CLI Browse — `GET /api/connectors` live catalog + categorized CLI `skillos connectors list/connect/test`
+- ✅ Persistent MCP Stdio Client Multi-Turn Edge Testing — 7/7 test suite passing: sequential chained calls, tool error resilience, concurrent multiplexing, idempotent teardown
 
 ---
 
-## What is NOT done (genuine gaps)
+## Remaining External Milestones
 
-- Claude Remote MCP connector pre-built marketplace listing (Anthropic Partner Directory submission)
-- Custom connector browse-to-add flow in CLI
-- Persistent MCP stdio client in CLI multi-turn edge testing
+- Anthropic Remote MCP Directory Submission — application package ready in `docs/ANTHROPIC-REMOTE-CONNECTOR-SUBMISSION.md`
 
 ---
 
