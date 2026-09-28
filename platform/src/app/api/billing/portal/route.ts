@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ url: portalSession.url });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to create customer portal session";
-    process.stderr.write(`[Portal] Error for user=${session.user.id}: ${message}\n`);
+    console.error(`[Portal] Error for user=${session.user.id}: ${message}\n`);
     return NextResponse.json({ error: message, code: "STRIPE_PORTAL_ERROR" }, { status: 500 });
   }
 }

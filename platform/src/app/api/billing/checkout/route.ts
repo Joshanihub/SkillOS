@@ -144,7 +144,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ url: checkoutSession.url });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to create checkout session";
-    process.stderr.write(`[Checkout] Error for user=${session.user.id}: ${message}\n`);
+    console.error(`[Checkout] Error for user=${session.user.id}: ${message}\n`);
     return NextResponse.json({ error: message, code: "STRIPE_API_ERROR" }, { status: 500 });
   }
 }

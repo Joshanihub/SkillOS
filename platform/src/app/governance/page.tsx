@@ -49,7 +49,7 @@ export default async function GovernancePage() {
       },
     });
   } catch {
-    process.stderr.write("[SkillOS Governance] Audit storage is unavailable.\n");
+    console.error("[SkillOS Governance] Audit storage is unavailable.\n");
   }
 
   return (

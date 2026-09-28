@@ -42,7 +42,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }));
   } catch {
     // If the DB is unavailable at build time, emit static routes only
-    process.stderr.write("[sitemap] skill route generation unavailable — skipping dynamic entries\n");
+    console.error("[sitemap] skill route generation unavailable — skipping dynamic entries\n");
   }
 
   return [...staticRoutes, ...skillRoutes];

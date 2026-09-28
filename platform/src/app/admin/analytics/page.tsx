@@ -81,7 +81,7 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
     byokKeysCount = byokCount;
   } catch {
     dataAvailable = false;
-    process.stderr.write("[SkillOS Admin] Analytics data is unavailable.\n");
+    console.error("[SkillOS Admin] Analytics data is unavailable.\n");
   }
 
   const contribMap: Record<string, number> = {};

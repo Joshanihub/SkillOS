@@ -41,14 +41,14 @@ export class WorkflowExecutionError extends Error {
 // We log a warning here so it appears in startup logs, not buried in a workflow run.
 
 if (!process.env.MCP_SERVER_URL) {
-  process.stderr.write(
+  console.error(
     "[SkillOS Executor] WARNING: MCP_SERVER_URL is not set.\n" +
     "  Workflow execution will fail when triggered.\n" +
     "  Set MCP_SERVER_URL to the internal URL of the mcp-runtime service.\n"
   );
 }
 if (!process.env.OPENAI_API_KEY) {
-  process.stderr.write(
+  console.error(
     "[SkillOS Executor] WARNING: OPENAI_API_KEY is not set.\n" +
     "  LLM execution will fail when triggered.\n" +
     "  Set OPENAI_API_KEY in your environment.\n"
@@ -113,7 +113,7 @@ async function runLLM(
 ): Promise<{ output: string; tokensUsed: number }> {
   try {
     const inputTokens = approxTokens(systemPrompt) + approxTokens(userPrompt);
-    process.stderr.write(
+    console.error(
       `[SkillOS Executor] LLM call: skill=${context.skillName} ` +
       `input≈${inputTokens}tk cumulative≈${context.cumulativeTokens}tk\n`
     );
@@ -124,7 +124,7 @@ async function runLLM(
       userId: context.userId,
     });
 
-    process.stderr.write(
+    console.error(
       `[SkillOS Executor] LLM response: skill=${context.skillName} ` +
       `output_total≈${tokensUsed}tk\n`
     );
@@ -190,7 +190,7 @@ async function runLLMWithRetry(
       }
 
       const delayMs = Math.min(1000 * 2 ** (attempt - 1), 8_000); // 1s, 2s, 4s, cap 8s
-      process.stderr.write(
+      console.error(
         `[SkillOS Executor] Transient LLM error (attempt ${attempt}/${maxAttempts}), ` +
         `retrying in ${delayMs}ms: ${err instanceof Error ? err.message : err}\n`
       );
@@ -514,7 +514,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
     const message = error instanceof Error ? error.message : "Workflow execution failed.";
     const isConfigError = error instanceof WorkflowExecutionError;
 
-    process.stderr.write(
+    console.error(
       `[SkillOS Executor] Run failed: run=${runId} error="${message}" config_error=${isConfigError}\n`
     );
 

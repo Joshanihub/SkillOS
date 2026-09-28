@@ -21,7 +21,7 @@ export default async function AdminSkillsPage() {
     registrySkills = await getAllSkills();
   } catch {
     registryAvailable = false;
-    process.stderr.write("[SkillOS Admin] Registry data is unavailable.\n");
+    console.error("[SkillOS Admin] Registry data is unavailable.\n");
   }
 
   let activationCounts: Array<{ skillName: string; _count: { _all: number } }> = [];
@@ -40,7 +40,7 @@ export default async function AdminSkillsPage() {
     ]);
   } catch {
     overrideDataAvailable = false;
-    process.stderr.write("[SkillOS Admin] Skill override data is unavailable.\n");
+    console.error("[SkillOS Admin] Skill override data is unavailable.\n");
   }
   const dbSkillMap = new Map(dbSkills.map((s) => [s.skillName, s]));
   const countMap   = new Map(activationCounts.map((a) => [a.skillName, a._count._all]));

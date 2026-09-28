@@ -57,7 +57,7 @@ export default async function AdminReviewPage(props: {
     canonicalSkillMap = Object.fromEntries(skills.map((s) => [s.skillName, s.content]));
   } catch {
     dataAvailable = false;
-    process.stderr.write("[SkillOS Admin] Review data is unavailable.\n");
+    console.error("[SkillOS Admin] Review data is unavailable.\n");
   }
 
   // Filter contributions if search query present

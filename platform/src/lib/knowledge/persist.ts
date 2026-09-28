@@ -52,7 +52,7 @@ export async function persistKnowledgeItems(
         embeddingVector = JSON.stringify(vector);
         embeddingModel = getEmbeddingModel();
       } catch (embErr) {
-        process.stderr.write(
+        console.error(
           `[KnowledgePersist] Embedding generation skipped for "${item.title}": ` +
           `${embErr instanceof Error ? embErr.message : String(embErr)}\n`
         );
@@ -110,7 +110,7 @@ export async function persistKnowledgeItems(
       persisted++;
     } catch (err) {
       // Log but continue — a single duplicate or constraint error must not abort the batch
-      process.stderr.write(
+      console.error(
         `[KnowledgePersist] Failed to persist item "${item.title}": ` +
         `${err instanceof Error ? err.message : String(err)}\n`
       );

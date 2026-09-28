@@ -105,7 +105,7 @@ export default async function OwnerCockpitPage() {
     allSkills = registrySkills;
   } catch (err) {
     dataAvailable = false;
-    process.stderr.write(`[SkillOS Owner Cockpit] Telemetry query failed: ${String(err)}\n`);
+    console.error(`[SkillOS Owner Cockpit] Telemetry query failed: ${String(err)}\n`);
   }
 
   // Compute tier distribution

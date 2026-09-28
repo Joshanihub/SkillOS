@@ -109,7 +109,7 @@ export class AutonomousEngine {
       }
       return { testId: `synth_${Date.now()}`, input: parsed.input, expectedBehavior: parsed.expectedBehavior };
     } catch (error) {
-      process.stderr.write(
+      console.error(
         `[AutonomousEngine] Benchmark generation unavailable for ${skillName}; no synthetic benchmark was created.\n`
       );
       if (error instanceof SyntheticBenchmarkGenerationError) throw error;
@@ -130,7 +130,7 @@ export class AutonomousEngine {
     syntheticTestsIncluded: number;
     notes: string[];
   }> {
-    process.stderr.write(`[AutonomousEngine] Starting continuous validation for ${skillName}...\n`);
+    console.error(`[AutonomousEngine] Starting continuous validation for ${skillName}...\n`);
 
     const testCases = [
       {
@@ -174,7 +174,7 @@ export class AutonomousEngine {
     const failed = results.filter((r) => r.result === "FAIL").length;
     const inconclusive = results.filter((r) => r.result === "INCONCLUSIVE").length;
 
-    process.stderr.write(
+    console.error(
       `[AutonomousEngine] Validation complete for ${skillName}: ${passed}/${results.length} PASS\n`
     );
 

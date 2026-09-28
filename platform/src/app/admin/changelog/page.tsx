@@ -21,7 +21,7 @@ export default async function AdminChangelogPage(): Promise<React.JSX.Element> {
     entries = await prisma.changelogEntry.findMany({ orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }], take: 50, select: { id: true, version: true, type: true, title: true, releaseDate: true, isBreaking: true } });
   } catch (error) {
     dataAvailable = false;
-    process.stderr.write(`[admin/changelog] unavailable: ${error instanceof Error ? error.name : "unknown"}\n`);
+    console.error(`[admin/changelog] unavailable: ${error instanceof Error ? error.name : "unknown"}\n`);
   }
 
   return <div className={styles.adminLayout}>

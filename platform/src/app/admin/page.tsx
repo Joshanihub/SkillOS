@@ -46,7 +46,7 @@ export default async function AdminPage() {
     skillCount = registrySkills.length;
   } catch {
     dataAvailable = false;
-    process.stderr.write("[SkillOS Admin] Dashboard data is unavailable.\n");
+    console.error("[SkillOS Admin] Dashboard data is unavailable.\n");
   }
 
   // Build plan breakdown map

@@ -21,7 +21,7 @@ export default async function DeploymentGovernancePage(): Promise<React.JSX.Elem
     deployments = stored.map((deployment) => ({ ...deployment, issuedAt: deployment.issuedAt.toISOString(), reviewDate: deployment.reviewDate.toISOString(), updatedAt: deployment.updatedAt.toISOString() }));
   } catch (error) {
     dataAvailable = false;
-    process.stderr.write(`[dashboard/deployments] unavailable: ${error instanceof Error ? error.name : "unknown"}\n`);
+    console.error(`[dashboard/deployments] unavailable: ${error instanceof Error ? error.name : "unknown"}\n`);
   }
   return <div className="container section"><DcsWorkspace initialDeployments={deployments} dataAvailable={dataAvailable} /></div>;
 }

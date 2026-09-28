@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
           },
         });
       } catch {
-        process.stderr.write("[SkillOS Answers] Answer history storage is unavailable.\n");
+        console.error("[SkillOS Answers] Answer history storage is unavailable.\n");
       }
     }
     return NextResponse.json({ answer });

@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(graph, { status: 200 });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to compute skill graph";
-    process.stderr.write(`[SkillGraphAPI] Internal Error: ${msg}\n`);
+    console.error(`[SkillGraphAPI] Internal Error: ${msg}\n`);
     return NextResponse.json(
       { error: "Failed to construct skill-to-skill graph topology", code: "GRAPH_COMPUTATION_ERROR" },
       { status: 500 },

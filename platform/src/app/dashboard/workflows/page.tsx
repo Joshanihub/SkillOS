@@ -28,7 +28,7 @@ export default async function WorkflowsPage() {
       include: { _count: { select: { runs: true } } },
     });
   } catch {
-    process.stderr.write("[SkillOS Workflows] Workflow storage is unavailable.\n");
+    console.error("[SkillOS Workflows] Workflow storage is unavailable.\n");
   }
   const initialWorkflows = (workflows ?? []).map((workflow) => ({ id: workflow.id, name: workflow.name, status: workflow.status, triggerType: workflow.triggerType, updatedAt: workflow.updatedAt.toISOString(), runCount: workflow._count.runs }));
   return <div className="page-body workflow-page"><div className="container section"><WorkflowBuilder initialWorkflows={initialWorkflows} dataAvailable={workflows !== null} /></div></div>;

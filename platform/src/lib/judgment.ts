@@ -94,7 +94,7 @@ Respond with a JSON object exactly matching this format:
       const parseResult = LlmJudgmentSchema.safeParse(JSON.parse(rawContent));
       if (!parseResult.success) {
         // Log the raw output so the failure pattern is diagnosable
-        process.stderr.write(
+        console.error(
           `[Judgment Layer] Schema validation failed for skill='${skillName}'.\n` +
           `  Zod errors: ${JSON.stringify(parseResult.error.issues)}\n` +
           `  Raw LLM output: ${rawContent}\n` +
@@ -109,7 +109,7 @@ Respond with a JSON object exactly matching this format:
     } catch (e) {
       if (!(e instanceof Error && e.message === "Schema validation failed")) {
         // Log unexpected errors (network, JSON parse) for diagnostics
-        process.stderr.write(
+        console.error(
           `[Judgment Layer] LLM evaluation failed for skill='${skillName}': ${(e as Error).message}\n` +
           `  Falling back to keyword heuristics.\n`
         );

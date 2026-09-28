@@ -67,7 +67,7 @@ export async function callLLM(
   } catch (error) {
     if (reservationId) {
       await markAiCostReservationIndeterminate(reservationId).catch(() => {
-        process.stderr.write("[AI cost] Failed to preserve an indeterminate reservation.\n");
+        console.error("[AI cost] Failed to preserve an indeterminate reservation.\n");
       });
     }
     throw error;
@@ -91,7 +91,7 @@ export async function callLLM(
       ...costInput,
     }).catch((error) => {
       const reason = error instanceof Error ? error.name : "unknown";
-      process.stderr.write(`[AI cost] Failed to persist completed-call attribution reason=${reason}\n`);
+      console.error(`[AI cost] Failed to persist completed-call attribution reason=${reason}\n`);
     });
   }
 

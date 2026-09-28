@@ -1,7 +1,7 @@
 # SkillOS
 
 ![License](https://img.shields.io/badge/License-Apache%202.0%20%2B%20BSL%201.1-blue.svg)
-![Version](https://img.shields.io/badge/Version-v5.0-green.svg)
+![Version](https://img.shields.io/badge/Version-v6.0-green.svg)
 ![Skills](https://img.shields.io/badge/Skills-50-orange.svg)
 ![MCP](https://img.shields.io/badge/MCP-Compatible-purple.svg)
 ![Platform](https://img.shields.io/badge/Platform-Next.js%2016-black.svg)
@@ -91,7 +91,7 @@ skillOS/
 │   ├── tier-3/                    ← Pattern specialists
 │   └── tier-4/                    ← Orchestration
 │
-├── platform/                      ← v5.0 Web Platform (Next.js 16)
+├── platform/                      ← v6.0 Web Platform (Next.js 16)
 │   ├── src/app/                   ← Page routes
 │   ├── src/components/            ← Shared components
 │   ├── src/lib/                   ← Server-side logic, skills reader
@@ -277,9 +277,9 @@ Each handoff is a typed contract, not a vague summary.
 
 ---
 
-## v5.0 Web Platform
+## v6.0 Web Platform
 
-The SkillOS web platform (`platform/`) is a Next.js 16 application.
+The SkillOS web platform (`platform/`) is a Next.js 16 application (platform v6.0).
 
 ### Platform Pages
 
@@ -661,4 +661,4 @@ No single assistant, company, or region owns this. That's the point.
 
 ---
 
-*SkillOS v5.0 · Apache 2.0 (standard, registry, runtime) · BSL 1.1 (platform)*
+*SkillOS v6.0 · Apache 2.0 (standard, registry, runtime) · BSL 1.1 (platform)*

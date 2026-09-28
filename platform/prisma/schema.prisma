@@ -73,7 +73,12 @@ model User {
   approvalRequests ApprovalRequest[]
   actionDelegations UserActionDelegation[]
   deploymentConstitutions DeploymentConstitution[]
+
+  // OAuth (MCP client authorization)
+  oauthAuthCodes    OAuthAuthorizationCode[]
+  oauthRefreshTokens OAuthRefreshToken[]
 }
+
 
 model Account {
   id                String  @id @default(cuid())
@@ -1051,4 +1056,65 @@ model DeploymentConstitution {
 
   @@index([ownerId, createdAt])
   @@index([status, issuedAt])
+}
+
+// ─── OAuth 2.0 Models ─────────────────────────────────────────────────────────
+// Supports MCP OAuth flow for Claude, Cursor, Windsurf, Zed, and any RFC 6749 client
+
+model OAuthClient {
+  id               String    @id @default(cuid())
+  clientId         String    @unique
+  clientSecret     String?   // null for public clients (PKCE-only)
+  clientName       String
+  redirectUris     String    // JSON array of allowed redirect URIs
+  grantTypes       String    // JSON array
+  responseTypes    String    // JSON array
+  scopes           String    // Space-separated
+  clientUri        String?
+  logoUri          String?
+  contacts         String?   // JSON array
+  clientMetadataUrl String?  // CIMD URL for Claude's published identity
+  issuedAt         DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  authorizationCodes OAuthAuthorizationCode[]
+  refreshTokens      OAuthRefreshToken[]
+
+  @@index([clientId])
+}
+
+model OAuthAuthorizationCode {
+  id                  String    @id @default(cuid())
+  code                String    @unique
+  clientId            String
+  userId              String
+  redirectUri         String
+  scope               String
+  codeChallenge       String?
+  codeChallengeMethod String?
+  expiresAt           DateTime
+  createdAt           DateTime  @default(now())
+
+  client OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([code, expiresAt])
+  @@index([userId])
+}
+
+model OAuthRefreshToken {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  clientId  String
+  userId    String
+  scope     String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  client OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token, expiresAt])
+  @@index([userId])
 }

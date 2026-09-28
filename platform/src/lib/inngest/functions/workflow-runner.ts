@@ -26,7 +26,7 @@ export const workflowRunner = inngest.createFunction(
     triggers: [{ event: "workflow/run.queued" }],
     onFailure: async ({ event, error }) => {
       const runId = (event.data.event.data as { runId: string }).runId;
-      process.stderr.write(`[Inngest Worker] Workflow run ${runId} permanently failed: ${error.message}\n`);
+      console.error(`[Inngest Worker] Workflow run ${runId} permanently failed: ${error.message}\n`);
       try {
         await prisma.$transaction([
           prisma.workflowRun.update({
@@ -38,7 +38,7 @@ export const workflowRunner = inngest.createFunction(
           }),
         ]);
       } catch (err) {
-        process.stderr.write(`[Inngest Worker] Failed to update permanent failure state for ${runId}: ${err}\n`);
+        console.error(`[Inngest Worker] Failed to update permanent failure state for ${runId}: ${err}\n`);
       }
     },
   },
@@ -47,7 +47,7 @@ export const workflowRunner = inngest.createFunction(
 
     // Step 0: Claim run, parse definition, and extract execution prerequisites
     const initData = await step.run("init-workflow-run", async () => {
-      process.stderr.write(`[Inngest Worker] Initializing workflow run ${runId}\n`);
+      console.error(`[Inngest Worker] Initializing workflow run ${runId}\n`);
       return await initializeWorkflowRun(runId);
     });
 
@@ -64,7 +64,7 @@ export const workflowRunner = inngest.createFunction(
       const stepName = `step-${skillName}-${stepIndex}`;
 
       const stepResult = await step.run(stepName, async () => {
-        process.stderr.write(
+        console.error(
           `[Inngest Worker] Executing step ${stepIndex}/${skillsToRun.length} [${skillName}] for run ${runId}\n`
         );
         return await executeWorkflowSkillStep({
@@ -86,7 +86,7 @@ export const workflowRunner = inngest.createFunction(
 
     // Finalize workflow execution: outcomes, delivery, and database transactions
     return await step.run("finalize-workflow-run", async () => {
-      process.stderr.write(`[Inngest Worker] Finalizing workflow run ${runId}\n`);
+      console.error(`[Inngest Worker] Finalizing workflow run ${runId}\n`);
       const result = await finalizeWorkflowExecution({
         runId,
         workflowId,

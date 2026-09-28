@@ -1,26 +1,105 @@
-# SkillOS - Project State & Memory
+# SkillOS — Agent State & Ground Truth
+*Last updated: September 2026 — Platform v6.0 / CLI v1.3.2*
 
-## Current State (August 2026)
-* **Status**: Development Phase. The platform scaffold is initialized with Next.js, Prisma, and Tailwind.
-* **Architecture**: 10-layer architecture mapping defined. The vision is "Intelligence as Infrastructure".
-* **Gaps**: The codebase currently has a large gap between the vision (Phase 10) and implementation (Phase 2/3). 
-  * `lib/memory.ts` and `lib/sdk.ts` are mostly stubs.
-  * The CLI directory is empty.
-  * The MCP runtime server logic exists (`runtime/`) but is not fully deployed or integrated into the main execution loop.
-* **Next Immediate Actions**: 
-  1. Implement persistent Memory Layer (Prisma `MemoryRecord`).
-  2. Implement actual Skill Activation in `lib/sdk.ts`.
-  3. Deploy the MCP Server.
-  4. Build the "Investor Demo Package" (Act 1: Registry, Act 2: Trust Layer, Act 3: Personality).
+> **Rule for all agents:** Read this file at the start of every task. It is the authoritative
+> source of current platform state. Do not rely on your training data for version numbers,
+> feature status, or file locations.
 
-## Foundational Documents
-Always refer to the following documents in `c:\Dev\SkillOS\SkillOsUpdates\` for context:
-* `SKILLOS-SUPERPROMPT.md` - Core behavior and philosophy.
-* `DESIGN-SYSTEM.md` - Visual language.
-* The **Expansion Session Documents** (PFS, Founder's Playbook, Model Intelligence Protocol, Complete Project Status) which lay out the path to Phase 15.
+---
 
-## AI Honest Assessment (The Reality Check)
-The intellectual depth of the Project Foundation System (PFS) and Model Intelligence Protocol (MIP) is staggering. The vision correctly positions SkillOS not just as a developer tool, but as a foundational standard for AI behavior governance.
-**However**, the immediate priority must be grounding this vision in working software. Expanding the roadmap to Phase 15 before Phase 3 is fully operational is a risk. We must prioritize building the **Act 1: Registry** and **Act 2: Trust Layer** of the Investor Demo. We need to replace the stubs in `lib/memory.ts` and `lib/sdk.ts` with real database operations before building the higher-level autonomous features. 
+## Current Status: Production ✅
 
-**Rule for all Agents**: Before starting new architectural phases, verify that the base memory and execution layers are fully functional and not just returning mocked data. Read this file at the start of every new task.
+The platform is **fully operational in production** at **https://founderskillos.xyz**.
+It is not a scaffold, not a stub, and not in early development.
+
+| Layer | Status | Notes |
+|-------|--------|-------|
+| Registry | ✅ 50 skills across 5 tiers | Tier 0–4, SDS v1.1 |
+| CLI | ✅ v1.3.2 published on npm | `npx skillos-cli@latest` |
+| MCP Runtime | ✅ Live at `/api/mcp` | stdio + HTTP/SSE transport |
+| Web Platform | ✅ Next.js 16.3.3, deployed on Vercel | v6.0 |
+| Database | ✅ Neon PostgreSQL via Prisma | Pooled + direct URLs |
+| Auth | ✅ NextAuth v5 — GitHub + Google OAuth | Admin via `ADMIN_GITHUB_HANDLES` |
+| Payments | ✅ Paystack (test mode) | `PAYSTACK_BILLING_ENABLED` flag |
+| Ingestion | ✅ Inngest pipeline — URL crawl + PDF + text | OpenAI text-embedding-3-small |
+| Email | ✅ Resend — welcome + skill-review emails | Edge-safe (no process.stderr) |
+
+---
+
+## Architecture
+
+```
+SkillOS/
+├── registry/          50 skills (tier-0 to tier-4), SDS v1.1 YAML+Markdown
+├── runtime/           MCP stdio server (Node.js)
+├── cli/               CLI v1.3.2 — activate, list, inspect, validate, connectors
+│   └── src/commands/  activate.ts, list.ts, inspect.ts, validate.ts,
+│                      connectors.ts, validate-deployment.ts
+├── platform/          Next.js 16 web platform (v6.0)
+│   ├── src/app/       51 page routes + API routes
+│   ├── src/lib/       auth.ts, admin-access.ts, sdk.ts, email.ts,
+│   │                  rate-limit.ts, mcp-client.ts, knowledge/
+│   ├── src/components/ ConnectMcpModal, SkillCard, Workforce, etc.
+│   └── prisma/        schema.prisma — User, Skill, Subscription,
+│                      OrgMembership, KnowledgeDocument, Connector, etc.
+└── docs/              Architecture docs, MCP guide, deployment runbook
+```
+
+---
+
+## Key Constitutional Rules (never violate)
+
+1. **Nothing is mocked, nothing is hardcoded.** Build a real backend when a feature needs one.
+2. **Edge Runtime constraint:** `process.stderr` is unavailable. Use `console.error` instead.
+3. **Admin access** is controlled exclusively by `ADMIN_GITHUB_HANDLES` env var (comma-separated GitHub logins). Google accounts can never hold admin. Removing a handle takes effect after server restart.
+4. **Licensing:** Standard (registry, runtime, SDS) = Apache 2.0. Platform = BSL 1.1.
+5. **Rate limits** are enforced in middleware: 30 req/min for auth routes, 60 req/min for all other API routes.
+6. **MCP tools** are defined in `platform/src/app/api/mcp/route.ts` (~2000 lines). This is the single source of truth for tool surface.
+
+---
+
+## MCP Integration Points
+
+| Client | Install path |
+|--------|-------------|
+| Antigravity / Gemini CLI | `~/.gemini/antigravity-ide/mcp_config.json` |
+| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Cursor | `~/.cursor/mcp.json` |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` |
+| Zed | `~/.config/zed/settings.json` |
+| VS Code / Cline | workspace `.vscode/mcp.json` |
+
+Auto-installer: `npx skillos-cli@latest install --with-connectors`
+
+Remote HTTP endpoint: `https://founderskillos.xyz/api/mcp` (auth required for premium tools)
+
+---
+
+## What is NOT done (genuine gaps)
+
+- Engineering Vision H4 "Full Body Scan" — automated 7-layer health diagnostic system (in progress)
+- Custom connector add-flow (zero-config browse-to-add, not yet implemented)
+- Claude Remote MCP connector via Anthropic connector marketplace (pending)
+- Persistent MCP stdio client in CLI is implemented but not yet battle-tested in multi-turn workflows
+- `platform/src/app/admin/` pages exist but require `ADMIN_GITHUB_HANDLES` to be set correctly in Vercel env vars
+
+---
+
+## Environment Variables Required in Production (Vercel)
+
+```
+DATABASE_URL            Neon PostgreSQL (pooled)
+DIRECT_URL              Neon PostgreSQL (direct, for migrations)
+AUTH_SECRET             NextAuth secret
+GITHUB_ID / GITHUB_SECRET
+GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+ADMIN_GITHUB_HANDLES    Comma-separated GitHub handles, e.g. "Joshanihub"
+OPENAI_API_KEY          For embeddings and AI features
+ANTHROPIC_API_KEY
+RESEND_API_KEY          For transactional email
+PAYSTACK_API_KEY / PAYSTACK_PUBLIC_KEY
+CONNECTOR_ENCRYPTION_KEY  32-byte hex
+NEXT_PUBLIC_URL         https://founderskillos.xyz
+```
+
+> ⚠️ Missing `ADMIN_GITHUB_HANDLES` in Vercel = all admin login attempts silently fail.

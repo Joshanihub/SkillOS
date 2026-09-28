@@ -61,7 +61,7 @@ export default async function JudgmentPage() {
     ]);
   } catch (err) {
     dataAvailable = false;
-    process.stderr.write(
+    console.error(
       `[judgment-page] Decision storage unavailable: ${err instanceof Error ? err.message : "unknown"}\n`
     );
   }

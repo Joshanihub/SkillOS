@@ -28,7 +28,7 @@ export async function POST(): Promise<NextResponse> {
   } catch (error) {
     if (error instanceof PaystackConfigurationError) return NextResponse.json({ error: "Paystack management is not configured.", code: "PAYSTACK_CONFIGURATION_ERROR" }, { status: 503 });
     if (error instanceof PaystackApiError) return NextResponse.json({ error: "Paystack could not open subscription management. No subscription changes were made.", code: "PAYSTACK_MANAGEMENT_ERROR" }, { status: 502 });
-    process.stderr.write("[Paystack manage] Unexpected management-link failure.\n");
+    console.error("[Paystack manage] Unexpected management-link failure.\n");
     return NextResponse.json({ error: "Paystack subscription management could not be opened.", code: "PAYSTACK_MANAGEMENT_FAILED" }, { status: 500 });
   }
 }

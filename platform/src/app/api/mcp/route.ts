@@ -450,15 +450,49 @@ function parseStringList(serializedValue: string): string[] {
 
 async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null> {
   const headerValue = request.headers.get("authorization") ?? "";
-  const rawApiKey = headerValue.replace(/^Bearer\s+/i, "").trim();
-  if (rawApiKey) {
-    const apiKey = await validateApiKey(rawApiKey);
-    if (!apiKey.valid || !apiKey.userId) return null;
-    const user = await prisma.user.findUnique({ where: { id: apiKey.userId }, select: { role: true } });
-    if (!user) return null;
-    return { userId: apiKey.userId, role: user.role, plan: apiKey.plan ?? "free", orgId: apiKey.orgId ?? null, scope: apiKey.scope ?? "full" };
+  const rawBearer = headerValue.replace(/^Bearer\s+/i, "").trim();
+
+  if (rawBearer) {
+    // ── 1. Try OAuth JWT (issued by /api/oauth/token) ──────────────────────
+    // JWTs are compact (3 dot-separated base64url segments)
+    if (rawBearer.split(".").length === 3) {
+      try {
+        const { jwtVerify } = await import("jose");
+        const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET ?? "";
+        const key = await crypto.subtle.importKey(
+          "raw",
+          new TextEncoder().encode(secret),
+          { name: "HMAC", hash: "SHA-256" },
+          false,
+          ["sign", "verify"]
+        );
+        const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
+        const { payload } = await jwtVerify(rawBearer, key, {
+          issuer: base,
+          audience: `${base}/api/mcp`,
+        });
+        const userId = typeof payload.sub === "string" ? payload.sub : null;
+        if (userId) {
+          const role = typeof payload.role === "string" ? payload.role : "user";
+          const plan = typeof payload.plan === "string" ? payload.plan : "free";
+          const scope = typeof payload.scope === "string" ? payload.scope : "mcp:read";
+          return { userId, role, plan: plan as Plan, orgId: null, scope };
+        }
+      } catch {
+        // Not a valid JWT — fall through to API key check
+      }
+    }
+
+    // ── 2. Try platform API key ─────────────────────────────────────────────
+    const apiKey = await validateApiKey(rawBearer);
+    if (apiKey.valid && apiKey.userId) {
+      const user = await prisma.user.findUnique({ where: { id: apiKey.userId }, select: { role: true } });
+      if (!user) return null;
+      return { userId: apiKey.userId, role: user.role, plan: apiKey.plan ?? "free", orgId: apiKey.orgId ?? null, scope: apiKey.scope ?? "full" };
+    }
   }
 
+  // ── 3. Fall back to NextAuth session (browser/dashboard usage) ─────────────
   let session: { user: { id?: string } } | null = null;
   try {
     session = await auth();
@@ -489,6 +523,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
   };
 }
 
+
 const AVAILABLE_CONNECTORS = [
   { slug: "github", name: "GitHub", category: "Developer Tools" },
   { slug: "postgresql", name: "PostgreSQL", category: "Database" },
@@ -505,6 +540,7 @@ const AVAILABLE_CONNECTORS = [
 /** GET /api/mcp — Protocol Discovery & Gateway Health */
 export async function GET() {
   const skillCount = await prisma.skill.count().catch(() => null);
+  const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
 
   return NextResponse.json({
     status: "ok",
@@ -523,8 +559,26 @@ export async function GET() {
       skills: "/api/skills",
     },
     transport: "stateless-json-rpc-over-http",
+    // OAuth discovery — consumed by Claude, Cursor, Windsurf, Zed when adding as remote connector
+    oauth: {
+      authorizationServer: `${base}/.well-known/oauth-authorization-server`,
+      authorizationEndpoint: `${base}/api/oauth/authorize`,
+      tokenEndpoint: `${base}/api/oauth/token`,
+      registrationEndpoint: `${base}/api/oauth/register`,
+      scopes: ["openid", "mcp:read", "mcp:write"],
+    },
+  }, {
+    headers: {
+      // RFC 6750 — tells clients where to get a token
+      "WWW-Authenticate": `Bearer realm="${base}/api/mcp", scope="mcp:read mcp:write"`,
+      // RFC 8414 — OAuth server metadata discovery
+      "Link": `<${base}/.well-known/oauth-authorization-server>; rel="oauth-authorization-server"`,
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    },
   });
 }
+
 
 /** POST /api/mcp — JSON-RPC 2.0 MCP Message Handler */
 export async function POST(req: NextRequest) {

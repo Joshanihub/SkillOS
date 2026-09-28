@@ -35,7 +35,7 @@ export default async function AdminRateLimitsPage() {
     });
   } catch {
     dataAvailable = false;
-    process.stderr.write("[SkillOS Admin] Rate-limit storage is unavailable.\n");
+    console.error("[SkillOS Admin] Rate-limit storage is unavailable.\n");
   }
 
   // Build a lookup map for the grid

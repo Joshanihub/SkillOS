@@ -365,7 +365,7 @@ export class SkillOSClient {
       name: "workflow/run.queued",
       data: { runId: run.id, workflowId: workflow.id },
     }).catch((error: unknown) => {
-      process.stderr.write(
+      console.error(
         `[SkillOSClient] Inngest dispatch failed for run=${run.id}: ` +
         `${error instanceof Error ? error.message : "unknown"}\n`
       );

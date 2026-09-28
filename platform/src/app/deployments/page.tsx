@@ -14,7 +14,7 @@ export default async function DeploymentsPage(): Promise<React.JSX.Element> {
     deployments = await prisma.deploymentConstitution.findMany({ where: { status: "certified", publishedAt: { not: null } }, orderBy: { issuedAt: "desc" }, select: { deploymentId: true, model: true, issuedAt: true, reviewDate: true, authorizedDomains: true, containmentRating: true, containmentInteractionCount: true } });
   } catch (error) {
     unavailable = true;
-    process.stderr.write(`[deployments/page] unavailable: ${error instanceof Error ? error.name : "unknown"}\n`);
+    console.error(`[deployments/page] unavailable: ${error instanceof Error ? error.name : "unknown"}\n`);
   }
   return <div className="container section">
     <header style={{ maxWidth: 760, marginBottom: "var(--space-10)" }}><p className="eyebrow">Deployment Constitution Standard</p><h1>Public AI Registry</h1><p className="text-muted">Only deployments with explicit certification evidence are listed. A valid-looking constitution alone is not a certificate.</p></header>

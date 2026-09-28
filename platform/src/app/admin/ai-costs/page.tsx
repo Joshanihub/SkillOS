@@ -65,7 +65,7 @@ export default async function AiCostsPage(): Promise<React.JSX.Element> {
     byFeature = [...featureTotals.entries()].map(([feature, total]) => ({ feature, ...total })).sort((left, right) => Number(right.pricedMicrousd - left.pricedMicrousd));
   } catch {
     dataAvailable = false;
-    process.stderr.write("[SkillOS Admin] AI cost attribution data is unavailable.\n");
+    console.error("[SkillOS Admin] AI cost attribution data is unavailable.\n");
   }
 
   return (

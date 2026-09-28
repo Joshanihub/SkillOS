@@ -26,7 +26,7 @@ export default async function ChangelogPage(): Promise<React.JSX.Element> {
     entries = await prisma.changelogEntry.findMany({ orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }], take: 100 });
   } catch (error) {
     unavailable = true;
-    process.stderr.write(`[changelog/page] unavailable: ${error instanceof Error ? error.name : "unknown"}\n`);
+    console.error(`[changelog/page] unavailable: ${error instanceof Error ? error.name : "unknown"}\n`);
   }
 
   const entriesByVersion = entries.reduce<Record<string, typeof entries>>((groups, entry) => {

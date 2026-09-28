@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
       const reconciled = await reconcileSubscriptionEvent(event, code);
       return NextResponse.json({ received: true, reconciled, event }, { status: 200 });
     } catch {
-      process.stderr.write("[Paystack webhook] Subscription lifecycle reconciliation failed.\n");
+      console.error("[Paystack webhook] Subscription lifecycle reconciliation failed.\n");
       return NextResponse.json({ error: "Subscription lifecycle processing failed", code: "PROCESSING_FAILED" }, { status: 500 });
     }
   }
@@ -126,14 +126,14 @@ export async function POST(request: NextRequest) {
       });
       if (recipient) {
         void sendUpgradeReceiptEmail(recipient, settlement.plan, "paystack").catch(() => {
-          process.stderr.write("[Paystack webhook] Upgrade receipt email was not sent.\n");
+          console.error("[Paystack webhook] Upgrade receipt email was not sent.\n");
         });
       }
     }
     return NextResponse.json({ received: true, verified: true, alreadyVerified: settlement.alreadyVerified }, { status: 200 });
   } catch (error) {
     if (error instanceof PaystackPaymentVerificationError) {
-      process.stderr.write(`[Paystack webhook] Rejected payment verification code=${error.code}\n`);
+      console.error(`[Paystack webhook] Rejected payment verification code=${error.code}\n`);
       return NextResponse.json({ error: "Payment verification failed", code: error.code }, { status: 409 });
     }
     if (error instanceof PaystackConfigurationError) {
@@ -142,7 +142,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof PaystackApiError) {
       return NextResponse.json({ error: "Paystack verification temporarily unavailable", code: "PAYSTACK_API_ERROR" }, { status: 502 });
     }
-    process.stderr.write("[Paystack webhook] Unexpected processing failure.\n");
+    console.error("[Paystack webhook] Unexpected processing failure.\n");
     return NextResponse.json({ error: "Webhook processing failed", code: "PROCESSING_FAILED" }, { status: 500 });
   }
 }

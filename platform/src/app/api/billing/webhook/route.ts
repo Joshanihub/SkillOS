@@ -63,7 +63,7 @@ function getStripe(): Stripe {
 async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
   const userId = extractUserId(session.metadata);
   if (!userId) {
-    process.stderr.write(`[Webhook] checkout.session.completed: missing skillos_user_id in metadata\n`);
+    console.error(`[Webhook] checkout.session.completed: missing skillos_user_id in metadata\n`);
     throw new Error("Missing skillos_user_id in checkout session metadata");
   }
 
@@ -115,14 +115,14 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
   }).then((user) => {
     if (user) {
       sendUpgradeReceiptEmail({ email: user.email, name: user.name }, plan).catch((err) =>
-        process.stderr.write(`[Webhook] Upgrade receipt email error userId=${maskId(userId)}: ${err}\n`)
+        console.error(`[Webhook] Upgrade receipt email error userId=${maskId(userId)}: ${err}\n`)
       );
     }
   }).catch((err) =>
-    process.stderr.write(`[Webhook] Failed to look up user for upgrade email userId=${maskId(userId)}: ${err}\n`)
+    console.error(`[Webhook] Failed to look up user for upgrade email userId=${maskId(userId)}: ${err}\n`)
   );
 
-  process.stderr.write(`[Webhook] checkout.session.completed: userId=${maskId(userId)} plan=${plan}\n`);
+  console.error(`[Webhook] checkout.session.completed: userId=${maskId(userId)} plan=${plan}\n`);
 }
 
 async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
@@ -160,7 +160,7 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
     },
   });
 
-  process.stderr.write(`[Webhook] subscription.updated: userId=${maskId(userId)} plan=${plan} status=${status}\n`);
+  console.error(`[Webhook] subscription.updated: userId=${maskId(userId)} plan=${plan} status=${status}\n`);
 }
 
 async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
@@ -174,7 +174,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
     data:  { plan: "free", status: "cancelled", cancelAtPeriodEnd: false },
   });
 
-  process.stderr.write(`[Webhook] subscription.deleted: userId=${maskId(userId)} downgraded to free\n`);
+  console.error(`[Webhook] subscription.deleted: userId=${maskId(userId)} downgraded to free\n`);
 }
 
 async function handlePaymentFailed(invoice: Stripe.Invoice) {
@@ -186,7 +186,7 @@ async function handlePaymentFailed(invoice: Stripe.Invoice) {
     data:  { status: "past_due" },
   });
 
-  process.stderr.write(`[Webhook] invoice.payment_failed: customerId=${maskId(customerId)}\n`);
+  console.error(`[Webhook] invoice.payment_failed: customerId=${maskId(customerId)}\n`);
 }
 
 // ── Route handler ─────────────────────────────────────────────────────────────
@@ -194,7 +194,7 @@ async function handlePaymentFailed(invoice: Stripe.Invoice) {
 export async function POST(req: NextRequest) {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!webhookSecret) {
-    process.stderr.write("[Webhook] STRIPE_WEBHOOK_SECRET not set — rejecting request\n");
+    console.error("[Webhook] STRIPE_WEBHOOK_SECRET not set — rejecting request\n");
     return NextResponse.json({ error: "Webhook not configured", code: "WEBHOOK_NOT_CONFIGURED" }, { status: 503 });
   }
 
@@ -211,7 +211,7 @@ export async function POST(req: NextRequest) {
     const stripe = getStripe();
     event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
   } catch (err) {
-    process.stderr.write(`[Webhook] Signature verification failed: ${err}\n`);
+    console.error(`[Webhook] Signature verification failed: ${err}\n`);
     return NextResponse.json({ error: "Invalid signature", code: "INVALID_SIGNATURE" }, { status: 400 });
   }
 
@@ -235,13 +235,13 @@ export async function POST(req: NextRequest) {
 
       default:
         // Acknowledged but intentionally ignored event type — return 200 so Stripe does not retry
-        process.stderr.write(`[Webhook] Ignored event type: ${event.type}\n`);
+        console.error(`[Webhook] Ignored event type: ${event.type}\n`);
         return NextResponse.json({ received: true, ignored: true, type: event.type }, { status: 200 });
     }
   } catch (err) {
     const errorName = err instanceof Error ? err.name : typeof err;
     const errorMessage = err instanceof Error ? err.message : String(err);
-    process.stderr.write(`[Webhook] Handler error for ${event.type} (${errorName}): ${errorMessage}\n`);
+    console.error(`[Webhook] Handler error for ${event.type} (${errorName}): ${errorMessage}\n`);
     return NextResponse.json(
       { error: "Webhook event processing failed", code: "PROCESSING_FAILED" },
       { status: 500 }

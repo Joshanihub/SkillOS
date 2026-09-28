@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
       });
       if (recipient) {
         void sendUpgradeReceiptEmail(recipient, settlement.plan, "paystack").catch(() => {
-          process.stderr.write("[Paystack verify] Upgrade receipt email was not sent.\n");
+          console.error("[Paystack verify] Upgrade receipt email was not sent.\n");
         });
       }
     }
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
     if (error instanceof PaystackApiError) {
       return NextResponse.json({ error: "Paystack verification is temporarily unavailable. Your SkillOS plan has not changed.", code: "PAYSTACK_API_ERROR" }, { status: 502 });
     }
-    process.stderr.write("[Paystack verify] Unexpected verification failure.\n");
+    console.error("[Paystack verify] Unexpected verification failure.\n");
     return NextResponse.json({ error: "Payment could not be verified. Your SkillOS plan has not changed.", code: "PAYSTACK_VERIFY_FAILED" }, { status: 500 });
   }
 }

@@ -71,7 +71,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
       orderBy: [{ featured: "desc" }, { createdAt: "asc" }],
     });
   } catch {
-    process.stderr.write("[SkillOS Templates] Template storage is unavailable.\n");
+    console.error("[SkillOS Templates] Template storage is unavailable.\n");
   }
   const { error } = await searchParams;
 

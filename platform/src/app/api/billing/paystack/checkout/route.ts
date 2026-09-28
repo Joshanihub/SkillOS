@@ -131,7 +131,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof PaystackApiError) {
       return NextResponse.json({ error: "Paystack could not initialize checkout. No charge has been accepted by SkillOS.", code: "PAYSTACK_API_ERROR" }, { status: 502 });
     }
-    process.stderr.write(`[Paystack checkout] Unexpected error userId=${session.user.id}\n`);
+    console.error(`[Paystack checkout] Unexpected error userId=${session.user.id}\n`);
     return NextResponse.json({ error: "Could not initialize Paystack checkout.", code: "PAYSTACK_CHECKOUT_FAILED" }, { status: 500 });
   }
 }
