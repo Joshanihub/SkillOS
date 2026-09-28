@@ -249,4 +249,90 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.equal(data.result.isError, undefined);
     assert.match(data.result.content[0].text, /Memory Records matching/);
   });
+
+  // ── SDS parser regression tests (Classification-B fix) ─────────────────────
+
+  it("get_skill_info: frontend_specialist reports all 13 SDS components present", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 11,
+        method: "tools/call",
+        params: { name: "get_skill_info", arguments: { skill_name: "frontend_specialist" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+
+    const data = await res.json();
+    assert.equal(data.id, 11);
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.match(text, /All 13 canonical SDS components are present/);
+    assert.doesNotMatch(text, /Missing:/);
+  });
+
+  it("get_skill_info: returned file path is clean repo-root-relative (no leading ../)", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 12,
+        method: "tools/call",
+        params: { name: "get_skill_info", arguments: { skill_name: "frontend_specialist" } },
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+    const text: string = data.result.content[0].text;
+    assert.doesNotMatch(text, /File Path:.*\.\.\//);
+    assert.doesNotMatch(text, /File Path:.*\.\.\\/);
+    assert.match(text, /File Path:.*registry\//);
+  });
+
+  it("skill_validate: returns AUTH_REQUIRED (401) when called without credentials", async () => {
+    // skill_validate sits below the blanket auth gate in route.ts (line 970).
+    // Unauthenticated requests must receive 401 — this verifies the gate is intact.
+    const minimalSds = [
+      "---",
+      "skill_name: test_skill",
+      "version: 1.0.0",
+      "tier: 1",
+      "domain: Testing",
+      "---",
+      "## Component 2: Professional Identity",
+      "## Component 3: Knowledge Taxonomy",
+      "## Component 4: Capability Boundaries",
+      "## Component 5: Decision Engine",
+      "## Component 6: Constraint Matrix",
+      "## Component 7: Failure Mode Library",
+      "## Component 8: Quality Gates",
+      "## Component 9: Output Templates",
+      "## Component 10: Ethical Constraint Layer",
+      "## Component 11: Safety Layer",
+      "## Component 12: Collaboration Contract",
+      "## Component 13: Validation Record",
+    ].join("\n");
+
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 13,
+        method: "tools/call",
+        params: { name: "skill_validate", arguments: { content: minimalSds } },
+      }),
+    });
+
+    const res = await POST(req);
+    // Auth gate is required — unauthenticated callers are blocked before SDS validation runs.
+    assert.equal(res.status, 401);
+    const data = await res.json();
+    assert.equal(data.id, 13);
+    assert.equal(data.result.isError, true);
+    assert.match(data.result.content[0].text, /^AUTH_REQUIRED:/);
+  });
 });

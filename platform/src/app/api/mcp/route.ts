@@ -394,26 +394,41 @@ const MCP_TOOLS = [
   },
 ];
 
+// Canonical 13 SDS components — aligned with cli/src/commands/validate.ts and
+// runtime/src/skill-loader.ts (the single source of truth for SDS v1.1).
+// Component 1 = YAML frontmatter block; Components 2–13 = "## Component N:" headings.
 const SDS_COMPONENTS = [
-  "identity", "purpose", "behavioral_contract", "inputs", "outputs",
-  "knowledge_scope", "failure_modes", "quality_gates", "ethical_constraints",
-  "safety_layer", "collaboration_contract", "validation_record", "provenance",
+  "metadata",
+  "identity",
+  "knowledge_taxonomy",
+  "capability_boundaries",
+  "decision_engine",
+  "constraint_matrix",
+  "failure_modes",
+  "quality_gates",
+  "output_templates",
+  "ethical_constraints",
+  "safety_layer",
+  "collaboration_contract",
+  "validation_record",
 ] as const;
 
 const SDS_COMPONENT_PATTERNS: Record<(typeof SDS_COMPONENTS)[number], RegExp> = {
-  identity: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?(?:identity|professional identity)\b/im,
-  purpose: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?purpose\b/im,
-  behavioral_contract: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?(?:behavioral contract|behavioural contract)\b/im,
-  inputs: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?(?:inputs?|input schema)\b/im,
-  outputs: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?(?:outputs?|output schema)\b/im,
-  knowledge_scope: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?(?:knowledge scope|knowledge taxonomy)\b/im,
-  failure_modes: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?failure modes?\b/im,
-  quality_gates: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?quality gates?\b/im,
-  ethical_constraints: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?ethical constraints?\b/im,
-  safety_layer: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?safety layer\b/im,
-  collaboration_contract: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?collaboration contract\b/im,
-  validation_record: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?validation record\b/im,
-  provenance: /(?:^|\n)#{1,6}\s*(?:\d+\s*[.\-—:]\s*)?provenance\b/im,
+  // Component 1 — YAML frontmatter block
+  metadata:               /^---\r?\n[\s\S]*?\r?\n---/,
+  // Components 2–13 — heading either uses the canonical numbered form or the component name
+  identity:               /##\s+(?:Component\s+2\b|[^\n]*\bIdentity\b)/i,
+  knowledge_taxonomy:     /##\s+(?:Component\s+3\b|[^\n]*\bKnowledge\s+Taxonomy\b)/i,
+  capability_boundaries:  /##\s+(?:Component\s+4\b|[^\n]*\bCapability\s+Bound)/i,
+  decision_engine:        /##\s+(?:Component\s+5\b|[^\n]*\bDecision\s+Engine\b)/i,
+  constraint_matrix:      /##\s+(?:Component\s+6\b|[^\n]*\bConstraint\s+Matrix\b)/i,
+  failure_modes:          /##\s+(?:Component\s+7\b|[^\n]*\bFailure\s+Mode)/i,
+  quality_gates:          /##\s+(?:Component\s+8\b|[^\n]*\bQuality\s+Gate)/i,
+  output_templates:       /##\s+(?:Component\s+9\b|[^\n]*\bOutput\s+Template)/i,
+  ethical_constraints:    /##\s+(?:Component\s+10\b|[^\n]*\bEthical\s+Constraint)/i,
+  safety_layer:           /##\s+(?:Component\s+11\b|[^\n]*\bSafety\s+Layer\b)/i,
+  collaboration_contract: /##\s+(?:Component\s+12\b|[^\n]*\bCollaboration\s+Contract\b)/i,
+  validation_record:      /##\s+(?:Component\s+13\b|[^\n]*\bValidation\s+Record\b)/i,
 };
 
 interface McpCaller {
@@ -732,6 +747,11 @@ export async function POST(req: NextRequest) {
         }
 
         const validation = validateSdsArtifact(record.content);
+        // Normalise stored path: strip leading ../ sequences and use forward slashes
+        // so the path is always repo-root-relative regardless of where sync-registry.ts ran.
+        const normalizedPath = record.filePath
+          .replace(/^(?:\.\.[/\\])+/, "")
+          .replace(/\\/g, "/");
         const info = [
           `# Skill Information: ${record.displayName}`,
           `- **Name:** \`${record.skillName}\``,
@@ -741,13 +761,13 @@ export async function POST(req: NextRequest) {
           `- **Status:** ${record.status}`,
           `- **Access Level:** ${record.accessLevel}`,
           `- **License:** ${record.license}`,
-          `- **File Path:** \`${record.filePath}\``,
+          `- **File Path:** \`${normalizedPath}\``,
           `- **Vertical Tags:** ${record.verticalTags || "None"}`,
           "",
           "## SDS Compliance Status",
           validation.valid
             ? "✅ All 13 canonical SDS components are present."
-            : `⚠️ Missing: ${validation.missing.join(", ")}.`,
+            : `⚠️ SDS Incomplete — Missing: ${validation.missing.join(", ")}.`,
         ].join("\n");
 
         return NextResponse.json({

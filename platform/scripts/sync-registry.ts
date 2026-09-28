@@ -44,6 +44,14 @@ async function main() {
 
       filesystemSkillNames.add(data.skill_name);
 
+      // Produce a clean repo-root-relative POSIX path, e.g. "registry/tier-1/skill.md".
+      // path.relative() from inside platform/ returns "..\registry\..." on Windows;
+      // strip the leading "../" traversal and normalise backslashes.
+      const rawRelative = path.relative(process.cwd(), filePath);
+      const normalizedFilePath = rawRelative
+        .replace(/^(?:\.\.[/\\])+/, "")   // strip leading ../ or ..\
+        .replace(/\\/g, "/");              // backslash → forward slash
+
       await prisma.skill.upsert({
         where: { skillName: data.skill_name },
         update: {
@@ -54,8 +62,8 @@ async function main() {
           tier: typeof data.tier === "number" ? data.tier : parseInt(data.tier) || 1,
           accessLevel: data.access_level || "ordinary",
           license: data.license || "Apache-2.0",
-          filePath: path.relative(process.cwd(), filePath),
-          content: fileText, // Full file text as requested
+          filePath: normalizedFilePath,
+          content: fileText,
           verticalTags: Array.isArray(data.tags) ? data.tags.join(",") : (data.tags || "")
         },
         create: {
@@ -67,7 +75,7 @@ async function main() {
           tier: typeof data.tier === "number" ? data.tier : parseInt(data.tier) || 1,
           accessLevel: data.access_level || "ordinary",
           license: data.license || "Apache-2.0",
-          filePath: path.relative(process.cwd(), filePath),
+          filePath: normalizedFilePath,
           content: fileText,
           verticalTags: Array.isArray(data.tags) ? data.tags.join(",") : (data.tags || "")
         }
