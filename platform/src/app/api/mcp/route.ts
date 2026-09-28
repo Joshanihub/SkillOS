@@ -1296,6 +1296,13 @@ export async function POST(req: NextRequest) {
         if (workflow.status !== "ready") {
           return toolError(id, "WORKFLOW_NOT_READY", "Only workflows with status 'ready' can be triggered.", 409);
         }
+        // Daily per-user run quota guard — enforced consistently across dashboard and MCP paths
+        const { checkUserRunQuota } = await import("@/lib/workflow-executor");
+        const runQuota = await checkUserRunQuota(caller.userId);
+        if (!runQuota.allowed) {
+          return toolError(id, "RUN_QUOTA_EXCEEDED", runQuota.reason ?? "Daily workflow run quota exceeded.", 429);
+        }
+
         const runStatus = workflow.requiresApproval ? "awaiting_approval" : "queued";
         const workflowRun = await prisma.workflowRun.create({
           data: {

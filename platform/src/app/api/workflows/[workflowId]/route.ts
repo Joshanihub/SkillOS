@@ -81,8 +81,10 @@ export async function PATCH(
   const data = parsed.data;
 
   try {
+    // Merge definition if skillName or outcome provided — fetch first to read existing JSON
     const existing = await prisma.workflow.findFirst({
       where: { id: workflowId, userId: session.user.id },
+      select: { id: true, definition: true },
     });
 
     if (!existing) {
@@ -103,8 +105,11 @@ export async function PATCH(
       }
     }
 
-    const updated = await prisma.workflow.update({
-      where: { id: workflowId },
+    // Atomic ownership-enforced update: WHERE includes userId so a concurrent
+    // request from a different user cannot mutate this record even after our
+    // findFirst check above.
+    const updated = await prisma.workflow.updateMany({
+      where: { id: workflowId, userId: session.user.id },
       data: {
         ...(data.name ? { name: data.name } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
@@ -115,7 +120,13 @@ export async function PATCH(
       },
     });
 
-    return NextResponse.json({ workflow: updated });
+    if (updated.count === 0) {
+      return errorResponse(404, "Workflow not found or access denied", "NOT_FOUND");
+    }
+
+    // Re-fetch to return full updated record
+    const refreshed = await prisma.workflow.findUnique({ where: { id: workflowId } });
+    return NextResponse.json({ workflow: refreshed });
   } catch (error) {
     console.error("[workflows] Error updating workflow:", error);
     return errorResponse(500, "Failed to update workflow", "SERVER_ERROR");

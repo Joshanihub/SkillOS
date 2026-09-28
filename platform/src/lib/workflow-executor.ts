@@ -328,6 +328,8 @@ export interface SkillStepExecutionParams {
   stepIndex: number;
   currentContext: string;
   cumulativeTokens: number;
+  /** Pre-connected MCP client — when provided, this step does NOT open/close the connection */
+  mcpClient?: Client;
 }
 
 export interface SkillStepExecutionResult {
@@ -340,10 +342,25 @@ export async function executeWorkflowSkillStep(
   params: SkillStepExecutionParams
 ): Promise<SkillStepExecutionResult> {
   const { workflowId, userId, workflowName, skillName, currentContext, cumulativeTokens } = params;
-  const { client: mcpClient, transport } = buildMcpClient();
+
+  // If caller passes a pre-connected client, reuse it across all skill steps to avoid
+  // opening a new SSE connection per step (O(N) connections → O(1) per workflow run).
+  const ownConnection = !params.mcpClient;
+  let mcpClient: Client;
+  let transport: SSEClientTransport | undefined;
+
+  if (params.mcpClient) {
+    mcpClient = params.mcpClient;
+  } else {
+    const built = buildMcpClient();
+    mcpClient = built.client;
+    transport = built.transport;
+  }
 
   try {
-    await mcpClient.connect(transport);
+    if (ownConnection && transport) {
+      await mcpClient.connect(transport);
+    }
 
     const [toolResult, groundingResult] = await Promise.allSettled([
       mcpClient.callTool({
@@ -409,7 +426,10 @@ export async function executeWorkflowSkillStep(
 
     return { output, tokensUsed, artifact };
   } finally {
-    try { await transport?.close(); } catch (_) {}
+    // Only close the connection if this step owns it (i.e. no pre-connected client was passed in)
+    if (ownConnection && transport) {
+      try { await transport.close(); } catch { }
+    }
   }
 }
 
@@ -462,6 +482,30 @@ export async function finalizeWorkflowExecution(
 
 // ─── Main Executor (Standalone Batch Mode) ─────────────────────────────────────
 
+/**
+ * Daily per-user queued-run guard. Prevents a single user from flooding the
+ * execution queue and starving other tenants' Inngest concurrency slots.
+ */
+const MAX_QUEUED_RUNS_PER_USER_PER_DAY = 50;
+
+export async function checkUserRunQuota(userId: string): Promise<{ allowed: boolean; reason?: string }> {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const count = await prisma.workflowRun.count({
+    where: {
+      initiatedBy: userId,
+      createdAt: { gte: today },
+    },
+  }).catch(() => 0);
+  if (count >= MAX_QUEUED_RUNS_PER_USER_PER_DAY) {
+    return {
+      allowed: false,
+      reason: `Daily workflow run limit reached (${MAX_QUEUED_RUNS_PER_USER_PER_DAY} runs per day). Resets at midnight UTC.`,
+    };
+  }
+  return { allowed: true };
+}
+
 export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorResult> {
   let initialized: InitializedWorkflowRun | null = null;
   try {
@@ -479,6 +523,26 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
   let currentContext = initialContext;
   let cumulativeTokens = 0;
 
+  // Open a single MCP connection and reuse it across all skill steps in this run.
+  // This reduces SSE handshake overhead from O(N skills) to O(1) per run.
+  let sharedMcpClient: Client | undefined;
+  let sharedTransport: SSEClientTransport | undefined;
+  try {
+    const built = buildMcpClient();
+    sharedMcpClient = built.client;
+    sharedTransport = built.transport;
+    await sharedMcpClient.connect(sharedTransport);
+  } catch (connErr) {
+    const message = connErr instanceof Error ? connErr.message : "MCP connection failed.";
+    console.error(`[SkillOS Executor] MCP connection failed for run=${runId}: ${message}\n`);
+    await prisma.$transaction([
+      prisma.workflowRun.update({ where: { id: runId }, data: { status: "failed", error: message, finishedAt: new Date() } }),
+      prisma.workflowRunAttempt.update({ where: { runId_attempt: { runId, attempt } }, data: { status: "failed", error: message, finishedAt: new Date() } }),
+      prisma.workflowEvent.create({ data: { runId, type: "status_changed", message: `MCP connection failed: ${message}` } }),
+    ]).catch(() => null);
+    return { status: "failed", artifacts: [], error: message };
+  }
+
   try {
     for (let i = 0; i < skillsToRun.length; i++) {
       const skillName = skillsToRun[i];
@@ -493,6 +557,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
         stepIndex,
         currentContext,
         cumulativeTokens,
+        mcpClient: sharedMcpClient, // reuse connection — no reconnect per step
       });
 
       artifacts.push(stepResult.artifact);
@@ -533,24 +598,37 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
     ]);
 
     return { status: "failed", artifacts: [], error: message };
+  } finally {
+    try { await sharedTransport?.close(); } catch { }
   }
 }
+
+/**
+ * Process queued workflow runs concurrently up to a safe concurrency cap.
+ * Previously sequential (O(N) LLM latency); now uses Promise.allSettled for
+ * true concurrent execution, capped at MAX_CONCURRENT_BATCH to protect the
+ * shared MCP server from connection storms.
+ */
+const MAX_CONCURRENT_BATCH = 5;
 
 export async function processQueuedWorkflowRuns(limit = 10): Promise<ExecutorResult[]> {
   const queued = await prisma.workflowRun.findMany({
     where: { status: "queued" },
     orderBy: { createdAt: "asc" },
-    take: limit,
+    take: Math.min(limit, MAX_CONCURRENT_BATCH),
     select: { id: true },
   });
 
   if (queued.length === 0) return [];
 
-  const results: ExecutorResult[] = [];
-  for (const item of queued) {
-    const res = await executeSingleWorkflowRun(item.id);
-    results.push(res);
-  }
+  // Execute concurrently — each run opens its own shared MCP connection internally
+  const settled = await Promise.allSettled(
+    queued.map((item) => executeSingleWorkflowRun(item.id))
+  );
 
-  return results;
+  return settled.map((result) =>
+    result.status === "fulfilled"
+      ? result.value
+      : { status: "failed" as const, artifacts: [], error: result.reason instanceof Error ? result.reason.message : "Unknown error" }
+  );
 }

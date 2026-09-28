@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
 import { inngest } from "@/lib/inngest/client";
+import { checkUserRunQuota } from "@/lib/workflow-executor";
 
 const RunSchema = z.object({ input: z.record(z.string(), z.unknown()).default({}) });
 
@@ -59,6 +60,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
       where: { id: workflowId },
       data: { status: "ready" },
     });
+  }
+
+  // Daily per-user run quota guard — prevents queue flooding under normal plan limits
+  const quota = await checkUserRunQuota(session.user.id);
+  if (!quota.allowed) {
+    return errorResponse(429, quota.reason ?? "Daily run quota exceeded", "RUN_QUOTA_EXCEEDED");
   }
 
   const status = workflow.requiresApproval ? "awaiting_approval" : "queued";
