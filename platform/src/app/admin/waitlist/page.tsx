@@ -106,7 +106,7 @@ export default async function AdminWaitlistPage() {
       </aside>
 
       {/* Main content */}
-      <main className={styles.main}>
+      <div className={styles.main}>
         {/* Header */}
         <div className={styles.pageHeader}>
           <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
@@ -361,7 +361,7 @@ export default async function AdminWaitlistPage() {
             </table>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

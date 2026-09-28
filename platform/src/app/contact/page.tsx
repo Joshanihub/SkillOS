@@ -14,6 +14,7 @@ export default function ContactPage() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [state, setState] = useState<{ kind: "idle" | "sending" | "success" | "error"; message?: string }>({ kind: "idle" });
+  const isLoading = state.kind === "sending";
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -37,7 +38,7 @@ export default function ContactPage() {
   }
 
   return (
-    <main className="section">
+    <div className="section">
       <div className="container" style={{ maxWidth: 720 }}>
         <Link href="/pricing" className="breadcrumb__link">← Back to pricing</Link>
         <header style={{ marginTop: "var(--space-6)", marginBottom: "var(--space-8)" }}>
@@ -59,6 +60,6 @@ export default function ContactPage() {
           {state.kind !== "idle" && <p role={state.kind === "error" ? "alert" : "status"} style={{ margin: 0, color: state.kind === "error" ? "var(--error)" : "var(--green)" }}>{state.message}</p>}
         </form>
       </div>
-    </main>
+    </div>
   );
 }

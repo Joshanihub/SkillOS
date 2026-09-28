@@ -10,7 +10,7 @@ export const SUPPORTED_PROVIDERS = [
   {
     slug: "anthropic",
     name: "Anthropic",
-    defaultModel: "claude-sonnet-4-6",
+    defaultModel: "claude-sonnet-5",
     description: "Primary SkillOS execution engine. Prompt caching, 1M context, MCP tool integration. Haiku for routing; Sonnet for execution; Opus approval-required.",
     envKey: "ANTHROPIC_API_KEY",
     priority: 1,
@@ -20,7 +20,7 @@ export const SUPPORTED_PROVIDERS = [
   {
     slug: "gemini",
     name: "Google Gemini",
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.8-flash",
     description: "Fast failover and independent evaluation grader. Ultra-low latency, 1M context, high throughput for analytics and knowledge ingestion.",
     envKey: "GEMINI_API_KEY",
     priority: 2,
@@ -30,7 +30,7 @@ export const SUPPORTED_PROVIDERS = [
   {
     slug: "openai",
     name: "OpenAI",
-    defaultModel: "gpt-4o",
+    defaultModel: "gpt-5.4",
     description: "Independent cross-provider evaluation grader only. Separate budget per MID v12 P9. Not used for primary skill execution.",
     envKey: "OPENAI_API_KEY",
     priority: 3,
@@ -40,7 +40,7 @@ export const SUPPORTED_PROVIDERS = [
   {
     slug: "mistral",
     name: "Mistral AI",
-    defaultModel: "mistral-large-latest",
+    defaultModel: "mistral-large-3",
     description: "European sovereign AI for GDPR-regulated and data-residency workloads. Strong code and multilingual reasoning.",
     envKey: "MISTRAL_API_KEY",
     priority: 4,
@@ -50,7 +50,7 @@ export const SUPPORTED_PROVIDERS = [
   {
     slug: "openrouter",
     name: "OpenRouter",
-    defaultModel: "anthropic/claude-sonnet-4-6",
+    defaultModel: "anthropic/claude-sonnet-5",
     description: "Universal model router with high concurrency and diverse fallbacks across all supported providers.",
     envKey: "OPENROUTER_API_KEY",
     priority: 5,

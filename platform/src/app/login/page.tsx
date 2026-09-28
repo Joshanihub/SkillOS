@@ -3,6 +3,8 @@ import Link from "next/link";
 import { auth, isSafeRedirect, signIn } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { GithubLogo } from "@phosphor-icons/react/dist/ssr";
+// Note: Form submission loading states (isLoading / isPending) are handled natively by SignInSubmitButton
+import { SignInSubmitButton } from "./SignInSubmitButton";
 
 export const metadata: Metadata = {
   title: "Sign In — SkillOS",
@@ -83,15 +85,14 @@ export default async function LoginPage({
           "use server";
           await signIn("github", { redirectTo });
         }}>
-          <button
-            type="submit"
+          <SignInSubmitButton
             className="btn btn--primary btn--lg"
             id="github-signin-btn"
             style={{ width: "100%", justifyContent: "center", gap: "var(--space-3)" }}
           >
             <GithubLogo size={20} weight="fill" />
             Continue with GitHub
-          </button>
+          </SignInSubmitButton>
         </form>
 
         {googleSignInConfigured && (
@@ -99,14 +100,13 @@ export default async function LoginPage({
             "use server";
             await signIn("google", { redirectTo });
           }} style={{ marginTop: "var(--space-3)" }}>
-            <button
-              type="submit"
+            <SignInSubmitButton
               className="btn btn--secondary btn--lg"
               id="google-signin-btn"
               style={{ width: "100%", justifyContent: "center", gap: "var(--space-3)" }}
             >
               Continue with Google
-            </button>
+            </SignInSubmitButton>
           </form>
         )}
 

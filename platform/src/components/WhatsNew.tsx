@@ -16,6 +16,7 @@ interface LatestChangelogEntry {
 export function WhatsNew(): React.JSX.Element | null {
   const [entry, setEntry] = useState<LatestChangelogEntry | null>(null);
   const [visible, setVisible] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -29,6 +30,8 @@ export function WhatsNew(): React.JSX.Element | null {
         setVisible(true);
       } catch {
         // Changelog availability must never prevent dashboard use.
+      } finally {
+        setIsLoading(false);
       }
     })();
     return () => controller.abort();

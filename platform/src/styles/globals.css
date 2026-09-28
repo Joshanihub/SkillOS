@@ -65,8 +65,7 @@ body {
 }
 
 #main-content {
-  min-height: calc(100vh - 5rem);
-  min-height: calc(100dvh - 5rem);
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
 }

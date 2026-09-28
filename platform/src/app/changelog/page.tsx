@@ -35,7 +35,7 @@ export default async function ChangelogPage(): Promise<React.JSX.Element> {
   }, {});
 
   return (
-    <main className="container section">
+    <div className="container section">
       <header className={styles.header}>
         <p className={styles.eyebrow}>Release history</p>
         <h1>Changelog</h1>
@@ -66,7 +66,7 @@ export default async function ChangelogPage(): Promise<React.JSX.Element> {
               </ol>
             </section>
           ))}
-    </main>
+    </div>
   );
 }
 

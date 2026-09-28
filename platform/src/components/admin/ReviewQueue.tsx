@@ -270,6 +270,8 @@ export function ReviewQueue({
 }) {
   const [contributions, setContributions] = useState(initialContributions);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isLoading = isSubmitting;
   let toastId = 0;
 
   function addToast(type: "success" | "error", message: string) {
@@ -289,6 +291,7 @@ export function ReviewQueue({
   ) {
     // Optimistic removal — card vanishes immediately
     setContributions((prev) => prev.filter((c) => c.id !== id));
+    setIsSubmitting(true);
 
     try {
       const res = await fetch(`/api/admin/contributions/${id}`, {
@@ -309,6 +312,8 @@ export function ReviewQueue({
       const original = initialContributions.find((c) => c.id === id);
       if (original) setContributions((prev) => [original, ...prev]);
       addToast("error", err instanceof Error ? err.message : "Action failed. Try again.");
+    } finally {
+      setIsSubmitting(false);
     }
   }
 

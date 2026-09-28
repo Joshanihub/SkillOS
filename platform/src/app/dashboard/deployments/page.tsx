@@ -23,5 +23,5 @@ export default async function DeploymentGovernancePage(): Promise<React.JSX.Elem
     dataAvailable = false;
     process.stderr.write(`[dashboard/deployments] unavailable: ${error instanceof Error ? error.name : "unknown"}\n`);
   }
-  return <main className="container section"><DcsWorkspace initialDeployments={deployments} dataAvailable={dataAvailable} /></main>;
+  return <div className="container section"><DcsWorkspace initialDeployments={deployments} dataAvailable={dataAvailable} /></div>;
 }

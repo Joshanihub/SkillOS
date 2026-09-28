@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@/styles/globals.css";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
+import { CookieConsent } from "@/components/CookieConsent";
 import { Providers } from "@/components/Providers";
 import { auth } from "@/lib/auth";
 
@@ -35,11 +36,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
           <Nav />
 
-          <main id="main-content" className="flex-1 min-h-[calc(100vh-5rem)] flex flex-col" tabIndex={-1}>
+          <main id="main-content" className="flex-1 flex flex-col" tabIndex={-1}>
             {children}
           </main>
 
           <Footer />
+          <CookieConsent />
         </Providers>
       </body>
     </html>

@@ -30,10 +30,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   const delivery = await sendSalesInquiryEmail({ senderName: input.name, senderEmail: input.email, topic: input.topic, message: input.message });
-  if (delivery === "unconfigured") {
+  if (delivery.inbox === "unconfigured") {
     return NextResponse.json({ error: "Sales email is not configured yet. Please try again later.", code: "CONTACT_EMAIL_UNCONFIGURED" }, { status: 503 });
   }
-  if (delivery === "failed") {
+  if (delivery.inbox === "failed") {
     return NextResponse.json({ error: "We could not deliver your message. Please try again shortly.", code: "CONTACT_EMAIL_FAILED" }, { status: 502 });
   }
   return NextResponse.json({ accepted: true }, { status: 202 });

@@ -18,6 +18,7 @@ export function RevokeKeyButton({ keyId, keyName }: RevokeKeyButtonProps) {
   const router = useRouter();
   const [isConfirming, setIsConfirming] = useState(false);
   const [isRevoking, setIsRevoking] = useState(false);
+  const isLoading = isRevoking;
   const [error, setError] = useState<string | null>(null);
 
   const revokeKey = async (): Promise<void> => {

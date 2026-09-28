@@ -81,7 +81,7 @@ export default async function AiCostsPage(): Promise<React.JSX.Element> {
         </nav>
       </aside>
 
-      <main className={styles.adminMain}>
+      <div className={styles.adminMain}>
         <h1 className={styles.pageTitle}>AI Cost Attribution</h1>
         <p className={styles.reviewSubtitle}>Completed provider calls only. A missing price is shown as unpriced, never as zero cost.</p>
         {!dataAvailable ? (
@@ -110,7 +110,7 @@ export default async function AiCostsPage(): Promise<React.JSX.Element> {
             </section>
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

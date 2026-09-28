@@ -1151,7 +1151,7 @@ export default function GettingStartedPage() {
             </aside>
 
             {/* ── Main ── */}
-            <main className={styles.main}>
+            <div className={styles.main}>
               {/* Mobile TOC */}
               <nav className={styles.mobileToc} aria-label="Tutorial chapters (mobile)">
                 {CHAPTERS.map((c) => (
@@ -1240,7 +1240,7 @@ export default function GettingStartedPage() {
 
               {/* Completion banner */}
               {allDone && <CompletionBanner />}
-            </main>
+            </div>
           </div>
         </div>
       </section>

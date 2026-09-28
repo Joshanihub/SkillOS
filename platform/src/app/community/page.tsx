@@ -406,25 +406,25 @@ export default async function CommunityPage() {
           <div className={styles.partnerCards}>
             <div className={styles.partnerCard}>
               <div className={styles.partnerName}>Anthropic</div>
-              <div className={styles.partnerRole}>Claude Sonnet 4.6 · Haiku 4.5 · Opus 4.6</div>
+              <div className={styles.partnerRole}>Claude Sonnet 5 · Haiku 4.5 · Opus 5.5</div>
               <div className={styles.partnerDetail}>Primary execution engine. 1M context, prompt caching, and native MCP tool integration. Haiku handles high-volume routing; Sonnet runs standard skill execution; Opus reserved for deep reasoning with approval.</div>
             </div>
 
             <div className={styles.partnerCard}>
               <div className={styles.partnerName}>Google Gemini</div>
-              <div className={styles.partnerRole}>Gemini 2.5 Flash</div>
+              <div className={styles.partnerRole}>Gemini 3.8 Flash · Gemini 3.5 Pro</div>
               <div className={styles.partnerDetail}>Fast failover provider and independent evaluation grader. 1M context window, ultra-low latency, and high throughput for analytics and knowledge ingestion pipelines.</div>
             </div>
 
             <div className={styles.partnerCard}>
               <div className={styles.partnerName}>OpenAI</div>
-              <div className={styles.partnerRole}>GPT-4o (Evaluation Grader)</div>
+              <div className={styles.partnerRole}>GPT-5.4 · o4-mini (Evaluation Grader)</div>
               <div className={styles.partnerDetail}>Used exclusively as an independent cross-provider evaluation grader during skill certification. Separate budget from primary providers — not used for skill execution.</div>
             </div>
 
             <div className={styles.partnerCard}>
               <div className={styles.partnerName}>Mistral AI</div>
-              <div className={styles.partnerRole}>Mistral Large (Latest)</div>
+              <div className={styles.partnerRole}>Mistral Large 3</div>
               <div className={styles.partnerDetail}>European sovereign AI infrastructure for GDPR-regulated and data-residency workloads. Open-weights lineage, 128k context, strong multilingual and code reasoning.</div>
             </div>
           </div>

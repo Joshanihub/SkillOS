@@ -186,9 +186,9 @@ export default function ContributePage() {
               <span className="contribute-stat__value">3</span>
               <span className="contribute-stat__label">Validation tests required</span>
             </div>
-            <div className="contribute-stat">
-              <span className="contribute-stat__value">100%</span>
-              <span className="contribute-stat__label">Open source · MIT</span>
+            <div className="contribute-stat" title="The SDS specification is Apache 2.0. The platform (founderskillos.xyz web app) is BSL 1.1. Contributions to skills are Apache 2.0.">
+              <span className="contribute-stat__value">Dual</span>
+              <span className="contribute-stat__label">Apache 2.0 (standard) · BSL 1.1 (platform)</span>
             </div>
           </div>
         </div>

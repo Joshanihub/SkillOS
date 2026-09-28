@@ -48,13 +48,6 @@ interface SDSDraft {
   components: Record<string, string>;
 }
 
-const INITIAL_MESSAGES: Message[] = [
-  {
-    role: "assistant",
-    content:
-      "Welcome to Skill Studio. I'll guide you through recording your expertise as a SkillOS skill.\n\n**First question:** What is your area of expertise, and what specific task should this skill help with?\n\nBe as specific as you would be describing the role to a colleague. For example: *\"I'm a healthcare attorney specialising in HIPAA compliance audits for hospital systems.\"*",
-  },
-];
 
 const COMPONENT_KEYS = [
   "metadata", "professional_identity", "knowledge_taxonomy", "capability_boundaries",
@@ -89,7 +82,7 @@ function extensionForMimeType(mimeType: string): string {
 export default function StudioPage() {
   const { status: authenticationStatus } = useSession();
   const [phase, setPhase] = useState<Phase>("landing");
-  const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -476,7 +469,7 @@ export default function StudioPage() {
             >
               {isSubmitting ? "Submitting…" : "Submit for review"}
             </button>
-            <button className="btn btn--ghost btn--sm" onClick={() => { setPhase("landing"); setMessages(INITIAL_MESSAGES); setSessionId(null); setDraft(null); }}>
+            <button className="btn btn--ghost btn--sm" onClick={() => { setPhase("landing"); setMessages([]); setSessionId(null); setDraft(null); }}>
               <ArrowLeft size={14} aria-hidden="true" /> Start over
             </button>
           </div>
@@ -561,7 +554,7 @@ export default function StudioPage() {
         </p>
         <div style={{ display: "flex", gap: "var(--space-4)", justifyContent: "center", marginTop: "var(--space-8)", flexWrap: "wrap" }}>
           <Link href="/skills" className="btn btn--primary">Browse Skills</Link>
-          <button className="btn btn--secondary" onClick={() => { setPhase("landing"); setMessages(INITIAL_MESSAGES); setSessionId(null); setDraft(null); }}>
+          <button className="btn btn--secondary" onClick={() => { setPhase("landing"); setMessages([]); setSessionId(null); setDraft(null); }}>
             Record Another
           </button>
         </div>
@@ -584,16 +577,27 @@ export default function StudioPage() {
         </div>
 
         <div className={styles.chatMessages}>
-          {messages.map((msg, i) => (
-            <div key={i} className={`${styles.message} ${msg.role === "user" ? styles["message--user"] : styles["message--assistant"]}`}>
-              <div className={styles.avatar}>
-                {msg.role === "user" ? <UserCircle size={22} weight="duotone" aria-label="You" /> : <Robot size={22} weight="duotone" aria-label="Skill Studio" />}
-              </div>
-              <div className={styles.messageContent}>
-                <ReactMarkdown>{msg.content}</ReactMarkdown>
-              </div>
+          {messages.length === 0 ? (
+            <div style={{ padding: "var(--space-12) var(--space-6)", textAlign: "center", color: "var(--text-secondary)" }}>
+              <Robot size={40} weight="duotone" style={{ margin: "0 auto var(--space-4)", color: "var(--accent)" }} aria-hidden="true" />
+              <h3 style={{ fontSize: "var(--text-lg)", marginBottom: "var(--space-2)", color: "var(--text-primary)" }}>Welcome to Skill Studio</h3>
+              <p style={{ maxWidth: 540, margin: "0 auto", fontSize: "var(--text-sm)", lineHeight: 1.6 }}>
+                Describe your area of expertise and the specific task you want an AI agent to execute. Your guided answers will automatically be structured into a complete 13-component Skill Definition Specification (SDS).
+              </p>
             </div>
-          ))}
+          ) : (
+            messages.map((msg, i) => (
+              <div key={i} className={`${styles.message} ${msg.role === "user" ? styles["message--user"] : styles["message--assistant"]}`}>
+                <div className={styles.avatar}>
+                  {msg.role === "user" ? <UserCircle size={22} weight="duotone" aria-label="You" /> : <Robot size={22} weight="duotone" aria-label="Skill Studio" />}
+                </div>
+                <div className={styles.messageContent}>
+                  <ReactMarkdown>{msg.content}</ReactMarkdown>
+                </div>
+              </div>
+            ))
+          )}
+
           {isLoading && (
             <div className={styles.typingIndicator}>
               <div className="skeleton" style={{ width: 120, height: 36, borderRadius: "var(--radius-lg)" }} />

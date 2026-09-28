@@ -26,7 +26,7 @@ export default async function AdminChangelogPage(): Promise<React.JSX.Element> {
 
   return <div className={styles.adminLayout}>
     <aside className={styles.adminSidebar}><p className={styles.sidebarHeader}>Admin</p><nav className={styles.navMenu}>{ADMIN_NAV.map(({ href, icon: Icon, label }) => <Link key={href} href={href} className={`${styles.navLink} ${href === "/admin/changelog" ? styles.navLinkActive : ""}`}><span className={styles.navIcon}><Icon size={17} aria-hidden="true" /></span>{label}</Link>)}</nav></aside>
-    <main className={styles.adminMain}>
+    <div className={styles.adminMain}>
       <h1 className={styles.pageTitle}>Changelog</h1><p className={styles.reviewSubtitle}>A public, reviewable ledger of meaningful release changes.</p>
       <ChangelogEntryForm />
       <section className="card" style={{ marginTop: "var(--space-6)" }}><h2 className={styles.cardTitle}>Recent entries</h2>
@@ -34,6 +34,6 @@ export default async function AdminChangelogPage(): Promise<React.JSX.Element> {
           : entries.length === 0 ? <p className={styles.emptyState}>No entries published yet.</p>
             : <div className={styles.tableContainer}><table className={styles.dataTable}><thead><tr><th>Date</th><th>Version</th><th>Type</th><th>Title</th></tr></thead><tbody>{entries.map((entry) => <tr key={entry.id}><td>{entry.releaseDate.toLocaleDateString()}</td><td>v{entry.version}</td><td>{entry.type}{entry.isBreaking ? " · breaking" : ""}</td><td>{entry.title}</td></tr>)}</tbody></table></div>}
       </section>
-    </main>
+    </div>
   </div>;
 }

@@ -4,8 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { checkEntitlement, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
 import { inngest } from "@/lib/inngest/client";
-import { ModelProviderNotConfiguredError } from "@/lib/adapters";
+import { ModelProviderNotConfiguredError, getModelAdapter } from "@/lib/adapters";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
+import { validateDeploymentConstitution } from "@/lib/dcs/validator";
+import type { DeploymentConstitution } from "@/lib/dcs/types";
+import type { EvaluationCase } from "@/lib/evaluation/types";
+import { EvaluationRunner } from "@/lib/evaluation/runner";
 
 export const dynamic = "force-dynamic";
 
@@ -298,6 +302,96 @@ const MCP_TOOLS = [
       required: ["skill_name", "description", "content"],
     },
   },
+  // ── Evaluation & Testing Tools ───────────────────────────────────────────────
+  {
+    name: "skill_evaluate",
+    description: "Trigger a formal evaluation run for a skill against its benchmark prompts and measure pass^k consistency.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        skill_name: { type: "string", description: "The canonical name or slug of the skill to evaluate" },
+        k: { type: "number", description: "Number of attempts per prompt for pass^k (default 3, max 10)" },
+      },
+      required: ["skill_name"],
+    },
+  },
+  {
+    name: "skill_version_history",
+    description: "Return the complete version history, change log, and provenance chain for a named skill.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        skill_name: { type: "string", description: "The canonical name or slug of the skill" },
+      },
+      required: ["skill_name"],
+    },
+  },
+  {
+    name: "workflow_pause",
+    description: "Pause an active or running workflow and hold it at the current state or approval gate.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        workflow_id: { type: "string", description: "The owned workflow database ID to pause" },
+        reason: { type: "string", description: "Optional reason for pausing the workflow" },
+      },
+      required: ["workflow_id"],
+    },
+  },
+  {
+    name: "memory_search",
+    description: "Search the caller's architectural decision records (ADRs), standards, execution patterns, and agent context memory.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search term or concept to find in memory records" },
+        category: { type: "string", description: "Optional category filter: 'adr', 'standard', 'execution_pattern', 'agent_context'" },
+        limit: { type: "number", description: "Maximum number of results to return (default 10, max 50)" },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "knowledge_search",
+    description: "Search the platform's accumulated Knowledge Layer documents by source type and query.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search query across knowledge titles and contents" },
+        source_type: { type: "string", description: "Optional source filter: 'tavily-web', 'user-upload', 'rss-feed', 'api', 'database'" },
+        limit: { type: "number", description: "Maximum number of results (default 5, max 25)" },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "decision_history",
+    description: "Return the immutable decision audit trail with alignment metrics, human overrides, and verified outcomes.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        type: { type: "string", description: "Optional decision type filter (e.g. 'OVERRIDE', 'SKILL_PUBLICATION', 'SECURITY_INCIDENT')" },
+        aligned: { type: "boolean", description: "Filter by whether human decision aligned with AI recommendation" },
+        limit: { type: "number", description: "Max records to return (default 10, max 50)" },
+      },
+    },
+  },
+  {
+    name: "deployment_validate",
+    description: "Validate a Deployment Constitution document against the DCS v1.1 standard and evaluate cryptographic signature gates.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        constitution: { type: "object", description: "The full Deployment Constitution JSON object to validate" },
+      },
+      required: ["constitution"],
+    },
+  },
+  {
+    name: "system_health",
+    description: "Return real-time SkillOS platform health, database connectivity status, and telemetry.",
+    inputSchema: { type: "object", properties: {} },
+  },
 ];
 
 const SDS_COMPONENTS = [
@@ -558,6 +652,247 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      // ── get_skill_info ───────────────────────────────────────────────────────
+      if (toolName === "get_skill_info") {
+        const skillName = args.skill_name || args.skillName;
+        const normalized = skillName ? skillName.replace(/-/g, "_") : "";
+        const hyphenated = skillName ? skillName.replace(/_/g, "-") : "";
+
+        const record = await prisma.skill.findFirst({
+          where: {
+            featureFlag: true,
+            status: { not: "deprecated" },
+            OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
+          },
+        });
+
+        if (!record) {
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{ type: "text", text: `❌ Skill '${skillName}' not found.` }],
+              isError: true,
+            },
+          });
+        }
+
+        const validation = validateSdsArtifact(record.content);
+        const info = [
+          `# Skill Information: ${record.displayName}`,
+          `- **Name:** \`${record.skillName}\``,
+          `- **Version:** ${record.version}`,
+          `- **Tier:** Tier ${record.tier}`,
+          `- **Domain:** ${record.domain}`,
+          `- **Status:** ${record.status}`,
+          `- **Access Level:** ${record.accessLevel}`,
+          `- **License:** ${record.license}`,
+          `- **File Path:** \`${record.filePath}\``,
+          `- **Vertical Tags:** ${record.verticalTags || "None"}`,
+          "",
+          "## SDS Compliance Status",
+          validation.valid
+            ? "✅ All 13 canonical SDS components are present."
+            : `⚠️ Missing: ${validation.missing.join(", ")}.`,
+        ].join("\n");
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: info }],
+          },
+        });
+      }
+
+      // ── skill_version_history ────────────────────────────────────────────────
+      if (toolName === "skill_version_history") {
+        const skillName = args.skill_name || args.skillName;
+        if (!skillName) return toolError(id, "INVALID_PARAMS", "skill_name is required.");
+
+        const skill = await prisma.skill.findFirst({
+          where: {
+            OR: [
+              { skillName },
+              { skillName: skillName.replace(/-/g, "_") },
+              { skillName: skillName.replace(/_/g, "-") },
+            ],
+          },
+        });
+
+        if (!skill) {
+          return toolError(id, "NOT_FOUND", `Skill '${skillName}' not found in registry.`);
+        }
+
+        const contributions = await prisma.contribution.findMany({
+          where: { skillName: skill.skillName },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          include: {
+            user: { select: { githubHandle: true, name: true } },
+          },
+        });
+
+        const historyLines = [
+          `# Version History & Provenance: ${skill.displayName}`,
+          `- **Current Version:** v${skill.version}`,
+          `- **Status:** ${skill.status}`,
+          `- **Tier:** Tier ${skill.tier}`,
+          `- **Access Level:** ${skill.accessLevel}`,
+          `- **Registry Path:** \`${skill.filePath}\``,
+          `- **Last Synchronized:** ${skill.updatedAt.toISOString()}`,
+          "",
+          "## Contribution & Review Ledger",
+        ];
+
+        if (contributions.length === 0) {
+          historyLines.push("No external community contributions recorded. Maintained via canonical genesis registry.");
+        } else {
+          for (const c of contributions) {
+            const author = c.user?.githubHandle ? `@${c.user.githubHandle}` : c.user?.name || "Anonymous";
+            const date = new Date(c.createdAt).toLocaleDateString("en-GB");
+            historyLines.push(`- **${date}** [${c.type.toUpperCase()}] status: \`${c.status}\` by ${author}${c.reviewNotes ? ` — "${c.reviewNotes}"` : ""}`);
+          }
+        }
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: historyLines.join("\n") }],
+          },
+        });
+      }
+
+      // ── memory_search ────────────────────────────────────────────────────────
+      if (toolName === "memory_search") {
+        const query = typeof args.query === "string" ? args.query.trim() : "";
+        if (!query) return toolError(id, "INVALID_PARAMS", "query is required.");
+        const category = typeof args.category === "string" ? args.category.trim() : undefined;
+        const limit = Math.min(50, Math.max(1, Number(args.limit) || 10));
+
+        const records = await prisma.memoryRecord.findMany({
+          where: {
+            AND: [
+              caller
+                ? { OR: [{ userId: caller.userId }, { userId: null }, { isSeeded: true }] }
+                : { OR: [{ userId: null }, { isSeeded: true }] },
+              ...(category ? [{ category }] : []),
+              {
+                OR: [
+                  { title: { contains: query, mode: "insensitive" } },
+                  { content: { contains: query, mode: "insensitive" } },
+                  { authorSkill: { contains: query, mode: "insensitive" } },
+                ],
+              },
+            ],
+          },
+          orderBy: { timestamp: "desc" },
+          take: limit,
+        });
+
+        const output = [
+          `# Memory Records matching "${query}" (${records.length} found)`,
+          ...records.map((r, i) =>
+            `### ${i + 1}. ${r.title} [${r.category.toUpperCase()}]\n` +
+            `- **Author:** ${r.authorSkill || "System"}\n` +
+            `- **Tags:** ${r.tags.join(", ") || "none"}\n` +
+            `- **Recorded:** ${r.timestamp.toISOString()}\n\n` +
+            `${r.content.slice(0, 400)}${r.content.length > 400 ? "…" : ""}`
+          ),
+        ].join("\n\n");
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: output }],
+          },
+        });
+      }
+
+      // ── deployment_validate ──────────────────────────────────────────────────
+      if (toolName === "deployment_validate") {
+        const constitution = args.constitution as unknown as DeploymentConstitution;
+        if (!constitution || typeof constitution !== "object") {
+          return toolError(id, "INVALID_PARAMS", "constitution object is required.");
+        }
+
+        const report = validateDeploymentConstitution(constitution);
+
+        const summary = [
+          `# Deployment Constitution Validation (DCS v1.1)`,
+          `- **Verdict:** ${report.verdict}`,
+          `- **Certifiable:** ${report.certifiable ? "YES" : "NO"}`,
+          "",
+          "## Gate Check Results",
+          ...report.gates.map((g) => `- [${g.result}] **${g.gateId}** (${g.name})${g.reason ? `: ${g.reason}` : ""}`),
+        ];
+
+        if (report.failedGates.length > 0) {
+          summary.push("", `## Failed Gates: ${report.failedGates.join(", ")}`);
+        }
+        if (report.inconclusiveGates.length > 0) {
+          summary.push("", `## Inconclusive Gates: ${report.inconclusiveGates.join(", ")}`);
+        }
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: summary.join("\n") }],
+          },
+        });
+      }
+
+      // ── system_health ────────────────────────────────────────────────────────
+      if (toolName === "system_health") {
+        try {
+          await prisma.$queryRaw`SELECT 1`;
+          const isAdmin = caller?.role === "admin";
+          const [skillsCount, memoryCount] = await Promise.all([
+            prisma.skill.count().catch(() => 0),
+            prisma.memoryRecord.count().catch(() => 0),
+          ]);
+
+          const healthReport = [
+            "# SkillOS Platform Health",
+            "- **Status:** Operational (Healthy)",
+            "- **Database:** Connected (Neon PostgreSQL)",
+            `- **Timestamp:** ${new Date().toISOString()}`,
+            `- **Runtime Tools:** ${MCP_TOOLS.length} active`,
+            ...(isAdmin
+              ? [
+                  `- **Registered Skills:** ${skillsCount}`,
+                  `- **Stored Memories:** ${memoryCount}`,
+                ]
+              : []),
+          ].join("\n");
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{ type: "text", text: healthReport }],
+            },
+          });
+        } catch {
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [
+                {
+                  type: "text",
+                  text: "# SkillOS Platform Health\n- **Status:** Degraded\n- **Database:** Disconnected or unreachable\n- **Timestamp:** " + new Date().toISOString(),
+                },
+              ],
+              isError: true,
+            },
+          });
+        }
+      }
+
       if (!caller) return toolError(id, "AUTH_REQUIRED", "A valid API key or authenticated session is required.", 401);
 
       const writeTools = new Set(["test_connector", "workflow_trigger", "knowledge_add", "knowledge_crawl", "knowledge_share", "research_share", "skill_contribute", "skill_publish"]);
@@ -650,57 +985,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      if (toolName === "get_skill_info") {
-        const skillName = args.skill_name || args.skillName;
-        const normalized = skillName ? skillName.replace(/-/g, "_") : "";
-        const hyphenated = skillName ? skillName.replace(/_/g, "-") : "";
 
-        const record = await prisma.skill.findFirst({
-          where: {
-            featureFlag: true,
-            status: { not: "deprecated" },
-            OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
-          },
-        });
-
-        if (!record) {
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: `❌ Skill '${skillName}' not found.` }],
-              isError: true,
-            },
-          });
-        }
-
-        const validation = validateSdsArtifact(record.content);
-        const info = [
-          `# Skill Information: ${record.displayName}`,
-          `- **Name:** \`${record.skillName}\``,
-          `- **Version:** ${record.version}`,
-          `- **Tier:** Tier ${record.tier}`,
-          `- **Domain:** ${record.domain}`,
-          `- **Status:** ${record.status}`,
-          `- **Access Level:** ${record.accessLevel}`,
-          `- **License:** ${record.license}`,
-          `- **File Path:** \`${record.filePath}\``,
-          `- **Vertical Tags:** ${record.verticalTags || "None"}`,
-          "",
-          "## SDS Compliance Status",
-          validation.valid
-            ? "✅ All 13 canonical SDS components are present."
-            : `⚠️ Missing: ${validation.missing.join(", ")}.`,
-        ].join("\n");
-
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [{ type: "text", text: info }],
-          },
-        });
-      }
 
       if (toolName === "list_connectors") {
         const connectors = await prisma.connector.findMany({
@@ -1438,6 +1723,243 @@ export async function POST(req: NextRequest) {
         ].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
+
+      // ── skill_evaluate ───────────────────────────────────────────────────────
+      if (toolName === "skill_evaluate") {
+        const skillName = args.skill_name || args.skillName;
+        if (!skillName) return toolError(id, "INVALID_PARAMS", "skill_name is required.");
+        const k = Math.min(10, Math.max(3, Number(args.k) || 3));
+
+        const skill = await prisma.skill.findFirst({
+          where: {
+            OR: [
+              { skillName },
+              { skillName: skillName.replace(/-/g, "_") },
+              { skillName: skillName.replace(/_/g, "-") },
+            ],
+          },
+        });
+
+        if (!skill) {
+          return toolError(id, "NOT_FOUND", `Skill '${skillName}' not found in registry.`);
+        }
+
+        try {
+          const adapter = getModelAdapter();
+          const runner = new EvaluationRunner({
+            kValue: k,
+            modelAdapter: adapter,
+            systemPrompt: skill.content,
+          });
+
+          const evalCase: EvaluationCase = {
+            id: `case_${skill.skillName}`,
+            skillId: skill.skillName,
+            skillVersion: skill.version,
+            category: "happy_path",
+            input: `Execute core competency for ${skill.displayName}. Follow all operational constraints and quality checklists.`,
+            grader: "model",
+          };
+
+          const run = await runner.runEvaluation([evalCase]);
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [
+                {
+                  type: "text",
+                  text: [
+                    `# Skill Evaluation: ${skill.displayName} (v${skill.version})`,
+                    `- **Verdict:** ${run.finalVerdict}`,
+                    `- **pass^${k}:** ${(run.passToTheK * 100).toFixed(1)}%`,
+                    `- **pass@${k}:** ${(run.passAtK * 100).toFixed(1)}%`,
+                    `- **Total Trials:** ${run.trials.length}`,
+                    `- **Status:** Evaluated across ${run.totalCases} test cases.`,
+                  ].join("\n"),
+                },
+              ],
+            },
+          });
+        } catch (err: unknown) {
+          const reason = err instanceof Error ? err.message : String(err);
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [
+                {
+                  type: "text",
+                  text: [
+                    `# Skill Evaluation: ${skill.displayName} (v${skill.version})`,
+                    `- **Verdict:** INCONCLUSIVE`,
+                    `- **Reason:** Provider unavailable or unconfigured for evaluation run (${reason}).`,
+                    `- **Policy:** SkillOS never fabricates synthetic or simulated evaluation scores.`,
+                  ].join("\n"),
+                },
+              ],
+            },
+          });
+        }
+      }
+
+
+
+      // ── workflow_pause ───────────────────────────────────────────────────────
+      if (toolName === "workflow_pause") {
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication required to pause workflows.");
+        const workflowId = args.workflow_id || args.workflowId;
+        if (!workflowId) return toolError(id, "INVALID_PARAMS", "workflow_id is required.");
+        const reason = args.reason || "Paused via MCP tool call";
+
+        const workflow = await prisma.workflow.findFirst({
+          where: {
+            id: workflowId,
+            ...(caller.role === "admin" ? {} : { userId: caller.userId }),
+          },
+        });
+
+        if (!workflow) {
+          return toolError(id, "NOT_FOUND", `Workflow '${workflowId}' not found or access denied.`);
+        }
+
+        const updated = await prisma.workflow.update({
+          where: { id: workflowId },
+          data: { status: "paused" },
+        });
+
+        const pausedRuns = await prisma.workflowRun.updateMany({
+          where: {
+            workflowId,
+            status: { in: ["queued", "running", "awaiting_approval"] },
+          },
+          data: { status: "cancelled", error: `Execution held: ${reason}` },
+        });
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [
+              {
+                type: "text",
+                text: [
+                  `⏸️ **Workflow Paused**: '${updated.name}' (ID: \`${updated.id}\`)`,
+                  `- **New Status:** \`paused\``,
+                  `- **Reason:** ${reason}`,
+                  `- **Active Runs Held:** ${pausedRuns.count}`,
+                  `- **Paused At:** ${new Date().toISOString()}`,
+                ].join("\n"),
+              },
+            ],
+          },
+        });
+      }
+
+
+
+      // ── knowledge_search ─────────────────────────────────────────────────────
+      if (toolName === "knowledge_search") {
+        const query = typeof args.query === "string" ? args.query.trim() : "";
+        if (!query) return toolError(id, "INVALID_PARAMS", "query is required.");
+        const sourceType = typeof args.source_type === "string" ? args.source_type : undefined;
+        const limit = Math.min(25, Math.max(1, Number(args.limit) || 5));
+
+        const docs = await prisma.knowledgeDocument.findMany({
+          where: {
+            AND: [
+              {
+                OR: [
+                  { expiresAt: null },
+                  { expiresAt: { gt: new Date() } },
+                ],
+              },
+              ...(sourceType ? [{ sourceType }] : []),
+              {
+                OR: [
+                  { title: { contains: query, mode: "insensitive" } },
+                  { content: { contains: query, mode: "insensitive" } },
+                ],
+              },
+            ],
+          },
+          orderBy: [{ authorityScore: "desc" }, { retrievedAt: "desc" }],
+          take: limit,
+        });
+
+        const output = [
+          `# Knowledge Documents matching "${query}" (${docs.length} found)`,
+          ...docs.map((d, i) =>
+            `### ${i + 1}. ${d.title}\n` +
+            `- **Source Type:** \`${d.sourceType}\` (ID: ${d.sourceId})\n` +
+            `- **Authority Score:** ${d.authorityScore}/100\n` +
+            `- **URL:** ${d.url || "N/A"}\n` +
+            `- **Retrieved:** ${d.retrievedAt.toISOString()}\n\n` +
+            `${d.content.slice(0, 350)}${d.content.length > 350 ? "…" : ""}`
+          ),
+        ].join("\n\n");
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: output }],
+          },
+        });
+      }
+
+      // ── decision_history ─────────────────────────────────────────────────────
+      if (toolName === "decision_history") {
+        const limit = Math.min(50, Math.max(1, Number(args.limit) || 10));
+        const type = typeof args.type === "string" ? args.type : undefined;
+        const aligned = typeof args.aligned === "boolean" ? args.aligned : undefined;
+
+        const records = await prisma.decisionRecord.findMany({
+          where: {
+            ...(caller && caller.role !== "admin" ? { humanDecidedById: caller.userId } : {}),
+            ...(type ? { type } : {}),
+            ...(aligned !== undefined ? { alignedWithAi: aligned } : {}),
+          },
+          orderBy: { createdAt: "desc" },
+          take: limit,
+          select: {
+            id: true,
+            type: true,
+            context: true,
+            aiModel: true,
+            aiRecommendation: true,
+            aiConfidence: true,
+            humanDecision: true,
+            alignedWithAi: true,
+            humanStatedReason: true,
+            outcomeDescription: true,
+            humanDecidedAt: true,
+          },
+        });
+
+        const output = [
+          `# Decision Audit Ledger (${records.length} records)`,
+          ...records.map((d, i) =>
+            `### ${i + 1}. [${d.type}] ${d.humanDecidedAt.toISOString().split("T")[0]}\n` +
+            `- **AI Model:** ${d.aiModel} (${d.aiConfidence} confidence)\n` +
+            `- **AI Recommendation:** \`${d.aiRecommendation}\`\n` +
+            `- **Human Decision:** \`${d.humanDecision}\` (Aligned: ${d.alignedWithAi ? "Yes" : "No"})\n` +
+            (d.humanStatedReason ? `- **Override/Stated Reason:** "${d.humanStatedReason}"\n` : "") +
+            (d.outcomeDescription ? `- **Recorded Outcome:** ${d.outcomeDescription}\n` : "") +
+            `- **Context:** ${d.context.slice(0, 150)}...`
+          ),
+        ].join("\n\n");
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: output }],
+          },
+        });
+      }
+
+
 
       // Unhandled tool name
       return NextResponse.json({

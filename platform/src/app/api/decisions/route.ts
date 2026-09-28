@@ -35,13 +35,6 @@ async function getDecisionAuthor(): Promise<{ userId: string } | NextResponse> {
   if (session?.user?.id) {
     return { userId: session.user.id };
   }
-  const demoUser = await prisma.user.findFirst({
-    where: { OR: [{ role: "admin" }, { email: "demo@skillos.dev" }] },
-    select: { id: true },
-  });
-  if (demoUser) {
-    return { userId: demoUser.id };
-  }
   return errorResponse(401, "Authentication is required to record decisions.", "UNAUTHORIZED");
 }
 

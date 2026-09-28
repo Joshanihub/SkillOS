@@ -10,6 +10,7 @@ interface ChangelogNavBadgeProps {
 /** Indicates a recent operator-authored update for one navigation section. */
 export function ChangelogNavBadge({ section, daysThreshold = 7 }: ChangelogNavBadgeProps): React.JSX.Element | null {
   const [hasNew, setHasNew] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -23,6 +24,8 @@ export function ChangelogNavBadge({ section, daysThreshold = 7 }: ChangelogNavBa
         setHasNew(new Date(latest.releaseDate).getTime() > Date.now() - daysThreshold * 86_400_000);
       } catch {
         // This indicator is supplementary and must fail closed.
+      } finally {
+        setIsLoading(false);
       }
     })();
     return () => controller.abort();
