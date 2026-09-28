@@ -87,6 +87,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     GitHub({
       clientId: process.env.GITHUB_ID!,
       clientSecret: process.env.GITHUB_SECRET!,
+      allowDangerousEmailAccountLinking: true,
       profile(profile) {
         return {
           id: profile.id.toString(),
@@ -100,17 +101,19 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       },
     }),
     Google({
-      clientId: (process.env.GOOGLE_CLIENT_ID?.trim().replace(/\.coma$/, ".com"))!,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim()!,
+      clientId: (process.env.GOOGLE_CLIENT_ID?.trim().replace(/\.coma$/, ".com")) ?? "",
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim() ?? "",
+      allowDangerousEmailAccountLinking: true,
       profile(profile) {
         return {
           id: profile.sub,
           name: profile.name,
           email: profile.email,
           image: profile.picture,
-          // Google doesn't provide a GitHub handle or bio by default
+          // Google accounts do not provide GitHub identity
           githubHandle: null,
           bio: null,
+          role: "user",
         };
       },
     }),
@@ -126,24 +129,44 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // Platform administration is fail-closed: only a GitHub account whose
       // handle is explicitly listed in server-only configuration can hold it.
       // A Google account can never obtain or retain this role through sign-in.
-      const githubHandle = account?.provider === "github"
-        ? normalizeGitHubHandle((profile as { login?: unknown } | undefined)?.login)
-        : null;
-      const role = githubHandle && isConfiguredAdminGitHubHandle(githubHandle) ? "admin" : "user";
-      try {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { role, ...(githubHandle ? { githubHandle } : {}) },
-        });
-        logAuthStage("admin-role-synchronized", {
+      if (account?.provider === "github") {
+        const githubHandle = normalizeGitHubHandle((profile as { login?: unknown } | undefined)?.login);
+        const role = githubHandle && isConfiguredAdminGitHubHandle(githubHandle) ? "admin" : "user";
+
+        // If this user already exists in the database, synchronize their role and handle.
+        // For new users, PrismaAdapter will insert the record after signIn() returns true.
+        // Calling prisma.user.update on a non-existent user throws P2025 and crashes sign-in with AccessDenied.
+        try {
+          const userRecord = user?.id
+            ? await prisma.user.findUnique({ where: { id: user.id }, select: { id: true } }).catch(() => null)
+            : null;
+          const existingUser = userRecord ?? (user?.email
+            ? await prisma.user.findUnique({ where: { email: user.email }, select: { id: true } }).catch(() => null)
+            : null);
+
+          if (existingUser) {
+            await prisma.user.update({
+              where: { id: existingUser.id },
+              data: { role, ...(githubHandle ? { githubHandle } : {}) },
+            });
+            logAuthStage("admin-role-synchronized", {
+              provider: "github",
+              configuredAdmin: role === "admin",
+            });
+          } else {
+            logAuthStage("first-time-github-user", { configuredAdmin: role === "admin" });
+          }
+        } catch (error) {
+          logAuthFailure("admin-role-synchronization", error);
+          // Do not fail sign-in for transient DB errors during role sync;
+          // the session callback authoritatively validates admin access.
+        }
+      } else {
+        logAuthStage("provider-sign-in-approved", {
           provider: account?.provider ?? "unknown",
-          configuredAdmin: role === "admin",
         });
-      } catch (error) {
-        // Do not let a sign-in succeed with a stale administrative role.
-        logAuthFailure("admin-role-synchronization", error);
-        return false;
       }
+
       return true;
     },
 
@@ -171,6 +194,21 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
       if (dbUser) {
         session.user.id = dbUser.id;
+
+        // Self-healing subscription provisioning if createUser event has not completed yet
+        if (!dbUser.subscription) {
+          try {
+            await prisma.subscription.upsert({
+              where: { userId: dbUser.id },
+              create: { userId: dbUser.id, plan: "free", status: "active" },
+              update: {},
+            });
+            logAuthStage("session-subscription-self-healed", { userId: dbUser.id });
+          } catch (subErr) {
+            logAuthFailure("session-subscription-self-healing", subErr);
+          }
+        }
+
         // The persisted role is necessary for auditability, but the configured
         // GitHub allowlist remains the live authorization gate. This makes a
         // handle removal effective for existing sessions after a server reload.
@@ -232,7 +270,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           logAuthStage("subscription-provision-complete");
         } catch (error) {
           logAuthFailure("subscription-provision", error);
-          throw error;
         }
 
         // Fire-and-forget: a failed welcome email must never abort account creation.
