@@ -160,19 +160,10 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
       notes: "Place in .vscode/mcp.json or import into Cline / Continue / Roo Code settings.",
     },
     remote: {
-      title: "Remote MCP Server (HTTP / Streamable / Claude Remote)",
+      title: "Remote MCP Server (Claude Remote / HTTP / OAuth 2.0)",
       filename: "Remote Connector URL",
-      code: JSON.stringify(
-        {
-          serverUrl: "https://founderskillos.xyz/api/mcp",
-          headers: {
-            Authorization: "Bearer sk-os_YOUR_KEY",
-          },
-        },
-        null,
-        2
-      ),
-      notes: "For Claude Desktop's Custom Connector, use Streamable HTTP with an Authorization: Bearer API key header.",
+      code: "https://founderskillos.xyz/api/mcp",
+      notes: "In Claude (Add Custom Connector) or remote MCP clients, use this URL. Supports zero-config OAuth 2.0 with Claude published identity (CIMD), Sign in now, or Bearer API keys.",
     },
   };
 

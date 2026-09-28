@@ -75,13 +75,19 @@ Remote HTTP endpoint: `https://founderskillos.xyz/api/mcp` (auth required for pr
 
 ---
 
+## Completed Milestones (Sept 28 2026)
+
+- ✅ Engineering Vision H4 "Full Body Scan" — automated 7-layer health diagnostic system live at `/admin/health-scan` & `/api/admin/health-scan`
+- ✅ MCP OAuth 2.0 Authorization Server — RFC 6749, RFC 7591 (DCR), RFC 8414 & OpenID Connect Discovery (`/.well-known/openid-configuration`), JWKS, CIMD (Claude published identity support), and PKCE S256
+- ✅ Next.js 16 Proxy Architecture — migrated `middleware.ts` to `src/proxy.ts` with lightweight edge session presence guards and sliding-window rate limiting; authoritative database session & admin role resolution in Node.js runtime and universal `AdminLayout`
+
+---
+
 ## What is NOT done (genuine gaps)
 
-- Engineering Vision H4 "Full Body Scan" — automated 7-layer health diagnostic system (in progress)
-- Custom connector add-flow (zero-config browse-to-add, not yet implemented)
-- Claude Remote MCP connector via Anthropic connector marketplace (pending)
-- Persistent MCP stdio client in CLI is implemented but not yet battle-tested in multi-turn workflows
-- `platform/src/app/admin/` pages exist but require `ADMIN_GITHUB_HANDLES` to be set correctly in Vercel env vars
+- Claude Remote MCP connector pre-built marketplace listing (Anthropic Partner Directory submission)
+- Custom connector browse-to-add flow in CLI
+- Persistent MCP stdio client in CLI multi-turn edge testing
 
 ---
 

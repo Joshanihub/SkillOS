@@ -72,11 +72,58 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(errorUrl.toString());
   }
 
-  // Look up client
-  const client = await prisma.oAuthClient.findUnique({ where: { clientId } }).catch(() => null);
+  // Look up client (supports pre-registered clients and CIMD URL-based client_ids)
+  let client = await prisma.oAuthClient.findUnique({ where: { clientId } }).catch(() => null);
+
+  // CIMD: Client Identity Metadata Document (draft-ietf-oauth-client-id-metadata-document)
+  // Claude passes an HTTPS URL as client_id: e.g. https://claude.ai/oauth/client_metadata.json
+  if (!client && clientId.startsWith("https://")) {
+    try {
+      const res = await fetch(clientId, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) {
+        const metadata = (await res.json()) as {
+          client_name?: string;
+          redirect_uris?: string[];
+          grant_types?: string[];
+          response_types?: string[];
+          scope?: string;
+          client_uri?: string;
+          logo_uri?: string;
+        };
+        const redirectUris = Array.isArray(metadata.redirect_uris) ? metadata.redirect_uris : [];
+        if (redirectUris.length > 0) {
+          client = await prisma.oAuthClient.upsert({
+            where: { clientId },
+            create: {
+              clientId,
+              clientName: metadata.client_name ?? "Claude (CIMD)",
+              redirectUris: JSON.stringify(redirectUris),
+              grantTypes: JSON.stringify(metadata.grant_types ?? ["authorization_code", "refresh_token"]),
+              responseTypes: JSON.stringify(metadata.response_types ?? ["code"]),
+              scopes: metadata.scope ?? "openid profile mcp:read mcp:write",
+              clientUri: metadata.client_uri ?? null,
+              logoUri: metadata.logo_uri ?? null,
+              clientMetadataUrl: clientId,
+              issuedAt: new Date(),
+            },
+            update: {
+              redirectUris: JSON.stringify(redirectUris),
+              clientName: metadata.client_name ?? "Claude (CIMD)",
+            },
+          });
+        }
+      }
+    } catch (err) {
+      console.error("[oauth/authorize] Failed to fetch CIMD client metadata from:", clientId, err);
+    }
+  }
+
   if (!client) {
     return NextResponse.json(
-      { error: "invalid_client", error_description: "Unknown client_id" },
+      { error: "invalid_client", error_description: "Unknown client_id or unresolvable CIMD metadata" },
       { status: 401 }
     );
   }
