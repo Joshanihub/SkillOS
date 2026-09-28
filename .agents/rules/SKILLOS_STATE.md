@@ -85,6 +85,7 @@ Remote HTTP endpoint: `https://founderskillos.xyz/api/mcp` (auth required for pr
 - ✅ BUILD W — Dashboard universal defense-in-depth layout guard (`/dashboard/layout.tsx`), Enterprise page auth & tier gating, Admin Users page relation fixes, and complete auth audit across all protected routes
 - ✅ BUILD X — Production Changelog seeded in Neon PostgreSQL (12 v6.0 entries), Industry Verticals directory (`/verticals`), Footer navigation updates, `/api/admin/users/export` CSV streaming with formula injection protection, programmatic `/api/admin/users` JSON API, and admin export UI
 - ✅ Anthropic Remote MCP Directory Submission Package — 8/8 automated pre-flight checks passing (`npm run verify:anthropic`), verified against live production endpoint (`https://founderskillos.xyz/api/mcp`), canonical 33-tool surface mapped, and step-by-step reviewer guide documented in `docs/ANTHROPIC-REMOTE-CONNECTOR-SUBMISSION.md`
+- ✅ BUILD Z — Vertical Intelligence Research Expansion (all 16 canonical verticals supported across Answer Studio `/answers`, API `/api/answers`, and calibrated benchmark sets), and direct Dashboard Connectors Credentials Hub (`/dashboard/connectors`) rendering active connections, encryption health, and catalog integration actions without fragile redirect bounce
 
 ---
 

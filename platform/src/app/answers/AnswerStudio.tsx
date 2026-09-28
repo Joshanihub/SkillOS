@@ -18,13 +18,33 @@ import {
 import type { GroundedAnswer } from "@/lib/grounded-types";
 import { isHumanDecisionAligned, type AiRecommendation } from "@/lib/decision-accountability";
 
-const industries = ["General", "Healthcare", "Finance", "Legal", "Technology", "Education", "Manufacturing"];
+const industries = [
+  "General",
+  "Healthcare",
+  "Finance",
+  "Fintech",
+  "Legal",
+  "Cybersecurity",
+  "Agriculture",
+  "Education",
+  "Manufacturing",
+  "Logistics",
+  "Energy",
+  "Real Estate",
+  "Government",
+  "Retail",
+  "Media",
+  "Technology",
+  "Architecture",
+];
 
 const EXAMPLE_PROMPTS = [
   { label: "Legal", text: "What are the new GDPR penalties for AI-generated content in 2026?" },
-  { label: "Finance", text: "What are the fiduciary obligations of a fund manager under MiFID II?" },
+  { label: "Fintech", text: "What are the compliance requirements for automated payment reconciliation under PSD2?" },
+  { label: "Cybersecurity", text: "What are the primary zero-day mitigations for agentic MCP stdio execution?" },
   { label: "Healthcare", text: "What evidence supports GLP-1 agonists for non-diabetic obesity treatment?" },
-  { label: "Technology", text: "What are the security implications of running LLMs on-device vs cloud?" },
+  { label: "Energy", text: "What are the NFPA 855 fire suppression standards for utility-scale BESS microgrids?" },
+  { label: "Agriculture", text: "What are the pre-harvest interval (PHI) compliance guidelines for biological pesticides?" },
 ];
 
 export function AnswerStudio() {

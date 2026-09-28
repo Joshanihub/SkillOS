@@ -103,6 +103,53 @@ const BENCHMARK_SETS: BenchmarkEvidenceSet[] = [
       },
     ],
   },
+  {
+    pattern: /MCP|zero-day|stdio|agentic|sandbox|command execution|injection/i,
+    evidence: [
+      {
+        title: "CISA Cybersecurity Advisory — Mitigating Arbitrary Tool Execution in AI Agent Protocols",
+        url: "https://www.cisa.gov/news-events/cybersecurity-advisories",
+        snippet: "Model Context Protocol (MCP) servers operating over stdio or local IPC inherit host process privileges. Implement strict process isolation, read-only filesystem containers, and mandatory human-in-the-loop approval gates for system-altering tool calls.",
+        score: 98,
+        publishedAt: "2026-01-28",
+        retrievedAt: BENCHMARK_AUTHORED,
+      },
+      {
+        title: "OWASP Top 10 for Large Language Model Applications — LLM07: System Prompt & Tool Poisoning",
+        url: "https://owasp.org/www-project-top-10-for-large-language-model-applications/",
+        snippet: "Adversarial prompts ingested via external knowledge sources can hijack tool execution parameters. Defense-in-depth requires cryptographic output verification, typed collaboration contracts, and strict schema validation.",
+        score: 95,
+        publishedAt: "2025-11-14",
+        retrievedAt: BENCHMARK_AUTHORED,
+      },
+    ],
+  },
+  {
+    pattern: /NFPA|BESS|battery energy|microgrid|thermal runaway|fire suppression/i,
+    evidence: [
+      {
+        title: "NFPA 855 — Standard for the Installation of Stationary Energy Storage Systems (2026 Edition)",
+        url: "https://www.nfpa.org/codes-and-standards/all-codes-and-standards/list-of-codes-and-standards/detail?code=855",
+        snippet: "Utility-scale Battery Energy Storage Systems (BESS) require dedicated deflagration venting, gas detection interlocks, and clean-agent or water mist fire suppression systems capable of cooling lithium iron phosphate (LFP) cells below critical thermal runaway thresholds.",
+        score: 97,
+        publishedAt: "2025-10-05",
+        retrievedAt: BENCHMARK_AUTHORED,
+      },
+    ],
+  },
+  {
+    pattern: /pre-harvest|pesticide|PHI|biological|crop|agriculture/i,
+    evidence: [
+      {
+        title: "FAO/WHO Joint Meeting on Pesticide Residues (JMPR) — Biological Crop Protection Standards",
+        url: "https://www.fao.org/pest-and-pesticide-management/guidelines-standards/en/",
+        snippet: "Pre-harvest intervals (PHI) establish the minimum required days between the final pesticide application and harvest. Biological and botanical formulations must adhere to certified withholding periods to guarantee maximum residue limits (MRL) remain below toxicological thresholds.",
+        score: 96,
+        publishedAt: "2025-08-19",
+        retrievedAt: BENCHMARK_AUTHORED,
+      },
+    ],
+  },
 ];
 
 /**

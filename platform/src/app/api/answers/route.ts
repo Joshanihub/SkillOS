@@ -4,9 +4,28 @@ import { auth } from "@/lib/auth";
 import { answerQuestion } from "@/lib/answer-service";
 import { prisma } from "@/lib/prisma";
 
+export const VALID_INDUSTRIES = [
+  "Healthcare",
+  "Finance",
+  "Fintech",
+  "Legal",
+  "Cybersecurity",
+  "Agriculture",
+  "Education",
+  "Manufacturing",
+  "Logistics",
+  "Energy",
+  "Real Estate",
+  "Government",
+  "Retail",
+  "Media",
+  "Technology",
+  "Architecture",
+] as const;
+
 const schema = z.object({
   question: z.string().trim().min(8).max(1_500),
-  industry: z.enum(["Healthcare", "Finance", "Legal", "Technology", "Education", "Manufacturing"]).optional(),
+  industry: z.enum(VALID_INDUSTRIES).optional(),
 });
 
 export async function POST(request: NextRequest) {
