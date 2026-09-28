@@ -3,12 +3,13 @@
  *
  * Activation requirements:
  *   - RESEND_API_KEY   — API key from resend.com (required)
- *   - RESEND_FROM_EMAIL — verified sender address (optional; defaults to noreply@skillos.dev)
+ *   - RESEND_FROM_EMAIL — verified sender address (optional; defaults to noreply@founderskillos.xyz)
  *
  * Every function is a no-op when RESEND_API_KEY is absent, so the platform
  * degrades gracefully in local dev or CI environments without email config.
- * Errors from Resend are logged to stderr but never thrown — a failed email
+ * Errors from Resend are logged to stderr via console.error but never thrown — a failed email
  * must never abort a primary transaction (payment, auth, admin review).
+ * Compatible with Edge Runtime (middleware) and Node.js.
  *
  * Integration points:
  *   - src/lib/auth.ts                                    → sendWelcomeEmail (createUser event)
@@ -58,29 +59,36 @@ function htmlShell(title: string, bodyHtml: string): string {
   <style>
     body { margin: 0; padding: 0; background: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     .wrapper { max-width: 560px; margin: 40px auto; background: #ffffff; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0; }
-    .header { background: #E8601F; padding: 24px 32px; }
-    .header h1 { margin: 0; color: #ffffff; font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
-    .body { padding: 32px; color: #1a202c; font-size: 15px; line-height: 1.6; }
-    .body p { margin: 0 0 16px; }
-    .body p:last-child { margin-bottom: 0; }
-    .badge { display: inline-block; background: #fef3c7; color: #92400e; border-radius: 4px; padding: 2px 8px; font-size: 13px; font-weight: 600; }
-    .footer { padding: 20px 32px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #718096; }
+    .header { background: #0f172a; padding: 28px 32px; border-bottom: 2px solid #E8601F; }
+    .logo { color: #FAF7F2; font-size: 20px; font-weight: 700; letter-spacing: -0.5px; text-decoration: none; }
+    .logo span { color: #E8601F; }
+    .body { padding: 32px; color: #1e293b; font-size: 15px; line-height: 1.6; }
+    .footer { padding: 20px 32px; background: #f8fafc; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; line-height: 1.5; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+    a { color: #E8601F; }
   </style>
 </head>
 <body>
   <div class="wrapper">
-    <div class="header"><h1>SkillOS</h1></div>
-    <div class="body">${bodyHtml}</div>
-    <div class="footer">SkillOS · Built in Nairobi, Kenya · <a href="https://founderskillos.xyz" style="color:#E8601F;">founderskillos.xyz</a></div>
+    <div class="header">
+      <span class="logo">Skill<span>OS</span></span>
+    </div>
+    <div class="body">
+      ${bodyHtml}
+    </div>
+    <div class="footer">
+      <p>SkillOS — The Open Standard for Auditable AI Skills</p>
+      <p><a href="https://founderskillos.xyz">founderskillos.xyz</a> &middot; Apache 2.0 / BSL 1.1</p>
+    </div>
   </div>
 </body>
 </html>`;
 }
 
-// ── Email functions ───────────────────────────────────────────────────────────
+// ── Email Functions ──────────────────────────────────────────────────────────
 
 /**
- * Sent once when a user's account is first created (via Auth.js createUser event).
+ * Sent when a user signs in for the first time (Auth.js createUser event).
  */
 export async function sendWelcomeEmail(user: EmailUser): Promise<void> {
   const resend = getResend();
@@ -90,12 +98,13 @@ export async function sendWelcomeEmail(user: EmailUser): Promise<void> {
   const subject = "Welcome to SkillOS";
   const html = htmlShell(subject, `
     <p>Hi ${name},</p>
-    <p>Your SkillOS account is ready. You're on the <span class="badge">Free</span> plan — you can activate any ordinary-tier skill immediately.</p>
-    <p>A few things worth knowing:</p>
+    <p>Welcome to SkillOS. Your account is ready.</p>
+    <p>SkillOS gives you access to a standard registry of production-ready AI skills with strict quality gates, failure mode handling, and audit logging.</p>
+    <p>Here's how to get started:</p>
     <ul>
-      <li>Browse the <a href="https://founderskillos.xyz/skills" style="color:#E8601F;">skill registry</a> to find skills that match your domain.</li>
-      <li>Use the <a href="https://founderskillos.xyz/dashboard" style="color:#E8601F;">dashboard</a> to manage workflows and connectors.</li>
-      <li>Contribute a skill via the <a href="https://founderskillos.xyz/studio" style="color:#E8601F;">Skill Studio</a> — every accepted contribution is credited to you.</li>
+      <li><a href="https://founderskillos.xyz/skills" style="color:#E8601F;">Browse the Skill Registry</a> — explore 50 production-verified skills across 5 tiers</li>
+      <li><a href="https://founderskillos.xyz/studio" style="color:#E8601F;">Open Skill Studio</a> — create and test skills in your browser</li>
+      <li><a href="https://founderskillos.xyz/docs/getting-started" style="color:#E8601F;">Connect your AI client</a> — configure Claude, Cursor, or your IDE with one CLI command</li>
     </ul>
     <p>Questions? Reply to this email or open an issue on <a href="https://github.com/Joshanihub/SkillOS" style="color:#E8601F;">GitHub</a>.</p>
   `);
@@ -108,10 +117,10 @@ export async function sendWelcomeEmail(user: EmailUser): Promise<void> {
       html,
     });
     if (error) {
-      process.stderr.write(`[Email] sendWelcomeEmail failed for ${user.email}: ${JSON.stringify(error)}\n`);
+      console.error(`[Email] sendWelcomeEmail failed for ${user.email}: ${JSON.stringify(error)}`);
     }
   } catch (err) {
-    process.stderr.write(`[Email] sendWelcomeEmail unexpected error: ${err instanceof Error ? err.message : String(err)}\n`);
+    console.error(`[Email] sendWelcomeEmail unexpected error: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -142,10 +151,10 @@ export async function sendContributionApprovedEmail(
       html,
     });
     if (error) {
-      process.stderr.write(`[Email] sendContributionApprovedEmail failed for ${user.email}: ${JSON.stringify(error)}\n`);
+      console.error(`[Email] sendContributionApprovedEmail failed for ${user.email}: ${JSON.stringify(error)}`);
     }
   } catch (err) {
-    process.stderr.write(`[Email] sendContributionApprovedEmail unexpected error: ${err instanceof Error ? err.message : String(err)}\n`);
+    console.error(`[Email] sendContributionApprovedEmail unexpected error: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -153,24 +162,25 @@ export async function sendContributionApprovedEmail(
  * Sent when an admin rejects a skill contribution, with optional reviewer notes.
  */
 export async function sendContributionRejectedEmail(
-  user:        EmailUser,
-  skillName:   string,
-  reviewNotes: string | null | undefined,
+  user:      EmailUser,
+  skillName: string,
+  notes?:    string | null,
 ): Promise<void> {
   const resend = getResend();
   if (!resend || !user.email) return;
 
   const name = firstName(user);
   const subject = `Update on your skill contribution — ${skillName}`;
-  const notesBlock = reviewNotes
-    ? `<p><strong>Reviewer notes:</strong></p><blockquote style="border-left:3px solid #e2e8f0;margin:0;padding:8px 16px;color:#4a5568;">${reviewNotes}</blockquote>`
-    : `<p>No specific notes were left by the reviewer.</p>`;
+  const notesHtml = notes
+    ? `<p><strong>Reviewer notes:</strong></p><blockquote style="border-left:3px solid #cbd5e1;padding-left:12px;color:#475569;margin:12px 0;">${notes}</blockquote>`
+    : "";
 
   const html = htmlShell(subject, `
     <p>Hi ${name},</p>
-    <p>Your skill contribution <strong>${skillName}</strong> was reviewed and was not accepted in its current form.</p>
-    ${notesBlock}
-    <p>You are welcome to revise and resubmit via the <a href="https://founderskillos.xyz/studio" style="color:#E8601F;">Skill Studio</a>. If you have questions about the feedback, reply to this email.</p>
+    <p>Your skill contribution <strong>${skillName}</strong> was reviewed and not approved at this time.</p>
+    ${notesHtml}
+    <p>Common reasons include missing SDS components, insufficient failure modes, or incomplete constraint matrices. You are welcome to revise and re-submit.</p>
+    <p>Review the <a href="https://founderskillos.xyz/contribute" style="color:#E8601F;">contribution guidelines</a> to see the required components.</p>
   `);
 
   try {
@@ -181,10 +191,10 @@ export async function sendContributionRejectedEmail(
       html,
     });
     if (error) {
-      process.stderr.write(`[Email] sendContributionRejectedEmail failed for ${user.email}: ${JSON.stringify(error)}\n`);
+      console.error(`[Email] sendContributionRejectedEmail failed for ${user.email}: ${JSON.stringify(error)}`);
     }
   } catch (err) {
-    process.stderr.write(`[Email] sendContributionRejectedEmail unexpected error: ${err instanceof Error ? err.message : String(err)}\n`);
+    console.error(`[Email] sendContributionRejectedEmail unexpected error: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -217,10 +227,10 @@ export async function sendUpgradeReceiptEmail(
       html,
     });
     if (error) {
-      process.stderr.write(`[Email] sendUpgradeReceiptEmail failed for ${user.email}: ${JSON.stringify(error)}\n`);
+      console.error(`[Email] sendUpgradeReceiptEmail failed for ${user.email}: ${JSON.stringify(error)}`);
     }
   } catch (err) {
-    process.stderr.write(`[Email] sendUpgradeReceiptEmail unexpected error: ${err instanceof Error ? err.message : String(err)}\n`);
+    console.error(`[Email] sendUpgradeReceiptEmail unexpected error: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -253,12 +263,12 @@ export async function sendOrganizationInvitationEmail(input: {
   try {
     const { error } = await resend.emails.send({ from: FROM, to: input.recipientEmail, subject, html });
     if (error) {
-      process.stderr.write(`[Email] organization invitation delivery failed: ${error.name ?? "provider_error"}\n`);
+      console.error(`[Email] organization invitation delivery failed: ${error.name ?? "provider_error"}`);
       return "failed";
     }
     return "sent";
   } catch (error) {
-    process.stderr.write(`[Email] organization invitation delivery failed: ${error instanceof Error ? error.name : "unknown"}\n`);
+    console.error(`[Email] organization invitation delivery failed: ${error instanceof Error ? error.name : "unknown"}`);
     return "failed";
   }
 }
@@ -300,12 +310,12 @@ export async function sendSalesInquiryEmail(input: {
   try {
     const { error } = await resend.emails.send({ from: FROM, to: salesInbox, replyTo: input.senderEmail, subject, html });
     if (error) {
-      process.stderr.write(`[Email] sales enquiry delivery failed: ${error.name ?? "provider_error"}\n`);
+      console.error(`[Email] sales enquiry delivery failed: ${error.name ?? "provider_error"}`);
       return { inbox: "failed", autoReply: "not_attempted" };
     }
     return { inbox: "sent", autoReply: "not_attempted" };
   } catch (error) {
-    process.stderr.write(`[Email] sales enquiry delivery failed: ${error instanceof Error ? error.name : "unknown"}\n`);
+    console.error(`[Email] sales enquiry delivery failed: ${error instanceof Error ? error.name : "unknown"}`);
     return { inbox: "failed", autoReply: "not_attempted" };
   }
 }
