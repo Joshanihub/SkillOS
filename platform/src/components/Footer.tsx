@@ -19,6 +19,7 @@ const FOOTER_LINKS = {
     ["MCP Integration", "/docs/mcp"],
   ],
   Verticals: [
+    ["All Verticals", "/verticals"],
     ["Healthcare", "/verticals/healthcare"],
     ["Fintech", "/verticals/fintech"],
     ["Legal", "/verticals/legal"],
@@ -26,6 +27,7 @@ const FOOTER_LINKS = {
   ],
   Project: [
     ["GitHub", "https://github.com/Joshanihub/SkillOS"],
+    ["Changelog", "/changelog"],
     ["Community", "/community"],
     ["Contributing", "/contribute"],
     ["Pricing", "/pricing"],

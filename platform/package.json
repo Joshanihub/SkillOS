@@ -21,6 +21,7 @@
     "test:ai-costs": "tsx --test src/lib/ai-cost-tracker.test.ts",
     "test:pricing": "tsx --test src/lib/plan-pricing.test.ts",
     "test:changelog": "tsx --test src/app/api/changelog/route.test.ts",
+    "test:admin-users": "tsx --test src/app/api/admin/users/users-routes.test.ts",
     "test:decision-accountability": "tsx --test src/lib/decision-accountability.test.ts",
     "test:dcs": "tsx --test src/lib/dcs/validator.test.ts src/lib/dcs/behavioral-monitor.test.ts src/app/api/dcs/validate/route.test.ts src/app/api/dcs/evaluate/route.test.ts",
     "test:deployments": "tsx --test src/app/api/deployments/route.test.ts",

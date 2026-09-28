@@ -9,6 +9,7 @@ import {
   Buildings,
   CalendarBlank,
   Crown,
+  DownloadSimple,
   EnvelopeSimple,
   GithubLogo,
   MagnifyingGlass,
@@ -163,6 +164,30 @@ export default async function AdminUsersPage({
                 ? `${totalCount.toLocaleString()} registered users`
                 : "User data is temporarily unavailable."}
             </p>
+          </div>
+          <div>
+            <a
+              href={`/api/admin/users/export${
+                query || planFilter
+                  ? `?${new URLSearchParams({
+                      ...(query ? { q: query } : {}),
+                      ...(planFilter ? { plan: planFilter } : {}),
+                    }).toString()}`
+                  : ""
+              }`}
+              download
+              className="btn btn--secondary"
+              id="users-export-btn"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "var(--space-2)",
+                fontSize: "var(--text-sm)",
+              }}
+            >
+              <DownloadSimple size={16} weight="bold" aria-hidden="true" />
+              Export CSV
+            </a>
           </div>
         </div>
 

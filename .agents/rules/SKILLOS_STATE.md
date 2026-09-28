@@ -82,6 +82,8 @@ Remote HTTP endpoint: `https://founderskillos.xyz/api/mcp` (auth required for pr
 - ✅ Next.js 16 Proxy Architecture — migrated `middleware.ts` to `src/proxy.ts` with lightweight edge session presence guards and sliding-window rate limiting; authoritative database session & admin role resolution in Node.js runtime and universal `AdminLayout`
 - ✅ Dynamic Connectors Catalog & CLI Browse — `GET /api/connectors` live catalog + categorized CLI `skillos connectors list/connect/test`
 - ✅ Persistent MCP Stdio Client Multi-Turn Edge Testing — 7/7 test suite passing: sequential chained calls, tool error resilience, concurrent multiplexing, idempotent teardown
+- ✅ BUILD W — Dashboard universal defense-in-depth layout guard (`/dashboard/layout.tsx`), Enterprise page auth & tier gating, Admin Users page relation fixes, and complete auth audit across all protected routes
+- ✅ BUILD X — Production Changelog seeded in Neon PostgreSQL (12 v6.0 entries), Industry Verticals directory (`/verticals`), Footer navigation updates, `/api/admin/users/export` CSV streaming with formula injection protection, programmatic `/api/admin/users` JSON API, and admin export UI
 
 ---
 
