@@ -36,7 +36,7 @@ const DOCS = [
     badge: "Interactive",
     badgeColor: "#22C55E",
     title: "Getting Started",
-    desc: "Five-chapter interactive tutorial. Install the CLI, browse the registry, activate skills in Antigravity, Claude, Cursor, or 12+ AI tools, connect your tools, and publish your first skill. ~30 min.",
+    desc: "Five-chapter interactive tutorial. Install the CLI, browse the registry, activate skills in Antigravity, Claude, Cursor, or 14+ AI tools, connect your tools, and publish your first skill. ~30 min.",
     time: "30 min",
     id: "doc-getting-started",
   },

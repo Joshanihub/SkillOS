@@ -214,7 +214,7 @@ Subsequent tool calls: <50ms (warm cache)`}
             <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-3)" }}>stdio vs HTTP transport</h3>
             <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65 }}>
               <strong>stdio (default)</strong> — The runtime is spawned as a child process. No port needed.
-              Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ AI tools use this mode. Start with{" "}
+              Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 14+ AI tools use this mode. Start with{" "}
               <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>npx -y skillos-cli serve</code>.
               <br /><br />
               <strong>HTTP/SSE</strong> — For custom integrations or remote clients, run{" "}

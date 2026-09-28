@@ -264,7 +264,7 @@ export default async function HomePage() {
                 {
                   icon: <Lightning size={22} weight="duotone" />,
                   title: "MCP-Native Runtime",
-                  desc: "The SkillOS MCP server exposes every skill as an activatable tool. Connects with Antigravity, Claude, Cursor, Windsurf, Zed, and 12+ AI tools via one config.",
+                  desc: "The SkillOS MCP server exposes every skill as an activatable tool. Connects with Antigravity, Claude, Cursor, Windsurf, Zed, and 14+ AI tools via one config.",
                 },
                 {
                   icon: <Brain size={22} weight="duotone" />,

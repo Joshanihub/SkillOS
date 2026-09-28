@@ -183,7 +183,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
   }
 
   function copyInstallCommand() {
-    navigator.clipboard.writeText("npx skillos-cli install --with-connectors");
+    navigator.clipboard.writeText("npx skillos-cli@latest install --with-connectors");
     setCopiedCommand(true);
     setTimeout(() => setCopiedCommand(false), 2000);
   }
@@ -255,7 +255,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                 Connect SkillOS to your Agent
               </h2>
               <p style={{ fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)", margin: 0 }}>
-                Instant Model Context Protocol (MCP) plug-and-play integration for 12+ AI tools
+                Instant Model Context Protocol (MCP) plug-and-play integration for 14+ AI tools
               </p>
             </div>
           </div>
@@ -290,7 +290,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
           }}
         >
           {[
-            { id: "auto", label: "1-Click Auto Install", icon: <Lightning size={14} weight="fill" /> },
+            { id: "auto", label: "Auto Install", icon: <Lightning size={14} weight="fill" /> },
             { id: "antigravity", label: "Antigravity", icon: <Terminal size={14} /> },
             { id: "claude", label: "Claude Desktop", icon: <Desktop size={14} /> },
             { id: "cursor", label: "Cursor IDE", icon: <Sparkle size={14} /> },
@@ -365,7 +365,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   }}
                 >
                   <code style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--accent, #e8601f)", fontWeight: 600, fontFamily: "monospace" }}>
-                    npx skillos-cli install --with-connectors
+                    npx skillos-cli@latest install --with-connectors
                   </code>
                   <button
                     type="button"
@@ -548,7 +548,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
             }}
           >
             <span style={{ fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)" }}>
-              <strong>28 Standard Skills + Automated Connectors</strong> verified and ready.
+              <strong>50 Standard Skills + Automated Connectors</strong> verified and ready.
             </span>
             <Link
               href="/skills"
