@@ -1,6 +1,23 @@
 import type { Metadata } from "next";
+import { auth } from "@/lib/auth";
+import { redirect } from "next/navigation";
 import { AnswerStudio } from "./AnswerStudio";
 
-export const metadata: Metadata = { title: "Answer Studio", description: "Research-backed What, Why, When, and How answers with evidence and uncertainty." };
+export const dynamic = "force-dynamic";
 
-export default function AnswersPage() { return <div className="page-body"><AnswerStudio /></div>; }
+export const metadata: Metadata = {
+  title: "Answer Studio — SkillOS",
+  description:
+    "Research-backed answers with grounded evidence, uncertainty quantification, and AI-human alignment tracking.",
+};
+
+export default async function AnswersPage() {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/login?from=/answers");
+
+  return (
+    <div className="page-body">
+      <AnswerStudio />
+    </div>
+  );
+}

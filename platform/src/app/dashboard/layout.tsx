@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import { auth } from "@/lib/auth";
+import { redirect } from "next/navigation";
+
+export const metadata: Metadata = {
+  title: "Dashboard — SkillOS",
+  robots: { index: false, follow: false },
+};
+
+/**
+ * Universal Dashboard Auth Guard
+ *
+ * Defense-in-depth layer that runs in Node.js runtime. The proxy.ts
+ * provides a lightweight cookie-presence check at the edge; this layout
+ * provides the authoritative session validation via Prisma for every
+ * nested route under /dashboard.
+ *
+ * Individual pages still call auth() themselves to load user-specific
+ * data, but this guard ensures no child page is ever rendered without
+ * a valid session — even if a new page is added without its own check.
+ */
+export default async function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const session = await auth();
+
+  if (!session?.user?.id) {
+    redirect("/login?from=/dashboard");
+  }
+
+  return <>{children}</>;
+}

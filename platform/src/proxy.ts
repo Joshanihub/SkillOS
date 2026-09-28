@@ -24,7 +24,7 @@ import {
   RateLimitResult,
 } from "@/lib/rate-limit";
 
-const PROTECTED_ROUTES = ["/dashboard", "/studio", "/org", "/admin"];
+const PROTECTED_ROUTES = ["/dashboard", "/studio", "/org", "/admin", "/answers"];
 const ADMIN_API_ROUTES = ["/api/admin"];
 
 /**
