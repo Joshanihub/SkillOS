@@ -119,6 +119,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   const data = parsed.data;
+  if (data.url) {
+    const { validateUrlSafety } = await import("@/lib/security/ssrf-guard");
+    const safety = validateUrlSafety(data.url);
+    if (!safety.safe) {
+      return errorResponse(400, safety.reason ?? "URL violates SSRF safety policy.", "SSRF_PROHIBITED");
+    }
+  }
+
   if (data.url && !process.env.TAVILY_API_KEY) {
     return errorResponse(503, "URL ingestion requires TAVILY_API_KEY. No document was queued.", "KNOWLEDGE_EXTRACTION_UNAVAILABLE");
   }

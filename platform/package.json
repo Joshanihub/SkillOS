@@ -29,6 +29,7 @@
     "test:decision-accountability:integration": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/use-integration-db.ps1 npx.cmd tsx scripts/verify-decision-accountability-integration.ts",
     "test:project-intelligence": "tsx --test src/lib/project-intelligence.test.ts",
     "test:workflows": "tsx --test src/lib/workflow-executor.test.ts",
+    "test:security": "tsx --test src/lib/security/ssrf-guard.test.ts",
     "test:mcp": "tsx --test src/app/api/mcp/route.test.ts",
     "test:project-intelligence:integration": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/use-integration-db.ps1 npx.cmd tsx scripts/verify-project-intelligence-integration.ts",
     "docs:propose": "tsx scripts/documentation-propagation.ts",

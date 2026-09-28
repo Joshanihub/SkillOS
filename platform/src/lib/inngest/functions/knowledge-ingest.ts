@@ -100,41 +100,69 @@ export const knowledgeIngest = inngest.createFunction(
           throw new Error("Either url or text must be provided to knowledge/document.ingested.");
         }
 
+        // SSRF guard check before attempting server-side extraction
+        const { validateUrlSafety } = await import("@/lib/security/ssrf-guard");
+        const safety = validateUrlSafety(data.url);
+        if (!safety.safe) {
+          throw new Error(`SSRF policy violation: ${safety.reason ?? "Prohibited URL"}`);
+        }
+
         const tavilyKey = process.env.TAVILY_API_KEY;
         if (!tavilyKey) {
           throw new Error("TAVILY_API_KEY is required for URL knowledge extraction.");
         }
 
-        // Use Tavily extract API to get clean article text from the URL
-        const response = await fetch("https://api.tavily.com/extract", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${tavilyKey}` },
-          body: JSON.stringify({ urls: [data.url] }),
-          signal: AbortSignal.timeout(20_000),
-        });
+        // Resilient Tavily extract with exponential backoff on transient upstream errors
+        let lastError: Error | null = null;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            const response = await fetch("https://api.tavily.com/extract", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${tavilyKey}` },
+              body: JSON.stringify({ urls: [data.url] }),
+              signal: AbortSignal.timeout(20_000),
+            });
 
-        if (!response.ok) {
-          throw new Error(`Knowledge extraction failed with HTTP ${response.status}.`);
+            if (!response.ok) {
+              const status = response.status;
+              // Retry on rate limits (429) or transient gateway errors (502, 503, 504)
+              if ((status === 429 || status >= 502) && attempt < 3) {
+                const delayMs = attempt * 1500;
+                await new Promise((res) => setTimeout(res, delayMs));
+                continue;
+              }
+              throw new Error(`Knowledge extraction failed with HTTP ${status}.`);
+            }
+
+            const body = await response.json() as {
+              results?: Array<{ url?: string; raw_content?: string; title?: string }>;
+            };
+            const result = body.results?.[0];
+            const extractedContent = (result?.raw_content ?? "").slice(0, 10_000);
+            if (!extractedContent) throw new Error("Knowledge extraction returned no readable content.");
+
+            return {
+              title: data.title ?? result?.title ?? data.url,
+              body: extractedContent,
+              url: data.url,
+            };
+          } catch (err) {
+            lastError = err instanceof Error ? err : new Error(String(err));
+            if (attempt < 3 && !lastError.message.includes("SSRF")) {
+              await new Promise((res) => setTimeout(res, attempt * 1000));
+            } else {
+              break;
+            }
+          }
         }
 
-        const body = await response.json() as {
-          results?: Array<{ url?: string; raw_content?: string; title?: string }>;
-        };
-        const result = body.results?.[0];
-        const extractedContent = (result?.raw_content ?? "").slice(0, 10_000);
-        if (!extractedContent) throw new Error("Knowledge extraction returned no readable content.");
-
-        return {
-          title: data.title ?? result?.title ?? data.url,
-          body: extractedContent,
-          url: data.url,
-        };
+        throw lastError ?? new Error("Knowledge extraction failed after retry attempts.");
       });
     } catch (error) {
       if (founderKnowledgeItemId) {
         await prisma.founderKnowledgeItem.update({
           where: { id: founderKnowledgeItemId },
-          data: { ingestionStatus: "failed", ingestionError: "Extraction failed. No knowledge was added to this item." },
+          data: { ingestionStatus: "failed", ingestionError: error instanceof Error ? error.message : "Extraction failed." },
         }).catch(() => null);
       }
       throw error;
@@ -175,12 +203,17 @@ export const knowledgeIngest = inngest.createFunction(
         metadata: data.metadata,
       };
 
-      const count = await persistKnowledgeItems([item], {
+      const { persistKnowledgeItemsDetailed } = await import("@/lib/knowledge/persist");
+      const result = await persistKnowledgeItemsDetailed([item], {
         expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
         extraMetadata: { ingestedVia: "api", sourceId: data.sourceId },
       });
 
-      return { count, title: item.title, url: item.url, authorityScore };
+      if (result.persisted === 0 && result.failures.length > 0) {
+        throw new Error(`Persistence failed for "${item.title}": ${result.failures[0]?.error ?? "Unknown error"}`);
+      }
+
+      return { count: result.persisted, title: item.title, url: item.url, authorityScore };
     });
 
     return {

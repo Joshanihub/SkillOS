@@ -24,15 +24,30 @@ export interface PersistOptions {
   extraMetadata?: Record<string, unknown>;
 }
 
+export interface PersistFailure {
+  itemTitle: string;
+  url?: string;
+  sourceId: string;
+  error: string;
+  occurredAt: string;
+}
+
+export interface DetailedPersistResult {
+  persisted: number;
+  failed: number;
+  failures: PersistFailure[];
+}
+
 /**
- * Persists an array of KnowledgeItems to the KnowledgeDocument table.
- * Returns the count of successfully persisted documents.
+ * Persists an array of KnowledgeItems to the KnowledgeDocument table with detailed telemetry.
+ * Returns persisted count, failed count, and individual failure details.
  */
-export async function persistKnowledgeItems(
+export async function persistKnowledgeItemsDetailed(
   items: KnowledgeItem[],
   options: PersistOptions = {}
-): Promise<number> {
+): Promise<DetailedPersistResult> {
   let persisted = 0;
+  const failures: PersistFailure[] = [];
 
   for (const item of items) {
     try {
@@ -109,13 +124,37 @@ export async function persistKnowledgeItems(
 
       persisted++;
     } catch (err) {
-      // Log but continue — a single duplicate or constraint error must not abort the batch
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      failures.push({
+        itemTitle: item.title,
+        url: item.url,
+        sourceId: item.sourceId,
+        error: errorMessage,
+        occurredAt: new Date().toISOString(),
+      });
+
+      // Emit dead-letter diagnostic log with full context
       console.error(
-        `[KnowledgePersist] Failed to persist item "${item.title}": ` +
-        `${err instanceof Error ? err.message : String(err)}\n`
+        `[KnowledgeDeadLetter] Ingestion persistence failed for "${item.title}" ` +
+        `source=${item.sourceId} url=${item.url ?? "none"}: ${errorMessage}\n`
       );
     }
   }
 
-  return persisted;
+  return {
+    persisted,
+    failed: failures.length,
+    failures,
+  };
+}
+
+/**
+ * Backwards-compatible wrapper returning the count of persisted items.
+ */
+export async function persistKnowledgeItems(
+  items: KnowledgeItem[],
+  options: PersistOptions = {}
+): Promise<number> {
+  const result = await persistKnowledgeItemsDetailed(items, options);
+  return result.persisted;
 }

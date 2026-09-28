@@ -115,6 +115,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const { url, maxPages, sourceId, authorityScore } = parsed.data;
 
+  // SSRF guard: ensure root URL does not point to internal metadata, loopback, or private networks
+  const { validateUrlSafety } = await import("@/lib/security/ssrf-guard");
+  const safety = validateUrlSafety(url);
+  if (!safety.safe) {
+    return errorResponse(400, safety.reason ?? "URL violates SSRF safety policy.", "SSRF_PROHIBITED");
+  }
+
   let discoveredUrls: string[] = [url];
   try {
     const res = await fetch(url, {
