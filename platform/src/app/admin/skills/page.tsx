@@ -11,9 +11,10 @@ import { ADMIN_NAV } from "../nav";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Skill Management — Admin — SkillOS" };
 
-export default async function AdminSkillsPage() {
+export default async function AdminSkillsPage(props: { searchParams?: Promise<{ updated?: string; error?: string }> }) {
   const session = await auth();
   if (!session || session.user.role !== "admin") redirect("/dashboard");
+  const searchParams = await props.searchParams;
 
   let registrySkills: SkillMeta[] = [];
   let registryAvailable = true;
@@ -42,18 +43,29 @@ export default async function AdminSkillsPage() {
     overrideDataAvailable = false;
     console.error("[SkillOS Admin] Skill override data is unavailable.\n");
   }
-  const dbSkillMap = new Map(dbSkills.map((s) => [s.skillName, s]));
-  const countMap   = new Map(activationCounts.map((a) => [a.skillName, a._count._all]));
+  const dbSkillMap = new Map<string, { skillName: string; accessLevel: string; featureFlag: boolean; status: string }>();
+  for (const s of dbSkills) {
+    dbSkillMap.set(s.skillName, s);
+    dbSkillMap.set(s.skillName.replace(/-/g, "_"), s);
+    dbSkillMap.set(s.skillName.replace(/_/g, "-"), s);
+  }
+
+  const countMap = new Map<string, number>();
+  for (const a of activationCounts) {
+    countMap.set(a.skillName, a._count._all);
+    countMap.set(a.skillName.replace(/-/g, "_"), a._count._all);
+    countMap.set(a.skillName.replace(/_/g, "-"), a._count._all);
+  }
 
   // Merge registry with DB overrides
   const skills = registrySkills.map((skill) => {
-    const dbOverride = dbSkillMap.get(skill.skillName);
+    const dbOverride = dbSkillMap.get(skill.skillName) ?? dbSkillMap.get(skill.slug);
     return {
       ...skill,
       accessLevel:    (dbOverride?.accessLevel ?? skill.accessLevel) as AccessLevel,
       featureFlag:    dbOverride?.featureFlag ?? true,
-      activationCount: countMap.get(skill.skillName) ?? 0,
-      overrideAvailable: overrideDataAvailable && Boolean(dbOverride),
+      activationCount: countMap.get(skill.skillName) ?? countMap.get(skill.slug) ?? 0,
+      overrideAvailable: overrideDataAvailable,
     };
   });
 
@@ -84,8 +96,18 @@ export default async function AdminSkillsPage() {
               {registryAvailable ? `${skills.length} skills from registry · ${skills.filter((s) => s.featureFlag).length} visible · ${skills.filter((s) => s.accessLevel !== "ordinary").length} premium` : "Registry data is temporarily unavailable."}
             </p>
           </div>
-
         </div>
+
+        {searchParams?.updated && (
+          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)" }}>
+            ✓ Skill <strong>{searchParams.updated}</strong> access level and visibility settings updated successfully.
+          </div>
+        )}
+        {searchParams?.error && (
+          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.3)", color: "#ef4444", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)" }}>
+            ⚠ Error updating skill: {searchParams.error}
+          </div>
+        )}
 
         {!overrideDataAvailable && <p className={styles.emptyState} role="status">Skill overrides and activation counts are temporarily unavailable. Registry metadata remains read-only.</p>}
         {overrideDataAvailable && dbSkills.length === 0 && registryAvailable && <p className={styles.emptyState} role="status">No database skill overrides are initialized. Registry metadata remains read-only until the registry seed is available.</p>}

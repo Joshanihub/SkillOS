@@ -100,8 +100,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       },
     }),
     Google({
-      clientId: process.env.GOOGLE_CLIENT_ID!,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+      clientId: (process.env.GOOGLE_CLIENT_ID?.trim().replace(/\.coma$/, ".com"))!,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim()!,
       profile(profile) {
         return {
           id: profile.sub,

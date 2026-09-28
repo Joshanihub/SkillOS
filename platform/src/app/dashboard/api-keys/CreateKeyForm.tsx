@@ -48,6 +48,7 @@ export function CreateKeyForm() {
       setName("");
       setScope("full");
       setExpires("");
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {

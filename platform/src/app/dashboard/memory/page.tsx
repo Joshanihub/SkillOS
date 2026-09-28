@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { RefreshProjectIntelligenceButton } from "./RefreshProjectIntelligenceButton";
+import { MemoryManager, type ClientMemoryRecord } from "./MemoryManager";
 import styles from "./ProjectIntelligence.module.css";
 
 export const dynamic = "force-dynamic";
@@ -16,17 +17,51 @@ export default async function MemoryPage(): Promise<React.JSX.Element> {
   if (!session?.user?.id) redirect("/login");
 
   let pid: { content: string; createdAt: Date; sources: string } | null = null;
+  let rawMemories: Array<{
+    id: string;
+    title: string;
+    category: string;
+    content: string;
+    tags: string[];
+    isSeeded: boolean;
+    authorSkill: string | null;
+    timestamp: Date;
+    userId: string | null;
+  }> = [];
   let storageUnavailable = false;
   try {
-    pid = await prisma.projectIntelligenceRecord.findFirst({
-      where: { userId: session.user.id },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { content: true, createdAt: true, sources: true },
-    });
+    const [fetchedPid, fetchedMemories] = await Promise.all([
+      prisma.projectIntelligenceRecord.findFirst({
+        where: { userId: session.user.id },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { content: true, createdAt: true, sources: true },
+      }),
+      prisma.memoryRecord.findMany({
+        where: {
+          OR: [{ userId: session.user.id }, { userId: null }],
+        },
+        orderBy: { timestamp: "desc" },
+        take: 50,
+      }),
+    ]);
+    pid = fetchedPid;
+    rawMemories = fetchedMemories;
   } catch (error) {
     storageUnavailable = true;
     console.error("[project-intelligence] dashboard read failed", error instanceof Error ? error.name : "unknown");
   }
+
+  const clientRecords: ClientMemoryRecord[] = rawMemories.map((m) => ({
+    id: m.id,
+    title: m.title,
+    category: m.category,
+    content: m.content,
+    tags: m.tags,
+    isSeeded: m.isSeeded,
+    authorSkill: m.authorSkill,
+    timestamp: m.timestamp.toISOString(),
+    isOwner: m.userId === session.user.id,
+  }));
 
   let sourceCount = 0;
   if (pid) {
@@ -92,6 +127,8 @@ export default async function MemoryPage(): Promise<React.JSX.Element> {
           )}
         </>
       )}
+
+      <MemoryManager initialRecords={clientRecords} />
     </div>
   );
 }

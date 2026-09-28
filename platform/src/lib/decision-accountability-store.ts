@@ -1,5 +1,6 @@
 import "server-only";
 
+import { unstable_cache } from "next/cache";
 import { AI_CONFIDENCES, type AiConfidence, type CalibrationSummary } from "@/lib/decision-accountability";
 import { prisma } from "@/lib/prisma";
 
@@ -13,11 +14,7 @@ export interface DecisionAccountabilitySummary {
   calibration: Record<AiConfidence, CalibrationSummary>;
 }
 
-/**
- * Reads aggregate accountability metrics without loading all decision records into memory.
- * Failure mode: database failures are deliberately propagated so callers can return an unavailable state rather than stale counts.
- */
-export async function getDecisionAccountabilitySummary(): Promise<DecisionAccountabilitySummary> {
+async function computeDecisionAccountabilitySummaryDirect(): Promise<DecisionAccountabilitySummary> {
   const [
     totalDecisions,
     alignedDecisions,
@@ -70,4 +67,18 @@ export async function getDecisionAccountabilitySummary(): Promise<DecisionAccoun
     pendingHumanReviews,
     calibration,
   };
+}
+
+const getCachedAccountabilitySummary = unstable_cache(
+  computeDecisionAccountabilitySummaryDirect,
+  ["decision-accountability-summary"],
+  { tags: ["decision-accountability-summary"], revalidate: 300 }
+);
+
+/**
+ * Reads aggregate accountability metrics with tagged caching to eliminate database latency
+ * across the 13 aggregate count queries.
+ */
+export async function getDecisionAccountabilitySummary(): Promise<DecisionAccountabilitySummary> {
+  return getCachedAccountabilitySummary();
 }

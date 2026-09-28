@@ -55,7 +55,7 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
     },
     select: { accessLevel: true, featureFlag: true, status: true }
   });
-  const accessLevel = dbSkill?.accessLevel ?? "ordinary";
+  const accessLevel = dbSkill?.accessLevel ?? skill.accessLevel ?? "ordinary";
 
   const isPremiumSkill = accessLevel === "premium" || accessLevel === "enterprise_only";
   let canViewBody = true;
@@ -75,7 +75,9 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
       }
     }
   }
-  const isActivatable = Boolean(dbSkill?.featureFlag && dbSkill.status !== "deprecated" && canViewBody);
+  const isFeatureFlagEnabled = dbSkill ? dbSkill.featureFlag : true;
+  const skillStatus = dbSkill ? dbSkill.status : skill.status;
+  const isActivatable = Boolean(isFeatureFlagEnabled && skillStatus !== "deprecated" && canViewBody);
 
   let tierColor = "var(--text-secondary)";
   let tierBg = "var(--bg-elevated)";

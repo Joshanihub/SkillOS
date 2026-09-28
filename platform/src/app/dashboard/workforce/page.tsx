@@ -81,5 +81,22 @@ export default async function WorkforcePage({ searchParams }: { searchParams: Pr
     console.error("[workforce-page] Failed to pre-fetch user organizations:", error instanceof Error ? error.message : "unknown");
   }
 
-  return <Workforce initialOrgs={initialOrgs} currentUserId={session.user.id} invitationToken={params.invite} />;
+  let initialOrgUsage = null;
+  if (initialOrgs.length > 0) {
+    try {
+      const { getAggregatedOrgUsage } = await import("@/lib/aggregated-stats");
+      initialOrgUsage = await getAggregatedOrgUsage(initialOrgs[0].id, initialOrgs[0].plan);
+    } catch {
+      // Non-fatal, gracefully fall back to client fetch
+    }
+  }
+
+  return (
+    <Workforce
+      initialOrgs={initialOrgs}
+      currentUserId={session.user.id}
+      invitationToken={params.invite}
+      initialUsage={initialOrgUsage}
+    />
+  );
 }

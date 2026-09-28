@@ -81,10 +81,23 @@ export function exportMemoryContext(records: MemoryRecordData[]): string {
   return lines.join("\n");
 }
 
-export async function getProjectMemories(category?: MemoryCategory): Promise<MemoryRecordData[]> {
+export async function getProjectMemories(userId?: string, category?: MemoryCategory): Promise<MemoryRecordData[]> {
+  const where: any = {};
+  if (category) where.category = category;
+  if (userId) {
+    where.OR = [
+      { userId },
+      { userId: null, isSeeded: true },
+    ];
+  } else {
+    where.OR = [
+      { userId: null, isSeeded: true },
+    ];
+  }
+
   const records = await prisma.memoryRecord.findMany({
-    where: category ? { category } : undefined,
-    orderBy: { timestamp: "desc" }
+    where,
+    orderBy: { timestamp: "desc" },
   });
   
   return records.map((r) => ({
@@ -95,11 +108,11 @@ export async function getProjectMemories(category?: MemoryCategory): Promise<Mem
     tags: Array.isArray(r.tags) ? r.tags : [],
     isSeeded: r.isSeeded,
     authorSkill: r.authorSkill ?? undefined,
-    timestamp: r.timestamp.toISOString()
+    timestamp: r.timestamp.toISOString(),
   }));
 }
 
-export async function addProjectMemory(record: Partial<MemoryRecordData> & { title: string, category: MemoryCategory, content: string }): Promise<void> {
+export async function addProjectMemory(record: Partial<MemoryRecordData> & { title: string; category: MemoryCategory; content: string; userId?: string | null }): Promise<void> {
   const newRecord = await prisma.memoryRecord.create({
     data: {
       id: record.id, // optional in Prisma schema (has default cuid)
@@ -109,8 +122,9 @@ export async function addProjectMemory(record: Partial<MemoryRecordData> & { tit
       tags: record.tags ?? [],
       isSeeded: record.isSeeded ?? false,
       authorSkill: record.authorSkill,
+      userId: record.userId ?? null,
       timestamp: record.timestamp ? new Date(record.timestamp) : new Date(),
-    }
+    },
   });
   console.log(`[Memory Layer] Persisted new memory: [${newRecord.category}] ${newRecord.title}`);
 }

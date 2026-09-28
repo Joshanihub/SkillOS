@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Scales, Plus, CheckCircle, XCircle, ArrowsClockwise, ClockCountdown, Warning } from "@phosphor-icons/react";
 import styles from "./Judgment.module.css";
 import { DECISION_TYPES, AI_RECOMMENDATIONS, HUMAN_DECISIONS, AI_CONFIDENCES } from "@/lib/decision-accountability";
@@ -48,6 +49,7 @@ export function JudgmentDashboard({
   stats: Stats;
   dataAvailable?: boolean;
 }) {
+  const router = useRouter();
   const [decisions, setDecisions] = useState<Decision[]>(initial);
   const [showForm, setShowForm] = useState(false);
   const [outcomeFor, setOutcomeFor] = useState<Decision | null>(null);
@@ -110,6 +112,7 @@ export function JudgmentDashboard({
         const { decisions: fresh } = await listRes.json();
         setDecisions(fresh.map((d: Decision & { createdAt: string }) => ({ ...d, createdAt: new Date(d.createdAt).toISOString(), outcomeRecordedAt: d.outcomeRecordedAt ? new Date(d.outcomeRecordedAt).toISOString() : null })));
       }
+      router.refresh();
     });
   }
 
@@ -144,6 +147,7 @@ export function JudgmentDashboard({
         const { decisions: fresh } = await listRes.json();
         setDecisions(fresh.map((d: Decision & { createdAt: string }) => ({ ...d, createdAt: new Date(d.createdAt).toISOString(), outcomeRecordedAt: d.outcomeRecordedAt ? new Date(d.outcomeRecordedAt).toISOString() : null })));
       }
+      router.refresh();
     });
   }
 

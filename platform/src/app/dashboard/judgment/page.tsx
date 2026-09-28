@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { JudgmentDashboard } from "./JudgmentDashboard";
+import { getAggregatedUserJudgmentStats } from "@/lib/aggregated-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -43,33 +44,28 @@ export default async function JudgmentPage() {
   const userId = session.user.id;
 
   let rawDecisions: RawDecision[] = [];
-  let rawStats: { _count: { id: number } } = { _count: { id: 0 } };
+  let stats = { total: 0, aligned: 0, withOutcome: 0, aiCorrect: 0 };
   let dataAvailable = true;
 
   try {
-    [rawDecisions, rawStats] = await Promise.all([
+    const [decisions, aggregatedStats] = await Promise.all([
       prisma.decisionRecord.findMany({
         where: { humanDecidedById: userId },
         orderBy: { createdAt: "desc" },
         take: 50,
         select: DECISION_SELECT,
       }),
-      prisma.decisionRecord.aggregate({
-        where: { humanDecidedById: userId },
-        _count: { id: true },
-      }),
+      getAggregatedUserJudgmentStats(userId),
     ]);
+
+    rawDecisions = decisions;
+    stats = aggregatedStats;
   } catch (err) {
     dataAvailable = false;
     console.error(
       `[judgment-page] Decision storage unavailable: ${err instanceof Error ? err.message : "unknown"}\n`
     );
   }
-
-  const total = rawStats._count.id;
-  const aligned = rawDecisions.filter((d) => d.alignedWithAi).length;
-  const withOutcome = rawDecisions.filter((d) => d.outcomeRecordedAt !== null).length;
-  const aiCorrect = rawDecisions.filter((d) => d.outcomeAiWasCorrect === true).length;
 
   return (
     <JudgmentDashboard
@@ -78,7 +74,7 @@ export default async function JudgmentPage() {
         createdAt: d.createdAt.toISOString(),
         outcomeRecordedAt: d.outcomeRecordedAt?.toISOString() ?? null,
       }))}
-      stats={{ total, aligned, withOutcome, aiCorrect }}
+      stats={stats}
       dataAvailable={dataAvailable}
     />
   );

@@ -38,40 +38,56 @@ export async function POST(req: NextRequest) {
     skillAccessLevel = (form.get("skillAccessLevel") as string) ?? "";
   }
 
-  if (!id || !Number.isInteger(dailyQuota) || dailyQuota < -1 || dailyQuota > 1_000_000) {
+  if (!Number.isInteger(dailyQuota) || dailyQuota < -1 || dailyQuota > 1_000_000 || (!id && (!plan || !skillAccessLevel))) {
     if (contentType.includes("application/json")) {
-      return NextResponse.json({ error: "id and an integer dailyQuota from -1 to 1,000,000 are required" }, { status: 400 });
+      return NextResponse.json({ error: "plan, skillAccessLevel, and an integer dailyQuota from -1 to 1,000,000 are required" }, { status: 400 });
     }
-    return NextResponse.redirect(new URL("/admin/rate-limits?error=invalid", req.url));
+    return NextResponse.redirect(new URL("/admin/rate-limits?error=invalid", req.url), 303);
   }
 
-  const existing = await prisma.rateLimitPolicy.findUnique({ where: { id } });
-  if (!existing) {
+  let existing = id ? await prisma.rateLimitPolicy.findUnique({ where: { id } }) : null;
+  if (!existing && plan && skillAccessLevel) {
+    existing = await prisma.rateLimitPolicy.findUnique({
+      where: { plan_skillAccessLevel: { plan, skillAccessLevel } },
+    });
+  }
+
+  let updated;
+  if (existing) {
+    updated = await prisma.rateLimitPolicy.update({
+      where: { id: existing.id },
+      data:  { dailyQuota, pooled },
+    });
+  } else if (plan && skillAccessLevel) {
+    updated = await prisma.rateLimitPolicy.create({
+      data: {
+        plan,
+        skillAccessLevel,
+        dailyQuota,
+        pooled,
+      },
+    });
+  } else {
     if (contentType.includes("application/json")) {
       return NextResponse.json({ error: "Policy not found" }, { status: 404 });
     }
-    return NextResponse.redirect(new URL("/admin/rate-limits?error=notfound", req.url));
+    return NextResponse.redirect(new URL("/admin/rate-limits?error=notfound", req.url), 303);
   }
-
-  const updated = await prisma.rateLimitPolicy.update({
-    where: { id },
-    data:  { dailyQuota, pooled },
-  });
 
   // Audit log
   await prisma.adminAuditLog.create({
     data: {
       adminId:    session.user.id,
-      action:     "rate_limit.updated",
+      action:     existing ? "rate_limit.updated" : "rate_limit.created",
       targetType: "rate_limit_policy",
-      targetId:   id,
-      before:     JSON.stringify({ dailyQuota: existing.dailyQuota, pooled: existing.pooled }),
-      after:      JSON.stringify({ dailyQuota, pooled, plan: existing.plan, skillAccessLevel: existing.skillAccessLevel }),
+      targetId:   updated.id,
+      before:     JSON.stringify({ dailyQuota: existing?.dailyQuota ?? null, pooled: existing?.pooled ?? null }),
+      after:      JSON.stringify({ dailyQuota, pooled, plan: updated.plan, skillAccessLevel: updated.skillAccessLevel }),
     },
   });
 
   if (!contentType.includes("application/json")) {
-    return NextResponse.redirect(new URL("/admin/rate-limits", req.url));
+    return NextResponse.redirect(new URL("/admin/rate-limits?saved=" + encodeURIComponent(`${updated.plan} ${updated.skillAccessLevel}`), req.url), 303);
   }
 
   return NextResponse.json({ success: true, policy: updated });

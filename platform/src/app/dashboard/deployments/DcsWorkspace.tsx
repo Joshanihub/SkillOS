@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckCircle, FloppyDisk, ShieldWarning, SpinnerGap } from "@phosphor-icons/react";
 import styles from "./DcsWorkspace.module.css";
@@ -21,6 +22,7 @@ const starterDocument = {
 
 /** Private DCS authoring surface. It reports validator evidence and never implies certification. */
 export function DcsWorkspace({ initialDeployments, dataAvailable }: { initialDeployments: DeploymentSummary[]; dataAvailable: boolean }): React.JSX.Element {
+  const router = useRouter();
   const [source, setSource] = useState(() => JSON.stringify(starterDocument, null, 2));
   const [report, setReport] = useState<ValidationReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +44,12 @@ export function DcsWorkspace({ initialDeployments, dataAvailable }: { initialDep
     if (!document) { setSaving(false); return; }
     const response = await fetch("/api/deployments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(document) });
     const payload = await response.json().catch(() => ({})) as { error?: string; report?: ValidationReport };
-    if (!response.ok) setError(payload.error ?? "Draft could not be saved."); else if (payload.report) setReport(payload.report);
+    if (!response.ok) {
+      setError(payload.error ?? "Draft could not be saved.");
+    } else {
+      if (payload.report) setReport(payload.report);
+      router.refresh();
+    }
     setSaving(false);
   }
 

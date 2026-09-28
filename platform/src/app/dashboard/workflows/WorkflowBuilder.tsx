@@ -13,6 +13,8 @@ import {
   Sliders,
   Check,
   CircleNotch,
+  Trash,
+  Play,
 } from "@phosphor-icons/react";
 
 type Template = "issue" | "research" | "review";
@@ -179,6 +181,74 @@ export function WorkflowBuilder({
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDeleteWorkflow(id: string, name: string) {
+    if (!confirm(`Are you sure you want to archive workflow "${name}"?`)) return;
+    try {
+      const res = await fetch(`/api/workflows/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete workflow");
+      setWorkflows((current) => current.filter((w) => w.id !== id));
+      setNotice({ type: "info", text: `Workflow "${name}" archived successfully.` });
+    } catch (err) {
+      setNotice({ type: "error", text: err instanceof Error ? err.message : "Could not delete workflow" });
+    }
+  }
+
+  async function handleToggleStatus(id: string, currentStatus: string) {
+    const nextStatus = currentStatus === "draft" ? "ready" : "draft";
+    try {
+      const res = await fetch(`/api/workflows/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) throw new Error("Failed to update status");
+      setWorkflows((current) =>
+        current.map((w) => (w.id === id ? { ...w, status: nextStatus } : w))
+      );
+      setNotice({ type: "success", text: `Workflow status updated to ${nextStatus}.` });
+    } catch (err) {
+      setNotice({ type: "error", text: err instanceof Error ? err.message : "Could not update status" });
+    }
+  }
+
+  async function handleTriggerWorkflow(id: string, name: string) {
+    try {
+      // First ensure status is ready if draft
+      const current = workflows.find((w) => w.id === id);
+      if (current && current.status === "draft") {
+        await fetch(`/api/workflows/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "ready" }),
+        });
+      }
+
+      const res = await fetch(`/api/workflows/${id}/runs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: { source: "workflow-studio", triggeredAt: new Date().toISOString() } }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error ?? "Failed to trigger workflow run");
+      }
+      setWorkflows((list) =>
+        list.map((w) =>
+          w.id === id ? { ...w, status: "ready", runCount: w.runCount + 1 } : w
+        )
+      );
+      setNotice({
+        type: "success",
+        text: `Triggered run for "${name}" (Status: ${data.run?.status ?? "queued"}). Execution logged.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not trigger workflow",
+      });
     }
   }
 
@@ -503,9 +573,42 @@ export function WorkflowBuilder({
                     {wf.triggerType.replace(/_/g, " ")} · {wf.runCount} run{wf.runCount === 1 ? "" : "s"} · Updated {new Date(wf.updatedAt).toLocaleDateString()}
                   </p>
                 </div>
-                <span className="badge badge--stable" style={{ textTransform: "capitalize" }}>
-                  {wf.status}
-                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleStatus(wf.id, wf.status)}
+                    className="badge badge--stable"
+                    style={{
+                      cursor: "pointer",
+                      textTransform: "capitalize",
+                      background: wf.status === "ready" ? "rgba(34,197,94,0.15)" : undefined,
+                      borderColor: wf.status === "ready" ? "rgba(34,197,94,0.4)" : undefined,
+                      color: wf.status === "ready" ? "#22c55e" : undefined,
+                    }}
+                    title="Click to toggle between draft and ready"
+                  >
+                    {wf.status}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerWorkflow(wf.id, wf.name)}
+                    className="btn btn--secondary btn--sm"
+                    style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "4px 8px" }}
+                    title="Trigger workflow run"
+                  >
+                    <Play size={14} weight="fill" />
+                    <span>Run</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteWorkflow(wf.id, wf.name)}
+                    className="btn btn--secondary btn--sm"
+                    style={{ padding: "4px 8px", color: "var(--text-tertiary)" }}
+                    title="Archive workflow"
+                  >
+                    <Trash size={14} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>

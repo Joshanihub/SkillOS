@@ -16,6 +16,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
+import { invalidateUserDashboardStats, invalidateOrgDashboardStats } from "@/lib/aggregated-stats";
+import { redisGet, redisSet, redisDel } from "@/lib/redis-client";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -52,10 +54,10 @@ const PLAN_ACCESS: Record<Plan, Set<SkillAccessLevel>> = {
 
 // ─── Default Policies (fallback if DB policies not found) ────────────────────
 
-const DEFAULT_QUOTAS: Record<Plan, Record<"ordinary" | "premium", number>> = {
-  free:       { ordinary: 10,  premium: 0   },
-  pro:        { ordinary: 200, premium: 20  },
-  team:       { ordinary: 500, premium: 100 },
+export const DEFAULT_QUOTAS: Record<Plan, Record<"ordinary" | "premium", number>> = {
+  free:       { ordinary: 50,  premium: 0   },
+  pro:        { ordinary: 500, premium: 50  },
+  team:       { ordinary: 2000, premium: 200 },
   enterprise: { ordinary: -1,  premium: -1  },
 };
 
@@ -205,6 +207,24 @@ export async function recordUsage(
     },
   });
 
+  // Record the activation event for user dashboard activity, onboarding progress, and analytics
+  if (skillName && userId) {
+    await prisma.skillActivation.create({
+      data: {
+        userId,
+        skillName,
+        source: "mcp",
+      },
+    }).catch((err) => {
+      console.warn("[entitlements] Failed to record skill activation event:", err instanceof Error ? err.message : "unknown");
+    });
+
+    void invalidateUserDashboardStats(userId).catch(() => null);
+    if (orgId) {
+      void invalidateOrgDashboardStats(orgId).catch(() => null);
+    }
+  }
+
   // Increment global activation counter on the skill record
   if (skillName) {
     const normalized = skillName.replace(/-/g, "_");
@@ -224,15 +244,51 @@ export async function recordUsage(
 
 // ─── API Key Validation ───────────────────────────────────────────────────────
 
-export async function validateApiKey(rawKey: string): Promise<{
+export interface ValidateApiKeyResult {
   valid: boolean;
   userId?: string;
+  role?: string;
   plan?: Plan;
   orgId?: string | null;
   scope?: string;
-}> {
-  const hash = await sha256(rawKey);
+  keyId?: string;
+}
 
+const API_KEY_CACHE_TTL_SECONDS = 120; // 2 minutes cache for high-throughput MCP/agent calls
+const API_KEY_TOUCH_INTERVAL_SECONDS = 300; // 5 minutes throttle on lastUsedAt writes
+
+export async function invalidateApiKeyCache(keyHash: string): Promise<void> {
+  await redisDel([`auth:apikey:${keyHash}`, `auth:apikey:hash:${keyHash}`]).catch(() => null);
+}
+
+export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResult> {
+  const hash = await sha256(rawKey);
+  const cacheKey = `auth:apikey:${hash}`;
+
+  // 1. Fast tiered cache check
+  try {
+    const cached = await redisGet(cacheKey);
+    if (cached) {
+      const parsed = JSON.parse(cached) as ValidateApiKeyResult;
+      if (parsed.valid && parsed.keyId) {
+        // Touch lastUsedAt asynchronously throttled to once every 5 minutes
+        const touchKey = `auth:apikey:touched:${parsed.keyId}`;
+        const touched = await redisGet(touchKey);
+        if (!touched) {
+          void redisSet(touchKey, "1", API_KEY_TOUCH_INTERVAL_SECONDS).catch(() => null);
+          prisma.apiKey.update({
+            where: { id: parsed.keyId },
+            data: { lastUsedAt: new Date() },
+          }).catch(() => null);
+        }
+      }
+      return parsed;
+    }
+  } catch {
+    // Redis unavailable — gracefully proceed to direct database lookup
+  }
+
+  // 2. Direct database lookup
   const apiKey = await prisma.apiKey.findUnique({
     where: { keyHash: hash },
     include: {
@@ -256,11 +312,15 @@ export async function validateApiKey(rawKey: string): Promise<{
     },
   });
 
-  if (!apiKey) return { valid: false };
-  if (apiKey.revokedAt) return { valid: false };
-  if (apiKey.expiresAt && apiKey.expiresAt < new Date()) return { valid: false };
+  if (!apiKey || apiKey.revokedAt || (apiKey.expiresAt && apiKey.expiresAt < new Date())) {
+    // Cache negative lookup briefly (15s) to defend against brute-force invalid key floods
+    void redisSet(cacheKey, JSON.stringify({ valid: false }), 15).catch(() => null);
+    return { valid: false };
+  }
 
-  // Update last-used timestamp (non-blocking)
+  // Throttled last-used timestamp update
+  const touchKey = `auth:apikey:touched:${apiKey.id}`;
+  void redisSet(touchKey, "1", API_KEY_TOUCH_INTERVAL_SECONDS).catch(() => null);
   prisma.apiKey.update({
     where: { id: apiKey.id },
     data: { lastUsedAt: new Date() },
@@ -270,13 +330,21 @@ export async function validateApiKey(rawKey: string): Promise<{
   if (!isAdmin) {
     await expireOneOffPaystackPeriodIfNeeded(apiKey.user.subscription);
   }
-  return {
+
+  const result: ValidateApiKeyResult = {
     valid: true,
     userId: apiKey.userId,
+    role: apiKey.user.role,
     plan: (isAdmin ? "enterprise" : effectivePlanAfterOneOffPaystackExpiry(apiKey.user.subscription)) as Plan,
     orgId: apiKey.user.orgMemberships[0]?.orgId ?? null,
     scope: apiKey.scope,
+    keyId: apiKey.id,
   };
+
+  // Cache successful validation in Redis with 120s TTL
+  void redisSet(cacheKey, JSON.stringify(result), API_KEY_CACHE_TTL_SECONDS).catch(() => null);
+
+  return result;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

@@ -7,6 +7,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getSkill, invalidateSkillCache } from "@/lib/skill-reader";
+import { invalidateAdminOverviewStats } from "@/lib/aggregated-stats";
 
 const VALID_ACCESS_LEVELS = ["ordinary", "premium", "enterprise_only"] as const;
 type AccessLevel = (typeof VALID_ACCESS_LEVELS)[number];
@@ -48,21 +50,45 @@ export async function POST(req: NextRequest) {
       : NextResponse.redirect(new URL("/admin/skills?error=invalid-level", req.url));
   }
 
+  const normalized = skillName.replace(/-/g, "_");
+  const hyphenated = skillName.replace(/_/g, "-");
+
   // Find the skill in DB
-  const existing = await prisma.skill.findUnique({ where: { skillName } });
-  if (!existing) {
-    return contentType.includes("application/json")
-      ? NextResponse.json({ error: "Skill not found in DB. Run db:seed first." }, { status: 404 })
-      : NextResponse.redirect(new URL("/admin/skills?error=notfound", req.url));
-  }
+  let existing = await prisma.skill.findFirst({
+    where: {
+      OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
+    },
+  });
 
   const updateData: { accessLevel: string; featureFlag?: boolean } = { accessLevel };
   if (featureFlag !== undefined) updateData.featureFlag = featureFlag;
 
-  const updated = await prisma.skill.update({
-    where: { skillName },
-    data:  updateData,
-  });
+  let updated: { featureFlag: boolean };
+  if (existing) {
+    await prisma.skill.updateMany({
+      where: {
+        OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
+      },
+      data: updateData,
+    });
+    updated = { featureFlag: featureFlag ?? existing.featureFlag };
+  } else {
+    // Create new skill record if it was only in registry filesystem
+    const regSkill = await getSkill(skillName).catch(() => null);
+    updated = await prisma.skill.create({
+      data: {
+        skillName,
+        displayName: regSkill?.displayName ?? skillName.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+        tier: regSkill?.tier ?? 1,
+        domain: regSkill?.domain ?? "general",
+        version: regSkill?.version ?? "1.0.0",
+        filePath: regSkill?.filePath ?? `registry/tier-1/${skillName}.md`,
+        content: regSkill?.content ?? "",
+        accessLevel,
+        featureFlag: featureFlag ?? true,
+      },
+    });
+  }
 
   // Audit log
   await prisma.adminAuditLog.create({
@@ -71,13 +97,31 @@ export async function POST(req: NextRequest) {
       action:     "skill.access_level_changed",
       targetType: "skill",
       targetId:   skillName,
-      before:     JSON.stringify({ accessLevel: existing.accessLevel, featureFlag: existing.featureFlag }),
+      before:     JSON.stringify({ accessLevel: existing?.accessLevel ?? "ordinary", featureFlag: existing?.featureFlag ?? true }),
       after:      JSON.stringify({ accessLevel, featureFlag: updated.featureFlag }),
     },
   });
 
+  // Invalidate in-memory cache, admin overview cache, and Next.js ISR/SSR routes
+  invalidateSkillCache();
+  void invalidateAdminOverviewStats().catch(() => null);
+  try {
+    const { revalidatePath } = await import("next/cache");
+    revalidatePath("/admin");
+    revalidatePath("/admin/skills");
+    revalidatePath("/skills");
+    revalidatePath(`/skills/${skillName}`);
+    revalidatePath(`/skills/${normalized}`);
+    revalidatePath(`/skills/${hyphenated}`);
+    revalidatePath("/marketplace");
+    revalidatePath("/dashboard");
+    revalidatePath("/");
+  } catch {
+    // Cache revalidation error should not block response
+  }
+
   if (!contentType.includes("application/json")) {
-    return NextResponse.redirect(new URL("/admin/skills", req.url));
+    return NextResponse.redirect(new URL("/admin/skills?updated=" + encodeURIComponent(skillName), req.url), 303);
   }
 
   return NextResponse.json({ success: true, skillName, accessLevel, featureFlag: updated.featureFlag });

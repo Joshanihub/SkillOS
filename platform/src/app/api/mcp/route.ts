@@ -501,9 +501,13 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
     // ── 2. Try platform API key ─────────────────────────────────────────────
     const apiKey = await validateApiKey(rawBearer);
     if (apiKey.valid && apiKey.userId) {
-      const user = await prisma.user.findUnique({ where: { id: apiKey.userId }, select: { role: true } });
-      if (!user) return null;
-      return { userId: apiKey.userId, role: user.role, plan: apiKey.plan ?? "free", orgId: apiKey.orgId ?? null, scope: apiKey.scope ?? "full" };
+      return {
+        userId: apiKey.userId,
+        role: apiKey.role ?? "user",
+        plan: apiKey.plan ?? "free",
+        orgId: apiKey.orgId ?? null,
+        scope: apiKey.scope ?? "full",
+      };
     }
   }
 

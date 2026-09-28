@@ -27,6 +27,8 @@ export const dynamic = "force-dynamic";
 import styles from "./Dashboard.module.css";
 import { OnboardingChecklist } from "./OnboardingChecklist";
 import { WhatsNew } from "@/components/WhatsNew";
+import { DEFAULT_QUOTAS, type Plan } from "@/lib/entitlements";
+import { getAggregatedDashboardUsage } from "@/lib/aggregated-stats";
 
 export const metadata: Metadata = { title: "Dashboard — SkillOS" };
 
@@ -36,7 +38,8 @@ export default async function DashboardPage() {
 
   const { user } = session;
   const plan = user.plan ?? "free";
-  const dashboardData = await loadDashboardData(user.id, plan);
+  const orgId = user.orgId ?? null;
+  const dashboardData = await loadDashboardData(user.id, plan, orgId);
 
   return (
     <div className="container section">
@@ -192,77 +195,31 @@ type DashboardData = {
   };
 };
 
-async function loadDashboardData(userId: string, plan: string): Promise<DashboardData | null> {
+async function loadDashboardData(userId: string, plan: string, orgId?: string | null): Promise<DashboardData | null> {
   const todayStart = new Date();
   todayStart.setUTCHours(0, 0, 0, 0);
   const todayISO = todayStart.toISOString().split("T")[0];
 
   try {
-    const [ordinaryToday, premiumToday, ordinaryPolicy, premiumPolicy, recentActivations, onboardingProgress, activatedSkillCount] = await Promise.all([
-      prisma.rateLimitUsage.aggregate({
-        where: {
-          userId,
-          date: todayISO,
-          skillAccessLevel: "ordinary",
-        },
-        _sum: { count: true },
-      }),
-      plan === "free" ? Promise.resolve(null) : prisma.rateLimitUsage.aggregate({
-        where: {
-          userId,
-          date: todayISO,
-          skillAccessLevel: "premium",
-        },
-        _sum: { count: true },
-      }),
-      prisma.rateLimitPolicy.findUnique({
-        where: { plan_skillAccessLevel: { plan, skillAccessLevel: "ordinary" } },
-      }),
-      plan === "free"
-        ? Promise.resolve(null)
-        : prisma.rateLimitPolicy.findUnique({
-            where: { plan_skillAccessLevel: { plan, skillAccessLevel: "premium" } },
-          }),
-      prisma.skillActivation.findMany({
-        where: { userId },
-        orderBy: { createdAt: "desc" },
-        take: 8,
-        select: { skillName: true, createdAt: true },
-      }),
+    const [usageStats, onboardingProgress] = await Promise.all([
+      getAggregatedDashboardUsage(userId, plan, todayISO, orgId),
       prisma.onboardingProgress.findUnique({
         where: { userId },
         select: { apiKeyCreatedAt: true, registryOpenedAt: true, dismissedAt: true },
       }),
-      prisma.skillActivation.count({ where: { userId } }),
     ]);
 
-    const skillCounts = recentActivations.reduce<Record<string, { count: number; lastUsed: Date }>>((acc, activation) => {
-      if (!acc[activation.skillName]) acc[activation.skillName] = { count: 0, lastUsed: activation.createdAt };
-      acc[activation.skillName].count++;
-      return acc;
-    }, {});
-    const nextReset = new Date();
-    nextReset.setUTCDate(nextReset.getUTCDate() + 1);
-    nextReset.setUTCHours(0, 0, 0, 0);
-
     return {
-      ordinaryUsed: ordinaryToday._sum.count ?? 0,
-      ordinaryQuota: ordinaryPolicy?.dailyQuota ?? null,
-      premiumUsed: premiumToday?._sum.count ?? 0,
-      premiumQuota: premiumPolicy?.dailyQuota ?? null,
-      recentSkills: Object.entries(skillCounts)
-        .sort(([, left], [, right]) => right.lastUsed.getTime() - left.lastUsed.getTime())
-        .slice(0, 5)
-        .map(([name, { count, lastUsed }]) => ({
-          name: name.replace(/_/g, " ").replace(/\b\w/g, (character) => character.toUpperCase()),
-          count,
-          ago: formatAgo(lastUsed),
-        })),
-      resetHours: Math.max(1, Math.ceil((nextReset.getTime() - Date.now()) / 3600000)),
+      ordinaryUsed: usageStats.ordinaryUsed,
+      ordinaryQuota: usageStats.ordinaryQuota,
+      premiumUsed: usageStats.premiumUsed,
+      premiumQuota: usageStats.premiumQuota,
+      recentSkills: usageStats.recentSkills,
+      resetHours: usageStats.resetHours,
       onboarding: {
         apiKeyCreated: onboardingProgress?.apiKeyCreatedAt !== null && onboardingProgress?.apiKeyCreatedAt !== undefined,
         registryOpened: onboardingProgress?.registryOpenedAt !== null && onboardingProgress?.registryOpenedAt !== undefined,
-        skillActivated: activatedSkillCount > 0,
+        skillActivated: usageStats.activatedSkillCount > 0,
         dismissed: onboardingProgress?.dismissedAt !== null && onboardingProgress?.dismissedAt !== undefined,
       },
     };
@@ -310,13 +267,4 @@ function QuotaCard({
       )}
     </div>
   );
-}
-
-function formatAgo(date: Date): string {
-  const diff = Date.now() - date.getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
 }

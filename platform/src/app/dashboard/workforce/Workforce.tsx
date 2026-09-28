@@ -22,6 +22,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import styles from "./Workforce.module.css";
+import type { OrgUsageStats } from "@/lib/aggregated-stats";
 
 export interface OrgMember {
   id: string;
@@ -85,14 +86,17 @@ export function Workforce({
   initialOrgs,
   currentUserId,
   invitationToken,
+  initialUsage,
 }: {
   initialOrgs: OrganizationData[];
   currentUserId: string;
   invitationToken?: string;
+  initialUsage?: OrgUsageStats | null;
 }) {
   const router = useRouter();
   const [orgs, setOrgs] = useState<OrganizationData[]>(initialOrgs);
   const [activeOrgId, setActiveOrgId] = useState<string>(initialOrgs[0]?.id ?? "");
+  const [orgUsage, setOrgUsage] = useState<OrgUsageStats | null>(initialUsage ?? null);
   const [showCreateOrg, setShowCreateOrg] = useState(false);
   const [showInviteMember, setShowInviteMember] = useState(false);
   const [showAssignAgent, setShowAssignAgent] = useState(false);
@@ -139,6 +143,22 @@ export function Workforce({
     })();
     return () => { cancelled = true; };
   }, [invitationToken, router]);
+
+  useEffect(() => {
+    if (!activeOrgId) return;
+    let cancelled = false;
+    fetch(`/api/orgs/${activeOrgId}/usage`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.stats) {
+          setOrgUsage(data.stats);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeOrgId]);
 
   const activeOrg = orgs.find((o) => o.id === activeOrgId) || orgs[0] || null;
   const isOwnerOrAdmin = activeOrg?.myRole === "owner" || activeOrg?.myRole === "admin";
@@ -545,6 +565,22 @@ export function Workforce({
               <div className={styles.statItem}>
                 <div className={styles.statValue}>{activeOrg.workflows.length}</div>
                 <div className={styles.statLabel}>Team Workflows</div>
+              </div>
+              <div className={styles.statItem}>
+                <div className={styles.statValue}>
+                  {orgUsage
+                    ? `${orgUsage.ordinaryUsed} / ${orgUsage.ordinaryQuota === -1 ? "∞" : orgUsage.ordinaryQuota ?? "—"}`
+                    : "—"}
+                </div>
+                <div className={styles.statLabel}>Daily Ordinary Quota</div>
+              </div>
+              <div className={styles.statItem}>
+                <div className={styles.statValue}>
+                  {orgUsage
+                    ? `${orgUsage.premiumUsed} / ${orgUsage.premiumQuota === -1 ? "∞" : orgUsage.premiumQuota ?? "—"}`
+                    : "—"}
+                </div>
+                <div className={styles.statLabel}>Daily Premium Quota</div>
               </div>
               <div className={styles.statItem}>
                 <div className={styles.statValue} style={{ textTransform: "capitalize" }}>

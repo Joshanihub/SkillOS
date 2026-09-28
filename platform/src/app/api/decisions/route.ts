@@ -7,6 +7,7 @@ import {
 } from "@/lib/decision-accountability";
 import { dispatchDecisionAuditEvent } from "@/lib/decision-audit-stream";
 import { prisma } from "@/lib/prisma";
+import { invalidateUserJudgmentStats } from "@/lib/aggregated-stats";
 
 const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
@@ -200,6 +201,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }).catch((err) => {
       console.warn("[decision-accountability] Background audit stream dispatch failed:", err);
     });
+
+    void invalidateUserJudgmentStats(access.userId).catch(() => null);
 
     return NextResponse.json({ decision, idempotent: false }, { status: 201 });
   } catch (error) {

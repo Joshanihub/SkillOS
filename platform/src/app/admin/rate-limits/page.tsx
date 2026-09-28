@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import styles from "../Admin.module.css";
 import { ADMIN_NAV } from "../nav";
+import { DEFAULT_QUOTAS, type Plan } from "@/lib/entitlements";
 
 export const metadata: Metadata = { title: "Rate Limits — Admin — SkillOS" };
 
@@ -23,9 +24,10 @@ const PLAN_COLORS: Record<string, string> = {
 
 type RateLimitPolicy = { id: string; plan: string; skillAccessLevel: string; dailyQuota: number; pooled: boolean };
 
-export default async function AdminRateLimitsPage() {
+export default async function AdminRateLimitsPage(props: { searchParams?: Promise<{ saved?: string; error?: string }> }) {
   const session = await auth();
   if (!session || session.user.role !== "admin") redirect("/dashboard");
+  const searchParams = await props.searchParams;
 
   let policies: RateLimitPolicy[] = [];
   let dataAvailable = true;
@@ -81,6 +83,17 @@ export default async function AdminRateLimitsPage() {
           </div>
         </div>
 
+        {searchParams?.saved && (
+          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)" }}>
+            ✓ Rate limit policy for <strong>{searchParams.saved}</strong> saved successfully.
+          </div>
+        )}
+        {searchParams?.error && (
+          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.3)", color: "#ef4444", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)" }}>
+            ⚠ Error saving policy: {searchParams.error}
+          </div>
+        )}
+
         {/* Policy grid */}
         {!dataAvailable ? (
           <div className={`card ${styles.emptyQueue}`} role="status">
@@ -99,27 +112,28 @@ export default async function AdminRateLimitsPage() {
               <div className={styles.policyList}>
                 {ACCESS_ORDER.map(accessLevel => {
                   const policy = policyMap[`${plan}::${accessLevel}`];
-                  if (!policy) return (
-                    <div key={accessLevel} className={styles.policyUnconfigured}>
-                      {accessLevel} — not configured
-                    </div>
-                  );
+                  const defaultQuota = accessLevel === "enterprise_only"
+                    ? (plan === "enterprise" ? -1 : 0)
+                    : (DEFAULT_QUOTAS[plan as Plan]?.[accessLevel as "ordinary" | "premium"] ?? 0);
+                  const currentQuota = policy?.dailyQuota ?? defaultQuota;
+                  const isPooled = policy?.pooled ?? (plan === "team");
+                  const formKey = `${plan}-${accessLevel}`;
 
                   return (
                     <form
                       key={accessLevel}
                       action="/api/admin/rate-limits"
                       method="POST"
-                      id={`rl-form-${plan}-${accessLevel}`}
+                      id={`rl-form-${formKey}`}
                       className={styles.policyForm}
                     >
-                      <input type="hidden" name="id" value={policy.id} />
+                      {policy?.id && <input type="hidden" name="id" value={policy.id} />}
                       <input type="hidden" name="plan" value={plan} />
                       <input type="hidden" name="skillAccessLevel" value={accessLevel} />
 
                       <div className={styles.policyFormHeader}>
                         <label
-                          htmlFor={`quota-${policy.id}`}
+                          htmlFor={`quota-${formKey}`}
                           className={styles.policyLabel}
                         >
                           {accessLevel.replace(/_/g, " ")}
@@ -129,7 +143,7 @@ export default async function AdminRateLimitsPage() {
                             <input
                               type="checkbox"
                               name="pooled"
-                              defaultChecked={policy.pooled}
+                              defaultChecked={isPooled}
                               style={{ marginRight: 4 }}
                             />
                             Pooled
@@ -139,10 +153,10 @@ export default async function AdminRateLimitsPage() {
 
                       <div className={styles.policyInputRow}>
                         <input
-                          id={`quota-${policy.id}`}
+                          id={`quota-${formKey}`}
                           type="number"
                           name="dailyQuota"
-                          defaultValue={policy.dailyQuota}
+                          defaultValue={currentQuota}
                           min={-1}
                           className="input"
                           style={{ flex: 1, padding: "var(--space-2) var(--space-3)" }}
@@ -151,7 +165,7 @@ export default async function AdminRateLimitsPage() {
                         <button
                           type="submit"
                           className="btn btn--secondary btn--sm"
-                          id={`save-${policy.id}`}
+                          id={`save-${formKey}`}
                           style={{ flexShrink: 0 }}
                         >
                           Save
@@ -159,7 +173,8 @@ export default async function AdminRateLimitsPage() {
                       </div>
 
                       <div className={styles.policyStatus}>
-                        Current: <strong>{policy.dailyQuota === -1 ? "unlimited" : `${policy.dailyQuota.toLocaleString()} / day`}</strong>
+                        Current: <strong>{currentQuota === -1 ? "unlimited" : `${currentQuota.toLocaleString()} / day`}</strong>
+                        {!policy && <span style={{ fontSize: "11px", color: "var(--text-tertiary)", marginLeft: "6px" }}>(default)</span>}
                       </div>
                     </form>
                   );

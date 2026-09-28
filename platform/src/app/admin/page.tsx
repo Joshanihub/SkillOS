@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
-import { getAllSkills } from "@/lib/skill-reader";
+import { getAdminOverviewStats } from "@/lib/aggregated-stats";
 import { ADMIN_NAV } from "./nav";
 import styles from "./Admin.module.css";
 
@@ -14,40 +13,16 @@ export default async function AdminPage() {
   const session = await auth();
   if (!session || session.user.role !== "admin") redirect("/dashboard");
 
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-
-  let totalUsers = 0;
-  let subscriptionsByPlan: Array<{ plan: string; count: number }> = [];
-  let totalActivationsToday = 0;
-  let pendingReviews = 0;
-  let recentAudit: Array<{ id: string; action: string; targetType: string; targetId: string; createdAt: Date }> = [];
-  let skillCount = 0;
-  let dataAvailable = true;
-
-  try {
-    const [registeredUsers, subscriptionGroups, activationsToday, recordingsPendingReview, auditEntries, registrySkills] = await Promise.all([
-      prisma.user.count(),
-      prisma.subscription.groupBy({ by: ["plan"], _count: true }),
-      prisma.skillActivation.count({ where: { createdAt: { gte: today } } }),
-      prisma.skillRecording.count({ where: { status: "pending_review" } }),
-      prisma.adminAuditLog.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 5,
-        select: { id: true, action: true, targetType: true, targetId: true, createdAt: true },
-      }),
-      getAllSkills(),
-    ]);
-    totalUsers = registeredUsers;
-    subscriptionsByPlan = subscriptionGroups.map((entry) => ({ plan: entry.plan, count: entry._count }));
-    totalActivationsToday = activationsToday;
-    pendingReviews = recordingsPendingReview;
-    recentAudit = auditEntries;
-    skillCount = registrySkills.length;
-  } catch {
-    dataAvailable = false;
-    console.error("[SkillOS Admin] Dashboard data is unavailable.\n");
-  }
+  const {
+    totalUsers,
+    subscriptionsByPlan,
+    totalActivationsToday,
+    pendingContributions,
+    pendingStudioRecordings,
+    recentAudit,
+    skillCount,
+    dataAvailable,
+  } = await getAdminOverviewStats();
 
   // Build plan breakdown map
   const planMap: Record<string, number> = { free: 0, pro: 0, team: 0, enterprise: 0 };
@@ -56,10 +31,12 @@ export default async function AdminPage() {
   }
 
   const stats = [
-    { label: "Total Users",       value: dataAvailable ? totalUsers.toLocaleString() : "—", delta: dataAvailable ? "all time" : "unavailable" },
-    { label: "Skills in Registry",value: dataAvailable ? skillCount.toString() : "—", delta: dataAvailable ? "from registry" : "unavailable" },
-    { label: "Pending Reviews",   value: dataAvailable ? pendingReviews.toString() : "—", delta: dataAvailable ? "needs action" : "unavailable", alert: dataAvailable && pendingReviews > 0 },
-    { label: "Activations Today", value: dataAvailable ? totalActivationsToday.toLocaleString() : "—", delta: dataAvailable ? "today" : "unavailable" },
+    { label: "Total Users",           value: dataAvailable ? totalUsers.toLocaleString() : "—", delta: dataAvailable ? "all time" : "unavailable" },
+    { label: "Skills in Registry",    value: dataAvailable ? skillCount.toString() : "—", delta: dataAvailable ? "from registry" : "unavailable" },
+    // Contributions pending review — matches review queue; shows correct number for the badge
+    { label: "Contributions Pending", value: dataAvailable ? pendingContributions.toString() : "—", delta: dataAvailable ? "needs review" : "unavailable", alert: dataAvailable && pendingContributions > 0 },
+    { label: "Activations Today",     value: dataAvailable ? totalActivationsToday.toLocaleString() : "—", delta: dataAvailable ? "today" : "unavailable" },
+    { label: "Studio Pending",        value: dataAvailable ? pendingStudioRecordings.toString() : "—", delta: dataAvailable ? "recordings" : "unavailable", alert: dataAvailable && pendingStudioRecordings > 0 },
   ];
 
   return (
@@ -77,9 +54,9 @@ export default async function AdminPage() {
               className={`${styles.navLink} ${href === "/admin" ? styles.navLinkActive : ""}`}
             >
               <span className={styles.navIcon}><Icon size={17} aria-hidden="true" /></span>{label}
-              {label === "PR Review" && dataAvailable && pendingReviews > 0 && (
+              {label === "PR Review" && dataAvailable && pendingContributions > 0 && (
                 <span className={styles.navBadge}>
-                  {pendingReviews}
+                  {pendingContributions}
                 </span>
               )}
             </Link>
@@ -178,7 +155,7 @@ export default async function AdminPage() {
           <div className={styles.actionGroup}>
             <Link href="/admin/skills"      className="btn btn--secondary" id="admin-manage-skills">Manage Skills</Link>
             <Link href="/admin/review"      className="btn btn--primary"   id="admin-review-prs">
-              Review PRs {dataAvailable && pendingReviews > 0 && `(${pendingReviews})`}
+              Review PRs {dataAvailable && pendingContributions > 0 && `(${pendingContributions})`}
             </Link>
             <Link href="/admin/rate-limits" className="btn btn--secondary" id="admin-rate-limits">Edit Rate Limits</Link>
             <Link href="/admin/decisions" className="btn btn--secondary" id="admin-decision-accountability">Decision Accountability</Link>

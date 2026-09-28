@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import type { KnowledgeDocument } from "@prisma/client";
 import { KnowledgeDashboard, KnowledgeDocumentItem, KnowledgeStats } from "./KnowledgeDashboard";
+import { FounderKnowledgeFeed } from "./feed/FounderKnowledgeFeed";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -19,12 +20,19 @@ export default async function KnowledgePage(): Promise<React.JSX.Element> {
     redirect("/login?from=/dashboard/knowledge");
   }
   if (session.user.role !== "admin") {
+    const items = await prisma.founderKnowledgeItem.findMany({
+      where: { ownerId: session.user.id },
+      orderBy: { sharedAt: "desc" },
+      take: 100,
+    });
     return (
-      <div className="page-body"><div className="container section" style={{ maxWidth: 760 }}>
-        <h1>Knowledge administration</h1>
-        <p>The shared knowledge store is restricted to administrators while it has no per-document ownership model.</p>
-        <Link className="btn btn--primary" href="/dashboard/knowledge/feed">Open your personal knowledge feed</Link>
-      </div></div>
+      <FounderKnowledgeFeed
+        initialItems={items.map((item) => ({
+          ...item,
+          sharedAt: item.sharedAt.toISOString(),
+          updatedAt: item.updatedAt.toISOString(),
+        }))}
+      />
     );
   }
 

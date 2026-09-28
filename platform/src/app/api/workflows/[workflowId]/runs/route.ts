@@ -51,8 +51,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
   if (!workflow) {
     return errorResponse(404, "Workflow not found", "NOT_FOUND");
   }
-  if (workflow.status !== "ready") {
-    return errorResponse(409, "Workflow is not ready to run", "WORKFLOW_NOT_READY");
+  if (workflow.status === "archived") {
+    return errorResponse(400, "Archived workflow cannot be run", "WORKFLOW_ARCHIVED");
+  }
+  if (workflow.status === "draft") {
+    await prisma.workflow.update({
+      where: { id: workflowId },
+      data: { status: "ready" },
+    });
   }
 
   const status = workflow.requiresApproval ? "awaiting_approval" : "queued";

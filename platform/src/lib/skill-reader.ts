@@ -170,27 +170,56 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
     }
   }
 
-  // MCP contributions are deliberately stored in the database rather than written
-  // into the deployed filesystem. Filesystem artifacts remain canonical when a
-  // name exists in both places; approved database-only skills are still visible
-  // after publication and can be promoted to source control separately.
+  // Merge database overrides for accessLevel, status, and content, and include DB-created skills
   try {
-    const databaseOnlySkills = await prisma.skill.findMany({
-      where: { featureFlag: true, status: { not: "deprecated" }, filePath: { startsWith: "mcp-submissions/" } },
+    const dbSkills = await prisma.skill.findMany({
+      where: { status: { not: "deprecated" } },
       select: {
         skillName: true, displayName: true, version: true, status: true, domain: true,
         subdomain: true, tier: true, accessLevel: true, license: true, filePath: true,
-        content: true, verticalTags: true, platforms: true, activationCount: true,
+        content: true, verticalTags: true, platforms: true, activationCount: true, featureFlag: true,
       },
     });
-    for (const databaseSkill of databaseOnlySkills) {
-      if (skills.some((filesystemSkill) => filesystemSkill.skillName === databaseSkill.skillName)) continue;
+
+    const dbMap = new Map<string, typeof dbSkills[number]>();
+    for (const d of dbSkills) {
+      dbMap.set(d.skillName, d);
+      dbMap.set(d.skillName.replace(/-/g, "_"), d);
+      dbMap.set(d.skillName.replace(/_/g, "-"), d);
+    }
+
+    // Apply DB overrides to filesystem skills
+    for (const skill of skills) {
+      const override = dbMap.get(skill.skillName) ?? dbMap.get(skill.slug);
+      if (override) {
+        if (VALID_ACCESS.includes(override.accessLevel as AccessLevel)) {
+          skill.accessLevel = override.accessLevel as AccessLevel;
+        }
+        if (VALID_STATUS.includes(override.status as SkillStatus)) {
+          skill.status = override.status as SkillStatus;
+        }
+        if (override.content && override.content.length > 50) {
+          skill.content = override.content;
+          skill.description = extractDescription(override.content);
+        }
+      }
+    }
+
+    // Add DB-only skills (e.g. MCP contributions or admin-created skills)
+    for (const databaseSkill of dbSkills) {
+      if (databaseSkill.featureFlag === false) continue;
+      const alreadyExists = skills.some(
+        (s) => s.skillName === databaseSkill.skillName || s.slug === databaseSkill.skillName.replace(/_/g, "-").toLowerCase()
+      );
+      if (alreadyExists) continue;
+
       const accessLevel = VALID_ACCESS.includes(databaseSkill.accessLevel as AccessLevel)
-        ? databaseSkill.accessLevel as AccessLevel
+        ? (databaseSkill.accessLevel as AccessLevel)
         : "ordinary";
       const status = VALID_STATUS.includes(databaseSkill.status as SkillStatus)
-        ? databaseSkill.status as SkillStatus
+        ? (databaseSkill.status as SkillStatus)
         : "experimental";
+
       skills.push({
         skillName: databaseSkill.skillName,
         slug: databaseSkill.skillName.replace(/_/g, "-").toLowerCase(),
@@ -203,8 +232,8 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
         accessLevel,
         temperatureMode: "balanced",
         vertical: null,
-        tags: databaseSkill.verticalTags.split(",").map((tag) => tag.trim()).filter(Boolean),
-        platforms: databaseSkill.platforms.split(",").map((platform) => platform.trim()).filter(Boolean),
+        tags: databaseSkill.verticalTags ? databaseSkill.verticalTags.split(",").map((tag) => tag.trim()).filter(Boolean) : [],
+        platforms: databaseSkill.platforms ? databaseSkill.platforms.split(",").map((platform) => platform.trim()).filter(Boolean) : [],
         license: databaseSkill.license || "Apache-2.0",
         filePath: databaseSkill.filePath,
         content: databaseSkill.content,

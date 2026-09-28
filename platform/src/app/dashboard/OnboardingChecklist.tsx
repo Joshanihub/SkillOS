@@ -20,6 +20,15 @@ export function OnboardingChecklist({ apiKeyCreated, registryOpened, skillActiva
 
   async function recordRegistryOpen(): Promise<void> {
     setRecordingRegistry(true);
+    try {
+      await fetch("/api/onboarding", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "registry_opened" }),
+      });
+    } catch {
+      // ignore network errors on navigation
+    }
     window.location.assign("/marketplace");
   }
 

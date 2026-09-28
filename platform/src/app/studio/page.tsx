@@ -90,6 +90,7 @@ export default function StudioPage() {
   const [editedComponents, setEditedComponents] = useState<Record<string, string>>({});
   const [activeComponent, setActiveComponent] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [captureMode, setCaptureMode] = useState<CaptureMode | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -337,6 +338,7 @@ export default function StudioPage() {
   const submitDraft = async () => {
     if (!draft || !sessionId) return;
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       const res = await fetch("/api/studio/submit", {
         method: "POST",
@@ -348,10 +350,13 @@ export default function StudioPage() {
           components: editedComponents,
         }),
       });
-      if (!res.ok) throw new Error(`Submit failed: ${res.status}`);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({})) as { error?: string };
+        throw new Error(errData.error ?? `Submit failed: ${res.status}`);
+      }
       setPhase("done");
     } catch (err) {
-      alert(`Submission failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      setSubmitError(err instanceof Error ? err.message : "Submission failed. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -497,6 +502,13 @@ export default function StudioPage() {
                 aria-label={`Edit ${SDS_COMPONENT_LABELS[activeComponent]}`}
               />
               
+              {submitError && (
+                <div className="card" style={{ marginTop: "var(--space-4)", borderColor: "#ef444460", background: "rgba(239, 68, 68, 0.1)", color: "#ef4444", fontSize: "var(--text-sm)" }}>
+                  <WarningCircle size={16} weight="fill" aria-hidden="true" style={{ verticalAlign: "middle", marginRight: 6 }} />
+                  {submitError}
+                </div>
+              )}
+
               {draft.missing_components.length > 0 && (
                 <div className="card" style={{ marginTop: "var(--space-6)", borderColor: "#ef444440", background: "#ef444408" }}>
                   <div style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "#ef4444", marginBottom: "var(--space-2)" }}>

@@ -78,6 +78,40 @@ async function handleAction(req: NextRequest, id: string) {
     },
   });
 
+  // When approved, update the live skill record content so changes take immediate effect
+  if (action === "approve" && contribution.sourceContent) {
+    const normalized = contribution.skillName.replace(/-/g, "_");
+    const hyphenated = contribution.skillName.replace(/_/g, "-");
+    await prisma.skill.updateMany({
+      where: {
+        OR: [
+          { skillName: contribution.skillName },
+          { skillName: normalized },
+          { skillName: hyphenated },
+        ],
+      },
+      data: {
+        content: contribution.sourceContent,
+        status: "stable",
+      },
+    }).catch((err) => {
+      console.warn(`[Contributions] Failed to update live skill content on approve ${id}:`, err);
+    });
+
+    try {
+      const { invalidateSkillCache } = await import("@/lib/skill-reader");
+      invalidateSkillCache();
+    } catch {}
+  }
+
+  try {
+    const { revalidatePath } = await import("next/cache");
+    revalidatePath("/admin/review");
+    revalidatePath("/admin/skills");
+    revalidatePath("/skills");
+    revalidatePath("/marketplace");
+  } catch {}
+
   // Notify contributor — fire-and-forget; a transient email failure must not
   // interrupt the admin review workflow or roll back the status change.
   if (action === "approve" || action === "reject") {

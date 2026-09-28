@@ -7,6 +7,7 @@ import {
   recordDecisionOutcomeSchema,
 } from "@/lib/decision-accountability";
 import { prisma } from "@/lib/prisma";
+import { invalidateUserJudgmentStats } from "@/lib/aggregated-stats";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -142,6 +143,9 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
     if (outcomeResult.kind === "IDEMPOTENT") {
       return NextResponse.json({ decision: outcomeResult.decision, idempotent: true });
     }
+
+    void invalidateUserJudgmentStats(session.user.id).catch(() => null);
+
     return NextResponse.json({ decision: outcomeResult.decision, idempotent: false });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
