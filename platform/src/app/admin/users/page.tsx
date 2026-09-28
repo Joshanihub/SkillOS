@@ -152,7 +152,7 @@ export default async function AdminUsersPage({
       </aside>
 
       {/* ── Main Content ─────────────────────────────────────────────────── */}
-      <main className={styles.adminMain}>
+      <div className={styles.adminMain}>
         <div className={styles.adminHeader}>
           <div>
             <h1 className={styles.adminTitle}>
@@ -552,7 +552,7 @@ export default async function AdminUsersPage({
             </div>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

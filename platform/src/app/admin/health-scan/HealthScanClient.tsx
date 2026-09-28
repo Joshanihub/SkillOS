@@ -134,7 +134,7 @@ export default function FullBodyScanClient() {
         ))}
       </nav>
 
-      <main className={adminStyles.adminMain}>
+      <div className={adminStyles.adminMain}>
         {/* Header */}
         <div className={styles.header}>
           <div>
@@ -274,7 +274,7 @@ export default function FullBodyScanClient() {
             </div>
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

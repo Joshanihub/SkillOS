@@ -8,7 +8,7 @@ export default function DocsLoading(): React.JSX.Element {
         ))}
       </aside>
       {/* Content */}
-      <main style={{ flex: 1, padding: "var(--space-10) var(--space-8)", maxWidth: 780 }}>
+      <div role="status" aria-label="Loading documentation" style={{ flex: 1, padding: "var(--space-10) var(--space-8)", maxWidth: 780 }}>
         <div className="skeleton" style={{ width: 280, height: 36, borderRadius: "var(--radius-md)", marginBottom: "var(--space-4)" }} />
         <div className="skeleton" style={{ width: "100%", height: 18, borderRadius: "var(--radius-sm)", marginBottom: "var(--space-2)" }} />
         <div className="skeleton" style={{ width: "90%", height: 18, borderRadius: "var(--radius-sm)", marginBottom: "var(--space-2)" }} />
@@ -16,7 +16,7 @@ export default function DocsLoading(): React.JSX.Element {
         <div className="skeleton" style={{ width: "100%", height: 180, borderRadius: "var(--radius-lg)", marginBottom: "var(--space-6)" }} />
         <div className="skeleton" style={{ width: "100%", height: 18, borderRadius: "var(--radius-sm)", marginBottom: "var(--space-2)" }} />
         <div className="skeleton" style={{ width: "85%", height: 18, borderRadius: "var(--radius-sm)" }} />
-      </main>
+      </div>
     </div>
   );
 }
