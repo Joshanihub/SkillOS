@@ -9,12 +9,13 @@ import { inspectSkillCommand } from "./commands/inspect";
 import { validateCommand } from "./commands/validate";
 import { connectorsCommand } from "./commands/connectors";
 import { validateDeploymentCommand } from "./commands/validate-deployment";
+import { activateCommand } from "./commands/activate";
 
 const program = new Command();
 program
   .name("skillos")
   .description("SkillOS Command Line Interface & Automated MCP Connector")
-  .version("1.3.0");
+  .version("1.3.2");
 
 /* ── install / connect ── */
 program
@@ -203,10 +204,23 @@ program
 /* ── activate ── */
 program
   .command("activate <skill-name>")
-  .description("Activate a skill directly from the CLI")
-  .action((skillName) => {
-    console.log(chalk.green(`Activating skill: ${skillName}...`));
-    console.log(chalk.gray("Active tools registered into session. Use platform UI or MCP client for interactive turns."));
+  .description("Fetch and print the full SDS v1.1 system prompt for a skill via the SkillOS MCP subsystem")
+  .option("-l, --local", "Use persistent local stdio MCP runtime without network calls", false)
+  .option("-t, --transport <mode>", "Transport mode: auto | stdio | sse | http", "auto")
+  .option("--api-key <key>", "Bearer API key (defaults to SKILLOS_API_KEY env var)")
+  .option("--json", "Output result as JSON", false)
+  .option("-r, --remote <url>", "Override registry/platform endpoint")
+  .action(async (skillName, opts) => {
+    await activateCommand(skillName, {
+      local: opts.local,
+      transport: opts.transport,
+      apiKey: opts.apiKey,
+      json: opts.json,
+      remote: opts.remote,
+    });
   });
 
+export { createMcpSession, executeMcpTool, McpSession } from "./mcp-client";
+
 program.parse();
+
