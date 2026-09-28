@@ -171,7 +171,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
  */
 export function getEmbeddingModel(): string {
   if (process.env.OPENAI_API_KEY) return "openai-3-small";
-  if (process.env.GEMINI_API_KEY) return "gemini-004";
+  if (process.env.GEMINI_API_KEY) return "gemini-3.8-flash";
   return "local-256";
 }
 

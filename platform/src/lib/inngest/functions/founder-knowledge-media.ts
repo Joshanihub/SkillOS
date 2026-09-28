@@ -39,7 +39,7 @@ async function extractPhotoKnowledge(bytes: Uint8Array, contentType: string): Pr
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
-      model: process.env.OPENAI_VISION_MODEL?.trim() || "gpt-4.1-mini",
+      model: process.env.OPENAI_VISION_MODEL?.trim() || "o4-mini",
       input: [{
         role: "user",
         content: [

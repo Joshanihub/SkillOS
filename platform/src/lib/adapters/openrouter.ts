@@ -8,8 +8,8 @@ export class OpenRouterAdapter implements ModelAdapter {
   private readonly apiKey?: string;
 
   constructor(model?: string, apiKey?: string) {
-    // Default: anthropic/claude-sonnet-4-6 per MID v12 P9 routing table
-    this.defaultModel = model || process.env.OPENROUTER_DEFAULT_MODEL || "anthropic/claude-sonnet-4-6";
+    // Default: anthropic/claude-sonnet-5 per Part E routing table
+    this.defaultModel = model || process.env.OPENROUTER_DEFAULT_MODEL || "anthropic/claude-sonnet-5";
     this.apiKey = apiKey;
   }
 

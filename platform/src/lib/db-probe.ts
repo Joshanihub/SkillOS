@@ -128,10 +128,17 @@ export async function probeDatabaseConnection(
     connectionString.startsWith("mysql://") ||
     connectionString.startsWith("mysqlx://");
 
-  if (!isPostgres && !isMysql) {
+  if (isMysql) {
     return {
       ok: false,
-      error: "Invalid connection string scheme. Expected postgresql:// or mysql:// format.",
+      error: "MySQL protocol is not supported. SkillOS connectors require a PostgreSQL-compatible connection (e.g. Neon, Supabase).",
+    };
+  }
+
+  if (!isPostgres) {
+    return {
+      ok: false,
+      error: "Invalid connection string scheme. Expected postgresql:// format.",
     };
   }
 
@@ -145,40 +152,6 @@ export async function probeDatabaseConnection(
     }, timeoutMs);
     if (timeoutHandle.unref) timeoutHandle.unref();
   });
-
-  if (slug === "planetscale" && isMysql) {
-    // Dynamic import of mysql2/promise for PlanetScale MySQL
-    try {
-      const mysql = await import("mysql2/promise");
-      const connection = await Promise.race([
-        mysql.createConnection({
-          uri: connectionString,
-          connectTimeout: timeoutMs,
-          ssl: { rejectUnauthorized: true },
-        }),
-        timeoutPromise,
-      ]);
-
-      try {
-        await Promise.race([connection.query("SELECT 1"), timeoutPromise]);
-        const latencyMs = Date.now() - startTime;
-        return {
-          ok: true,
-          latencyMs,
-          detail: `Connected to PlanetScale (${latencyMs}ms, verified SELECT 1)`,
-        };
-      } finally {
-        await connection.end().catch(() => {});
-      }
-    } catch (err) {
-      return {
-        ok: false,
-        error: sanitizeDatabaseError(err, timeoutMs),
-      };
-    } finally {
-      if (timeoutHandle) clearTimeout(timeoutHandle);
-    }
-  }
 
   // PostgreSQL / Supabase / Neon / Postgres-compatible PlanetScale
   const sslConfig = resolvePostgresSslConfig(slug, connectionString);

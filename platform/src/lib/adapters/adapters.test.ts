@@ -75,13 +75,13 @@ test("getModelAdapter resolves with BYOK apiKeyOverride", () => {
   assert.equal(adapter.isConfigured(), true);
 });
 
-test("OpenAIAdapter instantiates with gpt-4o default", () => {
+test("OpenAIAdapter instantiates with gpt-5.4 default", () => {
   const adapter = new OpenAIAdapter();
   assert.equal(adapter.provider, "openai");
-  assert.ok(adapter.defaultModel.includes("gpt-4o"));
+  assert.ok(adapter.defaultModel.includes("gpt-5.4"));
 });
 
-test("GeminiAdapter instantiates with gemini-2.5-flash default", () => {
+test("GeminiAdapter instantiates with gemini-3.8-flash default", () => {
   const adapter = new GeminiAdapter();
   assert.equal(adapter.provider, "gemini");
   assert.ok(adapter.defaultModel.includes("gemini"));
@@ -95,7 +95,7 @@ test("MistralAdapter instantiates with mistral-large default", () => {
   assert.equal(typeof adapter.isConfigured(), "boolean");
 });
 
-test("OpenRouterAdapter instantiates with claude-sonnet-4-6 default", () => {
+test("OpenRouterAdapter instantiates with claude-sonnet-5 default", () => {
   const adapter = new OpenRouterAdapter();
   assert.equal(adapter.provider, "openrouter");
   assert.ok(adapter.defaultModel.includes("claude"));

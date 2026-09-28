@@ -21,8 +21,8 @@ export interface ModelSpec {
 export const AI_MODELS: ModelSpec[] = [
   // ── Anthropic ────────────────────────────────────────────────────────────
   {
-    id: "claude-sonnet-4-6",
-    name: "Claude Sonnet 4.6",
+    id: "claude-sonnet-5",
+    name: "Claude Sonnet 5",
     provider: "Anthropic",
     contextWindow: "1M",
     inputPricePerM: 3.00,
@@ -33,7 +33,7 @@ export const AI_MODELS: ModelSpec[] = [
     description: "Primary SkillOS execution engine. Standard implementation, architecture, and complex debugging. Supports prompt caching and MCP tool integration."
   },
   {
-    id: "claude-haiku-4-5",
+    id: "claude-haiku-4-5-20251001",
     name: "Claude Haiku 4.5",
     provider: "Anthropic",
     contextWindow: "200k",
@@ -45,10 +45,10 @@ export const AI_MODELS: ModelSpec[] = [
     description: "Default for classification, routing, tagging, bulk processing, and free-tier skill activations. Target cost < $0.002 per activation."
   },
   {
-    id: "claude-opus-4-6",
-    name: "Claude Opus 4.6",
+    id: "claude-opus-5-5",
+    name: "Claude Opus 5.5",
     provider: "Anthropic",
-    contextWindow: "200k",
+    contextWindow: "1M",
     inputPricePerM: 15.00,
     outputPricePerM: 75.00,
     latencyMs: 1300,
@@ -58,8 +58,8 @@ export const AI_MODELS: ModelSpec[] = [
   },
   // ── Google ───────────────────────────────────────────────────────────────
   {
-    id: "gemini-2.5-flash",
-    name: "Gemini 2.5 Flash",
+    id: "gemini-3.8-flash",
+    name: "Gemini 3.8 Flash",
     provider: "Google",
     contextWindow: "1M",
     inputPricePerM: 0.15,
@@ -71,8 +71,8 @@ export const AI_MODELS: ModelSpec[] = [
   },
   // ── OpenAI ───────────────────────────────────────────────────────────────
   {
-    id: "gpt-4o",
-    name: "GPT-4o",
+    id: "gpt-5.4",
+    name: "GPT-5.4",
     provider: "OpenAI",
     contextWindow: "128k",
     inputPricePerM: 5.00,
@@ -84,8 +84,8 @@ export const AI_MODELS: ModelSpec[] = [
   },
   // ── Mistral ──────────────────────────────────────────────────────────────
   {
-    id: "mistral-large-latest",
-    name: "Mistral Large (Latest)",
+    id: "mistral-large-3",
+    name: "Mistral Large 3",
     provider: "Mistral",
     contextWindow: "128k",
     inputPricePerM: 2.00,

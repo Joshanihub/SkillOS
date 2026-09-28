@@ -8,7 +8,7 @@ export class GeminiAdapter implements ModelAdapter {
   private readonly apiKey?: string;
 
   constructor(model?: string, apiKey?: string) {
-    this.defaultModel = model || process.env.GEMINI_DEFAULT_MODEL || "gemini-2.5-flash";
+    this.defaultModel = model || process.env.GEMINI_DEFAULT_MODEL || "gemini-3.8-flash";
     this.apiKey = apiKey;
   }
 

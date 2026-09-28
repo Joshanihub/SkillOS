@@ -271,15 +271,23 @@ export async function sendOrganizationInvitationEmail(input: {
  * It returns a delivery state so callers never claim that a message was sent
  * when the mail rail is unavailable.
  */
+export interface SalesInquiryDelivery {
+  inbox: EmailDeliveryStatus;
+  autoReply: string;
+}
+
 export async function sendSalesInquiryEmail(input: {
   senderName: string;
   senderEmail: string;
   topic: "enterprise" | "billing" | "general";
   message: string;
-}): Promise<EmailDeliveryStatus> {
+}): Promise<SalesInquiryDelivery> {
   const resend = getResend();
   const salesInbox = process.env.SALES_INBOX_EMAIL?.trim();
-  if (!resend || !salesInbox) return "unconfigured";
+  // Require a plain email address without display name brackets (e.g. "Name <email@domain.com>")
+  if (!resend || !salesInbox || salesInbox.includes("<") || salesInbox.includes(">")) {
+    return { inbox: "unconfigured", autoReply: "not_attempted" };
+  }
 
   const subject = `[SkillOS ${input.topic}] enquiry from ${input.senderName}`;
   const html = htmlShell(subject, `
@@ -293,11 +301,11 @@ export async function sendSalesInquiryEmail(input: {
     const { error } = await resend.emails.send({ from: FROM, to: salesInbox, replyTo: input.senderEmail, subject, html });
     if (error) {
       process.stderr.write(`[Email] sales enquiry delivery failed: ${error.name ?? "provider_error"}\n`);
-      return "failed";
+      return { inbox: "failed", autoReply: "not_attempted" };
     }
-    return "sent";
+    return { inbox: "sent", autoReply: "not_attempted" };
   } catch (error) {
     process.stderr.write(`[Email] sales enquiry delivery failed: ${error instanceof Error ? error.name : "unknown"}\n`);
-    return "failed";
+    return { inbox: "failed", autoReply: "not_attempted" };
   }
 }
