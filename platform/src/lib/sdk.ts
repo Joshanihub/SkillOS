@@ -22,6 +22,7 @@
 import { prisma } from "./prisma";
 import { inngest } from "./inngest/client";
 import { validateApiKey, checkEntitlement as dbCheckEntitlement, type Plan } from "./entitlements";
+import { getSkill } from "./skill-reader";
 
 // ─── Error Type ───────────────────────────────────────────────────────────────
 
@@ -172,27 +173,15 @@ export class SkillOSClient {
    * for injection as the LLM system message before any user turn.
    *
    * Failure modes:
-   *   - Skill not found in the Neon registry → SKILL_NOT_FOUND
-   *   - Skill exists but has no content (sync needed) → SKILL_CONTENT_MISSING
+   *   - Skill not found in the immutable source registry → SKILL_NOT_FOUND
+   *   - Skill artifact cannot be loaded → SKILL_CONTENT_MISSING
    */
   async activateSkill(options: ActivateSkillOptions): Promise<SkillActivationResponse> {
-    const normalized = options.skillName.replace(/-/g, "_");
-    const hyphenated  = options.skillName.replace(/_/g, "-");
-
-    const skill = await prisma.skill.findFirst({
-      where: {
-        OR: [
-          { skillName: options.skillName },
-          { skillName: normalized },
-          { skillName: hyphenated },
-        ],
-      },
-    });
+    const skill = await getSkill(options.skillName);
 
     if (!skill) {
       throw new SkillOSError(
-        `Skill '${options.skillName}' not found in the SkillOS registry. ` +
-        `Run 'npx tsx scripts/sync-registry.ts' to refresh the database.`,
+        `Skill '${options.skillName}' not found in the immutable SkillOS registry artifact set.`,
         "SKILL_NOT_FOUND"
       );
     }
@@ -202,10 +191,9 @@ export class SkillOSClient {
       data: { skillName: skill.skillName, source: "sdk" },
     });
 
-    if (!skill.content) {
+    if (!skill.content.trim()) {
       throw new SkillOSError(
-        `Skill '${options.skillName}' exists in the registry but has no content. ` +
-        `Re-run sync-registry to populate the content field.`,
+        `Skill '${options.skillName}' exists in the registry but its artifact has no loadable content.`,
         "SKILL_CONTENT_MISSING"
       );
     }

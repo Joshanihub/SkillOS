@@ -28,6 +28,8 @@ npm-debug.log
 yarn-debug.log
 yarn-error.log
 package-lock.json
+# The Vercel platform build must use the reviewed, reproducible dependency graph.
+!platform/package-lock.json
 dist/
 build/
 .env

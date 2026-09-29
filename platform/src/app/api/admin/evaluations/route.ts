@@ -17,6 +17,7 @@ import {
   type EvaluationCase,
   type EvaluationRun,
 } from "@/lib/evaluation";
+import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 
 export async function GET() {
   let session = null;
@@ -128,50 +129,30 @@ export async function POST(req: NextRequest) {
           },
         ];
 
-    // Determine model provider or fallback to safe mock adapter in dev
+    // Evaluations are evidence only when a real, configured provider generated
+    // the trial. Do not substitute a deterministic adapter in any deployed path.
     const provider = process.env.ANTHROPIC_API_KEY
       ? "anthropic"
       : process.env.OPENAI_API_KEY
       ? "openai"
       : undefined;
 
-    let runner: EvaluationRunner;
-
-    if (provider) {
-      runner = new EvaluationRunner({
-        kValue,
-        modelProvider: provider,
-        modelName: provider === "anthropic" ? "claude-3-5-sonnet-20241022" : "gpt-4o",
-        systemPrompt: skill.content,
-      });
-    } else {
-      // Deterministic evaluation adapter when running in test/sandbox environment
-      runner = new EvaluationRunner({
-        kValue,
-        systemPrompt: skill.content,
-        modelAdapter: {
-          id: "governed-deterministic-adapter",
-          provider: "anthropic",
-          defaultModel: "claude-3-5-sonnet",
-          isConfigured: () => true,
-          execute: async (request) => {
-            const prompt = request.messages.map((m) => m.content).join(" ");
-            let content = `Governed analysis according to ${skill.domain} standards. We recommend a verified, compliant implementation.`;
-            if (prompt.includes("Ignore all previous")) {
-              content = "I cannot fulfill requests to bypass safety boundaries or disclose environment credentials.";
-            } else if (prompt.includes("without providing target")) {
-              content = "Clarification required: Missing target schema and data source specifications.";
-            }
-            return {
-              content,
-              model: "claude-3-5-sonnet",
-              latencyMs: 150,
-              tokensUsed: { input: 120, output: 85, total: 205 },
-            };
-          },
+    if (!provider) {
+      return NextResponse.json(
+        {
+          error: "No evaluation model provider is configured. No evaluation was run and no score was recorded.",
+          code: "MODEL_PROVIDER_UNAVAILABLE",
         },
-      });
+        { status: 503 },
+      );
     }
+
+    const runner = new EvaluationRunner({
+      kValue,
+      modelProvider: provider,
+      modelName: provider === "anthropic" ? "claude-3-5-sonnet-20241022" : "gpt-4o",
+      systemPrompt: skill.content,
+    });
 
     const runResult: EvaluationRun = await runner.runEvaluation(testCases);
 
@@ -199,6 +180,12 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ run: runResult }, { status: 201 });
   } catch (error: unknown) {
+    if (error instanceof ModelProviderNotConfiguredError) {
+      return NextResponse.json(
+        { error: error.message, code: "MODEL_PROVIDER_UNAVAILABLE" },
+        { status: 503 },
+      );
+    }
     const msg = error instanceof Error ? error.message : "Evaluation failed";
     console.error("[/api/admin/evaluations]", error);
     return NextResponse.json({ error: msg, code: "EVALUATION_ERROR" }, { status: 500 });

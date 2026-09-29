@@ -34,6 +34,7 @@
     "test:workflows": "tsx --test src/lib/workflow-executor.test.ts",
     "test:security": "tsx --test src/lib/security/ssrf-guard.test.ts",
     "test:mcp": "tsx --test src/app/api/mcp/route.test.ts",
+    "test:registry-artifacts": "tsx --test src/lib/skill-reader.test.ts",
     "test:project-intelligence:integration": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/use-integration-db.ps1 npx.cmd tsx scripts/verify-project-intelligence-integration.ts",
     "docs:propose": "tsx scripts/documentation-propagation.ts",
     "docs:propose:check": "tsx scripts/documentation-propagation.ts --check",
@@ -91,7 +92,7 @@
     "typescript": "^5.6.3"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": "24.x"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

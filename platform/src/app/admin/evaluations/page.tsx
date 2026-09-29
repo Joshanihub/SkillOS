@@ -15,6 +15,15 @@ export const metadata: Metadata = {
   description: "Automated empirical governance: pass^k and pass@k multi-trial test harness.",
 };
 
+type ValidationHistoryRecord = {
+  id: string;
+  overallResult: string;
+  modelUsed: string;
+  modelTier: string;
+  validatedAt: Date;
+  skill: { skillName: string; displayName: string };
+};
+
 export default async function AdminEvaluationsPage() {
   const session = await auth();
   if (!session || session.user.role !== "admin") redirect("/dashboard");
@@ -33,7 +42,7 @@ export default async function AdminEvaluationsPage() {
   }
 
   // Load initial evaluation runs
-  let initialRuns = [];
+  let initialRuns: Awaited<ReturnType<typeof defaultEvaluationStorage.listRunsForSkill>> = [];
   try {
     initialRuns = await defaultEvaluationStorage.listRunsForSkill("all");
   } catch {
@@ -41,7 +50,7 @@ export default async function AdminEvaluationsPage() {
   }
 
   // Load Prisma ValidationResult history
-  let validationHistory = [];
+  let validationHistory: ValidationHistoryRecord[] = [];
   try {
     validationHistory = await prisma.validationResult.findMany({
       take: 20,

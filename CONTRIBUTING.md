@@ -221,7 +221,7 @@ The project is better with your region represented.
 
 ## Contributor License Agreement (CLA)
 
-All contributors to SkillOS must agree to the Contributor License Agreement (CLA) before pull requests can be merged.
+CLA enforcement is **disabled pending legal approval**. The repository does not yet have an approved CLA or an auditable acceptance workflow, so contributors must not be told that a comment, checkbox, or merge records binding acceptance.
 
 ### Why a CLA?
 The CLA protects both you as a contributor and the global user base:
@@ -230,12 +230,8 @@ The CLA protects both you as a contributor and the global user base:
 3. **Patent Grant**: Confirms you grant an explicit patent license to everyone using your contribution according to Apache 2.0 terms.
 4. **Permanent Open Source**: Guarantees that public skill definitions remain accessible and unencumbered forever.
 
-### Signing the CLA
-The repository does not currently have an automated CLA signer configured.
-Before accepting external contributions to the BSL-licensed platform, a
-maintainer must publish the approved agreement and configure its GitHub
-enforcement. Until then, contributors must not be told that a comment alone is
-a binding or recorded CLA acceptance.
+### Future signing process
+The repository does not currently have an automated CLA signer configured. Before enabling any enforcement, a maintainer must publish counsel-approved agreement text, configure GitHub enforcement, and verify an auditable acceptance record. See `platform/CLA.md` and `docs/licensing/CLA-LEGAL-REVIEW.md`.
 
 For corporate contributions made on behalf of an employer, ensure your
 organization's legal/open-source contact coordinates the required agreement

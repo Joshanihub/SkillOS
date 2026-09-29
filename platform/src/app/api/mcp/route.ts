@@ -10,6 +10,7 @@ import { validateDeploymentConstitution } from "@/lib/dcs/validator";
 import type { DeploymentConstitution } from "@/lib/dcs/types";
 import type { EvaluationCase } from "@/lib/evaluation/types";
 import { EvaluationRunner } from "@/lib/evaluation/runner";
+import { getAllSkills, getSkill } from "@/lib/skill-reader";
 
 export const dynamic = "force-dynamic";
 
@@ -1089,30 +1090,41 @@ export async function POST(req: NextRequest) {
             prisma.memoryRecord.count().catch(() => 0),
           ]);
 
-          // Synthetic activation probe: verify the registry has at least one skill with loadable content.
-          // This detects silent content-column failures (empty DB content while registry metadata appears fine).
-          const activationProbe = await prisma.skill.findFirst({
-            where: { featureFlag: true, status: { not: "deprecated" }, content: { not: "" } },
-            select: { skillName: true, content: true },
-          }).catch(() => null);
-          const activationReady = activationProbe != null && (activationProbe.content?.trim().length ?? 0) > 100;
+          // Activation uses immutable registry artifacts for content and database rows
+          // only for policy metadata. Probe both dependencies, not a mutable content
+          // column that can make health green while every activation serves stale text.
+          const [registrySkills, policyRows] = await Promise.all([
+            getAllSkills(),
+            prisma.skill.findMany({
+              where: { featureFlag: true, status: { not: "deprecated" } },
+              select: { skillName: true },
+            }),
+          ]);
+          const policyNames = new Set(policyRows.flatMap((row) => [
+            row.skillName,
+            row.skillName.replace(/-/g, "_"),
+            row.skillName.replace(/_/g, "-"),
+          ]));
+          const unloadableSkills = registrySkills.filter((skill) => skill.content.trim().length < 100);
+          const skillsWithoutPolicy = registrySkills.filter((skill) => !policyNames.has(skill.skillName) && !policyNames.has(skill.slug));
+          const activationReady = registrySkills.length > 0 && unloadableSkills.length === 0 && skillsWithoutPolicy.length === 0;
 
           // Derive real platform status
           const platformStatus = activationReady && isAuthenticated
             ? "Operational"
             : !activationReady
-            ? "Degraded — skill content probe failed; activate_skill will fail for all users"
+            ? "Degraded — registry artifact or entitlement metadata probe failed; some activate_skill calls cannot be trusted"
             : "Partial — activate_skill requires authentication";
 
           const toolsAvailable = isAuthenticated
             ? `${MCP_TOOLS.length} active runtime tools (all tools accessible)`
-            : "Discovery tools are public; activate_skill and write tools require authentication";
+            : `${MCP_TOOLS.length} active runtime tools; discovery tools are public while activate_skill and write tools require authentication`;
 
           const healthReport = [
             "# SkillOS Platform Health",
             `- **Status:** ${platformStatus}`,
             `- **Database:** Connected (Neon PostgreSQL)`,
-            `- **Skill Content Probe:** ${activationReady ? `✅ PASS (probe skill: \`${activationProbe?.skillName}\`)` : "❌ FAIL — no skill with loadable content found in registry"}`,
+            `- **Activation Probe:** ${activationReady ? `✅ PASS (${registrySkills.length} registry artifacts each have entitlement metadata)` : `❌ FAIL — ${unloadableSkills.length} artifact(s) unloadable; ${skillsWithoutPolicy.length} artifact(s) lack entitlement metadata`}`,
             `- **Authentication:** ${isAuthenticated ? `✅ Authenticated (role: ${caller.role}, plan: ${caller.plan})` : "🔒 Unauthenticated — activate_skill and all write tools are unavailable"}`,
             `- **Timestamp:** ${new Date().toISOString()}`,
             `- **Runtime Tools:** ${toolsAvailable}`,
@@ -1439,15 +1451,18 @@ export async function POST(req: NextRequest) {
         const normalized = skillName.replace(/-/g, "_");
         const hyphenated = skillName.replace(/_/g, "-");
 
-        const record = await prisma.skill.findFirst({
-          where: {
-            featureFlag: true,
-            status: { not: "deprecated" },
-            OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
-          },
-        });
+        const [record, registrySkill] = await Promise.all([
+          prisma.skill.findFirst({
+            where: {
+              featureFlag: true,
+              status: { not: "deprecated" },
+              OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
+            },
+          }),
+          getSkill(skillName),
+        ]);
 
-        if (!record) {
+        if (!registrySkill) {
           return NextResponse.json({
             jsonrpc: "2.0",
             id,
@@ -1456,6 +1471,13 @@ export async function POST(req: NextRequest) {
               isError: true,
             },
           });
+        }
+
+        if (!record) {
+          return toolError(id, "SKILL_POLICY_UNAVAILABLE", `Skill '${skillName}' has a registry artifact but no active entitlement metadata. No activation was performed.`, 503);
+        }
+        if (registrySkill.content.trim().length < 100) {
+          return toolError(id, "SKILL_ARTIFACT_UNLOADABLE", `Skill '${skillName}' has no loadable registry artifact. No activation was performed.`, 503);
         }
 
         // Scope check: API keys with comma-separated skill-name allowlists are checked here.
@@ -1482,17 +1504,20 @@ export async function POST(req: NextRequest) {
           return toolError(id, "FORBIDDEN", entitlement.reason === "plan_insufficient" ? "Your plan does not include this skill." : "Your activation quota has been reached.", 403);
         }
 
-        // Return the full SDS governance context
+        // Return the exact immutable registry artifact. Database content is never
+        // used here: it is mutable operational state, not published provenance.
+        const artifactSha256 = createHash("sha256").update(registrySkill.content, "utf8").digest("hex");
         const responseText = [
-          `# SkillOS Skill Activated: ${record.displayName} (v${record.version})`,
-          `- **Tier:** ${record.tier}`,
-          `- **Domain:** ${record.domain}`,
-          `- **Status:** ${record.status}`,
+          `# SkillOS Skill Activated: ${registrySkill.displayName} (v${registrySkill.version})`,
+          `- **Tier:** ${registrySkill.tier}`,
+          `- **Domain:** ${registrySkill.domain}`,
+          `- **Status:** ${registrySkill.status}`,
           `- **Access Level:** ${record.accessLevel}`,
+          `- **Artifact SHA-256:** ${artifactSha256}`,
           "",
           "---",
           "",
-          record.content,
+          registrySkill.content,
         ].join("\n");
 
         await recordUsage({
@@ -1501,7 +1526,7 @@ export async function POST(req: NextRequest) {
           orgId: caller.orgId,
           role: caller.role,
           skillAccessLevel: record.accessLevel as SkillAccessLevel,
-          skillName: record.skillName,
+          skillName: registrySkill.skillName,
         });
 
         return NextResponse.json({

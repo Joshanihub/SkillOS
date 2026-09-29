@@ -25,7 +25,7 @@ import {
   type SkillAccessLevel,
 } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
-import { SkillOSClient } from "@/lib/sdk";
+import { getSkill } from "@/lib/skill-reader";
 import { z } from "zod";
 
 const RequestSchema = z.object({
@@ -115,15 +115,24 @@ export async function POST(req: NextRequest) {
       select: { skillName: true, accessLevel: true },
     });
 
-    // If skill not found, let the activation step produce the correct error
+    if (!skillRecord) {
+      return NextResponse.json(
+        {
+          error: "Skill entitlement metadata is unavailable. No activation was performed.",
+          code: "SKILL_POLICY_UNAVAILABLE",
+        },
+        { status: 503 },
+      );
+    }
+
     const skillAccessLevel: SkillAccessLevel =
-      (skillRecord?.accessLevel as SkillAccessLevel | undefined) ?? "ordinary";
+      skillRecord.accessLevel as SkillAccessLevel;
 
     // ── 4. Validate API key scope (if the key has a scope defined) ────────
     if (apiKeyScope !== null) {
       // scope is stored as a comma-separated list of allowed skill names
       const allowedSkills = apiKeyScope.split(",").map((s) => s.trim());
-      const effectiveName = skillRecord?.skillName ?? skillName;
+      const effectiveName = skillRecord.skillName;
       if (
         !allowedSkills.includes(effectiveName) &&
         !allowedSkills.includes(normalized) &&
@@ -164,14 +173,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ── 6. Activate skill ─────────────────────────────────────────────────
-    const client = new SkillOSClient({ region: region as "global" });
-    const response = await client.activateSkill({
-      skillName,
-      version:         parsed.data.version,
-      temperatureMode: parsed.data.temperatureMode,
-      accessLevel:     skillAccessLevel,
-    });
+    // ── 6. Activate the immutable registry artifact ───────────────────────
+    // Database rows govern access, but never replace the versioned artifact
+    // returned to an MCP client.
+    const registrySkill = await getSkill(skillName);
+    if (!registrySkill) {
+      return NextResponse.json(
+        { error: `Skill '${skillName}' not found in the registry artifact set`, code: "SKILL_NOT_FOUND" },
+        { status: 404 },
+      );
+    }
+    if (registrySkill.content.trim().length < 100) {
+      return NextResponse.json(
+        { error: `Skill '${skillName}' has no loadable registry artifact`, code: "SKILL_ARTIFACT_UNLOADABLE" },
+        { status: 503 },
+      );
+    }
+    const response = {
+      skillName: registrySkill.skillName,
+      version: registrySkill.version,
+      systemPrompt: registrySkill.content,
+      allowed: true,
+      region,
+    };
 
     // ── 7. Record usage (non-blocking — a failure must not break the response) ──
     recordUsage({

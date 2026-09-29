@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { redisGet } from "@/lib/redis-client";
+import { getAllSkills } from "@/lib/skill-reader";
 
 /**
  * REPAIR 7 / Phase 5: System Health & Connectivity Endpoint
@@ -88,10 +89,16 @@ export async function GET() {
       isAdmin = false;
     }
 
+    // A database-only probe cannot establish that governed skill activation is
+    // usable. Verify the immutable artifact layer without exposing its inventory.
+    const registrySkills = await getAllSkills();
+    const registryReady = registrySkills.length > 0 && registrySkills.every((skill) => skill.content.trim().length >= 100);
+
     // Public health response — never leak internal metrics to anonymous callers
     const responseData: Record<string, unknown> = {
-      status: "ok",
+      status: registryReady ? "ok" : "degraded",
       database: "connected",
+      registry: registryReady ? "available" : "unavailable",
       timestamp: new Date().toISOString(),
     };
 
@@ -119,7 +126,7 @@ export async function GET() {
 
       // Derive overall platform status from sub-system probes
       const hasDegradedDependency =
-        redisStatus === "unavailable" || mcpStatus === "unavailable";
+        !registryReady || redisStatus === "unavailable" || mcpStatus === "unavailable";
       if (hasDegradedDependency) {
         responseData.status = "degraded";
       }

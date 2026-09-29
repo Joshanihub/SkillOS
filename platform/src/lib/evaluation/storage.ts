@@ -21,7 +21,7 @@ export class InMemoryEvaluationStorage implements IEvaluationStorage {
 
   async listRunsForSkill(skillId: string): Promise<EvaluationRun[]> {
     return [...this.runs.values()]
-      .filter((r) => r.skillId === skillId)
+      .filter((r) => skillId === "all" || r.skillId === skillId)
       .map((r) => JSON.parse(JSON.stringify(r)));
   }
 }

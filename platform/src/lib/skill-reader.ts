@@ -188,7 +188,10 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
       dbMap.set(d.skillName.replace(/_/g, "-"), d);
     }
 
-    // Apply DB overrides to filesystem skills
+    // Apply database governance metadata to filesystem skills. The filesystem artifact
+    // is the immutable source of truth for published skill content; replacing it from
+    // a mutable database row can make an activation claim a version that was not
+    // actually loaded.
     for (const skill of skills) {
       const override = dbMap.get(skill.skillName) ?? dbMap.get(skill.slug);
       if (override) {
@@ -197,10 +200,6 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
         }
         if (VALID_STATUS.includes(override.status as SkillStatus)) {
           skill.status = override.status as SkillStatus;
-        }
-        if (override.content && override.content.length > 50) {
-          skill.content = override.content;
-          skill.description = extractDescription(override.content);
         }
       }
     }
