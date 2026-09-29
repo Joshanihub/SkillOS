@@ -3,6 +3,7 @@ import path from "path";
 import matter from "gray-matter";
 import { PrismaClient } from "@prisma/client";
 
+try { process.loadEnvFile(".env.local"); } catch (_) {}
 try { process.loadEnvFile(".env"); } catch (_) {}
 
 const prisma = new PrismaClient({
@@ -98,7 +99,12 @@ async function main() {
         continue;
       }
       console.log(`[CLEANUP] Removing stale skill record: ${dbSkill.skillName}`);
-      await prisma.skill.delete({ where: { id: dbSkill.id } });
+      await prisma.$transaction([
+        prisma.contribution.updateMany({ where: { skillId: dbSkill.id }, data: { skillId: null } }),
+        prisma.validationResult.deleteMany({ where: { skillId: dbSkill.id } }),
+        prisma.rating.deleteMany({ where: { skillId: dbSkill.id } }),
+        prisma.skill.delete({ where: { id: dbSkill.id } }),
+      ]);
       removed++;
     }
   }
