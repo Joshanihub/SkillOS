@@ -4,11 +4,18 @@ import {
   classifyDecisionScenario,
   completeDecisionReviewSchema,
   createDecisionRecordSchema,
+  DEMO_DECISION_IDEMPOTENCY_PREFIX,
   deriveAccountabilityTriggers,
   isHumanDecisionAligned,
   recordDecisionOutcomeSchema,
   summarizeCalibration,
 } from "./decision-accountability";
+
+test("marks the reserved demo decision namespace explicitly", () => {
+  assert.equal(DEMO_DECISION_IDEMPOTENCY_PREFIX, "demo-decision-");
+  assert.equal(`${DEMO_DECISION_IDEMPOTENCY_PREFIX}clinical-protocol-002`.startsWith(DEMO_DECISION_IDEMPOTENCY_PREFIX), true);
+  assert.equal("production-decision-001".startsWith(DEMO_DECISION_IDEMPOTENCY_PREFIX), false);
+});
 
 test("maps semantic AI and human decisions before determining alignment", () => {
   assert.equal(isHumanDecisionAligned("APPROVE", "APPROVED"), true);

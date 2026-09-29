@@ -22,6 +22,7 @@
 import { prisma } from "./prisma";
 import { inngest } from "./inngest/client";
 import { validateApiKey, checkEntitlement as dbCheckEntitlement, type Plan } from "./entitlements";
+import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "./decision-accountability";
 import { getSkill } from "./skill-reader";
 
 // ─── Error Type ───────────────────────────────────────────────────────────────
@@ -551,11 +552,11 @@ try {
   async getDecisionSummary(): Promise < DecisionSummaryResponse > {
   try {
     const [total, alignedCount, overrideCount, inconclusiveCount] = await Promise.all([
-      prisma.decisionRecord.count(),
-      prisma.decisionRecord.count({ where: { alignedWithAi: true } }),
-      prisma.decisionRecord.count({ where: { alignedWithAi: false } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, alignedWithAi: true } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, alignedWithAi: false } }),
       // Inconclusive = decision was logged but no outcome has been recorded yet
-      prisma.decisionRecord.count({ where: { outcomeAiWasCorrect: null } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, outcomeAiWasCorrect: null } }),
     ]);
 
     // Require minimum 10 evaluated decisions before publishing a rate

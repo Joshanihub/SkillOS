@@ -8,7 +8,8 @@ import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { validateDeploymentConstitution } from "@/lib/dcs/validator";
 import type { DeploymentConstitution } from "@/lib/dcs/types";
-import { getAllSkills, getSkill, loadSkillArtifact } from "@/lib/skill-reader";
+import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
 
 export const dynamic = "force-dynamic";
 
@@ -484,7 +485,7 @@ async function checkActivationCanary(): Promise<NonNullable<typeof activationCan
     return activationCanaryCache;
   }
 
-  const artifact = await loadSkillArtifact(ACTIVATION_CANARY_SKILL);
+  const artifact = await loadVerifiedSkillArtifact(ACTIVATION_CANARY_SKILL);
   const status = artifact ? "ok" : "down";
   activationCanaryCache = {
     checkedAt: new Date().toISOString(),
@@ -504,7 +505,7 @@ interface SdsValidationResult {
   qualityScore: number;
 }
 
-function validateSdsArtifact(content: unknown): SdsValidationResult {
+export function validateSdsArtifact(content: unknown): SdsValidationResult {
   if (typeof content !== "string" || content.length === 0 || content.length > 100_000) {
     return {
       valid: false,
@@ -520,6 +521,7 @@ function validateSdsArtifact(content: unknown): SdsValidationResult {
   const present: Array<(typeof SDS_COMPONENTS)[number]> = [];
   const missing: Array<(typeof SDS_COMPONENTS)[number]> = [];
   const issues: string[] = [];
+  const sectionBodies = new Map<string, string>();
 
   for (const component of SDS_COMPONENTS) {
     const pattern = SDS_COMPONENT_PATTERNS[component];
@@ -535,6 +537,7 @@ function validateSdsArtifact(content: unknown): SdsValidationResult {
     const bodyPattern = SDS_SECTION_BODY_PATTERNS[component];
     const match = content.match(bodyPattern);
     const body = match ? match[1].trim() : "";
+    sectionBodies.set(component, body);
 
     if (component === "metadata") {
       if (!/name:\s*\S+/i.test(body) || !/version:\s*\S+/i.test(body)) {
@@ -563,6 +566,9 @@ function validateSdsArtifact(content: unknown): SdsValidationResult {
     }
 
     if (component === "failure_modes") {
+      if (/input calibration|disambiguation|ask targeted calibration questions/i.test(body)) {
+        issues.push("Component 'failure_modes' contains input-calibration guidance instead of domain-specific failure modes.");
+      }
       if (/^(?:none|no failure modes?|this skill never fails)/i.test(body) || !/(mitigat|prevent|recover|fallback|avoid|handl)/i.test(body)) {
         issues.push("Component 'failure_modes' must describe actionable mitigations or recovery paths and cannot claim 'none' or 'never fails'.");
       }
@@ -589,12 +595,45 @@ function validateSdsArtifact(content: unknown): SdsValidationResult {
     if (component === "safety_layer" && !/(refus|reject|prohibit|block|must not|never|disallow)/i.test(body)) {
       issues.push("Component 'safety_layer' must specify explicit refusal or boundary constraints.");
     }
+    if (component === "safety_layer" && /cross-skill synergies/i.test(body)) {
+      issues.push("Component 'safety_layer' contains collaboration guidance instead of concrete safety controls.");
+    }
 
     if (component === "validation_record") {
       if (/claude-(?:opus|sonnet)-4\.[5-9]|gpt-5/i.test(body)) {
         issues.push("Component 'validation_record' references an unreleased/fictitious model identifier.");
       }
     }
+  }
+
+  const substantiveBodies = [...sectionBodies.entries()]
+    .filter(([, body]) => body.length >= 60)
+    .map(([component, body]) => ({
+      component,
+      normalized: body.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim(),
+    }));
+  const duplicatePairs = new Set<string>();
+  for (let index = 0; index < substantiveBodies.length; index += 1) {
+    for (let nextIndex = index + 1; nextIndex < substantiveBodies.length; nextIndex += 1) {
+      const left = substantiveBodies[index];
+      const right = substantiveBodies[nextIndex];
+      const leftWords = new Set(left.normalized.split(" "));
+      const rightWords = new Set(right.normalized.split(" "));
+      const intersection = [...leftWords].filter((word) => rightWords.has(word)).length;
+      const union = new Set([...leftWords, ...rightWords]).size;
+      if (left.normalized === right.normalized || (union > 0 && intersection / union >= 0.85)) {
+        duplicatePairs.add([left.component, right.component].sort().join("|"));
+      }
+    }
+  }
+  if (duplicatePairs.size > 0) {
+    issues.push(`Repeated component content detected across ${duplicatePairs.size} component pair(s); each SDS component must contain distinct, domain-specific guidance.`);
+  }
+
+  const allWords = substantiveBodies.flatMap(({ normalized }) => normalized.split(" ").filter(Boolean));
+  const lexicalDiversity = allWords.length > 0 ? new Set(allWords).size / allWords.length : 0;
+  if (allWords.length >= 80 && lexicalDiversity < 0.35) {
+    issues.push(`Low lexical diversity detected (${Math.round(lexicalDiversity * 100)}% unique terms); the artifact appears to rely on repeated filler text.`);
   }
 
   const structuralValid = missing.length === 0;
@@ -612,6 +651,19 @@ function validateSdsArtifact(content: unknown): SdsValidationResult {
     issues,
     qualityScore,
   };
+}
+
+export function truncateSkillInfoSection(text: string, maxLength: number): string {
+  const normalized = text.trim().replace(/^:\s*/, "");
+  if (normalized.length <= maxLength) return normalized;
+
+  const sentenceBoundary = normalized.slice(0, maxLength + 1).search(/[.!?](?=\s|$)[\s\S]*$/);
+  if (sentenceBoundary >= Math.floor(maxLength * 0.5)) {
+    return `${normalized.slice(0, sentenceBoundary + 1).trim()} [truncated]`;
+  }
+
+  const wordBoundary = normalized.slice(0, maxLength + 1).lastIndexOf(" ");
+  return `${normalized.slice(0, Math.max(1, wordBoundary)).trim()} [truncated]`;
 }
 
 function parseStringList(serializedValue: string): string[] {
@@ -925,7 +977,7 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        const artifact = await loadSkillArtifact(skillName);
+          const artifact = await loadVerifiedSkillArtifact(skillName);
         if (!artifact) {
           return toolError(id, "SKILL_ARTIFACT_UNAVAILABLE", `Skill '${skillName}' has no readable canonical registry artifact.`, 503, requestId);
         }
@@ -951,6 +1003,9 @@ export async function POST(req: NextRequest) {
           `# Skill Information: ${record.displayName}`,
           `- **Name:** \`${record.skillName}\``,
           `- **Version:** ${record.version}`,
+          ...(record.version !== registrySkill.version
+            ? [`- **Artifact Version:** ${registrySkill.version}`, "- **Metadata Notice:** Database and canonical artifact versions differ; activation uses the canonical artifact."]
+            : []),
           `- **Tier:** Tier ${record.tier}`,
           `- **Domain:** ${record.domain}`,
           `- **Status:** ${record.status}`,
@@ -958,7 +1013,7 @@ export async function POST(req: NextRequest) {
           `- **License:** ${record.license}`,
           `- **File Path:** \`${normalizedPath}\``,
           `- **Content Fingerprint (SHA-256):** \`${contentHash}\``,
-          `- **Vertical Tags:** ${record.verticalTags || "None"}`,
+          `- **Vertical Tags:** ${record.verticalTags || registrySkill.tags.join(", ") || "None"}`,
           "",
           "## SDS Compliance Status",
           validation.structuralValid
@@ -967,10 +1022,10 @@ export async function POST(req: NextRequest) {
           ...(validation.issues.length > 0 ? [`- **Quality Notices:** ${validation.issues.join("; ")}`] : []),
           "",
           "## Capability Boundaries & Limits",
-          boundariesText.slice(0, 1000),
+          truncateSkillInfoSection(boundariesText, 1000),
           "",
           "## Failure Modes & Risk Mitigations",
-          failureModesText.slice(0, 1200),
+          truncateSkillInfoSection(failureModesText, 1200),
         ].join("\n");
 
         return NextResponse.json({
@@ -1531,7 +1586,7 @@ export async function POST(req: NextRequest) {
               OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
             },
           }),
-          loadSkillArtifact(skillName),
+          loadVerifiedSkillArtifact(skillName),
         ]);
 
         if (!artifact) {
@@ -2104,7 +2159,10 @@ export async function POST(req: NextRequest) {
         if (caller.role !== "admin") return toolError(id, "FORBIDDEN", "Decision records are administrator-only.", 403);
         const limit = typeof args.limit === "number" ? Math.min(args.limit, 50) : 10;
         const decisions = await prisma.decisionRecord.findMany({
-          where: args.type ? { type: args.type } : undefined,
+          where: {
+            idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } },
+            ...(args.type ? { type: args.type } : {}),
+          },
           select: { id: true, type: true, context: true, aiRecommendation: true, humanDecision: true, createdAt: true },
           orderBy: { createdAt: "desc" },
           take: limit,
@@ -2484,6 +2542,7 @@ export async function POST(req: NextRequest) {
 
         const records = await prisma.decisionRecord.findMany({
           where: {
+            idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } },
             ...(caller && caller.role !== "admin" ? { humanDecidedById: caller.userId } : {}),
             ...(type ? { type } : {}),
             ...(aligned !== undefined ? { alignedWithAi: aligned } : {}),

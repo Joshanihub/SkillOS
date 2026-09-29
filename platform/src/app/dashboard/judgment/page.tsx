@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { JudgmentDashboard } from "./JudgmentDashboard";
 import { getAggregatedUserJudgmentStats } from "@/lib/aggregated-stats";
+import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +51,7 @@ export default async function JudgmentPage() {
   try {
     const [decisions, aggregatedStats] = await Promise.all([
       prisma.decisionRecord.findMany({
-        where: { humanDecidedById: userId },
+        where: { humanDecidedById: userId, idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } },
         orderBy: { createdAt: "desc" },
         take: 50,
         select: DECISION_SELECT,

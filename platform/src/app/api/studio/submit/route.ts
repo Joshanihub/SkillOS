@@ -121,10 +121,18 @@ export async function POST(req: NextRequest) {
         data: { userId: session.user.id, type: "studio_submission", status: "pending", ...contributionData },
       });
 
-  // NOTE: AdminAuditLog is intentionally NOT written here.
-  // This is a contributor action; the Contribution record above is the correct
-  // receipt. The AdminAuditLog entry will be written by /admin/review when an
-  // administrator actually acts on this submission (approve / reject / request changes).
+  const forwardedFor = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  await prisma.adminAuditLog.create({
+    data: {
+      adminId: session.user.id,
+      action: "contribution.submitted",
+      targetType: "contribution",
+      targetId: contribution.id,
+      before: JSON.stringify(existingContribution ? { status: existingContribution.status } : null),
+      after: JSON.stringify({ status: contribution.status, skillName, sessionId }),
+      ipAddress: forwardedFor ?? req.headers.get("x-real-ip") ?? null,
+    },
+  });
 
   return NextResponse.json({
     success:        true,

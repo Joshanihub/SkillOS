@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { WarningCircle, Scales, Cpu, Buildings } from "@phosphor-icons/react/dist/ssr";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
 import { getAllSkills } from "@/lib/skill-reader";
 import { ADMIN_NAV } from "../nav";
 import styles from "../Admin.module.css";
@@ -56,9 +57,9 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
       prisma.contribution.groupBy({ by: ["status"], _count: true }),
       getAllSkills(),
       prisma.skillActivation.count({ where: { createdAt: { gte: sevenDaysAgo } } }),
-      prisma.decisionRecord.count(),
-      prisma.decisionRecord.count({ where: { alignedWithAi: true } }),
-      prisma.decisionRecord.count({ where: { outcomeRecordedAt: { not: null } } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, alignedWithAi: true } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, outcomeRecordedAt: { not: null } } }),
       prisma.orgAccount.count(),
       prisma.userConnector.count({
         where: { connector: { category: "AI Models" }, revokedAt: null },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createHash } from "node:crypto";
-import { getAllSkills, getSkill } from "./skill-reader";
+import { getAllSkills, getSkill, loadVerifiedSkillArtifact } from "./skill-reader";
 import { prisma } from "./prisma";
 
 after(async () => {
@@ -16,10 +16,13 @@ after(async () => {
  */
 test("every published registry skill has a canonical, non-empty activation artifact", async () => {
   const skills = await getAllSkills();
+  const publishedSkills = skills.filter((skill) =>
+    /^\.\.\/registry\/tier-[0-4]\/.+\.md$/.test(skill.filePath.replace(/\\/g, "/")),
+  );
 
-  assert.equal(skills.length, 50, "The published registry currently contains 50 active skills.");
+  assert.equal(publishedSkills.length, 50, "The published filesystem registry currently contains 50 active skills.");
 
-  for (const skill of skills) {
+  for (const skill of publishedSkills) {
     assert.ok(skill.content.trim().length >= 100, `${skill.skillName} must have a substantive activation artifact.`);
     assert.match(skill.filePath.replace(/\\/g, "/"), /^\.\.\/registry\/tier-[0-4]\/.+\.md$/, `${skill.skillName} must resolve to a registry file.`);
 
@@ -30,6 +33,14 @@ test("every published registry skill has a canonical, non-empty activation artif
       createHash("sha256").update(resolved.content, "utf8").digest("hex"),
       createHash("sha256").update(skill.content, "utf8").digest("hex"),
       `${skill.skillName} must load the same immutable artifact through direct resolution.`,
+    );
+
+    const artifact = await loadVerifiedSkillArtifact(skill.skillName);
+    assert.ok(artifact, `${skill.skillName} must pass the activation integrity check.`);
+    assert.equal(
+      createHash("sha256").update(artifact.skill.content, "utf8").digest("hex"),
+      artifact.sha256,
+      `${skill.skillName} activation content must match its reported SHA-256 fingerprint.`,
     );
   }
 });

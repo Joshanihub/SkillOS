@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import {
   createDecisionRecordSchema,
+  DEMO_DECISION_IDEMPOTENCY_PREFIX,
   deriveAccountabilityTriggers,
   isHumanDecisionAligned,
 } from "@/lib/decision-accountability";
@@ -67,7 +68,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   try {
     const decisions = await prisma.decisionRecord.findMany({
-      where: isAdmin ? undefined : { humanDecidedById: session.user.id },
+      where: {
+        idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } },
+        ...(isAdmin ? {} : { humanDecidedById: session.user.id }),
+      },
       orderBy: { createdAt: "desc" },
       take: requestedLimit,
       select: {

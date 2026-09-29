@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
 import { assertFounderKnowledgeStorageConfigured, FounderKnowledgeStorageConfigurationError } from "@/lib/founder-knowledge-storage";
+import { validateUrlSafety } from "@/lib/security/ssrf-guard";
 
 export const FOUNDER_KNOWLEDGE_SOURCE_TYPES = ["url", "photo", "video", "voice_note", "text"] as const;
 export const FOUNDER_KNOWLEDGE_VISIBILITIES = ["personal", "skill-enrichment", "public"] as const;
@@ -130,6 +131,12 @@ export async function createFounderKnowledgeItem(input: CreateFounderKnowledgeIn
 
   if ((input.sourceType === "url" || input.sourceType === "video") && !sourceUrl) {
     throw new FounderKnowledgeConfigurationError("A public source URL is required for this item type.");
+  }
+  if (sourceUrl) {
+    const safety = validateUrlSafety(sourceUrl);
+    if (!safety.safe) {
+      throw new FounderKnowledgeConfigurationError(safety.reason ?? "The source URL violates the SSRF safety policy.");
+    }
   }
   if (input.sourceType === "text" && !rawContent) {
     throw new FounderKnowledgeConfigurationError("Text shares require non-empty content.");

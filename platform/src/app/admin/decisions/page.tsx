@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import {
   classifyDecisionScenario,
+  DEMO_DECISION_IDEMPOTENCY_PREFIX,
   type DecisionScenario,
 } from "@/lib/decision-accountability";
 import { getDecisionAccountabilitySummary, type DecisionAccountabilitySummary } from "@/lib/decision-accountability-store";
@@ -59,6 +60,7 @@ export default async function DecisionAccountabilityPage(): Promise<React.JSX.El
     [summary, decisions] = await Promise.all([
       getDecisionAccountabilitySummary(),
       prisma.decisionRecord.findMany({
+        where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } },
         orderBy: { createdAt: "desc" },
         take: 25,
         select: {

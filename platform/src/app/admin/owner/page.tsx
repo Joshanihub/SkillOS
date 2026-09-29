@@ -20,6 +20,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
 import { getAllSkills } from "@/lib/skill-reader";
 import { ADMIN_NAV } from "../nav";
 import adminStyles from "../Admin.module.css";
@@ -73,9 +74,10 @@ export default async function OwnerCockpitPage() {
       prisma.orgAccount.count(),
       prisma.subscription.groupBy({ by: ["plan"], _count: true }),
       prisma.skillActivation.count(),
-      prisma.decisionRecord.count(),
-      prisma.decisionRecord.count({ where: { alignedWithAi: true } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, alignedWithAi: true } }),
       prisma.decisionRecord.findMany({
+        where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } },
         take: 5,
         orderBy: { createdAt: "desc" },
         select: {

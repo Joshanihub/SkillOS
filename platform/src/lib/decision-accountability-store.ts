@@ -1,7 +1,7 @@
 import "server-only";
 
 import { unstable_cache } from "next/cache";
-import { AI_CONFIDENCES, type AiConfidence, type CalibrationSummary } from "@/lib/decision-accountability";
+import { AI_CONFIDENCES, DEMO_DECISION_IDEMPOTENCY_PREFIX, type AiConfidence, type CalibrationSummary } from "@/lib/decision-accountability";
 import { prisma } from "@/lib/prisma";
 
 export interface DecisionAccountabilitySummary {
@@ -23,22 +23,22 @@ async function computeDecisionAccountabilitySummaryDirect(): Promise<DecisionAcc
     pendingHumanReviews,
     calibrationCounts,
   ] = await Promise.all([
-    prisma.decisionRecord.count(),
-    prisma.decisionRecord.count({ where: { alignedWithAi: true } }),
-    prisma.decisionRecord.count({ where: { outcomeRecordedAt: { not: null } } }),
+    prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } } }),
+    prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, alignedWithAi: true } }),
+    prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, outcomeRecordedAt: { not: null } } }),
     prisma.decisionRecord.count({
-      where: { aiAccountabilityTriggered: true, reviewed: false },
+      where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, aiAccountabilityTriggered: true, reviewed: false },
     }),
     prisma.decisionRecord.count({
-      where: { humanAccountabilityTriggered: true, reviewed: false },
+      where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, humanAccountabilityTriggered: true, reviewed: false },
     }),
     Promise.all(AI_CONFIDENCES.map(async (confidence) => {
       const [evaluatedOutcomes, correctOutcomes] = await Promise.all([
         prisma.decisionRecord.count({
-          where: { aiConfidence: confidence, outcomeAiWasCorrect: { not: null } },
+          where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, aiConfidence: confidence, outcomeAiWasCorrect: { not: null } },
         }),
         prisma.decisionRecord.count({
-          where: { aiConfidence: confidence, outcomeAiWasCorrect: true },
+          where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, aiConfidence: confidence, outcomeAiWasCorrect: true },
         }),
       ]);
       return [confidence, { evaluatedOutcomes, correctOutcomes }] as const;

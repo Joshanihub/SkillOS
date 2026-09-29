@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { buildProjectIntelligenceSnapshot, serializeProjectIntelligenceSources } from "@/lib/project-intelligence";
 import { prisma } from "@/lib/prisma";
+import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
 
 const refreshSchema = z.object({
   idempotencyKey: z.string().trim().regex(/^[A-Za-z0-9_-]{16,128}$/),
@@ -52,7 +53,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           select: { id: true, title: true, category: true, content: true, timestamp: true },
         }),
         transaction.decisionRecord.findMany({
-          where: { humanDecidedById: session.user.id },
+          where: { humanDecidedById: session.user.id, idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } },
           orderBy: { createdAt: "desc" },
           take: 25,
           select: {

@@ -5,18 +5,12 @@ import { TavilyResearchProvider } from "./research";
 import type { GroundedAnswer } from "./grounded-types";
 
 import { getBenchmarkEvidence } from "./benchmark-evidence";
+import { hasUnsupportedPremise } from "./research-calibration";
 
 function summaryFromEvidence(evidence: GroundedAnswer["evidence"], index: number): string | null {
   const snippet = evidence[index]?.snippet.trim();
   if (!snippet) return null;
   return snippet.split(/(?<=[.!?])\s+/).slice(0, 2).join(" ");
-}
-
-function namedTermsMissingFromEvidence(question: string, evidence: GroundedAnswer["evidence"]): boolean {
-  const namedTerms = question.match(/\b(?:ISO\s+\d{3,}|[A-Z][a-z]+(?:\s+v(?:s\.?|ersus)\s+[A-Z][a-z]+)?|[A-Z]{2,}\s+\d{3,})\b/g) ?? [];
-  if (namedTerms.length === 0) return false;
-  const corpus = evidence.map((item) => `${item.title} ${item.snippet}`).join(" ").toLowerCase();
-  return namedTerms.some((term) => !corpus.includes(term.toLowerCase()));
 }
 
 export async function answerQuestion(question: string, industry?: string): Promise<GroundedAnswer> {
@@ -43,7 +37,7 @@ export async function answerQuestion(question: string, industry?: string): Promi
   }
 
   const createdAt = new Date().toISOString();
-  const premiseUnsupported = namedTermsMissingFromEvidence(question, evidence);
+  const premiseUnsupported = hasUnsupportedPremise(question, evidence);
   const primarySummary = summaryFromEvidence(evidence, 0)!;
   const supportingSummary = summaryFromEvidence(evidence, 1);
   const datedEvidenceIndex = evidence.findIndex((item) => Boolean(item.publishedAt));
@@ -70,5 +64,17 @@ export async function answerQuestion(question: string, industry?: string): Promi
     },
     createdAt,
   };
-  return { ...draft, ...guardGroundedAnswer(draft) };
+  const guarded = guardGroundedAnswer(draft);
+  if (!premiseUnsupported) return { ...draft, ...guarded };
+
+  return {
+    ...draft,
+    ...guarded,
+    confidence: Math.min(guarded.confidence, 20),
+    requiresCaution: true,
+    limitations: [
+      ...guarded.limitations,
+      "The question contains a named or numeric premise that was not found in the retrieved evidence. Verify the premise against a primary source before relying on this result.",
+    ],
+  };
 }

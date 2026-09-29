@@ -25,7 +25,7 @@ import {
   type SkillAccessLevel,
 } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
-import { getSkill } from "@/lib/skill-reader";
+import { loadVerifiedSkillArtifact } from "@/lib/skill-reader";
 import { z } from "zod";
 
 const RequestSchema = z.object({
@@ -36,6 +36,13 @@ const RequestSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id")?.trim() || crypto.randomUUID();
+  const errorResponse = (code: string, error: string, status: number, details?: Record<string, unknown>) =>
+    NextResponse.json(
+      { error, code, requestId, retryable: status >= 500, ...(details ?? {}) },
+      { status, headers: { "x-request-id": requestId } },
+    );
+
   try {
     // ── 1. Resolve caller identity ────────────────────────────────────────
     let userId: string | null = null;
@@ -54,10 +61,7 @@ export async function POST(req: NextRequest) {
         callerOrgId = keyResult.orgId ?? null;
         apiKeyScope = keyResult.scope ?? null;
       } else {
-        return NextResponse.json(
-          { error: "Invalid API key", code: "AUTH_REQUIRED" },
-          { status: 401 },
-        );
+        return errorResponse("AUTH_REQUIRED", "Invalid API key", 401);
       }
     }
 
@@ -83,20 +87,14 @@ export async function POST(req: NextRequest) {
     }
 
     if (!userId) {
-      return NextResponse.json(
-        { error: "Authentication required", code: "AUTH_REQUIRED" },
-        { status: 401 },
-      );
+      return errorResponse("AUTH_REQUIRED", "Authentication required", 401);
     }
 
     // ── 2. Validate request body ──────────────────────────────────────────
     const body = await req.json().catch(() => null);
     const parsed = RequestSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid request", details: parsed.error.flatten() },
-        { status: 400 },
-      );
+      return errorResponse("INVALID_INPUT", "Invalid activation request", 400, { details: parsed.error.flatten() });
     }
 
     const { skillName } = parsed.data;
@@ -116,13 +114,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!skillRecord) {
-      return NextResponse.json(
-        {
-          error: "Skill entitlement metadata is unavailable. No activation was performed.",
-          code: "SKILL_POLICY_UNAVAILABLE",
-        },
-        { status: 503 },
-      );
+      return errorResponse("SKILL_POLICY_UNAVAILABLE", "Skill entitlement metadata is unavailable. No activation was performed.", 503);
     }
 
     const skillAccessLevel: SkillAccessLevel =
@@ -138,13 +130,7 @@ export async function POST(req: NextRequest) {
         !allowedSkills.includes(normalized) &&
         !allowedSkills.includes(hyphenated)
       ) {
-        return NextResponse.json(
-          {
-            error: "This skill is outside your API key's permitted scope",
-            code: "FORBIDDEN",
-          },
-          { status: 403 },
-        );
+        return errorResponse("FORBIDDEN", "This skill is outside your API key's permitted scope", 403);
       }
     }
 
@@ -159,40 +145,27 @@ export async function POST(req: NextRequest) {
 
     if (!entitlement.allowed) {
       const isPlanInsufficient = entitlement.reason === "plan_insufficient";
-      return NextResponse.json(
-        {
-          error: isPlanInsufficient
-            ? "Your current plan does not include access to this skill"
-            : "Daily skill activation limit reached",
-          code: "FORBIDDEN",
-          reason: entitlement.reason,
-          upgradeUrl: entitlement.upgradeUrl,
-          resetAt: entitlement.resetAt,
-        },
-        { status: 403 },
+      return errorResponse(
+        "FORBIDDEN",
+        isPlanInsufficient
+          ? "Your current plan does not include access to this skill"
+          : "Daily skill activation limit reached",
+        403,
+        { reason: entitlement.reason, upgradeUrl: entitlement.upgradeUrl, resetAt: entitlement.resetAt },
       );
     }
 
     // ── 6. Activate the immutable registry artifact ───────────────────────
     // Database rows govern access, but never replace the versioned artifact
     // returned to an MCP client.
-    const registrySkill = await getSkill(skillName);
-    if (!registrySkill) {
-      return NextResponse.json(
-        { error: `Skill '${skillName}' not found in the registry artifact set`, code: "SKILL_NOT_FOUND" },
-        { status: 404 },
-      );
-    }
-    if (registrySkill.content.trim().length < 100) {
-      return NextResponse.json(
-        { error: `Skill '${skillName}' has no loadable registry artifact`, code: "SKILL_ARTIFACT_UNLOADABLE" },
-        { status: 503 },
-      );
-    }
+    const artifact = await loadVerifiedSkillArtifact(skillName);
+    if (!artifact) return errorResponse("SKILL_ARTIFACT_UNAVAILABLE", "The canonical skill artifact could not be loaded or verified. No activation was performed.", 503);
+    const registrySkill = artifact.skill;
     const response = {
       skillName: registrySkill.skillName,
       version: registrySkill.version,
       systemPrompt: registrySkill.content,
+      artifactSha256: artifact.sha256,
       allowed: true,
       region,
     };
@@ -210,18 +183,17 @@ export async function POST(req: NextRequest) {
 
     // Surface quota warning in response headers so clients can surface it
     if (entitlement.reason === "quota_warning" && entitlement.warningMessage) {
-      const res = NextResponse.json(response);
+      const res = NextResponse.json({ ...response, requestId });
+      res.headers.set("x-request-id", requestId);
       res.headers.set("X-SkillOS-Quota-Warning", entitlement.warningMessage);
       return res;
     }
 
-    return NextResponse.json(response);
+    const res = NextResponse.json({ ...response, requestId });
+    res.headers.set("x-request-id", requestId);
+    return res;
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
     console.error("[MCP /activate]", error);
-    return NextResponse.json(
-      { error: "Internal server error", code: "INTERNAL_ERROR" },
-      { status: 500 },
-    );
+    return errorResponse("INTERNAL_ERROR", "Skill activation could not be completed.", 500);
   }
 }

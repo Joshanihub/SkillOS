@@ -53,12 +53,11 @@ function resolveRegistryRoot(): string {
     process.env.REGISTRY_PATH,
     path.resolve(process.cwd(), "registry"),
     path.resolve(process.cwd(), "..", "registry"),
+    path.resolve(process.cwd(), "..", "..", "registry"),
   ].filter((candidate): candidate is string => Boolean(candidate));
 
   return candidates.find((candidate) => fsSync.existsSync(candidate)) ?? candidates[0];
 }
-
-const REGISTRY_ROOT = resolveRegistryRoot();
 
 const TIER_DIRS = ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4"];
 
@@ -171,9 +170,10 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
   if (_cache && now - _cacheTs < CACHE_TTL_MS) return _cache;
 
   const skills: SkillMeta[] = [];
+  const registryRoot = resolveRegistryRoot();
 
   for (const tierDir of TIER_DIRS) {
-    const dirPath = path.join(/* turbopackIgnore: true */ REGISTRY_ROOT, tierDir);
+    const dirPath = path.join(/* turbopackIgnore: true */ registryRoot, tierDir);
     let files: string[];
     try {
       files = await fs.readdir(/* turbopackIgnore: true */ dirPath);
@@ -308,12 +308,33 @@ export async function getSkillArtifactSha256(skillName: string): Promise<string 
 
 /** Load the exact immutable artifact returned by activation and fingerprint it. */
 export async function loadSkillArtifact(skillName: string): Promise<SkillArtifact | null> {
-  const skill = await getSkill(skillName);
-  if (!skill || skill.content.trim().length < 100) return null;
+  const metadata = await getSkill(skillName);
+  if (!metadata || !/^\.?[./\\]*registry[\\/]tier-[0-4][\\/]/.test(metadata.filePath)) return null;
+
+  const registryFile = path.join(
+    resolveRegistryRoot(),
+    `tier-${metadata.tier}`,
+    path.basename(metadata.filePath),
+  );
+  const skill = await parseSkillFile(registryFile);
+  if (!skill || skill.skillName !== metadata.skillName || skill.content.trim().length < 100) return null;
+
+  const sha256 = createHash("sha256").update(skill.content, "utf8").digest("hex");
   return {
     skill,
-    sha256: createHash("sha256").update(skill.content, "utf8").digest("hex"),
+    sha256,
   };
+}
+
+/** Load the canonical activation artifact and verify the returned body hash. */
+export async function loadVerifiedSkillArtifact(skillName: string): Promise<SkillArtifact | null> {
+  const artifact = await loadSkillArtifact(skillName);
+  if (!artifact) return null;
+
+  const returnedHash = createHash("sha256")
+    .update(artifact.skill.content, "utf8")
+    .digest("hex");
+  return returnedHash === artifact.sha256 ? artifact : null;
 }
 
 /** Invalidate the in-memory cache (useful after registry edits in admin) */

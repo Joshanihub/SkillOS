@@ -158,6 +158,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     discoveredUrls = [url];
   }
 
+  // Revalidate every discovered link; page content is untrusted and may point at
+  // loopback, private, link-local, or cloud metadata addresses.
+  discoveredUrls = discoveredUrls.filter((targetUrl) => validateUrlSafety(targetUrl).safe);
+  if (discoveredUrls.length === 0) {
+    return errorResponse(400, "The crawl discovered no publicly reachable URLs.", "SSRF_PROHIBITED");
+  }
+
   try {
     const events = discoveredUrls.map((targetUrl) => ({
       name: "knowledge/document.ingested" as const,

@@ -69,17 +69,18 @@ function delMemoryCache(key: string): void {
 async function computeUserJudgmentStatsDirect(userId: string): Promise<UserJudgmentStats> {
   const [total, aligned, withOutcome, aiCorrect] = await Promise.all([
     prisma.decisionRecord.count({
-      where: { humanDecidedById: userId },
+      where: { humanDecidedById: userId, idempotencyKey: { not: { startsWith: "demo-decision-" } } },
     }),
     prisma.decisionRecord.count({
-      where: { humanDecidedById: userId, alignedWithAi: true },
+      where: { humanDecidedById: userId, idempotencyKey: { not: { startsWith: "demo-decision-" } }, alignedWithAi: true },
     }),
     prisma.decisionRecord.count({
-      where: { humanDecidedById: userId, outcomeRecordedAt: { not: null } },
+      where: { humanDecidedById: userId, idempotencyKey: { not: { startsWith: "demo-decision-" } }, outcomeRecordedAt: { not: null } },
     }),
     prisma.decisionRecord.count({
       where: {
         humanDecidedById: userId,
+        idempotencyKey: { not: { startsWith: "demo-decision-" } },
         outcomeRecordedAt: { not: null },
         outcomeAiWasCorrect: true,
       },

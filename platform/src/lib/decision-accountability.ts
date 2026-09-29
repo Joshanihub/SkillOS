@@ -14,6 +14,7 @@ export const DECISION_TYPES = [
 export const AI_RECOMMENDATIONS = ["APPROVE", "REJECT", "MODIFY", "DEFER"] as const;
 export const HUMAN_DECISIONS = ["APPROVED", "REJECTED", "MODIFIED", "DEFERRED"] as const;
 export const AI_CONFIDENCES = ["HIGH", "MEDIUM", "LOW"] as const;
+export const DEMO_DECISION_IDEMPOTENCY_PREFIX = "demo-decision-";
 
 export type DecisionType = (typeof DECISION_TYPES)[number];
 export type AiRecommendation = (typeof AI_RECOMMENDATIONS)[number];

@@ -8,7 +8,7 @@ on:
 
 jobs:
   validate-sds:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     name: Validate SDS Components
 
     steps:
