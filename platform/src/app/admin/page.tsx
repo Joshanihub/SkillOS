@@ -126,7 +126,12 @@ export default async function AdminPage() {
           <div className="card">
             <div className={styles.cardHeader}>
               <h2>Recent Actions</h2>
-
+              <Link
+                href="/admin/audit-log"
+                style={{ fontSize: "var(--text-xs)", color: "var(--accent)", textDecoration: "none" }}
+              >
+                View all &rarr;
+              </Link>
             </div>
             {!dataAvailable ? (
               <p className={styles.emptyState}>Audit data is temporarily unavailable.</p>
@@ -159,6 +164,7 @@ export default async function AdminPage() {
             </Link>
             <Link href="/admin/rate-limits" className="btn btn--secondary" id="admin-rate-limits">Edit Rate Limits</Link>
             <Link href="/admin/decisions" className="btn btn--secondary" id="admin-decision-accountability">Decision Accountability</Link>
+            <Link href="/admin/audit-log" className="btn btn--secondary" id="admin-audit-log">Audit Log</Link>
           </div>
         </div>
       </div>
