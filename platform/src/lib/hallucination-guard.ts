@@ -2,7 +2,7 @@ import type { EvidenceRecord, GroundedAnswer, GroundedClaim } from "./grounded-t
 
 const HIGH_STAKES = /\b(health|medical|medicine|clinical|drug|dosage|dose|medication|pharmaceutical|pharmacy|prescription|patient|disease|treatment|therapy|symptom|diagnosis|adverse|interaction|contraindication|toxicity|warfarin|ibuprofen|aspirin|nsaid|anticoagulant|antibiotic|legal|law|lawsuit|statute|compliance|regulatory|covenant|gdpr|dpa|hipaa|financial|finance|investment|tax|regulation|equity|banking)\b/i;
 
-export function guardGroundedAnswer(input: Omit<GroundedAnswer, "confidence" | "limitations" | "requiresCaution" | "sectionEvidence">): Pick<GroundedAnswer, "confidence" | "limitations" | "requiresCaution" | "claims"> {
+export function guardGroundedAnswer(input: Omit<GroundedAnswer, "status" | "confidence" | "limitations" | "requiresCaution" | "sectionEvidence">): Pick<GroundedAnswer, "confidence" | "limitations" | "requiresCaution" | "claims"> {
   const evidence = input.evidence;
   const hasEvidence = (claim: GroundedClaim): boolean => claim.evidenceIndexes.some((index) => Number.isInteger(index) && index >= 0 && index < evidence.length);
   const citedClaims = input.claims.filter((claim) => claim.status === "cited" && hasEvidence(claim));
@@ -30,8 +30,13 @@ export function guardGroundedAnswer(input: Omit<GroundedAnswer, "confidence" | "
 
 export function extractiveClaims(evidence: EvidenceRecord[]): GroundedClaim[] {
   return evidence.slice(0, 4).map((item, index) => {
-    const raw = item.snippet.split(/(?<=[.!?])\s+/)[0]?.trim() || item.snippet;
-    const isHedged = /^(?:it has been (?:stated|reported|claimed|suggested)|some (?:authors|studies) (?:suggest|report)|historically,|purportedly,|allegedly,)/i.test(raw);
+    const cleaned = item.snippet
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !/^(?:menu|home|search|sign in|log in|subscribe|copyright|ภาษา|中文|日本語)\b/i.test(line))
+      .join(" ");
+    const raw = cleaned.split(/(?<=[.!?])\s+/)[0]?.trim() || cleaned;
+    const isHedged = /^(?:it has been (?:stated|reported|claimed|suggested)|some (?:authors|studies) (?:suggest|report)|historically,|purportedly,|allegedly,|according to (?:some|unnamed))/i.test(raw);
     return {
       content: raw,
       status: isHedged ? ("inferred" as const) : ("cited" as const),

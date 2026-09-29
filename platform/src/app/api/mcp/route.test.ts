@@ -190,6 +190,32 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.equal(data.result.isError, undefined);
     assert.match(data.result.content[0].text, /SkillOS Labs Inc Platform Health/);
     assert.match(data.result.content[0].text, /33 active/);
+    assert.match(data.result.content[0].text, /Entitlement Metadata Probe/);
+    assert.match(data.result.content[0].text, /Activation Canary/);
+    assert.match(data.result.content[0].text, /registry_read/);
+    assert.match(data.result.content[0].text, /activation/);
+    assert.match(data.result.content[0].text, /research/);
+    assert.match(data.result.content[0].text, /validation/);
+    assert.match(data.result.content[0].text, /connectors/);
+    assert.match(data.result.content[0].text, /catalog_read_only/);
+  });
+
+  it("returns a structured authentication error before unavailable chaining", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 701,
+        method: "tools/call",
+        params: { name: "chain_skills", arguments: { workflow: ["legal_specialist"], initial_context: "test" } },
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+    assert.equal(res.status, 401);
+    assert.match(data.result.content[0].text, /^AUTH_REQUIRED:/);
+    assert.equal(data.result.error, undefined);
   });
 
   it("POST /api/mcp executes 'deployment_validate' tool call", async () => {
@@ -533,6 +559,8 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.equal(data.result.isError, undefined);
     const text: string = data.result.content[0].text;
     assert.match(text, /logistics_specialist/);
+    const score = Number(text.match(/Match Confidence Score:\*\*\s+(\d+)/)?.[1]);
+    assert.ok(Number.isInteger(score) && score >= 0 && score <= 100, `routing score must stay within 0-100: ${score}`);
   });
 
   it("get_skill_routing: routes 'Maize irrigation, Nakuru' to agriculture_specialist", async () => {

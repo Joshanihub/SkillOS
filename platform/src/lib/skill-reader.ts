@@ -10,7 +10,9 @@
  */
 
 import fs from "fs/promises";
+import fsSync from "fs";
 import path from "path";
+import { createHash } from "node:crypto";
 import matter from "gray-matter";
 import { prisma } from "./prisma";
 
@@ -39,9 +41,24 @@ export interface SkillMeta {
   activationCount: number;   // injected from DB by callers; 0 here
 }
 
-// Resolve registry root relative to platform cwd
-const REGISTRY_ROOT = process.env.REGISTRY_PATH
-  ?? path.resolve(process.cwd(), "..", "registry");
+export interface SkillArtifact {
+  skill: SkillMeta;
+  sha256: string;
+}
+
+// Resolve the registry from an explicit deployment path first, then common local
+// and serverless layouts. The first existing root is the canonical source.
+function resolveRegistryRoot(): string {
+  const candidates = [
+    process.env.REGISTRY_PATH,
+    path.resolve(process.cwd(), "registry"),
+    path.resolve(process.cwd(), "..", "registry"),
+  ].filter((candidate): candidate is string => Boolean(candidate));
+
+  return candidates.find((candidate) => fsSync.existsSync(candidate)) ?? candidates[0];
+}
+
+const REGISTRY_ROOT = resolveRegistryRoot();
 
 const TIER_DIRS = ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4"];
 
@@ -281,6 +298,22 @@ export async function getSkill(skillName: string): Promise<SkillMeta | null> {
         s.slug === hyphenated
     ) ?? null
   );
+}
+
+/** Return the SHA-256 fingerprint of the canonical activation body. */
+export async function getSkillArtifactSha256(skillName: string): Promise<string | null> {
+  const artifact = await loadSkillArtifact(skillName);
+  return artifact?.sha256 ?? null;
+}
+
+/** Load the exact immutable artifact returned by activation and fingerprint it. */
+export async function loadSkillArtifact(skillName: string): Promise<SkillArtifact | null> {
+  const skill = await getSkill(skillName);
+  if (!skill || skill.content.trim().length < 100) return null;
+  return {
+    skill,
+    sha256: createHash("sha256").update(skill.content, "utf8").digest("hex"),
+  };
 }
 
 /** Invalidate the in-memory cache (useful after registry edits in admin) */

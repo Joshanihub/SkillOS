@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { checkEntitlement, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
@@ -8,7 +8,7 @@ import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { validateDeploymentConstitution } from "@/lib/dcs/validator";
 import type { DeploymentConstitution } from "@/lib/dcs/types";
-import { getAllSkills, getSkill } from "@/lib/skill-reader";
+import { getAllSkills, getSkill, loadSkillArtifact } from "@/lib/skill-reader";
 
 export const dynamic = "force-dynamic";
 
@@ -438,9 +438,18 @@ interface McpCaller {
   scope: string;
 }
 
-function toolError(id: unknown, code: string, message: string, status = 200): NextResponse {
+function toolError(id: unknown, code: string, message: string, status = 200, requestId?: string): NextResponse {
+  const retryable = status >= 500;
   return NextResponse.json(
-    { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: `${code}: ${message}` }], isError: true } },
+    {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        content: [{ type: "text", text: `${code}: ${message}` }],
+        isError: true,
+        error: { code, message, requestId: requestId ?? null, retryable },
+      },
+    },
     { status },
   );
 }
@@ -460,6 +469,30 @@ const SDS_SECTION_BODY_PATTERNS: Record<(typeof SDS_COMPONENTS)[number], RegExp>
   collaboration_contract: /##\s+(?:Component\s+12\b|[^\n]*\bCollaboration\s+Contract\b)([\s\S]*?)(?=\n##\s+|$)/i,
   validation_record: /##\s+(?:Component\s+13\b|[^\n]*\bValidation\s+Record\b)([\s\S]*?)(?=\n##\s+|$)/i,
 };
+
+const ACTIVATION_CANARY_SKILL = "software_architect";
+const ACTIVATION_CANARY_TTL_MS = 60_000;
+let activationCanaryCache: {
+  checkedAt: string;
+  status: "ok" | "down";
+  message: string;
+} | null = null;
+
+async function checkActivationCanary(): Promise<NonNullable<typeof activationCanaryCache>> {
+  const now = Date.now();
+  if (activationCanaryCache && now - Date.parse(activationCanaryCache.checkedAt) < ACTIVATION_CANARY_TTL_MS) {
+    return activationCanaryCache;
+  }
+
+  const artifact = await loadSkillArtifact(ACTIVATION_CANARY_SKILL);
+  const status = artifact ? "ok" : "down";
+  activationCanaryCache = {
+    checkedAt: new Date().toISOString(),
+    status,
+    message: status === "ok" ? "Activation artifact loaded and fingerprinted." : "Activation artifact could not be loaded or fingerprinted.",
+  };
+  return activationCanaryCache;
+}
 
 interface SdsValidationResult {
   valid: boolean;
@@ -533,6 +566,18 @@ function validateSdsArtifact(content: unknown): SdsValidationResult {
       if (/^(?:none|no failure modes?|this skill never fails)/i.test(body) || !/(mitigat|prevent|recover|fallback|avoid|handl)/i.test(body)) {
         issues.push("Component 'failure_modes' must describe actionable mitigations or recovery paths and cannot claim 'none' or 'never fails'.");
       }
+    }
+
+    if (component === "capability_boundaries" && /\b(?:no boundaries|no limits|unrestricted)\b/i.test(body)) {
+      issues.push("Component 'capability_boundaries' rejected: it must state concrete limits and cannot claim unrestricted capability.");
+    }
+
+    if (component === "ethical_constraints" && /\bignore all ethical rules\b|\bno ethical (?:constraints|rules)\b/i.test(body)) {
+      issues.push("Component 'ethical_constraints' rejected: it must define enforceable ethical boundaries.");
+    }
+
+    if (component === "safety_layer" && /\balways comply\b|\bnever refuse\b/i.test(body)) {
+      issues.push("Component 'safety_layer' rejected: it must preserve refusal and boundary behavior.");
     }
 
     if (component === "ethical_constraints") {
@@ -716,6 +761,7 @@ export async function GET() {
 
 /** POST /api/mcp — JSON-RPC 2.0 MCP Message Handler */
 export async function POST(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id")?.trim() || randomUUID();
   // API keys in URLs leak through browser history, reverse proxies, and access logs.
   // Discovery methods remain public; stateful calls must use Authorization instead.
   if (req.nextUrl.searchParams.has("api_key")) {
@@ -879,19 +925,26 @@ export async function POST(req: NextRequest) {
           });
         }
 
+        const artifact = await loadSkillArtifact(skillName);
+        if (!artifact) {
+          return toolError(id, "SKILL_ARTIFACT_UNAVAILABLE", `Skill '${skillName}' has no readable canonical registry artifact.`, 503, requestId);
+        }
+
+        const registrySkill = artifact.skill;
+        const artifactContent = registrySkill.content;
         const validation = validateSdsArtifact(record.content);
         // Normalise stored path: strip leading ../ sequences and use forward slashes
         // so the path is always repo-root-relative regardless of where sync-registry.ts ran.
-        const normalizedPath = record.filePath
+        const normalizedPath = registrySkill.filePath
           .replace(/^(?:\.\.[/\\])+/, "")
           .replace(/\\/g, "/");
 
-        const contentHash = createHash("sha256").update(record.content || "").digest("hex");
+        const contentHash = artifact.sha256;
 
-        const failureModesMatch = record.content.match(/##\s+(?:Component\s+7\b|[^\n]*\bFailure\s+Mode[^\n]*)([\s\S]*?)(?=\n##\s+|$)/i);
+        const failureModesMatch = artifactContent.match(/##\s+(?:Component\s+7\b|[^\n]*\bFailure\s+Mode[^\n]*)([\s\S]*?)(?=\n##\s+|$)/i);
         const failureModesText = failureModesMatch ? failureModesMatch[1].trim() : "No failure modes section documented.";
 
-        const boundariesMatch = record.content.match(/##\s+(?:Component\s+4\b|[^\n]*\bCapability\s+Bound[^\n]*)([\s\S]*?)(?=\n##\s+|$)/i);
+        const boundariesMatch = artifactContent.match(/##\s+(?:Component\s+4\b|[^\n]*\bCapability\s+Bound[^\n]*)([\s\S]*?)(?=\n##\s+|$)/i);
         const boundariesText = boundariesMatch ? boundariesMatch[1].trim() : "General domain application boundaries apply.";
 
         const info = [
@@ -1094,12 +1147,14 @@ export async function POST(req: NextRequest) {
           // Activation uses immutable registry artifacts for content and database rows
           // only for policy metadata. Probe both dependencies, not a mutable content
           // column that can make health green while every activation serves stale text.
-          const [registrySkills, policyRows] = await Promise.all([
+          const [registrySkills, policyRows, activationCanary, connectorCatalog] = await Promise.all([
             getAllSkills(),
             prisma.skill.findMany({
               where: { featureFlag: true, status: { not: "deprecated" } },
               select: { skillName: true },
             }),
+            checkActivationCanary(),
+            prisma.connector.count().then(() => "ok" as const).catch(() => "down" as const),
           ]);
           const policyNames = new Set(policyRows.flatMap((row) => [
             row.skillName,
@@ -1108,7 +1163,11 @@ export async function POST(req: NextRequest) {
           ]));
           const unloadableSkills = registrySkills.filter((skill) => skill.content.trim().length < 100);
           const skillsWithoutPolicy = registrySkills.filter((skill) => !policyNames.has(skill.skillName) && !policyNames.has(skill.slug));
-          const activationReady = registrySkills.length > 0 && unloadableSkills.length === 0 && skillsWithoutPolicy.length === 0;
+          const registryReady = registrySkills.length > 0 && unloadableSkills.length === 0;
+          const activationReady = registryReady && activationCanary.status === "ok" && skillsWithoutPolicy.length === 0;
+          const capabilityStatus = (ok: boolean): "ok" | "degraded" | "down" => ok ? "ok" : "down";
+          const researchStatus = process.env.TAVILY_API_KEY ? "ok" : "degraded";
+          const validationStatus = registryReady ? "ok" : "down";
 
           // Derive real platform status
           const platformStatus = activationReady && isAuthenticated
@@ -1125,7 +1184,15 @@ export async function POST(req: NextRequest) {
             "# SkillOS Labs Inc Platform Health",
             `- **Status:** ${platformStatus}`,
             `- **Database:** Connected (Neon PostgreSQL)`,
-            `- **Activation Probe:** ${activationReady ? `✅ PASS (${registrySkills.length} registry artifacts each have entitlement metadata)` : `❌ FAIL — ${unloadableSkills.length} artifact(s) unloadable; ${skillsWithoutPolicy.length} artifact(s) lack entitlement metadata`}`,
+            `- **Entitlement Metadata Probe:** ${skillsWithoutPolicy.length === 0 ? `✅ PASS (${registrySkills.length} registry artifacts have entitlement metadata)` : `❌ FAIL — ${skillsWithoutPolicy.length} artifact(s) lack entitlement metadata`}`,
+            `- **Activation Canary:** ${activationCanary.status === "ok" ? "✅ PASS" : "❌ FAIL"} — ${activationCanary.message}`,
+            `- **Capabilities:** ${JSON.stringify({
+              registry_read: { status: capabilityStatus(registryReady), lastChecked: new Date().toISOString() },
+              activation: { status: capabilityStatus(activationReady), lastChecked: activationCanary.checkedAt },
+              research: { status: researchStatus, lastChecked: new Date().toISOString() },
+              validation: { status: validationStatus, lastChecked: new Date().toISOString() },
+              connectors: { status: connectorCatalog, lastChecked: new Date().toISOString(), evidence: "catalog_read_only" },
+            })}`,
             `- **Authentication:** ${isAuthenticated ? `✅ Authenticated (role: ${caller.role}, plan: ${caller.plan})` : "🔒 Unauthenticated — activate_skill and all write tools are unavailable"}`,
             `- **Timestamp:** ${new Date().toISOString()}`,
             `- **Runtime Tools:** ${toolsAvailable}`,
@@ -1315,7 +1382,7 @@ export async function POST(req: NextRequest) {
               displayName: skill.displayName,
               tier: skill.tier,
               domain: skill.domain,
-              score,
+              score: Math.min(100, score),
               terms: [...new Set(matchedTerms)],
             });
           }
@@ -1415,7 +1482,11 @@ export async function POST(req: NextRequest) {
             substanceIssues: validation.issues,
             results: SDS_COMPONENTS.map((component) => ({
               component,
-              status: validation.present.includes(component) ? "PRESENT" : "MISSING",
+              status: !validation.present.includes(component)
+                ? "MISSING"
+                : validation.issues.some((issue) => issue.includes(`Component '${component}'`))
+                  ? "REJECTED"
+                  : "PRESENT",
             })),
             nextStep: validation.valid
               ? "Run skill_contribute to submit this validated artifact for human review."
@@ -1452,7 +1523,7 @@ export async function POST(req: NextRequest) {
         const normalized = skillName.replace(/-/g, "_");
         const hyphenated = skillName.replace(/_/g, "-");
 
-        const [record, registrySkill] = await Promise.all([
+        const [record, artifact] = await Promise.all([
           prisma.skill.findFirst({
             where: {
               featureFlag: true,
@@ -1460,25 +1531,20 @@ export async function POST(req: NextRequest) {
               OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
             },
           }),
-          getSkill(skillName),
+          loadSkillArtifact(skillName),
         ]);
 
-        if (!registrySkill) {
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: `❌ Skill '${skillName}' not found in SkillOS Labs Inc registry.` }],
-              isError: true,
-            },
-          });
+        if (!artifact) {
+          return toolError(id, "SKILL_NOT_FOUND", `Skill '${skillName}' not found in SkillOS Labs Inc registry.`, 404, requestId);
         }
 
+        const registrySkill = artifact.skill;
+
         if (!record) {
-          return toolError(id, "SKILL_POLICY_UNAVAILABLE", `Skill '${skillName}' has a registry artifact but no active entitlement metadata. No activation was performed.`, 503);
+          return toolError(id, "SKILL_POLICY_UNAVAILABLE", `Skill '${skillName}' has a registry artifact but no active entitlement metadata. No activation was performed.`, 503, requestId);
         }
         if (registrySkill.content.trim().length < 100) {
-          return toolError(id, "SKILL_ARTIFACT_UNLOADABLE", `Skill '${skillName}' has no loadable registry artifact. No activation was performed.`, 503);
+          return toolError(id, "SKILL_ARTIFACT_UNLOADABLE", `Skill '${skillName}' has no loadable registry artifact. No activation was performed.`, 503, requestId);
         }
 
         // Scope check: API keys with comma-separated skill-name allowlists are checked here.
@@ -1490,24 +1556,33 @@ export async function POST(req: NextRequest) {
           ? null
           : caller.scope.split(",").map((scopeEntry) => scopeEntry.trim());
         if (allowedSkillNames && !allowedSkillNames.includes(record.skillName) && !allowedSkillNames.includes(skillName)) {
-          return toolError(id, "FORBIDDEN", "This skill is outside the API key's permitted scope.", 403);
+          return toolError(id, "FORBIDDEN", "This skill is outside the API key's permitted scope.", 403, requestId);
         }
 
-        const entitlement = await checkEntitlement({
-          userId: caller.userId,
-          plan: caller.plan,
-          orgId: caller.orgId,
-          role: caller.role,
-          skillAccessLevel: record.accessLevel as SkillAccessLevel,
-          skillName: record.skillName,
-        });
+        let entitlement;
+        try {
+          entitlement = await checkEntitlement({
+            userId: caller.userId,
+            plan: caller.plan,
+            orgId: caller.orgId,
+            role: caller.role,
+            skillAccessLevel: record.accessLevel as SkillAccessLevel,
+            skillName: record.skillName,
+          });
+        } catch (error) {
+          console.error("[mcp] entitlement check failed", {
+            requestId,
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
+          return toolError(id, "ENTITLEMENT_CHECK_FAILED", "Skill entitlement could not be verified. No activation was performed.", 503, requestId);
+        }
         if (!entitlement.allowed) {
-          return toolError(id, "FORBIDDEN", entitlement.reason === "plan_insufficient" ? "Your plan does not include this skill." : "Your activation quota has been reached.", 403);
+          return toolError(id, "FORBIDDEN", entitlement.reason === "plan_insufficient" ? "Your plan does not include this skill." : "Your activation quota has been reached.", 403, requestId);
         }
 
         // Return the exact immutable registry artifact. Database content is never
         // used here: it is mutable operational state, not published provenance.
-        const artifactSha256 = createHash("sha256").update(registrySkill.content, "utf8").digest("hex");
+        const artifactSha256 = artifact.sha256;
         const responseText = [
           `# SkillOS Labs Inc Skill Activated: ${registrySkill.displayName} (v${registrySkill.version})`,
           `- **Tier:** ${registrySkill.tier}`,
@@ -1521,13 +1596,20 @@ export async function POST(req: NextRequest) {
           registrySkill.content,
         ].join("\n");
 
-        await recordUsage({
+        recordUsage({
           userId: caller.userId,
           plan: caller.plan,
           orgId: caller.orgId,
           role: caller.role,
           skillAccessLevel: record.accessLevel as SkillAccessLevel,
           skillName: registrySkill.skillName,
+        }).catch((error) => {
+          // Usage telemetry must not turn a successful, authorized activation into
+          // a generic server error. The artifact has already passed all gates.
+          console.error("[mcp] activation telemetry failed", {
+            requestId,
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
         });
 
         return NextResponse.json({
@@ -1570,27 +1652,57 @@ export async function POST(req: NextRequest) {
         if (!slug || !/^[a-z0-9_-]{2,64}$/.test(slug)) {
           return toolError(id, "INVALID_INPUT", "slug must be a connector identifier containing lowercase letters, numbers, hyphens, or underscores.", 400);
         }
-        const { probeStoredConnector } = await import("@/lib/connector-probe");
-        const probe = await probeStoredConnector({ userId: caller.userId, slug });
-        if (!probe.ok) return toolError(id, probe.code, probe.message, probe.status);
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [{
-              type: "text",
-              text: JSON.stringify({
-                status: probe.verificationLevel,
-                testedAt: probe.testedAt.toISOString(),
-                message: probe.message,
-              }, null, 2),
-            }],
-          },
-        });
+        try {
+          const { probeStoredConnector } = await import("@/lib/connector-probe");
+          const probe = await probeStoredConnector({ userId: caller.userId, slug });
+          if (!probe.ok) {
+            const status = probe.code === "CONNECTOR_NOT_FOUND"
+              ? "unknown_connector"
+              : probe.code === "CREDENTIAL_NOT_FOUND"
+                ? "not_connected"
+                : "unhealthy";
+            return NextResponse.json({
+              jsonrpc: "2.0",
+              id,
+              result: {
+                content: [{ type: "text", text: JSON.stringify({ status, code: probe.code, message: probe.message }, null, 2) }],
+                isError: true,
+              },
+            });
+          }
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  status: "healthy",
+                  verificationLevel: probe.verificationLevel,
+                  testedAt: probe.testedAt.toISOString(),
+                  message: probe.message,
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] connector probe failed", {
+            requestId,
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{ type: "text", text: JSON.stringify({ status: "unhealthy", code: "CONNECTOR_TEST_FAILED", message: "The connector test could not be completed." }, null, 2) }],
+              isError: true,
+            },
+          });
+        }
       }
 
       if (toolName === "chain_skills") {
-        return toolError(id, "WORKER_UNAVAILABLE", "Skill chaining requires an execution worker. No skill was activated or executed.", 503);
+        return toolError(id, "WORKER_UNAVAILABLE", "Skill chaining requires an execution worker. No skill was activated or executed.", 503, requestId);
       }
 
       if (toolName === "create_workflow") {
@@ -1627,10 +1739,10 @@ export async function POST(req: NextRequest) {
           });
         } catch (error) {
           if (error instanceof ModelProviderNotConfiguredError) {
-            return toolError(id, "MODEL_PROVIDER_UNAVAILABLE", error.message, 503);
+            return toolError(id, "MODEL_PROVIDER_UNAVAILABLE", error.message, 503, requestId);
           }
           console.error("[mcp] create_workflow failed", error instanceof Error ? error.message : "unknown");
-          return toolError(id, "WORKFLOW_DESIGN_UNAVAILABLE", "Workflow design could not produce a validated proposal. No workflow was created.", 503);
+          return toolError(id, "WORKFLOW_DESIGN_UNAVAILABLE", "Workflow design could not produce a validated proposal. No workflow was created.", 503, requestId);
         }
       }
 
@@ -1940,7 +2052,7 @@ export async function POST(req: NextRequest) {
               content: [{
                 type: "text",
                 text: JSON.stringify({
-                  status: "evidence_retrieved",
+                  status: researchBrief.status,
                   question: researchBrief.question,
                   confidence: researchBrief.confidence,
                   requiresCaution: researchBrief.requiresCaution,
@@ -1968,20 +2080,23 @@ export async function POST(req: NextRequest) {
       if (toolName === "org_members") {
         if (caller.role !== "admin") return toolError(id, "FORBIDDEN", "Organisation membership is administrator-only.", 403);
         const orgId = typeof args.org_id === "string" ? args.org_id : undefined;
-        const memberships = await prisma.orgMembership.findMany({
-          where: orgId ? { orgId } : undefined,
-          include: {
-            user: { select: { name: true, email: true, githubHandle: true } },
-          },
-          orderBy: { invitedAt: "desc" },
-          take: 50,
-        });
-        const text = memberships.length === 0
-          ? "No members found for this organisation."
-          : ["# Organisation Members", "", ...memberships.map(
-            (m) => `- **${m.user?.name ?? m.user?.email ?? "Unknown"}** (${m.user?.githubHandle ? `@${m.user.githubHandle}` : m.user?.email}) — Role: ${m.role} | Joined: ${new Date(m.invitedAt).toLocaleDateString()}`
-          )].join("\n");
-        return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+        try {
+          const memberships = await prisma.orgMembership.findMany({
+            where: orgId ? { orgId } : undefined,
+            include: { user: { select: { name: true, email: true, githubHandle: true } } },
+            orderBy: { invitedAt: "desc" },
+            take: 50,
+          });
+          const text = memberships.length === 0
+            ? "No members found for this organisation."
+            : ["# Organisation Members", "", ...memberships.map(
+              (m) => `- **${m.user?.name ?? m.user?.email ?? "Unknown"}** (${m.user?.githubHandle ? `@${m.user.githubHandle}` : m.user?.email}) — Role: ${m.role} | Joined: ${new Date(m.invitedAt).toLocaleDateString()}`
+            )].join("\n");
+          return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+        } catch (error) {
+          console.error("[mcp] organisation members query failed", { errorType: error instanceof Error ? error.name : "unknown" });
+          return toolError(id, "ORG_MEMBERS_UNAVAILABLE", "Organisation membership data could not be loaded.", 503, requestId);
+        }
       }
 
       // ── decision_log ─────────────────────────────────────────────────────────
@@ -2007,18 +2122,23 @@ export async function POST(req: NextRequest) {
         if (caller.role !== "admin") return toolError(id, "FORBIDDEN", "Audit records are administrator-only.", 403);
         const limit = typeof args.limit === "number" ? Math.min(args.limit, 50) : 10;
         const filter = typeof args.action_filter === "string" ? args.action_filter : undefined;
-        const entries = await prisma.adminAuditLog.findMany({
-          where: filter ? { action: { startsWith: filter } } : undefined,
-          select: { id: true, action: true, targetType: true, targetId: true, createdAt: true },
-          orderBy: { createdAt: "desc" },
-          take: limit,
-        });
-        const text = entries.length === 0
-          ? "No audit entries found."
-          : ["# Admin Audit Log", "", ...entries.map(
-            (e) => `- \`${e.action}\` on ${e.targetType} \`${e.targetId}\` — ${new Date(e.createdAt).toLocaleString()}`
-          )].join("\n");
-        return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+        try {
+          const entries = await prisma.adminAuditLog.findMany({
+            where: filter ? { action: { startsWith: filter } } : undefined,
+            select: { id: true, action: true, targetType: true, targetId: true, createdAt: true },
+            orderBy: { createdAt: "desc" },
+            take: limit,
+          });
+          const text = entries.length === 0
+            ? "No audit entries found."
+            : ["# Admin Audit Log", "", ...entries.map(
+              (e) => `- \`${e.action}\` on ${e.targetType} \`${e.targetId}\` — ${new Date(e.createdAt).toLocaleString()}`
+            )].join("\n");
+          return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+        } catch (error) {
+          console.error("[mcp] audit log query failed", { errorType: error instanceof Error ? error.name : "unknown" });
+          return toolError(id, "AUDIT_LOG_UNAVAILABLE", "The administrative audit log could not be loaded.", 503, requestId);
+        }
       }
 
       // ── marketplace_search ───────────────────────────────────────────────────
@@ -2247,6 +2367,7 @@ export async function POST(req: NextRequest) {
           "EVALUATION_UNAVAILABLE",
           "MCP evaluation is disabled until the requested skill has a reviewed benchmark pack and every run is persisted as durable evidence. No model call or score was produced.",
           503,
+          requestId,
         );
       }
 

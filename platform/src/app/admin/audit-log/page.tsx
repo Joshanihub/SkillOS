@@ -244,7 +244,7 @@ export default async function AdminAuditLogPage({
       </aside>
 
       {/* ── Main Content ─────────────────────────────────────────────────── */}
-      <main className={adminStyles.adminMain}>
+      <div className={adminStyles.adminMain}>
         <div className={styles.pageWrapper}>
           {/* Header */}
           <div className={styles.headerRow}>
@@ -494,7 +494,7 @@ export default async function AdminAuditLogPage({
             )}
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

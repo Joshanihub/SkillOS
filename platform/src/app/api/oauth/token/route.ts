@@ -16,6 +16,11 @@ import { SignJWT, importJWK, type JWK } from "jose";
 
 export const dynamic = "force-dynamic";
 
+function scopeForRole(scope: string, role: string): string {
+  if (role === "admin") return scope;
+  return scope.split(/\s+/).filter((entry) => entry && entry !== "mcp:admin").join(" ");
+}
+
 // ─── PKCE Verification ───────────────────────────────────────────────────────
 
 function verifyCodeVerifier(codeVerifier: string, codeChallenge: string, method: string): boolean {
@@ -143,12 +148,13 @@ export async function POST(req: NextRequest) {
 
     const role = authCode.user?.role ?? "user";
     const plan = role === "admin" ? "enterprise" : (authCode.user?.subscription?.plan ?? "free");
+    const effectiveScope = scopeForRole(authCode.scope, role);
 
     // Sign access token
     const accessToken = await signAccessToken({
       userId: authCode.userId,
       clientId: client_id,
-      scope: authCode.scope,
+      scope: effectiveScope,
       role,
       plan,
     });
@@ -160,7 +166,7 @@ export async function POST(req: NextRequest) {
         token: refreshTokenValue,
         clientId: client_id,
         userId: authCode.userId,
-        scope: authCode.scope,
+        scope: effectiveScope,
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
       },
     }).catch(() => { }); // Non-fatal if refresh token storage fails
@@ -170,7 +176,7 @@ export async function POST(req: NextRequest) {
       token_type: "Bearer",
       expires_in: 3600,
       refresh_token: refreshTokenValue,
-      scope: authCode.scope,
+      scope: effectiveScope,
     });
   }
 
@@ -194,11 +200,12 @@ export async function POST(req: NextRequest) {
 
     const role = storedToken.user?.role ?? "user";
     const plan = role === "admin" ? "enterprise" : (storedToken.user?.subscription?.plan ?? "free");
+    const effectiveScope = scopeForRole(storedToken.scope, role);
 
     const accessToken = await signAccessToken({
       userId: storedToken.userId,
       clientId: client_id,
-      scope: storedToken.scope,
+      scope: effectiveScope,
       role,
       plan,
     });
@@ -207,7 +214,7 @@ export async function POST(req: NextRequest) {
       access_token: accessToken,
       token_type: "Bearer",
       expires_in: 3600,
-      scope: storedToken.scope,
+      scope: effectiveScope,
     });
   }
 

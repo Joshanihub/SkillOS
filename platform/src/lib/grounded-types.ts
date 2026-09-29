@@ -16,6 +16,7 @@ export interface GroundedClaim {
 }
 
 export interface GroundedAnswer {
+  status: "evidence_retrieved" | "inconclusive";
   question: string;
   industry?: string;
   what: string;

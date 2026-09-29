@@ -1,6 +1,5 @@
 import type { NextConfig } from "next";
-
-const isDev = process.env.NODE_ENV !== "production";
+import path from "node:path";
 
 const nextConfig: NextConfig = {
   // Allow GitHub avatar images in Next.js Image component
@@ -22,7 +21,7 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://js.stripe.com`,
+              "script-src 'self' 'unsafe-inline' https://js.stripe.com",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",
               "img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://*.stripe.com",
@@ -59,6 +58,14 @@ const nextConfig: NextConfig = {
   // Experimental: optimise heavy package imports for perf
   experimental: {
     optimizePackageImports: [],
+  },
+
+  outputFileTracingRoot: path.join(__dirname, ".."),
+
+  // The platform reads immutable skill artifacts at request time. Include the
+  // sibling registry in serverless function traces for the monorepo deployment.
+  outputFileTracingIncludes: {
+    "/*": ["../registry/**/*"],
   },
 };
 
