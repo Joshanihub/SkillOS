@@ -688,6 +688,10 @@ export async function POST(req: NextRequest) {
             status: { not: "deprecated" },
             tier: tier !== undefined ? tier : undefined,
             domain: domain ? { contains: domain, mode: "insensitive" } : undefined,
+            // P2-FIX: Exclude internal test scaffolding from the public registry.
+            // Skills whose name is wrapped in double underscores (e.g. __test_null_content_skill__)
+            // are development fixtures and must never be visible to external callers.
+            NOT: { skillName: { startsWith: "__" } },
           },
           select: {
             skillName: true,
@@ -701,19 +705,28 @@ export async function POST(req: NextRequest) {
           orderBy: [{ tier: "asc" }, { skillName: "asc" }],
         });
 
+        // Secondary filter: also strip any that slipped through with a trailing __ suffix
+        const publicSkills = skills.filter(s => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
+
         const filtered = search
-          ? skills.filter(
+          ? publicSkills.filter(
               s =>
                 s.skillName.toLowerCase().includes(search) ||
                 s.displayName.toLowerCase().includes(search) ||
                 s.domain.toLowerCase().includes(search)
             )
-          : skills;
+          : publicSkills;
+
+        const isAuthenticated = !!caller;
+        const authFooter = isAuthenticated
+          ? `\n\n---\n✅ **Authenticated** — use \`activate_skill\` to load any skill into your context.`
+          : `\n\n---\n🔒 **Unauthenticated** — \`activate_skill\` and all write tools require a Bearer token.\nGet your API key at: https://founderskillos.xyz/dashboard/keys\nPass it as: \`Authorization: Bearer <your-api-key>\``;
 
         const text = [
           `# SkillOS Registry (${filtered.length} Skills Available)`,
           "",
           ...filtered.map(s => `- **${s.displayName}** (\`${s.skillName}\` v${s.version}) — Tier ${s.tier} [${s.domain}] (${s.accessLevel})`),
+          authFooter,
         ].join("\n");
 
         return NextResponse.json({
@@ -924,25 +937,49 @@ export async function POST(req: NextRequest) {
       }
 
       // ── system_health ────────────────────────────────────────────────────────
+      // P1-FIX: system_health must reflect actual tool reachability, not just DB connectivity.
+      // A health check that passes while activate_skill returns 401 is a false positive.
+      // This now reports: authentication status, effective tool access tier, and DB state.
       if (toolName === "system_health") {
         try {
           await prisma.$queryRaw`SELECT 1`;
           const isAdmin = caller?.role === "admin";
+          const isAuthenticated = !!caller;
+
           const [skillsCount, memoryCount] = await Promise.all([
             prisma.skill.count().catch(() => 0),
             prisma.memoryRecord.count().catch(() => 0),
           ]);
 
+          // Derive real platform status: the platform is only fully operational
+          // if the caller can reach activate_skill (requires authentication).
+          // An unauthenticated caller gets a degraded view — the registry works but
+          // skill activation does not, which is the platform's core promise.
+          const platformStatus = isAuthenticated ? "Operational" : "Partial — activate_skill requires authentication";
+          const toolsAvailable = isAuthenticated
+            ? `${MCP_TOOLS.length} (all tools accessible)`
+            : `2 (list_skills and system_health are public; all others require auth)`;
+
           const healthReport = [
             "# SkillOS Platform Health",
-            "- **Status:** Operational (Healthy)",
+            `- **Status:** ${platformStatus}`,
             "- **Database:** Connected (Neon PostgreSQL)",
+            `- **Authentication:** ${isAuthenticated ? `✅ Authenticated (role: ${caller.role}, plan: ${caller.plan})` : "🔒 Unauthenticated — activate_skill and all write tools are unavailable"}`,
             `- **Timestamp:** ${new Date().toISOString()}`,
-            `- **Runtime Tools:** ${MCP_TOOLS.length} active`,
+            `- **Runtime Tools:** ${toolsAvailable}`,
             ...(isAdmin
               ? [
                   `- **Registered Skills:** ${skillsCount}`,
                   `- **Stored Memories:** ${memoryCount}`,
+                ]
+              : []),
+            ...(!isAuthenticated
+              ? [
+                  "",
+                  "## How to Authenticate",
+                  "1. Go to https://founderskillos.xyz/dashboard/keys to generate an API key",
+                  "2. Add it to your MCP client config: `Authorization: Bearer <your-api-key>`",
+                  "3. Or download the pre-configured MCP config at: https://founderskillos.xyz/api/mcp/config?client=claude",
                 ]
               : []),
           ].join("\n");
@@ -971,7 +1008,35 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      if (!caller) return toolError(id, "AUTH_REQUIRED", "A valid API key or authenticated session is required.", 401);
+      // P0-FIX / P3-FIX: Auth gate with actionable error message.
+      // The raw 401 was opaque — callers had no path to resolution.
+      // This error now explains exactly how to get and pass a token, satisfying
+      // the MCP JSON-RPC error contract and the 3AM test (on-call engineer can act on it).
+      if (!caller) {
+        const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
+        return NextResponse.json(
+          {
+            jsonrpc: "2.0",
+            id,
+            error: {
+              code: -32001,
+              message: "Authentication required",
+              data: {
+                tool: toolName,
+                resolution: [
+                  `1. Generate an API key at: ${base}/dashboard/keys`,
+                  `2. Pass it as: Authorization: Bearer <your-api-key>`,
+                  `3. Or download a pre-configured MCP config at: ${base}/api/mcp/config?client=claude`,
+                  `4. For OAuth: use ${base}/api/oauth/token`,
+                ],
+                publicTools: ["list_skills", "system_health", "deployment_validate", "get_skill_info", "skill_version_history"],
+                docs: `${base}/docs/mcp-auth`,
+              },
+            },
+          },
+          { status: 401 },
+        );
+      }
 
       const writeTools = new Set(["test_connector", "workflow_trigger", "knowledge_add", "knowledge_crawl", "knowledge_share", "research_share", "skill_contribute", "skill_publish"]);
       if (caller.scope === "read_only" && writeTools.has(toolName)) {
