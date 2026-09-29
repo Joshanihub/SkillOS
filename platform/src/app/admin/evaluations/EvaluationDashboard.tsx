@@ -34,7 +34,9 @@ type ValidationHistoryEntry = {
 interface EvaluationDashboardProps {
   skills: SkillOption[];
   initialRuns: EvaluationRunSummary[];
+  evaluationEvidenceUnavailable: boolean;
   validationHistory: ValidationHistoryEntry[];
+  validationHistoryUnavailable: boolean;
 }
 
 /**
@@ -46,7 +48,9 @@ interface EvaluationDashboardProps {
 export function EvaluationDashboard({
   skills,
   initialRuns,
+  evaluationEvidenceUnavailable,
   validationHistory,
+  validationHistoryUnavailable,
 }: EvaluationDashboardProps) {
   const [selectedSkill, setSelectedSkill] = useState(skills[0]?.skillName ?? "");
   const [kValue, setKValue] = useState(3);
@@ -74,12 +78,17 @@ export function EvaluationDashboard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ skillName: selectedSkill, kValue }),
       });
-      const payload = await response.json() as { error?: string; run?: EvaluationRunSummary };
+      const payload = await response.json() as { error?: string; run?: EvaluationRunSummary; auditLogStatus?: "recorded" | "unavailable" };
       if (!response.ok || !payload.run) {
         throw new Error(payload.error ?? `Evaluation request failed with HTTP ${response.status}.`);
       }
       setRuns((currentRuns) => [payload.run!, ...currentRuns]);
-      setFeedback({ kind: "success", message: `${selectedSkillLabel} evaluation completed with verdict: ${payload.run.finalVerdict.toUpperCase()}.` });
+      setFeedback({
+        kind: payload.auditLogStatus === "unavailable" ? "error" : "success",
+        message: payload.auditLogStatus === "unavailable"
+          ? `${selectedSkillLabel} evaluation evidence was recorded with verdict: ${payload.run.finalVerdict.toUpperCase()}, but the separate admin event log is unavailable.`
+          : `${selectedSkillLabel} evaluation completed with verdict: ${payload.run.finalVerdict.toUpperCase()}.`,
+      });
     } catch (error: unknown) {
       setFeedback({
         kind: "error",
@@ -120,7 +129,7 @@ export function EvaluationDashboard({
 
       <section aria-labelledby="evaluation-runs-heading">
         <h2 id="evaluation-runs-heading">Recent evaluation runs</h2>
-        {runs.length === 0 ? <p>No evaluation runs are recorded in this process.</p> : (
+        {evaluationEvidenceUnavailable ? <p role="alert">Evaluation evidence storage is unavailable. This screen cannot confirm whether prior evaluation runs exist.</p> : runs.length === 0 ? <p>No durable evaluation runs are recorded.</p> : (
           <table className="dataTable">
             <thead><tr><th>Skill</th><th>Verdict</th><th>pass^k</th><th>pass@k</th><th>Cases</th><th>Completed</th></tr></thead>
             <tbody>{runs.map((run) => <tr key={run.id}>
@@ -134,7 +143,7 @@ export function EvaluationDashboard({
 
       <section aria-labelledby="validation-history-heading" style={{ marginTop: "2rem" }}>
         <h2 id="validation-history-heading">Validation history</h2>
-        {validationHistory.length === 0 ? <p>No persisted validation history is available.</p> : (
+        {validationHistoryUnavailable ? <p role="alert">Validation history storage is unavailable. This screen cannot confirm whether prior validation records exist.</p> : validationHistory.length === 0 ? <p>No persisted validation history is available.</p> : (
           <table className="dataTable">
             <thead><tr><th>Skill</th><th>Result</th><th>Model</th><th>Tier</th><th>Validated</th></tr></thead>
             <tbody>{validationHistory.map((entry) => <tr key={entry.id}>

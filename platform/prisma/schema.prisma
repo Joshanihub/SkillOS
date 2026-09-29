@@ -720,6 +720,33 @@ model ValidationResult {
   @@index([overallResult])
 }
 
+// An evaluation record is an append-only, privacy-minimized evidence receipt.
+// It deliberately stores hashes rather than raw prompts, responses, tool calls,
+// grader rationales, or provider errors. The database migration prevents UPDATE
+// and DELETE so a recorded verdict cannot be rewritten after the fact.
+model EvaluationRunRecord {
+  id                    String   @id
+  skillId               String
+  skillVersion          String
+  status                String
+  finalVerdict          String
+  passToTheK            Float
+  passAtK               Float
+  kValue                Int
+  totalCases            Int
+  casesPassingAllK      Int
+  casesPassingAtLeastOne Int
+  evidencePayload       String
+  evidenceSha256        String
+  startedAt             DateTime
+  completedAt           DateTime?
+  interruptedAt         DateTime?
+  createdAt             DateTime @default(now())
+
+  @@index([skillId, createdAt])
+  @@index([createdAt])
+}
+
 // ─── Admin ───────────────────────────────────────────────────────────────────
 
 model AdminAuditLog {

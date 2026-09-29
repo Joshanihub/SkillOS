@@ -16,6 +16,7 @@ import {
   defaultEvaluationStorage,
   type EvaluationCase,
   type EvaluationRun,
+  EvaluationEvidenceStorageError,
 } from "@/lib/evaluation";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 
@@ -35,10 +36,10 @@ export async function GET() {
   }
 
   try {
-    // List runs from in-memory evaluation storage
-    // Also include recent ValidationResult records from Prisma
+    // Both result history and validation history must be available. Returning an
+    // empty list after a database failure would be a false absence claim.
     const [storedRuns, validationResults] = await Promise.all([
-      defaultEvaluationStorage.listRunsForSkill("all").catch(() => []),
+      defaultEvaluationStorage.listRunsForSkill("all"),
       prisma.validationResult.findMany({
         take: 20,
         orderBy: { validatedAt: "desc" },
@@ -51,8 +52,16 @@ export async function GET() {
       validationHistory: validationResults,
     });
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : "Internal error";
-    return NextResponse.json({ error: msg, code: "INTERNAL_ERROR" }, { status: 500 });
+    console.error("[/api/admin/evaluations] history unavailable", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return NextResponse.json(
+      {
+        error: "Evaluation history is unavailable. The platform cannot confirm whether prior evaluation runs exist.",
+        code: "EVALUATION_HISTORY_UNAVAILABLE",
+      },
+      { status: 503 },
+    );
   }
 }
 
@@ -156,38 +165,66 @@ export async function POST(req: NextRequest) {
 
     const runResult: EvaluationRun = await runner.runEvaluation(testCases);
 
-    // Save to evaluation storage
+    // Persist evidence before reporting a completed model result. A real model
+    // response without durable evidence is not an auditable evaluation result.
     await defaultEvaluationStorage.saveRun(runResult);
 
-    // Also record in Prisma AdminAuditLog
-    await prisma.adminAuditLog.create({
-      data: {
-        adminId: session.user.id,
-        action: "skill.evaluate",
-        targetType: "skill",
-        targetId: skill.skillName,
-        after: JSON.stringify({
-          runId: runResult.id,
-          finalVerdict: runResult.finalVerdict,
-          passToTheK: runResult.passToTheK,
-          passAtK: runResult.passAtK,
-          kValue: runResult.kValue,
-        }),
-      },
-    }).catch(() => {
-      // Non-fatal if audit log is offline
-    });
+    // The durable evaluation receipt above is authoritative. Admin-event logging
+    // is recorded separately and its status is disclosed if that secondary log
+    // cannot be written.
+    let auditLogStatus: "recorded" | "unavailable" = "recorded";
+    try {
+      await prisma.adminAuditLog.create({
+        data: {
+          adminId: session.user.id,
+          action: "skill.evaluate",
+          targetType: "skill",
+          targetId: skill.skillName,
+          after: JSON.stringify({
+            runId: runResult.id,
+            finalVerdict: runResult.finalVerdict,
+            passToTheK: runResult.passToTheK,
+            passAtK: runResult.passAtK,
+            kValue: runResult.kValue,
+          }),
+        },
+      });
+    } catch (error: unknown) {
+      auditLogStatus = "unavailable";
+      console.error("[/api/admin/evaluations] admin event log unavailable", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
 
-    return NextResponse.json({ run: runResult }, { status: 201 });
+    return NextResponse.json({ run: runResult, auditLogStatus }, { status: 201 });
   } catch (error: unknown) {
+    if (error instanceof EvaluationEvidenceStorageError) {
+      console.error("[/api/admin/evaluations] durable evidence failure", {
+        errorName: error.name,
+        causeCode: typeof error.cause === "object" && error.cause && "code" in error.cause
+          ? String((error.cause as { code?: unknown }).code)
+          : undefined,
+      });
+      return NextResponse.json(
+        {
+          error: "Evaluation execution completed, but its durable evidence could not be recorded. No result has been published.",
+          code: "EVALUATION_EVIDENCE_UNAVAILABLE",
+        },
+        { status: 503 },
+      );
+    }
     if (error instanceof ModelProviderNotConfiguredError) {
       return NextResponse.json(
         { error: error.message, code: "MODEL_PROVIDER_UNAVAILABLE" },
         { status: 503 },
       );
     }
-    const msg = error instanceof Error ? error.message : "Evaluation failed";
-    console.error("[/api/admin/evaluations]", error);
-    return NextResponse.json({ error: msg, code: "EVALUATION_ERROR" }, { status: 500 });
+    console.error("[/api/admin/evaluations] evaluation failed", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return NextResponse.json(
+      { error: "Evaluation failed before a result was recorded.", code: "EVALUATION_ERROR" },
+      { status: 500 },
+    );
   }
 }

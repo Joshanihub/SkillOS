@@ -24,6 +24,7 @@ live. Features fail closed when their corresponding entries are absent.
 | Billing | Stripe | `BILLING_ENABLED=true`, Stripe secret/webhook keys, price IDs | Checkout, webhook, and customer portal succeed in Stripe test mode before live mode |
 | Billing | Paystack | Live secret key, currency, and matching plan codes plus minor-unit amounts | A test payment is independently verified before `PAYSTACK_BILLING_ENABLED=true` |
 | AI cost attribution | SkillOS database | `AI_COST_TRACKING_ENABLED=true`; verified per-model rates before enforcement | Admin AI Costs shows completed calls, with unknown prices labelled unpriced |
+| Durable evaluation evidence | SkillOS database; apply migration `20260929190000_add_evaluation_run_evidence` through `prisma migrate deploy` | Admin evaluation history loads and a real-provider evaluation records a receipt with `auditLogStatus: "recorded"` |
 | Email | Resend | `RESEND_API_KEY` and a verified sending domain | A transactional email is accepted and delivered |
 | Provider-specific connectors | GitHub, Slack, databases, M-Pesa, and others | User-owned credentials plus each provider's scopes and, for OAuth, callback/app setup | An explicit `test_connector` result reports `provider_verified` |
 
@@ -63,3 +64,7 @@ allowing an overage.
   probe exists; that is not a live integration guarantee.
 - Private founder media never becomes shared knowledge merely because its
   requested visibility is broader. A separate review/promotion flow is required.
+- Evaluation history reports unavailable rather than empty if the
+  `EvaluationRunRecord` migration has not been applied or its integrity check
+  fails. Do not represent the absence of a visible run as evidence that no run
+  occurred.

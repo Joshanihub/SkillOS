@@ -43,14 +43,16 @@ export default async function AdminEvaluationsPage() {
 
   // Load initial evaluation runs
   let initialRuns: Awaited<ReturnType<typeof defaultEvaluationStorage.listRunsForSkill>> = [];
+  let evaluationEvidenceUnavailable = false;
   try {
     initialRuns = await defaultEvaluationStorage.listRunsForSkill("all");
   } catch {
-    initialRuns = [];
+    evaluationEvidenceUnavailable = true;
   }
 
   // Load Prisma ValidationResult history
   let validationHistory: ValidationHistoryRecord[] = [];
+  let validationHistoryUnavailable = false;
   try {
     validationHistory = await prisma.validationResult.findMany({
       take: 20,
@@ -58,7 +60,7 @@ export default async function AdminEvaluationsPage() {
       include: { skill: { select: { skillName: true, displayName: true } } },
     });
   } catch {
-    validationHistory = [];
+    validationHistoryUnavailable = true;
   }
 
   return (
@@ -87,6 +89,8 @@ export default async function AdminEvaluationsPage() {
         <EvaluationDashboard
           skills={skills}
           initialRuns={initialRuns}
+          evaluationEvidenceUnavailable={evaluationEvidenceUnavailable}
+          validationHistoryUnavailable={validationHistoryUnavailable}
           validationHistory={validationHistory.map((v) => ({
             id: v.id,
             skillName: v.skill.skillName,
