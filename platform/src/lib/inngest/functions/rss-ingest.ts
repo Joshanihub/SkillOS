@@ -16,6 +16,7 @@
 
 import { inngest } from "../client";
 import { persistKnowledgeItems } from "@/lib/knowledge/persist";
+import { validateUrlSafety } from "@/lib/security/ssrf-guard";
 import type { KnowledgeItem } from "@/lib/knowledge/types";
 
 export interface RssFeedConfig {
@@ -181,6 +182,17 @@ export const scheduledRssIngest = inngest.createFunction(
 
       const res = await step.run(stepId, async () => {
         try {
+          // SSRF guard: reject feeds pointing to internal/private infrastructure
+          const safetyCheck = validateUrlSafety(feed.url);
+          if (!safetyCheck.safe) {
+            return {
+              feed: feed.name,
+              itemsFound: 0,
+              itemsStored: 0,
+              error: `SSRF_BLOCKED: ${safetyCheck.reason}`,
+            };
+          }
+
           const response = await fetch(feed.url, {
             headers: {
               "User-Agent": "SkillOS-KnowledgeIngest/1.0 (+https://skillos.dev/bot; bot@skillos.dev)",
@@ -210,9 +222,13 @@ export const scheduledRssIngest = inngest.createFunction(
             ? new Date(now.getTime() + feed.ttlDays * 24 * 60 * 60 * 1000)
             : null;
 
-          const knowledgeItems: KnowledgeItem[] = parsedItems.map((pi, idx) => ({
-            id: `rss-${Date.now()}-${idx}`,
-            sourceId: `rss:${feed.name.toLowerCase().replace(/\s+/g, "-")}`,
+          const feedSlug = feed.name.toLowerCase().replace(/\s+/g, "-");
+          const knowledgeItems: KnowledgeItem[] = parsedItems.map((pi) => {
+            // Stable, URL-derived ID so the persistence upsert deduplicates across cron runs
+            const stableId = `rss:${feedSlug}:${pi.url}`;
+            return {
+            id: stableId,
+            sourceId: stableId,
             sourceType: "feed",
             title: pi.title,
             content: pi.summary || `[Article title: ${pi.title}. Available at ${pi.url}]`,
@@ -225,7 +241,8 @@ export const scheduledRssIngest = inngest.createFunction(
               feedCategory: feed.category ?? "general",
               ingestedVia: "scheduled-rss",
             },
-          }));
+            };
+          });
 
           const storedCount = await persistKnowledgeItems(knowledgeItems, {
             expiresAt,

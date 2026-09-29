@@ -1,19 +1,82 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { redisGet } from "@/lib/redis-client";
 
 /**
- * REPAIR 7: System Health & Connectivity Endpoint
+ * REPAIR 7 / Phase 5: System Health & Connectivity Endpoint
  *
  * Public callers receive sanitized operational status without leaking internal database
  * counts (skillCount, memoryRecords) or system topology.
- * Authenticated admins receive comprehensive telemetry.
+ * Authenticated admins receive comprehensive telemetry including:
+ *   - Database connectivity and row counts
+ *   - Redis/Upstash availability (ping probe)
+ *   - Connector fleet health summary (total / healthy / degraded last 24h)
+ *   - MCP runtime reachability
+ *
  * Database connectivity failures return HTTP 503 with standardized RULE 7 error contract
  * and zero leaked credentials or raw SQLSTATE exceptions.
+ *
+ * 3AM Operational Test: every field is actionable — "degraded" tells you exactly
+ * which sub-system to look at first.
  */
+
+export const dynamic = "force-dynamic";
+
+/** Probe Redis availability — returns "connected", "unavailable", or "not_configured". */
+async function probeRedis(): Promise<"connected" | "unavailable" | "not_configured"> {
+  const hasRedis =
+    process.env.REDIS_URL ||
+    (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+  if (!hasRedis) return "not_configured";
+
+  try {
+    // A lightweight read is enough to confirm connectivity
+    await redisGet("__health_probe__");
+    return "connected";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/** Probe MCP runtime reachability — only included for admins. */
+async function probeMcpRuntime(): Promise<"connected" | "unavailable" | "not_configured"> {
+  const mcpUrl = process.env.MCP_SERVER_URL;
+  if (!mcpUrl) return "not_configured";
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3_000);
+    const res = await fetch(`${mcpUrl}/health`, {
+      signal: controller.signal,
+      cache: "no-store",
+    }).finally(() => clearTimeout(timeout));
+    return res.ok ? "connected" : "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/** Summarise connector fleet health over the last 24 h from testedAt timestamps. */
+async function connectorFleetSummary(): Promise<{
+  totalActive: number;
+  probedLast24h: number;
+  neverProbed: number;
+}> {
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  const [totalActive, probedLast24h, neverProbed] = await Promise.all([
+    prisma.userConnector.count({ where: { revokedAt: null } }),
+    prisma.userConnector.count({ where: { revokedAt: null, testedAt: { gte: cutoff } } }),
+    prisma.userConnector.count({ where: { revokedAt: null, testedAt: null } }),
+  ]);
+
+  return { totalActive, probedLast24h, neverProbed };
+}
+
 export async function GET() {
   try {
-    // Quick DB connectivity check
+    // Quick DB connectivity check — must succeed before anything else
     await prisma.$queryRaw`SELECT 1`;
 
     let isAdmin = false;
@@ -21,7 +84,7 @@ export async function GET() {
       const session = await auth();
       isAdmin = session?.user?.role === "admin";
     } catch {
-      // In standalone tests or unauthenticated contexts, default safely to public mode
+      // Unauthenticated or test context — default to public mode
       isAdmin = false;
     }
 
@@ -32,20 +95,40 @@ export async function GET() {
       timestamp: new Date().toISOString(),
     };
 
-    // Include detailed inventory telemetry if and only if caller is authenticated admin
     if (isAdmin) {
-      const [skillCount, memoryCount] = await Promise.all([
-        prisma.skill.count().catch(() => 0),
-        prisma.memoryRecord.count().catch(() => 0),
-      ]);
+      // Run extended probes concurrently — individual failures must not crash the endpoint
+      const [skillCount, memoryCount, redisStatus, mcpStatus, connectorSummary] =
+        await Promise.all([
+          prisma.skill.count().catch(() => 0),
+          prisma.memoryRecord.count().catch(() => 0),
+          probeRedis().catch(() => "unavailable" as const),
+          probeMcpRuntime().catch(() => "unavailable" as const),
+          connectorFleetSummary().catch(() => ({
+            totalActive: -1,
+            probedLast24h: -1,
+            neverProbed: -1,
+          })),
+        ]);
+
       responseData.skillCount = skillCount;
       responseData.skillsInRegistry = skillCount;
       responseData.memoryRecords = memoryCount;
+      responseData.redis = redisStatus;
+      responseData.mcpRuntime = mcpStatus;
+      responseData.connectors = connectorSummary;
+
+      // Derive overall platform status from sub-system probes
+      const hasDegradedDependency =
+        redisStatus === "unavailable" || mcpStatus === "unavailable";
+      if (hasDegradedDependency) {
+        responseData.status = "degraded";
+      }
     }
 
-    return NextResponse.json(responseData);
+    const httpStatus = responseData.status === "degraded" ? 207 : 200;
+    return NextResponse.json(responseData, { status: httpStatus });
   } catch (error: unknown) {
-    // REPAIR 7: Database exceptions sanitized; never expose raw error strings, credentials, or SQL details
+    // REPAIR 7: Database exceptions sanitized; never expose raw error strings, credentials, or SQL
     console.error("[Health API Error]", error);
     return NextResponse.json(
       {
