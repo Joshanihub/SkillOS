@@ -1089,19 +1089,30 @@ export async function POST(req: NextRequest) {
             prisma.memoryRecord.count().catch(() => 0),
           ]);
 
-          // Derive real platform status: the platform is only fully operational
-          // if the caller can reach activate_skill (requires authentication).
-          // An unauthenticated caller gets a degraded view — the registry works but
-          // skill activation does not, which is the platform's core promise.
-          const platformStatus = isAuthenticated ? "Operational" : "Partial — activate_skill requires authentication";
+          // Synthetic activation probe: verify the registry has at least one skill with loadable content.
+          // This detects silent content-column failures (empty DB content while registry metadata appears fine).
+          const activationProbe = await prisma.skill.findFirst({
+            where: { featureFlag: true, status: { not: "deprecated" }, content: { not: "" } },
+            select: { skillName: true, content: true },
+          }).catch(() => null);
+          const activationReady = activationProbe != null && (activationProbe.content?.trim().length ?? 0) > 100;
+
+          // Derive real platform status
+          const platformStatus = activationReady && isAuthenticated
+            ? "Operational"
+            : !activationReady
+            ? "Degraded — skill content probe failed; activate_skill will fail for all users"
+            : "Partial — activate_skill requires authentication";
+
           const toolsAvailable = isAuthenticated
             ? `${MCP_TOOLS.length} active runtime tools (all tools accessible)`
-            : "33 active runtime tools (discovery tools are public; activate_skill and write tools require authentication)";
+            : "Discovery tools are public; activate_skill and write tools require authentication";
 
           const healthReport = [
             "# SkillOS Platform Health",
             `- **Status:** ${platformStatus}`,
-            "- **Database:** Connected (Neon PostgreSQL)",
+            `- **Database:** Connected (Neon PostgreSQL)`,
+            `- **Skill Content Probe:** ${activationReady ? `✅ PASS (probe skill: \`${activationProbe?.skillName}\`)` : "❌ FAIL — no skill with loadable content found in registry"}`,
             `- **Authentication:** ${isAuthenticated ? `✅ Authenticated (role: ${caller.role}, plan: ${caller.plan})` : "🔒 Unauthenticated — activate_skill and all write tools are unavailable"}`,
             `- **Timestamp:** ${new Date().toISOString()}`,
             `- **Runtime Tools:** ${toolsAvailable}`,
@@ -1262,7 +1273,12 @@ export async function POST(req: NextRequest) {
 
           const keywords = domainSynonyms[skill.skillName] || [];
           for (const kw of keywords) {
-            if (qLower.includes(kw)) {
+            // Use word-boundary matching for single-word keywords to avoid cross-domain
+            // partial matches (e.g. "arch" inside "search" matching software_architect).
+            const kwRegex = kw.includes(" ")
+              ? new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")
+              : new RegExp(`(?<![a-z0-9_-])${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9_-])`, "i");
+            if (kwRegex.test(qLower)) {
               // Longer, multi-word matches carry higher weight than short single words
               const weight = kw.includes(" ") ? 30 : 20;
               score += weight;
@@ -1390,6 +1406,8 @@ export async function POST(req: NextRequest) {
             })),
             nextStep: validation.valid
               ? "Run skill_contribute to submit this validated artifact for human review."
+              : validation.issues.length > 0 && !validation.valid
+              ? "Resolve all substance issues flagged above before submitting. This artifact will be rejected on contribution."
               : validation.structuralValid
               ? "Resolve the substance and placeholder notices above before submitting."
               : "Add all missing SDS components and validate again.",
@@ -1440,7 +1458,12 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        const allowedSkillNames = caller.scope === "full" || caller.scope === "read_only"
+        // Scope check: API keys with comma-separated skill-name allowlists are checked here.
+        // OAuth JWT tokens carry IETF-style space-separated scopes ("mcp:read", "mcp:write",
+        // "mcp:admin") — these must be treated as full access, not skill-name filters.
+        // Session-authenticated callers always get scope: "full".
+        const isOAuthScope = /^mcp:/.test(caller.scope) || caller.scope.split(" ").every((s) => s.startsWith("mcp:"));
+        const allowedSkillNames = caller.scope === "full" || caller.scope === "read_only" || isOAuthScope
           ? null
           : caller.scope.split(",").map((scopeEntry) => scopeEntry.trim());
         if (allowedSkillNames && !allowedSkillNames.includes(record.skillName) && !allowedSkillNames.includes(skillName)) {

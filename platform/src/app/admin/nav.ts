@@ -12,6 +12,7 @@ import {
   UsersThree,
   Heartbeat,
   ShieldCheck,
+  Flask,
 } from "@phosphor-icons/react/dist/ssr";
 
 export const ADMIN_NAV = [
@@ -20,6 +21,7 @@ export const ADMIN_NAV = [
   { href: "/admin/health-scan", label: "Full Body Scan", icon: Heartbeat },
   { href: "/admin/users", label: "Users", icon: UsersThree },
   { href: "/admin/skills", label: "Skills", icon: Lightning },
+  { href: "/admin/evaluations", label: "Evaluations", icon: Flask },
   { href: "/admin/rate-limits", label: "Rate Limits", icon: Hash },
   { href: "/admin/review", label: "PR Review", icon: ClipboardText },
   { href: "/admin/analytics", label: "Analytics", icon: ChartLine },
