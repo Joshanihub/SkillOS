@@ -12,9 +12,16 @@ import { knowledgeIngest } from "@/lib/inngest/functions/knowledge-ingest";
 import { scheduledRssIngest } from "@/lib/inngest/functions/rss-ingest";
 import { founderKnowledgeMediaIngest } from "@/lib/inngest/functions/founder-knowledge-media";
 import { connectorHealthCheck } from "@/lib/inngest/functions/connector-health-check";
+import { knowledgeTtlCleanup } from "@/lib/inngest/functions/knowledge-ttl-cleanup";
 
 export const { GET, POST, PUT } = serve({
   client: inngest,
-  functions: [workflowRunner, knowledgeIngest, founderKnowledgeMediaIngest, scheduledRssIngest, connectorHealthCheck],
+  functions: [
+    workflowRunner,
+    knowledgeIngest,
+    founderKnowledgeMediaIngest,
+    scheduledRssIngest,
+    connectorHealthCheck,
+    knowledgeTtlCleanup,
+  ],
 });
-

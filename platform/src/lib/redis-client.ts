@@ -185,3 +185,57 @@ export async function redisDel(keys: string | string[]): Promise<boolean> {
 
   return deleted;
 }
+
+/**
+ * Atomically set a key only if it does not already exist (SET NX EX).
+ * Returns true if the key was newly set (first caller wins).
+ * Returns false if the key already existed (duplicate / replay).
+ *
+ * Used for webhook idempotency guards. Falls back gracefully to `true`
+ * (allow through) when no Redis backend is configured so that missing
+ * Redis never hard-blocks webhook processing.
+ */
+export async function redisSetNx(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+  // 1. Try IORedis SET NX EX
+  const ioClient = getIoRedisClient();
+  if (ioClient) {
+    try {
+      if (ioClient.status === "wait") {
+        await ioClient.connect().catch(() => null);
+      }
+      if (ioClient.status === "ready") {
+        const result = await ioClient.set(key, value, "EX", ttlSeconds, "NX");
+        // ioredis returns "OK" if set, null if key already existed
+        return result === "OK";
+      }
+    } catch {
+      // Fall through to Upstash
+    }
+  }
+
+  // 2. Try Upstash REST (SET key value EX ttl NX)
+  const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (upstashUrl && upstashToken) {
+    try {
+      const endpoint = `${upstashUrl}/set/${encodeURIComponent(key)}/${encodeURIComponent(value)}?ex=${ttlSeconds}&nx=true`;
+      const res = await fetch(endpoint, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${upstashToken}` },
+        signal: AbortSignal.timeout(1500),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        // Upstash returns {"result":"OK"} if set, {"result":null} if key existed
+        return json?.result === "OK";
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  // No Redis configured — allow through (fail open for availability)
+  // This is the correct trade-off: missing Redis must not block payments.
+  return true;
+}
+

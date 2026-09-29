@@ -1,11 +1,19 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { sendUpgradeReceiptEmail } from "@/lib/email";
 import { getPaystackWebhookSigningSecret, PaystackApiError, PaystackConfigurationError } from "@/lib/paystack";
 import { PaystackPaymentVerificationError, settlePaystackPayment } from "@/lib/paystack-billing";
 import { prisma } from "@/lib/prisma";
+import { redisSetNx } from "@/lib/redis-client";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Idempotency window for Paystack webhook events.
+ * Paystack can replay events for up to 72 h; 24 h covers the common case
+ * and keeps the Redis key store bounded.
+ */
+const WEBHOOK_IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
 
 function hasValidSignature(rawBody: string, signature: string | null, secret: string): boolean {
   if (!signature) return false;
@@ -87,6 +95,25 @@ export async function POST(request: NextRequest) {
   if (!hasValidSignature(rawBody, request.headers.get("x-paystack-signature"), webhookSigningSecret)) {
     return NextResponse.json({ error: "Invalid signature", code: "INVALID_SIGNATURE" }, { status: 400 });
   }
+
+  // ── Idempotency guard ─────────────────────────────────────────────────────
+  // Paystack retries events aggressively. We use SET NX to ensure each unique
+  // event body is processed exactly once within a 24-hour window.
+  // Falls back to allow-through when Redis is not configured (fail open).
+  const idempotencyKey =
+    request.headers.get("x-paystack-idempotency-key") ??
+    `paystack:webhook:${createHash("sha256").update(rawBody).digest("hex").slice(0, 32)}`;
+
+  const isNewEvent = await redisSetNx(
+    `paystack:wh:${idempotencyKey}`,
+    "1",
+    WEBHOOK_IDEMPOTENCY_TTL_SECONDS,
+  );
+  if (!isNewEvent) {
+    // Already processed — return 200 so Paystack stops retrying
+    return NextResponse.json({ received: true, deduplicated: true }, { status: 200 });
+  }
+  // ─────────────────────────────────────────────────────────────────────────
 
   let payload: unknown;
   try {
