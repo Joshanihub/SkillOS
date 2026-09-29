@@ -28,7 +28,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>("light");
 
   useEffect(() => {
-    const saved = localStorage.getItem("SkillOS Labs Inc-theme") as Theme | null;
+    const saved = localStorage.getItem("skillos-theme") as Theme | null;
     const preferred = window.matchMedia("(prefers-color-scheme: light)").matches
       ? "light"
       : "light";
@@ -46,7 +46,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const next: Theme = theme === "dark" ? "light" : "dark";
     setTheme(next);
     applyTheme(next);
-    localStorage.setItem("SkillOS Labs Inc-theme", next);
+    localStorage.setItem("skillos-theme", next);
   }
 
   return (

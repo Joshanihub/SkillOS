@@ -10,7 +10,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
 
     const data = await res.json();
     assert.equal(data.status, "ok");
-    assert.equal(data.service, "SkillOS Labs Inc-mcp-gateway");
+    assert.equal(data.service, "skillos-mcp-gateway");
     assert.equal(data.version, "3.1.0");
     assert.ok(data.toolsCount >= 25);
     assert.ok(Array.isArray(data.tools));
@@ -34,7 +34,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     const data = await res.json();
     assert.equal(data.jsonrpc, "2.0");
     assert.equal(data.id, 1);
-    assert.equal(data.result.serverInfo.name, "SkillOS Labs Inc-mcp-gateway");
+    assert.equal(data.result.serverInfo.name, "skillos-mcp-gateway");
     assert.equal(data.result.serverInfo.version, "3.1.0");
     assert.ok(data.result.capabilities.tools);
   });
@@ -206,7 +206,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
               deploymentId: "dep-test-1",
               model: "claude-sonnet-5",
               version: "1.0.0",
-              issuedBy: "admin@SkillOS Labs Inc.dev",
+              issuedBy: "admin@skillos.dev",
               issuedAt: "2026-09-24T00:00:00.000Z",
               reviewDate: "2026-12-01T00:00:00.000Z",
               authorizedDomains: ["customer_support"],

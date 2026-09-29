@@ -678,7 +678,7 @@ export async function GET() {
 
   return NextResponse.json({
     status: "ok",
-    service: "SkillOS Labs Inc-mcp-gateway",
+    service: "skillos-mcp-gateway",
     version: "3.1.0",
     protocolVersion: "2024-11-05",
     description: "SkillOS Labs Inc Model Context Protocol (MCP) Cloud Gateway",
@@ -756,7 +756,7 @@ export async function POST(req: NextRequest) {
           tools: { listChanged: false },
         },
         serverInfo: {
-          name: "SkillOS Labs Inc-mcp-gateway",
+          name: "skillos-mcp-gateway",
           version: "3.1.0",
         },
       },

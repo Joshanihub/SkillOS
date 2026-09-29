@@ -148,7 +148,7 @@ export default async function ApiKeysPage() {
   "mcpServers": {
     "SkillOS Labs Inc": {
       "command": "npx",
-      "args": ["-y", "SkillOS Labs Inc-cli", "serve"],
+      "args": ["-y", "skillos-cli", "serve"],
       "env": {
         "PLATFORM_API_URL": "https://founderskillos.xyz",
         "SKILLOS_API_KEY": "sk-os_your_key_here"

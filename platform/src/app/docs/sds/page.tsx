@@ -50,7 +50,7 @@ export default function SdsReferencePage() {
           </h1>
           <p style={{ fontSize: "var(--text-lg)", color: "var(--text-secondary)", lineHeight: 1.7, maxWidth: "54ch", marginBottom: "var(--space-6)" }}>
             Every skill in the SkillOS Labs Inc registry must satisfy all 13 SDS components.
-            The standard is machine-verifiable: <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>SkillOS Labs Inc validate</code> runs
+            The standard is machine-verifiable: <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>skillos validate</code> runs
             the admission gates locally before submission.
           </p>
           <div style={{ display: "flex", gap: "var(--space-3)" }}>
@@ -91,7 +91,7 @@ export default function SdsReferencePage() {
               The 13 Mandatory Components
             </h2>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.65, marginBottom: "var(--space-8)" }}>
-              Every component must be present and non-empty. <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>SkillOS Labs Inc validate</code> checks structural compliance;
+              Every component must be present and non-empty. <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>skillos validate</code> checks structural compliance;
               governance review checks semantic quality.
             </p>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>

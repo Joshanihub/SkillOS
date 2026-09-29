@@ -5,6 +5,8 @@
 > **Status:** Design complete. Implementation begins after MCP prerequisites (see Prerequisites section).
 > **Goal:** Turn the SkillOS Labs Inc registry from a collection of text files into a connectable, programmable runtime that any MCP-compatible client can activate.
 
+> **Historical design snapshot:** This document describes the initial four-tool proposal and is not the current implementation contract. The local runtime currently defines eight tools; the cloud gateway catalog is dynamic. Use `runtime/src/index.ts` for the local schema and a live `tools/list` response for cloud capabilities.
+
 ---
 
 ## The Core Insight
@@ -68,10 +70,10 @@ Backend Specialist (operating with upstream context)
 
 ## Implementation Language Decision
 
-| Option | Pros | Cons |
-|---|---|---|
-| **Python + FastMCP** | Fastest iteration, great ecosystem, easiest to prototype | TypeScript community is larger for MCP tooling |
-| **TypeScript + MCP SDK** | Native to the broader JS/TS ecosystem, easier for web-dev contributors | Slightly more boilerplate |
+| Option                   | Pros                                                                   | Cons                                           |
+| ------------------------ | ---------------------------------------------------------------------- | ---------------------------------------------- |
+| **Python + FastMCP**     | Fastest iteration, great ecosystem, easiest to prototype               | TypeScript community is larger for MCP tooling |
+| **TypeScript + MCP SDK** | Native to the broader JS/TS ecosystem, easier for web-dev contributors | Slightly more boilerplate                      |
 
 **Decision: TypeScript + MCP SDK**
 
@@ -220,7 +222,7 @@ The MCP server reads skills dynamically from the registry — no hardcoded skill
 // Pseudocode — implementation will use actual MCP SDK APIs
 
 async function loadSkillRegistry(registryPath: string): Promise<SkillMap> {
-  const tiers = ['tier-0', 'tier-1', 'tier-2', 'tier-3', 'tier-4'];
+  const tiers = ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4"];
   const skills: SkillMap = {};
 
   for (const tier of tiers) {
@@ -228,10 +230,10 @@ async function loadSkillRegistry(registryPath: string): Promise<SkillMap> {
     const files = await fs.readdir(tierPath);
 
     for (const file of files) {
-      if (file.endsWith('.md') && file !== '.gitkeep') {
-        const content = await fs.readFile(path.join(tierPath, file), 'utf-8');
+      if (file.endsWith(".md") && file !== ".gitkeep") {
+        const content = await fs.readFile(path.join(tierPath, file), "utf-8");
         const skill = parseSkillFile(content); // parses YAML frontmatter + 13 components
-        validateSDS(skill);                    // throws if any component missing
+        validateSDS(skill); // throws if any component missing
         skills[skill.skill_name] = skill;
       }
     }
@@ -245,7 +247,7 @@ async function loadSkillRegistry(registryPath: string): Promise<SkillMap> {
 
 ## Context Handoff Protocol
 
-When `chain_skills` passes context between skills, it uses the **Collaboration Contract** (Component 12) of the *upstream* skill to structure the handoff:
+When `chain_skills` passes context between skills, it uses the **Collaboration Contract** (Component 12) of the _upstream_ skill to structure the handoff:
 
 ```yaml
 # Example: Software Architect → Backend Specialist handoff
@@ -280,7 +282,8 @@ description: Full stack product build — from architecture to implementation
 version: 1.0.0
 steps:
   - skill: software_architect
-    context_fields_to_pass: [api_contract, recommended_patterns, constraints_from_upstream]
+    context_fields_to_pass:
+      [api_contract, recommended_patterns, constraints_from_upstream]
 
   - skill: backend_specialist
     context_fields_to_pass: [database_recommendations, api_implementation_notes]
@@ -305,7 +308,8 @@ interface SessionContext {
   workflow: string[] | null;
   current_step: number;
   accumulated_context: Record<string, unknown>; // grows as skills hand off
-  constraints_carried: {                        // persists across all steps
+  constraints_carried: {
+    // persists across all steps
     regional_context: string[];
     compliance: string[];
     temperature_mode: string;
@@ -319,12 +323,12 @@ interface SessionContext {
 
 ## Deployment Plan
 
-| Option | Cost | Latency | Recommended For |
-|---|---|---|---|
-| Railway | ~$5/mo | Low | Development and community launch |
-| Fly.io | ~$3/mo | Low (edge) | Production v3.0 launch |
-| Vercel Serverless | Free tier | Cold starts | Prototyping only |
-| Self-hosted | ~$0 | Depends | Enterprise / privacy-sensitive |
+| Option            | Cost      | Latency     | Recommended For                  |
+| ----------------- | --------- | ----------- | -------------------------------- |
+| Railway           | ~$5/mo    | Low         | Development and community launch |
+| Fly.io            | ~$3/mo    | Low (edge)  | Production v3.0 launch           |
+| Vercel Serverless | Free tier | Cold starts | Prototyping only                 |
+| Self-hosted       | ~$0       | Depends     | Enterprise / privacy-sensitive   |
 
 **Recommendation:** Railway for v3.0 launch (simplest deployment pipeline, clear pricing). Migrate to Fly.io for multi-region edge deployment in v3.5 when latency to African/Asian users matters.
 
@@ -337,28 +341,28 @@ The runtime enforces the SDS at activation time — not just at PR review time:
 ```typescript
 function validateSDS(skill: ParsedSkill): void {
   const REQUIRED_COMPONENTS = [
-    'identity',           // Component 2
-    'knowledge_taxonomy', // Component 3
-    'capability_boundaries', // Component 4
-    'decision_engine',    // Component 5
-    'constraint_matrix',  // Component 6
-    'failure_mode_library', // Component 7
-    'quality_gates',      // Component 8
-    'output_templates',   // Component 9
-    'ethical_constraints', // Component 10
-    'safety_layer',       // Component 11
-    'collaboration_contract', // Component 12
-    'validation_record',  // Component 13
+    "identity", // Component 2
+    "knowledge_taxonomy", // Component 3
+    "capability_boundaries", // Component 4
+    "decision_engine", // Component 5
+    "constraint_matrix", // Component 6
+    "failure_mode_library", // Component 7
+    "quality_gates", // Component 8
+    "output_templates", // Component 9
+    "ethical_constraints", // Component 10
+    "safety_layer", // Component 11
+    "collaboration_contract", // Component 12
+    "validation_record", // Component 13
   ];
 
   const missing = REQUIRED_COMPONENTS.filter(
-    component => !skill.components[component]
+    (component) => !skill.components[component],
   );
 
   if (missing.length > 0) {
     throw new SDSValidationError(
-      `Skill '${skill.skill_name}' is missing SDS components: ${missing.join(', ')}. ` +
-      `Cannot activate an incomplete skill.`
+      `Skill '${skill.skill_name}' is missing SDS components: ${missing.join(", ")}. ` +
+        `Cannot activate an incomplete skill.`,
     );
   }
 }
@@ -387,5 +391,5 @@ Once the MCP prerequisites are complete:
 
 ---
 
-*docs/MCP-ARCHITECTURE.md · SkillOS Labs Inc v3.0 Runtime Design · MIT License*
-*Last updated: 2026-07-19*
+_docs/MCP-ARCHITECTURE.md · SkillOS Labs Inc v3.0 Runtime Design · MIT License_
+_Last updated: 2026-07-19_

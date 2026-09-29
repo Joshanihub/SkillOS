@@ -5,9 +5,9 @@ import { buildRemoteMcpConfig, GET } from "./route";
 
 describe("MCP config route (/api/mcp/config)", () => {
   it("does not export a shared MCP token or unverified local connector configuration", () => {
-    const payload = JSON.stringify(buildRemoteMcpConfig("https://SkillOS Labs Inc.example"));
+    const payload = JSON.stringify(buildRemoteMcpConfig("https://skillos.example"));
 
-    assert.match(payload, /https:\/\/SkillOS Labs Inc\.example\/api\/mcp/);
+    assert.match(payload, /https:\/\/skillos\.example\/api\/mcp/);
     assert.equal(payload.includes("MCP_AUTH_TOKEN"), false);
     assert.equal(payload.includes("Authorization"), false);
     assert.equal(payload.includes("server-github"), false);

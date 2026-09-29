@@ -211,7 +211,7 @@ export async function POST(req: NextRequest) {
     // Surface quota warning in response headers so clients can surface it
     if (entitlement.reason === "quota_warning" && entitlement.warningMessage) {
       const res = NextResponse.json(response);
-      res.headers.set("X-SkillOS Labs Inc-Quota-Warning", entitlement.warningMessage);
+      res.headers.set("X-SkillOS-Quota-Warning", entitlement.warningMessage);
       return res;
     }
 

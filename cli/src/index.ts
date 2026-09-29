@@ -13,9 +13,9 @@ import { activateCommand } from "./commands/activate";
 
 const program = new Command();
 program
-  .name("SkillOS Labs Inc")
+  .name("skillos")
   .description("SkillOS Labs Inc Command Line Interface & Automated MCP Connector")
-  .version("1.3.2");
+  .version("1.3.3");
 
 /* ── install / connect ── */
 program
@@ -133,12 +133,14 @@ program
           cmd = "npx";
           args = ["tsx", httpTs];
         } else {
-          cmd = "npx";
-          args = ["-y", "SkillOS Labs Inc-mcp-server"];
+          console.error(chalk.red("HTTP/SSE mode requires the runtime source checkout; the published skillos-mcp-server package currently provides stdio only."));
+          process.exitCode = 1;
+          return;
         }
       } catch {
-        cmd = "npx";
-        args = ["-y", "SkillOS Labs Inc-mcp-server"];
+        console.error(chalk.red("HTTP/SSE mode could not find the local runtime server. Run `npm run http` from the runtime directory."));
+        process.exitCode = 1;
+        return;
       }
     } else {
       try {
@@ -151,11 +153,11 @@ program
           args = ["tsx", runtimeTs];
         } else {
           cmd = "npx";
-          args = ["-y", "SkillOS Labs Inc-mcp-server"];
+          args = ["-y", "skillos-mcp-server"];
         }
       } catch {
         cmd = "npx";
-        args = ["-y", "SkillOS Labs Inc-mcp-server"];
+        args = ["-y", "skillos-mcp-server"];
       }
     }
 

@@ -106,14 +106,14 @@ export async function dispatchDecisionAuditEvent(
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "User-Agent": "SkillOS Labs Inc-AuditStream/1.0",
-    "X-SkillOS Labs Inc-Event": payloadObj.eventType,
-    "X-SkillOS Labs Inc-Delivery": payloadObj.eventId,
-    "X-SkillOS Labs Inc-Timestamp": payloadObj.timestamp,
+    "User-Agent": "SkillOS-AuditStream/1.0",
+    "X-SkillOS-Event": payloadObj.eventType,
+    "X-SkillOS-Delivery": payloadObj.eventId,
+    "X-SkillOS-Timestamp": payloadObj.timestamp,
   };
 
   if (signature) {
-    headers["X-SkillOS Labs Inc-Signature"] = signature;
+    headers["X-SkillOS-Signature"] = signature;
   }
 
   try {

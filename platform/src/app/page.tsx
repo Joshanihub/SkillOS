@@ -457,7 +457,7 @@ export default async function HomePage() {
   "mcpServers": {
     "SkillOS Labs Inc": {
       "command": "npx",
-      "args": ["-y", "SkillOS Labs Inc-cli", "serve"]
+      "args": ["-y", "skillos-cli", "serve"]
     }
   }
 }`}</code></pre>
@@ -468,7 +468,7 @@ export default async function HomePage() {
           <RevealSection delay={0.1}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "var(--space-4)", marginTop: "var(--space-6)" }}>
               {[
-                { step: "01", title: "Install the CLI", desc: "npm install -g SkillOS Labs Inc-cli — then run SkillOS Labs Inc install to auto-configure your AI client." },
+                { step: "01", title: "Install the CLI", desc: "npm install -g skillos-cli — then run skillos install to auto-configure your AI client." },
                 { step: "02", title: "Configure MCP", desc: "One JSON block in your client's MCP configuration. The CLI writes it for you automatically." },
                 { step: "03", title: "Activate skills", desc: 'Say "activate the Backend Specialist" and start working. No local setup required.' },
               ].map((s) => (

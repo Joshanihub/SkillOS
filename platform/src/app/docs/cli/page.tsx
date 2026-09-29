@@ -9,15 +9,15 @@ import {
 export const metadata: Metadata = {
   title: "CLI Reference — SkillOS Labs Inc",
   description:
-    "Complete reference for the SkillOS Labs Inc-cli package: every command, flag, exit code, and example.",
+    "Complete reference for the skillos-cli package: every command, flag, exit code, and example.",
 };
 
 /* ── Data ─────────────────────────────────────────────────────────────────── */
 
 const COMMANDS = [
   {
-    cmd: "SkillOS Labs Inc install",
-    usage: "SkillOS Labs Inc install [--client <name>] [--all] [--dry-run] [--force]",
+    cmd: "skillos install",
+    usage: "skillos install [--client <name>] [--all] [--dry-run] [--force]",
     desc: "Auto-detects supported AI clients (Claude Desktop, Antigravity/Gemini CLI, Cursor, Windsurf, Zed, Continue, Cline, Warp, Amp, Goose) on the current machine and writes the MCP server config to each client's config file. Existing files receive timestamped backups; malformed or incompatible JSON is left unchanged.",
     flags: [
       { flag: "--client <name>", desc: "Target a specific client: claude | antigravity | cursor | cursor-global | vscode | windsurf | zed | continue | cline | warp | amp | goose" },
@@ -25,7 +25,7 @@ const COMMANDS = [
       { flag: "--dry-run", desc: "Preview target paths and entries without creating files, directories, or backups" },
       { flag: "--force", desc: "Replace an existing SkillOS Labs Inc or connector entry; otherwise it is preserved" },
     ],
-    example: `$ SkillOS Labs Inc install
+    example: `$ skillos install
   Detected: Claude Desktop, Antigravity, Cursor
   Writing MCP config…
   ✓ Installed for Claude Desktop
@@ -33,25 +33,25 @@ const COMMANDS = [
   ✓ Installed for Cursor`,
   },
   {
-    cmd: "SkillOS Labs Inc list",
-    usage: "SkillOS Labs Inc list [--tier <0-4>] [--vertical <name>] [--json]",
+    cmd: "skillos list",
+    usage: "skillos list [--tier <0-4>] [--vertical <name>] [--json]",
     desc: "Fetches the live registry from founderskillos.xyz/api/skills and prints all available skills.",
     flags: [
       { flag: "--tier <n>", desc: "Filter by SDS tier (0–4)" },
       { flag: "--vertical <name>", desc: "Filter by vertical (e.g. healthcare, fintech, legal)" },
       { flag: "--json", desc: "Output as newline-delimited JSON for scripting" },
     ],
-    example: `$ SkillOS Labs Inc list --tier 2
+    example: `$ skillos list --tier 2
   senior-rails-engineer    tier:2  Software Engineering
   ui-design-critic         tier:2  Design
   industry-intelligence    tier:2  Cross-vertical`,
   },
   {
-    cmd: "SkillOS Labs Inc inspect",
-    usage: "SkillOS Labs Inc inspect <slug>",
+    cmd: "skillos inspect",
+    usage: "skillos inspect <slug>",
     desc: "Fetches the full SDS manifest for a skill by slug. Displays tier, vertical, tools, prompt template, and all 13 SDS component statuses.",
     flags: [],
-    example: `$ SkillOS Labs Inc inspect senior-rails-engineer
+    example: `$ skillos inspect senior-rails-engineer
   Name:     Senior Rails Engineer
   Tier:     2 (Technology)
   Vertical: Software Engineering
@@ -59,45 +59,45 @@ const COMMANDS = [
   SDS:      13/13 components present`,
   },
   {
-    cmd: "SkillOS Labs Inc validate",
-    usage: "SkillOS Labs Inc validate <path>",
+    cmd: "skillos validate",
+    usage: "skillos validate <path>",
     desc: "Validates a local SDS YAML or Markdown file against the SDS v1.1 schema and admission tests. Prints pass/fail for each of the 13 gates.",
     flags: [
       { flag: "--strict", desc: "Fail on warnings in addition to errors" },
       { flag: "--json", desc: "Output results as JSON" },
     ],
-    example: `$ SkillOS Labs Inc validate my-skill.sds.yml
+    example: `$ skillos validate my-skill.sds.yml
   ✓ schema valid
   ✓ tier requirements satisfied
   ✓ all 3 admission tests passed
   ✓ Skill is ready to submit`,
   },
   {
-    cmd: "SkillOS Labs Inc serve",
-    usage: "SkillOS Labs Inc serve [--port <n>] [--stdio]",
+    cmd: "skillos serve",
+    usage: "skillos serve [--port <n>] [--stdio]",
     desc: "Starts the SkillOS Labs Inc MCP runtime locally. Defaults to stdio transport (used by Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ clients). Use --port for HTTP/SSE transport.",
     flags: [
       { flag: "--stdio", desc: "stdio transport (default — used by Claude, Cursor, Antigravity, & 12+ tools)" },
       { flag: "--port <n>", desc: "HTTP/SSE transport on the specified port" },
     ],
-    example: `$ SkillOS Labs Inc serve
+    example: `$ skillos serve
   [SkillOS Labs Inc MCP] Connected via stdio
   [SkillOS Labs Inc MCP] 8 tools registered`,
   },
   {
-    cmd: "SkillOS Labs Inc doctor",
-    usage: "SkillOS Labs Inc doctor",
+    cmd: "skillos doctor",
+    usage: "skillos doctor",
     desc: "Runs a full diagnostic: verifies the MCP runtime is reachable, performs a JSON-RPC handshake, and lists all registered tools with their response times.",
     flags: [],
-    example: `$ SkillOS Labs Inc doctor
+    example: `$ skillos doctor
   ✓ Runtime reachable
   ✓ JSON-RPC handshake ok (988ms)
   ✓ 8 tools discovered
     activate_skill, list_skills, query_memory …`,
   },
   {
-    cmd: "SkillOS Labs Inc connectors",
-    usage: "SkillOS Labs Inc connectors <list|connect|disconnect|test> [slug]",
+    cmd: "skillos connectors",
+    usage: "skillos connectors <list|connect|disconnect|test> [slug]",
     desc: "Manage external tool connectors (GitHub, Notion, Jira, Slack, Linear, Google Drive). Uses OAuth 2.0 — no credentials stored locally.",
     flags: [
       { flag: "list", desc: "Show all connectors and their connection status" },
@@ -105,11 +105,11 @@ const COMMANDS = [
       { flag: "disconnect <slug>", desc: "Revoke and remove the connector token" },
       { flag: "test <slug>", desc: "Send a live test request to verify the connection" },
     ],
-    example: `$ SkillOS Labs Inc connectors list
+    example: `$ skillos connectors list
   github      ● connected  (repo, issues)
   notion      ○ not connected
 
-$ SkillOS Labs Inc connectors connect notion
+$ skillos connectors connect notion
   Opening browser for OAuth …
   ✓ Notion connected — scope: pages, databases`,
   },
@@ -184,23 +184,23 @@ export default function CliReferencePage() {
           <div style={S.eyebrow}>CLI Reference</div>
           <h1 style={S.h1}>
             <Terminal size={32} weight="duotone" style={{ color: "var(--accent)", marginRight: "var(--space-3)", verticalAlign: "middle" }} />
-            SkillOS Labs Inc-cli
+            skillos-cli
           </h1>
           <p style={S.lead}>
             The SkillOS Labs Inc command-line interface. Install globally with{" "}
             <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.9em", background: "var(--surface-2)", padding: "1px 6px", borderRadius: 4, border: "1px solid var(--border-subtle)" }}>
-              npm install -g SkillOS Labs Inc-cli
+              npm install -g skillos-cli
             </code>{" "}
             or run one-off with{" "}
             <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.9em", background: "var(--surface-2)", padding: "1px 6px", borderRadius: 4, border: "1px solid var(--border-subtle)" }}>
-              npx -y SkillOS Labs Inc-cli
+              npx -y skillos-cli
             </code>.
           </p>
           <div style={{ display: "flex", gap: "var(--space-3)" }}>
             <Link href="/docs/getting-started" style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", padding: "var(--space-2) var(--space-4)", background: "var(--accent)", color: "#fff", fontWeight: 650, fontSize: "var(--text-sm)", borderRadius: "var(--radius-md)", textDecoration: "none" }}>
               Interactive tutorial <ArrowRight size={13} weight="bold" />
             </Link>
-            <a href="https://www.npmjs.com/package/SkillOS Labs Inc-cli" target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", padding: "var(--space-2) var(--space-4)", background: "transparent", color: "var(--text-primary)", fontWeight: 600, fontSize: "var(--text-sm)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-default)", textDecoration: "none" }}>
+            <a href="https://www.npmjs.com/package/skillos-cli" target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", padding: "var(--space-2) var(--space-4)", background: "transparent", color: "var(--text-primary)", fontWeight: 600, fontSize: "var(--text-sm)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-default)", textDecoration: "none" }}>
               npm page
             </a>
           </div>

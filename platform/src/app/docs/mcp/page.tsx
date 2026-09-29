@@ -5,18 +5,18 @@ import { Plugs, ArrowLeft } from "@phosphor-icons/react/dist/ssr";
 export const metadata: Metadata = {
   title: "MCP Integration — SkillOS Labs Inc",
   description:
-    "Model Context Protocol deep-dive: the 25-tool cloud gateway, 8-tool local runtime, JSON-RPC 2.0 handshake sequence, transports, and client configuration.",
+    "Model Context Protocol guide for the SkillOS Labs Inc cloud gateway and local runtime, including transports and client configuration.",
 };
 
 const TOOLS = [
-  { name: "activate_skill", desc: "Retrieve the full SDS governance system prompt for a named skill. Core tool — called on every skill activation." },
-  { name: "list_skills", desc: "Query the live registry with tier, domain, and text search filters. Returns slug, name, tier, vertical, and access level." },
-  { name: "query_memory", desc: "Search the project memory layer by tag, tags array, or full-text. Returns structured MemoryRecord objects." },
-  { name: "store_memory", desc: "Persist a new memory record with content, optional tags, and metadata. Scoped to the authenticated user." },
-  { name: "test_connector", desc: "Run a live connectivity test on a named connector (github, notion, jira, slack, linear, gdrive). Returns latency and status." },
-  { name: "get_decision_summary", desc: "Return real-time alignment statistics from the Decision Ledger. Requires ≥10 evidence records." },
-  { name: "ingest_knowledge", desc: "Queue an async knowledge ingestion job (URL scrape or raw text). Returns a job ID immediately." },
-  { name: "get_platform_health", desc: "Return current platform health: database status, skill count, rate-limit headroom. Admin-only full telemetry." },
+  { name: "list_skills", desc: "List available bundled skills with optional tier and domain filters; reports SDS compliance." },
+  { name: "activate_skill", desc: "Activate an SDS-valid skill. Premium access requires a valid API key in the tool arguments." },
+  { name: "get_skill_info", desc: "Inspect a skill's metadata, typed collaboration contract, and SDS compliance." },
+  { name: "chain_skills", desc: "Run an ordered skill sequence with context handoffs and propagated constraints." },
+  { name: "create_workflow", desc: "Recommend a multi-skill workflow without activating skills or persisting a workflow." },
+  { name: "get_skill_routing", desc: "Route a request to the best-matching skill using local domain signals." },
+  { name: "list_connectors", desc: "List connector types and their local environment readiness." },
+  { name: "test_connector", desc: "Test a supported connector using the credentials available to the runtime." },
 ];
 
 const CLIENTS: Array<{ name: string; path: string; config: string }> = [
@@ -27,7 +27,7 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
   "mcpServers": {
     "SkillOS Labs Inc": {
       "command": "npx",
-      "args": ["-y", "SkillOS Labs Inc-cli", "serve"]
+      "args": ["-y", "skillos-cli", "serve"]
     }
   }
 }`,
@@ -37,9 +37,9 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
     path: "~/Library/Application Support/Claude/claude_desktop_config.json",
     config: `{
   "mcpServers": {
-    "SkillOS Labs Inc": {
+    "skillos": {
       "command": "npx",
-      "args": ["-y", "SkillOS Labs Inc-cli", "serve"]
+      "args": ["-y", "skillos-cli", "serve"]
     }
   }
 }`,
@@ -51,7 +51,7 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
   "mcpServers": {
     "SkillOS Labs Inc": {
       "command": "npx",
-      "args": ["-y", "SkillOS Labs Inc-cli", "serve"]
+      "args": ["-y", "skillos-cli", "serve"]
     }
   }
 }`,
@@ -64,7 +64,7 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
     "SkillOS Labs Inc": {
       "command": {
         "path": "npx",
-        "args": ["-y", "SkillOS Labs Inc-cli", "serve"]
+        "args": ["-y", "skillos-cli", "serve"]
       }
     }
   }
@@ -77,7 +77,19 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
   "mcpServers": {
     "SkillOS Labs Inc": {
       "command": "npx",
-      "args": ["-y", "SkillOS Labs Inc-cli", "serve"]
+      "args": ["-y", "skillos-cli", "serve"]
+    }
+  }
+}`,
+  },
+  {
+    name: "VS Code / Cline / Roo",
+    path: ".vscode/mcp.json",
+    config: `{
+  "mcpServers": {
+    "skillos": {
+      "command": "npx",
+      "args": ["-y", "skillos-cli", "serve"]
     }
   }
 }`,
@@ -87,7 +99,7 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
     path: "Claude Desktop → Connectors → Add Custom Connector",
     config: `{
   "url": "https://founderskillos.xyz/api/mcp",
-          "authentication": "Authorization: Bearer <api_key>",
+  "authentication": "OAuth or user-scoped API key",
   "transport": "Streamable HTTP"
 }`,
   },
@@ -110,8 +122,8 @@ export default function McpIntegrationPage() {
             MCP Integration
           </h1>
           <p style={{ fontSize: "var(--text-lg)", color: "var(--text-secondary)", lineHeight: 1.7, maxWidth: "54ch", marginBottom: "var(--space-6)" }}>
-            SkillOS Labs Inc has two MCP surfaces: the cloud gateway currently advertises 25 tools,
-            while the local standalone runtime exposes 8 tools over stdio. The local runtime
+            SkillOS Labs Inc has two MCP surfaces: the cloud gateway exposes its current catalog
+            through tools/list, while the local standalone runtime exposes 8 tools over stdio. The local runtime
             supports stdio transport and the cloud gateway supports Streamable HTTP.
           </p>
         </div>
@@ -124,11 +136,10 @@ export default function McpIntegrationPage() {
           <div style={{ marginBottom: "var(--space-16)" }}>
             <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-5)" }}>Architecture</h2>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
-              The MCP runtime (<code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>SkillOS Labs Inc-cli serve</code>) runs as a child
+              The MCP runtime (<code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>skillos-cli serve</code>) runs as a child
               process spawned by the AI client. It communicates over stdin/stdout using JSON-RPC 2.0.
-              On first connection it fetches the skill registry from
-              {" "}<code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>founderskillos.xyz/api/skills</code>{" "}
-              and caches it in-process. Subsequent activations are served from the cache.
+              At startup it loads the registry bundled with the runtime. It hydrates private platform registry content
+              only when the bundled registry is unavailable and a valid <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>SKILLOS_API_KEY</code> is configured.
             </p>
 
             {/* Handshake sequence */}
@@ -149,11 +160,10 @@ export default function McpIntegrationPage() {
 → Client sends:   tools/list
 ← Server responds: 8 local-runtime tools with inputSchema for each
 
-→ Client sends:   tools/call { name: "activate_skill", arguments: { skillName: "senior-rails-engineer" } }
+→ Client sends:   tools/call { name: "activate_skill", arguments: { skill_name: "senior-rails-engineer" } }
 ← Server responds: { content: [{ type: "text", text: "<full SDS system prompt>" }] }
 
-Total handshake time: ~988ms (cold, including registry fetch)
-Subsequent tool calls: <50ms (warm cache)`}
+Tool latency varies by operation, registry state, and upstream provider.`}
               </pre>
             </div>
           </div>
@@ -181,9 +191,9 @@ Subsequent tool calls: <50ms (warm cache)`}
               Client Configuration
             </h2>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.65, marginBottom: "var(--space-6)" }}>
-              The{" "}
-              <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>SkillOS Labs Inc install</code>
-              {" "}command writes these automatically. For manual setup, add the following to your client&apos;s config file and restart.
+              Run{" "}
+              <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>npx -y skillos-cli@latest install</code>
+              {" "}to write the selected client&apos;s config. The installer uses each client&apos;s current config format.
             </p>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
               {CLIENTS.map((c) => (
@@ -215,10 +225,9 @@ Subsequent tool calls: <50ms (warm cache)`}
             <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65 }}>
               <strong>stdio (default)</strong> — The runtime is spawned as a child process. No port needed.
               Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 14+ AI tools use this mode. Start with{" "}
-              <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>npx -y SkillOS Labs Inc-cli serve</code>.
+              <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>npx -y skillos-cli serve</code>.
               <br /><br />
-              <strong>HTTP/SSE</strong> — For custom integrations or remote clients, run{" "}
-              <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>SkillOS Labs Inc serve --port 3001</code>.
+              <strong>HTTP/SSE</strong> — For a self-hosted remote runtime, run <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>cd runtime; npm run http</code> with a strong <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>MCP_AUTH_TOKEN</code> configured.
               The cloud gateway at{" "}
               <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>founderskillos.xyz/api/mcp</code>
               {" "}exposes a public HTTP endpoint (authentication required for premium tools).

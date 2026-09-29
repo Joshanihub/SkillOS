@@ -174,7 +174,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
   }
 
   function copyInstallCommand() {
-    navigator.clipboard.writeText("npx SkillOS Labs Inc-cli@latest install --with-connectors");
+    navigator.clipboard.writeText("npx skillos-cli@latest install --with-connectors");
     setCopiedCommand(true);
     setTimeout(() => setCopiedCommand(false), 2000);
   }
@@ -356,7 +356,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   }}
                 >
                   <code style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--accent, #e8601f)", fontWeight: 600, fontFamily: "monospace" }}>
-                    npx SkillOS Labs Inc-cli@latest install --with-connectors
+                    npx skillos-cli@latest install --with-connectors
                   </code>
                   <button
                     type="button"

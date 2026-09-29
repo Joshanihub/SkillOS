@@ -18,7 +18,7 @@ export function computeContentDigest(content: string): string {
 /**
  * Signs skill content with a trusted secret or key.
  */
-export function signSkillContent(content: string, secret: string, signer: string = "SkillOS Labs Inc-registry"): string {
+export function signSkillContent(content: string, secret: string, signer: string = "skillos-registry"): string {
   const digest = computeContentDigest(content);
   const hmac = createHmac("sha256", secret).update(digest).digest("hex");
   return `sig:v1:${signer}:${hmac}`;

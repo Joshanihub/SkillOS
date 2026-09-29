@@ -28,7 +28,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 for ($attempt = 1; $attempt -le 20; $attempt += 1) {
-  $health = docker inspect --format '{{.State.Health.Status}}' SkillOS Labs Inc-integration-postgres 2>$null
+  $health = docker inspect --format '{{.State.Health.Status}}' skillos-integration-postgres 2>$null
   if ($health -eq "healthy") {
     Write-Output "SkillOS Labs Inc integration PostgreSQL is healthy at 127.0.0.1:54329."
     exit 0

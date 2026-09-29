@@ -97,7 +97,7 @@ function buildMcpClient(): { client: Client; transport: SSEClientTransport } {
   });
 
   const client = new Client(
-    { name: "SkillOS Labs Inc-platform", version: "1.0.0" },
+    { name: "skillos-platform", version: "1.0.0" },
     { capabilities: {} },
   );
 

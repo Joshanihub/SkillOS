@@ -4,7 +4,7 @@
  * Wraps the existing MCP server with an Express HTTP listener using
  * Server-Sent Events (SSE). This is the production transport for the
  * Railway mcp-runtime service. The stdio server (index.ts) remains
- * intact for local dev use via `SkillOS Labs Inc serve`.
+ * intact for local dev use via `skillos serve`.
  *
  * Architecture:
  *   platform (Railway) ──HTTP/SSE──► mcp-runtime (Railway, port 8080)
@@ -93,7 +93,7 @@ const activeTransports = new Map<string, SSEServerTransport>();
 app.get("/health", (_req: Request, res: Response) => {
   res.json({
     status: "ok",
-    service: "SkillOS Labs Inc-mcp-runtime",
+    service: "skillos-mcp-runtime",
     protocolVersion: "2026-07-28",
     spec: "MCP Spec 2026-07-28 (stateless HTTP-first)",
     timestamp: new Date().toISOString(),

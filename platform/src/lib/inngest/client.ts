@@ -8,6 +8,6 @@
 import { Inngest } from "inngest";
 
 export const inngest = new Inngest({
-  id: "SkillOS Labs Inc-platform",
+  id: "skillos-platform",
   name: "SkillOS Labs Inc Platform",
 });

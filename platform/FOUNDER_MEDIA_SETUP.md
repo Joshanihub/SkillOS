@@ -12,7 +12,7 @@ later reads the private object and sends it to OpenAI for extraction.
   application-server bandwidth bill. Create a dedicated bucket and a dedicated
   API token scoped to that bucket's Object Read and Object Write permissions.
 - **OpenAI** is the implemented extraction provider. `gpt-transcribe` handles
-  voice notes; `OPENAI_VISION_MODEL` (default `gpt-4.1-mini`) handles photos via
+  voice notes; `OPENAI_VISION_MODEL` (default `o4-mini`) handles photos via
   the Responses API. This uses the existing `OPENAI_API_KEY`.
 - **Tavily** remains the URL/video extraction provider. It is unrelated to
   photo or voice-note processing.
@@ -29,9 +29,9 @@ Set the following as server-side production and preview environment variables:
 R2_ACCOUNT_ID=your-cloudflare-account-id
 R2_ACCESS_KEY_ID=your-bucket-scoped-access-key
 R2_SECRET_ACCESS_KEY=your-bucket-scoped-secret
-R2_BUCKET_NAME=SkillOS Labs Inc-founder-media
+R2_BUCKET_NAME=skillos-founder-media
 OPENAI_API_KEY=your-openai-server-key
-OPENAI_VISION_MODEL=gpt-4.1-mini
+OPENAI_VISION_MODEL=o4-mini
 ```
 
 Never prefix these variables with `NEXT_PUBLIC_`. Rotate the R2 token if it is
@@ -47,7 +47,10 @@ production configuration if it is no longer needed.
 ```json
 [
   {
-    "AllowedOrigins": ["https://your-production-domain.example", "http://localhost:3000"],
+    "AllowedOrigins": [
+      "https://your-production-domain.example",
+      "http://localhost:3000"
+    ],
     "AllowedMethods": ["PUT"],
     "AllowedHeaders": ["content-type"],
     "ExposeHeaders": [],

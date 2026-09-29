@@ -459,7 +459,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
       type: "BOARDROOM_VERDICT",
       context: `Answer Studio grounded research on: "${answer.question.slice(0, 300)}"`,
       aiRecommendation: {
-        model: "SkillOS Labs Inc-grounding-sds-v1",
+        model: "skillos-grounding-sds-v1",
         recommendation: aiRecommendationChoice,
         reasoning: `${answer.what} ${answer.why}`.slice(0, 1000),
         confidence: answer.confidence >= 80 ? "HIGH" : answer.confidence >= 50 ? "MEDIUM" : "LOW",

@@ -15,7 +15,7 @@
 #   OPENAI_API_KEY        → LLM provider key
 #   MCP_SERVER_URL        → http://mcp-runtime.railway.internal:8080
 #   MCP_AUTH_TOKEN        → Shared secret (must match mcp-runtime)
-#   NEXTAUTH_SECRET       → Random string for session encryption
+#   AUTH_SECRET           → Random string for Auth.js session encryption
 #   NEXTAUTH_URL          → https://your-platform-domain.railway.app
 #   PLATFORM_API_URL      → https://your-platform-domain.railway.app (self-reference)
 #

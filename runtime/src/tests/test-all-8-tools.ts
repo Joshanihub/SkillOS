@@ -18,7 +18,7 @@ async function main() {
   });
 
   const client = new Client(
-    { name: "SkillOS Labs Inc-test-harness", version: "1.0.0" },
+    { name: "skillos-test-harness", version: "1.0.0" },
     { capabilities: {} }
   );
 

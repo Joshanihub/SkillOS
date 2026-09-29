@@ -222,7 +222,7 @@ describe("Paystack self-service safeguards", () => {
     const expiredAt = new Date("2026-01-01T00:00:00.000Z");
     const now = new Date("2026-01-02T00:00:00.000Z");
     assert.equal(effectivePlanAfterOneOffPaystackExpiry({
-      plan: "team", paymentProvider: "paystack", paymentSubscriptionId: "SkillOS Labs Inc-reference", currentPeriodEnd: expiredAt,
+      plan: "team", paymentProvider: "paystack", paymentSubscriptionId: "skillos-reference", currentPeriodEnd: expiredAt,
     }, now), "free");
     assert.equal(effectivePlanAfterOneOffPaystackExpiry({
       plan: "team", paymentProvider: "paystack", paymentSubscriptionId: "SUB_abc123", currentPeriodEnd: expiredAt,

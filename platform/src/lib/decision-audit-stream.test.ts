@@ -15,7 +15,7 @@ const sampleData: DecisionAuditEventData = {
   createdAt: "2026-09-09T08:00:00.000Z",
   alignedWithAi: true,
   context: "Series B loan underwriting approval test",
-  aiModel: "SkillOS Labs Inc-grounding-sds-v1",
+  aiModel: "skillos-grounding-sds-v1",
   aiRecommendation: "APPROVE",
   aiConfidence: "HIGH",
   aiReasoning: "Strong DSCR and operating margin",
@@ -97,10 +97,10 @@ test("dispatchDecisionAuditEvent streams signed payload to HTTP webhook receiver
     assert.equal(result.statusCode, 200);
 
     // Verify received headers
-    assert.equal(receivedHeaders["x-SkillOS Labs Inc-event"], "decision.created");
-    assert.ok(receivedHeaders["x-SkillOS Labs Inc-delivery"]);
-    assert.ok(receivedHeaders["x-SkillOS Labs Inc-timestamp"]);
-    const sigHeader = receivedHeaders["x-SkillOS Labs Inc-signature"] as string;
+    assert.equal(receivedHeaders["x-skillos-event"], "decision.created");
+    assert.ok(receivedHeaders["x-skillos-delivery"]);
+    assert.ok(receivedHeaders["x-skillos-timestamp"]);
+    const sigHeader = receivedHeaders["x-skillos-signature"] as string;
     assert.ok(sigHeader);
 
     // Verify receiver can cryptographically authenticate payload

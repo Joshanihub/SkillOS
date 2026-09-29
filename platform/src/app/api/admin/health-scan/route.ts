@@ -320,14 +320,14 @@ async function checkIntegrations(): Promise<LayerResult> {
   });
 
   // Paystack
-  const paystackKey = process.env.PAYSTACK_API_KEY;
+  const paystackKey = process.env.PAYSTACK_SECRET_KEY ?? process.env.PAYSTACK_API_KEY;
   const paystackEnabled = process.env.PAYSTACK_BILLING_ENABLED === "true";
   checks.push({
     name: "Paystack (billing)",
     status: paystackKey ? "ok" : paystackEnabled ? "error" : "warn",
     detail: paystackKey
       ? `Key configured (billing ${paystackEnabled ? "enabled" : "disabled"})`
-      : "PAYSTACK_API_KEY not set",
+      : "PAYSTACK_SECRET_KEY not set",
   });
 
   // Tavily (search)
@@ -514,8 +514,11 @@ async function checkEdgeRuntime(): Promise<LayerResult> {
   });
 
   // Optional but recommended vars
-  const optionalVars = ["RESEND_API_KEY", "PAYSTACK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "INNGEST_EVENT_KEY"];
+  const optionalVars = ["RESEND_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "INNGEST_EVENT_KEY"];
   const missingOptional = optionalVars.filter((v) => !process.env[v]);
+  if (!process.env.PAYSTACK_SECRET_KEY && !process.env.PAYSTACK_API_KEY) {
+    missingOptional.push("PAYSTACK_SECRET_KEY");
+  }
   checks.push({
     name: "Optional env coverage",
     status: missingOptional.length === 0 ? "ok" : missingOptional.length <= 2 ? "warn" : "error",

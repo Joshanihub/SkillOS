@@ -106,14 +106,19 @@ async function main() {
 
   console.log(`Seeded ${TEMPLATES.length} workflow templates.`);
 
+  if (process.env.NODE_ENV === "production" || process.env.SEED_DEMO_DATA !== "true") {
+    console.log("Skipping investor demo seed data; opt in only for a non-production database.");
+    return;
+  }
+
   console.log("Seeding demo data for Investor Demo...");
 
   // 1. Create a demo user
   const user = await prisma.user.upsert({
-    where: { email: "demo@SkillOS Labs Inc.dev" },
+    where: { email: "demo@skillos.dev" },
     update: {},
     create: {
-      email: "demo@SkillOS Labs Inc.dev",
+      email: "demo@skillos.dev",
       name: "Demo Investor",
       githubId: "demo-github-id",
       githubHandle: "demo-investor",
@@ -185,7 +190,7 @@ async function main() {
       idempotencyKey: "demo-decision-fin-underwrite-001",
       type: "BOARDROOM_VERDICT",
       context: "Algorithmic underwriting authorization for Series B tech venture loan facility ($4.2M).",
-      aiModel: "SkillOS Labs Inc-grounding-sds-v1",
+      aiModel: "skillos-grounding-sds-v1",
       aiRecommendation: "APPROVE",
       aiReasoning: "Historical debt service coverage ratio (DSCR) is 2.4x. Cash runway exceeds 22 months with positive operating margin.",
       aiConfidence: "HIGH",
@@ -210,7 +215,7 @@ async function main() {
       idempotencyKey: "demo-decision-clinical-protocol-002",
       type: "OVERRIDE",
       context: "High-stakes protocol triage: Patient presenting refractory hypertension with atypical renal biomarker elevation.",
-      aiModel: "SkillOS Labs Inc-grounding-sds-v1",
+      aiModel: "skillos-grounding-sds-v1",
       aiRecommendation: "REJECT",
       aiReasoning: "Biomarker profile flagged eGFR < 45 mL/min, which falls outside standard clinical inclusion protocol thresholds.",
       aiConfidence: "MEDIUM",
@@ -236,7 +241,7 @@ async function main() {
       idempotencyKey: "demo-decision-gdpr-rollout-003",
       type: "CONSTITUTIONAL_AMENDMENT",
       context: "Production deployment authorization for EU AI Act synthetic media watermarking and Article 83 provenance logging.",
-      aiModel: "SkillOS Labs Inc-grounding-sds-v1",
+      aiModel: "skillos-grounding-sds-v1",
       aiRecommendation: "APPROVE",
       aiReasoning: "Cryptographic signature pipeline conforms to C2PA metadata standards and satisfies EDPB transparency mandate.",
       aiConfidence: "HIGH",

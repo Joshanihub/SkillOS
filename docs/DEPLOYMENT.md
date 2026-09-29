@@ -10,28 +10,25 @@ This guide covers deploying the SkillOS Labs Inc Platform to production.
 4. A [Stripe](https://stripe.com) and/or [Paystack](https://paystack.com) account (for billing)
 5. A [Resend](https://resend.com) account (for emails)
 
+Use [`platform/.env.example`](../platform/.env.example) as the complete environment-variable reference. This guide calls out deployment-critical values and provider-specific setup.
+
 ## 1. Database Setup
 
 SkillOS Labs Inc uses SQLite in development but requires PostgreSQL in production (Vercel serverless functions cannot write to a local SQLite file).
 
 1. Create a new PostgreSQL database in Neon or Supabase.
-2. Get the connection string (starts with `postgresql://...`).
-3. Update `platform/prisma/schema.prisma` to use PostgreSQL:
-   ```prisma
-   datasource db {
-     provider = "postgresql"
-     url      = env("DATABASE_URL")
-   }
-   ```
-4. Apply reviewed migrations to production:
+2. Configure both connection strings: `DATABASE_URL` for pooled application queries and `DIRECT_URL` for migrations. The Prisma schema already targets PostgreSQL; do not change the provider during deployment.
+3. Apply reviewed migrations to production:
    ```bash
    cd platform
    npx prisma migrate deploy
    ```
-5. Seed the database (creates admin user, loads registry skills):
+4. Seed base memories and workflow templates. Investor demo users/records are
+   skipped by default and always skipped when `NODE_ENV=production`:
    ```bash
    DATABASE_URL="your-postgres-url" npx prisma db seed
    ```
+   Never enable `SEED_DEMO_DATA` against a production database.
 
 ## 2. Vercel Deployment
 
@@ -41,24 +38,26 @@ SkillOS Labs Inc uses SQLite in development but requires PostgreSQL in productio
 4. Configure the following Environment Variables:
 
 ### Authentication (NextAuth)
+
 ```env
-NEXTAUTH_SECRET=generate_a_random_32_character_string
+AUTH_SECRET=generate_a_random_secret_with_openssl_rand_base64_32
 NEXTAUTH_URL=https://your-domain.com
 GITHUB_ID=your_github_oauth_app_id
 GITHUB_SECRET=your_github_oauth_app_secret
 ```
 
 ### Database
+
 ```env
 DATABASE_URL=your_postgres_connection_string
 ```
 
 ### Billing (Stripe, optional)
+
 ```env
 STRIPE_SECRET_KEY=sk_test_...
-STRIPE_PUBLISHABLE_KEY=pk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
+BILLING_ENABLED=false
 
 # Product Price IDs
 STRIPE_PRICE_PRO_MONTHLY=price_...
@@ -68,6 +67,7 @@ STRIPE_PRICE_TEAM_ANNUAL=price_...
 ```
 
 ### Billing (Paystack USD, optional)
+
 Use one billing provider per deployed environment. Paystack values must match
 the plan amounts configured in its dashboard exactly; amounts are integer minor
 currency units.
@@ -89,6 +89,7 @@ PAYSTACK_AMOUNT_TEAM_ANNUAL=79000
 ```
 
 ### Email (Resend)
+
 ```env
 RESEND_API_KEY=re_...
 RESEND_FROM_EMAIL=noreply@your-domain.com
@@ -96,16 +97,21 @@ SALES_INBOX_EMAIL=sales@your-domain.com
 ```
 
 ### Misc
+
 ```env
 NEXT_PUBLIC_URL=https://your-domain.com
-ADMIN_EMAILS=your-github-email@example.com
+ADMIN_GITHUB_HANDLES=your-github-login
 ```
+
+Set `BILLING_ENABLED=true` only after the Stripe secret, webhook secret, and
+required price IDs are configured and webhook delivery has been verified.
 
 5. Click **Deploy**.
 
 ## 3. Stripe Webhook Configuration
 
 Once deployed to Vercel:
+
 1. Go to the Stripe Dashboard → Developers → Webhooks.
 2. Click **Add an endpoint**.
 3. Set the Endpoint URL to: `https://your-domain.com/api/billing/webhook`
@@ -142,6 +148,7 @@ for the verification and rollback procedure.
 ## 5. Domain Verification
 
 For emails to send successfully, you must verify your domain in Resend:
+
 1. Go to Resend → Domains.
 2. Add your domain.
 3. Add the provided DNS records to your domain registrar (Vercel, Cloudflare, Namecheap, etc.).

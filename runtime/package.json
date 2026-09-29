@@ -1,12 +1,12 @@
 {
-  "name": "SkillOS Labs Inc-mcp-server",
+  "name": "skillos-mcp-server",
   "version": "3.0.2",
-  "mcpName": "io.github.Joshanihub/SkillOS Labs Inc-mcp-server",
+  "mcpName": "io.github.Joshanihub/skillos-mcp-server",
   "description": "SkillOS Labs Inc MCP Runtime — exposes the SkillOS Labs Inc skill registry as activatable MCP tools",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
-    "SkillOS Labs Inc-mcp-server": "dist/index.js"
+    "skillos-mcp-server": "dist/index.js"
   },
   "files": [
     "dist/*.js",
@@ -29,10 +29,10 @@
   ],
   "scripts": {
     "build": "tsc",
-    "start": "node --env-file=../platform/.env dist/index.js",
-    "dev": "tsx --env-file=../platform/.env src/index.ts",
-    "http": "tsx --env-file=../platform/.env src/http-server.ts",
-    "http:start": "node --env-file=../platform/.env dist/http-server.js",
+    "start": "node --env-file-if-exists=../platform/.env --env-file-if-exists=../platform/.env.local dist/index.js",
+    "dev": "tsx --env-file-if-exists=../platform/.env --env-file-if-exists=../platform/.env.local src/index.ts",
+    "http": "tsx --env-file-if-exists=../platform/.env --env-file-if-exists=../platform/.env.local src/http-server.ts",
+    "http:start": "node --env-file-if-exists=../platform/.env --env-file-if-exists=../platform/.env.local dist/http-server.js",
     "test": "node --test dist/tests/*.test.js"
   },
   "dependencies": {
@@ -47,7 +47,7 @@
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.9.0"
   },
   "license": "Apache-2.0",
   "repository": {

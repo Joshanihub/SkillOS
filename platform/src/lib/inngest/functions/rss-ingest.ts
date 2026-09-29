@@ -203,7 +203,7 @@ export const scheduledRssIngest = inngest.createFunction(
 
           const response = await fetch(feed.url, {
             headers: {
-              "User-Agent": "SkillOS Labs Inc-KnowledgeIngest/1.0 (+https://SkillOS Labs Inc.dev/bot; bot@SkillOS Labs Inc.dev)",
+              "User-Agent": "SkillOS-KnowledgeIngest/1.0 (+https://founderskillos.xyz/bot)",
               Accept: "application/rss+xml, application/atom+xml, text/xml, application/xml",
             },
             signal: AbortSignal.timeout(15_000),

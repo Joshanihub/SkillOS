@@ -3,6 +3,7 @@
 ## Session: 2026-09-09
 
 ### BUG-01: Skill Activation Null/Empty Content Runtime Verification
+
 - **Target:** `platform/src/lib/sdk.ts` → `SkillOSClient.activateSkill()`
 - **Test Harness:** `platform/scripts/test-bug-01-runtime.ts`
 - **Database Schema Finding:** Column `content` in `Skill` table enforces PostgreSQL `NOT NULL` constraint (SQL error `23502` thrown when attempting raw SQL null insert).
@@ -17,6 +18,7 @@
 ---
 
 ### BQ-02 / RQ-01: Live Database Connectivity Probe Runtime Verification
+
 - **Target:** `platform/src/app/api/connectors/[slug]/test/route.ts` & `platform/src/lib/db-probe.ts`
 - **Test Harness:** `platform/scripts/test-bq-02-live-probe.ts`
 - **Scope:** Real TCP network handshake + TLS negotiation + `SELECT 1` execution + timeout enforcement across database connectors (`postgresql`, `supabase`, `neon`, `planetscale`).
@@ -37,6 +39,7 @@
 ---
 
 ### BQ-03: Decision Accountability Audit Stream Export Verification
+
 - **Target:** `platform/src/app/api/decisions/route.ts` & `platform/src/lib/decision-audit-stream.ts`
 - **Test Harness:** `platform/src/lib/decision-audit-stream.test.ts` (`npm run test:decision-audit-stream`)
 - **Scope:** Automated export of immutable decision records and alignment scores to external compliance archives via signed webhooks.
@@ -48,7 +51,7 @@
   - Verified with `timingSafeEqual`: legitimate signatures verify as `true`; tampered payloads, tampered secrets, or malformed headers strictly evaluate to `false`.
 - **Live HTTP Webhook Delivery:**
   - Dispatched signed payload to local HTTP receiver endpoint.
-  - Verified received headers: `X-SkillOS Labs Inc-Event`, `X-SkillOS Labs Inc-Delivery`, `X-SkillOS Labs Inc-Timestamp`, `X-SkillOS Labs Inc-Signature`.
+  - Verified received headers: `X-SkillOS-Event`, `X-SkillOS-Delivery`, `X-SkillOS-Timestamp`, `X-SkillOS-Signature`.
   - Verified cryptographic authenticity on receiver side.
 - **Failure Resilience:**
   - When destination returns HTTP 500 or network error, fails gracefully without throwing or blocking primary decision persistence.
@@ -58,6 +61,7 @@
 ---
 
 ### BQ-04: Multi-Provider Model Resilience & Automatic Capacity Failover Verification
+
 - **Target:** `platform/src/lib/adapters/` (`gemini.ts`, `mistral.ts`, `openrouter.ts`, `resilient-fallback.ts`, `index.ts`)
 - **Test Harness:** `platform/src/lib/adapters/adapters.test.ts` (`npm run test:adapters`)
 - **Scope:** Provider-neutral execution layer providing high availability across foundation models during upstream capacity exhaustion (e.g. Anthropic/Gemini 503/429 spikes).
@@ -72,5 +76,3 @@
   - Automated test suite `src/lib/adapters/adapters.test.ts`: 9/9 unit tests passing.
   - Live failover proof: Primary provider simulated 503 capacity outage caught and rerouted to fallback within 2.3ms.
 - **Result:** ✅ **PASS** — 9/9 tests passing with zero failures.
-
-

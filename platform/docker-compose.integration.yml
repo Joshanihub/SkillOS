@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16.4-alpine
-    container_name: SkillOS Labs Inc-integration-postgres
+    container_name: skillos-integration-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: skillos_integration

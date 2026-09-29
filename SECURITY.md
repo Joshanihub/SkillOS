@@ -10,7 +10,7 @@ The SkillOS Labs Inc project takes security seriously. If you discover a securit
 
 ### How to Report
 
-1. **Email the maintainers** at: [security@SkillOS Labs Inc-project.org](mailto:security@SkillOS Labs Inc-project.org)
+1. **Email the maintainers** at: [security@skillos-project.org](mailto:security@skillos-project.org)
    - Include a clear description of the vulnerability
    - Provide steps to reproduce the issue
    - Include your contact information
@@ -144,7 +144,7 @@ After receiving a security report:
 - **Watch releases:** Star and watch the repository
 - **Security advisories:** GitHub notifications for known vulnerabilities
 - **Mailing list:** (Planned) Subscribe for security announcements
-- **Social media:** Follow @SkillOS Labs Inc for announcements
+- **Social media:** Follow @SkillOS for announcements
 
 ### Patching
 

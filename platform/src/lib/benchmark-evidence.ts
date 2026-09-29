@@ -170,7 +170,7 @@ export function getBenchmarkEvidence(query: string, industry?: string): Evidence
   return [
     {
       title: "SkillOS Labs Inc Decision Accountability Standard (SDS-v1) — General Guidance",
-      url: "https://SkillOS Labs Inc.dev/docs/sds",
+      url: "https://skillos.dev/docs/sds",
       snippet:
         "Questions outside pre-indexed domains require verified primary source documentation " +
         "and qualified professional advice before action. No automated synthesis substitutes " +
@@ -181,7 +181,7 @@ export function getBenchmarkEvidence(query: string, industry?: string): Evidence
     },
     {
       title: "Enterprise AI Governance & Decision Calibration Guidelines",
-      url: "https://SkillOS Labs Inc.dev/docs/decision-accountability",
+      url: "https://skillos.dev/docs/decision-accountability",
       snippet:
         "Algorithmic outputs must be cross-referenced with verified domain authorities. " +
         "Decisions that deviate from algorithmic recommendations must record an explicit " +

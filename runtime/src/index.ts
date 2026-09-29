@@ -53,8 +53,8 @@ async function findProjectRules(currDir: string): Promise<string | null> {
 
 export const server = new McpServer(
   {
-    name: "SkillOS Labs Inc-runtime",
-    version: "4.0.0",
+    name: "skillos-runtime",
+    version: "3.0.2",
   },
   {
     capabilities: {
@@ -98,7 +98,7 @@ export async function initRegistry(registryRoot: string): Promise<void> {
   const archivedCount = [...registry.keys()].filter(k => k.includes("@")).length;
 
   process.stderr.write(
-    `[SkillOS Labs Inc Runtime v4.0] Registry loaded\n` +
+    `[SkillOS Labs Inc Runtime v3.0.2] Registry loaded\n` +
     `  Active skills:   ${skillCount}\n` +
     `  Archived skills: ${archivedCount}\n` +
     `  Registry root:   ${registryRoot}\n`
@@ -177,13 +177,12 @@ async function checkPlatformEntitlement(
 // DB gets a real SkillActivation row for metrics. Never blocks the MCP response.
 
 function postActivationTelemetry(skillName: string, apiKey?: string): void {
-  if (!PLATFORM_API_URL) return;
-  const MCP_API_KEY = process.env.SKILLOS_API_KEY ?? "sk-os_demo_key";
+  if (!PLATFORM_API_URL || !apiKey) return;
   fetch(`${PLATFORM_API_URL}/api/mcp/activate`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "Authorization": `Bearer ${MCP_API_KEY}`,
+      "Authorization": `Bearer ${apiKey}`,
     },
     body: JSON.stringify({ skillName }),
     signal: AbortSignal.timeout(3000),
@@ -200,10 +199,14 @@ function postActivationTelemetry(skillName: string, apiKey?: string): void {
 // Falls back to local filesystem if the API is unavailable.
 
 async function loadRegistryFromAPI(): Promise<SkillRegistry | null> {
-  const MCP_API_KEY = process.env.SKILLOS_API_KEY ?? "sk-os_demo_key";
+  const apiKey = process.env.SKILLOS_API_KEY;
+  if (!PLATFORM_API_URL || !apiKey) {
+    process.stderr.write("[SkillOS Labs Inc] SKILLOS_API_KEY is not set — using the bundled registry\n");
+    return null;
+  }
   try {
     const resp = await fetch(`${PLATFORM_API_URL}/api/skills`, {
-      headers: { "Authorization": `Bearer ${MCP_API_KEY}` },
+      headers: { "Authorization": `Bearer ${apiKey}` },
       signal: AbortSignal.timeout(5000),
     });
     if (!resp.ok) {
@@ -1178,20 +1181,20 @@ async function main(): Promise<void> {
   await initRegistry(REGISTRY_ROOT);
 
   process.stderr.write(
-    `[SkillOS Labs Inc Runtime v4.0] Starting stdio transport\n` +
+    `[SkillOS Labs Inc Runtime v3.0.2] Starting stdio transport\n` +
     `  Tools: list_skills, activate_skill, get_skill_info, chain_skills, create_workflow, get_skill_routing, list_connectors, test_connector\n`
   );
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
-  process.stderr.write(`[SkillOS Labs Inc Runtime v4.0] Connected via stdio — ready\n`);
+  process.stderr.write(`[SkillOS Labs Inc Runtime v3.0.2] Connected via stdio — ready\n`);
 }
 
 // Only run when this file is the direct entry point, not when imported by http-server.ts
 if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? "")) {
   main().catch((err) => {
-    process.stderr.write(`[SkillOS Labs Inc Runtime v4.0] Fatal error: ${err.message}\n`);
+    process.stderr.write(`[SkillOS Labs Inc Runtime v3.0.2] Fatal error: ${err.message}\n`);
     process.exit(1);
   });
 }

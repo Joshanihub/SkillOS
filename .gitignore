@@ -30,6 +30,8 @@ yarn-error.log
 package-lock.json
 # The Vercel platform build must use the reviewed, reproducible dependency graph.
 !platform/package-lock.json
+!cli/package-lock.json
+!runtime/package-lock.json
 dist/
 build/
 .env
@@ -63,12 +65,12 @@ pip-delete-this-directory.txt
 
 ### SkillOS Labs Inc Specific ###
 # Validation test outputs (generated during testing)
-SkillOS Labs IncTests/
+SkillOsTests/
 test-output/
 validation-output/
 
 # Update tracking (excluded from commits, local development only)
-SkillOS Labs IncUpdates/
+SkillOsUpdates/
 
 # Session/temporary files
 .session

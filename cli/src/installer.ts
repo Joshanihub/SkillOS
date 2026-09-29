@@ -462,7 +462,7 @@ export async function testMcpHandshake(): Promise<boolean> {
         protocolVersion: "2024-11-05",
         capabilities: {},
         clientInfo: {
-          name: "SkillOS Labs Inc-doctor",
+          name: "skillos-doctor",
           version: "1.0.0",
         },
       },

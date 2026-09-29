@@ -197,17 +197,20 @@ Humans handle strategy, approvals, and high-impact decisions.
 ## Quick Start
 
 **Use an existing skill:**
+
 1. Browse the `registry/` folder
 2. Copy the skill's system prompt into any compatible AI interface
 3. Start working — no setup, no account, no vendor lock-in
 
 **Generate a new skill:**
+
 1. Open `SKILL-CREATOR.md`
 2. Copy the system prompt into any capable AI interface
 3. Type: `COMPILE SKILL: [your domain]`
 4. The compiler runs 10 phases and outputs a complete, SDS-compliant skill
 
 **Contribute a skill:**
+
 1. Read `CONTRIBUTING.md`
 2. Use the Skill Creator to generate your skill
 3. Run all three validation tests from `validation/test-harness.md`
@@ -220,21 +223,21 @@ Humans handle strategy, approvals, and high-impact decisions.
 Every skill in this registry conforms to 13 required components.
 A skill missing any component fails validation and is not published.
 
-| # | Component | Purpose |
-|---|---|---|
-| 1 | Skill Metadata | Machine-readable header for registry indexing and dependency resolution |
-| 2 | Professional Identity | Realistic, credible expertise profile with confidence calibration |
-| 3 | Knowledge Taxonomy | Hierarchical domain knowledge map with evolution state per concept |
-| 4 | Capability Boundaries | Explicit in-scope and out-of-scope with clean routing table |
-| 5 | Decision Engine | Branching logic — not prose. Ambiguity protocol and mode selection |
-| 6 | Constraint Matrix | 13 cross-cutting concerns mapped to domain-specific weights |
-| 7 | Failure Mode Library | 15+ real, domain-specific failure modes — not generic engineering advice |
-| 8 | Quality Gate Checklist | Self-review the skill runs on its own output before delivering |
-| 9 | Output Template Library | Code, review, debug, teach — auto-selected based on request type |
-| 10 | Ethical Constraint Layer | Runs before output generation, not after. Domain-specific rules required |
-| 11 | Safety Layer | Blast radius, reversibility, data minimalism, downstream impact |
-| 12 | Collaboration Contract | Typed I/O interface for multi-skill orchestration |
-| 13 | Validation Record | Three test results required before a skill can be published |
+| #   | Component                | Purpose                                                                  |
+| --- | ------------------------ | ------------------------------------------------------------------------ |
+| 1   | Skill Metadata           | Machine-readable header for registry indexing and dependency resolution  |
+| 2   | Professional Identity    | Realistic, credible expertise profile with confidence calibration        |
+| 3   | Knowledge Taxonomy       | Hierarchical domain knowledge map with evolution state per concept       |
+| 4   | Capability Boundaries    | Explicit in-scope and out-of-scope with clean routing table              |
+| 5   | Decision Engine          | Branching logic — not prose. Ambiguity protocol and mode selection       |
+| 6   | Constraint Matrix        | 13 cross-cutting concerns mapped to domain-specific weights              |
+| 7   | Failure Mode Library     | 15+ real, domain-specific failure modes — not generic engineering advice |
+| 8   | Quality Gate Checklist   | Self-review the skill runs on its own output before delivering           |
+| 9   | Output Template Library  | Code, review, debug, teach — auto-selected based on request type         |
+| 10  | Ethical Constraint Layer | Runs before output generation, not after. Domain-specific rules required |
+| 11  | Safety Layer             | Blast radius, reversibility, data minimalism, downstream impact          |
+| 12  | Collaboration Contract   | Typed I/O interface for multi-skill orchestration                        |
+| 13  | Validation Record        | Three test results required before a skill can be published              |
 
 ---
 
@@ -242,13 +245,13 @@ A skill missing any component fails validation and is not published.
 
 Skills are organized in a dependency hierarchy that enables orchestration.
 
-| Tier | Purpose | Examples |
-|---|---|---|
-| Tier 0 | Foundational disciplines — all skills inherit from these | Software Architecture, Systems Thinking, Security, Performance |
-| Tier 1 | Domain specialists | Frontend, Backend, DevOps, ML/AI, Database, Cloud, Mobile |
-| Tier 2 | Technology experts | React, Next.js, TypeScript, Node.js, PostgreSQL, Docker |
-| Tier 3 | Pattern specialists | Auth, Caching, CI/CD, Observability, Testing, Real-time |
-| Tier 4 | Orchestration | Context routing, task planning, specialist activation, memory management |
+| Tier   | Purpose                                                  | Examples                                                                 |
+| ------ | -------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Tier 0 | Foundational disciplines — all skills inherit from these | Software Architecture, Systems Thinking, Security, Performance           |
+| Tier 1 | Domain specialists                                       | Frontend, Backend, DevOps, ML/AI, Database, Cloud, Mobile                |
+| Tier 2 | Technology experts                                       | React, Next.js, TypeScript, Node.js, PostgreSQL, Docker                  |
+| Tier 3 | Pattern specialists                                      | Auth, Caching, CI/CD, Observability, Testing, Real-time                  |
+| Tier 4 | Orchestration                                            | Context routing, task planning, specialist activation, memory management |
 
 ---
 
@@ -283,36 +286,36 @@ The SkillOS Labs Inc web platform (`platform/`) is a Next.js 16 application (pla
 
 ### Platform Pages
 
-| Route | Description |
-|---|---|
-| `/` | Marketing landing page |
-| `/marketplace` | Browse and filter all skills in the registry |
-| `/marketplace/templates` | Pre-built multi-agent workflow templates |
-| `/skills/[skillName]` | Individual skill detail with activation |
-| `/studio` | AI-assisted skill creation studio |
-| `/connectors` | Integration marketplace (GitHub, Slack, M-Pesa, Stripe, etc.) |
-| `/pricing` | Plan comparison and subscription management |
-| `/dashboard` | User dashboard with skill activation history |
-| `/dashboard/workflows` | Workflow builder and template runner |
-| `/dashboard/connectors` | Connector management per user |
-| `/admin` | Admin overview (role-gated) |
-| `/admin/skills` | Skill management and feature flags |
-| `/admin/review` | PR review queue for contributions |
-| `/admin/rate-limits` | Rate limit policy editor per plan |
+| Route                    | Description                                                   |
+| ------------------------ | ------------------------------------------------------------- |
+| `/`                      | Marketing landing page                                        |
+| `/marketplace`           | Browse and filter all skills in the registry                  |
+| `/marketplace/templates` | Pre-built multi-agent workflow templates                      |
+| `/skills/[skillName]`    | Individual skill detail with activation                       |
+| `/studio`                | AI-assisted skill creation studio                             |
+| `/connectors`            | Integration marketplace (GitHub, Slack, M-Pesa, Stripe, etc.) |
+| `/pricing`               | Plan comparison and subscription management                   |
+| `/dashboard`             | User dashboard with skill activation history                  |
+| `/dashboard/workflows`   | Workflow builder and template runner                          |
+| `/dashboard/connectors`  | Connector management per user                                 |
+| `/admin`                 | Admin overview (role-gated)                                   |
+| `/admin/skills`          | Skill management and feature flags                            |
+| `/admin/review`          | PR review queue for contributions                             |
+| `/admin/rate-limits`     | Rate limit policy editor per plan                             |
 
 ### Design DNA
 
 The platform uses a strict **Design DNA** — a visual identity enforced through
 CSS custom properties defined in `platform/src/styles/globals.css`.
 
-| Token | Value | Usage |
-|---|---|---|
-| `--font-display` | `Playfair Display` | All headings, hero titles |
-| `--font-body` | `Instrument Sans` | Body copy, UI text |
-| `--font-mono` | `JetBrains Mono` | Code, technical labels |
-| `--accent` | `#E8601F` | Saffron orange — primary action color |
-| `--bg-base` (light) | `#FAF7F2` | Parchment — warm off-white background |
-| `--bg-base` (dark) | `#0A0A08` | Near-black — deep dark mode background |
+| Token               | Value              | Usage                                  |
+| ------------------- | ------------------ | -------------------------------------- |
+| `--font-display`    | `Playfair Display` | All headings, hero titles              |
+| `--font-body`       | `Instrument Sans`  | Body copy, UI text                     |
+| `--font-mono`       | `JetBrains Mono`   | Code, technical labels                 |
+| `--accent`          | `#E8601F`          | Saffron orange — primary action color  |
+| `--bg-base` (light) | `#FAF7F2`          | Parchment — warm off-white background  |
+| `--bg-base` (dark)  | `#0A0A08`          | Near-black — deep dark mode background |
 
 ### CSS Architecture Rules
 
@@ -382,24 +385,24 @@ a given job. This table is maintained by contributors; update via PR.
 
 **Tier 1 — Skill Creator (complex multi-phase generation):**
 
-| Model | Provider | Strength | Best For |
-|---|---|---|---|
-| Claude Fable 5 | Anthropic | SWE-Bench Pro leader (80.3%); best long-horizon agentic coding | Code-heavy skills, agentic workflows |
-| Claude Opus 4.8 | Anthropic | Intelligence Index leader (61.4); most reliable on complex prompts | Production skill use, highest precision |
-| GPT-5.5 | OpenAI | Best all-rounder; leads ARC-AGI-2 reasoning (85.0%) | General skill generation, writing-heavy skills |
-| Gemini 3.1 / 3.5 Pro | Google | Leads GPQA Diamond (94.3%); 2M token context | Research skills, multilingual, document-heavy |
-| Grok 4.3 | xAI | Competitive benchmarks; real-time web/social context | Skills needing live data |
-| Mistral Large | Mistral AI | Strong EU regulatory coverage; open-weight option | GDPR-context skills, self-hosted deployments |
-| DeepSeek V4 | DeepSeek | Open-weight; near-frontier code reasoning; cheapest self-hosted | Cost-sensitive or privacy-first deployments |
+| Model                | Provider   | Strength                                                           | Best For                                       |
+| -------------------- | ---------- | ------------------------------------------------------------------ | ---------------------------------------------- |
+| Claude Fable 5       | Anthropic  | SWE-Bench Pro leader (80.3%); best long-horizon agentic coding     | Code-heavy skills, agentic workflows           |
+| Claude Opus 4.8      | Anthropic  | Intelligence Index leader (61.4); most reliable on complex prompts | Production skill use, highest precision        |
+| GPT-5.5              | OpenAI     | Best all-rounder; leads ARC-AGI-2 reasoning (85.0%)                | General skill generation, writing-heavy skills |
+| Gemini 3.1 / 3.5 Pro | Google     | Leads GPQA Diamond (94.3%); 2M token context                       | Research skills, multilingual, document-heavy  |
+| Grok 4.3             | xAI        | Competitive benchmarks; real-time web/social context               | Skills needing live data                       |
+| Mistral Large        | Mistral AI | Strong EU regulatory coverage; open-weight option                  | GDPR-context skills, self-hosted deployments   |
+| DeepSeek V4          | DeepSeek   | Open-weight; near-frontier code reasoning; cheapest self-hosted    | Cost-sensitive or privacy-first deployments    |
 
 **Tier 2 — Strong value (generation and daily use):**
 
-| Model | Provider | Notes |
-|---|---|---|
-| Claude Sonnet 5 | Anthropic | Near-Opus intelligence at Sonnet cost; best daily driver |
-| GPT-5.5 mini / GPT-5.6 Sol | OpenAI | High-volume tasks; GPT-5.6 now powers OpenAI Codex |
-| Gemini 3.5 Flash | Google | Default in Antigravity 2.0; ~289 tokens/sec; cheapest capable frontier |
-| Kimi K2 | Moonshot AI | Best quality-per-dollar in reasoning tasks |
+| Model                      | Provider    | Notes                                                                  |
+| -------------------------- | ----------- | ---------------------------------------------------------------------- |
+| Claude Sonnet 5            | Anthropic   | Near-Opus intelligence at Sonnet cost; best daily driver               |
+| GPT-5.5 mini / GPT-5.6 Sol | OpenAI      | High-volume tasks; GPT-5.6 now powers OpenAI Codex                     |
+| Gemini 3.5 Flash           | Google      | Default in Antigravity 2.0; ~289 tokens/sec; cheapest capable frontier |
+| Kimi K2                    | Moonshot AI | Best quality-per-dollar in reasoning tasks                             |
 
 **Tier 3 — Skill consumption (degraded on Skill Creator generation):**
 Llama 4, Qwen 3, Gemma 3, smaller Mistral variants, Claude Haiku 4.5.
@@ -422,15 +425,16 @@ No single tool owns everything — use the right tool for the task.
 ---
 
 ### Category 1 — Terminal Agents
-*Best for SkillOS Labs Inc registry work: file operations, Git, CI/CD, automation.*
 
-| Tool | Provider | Access | Best For |
-|---|---|---|---|
-| **Claude Code** | Anthropic | CLI · Desktop · IDE extension | Best overall reasoning; repo context; MCP-native; scripts and automation |
-| **OpenAI Codex** | OpenAI | CLI · Desktop App · IDE extension | Open-source CLI; GPT-5.6 powered; parallel cloud agents; ChatGPT ecosystem |
-| **OpenCode** | Community | CLI | Open-source; model-agnostic; use any API; no vendor lock-in |
-| **Aider** | Community | CLI | Lightweight; Git-native commits; excellent for focused file edits |
-| **Gemini CLI / Antigravity CLI** | Google | CLI | New Go-based CLI replacing Gemini CLI; fast; Gemini 3.5 Flash powered |
+_Best for SkillOS Labs Inc registry work: file operations, Git, CI/CD, automation._
+
+| Tool                             | Provider  | Access                            | Best For                                                                   |
+| -------------------------------- | --------- | --------------------------------- | -------------------------------------------------------------------------- |
+| **Claude Code**                  | Anthropic | CLI · Desktop · IDE extension     | Best overall reasoning; repo context; MCP-native; scripts and automation   |
+| **OpenAI Codex**                 | OpenAI    | CLI · Desktop App · IDE extension | Open-source CLI; GPT-5.6 powered; parallel cloud agents; ChatGPT ecosystem |
+| **OpenCode**                     | Community | CLI                               | Open-source; model-agnostic; use any API; no vendor lock-in                |
+| **Aider**                        | Community | CLI                               | Lightweight; Git-native commits; excellent for focused file edits          |
+| **Gemini CLI / Antigravity CLI** | Google    | CLI                               | New Go-based CLI replacing Gemini CLI; fast; Gemini 3.5 Flash powered      |
 
 **For SkillOS Labs Inc through v2.0:** Any terminal agent works. Claude Code is strongest
 on complex reasoning; Codex CLI/Desktop is best if you are in the OpenAI ecosystem;
@@ -439,16 +443,17 @@ OpenCode is the right choice if you want model-agnostic open-source tooling.
 ---
 
 ### Category 2 — AI IDEs
-*Best for SkillOS Labs Inc from v4.0 when building the web platform.*
 
-| Tool | Provider | Agents | Best For |
-|---|---|---|---|
-| **Cursor** | Anysphere | Up to 8 parallel (v2.0) | Best all-round AI IDE; most widely adopted; strong single-session work |
-| **Antigravity 2.0** | Google | Up to 5 parallel | Built-in Chrome browser; visual verification; Gemini 3.5 Flash default |
-| **Devin Desktop** | Cognition | Async cloud agents | Formerly Windsurf; rebranded June 2026; supports ACP open protocol |
-| **Zed** | Zed Industries | Agent mode | Fast open-source editor; free; works well alongside terminal agents |
-| **Kiro** | Amazon | Agent mode | AWS-ecosystem integration; strong for teams on AWS infrastructure |
-| **JetBrains AI** | JetBrains | Assistant | Built-in to JetBrains IDEs; free tier available |
+_Best for SkillOS Labs Inc from v4.0 when building the web platform._
+
+| Tool                | Provider       | Agents                  | Best For                                                               |
+| ------------------- | -------------- | ----------------------- | ---------------------------------------------------------------------- |
+| **Cursor**          | Anysphere      | Up to 8 parallel (v2.0) | Best all-round AI IDE; most widely adopted; strong single-session work |
+| **Antigravity 2.0** | Google         | Up to 5 parallel        | Built-in Chrome browser; visual verification; Gemini 3.5 Flash default |
+| **Devin Desktop**   | Cognition      | Async cloud agents      | Formerly Windsurf; rebranded June 2026; supports ACP open protocol     |
+| **Zed**             | Zed Industries | Agent mode              | Fast open-source editor; free; works well alongside terminal agents    |
+| **Kiro**            | Amazon         | Agent mode              | AWS-ecosystem integration; strong for teams on AWS infrastructure      |
+| **JetBrains AI**    | JetBrains      | Assistant               | Built-in to JetBrains IDEs; free tier available                        |
 
 **For SkillOS Labs Inc v4.0+ (web platform):** Cursor or Antigravity 2.0 for parallel agent
 work. Cursor leads on versatility; Antigravity leads on visual browser verification.
@@ -457,23 +462,25 @@ Devin Desktop (formerly Windsurf) is worth watching for its ACP open protocol su
 ---
 
 ### Category 3 — Visual Workspaces
-*For managing multiple agent sessions and reviewing diffs at scale.*
 
-| Tool | Provider | Notes |
-|---|---|---|
-| **Claude Code Desktop** | Anthropic | Free with Claude subscription; wraps Claude Code with visual interface |
-| **Codex Desktop App** | OpenAI | Desktop GUI for Codex; visual diff review |
-| **Nimbalyst** | Community | Open-source; model-agnostic; parallel session management; free for individuals |
+_For managing multiple agent sessions and reviewing diffs at scale._
+
+| Tool                    | Provider  | Notes                                                                          |
+| ----------------------- | --------- | ------------------------------------------------------------------------------ |
+| **Claude Code Desktop** | Anthropic | Free with Claude subscription; wraps Claude Code with visual interface         |
+| **Codex Desktop App**   | OpenAI    | Desktop GUI for Codex; visual diff review                                      |
+| **Nimbalyst**           | Community | Open-source; model-agnostic; parallel session management; free for individuals |
 
 ---
 
 ### Category 4 — Cloud Agents
-*For delegated long-running tasks without a local environment.*
 
-| Tool | Provider | Notes |
-|---|---|---|
-| **Devin** | Cognition | Autonomous PR creation; long-running tasks; browser-equipped |
-| **Replit Agent** | Replit | Browser-based; best for prototyping without local setup |
+_For delegated long-running tasks without a local environment._
+
+| Tool             | Provider  | Notes                                                        |
+| ---------------- | --------- | ------------------------------------------------------------ |
+| **Devin**        | Cognition | Autonomous PR creation; long-running tasks; browser-equipped |
+| **Replit Agent** | Replit    | Browser-based; best for prototyping without local setup      |
 
 ---
 
@@ -518,31 +525,36 @@ NEVER                       → Block indefinitely waiting for perfect informati
 
 ## Roadmap
 
-**v1.0 — Foundation** *(complete)*
+**v1.0 — Foundation** _(complete)_
+
 - [x] Skill Definition Standard (13 components)
 - [x] Skill Creator compiler (10-phase generation)
 - [x] 3 pilot skills: Software Architect, Frontend Specialist, React Expert
 - [x] Validation test harness
 - [x] GitHub Actions: SDS compliance validator on PRs
 
-**v2.0 — Registry Expansion** *(complete)*
+**v2.0 — Registry Expansion** _(complete)_
+
 - [x] 50 skills across all tiers
 - [x] Community contribution pipeline mature
 - [x] Automated SDS compliance check live in GitHub Actions
 
-**v2.1 — MCP Runtime (v3.0)** *(complete)*
+**v2.1 — MCP Runtime (v3.0)** _(complete)_
+
 - [x] MCP server exposing skills as activatable tools
 - [x] Multi-skill orchestration with typed context handoffs
 - [x] Skills callable by name from any MCP-compatible interface
 
-**v2.3 — Web Platform (v4.0)** *(complete)*
+**v2.3 — Web Platform (v4.0)** _(complete)_
+
 - [x] Next.js 16 Web interface for browsing, searching, and testing skills
 - [x] Studio: Visual skill composition tool with full SDS extraction pipeline
 - [x] Admin dashboards for skill review and rate-limit policy management
 - [x] Stripe and Paystack billing integrations for Pro/Team tiers (provider configuration required)
 - [x] Resend email notifications
 
-**v5.0 — Ecosystem** *(complete)*
+**v5.0 — Ecosystem** _(complete)_
+
 - [x] Marketplace: open-source core + premium vertical skills with filter UI
 - [x] Workflow template cards — pre-built multi-agent pipelines
 - [x] Connector marketplace — GitHub, Slack, Stripe, M-Pesa, Paystack, Flutterwave, 15+ integrations
@@ -550,7 +562,8 @@ NEVER                       → Block indefinitely waiting for perfect informati
 - [x] CSS architecture standard documented (see above)
 - [x] Admin entitlement and rate-limit management
 
-**v5.1 — Governance & Intelligence** *(complete)*
+**v5.1 — Governance & Intelligence** _(complete)_
+
 - [x] DB-backed workflow templates (user-editable)
 - [x] Cross-model portability annotation system
 - [x] Skill contribution analytics dashboard
@@ -570,6 +583,7 @@ npm run dev
 ```
 
 ### Connector Credential Encryption
+
 To enable encrypted storage for third-party connector credentials (AES-256-GCM), generate a 64-character hexadecimal key:
 
 ```bash
@@ -577,9 +591,11 @@ openssl rand -hex 32
 ```
 
 Set the generated value in your environment:
+
 ```env
 CONNECTOR_ENCRYPTION_KEY="<64-hex-character-key>"
 ```
+
 > **Note:** An all-zeroes or unset key disables credential storage and surfaces a configuration warning in the Connector settings UI without exposing storage forms.
 
 ---
@@ -592,6 +608,7 @@ Read `CONTRIBUTING.md` before submitting.
 skill and trust it to represent their field accurately? If not — revise.
 
 **What gets merged:**
+
 - All 13 SDS components present and complete
 - Validation Record showing all three tests passed
 - Apache 2.0 for standard, registry, and runtime contributions
@@ -611,9 +628,10 @@ SkillOS Labs Inc is community-maintained and free forever. If it saves you time,
 helps your team, or advances a project you care about — consider supporting it.
 
 **Fund the project:**
+
 - [GitHub Sponsors](https://github.com/sponsors/joshuaAmani) — support
   the maintainer directly; appears on your GitHub profile
-- [Open Collective](https://opencollective.com/SkillOS Labs Inc) — transparent community
+- [Open Collective](https://opencollective.com/skillos) — transparent community
   fund; all income and spending publicly visible; preferred for infrastructure
 
 **Why funding matters:**
@@ -624,6 +642,7 @@ still owns it. It changes whether the people maintaining it can sustain
 that work long-term.
 
 **Contribute without code or money:**
+
 - Run validation tests on existing skills and submit results
 - Add regional regulatory guidance not yet covered
 - Translate skills or README content into other languages
@@ -661,4 +680,4 @@ No single assistant, company, or region owns this. That's the point.
 
 ---
 
-*SkillOS Labs Inc v6.0 · Apache 2.0 (standard, registry, runtime) · BSL 1.1 (platform)*
+_SkillOS Labs Inc v6.0 · Apache 2.0 (standard, registry, runtime) · BSL 1.1 (platform)_

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://SkillOS Labs Inc.xyz/schemas/deployment-constitution-v1.json",
+  "$id": "https://skillos.xyz/schemas/deployment-constitution-v1.json",
   "title": "SkillOS Labs Inc Deployment Constitution Standard v1",
   "type": "object",
   "additionalProperties": false,

@@ -3,7 +3,7 @@
 **Version:** 1.0.0  
 **Status:** Canonical Open Specification  
 **Classification:** AI Safety & Evidentiary Integrity Invariant  
-**Maintainer:** SkillOS Labs Inc Core Architecture Working Group  
+**Maintainer:** SkillOS Labs Inc Core Architecture Working Group
 
 ---
 
@@ -31,6 +31,7 @@ All skill outputs, intermediate agent handoffs, and terminal artifacts MUST cate
 ```
 
 ### 2.1. `LIVE_RETRIEVAL`
+
 - **Definition:** The assertion is directly extracted from an external, authenticated, real-time source via an active tool probe, HTTP query, or database connection during the current execution lifecycle.
 - **Criteria:**
   - Must include an authoritative source identifier (e.g., URL, DOI, database host, or API endpoint).
@@ -39,6 +40,7 @@ All skill outputs, intermediate agent handoffs, and terminal artifacts MUST cate
 - **Tagging Syntax:** `[PROVENANCE: LIVE_RETRIEVAL | Source: "<URI>" | Timestamp: "<ISO8601>"]`
 
 ### 2.2. `KNOWLEDGE_SYNTHESIS`
+
 - **Definition:** The assertion is a deductive or inductive inference produced by an AI model, grounded upon one or more verified `LIVE_RETRIEVAL` or `BENCHMARK_AUTHORED` premises.
 - **Criteria:**
   - Must explicitly cite the underlying premise IDs upon which the synthesis rests.
@@ -47,6 +49,7 @@ All skill outputs, intermediate agent handoffs, and terminal artifacts MUST cate
 - **Tagging Syntax:** `[PROVENANCE: KNOWLEDGE_SYNTHESIS | DerivedFrom: ["<PremiseID_1>", "<PremiseID_2>"]]`
 
 ### 2.3. `BENCHMARK_AUTHORED`
+
 - **Definition:** The assertion represents an immutable design pattern, validated engineering invariant, mathematical law, or standardized RFC specification established in the Skill Definition Standard (SDS) or vetted benchmark corpus.
 - **Criteria:**
   - Must correspond to a peer-reviewed standard (e.g., IEEE 754, RFC 9110, OWASP Top 10, US GAAP).
@@ -54,6 +57,7 @@ All skill outputs, intermediate agent handoffs, and terminal artifacts MUST cate
 - **Tagging Syntax:** `[PROVENANCE: BENCHMARK_AUTHORED | Standard: "<StandardID>"]`
 
 ### 2.4. `INCONCLUSIVE`
+
 - **Definition:** The assertion represents forward-looking speculation, subjective opinion, unverified training weights memory, or incomplete data where authoritative evidence is unavailable.
 - **Criteria:**
   - Mandatory for any claim lacking primary or secondary citation.
@@ -69,13 +73,13 @@ For JSON-RPC / API payloads crossing agent boundaries, the provenance footprint 
 
 ```json
 {
-  "$schema": "https://SkillOS Labs Inc.dev/schemas/provenance-v1.json",
+  "$schema": "https://skillos.dev/schemas/provenance-v1.json",
   "provenanceVersion": "1.0",
   "assertionId": "ast_9941a8fc",
   "classification": "LIVE_RETRIEVAL",
   "confidenceScore": 98.5,
   "telemetry": {
-    "sourceUri": "https://api.github.com/repos/Joshanihub/SkillOS Labs Inc",
+    "sourceUri": "https://api.github.com/repos/Joshanihub/SkillOS",
     "retrievedAt": "2026-09-20T08:00:00Z",
     "authorityScore": 95,
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -97,10 +101,11 @@ For JSON-RPC / API payloads crossing agent boundaries, the provenance footprint 
 ## 5. Implementation Reference
 
 The SkillOS Labs Inc platform implements this standard across:
+
 - **Registry Layer:** Skill validation records enforce epistemic classification in Component 13.
 - **MCP Runtime:** `chain_skills` injects provenance tagging directives into multi-skill execution prompts.
 - **Knowledge Pipeline:** `knowledgeLayer.retrieveAndTag()` stamps `LIVE_RETRIEVAL` metadata onto all retrieved documents.
 
 ---
 
-*SkillOS Labs Inc AI Output Provenance Standard v1.0 · Apache-2.0 License · Open to the World*
+_SkillOS Labs Inc AI Output Provenance Standard v1.0 · Apache-2.0 License · Open to the World_
