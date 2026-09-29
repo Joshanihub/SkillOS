@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Provider Trust Assessor (BUILD-CC)
+ * SkillOS Labs Inc Platform — Provider Trust Assessor (BUILD-CC)
  *
  * Implements runtime classification of custom and third-party providers/connectors.
  * Evaluates behavioral heuristics, static instruction scans, endpoint security,
@@ -62,7 +62,7 @@ export function assessProviderTrust(input: ProviderAssessmentInput): ProviderTru
         findings.push({
           severity: "CRITICAL",
           category: "KNOWN_THREAT",
-          description: `Provider endpoint hostname '${url.hostname}' is flagged in the SkillOS Security Vulnerability Database (SVD).`,
+          description: `Provider endpoint hostname '${url.hostname}' is flagged in the SkillOS Labs Inc Security Vulnerability Database (SVD).`,
           mitigationRequired: true,
         });
         riskFlags.push("SVD_COMPROMISED_HOST");
@@ -176,7 +176,7 @@ export function evaluateExecutionAction(envelope: ProviderTrustEnvelope): {
         canProceed: false,
         requiresWarning: false,
         action: "BLOCK_COMPROMISED",
-        reason: "Provider is classified as COMPROMISED in the SkillOS Security Vulnerability Database.",
+        reason: "Provider is classified as COMPROMISED in the SkillOS Labs Inc Security Vulnerability Database.",
       };
 
     case "QUARANTINED":

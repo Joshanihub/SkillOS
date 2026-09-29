@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 import { WorkflowBuilder } from "./WorkflowBuilder";
 
-export const metadata: Metadata = { title: "Workflow Studio — SkillOS", description: "Compose reliable agentic workflows from triggers, skills, and verified outcomes." };
+export const metadata: Metadata = { title: "Workflow Studio — SkillOS Labs Inc", description: "Compose reliable agentic workflows from triggers, skills, and verified outcomes." };
 
 type WorkflowWithRunCount = {
   id: string;
@@ -28,7 +28,7 @@ export default async function WorkflowsPage() {
       include: { _count: { select: { runs: true } } },
     });
   } catch {
-    console.error("[SkillOS Workflows] Workflow storage is unavailable.\n");
+    console.error("[SkillOS Labs Inc Workflows] Workflow storage is unavailable.\n");
   }
   const initialWorkflows = (workflows ?? []).map((workflow) => ({ id: workflow.id, name: workflow.name, status: workflow.status, triggerType: workflow.triggerType, updatedAt: workflow.updatedAt.toISOString(), runCount: workflow._count.runs }));
   return <div className="page-body workflow-page"><div className="container section"><WorkflowBuilder initialWorkflows={initialWorkflows} dataAvailable={workflows !== null} /></div></div>;

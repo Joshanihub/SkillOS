@@ -24,7 +24,7 @@ test("sales enquiries do not claim delivery when Resend is unavailable", async (
 
 test("sales enquiries require a plain configured mailbox address", async () => {
   process.env.RESEND_API_KEY = "re_test";
-  process.env.SALES_INBOX_EMAIL = "SkillOS <noreply@founderskillos.xyz>";
+  process.env.SALES_INBOX_EMAIL = "SkillOS Labs Inc <noreply@founderskillos.xyz>";
 
   const delivery = await sendSalesInquiryEmail({
     senderName: "Test User",

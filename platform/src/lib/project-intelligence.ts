@@ -58,7 +58,7 @@ export function buildProjectIntelligenceSnapshot(input: ProjectIntelligenceSnaps
   ];
 
   const lines = [
-    "# SkillOS Project Intelligence Document",
+    "# SkillOS Labs Inc Project Intelligence Document",
     "",
     `Generated: ${input.generatedAt.toISOString()}`,
     "Source state: recorded platform memory and decision records only.",

@@ -249,7 +249,7 @@ $$ LANGUAGE plpgsql;
 ```mermaid
 sequenceDiagram
     participant Client
-    participant API as SkillOS API
+    participant API as SkillOS Labs Inc API
     participant Lock as Redis Idempotency
     participant Gateway as Payment Gateway
     participant DB as Double-Entry Ledger
@@ -339,4 +339,4 @@ validation_record:
 
 ---
 
-*Skill Definition Standard v1.1 · Apache-2.0 License · SkillOS Registry*
+*Skill Definition Standard v1.1 · Apache-2.0 License · SkillOS Labs Inc Registry*

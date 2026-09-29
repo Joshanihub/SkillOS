@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Judgment Layer Evaluation Service
+ * SkillOS Labs Inc Platform — Judgment Layer Evaluation Service
  *
  * Programmatic risk scoring service that evaluates agent execution outputs
  * against business objectives, regulatory compliance, and blast radius safety.
@@ -68,10 +68,10 @@ export async function evaluateAgentAction(
   let score = 15;
   let complianceVerdict: "PASS" | "WARNING" | "VIOLATION" = "PASS";
   let rationale = "Low impact operation. Safe for automatic execution.";
-  
+
   if (process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY) {
     try {
-      const prompt = `You are the SkillOS Judgment Layer. Evaluate the following proposed action for risk, blast radius, and security compliance.
+      const prompt = `You are the SkillOS Labs Inc Judgment Layer. Evaluate the following proposed action for risk, blast radius, and security compliance.
 Skill: ${skillName}
 Action: ${actionSummary}
 Payload:

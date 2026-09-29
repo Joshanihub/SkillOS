@@ -6,7 +6,7 @@
  * Verifies PKCE code_verifier, validates client, issues a signed JWT access token.
  *
  * The access token is accepted by /api/mcp as a Bearer token,
- * giving the MCP client scoped access to SkillOS tools.
+ * giving the MCP client scoped access to SkillOS Labs Inc tools.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
 
     // Check expiry
     if (authCode.expiresAt < new Date()) {
-      await prisma.oAuthAuthorizationCode.delete({ where: { code } }).catch(() => {});
+      await prisma.oAuthAuthorizationCode.delete({ where: { code } }).catch(() => { });
       return NextResponse.json({ error: "invalid_grant", error_description: "Authorization code expired" }, { status: 400 });
     }
 
@@ -139,7 +139,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Delete the code (single-use)
-    await prisma.oAuthAuthorizationCode.delete({ where: { code } }).catch(() => {});
+    await prisma.oAuthAuthorizationCode.delete({ where: { code } }).catch(() => { });
 
     const role = authCode.user?.role ?? "user";
     const plan = role === "admin" ? "enterprise" : (authCode.user?.subscription?.plan ?? "free");
@@ -163,7 +163,7 @@ export async function POST(req: NextRequest) {
         scope: authCode.scope,
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
       },
-    }).catch(() => {}); // Non-fatal if refresh token storage fails
+    }).catch(() => { }); // Non-fatal if refresh token storage fails
 
     return NextResponse.json({
       access_token: accessToken,

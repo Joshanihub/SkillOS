@@ -8,7 +8,7 @@ import { ModelEngine, ProviderData } from "./ModelEngine";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Model Engine | SkillOS",
+  title: "Model Engine | SkillOS Labs Inc",
   description: "Multi-provider resilience, automated capacity failover, and Bring-Your-Own-Key (BYOK) model management.",
 };
 
@@ -17,7 +17,7 @@ const SUPPORTED_PROVIDERS = [
     slug: "anthropic" as const,
     name: "Anthropic",
     defaultModel: "claude-sonnet-5",
-    description: "Primary SkillOS execution engine. Prompt caching, MCP tool integration, and 1M context window. Haiku for routing; Sonnet for standard tasks; Opus (approval required) for deep reasoning.",
+    description: "Primary SkillOS Labs Inc execution engine. Prompt caching, MCP tool integration, and 1M context window. Haiku for routing; Sonnet for standard tasks; Opus (approval required) for deep reasoning.",
     envKey: "ANTHROPIC_API_KEY",
     priority: 1,
     contextWindow: "1M",

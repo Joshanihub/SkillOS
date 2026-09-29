@@ -5,8 +5,8 @@ import styles from "./Changelog.module.css";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Changelog — SkillOS",
-  description: "Every significant, operator-authored change to SkillOS.",
+  title: "Changelog — SkillOS Labs Inc",
+  description: "Every significant, operator-authored change to SkillOS Labs Inc.",
 };
 
 const TYPE_CONFIG = {

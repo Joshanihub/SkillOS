@@ -8,11 +8,11 @@ import { ArrowLeft, ArrowRight, CheckCircle, Circle, Confetti, FileArrowUp, Micr
 import styles from "./Studio.module.css";
 
 const STEPS = [
-  { id: 1, title: "Define your expertise",    desc: "Tell us what domain you want to encode."                       },
-  { id: 2, title: "Demonstrate the process",  desc: "Walk through how you'd approach the task, step by step."      },
-  { id: 3, title: "AI extracts the structure",desc: "We extract the decision tree, failure modes, and quality gates."},
-  { id: 4, title: "Review the SDS draft",     desc: "Edit each of the 13 skill components in a structured editor." },
-  { id: 5, title: "Review & submit",          desc: "Submit the draft to the review queue; publication follows SDS validation." },
+  { id: 1, title: "Define your expertise", desc: "Tell us what domain you want to encode." },
+  { id: 2, title: "Demonstrate the process", desc: "Walk through how you'd approach the task, step by step." },
+  { id: 3, title: "AI extracts the structure", desc: "We extract the decision tree, failure modes, and quality gates." },
+  { id: 4, title: "Review the SDS draft", desc: "Edit each of the 13 skill components in a structured editor." },
+  { id: 5, title: "Review & submit", desc: "Submit the draft to the review queue; publication follows SDS validation." },
 ];
 
 const SDS_COMPONENT_LABELS = [
@@ -178,7 +178,7 @@ export default function StudioPage() {
     }
 
     setIsTranscribing(true);
-    setMediaStatus("Transcribing securely. Raw media is not retained by SkillOS.");
+    setMediaStatus("Transcribing securely. Raw media is not retained by SkillOS Labs Inc.");
     try {
       const formData = new FormData();
       formData.set("file", mediaFile, mediaFile.name);
@@ -459,7 +459,7 @@ export default function StudioPage() {
                 {editedComponents[COMPONENT_KEYS[i]] && editedComponents[COMPONENT_KEYS[i]].length > 10 ? (
                   <CheckCircle className={`${styles.statusIcon} ${styles["statusIcon--success"]}`} size={12} weight="fill" aria-label="Complete" />
                 ) : (
-                   <WarningCircle className={`${styles.statusIcon} ${styles["statusIcon--warning"]}`} size={12} weight="fill" aria-label="Needs content" />
+                  <WarningCircle className={`${styles.statusIcon} ${styles["statusIcon--warning"]}`} size={12} weight="fill" aria-label="Needs content" />
                 )}
               </button>
             ))}
@@ -501,7 +501,7 @@ export default function StudioPage() {
                 placeholder={`Enter content for component ${activeComponent + 1}: ${SDS_COMPONENT_LABELS[activeComponent]}`}
                 aria-label={`Edit ${SDS_COMPONENT_LABELS[activeComponent]}`}
               />
-              
+
               {submitError && (
                 <div className="card" style={{ marginTop: "var(--space-4)", borderColor: "#ef444460", background: "rgba(239, 68, 68, 0.1)", color: "#ef4444", fontSize: "var(--text-sm)" }}>
                   <WarningCircle size={16} weight="fill" aria-hidden="true" style={{ verticalAlign: "middle", marginRight: 6 }} />
@@ -521,7 +521,7 @@ export default function StudioPage() {
               )}
             </div>
           </div>
-          
+
           <div className={styles.reviewFooter}>
             <button
               className="btn btn--secondary btn--sm"
@@ -686,7 +686,7 @@ export default function StudioPage() {
           <p className={styles.sourceHint}>Record audio or video, upload a clip (up to 10 MB), or add a plain-text note. You review the resulting text before it enters the skill conversation.</p>
         </div>
       </div>
-      
+
       <aside className={styles.recordingSidebar}>
         <h3 className={styles.sidebarTitle}>Extraction Progress</h3>
         <div className={styles.checklist}>
@@ -702,10 +702,10 @@ export default function StudioPage() {
             );
           })}
         </div>
-        
+
         <div className={styles.extractBtnWrapper}>
-          <button 
-            className="btn btn--primary" 
+          <button
+            className="btn btn--primary"
             style={{ width: "100%", justifyContent: "center" }}
             onClick={() => void startExtraction(sessionId)}
             disabled={userTurnCount < 2 || isLoading}

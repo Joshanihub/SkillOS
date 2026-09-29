@@ -1,4 +1,4 @@
-# SkillOS — Workflow Examples
+# SkillOS Labs Inc — Workflow Examples
 ## Three complete multi-skill workflows demonstrating the Cross-Tier Routing Map in action
 
 These examples show how skills collaborate to produce output no single skill
@@ -388,4 +388,4 @@ For the full list of routing paths and typed handoff fields, see
 
 ---
 
-*WORKFLOW-EXAMPLES.md · SkillOS docs/ · MIT License*
+*WORKFLOW-EXAMPLES.md · SkillOS Labs Inc docs/ · MIT License*

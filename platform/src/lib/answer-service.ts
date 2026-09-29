@@ -18,7 +18,7 @@ export async function answerQuestion(question: string, industry?: string): Promi
     try {
       evidence = await new TavilyResearchProvider().search([question, industry].filter(Boolean).join(" — "));
     } catch (err) {
-      console.warn("[SkillOS Answers] Live provider query failed:", err instanceof Error ? err.message : "unknown");
+      console.warn("[SkillOS Labs Inc Answers] Live provider query failed:", err instanceof Error ? err.message : "unknown");
       if (process.env.SKILLOS_DEMO_MODE !== "true") {
         throw new Error("Research could not retrieve evidence. No answer was generated.");
       }

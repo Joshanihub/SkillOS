@@ -1,6 +1,6 @@
 ---
 name: UI/UX Guidelines
-description: Guidelines for styling and CSS architecture in the SkillOS project.
+description: Guidelines for styling and CSS architecture in the SkillOS Labs Inc project.
 ---
 
 # UI/UX and CSS Architecture Rules

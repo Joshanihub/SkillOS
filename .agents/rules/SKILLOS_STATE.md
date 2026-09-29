@@ -1,4 +1,4 @@
-# SkillOS — Agent State & Ground Truth
+# SkillOS Labs Inc — Agent State & Ground Truth
 *Last updated: September 2026 — Platform v6.0 / CLI v1.3.2*
 
 > **Rule for all agents:** Read this file at the start of every task. It is the authoritative
@@ -15,7 +15,7 @@ It is not a scaffold, not a stub, and not in early development.
 | Layer | Status | Notes |
 |-------|--------|-------|
 | Registry | ✅ 50 skills across 5 tiers | Tier 0–4, SDS v1.1 |
-| CLI | ✅ v1.3.2 published on npm | `npx skillos-cli@latest` |
+| CLI | ✅ v1.3.2 published on npm | `npx SkillOS Labs Inc-cli@latest` |
 | MCP Runtime | ✅ Live at `/api/mcp` | stdio + HTTP/SSE transport |
 | Web Platform | ✅ Next.js 16.3.3, deployed on Vercel | v6.0 |
 | Database | ✅ Neon PostgreSQL via Prisma | Pooled + direct URLs |
@@ -29,7 +29,7 @@ It is not a scaffold, not a stub, and not in early development.
 ## Architecture
 
 ```
-SkillOS/
+SkillOS Labs Inc/
 ├── registry/          50 skills (tier-0 to tier-4), SDS v1.1 YAML+Markdown
 ├── runtime/           MCP stdio server (Node.js)
 ├── cli/               CLI v1.3.2 — activate, list, inspect, validate, connectors
@@ -69,7 +69,7 @@ SkillOS/
 | Zed | `~/.config/zed/settings.json` |
 | VS Code / Cline | workspace `.vscode/mcp.json` |
 
-Auto-installer: `npx skillos-cli@latest install --with-connectors`
+Auto-installer: `npx SkillOS Labs Inc-cli@latest install --with-connectors`
 
 Remote HTTP endpoint: `https://founderskillos.xyz/api/mcp` (auth required for premium tools)
 
@@ -80,7 +80,7 @@ Remote HTTP endpoint: `https://founderskillos.xyz/api/mcp` (auth required for pr
 - ✅ Engineering Vision H4 "Full Body Scan" — automated 7-layer health diagnostic system live at `/admin/health-scan` & `/api/admin/health-scan`
 - ✅ MCP OAuth 2.0 Authorization Server — RFC 6749, RFC 7591 (DCR), RFC 8414 & OpenID Connect Discovery (`/.well-known/openid-configuration`), JWKS, CIMD (Claude published identity support), and PKCE S256
 - ✅ Next.js 16 Proxy Architecture — migrated `middleware.ts` to `src/proxy.ts` with lightweight edge session presence guards and sliding-window rate limiting; authoritative database session & admin role resolution in Node.js runtime and universal `AdminLayout`
-- ✅ Dynamic Connectors Catalog & CLI Browse — `GET /api/connectors` live catalog + categorized CLI `skillos connectors list/connect/test`
+- ✅ Dynamic Connectors Catalog & CLI Browse — `GET /api/connectors` live catalog + categorized CLI `SkillOS Labs Inc connectors list/connect/test`
 - ✅ Persistent MCP Stdio Client Multi-Turn Edge Testing — 7/7 test suite passing: sequential chained calls, tool error resilience, concurrent multiplexing, idempotent teardown
 - ✅ BUILD W — Dashboard universal defense-in-depth layout guard (`/dashboard/layout.tsx`), Enterprise page auth & tier gating, Admin Users page relation fixes, and complete auth audit across all protected routes
 - ✅ BUILD X — Production Changelog seeded in Neon PostgreSQL (12 v6.0 entries), Industry Verticals directory (`/verticals`), Footer navigation updates, `/api/admin/users/export` CSV streaming with formula injection protection, programmatic `/api/admin/users` JSON API, and admin export UI

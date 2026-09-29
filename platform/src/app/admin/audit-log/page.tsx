@@ -18,7 +18,7 @@ import { AuditDiffViewer } from "./AuditDiffViewer";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Audit Log — SkillOS Admin",
+  title: "Audit Log — SkillOS Labs Inc Admin",
   description: "Immutable tamper-evident record of administrative and governance actions.",
 };
 

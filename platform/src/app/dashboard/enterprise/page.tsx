@@ -17,7 +17,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Enterprise — SkillOS",
+  title: "Enterprise — SkillOS Labs Inc",
   description:
     "Enterprise SSO, VPC data residency, audit streams, and custom deployment governance for regulated organisations.",
 };
@@ -34,7 +34,7 @@ const ENTERPRISE_FEATURES = [
     icon: Database,
     title: "VPC Data Residency",
     description:
-      "Deploy the SkillOS runtime inside your private cloud boundary. All skill executions and knowledge retrieval stay within your VPC — zero egress to our infrastructure.",
+      "Deploy the SkillOS Labs Inc runtime inside your private cloud boundary. All skill executions and knowledge retrieval stay within your VPC — zero egress to our infrastructure.",
     status: "coming-soon" as const,
   },
   {
@@ -55,7 +55,7 @@ const ENTERPRISE_FEATURES = [
     icon: GitBranch,
     title: "Private Skill Registry",
     description:
-      "Maintain a private, access-controlled fork of the SkillOS registry. Author, validate, and publish skills under your organisation's namespace.",
+      "Maintain a private, access-controlled fork of the SkillOS Labs Inc registry. Author, validate, and publish skills under your organisation's namespace.",
     status: "coming-soon" as const,
   },
   {
@@ -270,7 +270,7 @@ export default async function EnterprisePage() {
         >
           We work with regulated industries — healthcare, fintech, legal, and
           government — to design compliant AI deployment architectures on top of
-          SkillOS governance infrastructure.
+          SkillOS Labs Inc governance infrastructure.
         </p>
         <div
           style={{ display: "flex", gap: "var(--space-3)", justifyContent: "center", flexWrap: "wrap" }}

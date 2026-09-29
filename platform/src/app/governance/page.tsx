@@ -6,9 +6,9 @@ import styles from "./Governance.module.css";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Governance Record — SkillOS",
+  title: "Governance Record — SkillOS Labs Inc",
   description:
-    "Public audit log of all governance actions taken on the SkillOS platform. Transparent, immutable, PII-redacted.",
+    "Public audit log of all governance actions taken on the SkillOS Labs Inc platform. Transparent, immutable, PII-redacted.",
 };
 
 const TARGET_LABELS: Record<string, string> = {
@@ -20,9 +20,9 @@ const TARGET_LABELS: Record<string, string> = {
 
 const ACTION_COLOR: Record<string, string> = {
   "skill.access_level_changed": "var(--accent)",
-  "user.plan_changed":          "#22c55e",
-  "rate_limit.updated":         "#f59e0b",
-  "connector.revoked":          "#ef4444",
+  "user.plan_changed": "#22c55e",
+  "rate_limit.updated": "#f59e0b",
+  "connector.revoked": "#ef4444",
 };
 
 const ACTION_SUMMARIES: Record<string, string> = {
@@ -49,7 +49,7 @@ export default async function GovernancePage() {
       },
     });
   } catch {
-    console.error("[SkillOS Governance] Audit storage is unavailable.\n");
+    console.error("[SkillOS Labs Inc Governance] Audit storage is unavailable.\n");
   }
 
   return (

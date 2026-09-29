@@ -13,15 +13,15 @@ import { activateCommand } from "./commands/activate";
 
 const program = new Command();
 program
-  .name("skillos")
-  .description("SkillOS Command Line Interface & Automated MCP Connector")
+  .name("SkillOS Labs Inc")
+  .description("SkillOS Labs Inc Command Line Interface & Automated MCP Connector")
   .version("1.3.2");
 
 /* ── install / connect ── */
 program
   .command("install")
   .alias("connect")
-  .description("Auto-configure AI clients (Claude, Antigravity, Cursor, Windsurf, Zed, etc.) with SkillOS MCP")
+  .description("Auto-configure AI clients (Claude, Antigravity, Cursor, Windsurf, Zed, etc.) with SkillOS Labs Inc MCP")
   .option("-c, --client <name>", "Target a specific client: claude | antigravity | cursor | cursor-global | vscode | windsurf | zed | continue | cline | warp | amp | goose")
   .option("--claude", "Configure Claude Desktop")
   .option("--cursor", "Configure Cursor IDE")
@@ -31,7 +31,7 @@ program
   .option("--with-connectors", "Also configure standard tool connectors (GitHub, Postgres, Filesystem, Memory)", false)
   .option("-r, --remote <url>", "Use a remote MCP HTTP/SSE endpoint (e.g. http://localhost:8080/sse)")
   .option("--dry-run", "Preview changes without writing to config files", false)
-  .option("-f, --force", "Overwrite existing skillos config without prompting", false)
+  .option("-f, --force", "Overwrite existing SkillOS Labs Inc config without prompting", false)
   .action(async (opts) => {
     await installMcpIntegration({
       client: opts.client,
@@ -50,7 +50,7 @@ program
 /* ── list ── */
 program
   .command("list")
-  .description("Fetch and list skills from the live SkillOS registry")
+  .description("Fetch and list skills from the live SkillOS Labs Inc registry")
   .option("-t, --tier <number>", "Filter by SDS tier (0-4)")
   .option("-v, --vertical <name>", "Filter by vertical (e.g. software, healthcare, fintech)")
   .option("--json", "Output results as newline-delimited JSON for scripting", false)
@@ -107,11 +107,11 @@ program
 /* ── serve ── */
 program
   .command("serve")
-  .description("Start the SkillOS MCP Server runtime locally (defaults to stdio)")
+  .description("Start the SkillOS Labs Inc MCP Server runtime locally (defaults to stdio)")
   .option("-p, --port <number>", "Start HTTP/SSE transport on the specified port")
   .option("--stdio", "Start stdio transport (default — used by Claude Desktop & Cursor)", true)
   .action((opts) => {
-    console.error(chalk.blue("[SkillOS CLI] Starting MCP Server..."));
+    console.error(chalk.blue("[SkillOS Labs Inc CLI] Starting MCP Server..."));
 
     // Check runtime paths
     const runtimeDist = path.resolve(__dirname, "../../runtime/dist/index.js");
@@ -134,11 +134,11 @@ program
           args = ["tsx", httpTs];
         } else {
           cmd = "npx";
-          args = ["-y", "skillos-mcp-server"];
+          args = ["-y", "SkillOS Labs Inc-mcp-server"];
         }
       } catch {
         cmd = "npx";
-        args = ["-y", "skillos-mcp-server"];
+        args = ["-y", "SkillOS Labs Inc-mcp-server"];
       }
     } else {
       try {
@@ -151,11 +151,11 @@ program
           args = ["tsx", runtimeTs];
         } else {
           cmd = "npx";
-          args = ["-y", "skillos-mcp-server"];
+          args = ["-y", "SkillOS Labs Inc-mcp-server"];
         }
       } catch {
         cmd = "npx";
-        args = ["-y", "skillos-mcp-server"];
+        args = ["-y", "SkillOS Labs Inc-mcp-server"];
       }
     }
 
@@ -165,12 +165,12 @@ program
     });
 
     child.on("error", (err) => {
-      console.error(chalk.red("[SkillOS CLI] Failed to start MCP Server:"), err);
+      console.error(chalk.red("[SkillOS Labs Inc CLI] Failed to start MCP Server:"), err);
       process.exit(1);
     });
 
     child.on("exit", (code) => {
-      console.error(chalk.yellow(`[SkillOS CLI] MCP Server exited with code ${code}`));
+      console.error(chalk.yellow(`[SkillOS Labs Inc CLI] MCP Server exited with code ${code}`));
       process.exit(code ?? 1);
     });
   });
@@ -179,9 +179,9 @@ program
 program
   .command("doctor")
   .alias("test")
-  .description("Diagnose and test the SkillOS MCP Server stdio handshake and detected client installations")
+  .description("Diagnose and test the SkillOS Labs Inc MCP Server stdio handshake and detected client installations")
   .action(async () => {
-    console.log(chalk.bold.cyan("\n[SkillOS Doctor] Diagnostic Check\n"));
+    console.log(chalk.bold.cyan("\n[SkillOS Labs Inc Doctor] Diagnostic Check\n"));
 
     // Check detected clients
     const targets = getClientTargets();
@@ -194,7 +194,7 @@ program
     // Check MCP server handshake
     const ok = await testMcpHandshake();
     if (ok) {
-      console.log(chalk.bold.green("\nAll checks passed! SkillOS MCP Server is healthy and ready for connections.\n"));
+      console.log(chalk.bold.green("\nAll checks passed! SkillOS Labs Inc MCP Server is healthy and ready for connections.\n"));
     } else {
       console.log(chalk.bold.red("\nHandshake check failed. Check runtime build or logs above.\n"));
       process.exit(1);
@@ -204,7 +204,7 @@ program
 /* ── activate ── */
 program
   .command("activate <skill-name>")
-  .description("Fetch and print the full SDS v1.1 system prompt for a skill via the SkillOS MCP subsystem")
+  .description("Fetch and print the full SDS v1.1 system prompt for a skill via the SkillOS Labs Inc MCP subsystem")
   .option("-l, --local", "Use persistent local stdio MCP runtime without network calls", false)
   .option("-t, --transport <mode>", "Transport mode: auto | stdio | sse | http", "auto")
   .option("--api-key <key>", "Bearer API key (defaults to SKILLOS_API_KEY env var)")

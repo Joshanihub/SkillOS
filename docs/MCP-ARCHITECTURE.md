@@ -1,9 +1,9 @@
-# SkillOS MCP Runtime — Architecture Document
+# SkillOS Labs Inc MCP Runtime — Architecture Document
 
 > **Version:** v3.0-design
 > **Phase:** 3.1 — MCP Server Design
 > **Status:** Design complete. Implementation begins after MCP prerequisites (see Prerequisites section).
-> **Goal:** Turn the SkillOS registry from a collection of text files into a connectable, programmable runtime that any MCP-compatible client can activate.
+> **Goal:** Turn the SkillOS Labs Inc registry from a collection of text files into a connectable, programmable runtime that any MCP-compatible client can activate.
 
 ---
 
@@ -34,7 +34,7 @@ User (in Claude / VS Code / any MCP client)
   │
   │  "Activate Software Architect"
   ▼
-MCP Server (SkillOS Runtime v3.0)
+MCP Server (SkillOS Labs Inc Runtime v3.0)
   │
   ├─ Reads registry/tier-0/software-architect-v1.0.3.md
   ├─ Validates: all 13 SDS components present?
@@ -75,7 +75,7 @@ Backend Specialist (operating with upstream context)
 
 **Decision: TypeScript + MCP SDK**
 
-Rationale: SkillOS is targeting developer contributors. The majority of frontend/backend skills in the registry are TypeScript-first. Eating your own cooking: the TypeScript Specialist skill in the registry covers the exact patterns needed. Contributors will be more comfortable submitting TypeScript than Python.
+Rationale: SkillOS Labs Inc is targeting developer contributors. The majority of frontend/backend skills in the registry are TypeScript-first. Eating your own cooking: the TypeScript Specialist skill in the registry covers the exact patterns needed. Contributors will be more comfortable submitting TypeScript than Python.
 
 ---
 
@@ -91,7 +91,7 @@ The runtime exposes four MCP tools:
 // MCP Tool Schema
 {
   name: "list_skills",
-  description: "List all available SkillOS skills with their tier, domain, and status",
+  description: "List all available SkillOS Labs Inc skills with their tier, domain, and status",
   inputSchema: {
     type: "object",
     properties: {
@@ -132,7 +132,7 @@ The runtime exposes four MCP tools:
 ```typescript
 {
   name: "activate_skill",
-  description: "Activate a SkillOS skill. The model will operate under that skill's full identity, decision engine, constraint matrix, and quality gates.",
+  description: "Activate a SkillOS Labs Inc skill. The model will operate under that skill's full identity, decision engine, constraint matrix, and quality gates.",
   inputSchema: {
     type: "object",
     properties: {
@@ -387,5 +387,5 @@ Once the MCP prerequisites are complete:
 
 ---
 
-*docs/MCP-ARCHITECTURE.md · SkillOS v3.0 Runtime Design · MIT License*
+*docs/MCP-ARCHITECTURE.md · SkillOS Labs Inc v3.0 Runtime Design · MIT License*
 *Last updated: 2026-07-19*

@@ -203,7 +203,7 @@ export const scheduledRssIngest = inngest.createFunction(
 
           const response = await fetch(feed.url, {
             headers: {
-              "User-Agent": "SkillOS-KnowledgeIngest/1.0 (+https://skillos.dev/bot; bot@skillos.dev)",
+              "User-Agent": "SkillOS Labs Inc-KnowledgeIngest/1.0 (+https://SkillOS Labs Inc.dev/bot; bot@SkillOS Labs Inc.dev)",
               Accept: "application/rss+xml, application/atom+xml, text/xml, application/xml",
             },
             signal: AbortSignal.timeout(15_000),
@@ -235,20 +235,20 @@ export const scheduledRssIngest = inngest.createFunction(
             // Stable, URL-derived ID so the persistence upsert deduplicates across cron runs
             const stableId = `rss:${feedSlug}:${pi.url}`;
             return {
-            id: stableId,
-            sourceId: stableId,
-            sourceType: "feed",
-            title: pi.title,
-            content: pi.summary || `[Article title: ${pi.title}. Available at ${pi.url}]`,
-            url: pi.url,
-            authorityScore: feed.authorityScore ?? 75,
-            publishedAt: pi.publishedAt,
-            retrievedAt: now.toISOString(),
-            metadata: {
-              feedName: feed.name,
-              feedCategory: feed.category ?? "general",
-              ingestedVia: "scheduled-rss",
-            },
+              id: stableId,
+              sourceId: stableId,
+              sourceType: "feed",
+              title: pi.title,
+              content: pi.summary || `[Article title: ${pi.title}. Available at ${pi.url}]`,
+              url: pi.url,
+              authorityScore: feed.authorityScore ?? 75,
+              publishedAt: pi.publishedAt,
+              retrievedAt: now.toISOString(),
+              metadata: {
+                feedName: feed.name,
+                feedCategory: feed.category ?? "general",
+                ingestedVia: "scheduled-rss",
+              },
             };
           });
 

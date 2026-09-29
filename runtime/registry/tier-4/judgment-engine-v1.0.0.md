@@ -73,7 +73,7 @@ contributors: []
 
 ### What This Skill Does (In-Scope)
 - Audits multi-agent action plans, tool invocations, and code snippets before production execution.
-- Evaluates proposed actions against workspace rules (`.skillos/rules.yaml`).
+- Evaluates proposed actions against workspace rules (`.SkillOS Labs Inc/rules.yaml`).
 - Enforces strict HITL approval gates for actions with high blast radius or irreversibility.
 - Calculates an objective numerical Risk Score (0–100) and actionable mitigation requirements.
 
@@ -228,8 +228,8 @@ contributors: []
 **Blast Radius:** [Estimated impact]
 **Pre-Constructed Rollback Command:** `[Rollback command]`
 
-**To Approve:** Execute `skillos approve --task [TaskID] --token [SignOffToken]`
-**To Reject:** Execute `skillos reject --task [TaskID] --reason "[Reason]"`
+**To Approve:** Execute `SkillOS Labs Inc approve --task [TaskID] --token [SignOffToken]`
+**To Reject:** Execute `SkillOS Labs Inc reject --task [TaskID] --reason "[Reason]"`
 ```
 
 ---
@@ -306,4 +306,4 @@ validation_record:
 
 ---
 
-*Skill Definition Standard v1.1 · Apache-2.0 License · SkillOS Registry*
+*Skill Definition Standard v1.1 · Apache-2.0 License · SkillOS Labs Inc Registry*

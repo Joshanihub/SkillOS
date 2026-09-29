@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Prisma Client Singleton
+ * SkillOS Labs Inc Platform — Prisma Client Singleton
  *
  * Standard Next.js pattern: reuse the PrismaClient instance
  * across hot-reloads in development to avoid exhausting connections.

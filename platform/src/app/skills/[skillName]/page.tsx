@@ -18,8 +18,8 @@ export async function generateMetadata(props: { params: Promise<{ skillName: str
   if (!skill) return { title: "Skill Not Found" };
 
   return {
-    title: `${skill.displayName} — SkillOS`,
-    description: `SkillOS ${skill.domain} skill: ${skill.displayName}`,
+    title: `${skill.displayName} — SkillOS Labs Inc`,
+    description: `SkillOS Labs Inc ${skill.domain} skill: ${skill.displayName}`,
   };
 }
 
@@ -33,7 +33,7 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
 
   // Determine gating logic
   const session = await auth();
-  
+
   let userPlan = "free";
   if (session?.user?.id) {
     const sub = await prisma.subscription.findUnique({
@@ -189,7 +189,7 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
           Registry source: <code>{skill.filePath}</code>
         </p>
         <p style={{ color: "var(--text-tertiary)", fontSize: "0.875rem", margin: 0, textAlign: "right" }}>
-          SkillOS skills run through the web API or MCP connection; they are not local downloads.
+          SkillOS Labs Inc skills run through the web API or MCP connection; they are not local downloads.
         </p>
       </div>
     </div>

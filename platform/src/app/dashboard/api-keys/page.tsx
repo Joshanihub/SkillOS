@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 import { CreateKeyForm } from "./CreateKeyForm";
 import { RevokeKeyButton } from "./RevokeKeyButton";
 
-export const metadata: Metadata = { title: "API Keys — Dashboard — SkillOS" };
+export const metadata: Metadata = { title: "API Keys — Dashboard — SkillOS Labs Inc" };
 
 const MAX_KEYS: Record<string, number> = {
   free: 1, pro: 5, team: 25, enterprise: 999,
@@ -28,8 +28,8 @@ export default async function ApiKeysPage() {
   const session = await auth();
   if (!session) redirect("/login?from=/dashboard/api-keys");
 
-  const plan        = session.user.plan ?? "free";
-  const maxForPlan  = MAX_KEYS[plan] ?? 1;
+  const plan = session.user.plan ?? "free";
+  const maxForPlan = MAX_KEYS[plan] ?? 1;
 
   const apiKeys = await loadApiKeys(session.user.id);
   const canCreate = apiKeys !== null && apiKeys.length < maxForPlan;
@@ -146,9 +146,9 @@ export default async function ApiKeysPage() {
         <div className="code-block" style={{ marginBottom: "var(--space-4)", fontSize: "var(--text-xs)" }}>
           <pre style={{ margin: 0 }}>{`{
   "mcpServers": {
-    "skillos": {
+    "SkillOS Labs Inc": {
       "command": "npx",
-      "args": ["-y", "skillos-cli", "serve"],
+      "args": ["-y", "SkillOS Labs Inc-cli", "serve"],
       "env": {
         "PLATFORM_API_URL": "https://founderskillos.xyz",
         "SKILLOS_API_KEY": "sk-os_your_key_here"

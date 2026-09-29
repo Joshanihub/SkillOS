@@ -1,7 +1,7 @@
 /**
  * platform/src/lib/inngest/functions/workflow-runner.ts
  *
- * BQ-01 & BQ-04: Inngest function that executes queued SkillOS workflows asynchronously
+ * BQ-01 & BQ-04: Inngest function that executes queued SkillOS Labs Inc workflows asynchronously
  * across granular, durable serverless steps (step.run("step-[skillName]-[index]")).
  * If a multi-skill workflow fails at step N, earlier steps are memoized and never re-executed on retry.
  */

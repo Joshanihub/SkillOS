@@ -10,7 +10,7 @@ import styles from "../Admin.module.css";
 import analyticsStyles from "./Analytics.module.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Analytics — SkillOS Admin" };
+export const metadata: Metadata = { title: "Analytics — SkillOS Labs Inc Admin" };
 
 export default async function AnalyticsPage(): Promise<React.JSX.Element> {
   const session = await auth();
@@ -81,7 +81,7 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
     byokKeysCount = byokCount;
   } catch {
     dataAvailable = false;
-    console.error("[SkillOS Admin] Analytics data is unavailable.\n");
+    console.error("[SkillOS Labs Inc Admin] Analytics data is unavailable.\n");
   }
 
   const contribMap: Record<string, number> = {};

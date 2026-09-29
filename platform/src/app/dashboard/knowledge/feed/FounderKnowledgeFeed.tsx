@@ -123,7 +123,7 @@ export function FounderKnowledgeFeed({ initialItems }: { initialItems: FeedItem[
           <span className="overline">Founder-curated intelligence</span>
           <h1 style={{ marginTop: "var(--space-3)" }}>Personal Knowledge Feed</h1>
           <p style={{ maxWidth: 720, color: "var(--text-secondary)" }}>
-            Share public URLs, videos, notes, photos, or voice notes you want SkillOS to retain. Every item is owned by your account and defaults to personal visibility.
+            Share public URLs, videos, notes, photos, or voice notes you want SkillOS Labs Inc to retain. Every item is owned by your account and defaults to personal visibility.
           </p>
         </header>
 

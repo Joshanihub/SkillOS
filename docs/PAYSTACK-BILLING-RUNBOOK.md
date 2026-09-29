@@ -23,7 +23,7 @@ Before a test checkout:
 2. Sign in with an account that has a verified email address.
 3. Open `/dashboard/subscription`, select Pro or Team and a billing interval,
    then complete or cancel the provider-hosted test checkout.
-4. Confirm the callback contains `paystack_reference` and that SkillOS verifies
+4. Confirm the callback contains `paystack_reference` and that SkillOS Labs Inc verifies
    the transaction before changing the plan.
 
 The localhost webhook URL cannot receive Paystack-originated events. Callback
@@ -54,7 +54,7 @@ test the webhook path.
    PAYSTACK_AMOUNT_TEAM_ANNUAL=79000
    ```
 
-4. Add the exact webhook URL in the Paystack live dashboard. SkillOS validates
+4. Add the exact webhook URL in the Paystack live dashboard. SkillOS Labs Inc validates
    Paystack's raw-body HMAC with the integration secret; there is no separate
    webhook secret.
 5. Redeploy, run one live checkout with a real customer account, and confirm
@@ -69,5 +69,5 @@ test the webhook path.
   provider- and market-dependent. Confirm them for the live Kenyan integration
   before advertising recurring card billing.
 - Paystack's self-service subscription management is not implemented in the
-  current SkillOS UI. Handle changes and cancellations through a documented
+  current SkillOS Labs Inc UI. Handle changes and cancellations through a documented
   support process until a provider management portal is integrated.

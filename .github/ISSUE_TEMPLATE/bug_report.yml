@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thank you for helping maintain quality in the registry.
-        Every report makes SkillOS more reliable for everyone.
+        Every report makes SkillOS Labs Inc more reliable for everyone.
         Please fill in as much detail as possible — it helps us reproduce and fix the issue faster.
 
   - type: dropdown

@@ -1,6 +1,6 @@
 # Skill Definition Standard (SDS) v1.1
 
-> The canonical specification for every skill in the SkillOS registry.
+> The canonical specification for every skill in the SkillOS Labs Inc registry.
 > Every skill generated, contributed, or published must conform to this standard
 > without exception. This document is the governance contract of the ecosystem.
 
@@ -8,7 +8,7 @@
 
 ## Origin and Context
 
-SkillOS emerged from a multi-assistant design collaboration between Claude (Anthropic),
+SkillOS Labs Inc emerged from a multi-assistant design collaboration between Claude (Anthropic),
 ChatGPT/Mira (OpenAI), and Gemini (Google), synthesized by Joshua Amani in 2026.
 
 What started as a personal AI skills library evolved into something the industry needed
@@ -20,7 +20,7 @@ The paradigm shift that defined the project:
 > "We are not building a prompt collection.
 > We are building an AI Skills Operating System.
 > What Docker did for containers, Git for version control, npm for package sharing —
-> SkillOS does for AI agent behavior."
+> SkillOS Labs Inc does for AI agent behavior."
 
 The critical insight from the design process: **the real asset is not the skills
 themselves — it is the compiler behind them.** A standard rigorous enough that
@@ -820,7 +820,7 @@ deprecated practices as current best practice.
 
 ## Recommended Models for Skill Generation (July 2026)
 
-SkillOS favors no vendor. These are community-validated recommendations.
+SkillOS Labs Inc favors no vendor. These are community-validated recommendations.
 The landscape has no single best model — only the best model for a given job.
 
 | Model              | Provider   | Strength                                                         |

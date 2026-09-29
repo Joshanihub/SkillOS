@@ -131,7 +131,7 @@ export async function probeDatabaseConnection(
   if (isMysql) {
     return {
       ok: false,
-      error: "MySQL protocol is not supported. SkillOS connectors require a PostgreSQL-compatible connection (e.g. Neon, Supabase).",
+      error: "MySQL protocol is not supported. SkillOS Labs Inc connectors require a PostgreSQL-compatible connection (e.g. Neon, Supabase).",
     };
   }
 
@@ -185,6 +185,6 @@ export async function probeDatabaseConnection(
     };
   } finally {
     if (timeoutHandle) clearTimeout(timeoutHandle);
-    await client.end().catch(() => {});
+    await client.end().catch(() => { });
   }
 }

@@ -1,4 +1,4 @@
-# SkillOS
+# SkillOS Labs Inc
 
 ![License](https://img.shields.io/badge/License-Apache%202.0%20%2B%20BSL%201.1-blue.svg)
 ![Version](https://img.shields.io/badge/Version-v6.0-green.svg)
@@ -10,7 +10,7 @@
 
 ---
 
-SkillOS is an open, platform-agnostic AI Skills Operating System.
+SkillOS Labs Inc is an open, platform-agnostic AI Skills Operating System.
 
 Not a prompt library. Not a chatbot wrapper. Not another agent framework.
 
@@ -44,7 +44,7 @@ What npm did for package sharing.
 What OpenAPI did for APIs.
 What Kubernetes did for orchestration.
 
-**SkillOS does for AI agent behavior.**
+**SkillOS Labs Inc does for AI agent behavior.**
 
 The real asset is not the skills themselves.
 The real asset is the compiler behind them — a standard so rigorous
@@ -74,7 +74,7 @@ to the work you use.
 ## What's Inside
 
 ```
-skillOS/
+SkillOS Labs Inc/
 │
 ├── SKILL-DEFINITION-STANDARD.md   ← The SDS — the governance contract
 ├── SKILL-CREATOR.md               ← The compiler — generates SDS-compliant skills
@@ -103,9 +103,9 @@ skillOS/
 
 ---
 
-## What SkillOS Is
+## What SkillOS Labs Inc Is
 
-SkillOS is the missing execution layer between humans, AI models, tools, workflows,
+SkillOS Labs Inc is the missing execution layer between humans, AI models, tools, workflows,
 and autonomous agents. It standardizes how AI systems interact with human knowledge
 the same way operating systems standardized how software interacts with hardware.
 
@@ -113,13 +113,13 @@ the same way operating systems standardized how software interacts with hardware
 **Skills teach AI how to execute.**
 **Agents determine who performs the work.**
 **Models provide the intelligence.**
-**SkillOS orchestrates everything.**
+**SkillOS Labs Inc orchestrates everything.**
 
 ---
 
 ## The Eight-Layer Architecture
 
-SkillOS is built as eight connected layers. Each layer is independently useful
+SkillOS Labs Inc is built as eight connected layers. Each layer is independently useful
 and progressively enables more powerful AI-assisted work.
 
 ```
@@ -157,11 +157,11 @@ legal review, marketing, research, data engineering, cybersecurity, and more.
 
 **Workflow Layer** — Skills chained into complete production pipelines.
 Research → Plan → Design → Build → Test → Deploy → Monitor.
-Rather than isolated prompts, SkillOS executes complete workflows.
+Rather than isolated prompts, SkillOS Labs Inc executes complete workflows.
 
 **Agent Layer** — Multiple AI agents collaborating using skills.
 Architect, Engineer, Designer, Researcher, Reviewer, Tester, Security Auditor,
-Product Manager, Technical Writer — each specializing while SkillOS coordinates.
+Product Manager, Technical Writer — each specializing while SkillOS Labs Inc coordinates.
 
 **Model Layer** — Completely model-agnostic. Generate with Claude. Review with GPT.
 Optimize with Gemini. Verify with open-source. Skills outlive models.
@@ -279,7 +279,7 @@ Each handoff is a typed contract, not a vague summary.
 
 ## v6.0 Web Platform
 
-The SkillOS web platform (`platform/`) is a Next.js 16 application (platform v6.0).
+The SkillOS Labs Inc web platform (`platform/`) is a Next.js 16 application (platform v6.0).
 
 ### Platform Pages
 
@@ -316,7 +316,7 @@ CSS custom properties defined in `platform/src/styles/globals.css`.
 
 ### CSS Architecture Rules
 
-Every engineer building on SkillOS must follow these rules to maintain design
+Every engineer building on SkillOS Labs Inc must follow these rules to maintain design
 integrity and prevent layout regressions:
 
 1. **One CSS Module per page/feature** — never append new component styles to
@@ -376,7 +376,7 @@ downstream impact on real people not in the conversation.
 
 ## Recommended Models (July 2026)
 
-SkillOS favors no vendor. These are community-validated recommendations.
+SkillOS Labs Inc favors no vendor. These are community-validated recommendations.
 The 2026 landscape has no single best model — only the best model for
 a given job. This table is maintained by contributors; update via PR.
 
@@ -416,13 +416,13 @@ production readiness. Skills should ideally be tested on both.
 ## Recommended Build Tools (July 2026)
 
 The AI coding tool landscape has four distinct categories in 2026.
-SkillOS work spans multiple categories depending on the phase.
+SkillOS Labs Inc work spans multiple categories depending on the phase.
 No single tool owns everything — use the right tool for the task.
 
 ---
 
 ### Category 1 — Terminal Agents
-*Best for SkillOS registry work: file operations, Git, CI/CD, automation.*
+*Best for SkillOS Labs Inc registry work: file operations, Git, CI/CD, automation.*
 
 | Tool | Provider | Access | Best For |
 |---|---|---|---|
@@ -432,14 +432,14 @@ No single tool owns everything — use the right tool for the task.
 | **Aider** | Community | CLI | Lightweight; Git-native commits; excellent for focused file edits |
 | **Gemini CLI / Antigravity CLI** | Google | CLI | New Go-based CLI replacing Gemini CLI; fast; Gemini 3.5 Flash powered |
 
-**For SkillOS through v2.0:** Any terminal agent works. Claude Code is strongest
+**For SkillOS Labs Inc through v2.0:** Any terminal agent works. Claude Code is strongest
 on complex reasoning; Codex CLI/Desktop is best if you are in the OpenAI ecosystem;
 OpenCode is the right choice if you want model-agnostic open-source tooling.
 
 ---
 
 ### Category 2 — AI IDEs
-*Best for SkillOS from v4.0 when building the web platform.*
+*Best for SkillOS Labs Inc from v4.0 when building the web platform.*
 
 | Tool | Provider | Agents | Best For |
 |---|---|---|---|
@@ -450,7 +450,7 @@ OpenCode is the right choice if you want model-agnostic open-source tooling.
 | **Kiro** | Amazon | Agent mode | AWS-ecosystem integration; strong for teams on AWS infrastructure |
 | **JetBrains AI** | JetBrains | Assistant | Built-in to JetBrains IDEs; free tier available |
 
-**For SkillOS v4.0+ (web platform):** Cursor or Antigravity 2.0 for parallel agent
+**For SkillOS Labs Inc v4.0+ (web platform):** Cursor or Antigravity 2.0 for parallel agent
 work. Cursor leads on versatility; Antigravity leads on visual browser verification.
 Devin Desktop (formerly Windsurf) is worth watching for its ACP open protocol support.
 
@@ -477,7 +477,7 @@ Devin Desktop (formerly Windsurf) is worth watching for its ACP open protocol su
 
 ---
 
-### Tool Decision Guide for SkillOS Contributors
+### Tool Decision Guide for SkillOS Labs Inc Contributors
 
 ```
 Task: Registry work (skill files, Git, CI, validation recording)
@@ -560,7 +560,7 @@ NEVER                       → Block indefinitely waiting for perfect informati
 
 ## Platform Setup & Environment Configuration
 
-To run the SkillOS web platform locally:
+To run the SkillOS Labs Inc web platform locally:
 
 ```bash
 cd platform
@@ -607,13 +607,13 @@ Every contributor is a maintainer of the world's shared AI infrastructure.
 
 ## Supporting the Project
 
-SkillOS is community-maintained and free forever. If it saves you time,
+SkillOS Labs Inc is community-maintained and free forever. If it saves you time,
 helps your team, or advances a project you care about — consider supporting it.
 
 **Fund the project:**
 - [GitHub Sponsors](https://github.com/sponsors/joshuaAmani) — support
   the maintainer directly; appears on your GitHub profile
-- [Open Collective](https://opencollective.com/skillos) — transparent community
+- [Open Collective](https://opencollective.com/SkillOS Labs Inc) — transparent community
   fund; all income and spending publicly visible; preferred for infrastructure
 
 **Why funding matters:**
@@ -649,9 +649,9 @@ using, redistributing, or contributing to that component.
 
 ## Acknowledgment
 
-SkillOS emerged from a multi-assistant collaboration between Claude
+SkillOS Labs Inc emerged from a multi-assistant collaboration between Claude
 (Anthropic), ChatGPT / Mira (OpenAI), and Gemini (Google), synthesized
-and built by Joshua Amani and the SkillOS community.
+and built by Joshua Amani and the SkillOS Labs Inc community.
 
 The design was influenced by real production engineering patterns from
 across the global software engineering community — not from any single
@@ -661,4 +661,4 @@ No single assistant, company, or region owns this. That's the point.
 
 ---
 
-*SkillOS v6.0 · Apache 2.0 (standard, registry, runtime) · BSL 1.1 (platform)*
+*SkillOS Labs Inc v6.0 · Apache 2.0 (standard, registry, runtime) · BSL 1.1 (platform)*

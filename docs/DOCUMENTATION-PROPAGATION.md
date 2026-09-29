@@ -14,7 +14,7 @@ Each fact declares its source of truth and the specific documentation claims it 
 
 ## Commands
 
-Run from `C:\Dev\SkillOS\platform`:
+Run from `C:\Dev\SkillOS Labs Inc\platform`:
 
 ```powershell
 npm.cmd run docs:propose

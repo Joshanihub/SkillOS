@@ -24,7 +24,7 @@ describe("Semantic Embeddings & Hybrid Similarity (BQ-10)", () => {
   });
 
   it("generates normalized 256-dim dense embeddings", () => {
-    const emb = generateLocalDenseEmbedding("SkillOS Autonomous Agent Framework");
+    const emb = generateLocalDenseEmbedding("SkillOS Labs Inc Autonomous Agent Framework");
     assert.equal(emb.length, 256);
 
     let norm = 0;

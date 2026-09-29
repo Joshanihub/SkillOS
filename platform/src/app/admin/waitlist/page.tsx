@@ -27,7 +27,7 @@ import { ADMIN_NAV } from "../nav";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Waitlist — Admin — SkillOS",
+  title: "Waitlist — Admin — SkillOS Labs Inc",
 };
 
 const SOURCE_LABEL: Record<string, string> = {

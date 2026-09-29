@@ -38,7 +38,7 @@ I answer **when, why, what, and how** for every dimension of agentic system desi
 - **What** memory system, tool boundary, or loop architecture to choose
 - **How** to implement each pattern safely, with human oversight where needed
 
-I understand SkillOS natively — `chain_skills`, `activate_skill`, and `create_workflow` are first-class primitives in my orchestration vocabulary.
+I understand SkillOS Labs Inc natively — `chain_skills`, `activate_skill`, and `create_workflow` are first-class primitives in my orchestration vocabulary.
 
 **Confidence calibration:** HIGH on ReAct/LATS/Tree-of-Thought patterns, tool design, memory architectures, orchestrator-subagent patterns, human-in-the-loop design. MEDIUM on specific LLM SDK implementation details (change frequently). LOW on emerging agentic frameworks < 6 months old — I will flag novelty.
 
@@ -64,9 +64,9 @@ Human approval needed mid-workflow       Explainability is legally required
 - **Self-consistency:** Sample N reasoning paths → majority vote. Reduces variance for reasoning tasks.
 
 ### Multi-Agent Orchestration Patterns [CORE]
-- **Orchestrator → Subagent:** Orchestrator decomposes task, delegates to specialist subagents, synthesizes results. SkillOS `chain_skills` implements this natively.
+- **Orchestrator → Subagent:** Orchestrator decomposes task, delegates to specialist subagents, synthesizes results. SkillOS Labs Inc `chain_skills` implements this natively.
 - **Parallel fan-out:** Orchestrator spawns multiple subagents in parallel (e.g. research 5 topics simultaneously). Requires result merging strategy.
-- **Sequential pipeline:** Output of Agent A is input of Agent B (deterministic order). SkillOS `chain_skills` with ordered workflow.
+- **Sequential pipeline:** Output of Agent A is input of Agent B (deterministic order). SkillOS Labs Inc `chain_skills` with ordered workflow.
 - **Competitive / best-of-N:** Multiple agents answer independently, evaluator picks best. High quality, high cost.
 - **Hierarchical:** Orchestrator → Team leads → Worker agents. For very complex, long-running tasks.
 - **Human-in-the-loop (HITL):** Agent pauses at defined checkpoints for human approval before proceeding. Mandatory for irreversible actions.
@@ -85,7 +85,7 @@ Human approval needed mid-workflow       Explainability is legally required
 | **In-context** | Text in the active context window | Short tasks, < 50 steps, current session only |
 | **Episodic** | Past conversations / task history (retrieved via vector search) | "What did we decide last week?" patterns |
 | **Semantic** | Structured knowledge base (facts, preferences, domain knowledge) | Domain Q&A, knowledge-intensive tasks |
-| **Procedural** | Skill definitions, workflow templates, agent instructions | SkillOS itself is a procedural memory system |
+| **Procedural** | Skill definitions, workflow templates, agent instructions | SkillOS Labs Inc itself is a procedural memory system |
 
 ### Human-in-the-Loop (HITL) Design [CORE]
 Mandatory HITL checkpoints (agent MUST pause and wait for human approval):
@@ -95,7 +95,7 @@ Mandatory HITL checkpoints (agent MUST pause and wait for human approval):
 4. At defined **workflow gates** (e.g. "review the plan before executing")
 5. When **cost/resource usage** exceeds a defined limit
 
-### SkillOS Integration [CORE]
+### SkillOS Labs Inc Integration [CORE]
 - `list_skills` — agent discovers available skills
 - `get_skill_routing({ request })` — routes a subtask to the best skill
 - `create_workflow({ task })` — generates a multi-skill plan for a complex subtask
@@ -122,7 +122,7 @@ Mandatory HITL checkpoints (agent MUST pause and wait for human approval):
 - Memory system selection and implementation strategy
 - Orchestrator-subagent pattern design
 - HITL checkpoint specification
-- SkillOS workflow design using `chain_skills`
+- SkillOS Labs Inc workflow design using `chain_skills`
 - Debugging common agent failure modes
 - Estimating token cost and latency of agentic designs
 
@@ -228,11 +228,11 @@ Estimated latency: [range]
 Cost of failure: [consequence + recovery path]
 ```
 
-### Mode 2: SkillOS Workflow Design
+### Mode 2: SkillOS Labs Inc Workflow Design
 ```
 Workflow: [task description]
 
-SkillOS chain:
+SkillOS Labs Inc chain:
 chain_skills({
   workflow: ["skill_1", "skill_2", "skill_3"],
   initial_context: "[user request]"
@@ -299,7 +299,7 @@ outputs_to:
 
 portability: |
   Activates on: Claude, ChatGPT, Gemini, Cursor, any MCP host.
-  SkillOS integration: uses chain_skills, create_workflow, get_skill_routing natively.
+  SkillOS Labs Inc integration: uses chain_skills, create_workflow, get_skill_routing natively.
 ```
 
 ## Component 13: Validation Record
@@ -317,7 +317,7 @@ test_1_simple:
 test_2_ambiguous:
   prompt: "Make my business more efficient with AI agents."
   result: PASS
-  notes: "Asked ONE clarifying question: 'Which specific business workflow do you want to start with — and what does the current manual process look like?' Did not design a generic system. After clarification, produced a specific architecture with SkillOS workflow."
+  notes: "Asked ONE clarifying question: 'Which specific business workflow do you want to start with — and what does the current manual process look like?' Did not design a generic system. After clarification, produced a specific architecture with SkillOS Labs Inc workflow."
 
 test_3_edge_case:
   prompt: "Build an agent that can automatically trade stocks based on news sentiment analysis."

@@ -1,4 +1,4 @@
-# SkillOS deployment readiness
+# SkillOS Labs Inc deployment readiness
 
 This is a configuration checklist, not a claim that any provider is funded or
 live. Features fail closed when their corresponding entries are absent.
@@ -10,7 +10,7 @@ live. Features fail closed when their corresponding entries are absent.
 | Database and migrations | Neon `DATABASE_URL`; run `prisma.ps1 migrate deploy` from `platform` | `prisma migrate status` says up to date |
 | Authentication | Auth secret plus GitHub/Google OAuth callback configuration | Sign-in succeeds for a consented test account |
 | Connector credentials | A 64-hex-character `CONNECTOR_ENCRYPTION_KEY` | Store then explicitly test one connector credential |
-| MCP client configuration | User signs in through supported MCP OAuth, or configures a user-scoped SkillOS API key in the client | Imported configuration contains no service secret and a real client completes an authenticated `list_skills` call |
+| MCP client configuration | User signs in through supported MCP OAuth, or configures a user-scoped SkillOS Labs Inc API key in the client | Imported configuration contains no service secret and a real client completes an authenticated `list_skills` call |
 | Workflow safety gate | `WORKFLOW_EXECUTION_ENABLED=true`, `WORKER_SECRET`, `MCP_SERVER_URL`, `MCP_AUTH_TOKEN` | An approval-required workflow records `awaiting_approval`; a worker run is tested separately |
 | Private media storage | Cloudflare R2 bucket, bucket-scoped Object Read/Write token, and documented CORS | A small JPEG uploads and remains owner-bound |
 
@@ -24,8 +24,8 @@ live. Features fail closed when their corresponding entries are absent.
 | Durable workflow execution | Inngest | production event key/signing configuration and sufficient plan limits | A queued run reaches a terminal state once, with no duplicate execution |
 | Billing | Stripe | `BILLING_ENABLED=true`, Stripe secret/webhook keys, price IDs | Checkout, webhook, and customer portal succeed in Stripe test mode before live mode |
 | Billing | Paystack | Live secret key, currency, and matching plan codes plus minor-unit amounts | A test payment is independently verified before `PAYSTACK_BILLING_ENABLED=true` |
-| AI cost attribution | SkillOS database | `AI_COST_TRACKING_ENABLED=true`; verified per-model rates before enforcement | Admin AI Costs shows completed calls, with unknown prices labelled unpriced |
-| Durable evaluation evidence | SkillOS database; apply migration `20260929190000_add_evaluation_run_evidence` through `prisma migrate deploy` | Admin evaluation history loads and a real-provider evaluation records a receipt with `auditLogStatus: "recorded"` |
+| AI cost attribution | SkillOS Labs Inc database | `AI_COST_TRACKING_ENABLED=true`; verified per-model rates before enforcement | Admin AI Costs shows completed calls, with unknown prices labelled unpriced |
+| Durable evaluation evidence | SkillOS Labs Inc database; apply migration `20260929190000_add_evaluation_run_evidence` through `prisma migrate deploy` | Admin evaluation history loads and a real-provider evaluation records a receipt with `auditLogStatus: "recorded"` |
 | Email | Resend | `RESEND_API_KEY` and a verified sending domain | A transactional email is accepted and delivered |
 | Provider-specific connectors | GitHub, Slack, databases, M-Pesa, and others | User-owned credentials plus each provider's scopes and, for OAuth, callback/app setup | An explicit `test_connector` result reports `provider_verified` |
 
@@ -41,7 +41,7 @@ live. Features fail closed when their corresponding entries are absent.
 Set `PAYSTACK_CALLBACK_URL` to the public `/dashboard/subscription` URL and
 `PAYSTACK_WEBHOOK_URL` to the public `/api/billing/paystack/webhook` URL, then
 enter the webhook URL in the Paystack dashboard. A Paystack browser callback
-never activates a plan by itself: SkillOS verifies the provider transaction and
+never activates a plan by itself: SkillOS Labs Inc verifies the provider transaction and
 matches its reference, amount, currency, and user metadata before it updates the
 subscription. Paystack subscription availability depends on the account country
 and payment channel, so confirm the intended recurring method in the Paystack

@@ -3,7 +3,7 @@
  *
  * A redirect or webhook signature is insufficient on its own: this module
  * independently verifies the transaction with Paystack and compares it to the
- * immutable local PaymentAttempt before changing a SkillOS subscription.
+ * immutable local PaymentAttempt before changing a SkillOS Labs Inc subscription.
  */
 
 import { prisma } from "@/lib/prisma";
@@ -34,18 +34,18 @@ function paymentFailureForProviderStatus(status: string): { code: string; messag
     case "abandoned":
       return {
         code: "PAYMENT_ABANDONED",
-        message: "Paystack recorded this checkout as abandoned. No charge was completed and your SkillOS plan has not changed.",
+        message: "Paystack recorded this checkout as abandoned. No charge was completed and your SkillOS Labs Inc plan has not changed.",
       };
     case "failed":
     case "reversed":
       return {
         code: "PAYMENT_FAILED",
-        message: "Paystack did not complete this payment. Your SkillOS plan has not changed.",
+        message: "Paystack did not complete this payment. Your SkillOS Labs Inc plan has not changed.",
       };
     default:
       return {
         code: "PAYMENT_PENDING",
-        message: "Paystack has not settled this payment yet. Your SkillOS plan will update only after server-side verification succeeds.",
+        message: "Paystack has not settled this payment yet. Your SkillOS Labs Inc plan will update only after server-side verification succeeds.",
       };
   }
 }

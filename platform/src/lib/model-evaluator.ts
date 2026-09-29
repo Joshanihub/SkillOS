@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Model Evaluator & Pricing Engine
+ * SkillOS Labs Inc Platform — Model Evaluator & Pricing Engine
  *
  * Provides specs, token pricing, latency metrics, and routing rules
  * across major frontier and open LLM providers.
@@ -30,7 +30,7 @@ export const AI_MODELS: ModelSpec[] = [
     latencyMs: 700,
     recommendedTiers: [0, 1, 2, 4],
     badge: "Balanced Default · 1M Context",
-    description: "Primary SkillOS execution engine. Standard implementation, architecture, and complex debugging. Supports prompt caching and MCP tool integration."
+    description: "Primary SkillOS Labs Inc execution engine. Standard implementation, architecture, and complex debugging. Supports prompt caching and MCP tool integration."
   },
   {
     id: "claude-haiku-4-5-20251001",

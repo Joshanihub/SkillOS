@@ -64,7 +64,7 @@ const CHAPTERS: Chapter[] = [
     icon: <Terminal weight="duotone" size={20} />,
     eyebrow: "Chapter 1",
     title: "Install the CLI",
-    desc: "Get the SkillOS command-line tool globally in under 30 seconds.",
+    desc: "Get the SkillOS Labs Inc command-line tool globally in under 30 seconds.",
   },
   {
     id: "registry",
@@ -236,29 +236,29 @@ function ChapterInstall({ onDone }: { onDone: () => void }) {
   return (
     <>
       <p className={styles.stepDesc} style={{ marginBottom: "var(--space-6)" }}>
-        SkillOS ships as a single npm package. You need Node.js ≥ 18 and npm.
+        SkillOS Labs Inc ships as a single npm package. You need Node.js ≥ 18 and npm.
         One command installs the CLI and makes{" "}
-        <code className={styles.inlineCode}>skillos</code> available globally.
+        <code className={styles.inlineCode}>SkillOS Labs Inc</code> available globally.
       </p>
 
       <TerminalBlock
         label="shell"
-        copyText="npm install -g skillos-cli"
+        copyText="npm install -g SkillOS Labs Inc-cli"
         lines={[
           { type: "comment", text: "Install globally" },
-          { type: "cmd", text: "npm install -g skillos-cli" },
+          { type: "cmd", text: "npm install -g SkillOS Labs Inc-cli" },
           { type: "output", text: "" },
           { type: "output", text: "added 1 package in 3s" },
-          { type: "success", text: "skillos-cli installed" },
+          { type: "success", text: "SkillOS Labs Inc-cli installed" },
         ]}
       />
 
       <TerminalBlock
         label="shell"
-        copyText="skillos --version"
+        copyText="SkillOS Labs Inc --version"
         lines={[
           { type: "comment", text: "Verify" },
-          { type: "cmd", text: "skillos --version" },
+          { type: "cmd", text: "SkillOS Labs Inc --version" },
           { type: "output", text: "1.2.0" },
         ]}
       />
@@ -266,7 +266,7 @@ function ChapterInstall({ onDone }: { onDone: () => void }) {
       <Callout type="tip">
         <strong>No global install?</strong> You can use npx for a one-off run:{" "}
         <code className={styles.inlineCode}>
-          npx -y skillos-cli --version
+          npx -y SkillOS Labs Inc-cli --version
         </code>
         . For day-to-day use, the global install is faster.
       </Callout>
@@ -274,7 +274,7 @@ function ChapterInstall({ onDone }: { onDone: () => void }) {
       <Callout type="info">
         The MCP runtime is bundled separately. You don&apos;t need to install it
         manually — the{" "}
-        <code className={styles.inlineCode}>skillos install</code> command (
+        <code className={styles.inlineCode}>SkillOS Labs Inc install</code> command (
         Chapter 3) handles that for you.
       </Callout>
 
@@ -283,7 +283,7 @@ function ChapterInstall({ onDone }: { onDone: () => void }) {
           {
             icon: <Package size={18} />,
             title: "Single package",
-            desc: "skillos-cli wraps the full CLI surface: install, serve, list, validate.",
+            desc: "SkillOS Labs Inc-cli wraps the full CLI surface: install, serve, list, validate.",
           },
           {
             icon: <Globe size={18} />,
@@ -393,15 +393,15 @@ function ChapterRegistry({ onDone }: { onDone: () => void }) {
         className={styles.stepDesc}
         style={{ marginBottom: "var(--space-6)" }}
       >
-        The SkillOS Registry is public. You can browse, search, and preview any
+        The SkillOS Labs Inc Registry is public. You can browse, search, and preview any
         skill without an account. Use the CLI or the web UI below.
       </p>
 
       <TerminalBlock
         label="shell"
-        copyText="skillos list"
+        copyText="SkillOS Labs Inc list"
         lines={[
-          { type: "cmd", text: "skillos list" },
+          { type: "cmd", text: "SkillOS Labs Inc list" },
           { type: "output", text: "Fetching registry from founderskillos.xyz …" },
           { type: "output", text: "" },
           { type: "output", text: "  senior-rails-engineer    tier:2  Software Engineering" },
@@ -537,7 +537,7 @@ function ChapterRegistry({ onDone }: { onDone: () => void }) {
       <Callout type="tip">
         Inspect any skill in detail with{" "}
         <code className={styles.inlineCode}>
-          skillos inspect &lt;slug&gt;
+          SkillOS Labs Inc inspect &lt;slug&gt;
         </code>
         — shows the full SDS manifest, tier requirements, and tool surface
         before you activate anything.
@@ -568,9 +568,9 @@ const CLIENT_INFO: Record<
     configPath: "~/Library/Application Support/Claude/claude_desktop_config.json",
     config: `{
   <span class="${styles.configKey}">"mcpServers"</span>: {
-    <span class="${styles.configKey}">"skillos"</span>: {
+    <span class="${styles.configKey}">"SkillOS Labs Inc"</span>: {
       <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"SkillOS Labs Inc-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
     }
   }
 }`,
@@ -580,9 +580,9 @@ const CLIENT_INFO: Record<
     configPath: "~/.gemini/antigravity-ide/mcp_config.json",
     config: `{
   <span class="${styles.configKey}">"mcpServers"</span>: {
-    <span class="${styles.configKey}">"skillos"</span>: {
+    <span class="${styles.configKey}">"SkillOS Labs Inc"</span>: {
       <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"SkillOS Labs Inc-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
     }
   }
 }`,
@@ -592,9 +592,9 @@ const CLIENT_INFO: Record<
     configPath: "~/.cursor/mcp.json",
     config: `{
   <span class="${styles.configKey}">"mcpServers"</span>: {
-    <span class="${styles.configKey}">"skillos"</span>: {
+    <span class="${styles.configKey}">"SkillOS Labs Inc"</span>: {
       <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"SkillOS Labs Inc-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
     }
   }
 }`,
@@ -604,9 +604,9 @@ const CLIENT_INFO: Record<
     configPath: "~/.codeium/windsurf/mcp_config.json",
     config: `{
   <span class="${styles.configKey}">"mcpServers"</span>: {
-    <span class="${styles.configKey}">"skillos"</span>: {
+    <span class="${styles.configKey}">"SkillOS Labs Inc"</span>: {
       <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"SkillOS Labs Inc-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
     }
   }
 }`,
@@ -616,10 +616,10 @@ const CLIENT_INFO: Record<
     configPath: "~/.config/zed/settings.json",
     config: `{
   <span class="${styles.configKey}">"context_servers"</span>: {
-    <span class="${styles.configKey}">"skillos"</span>: {
+    <span class="${styles.configKey}">"SkillOS Labs Inc"</span>: {
       <span class="${styles.configKey}">"command"</span>: {
         <span class="${styles.configKey}">"path"</span>: <span class="${styles.configStr}">"npx"</span>,
-        <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+        <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"SkillOS Labs Inc-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
       }
     }
   }
@@ -637,7 +637,7 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
         className={styles.stepDesc}
         style={{ marginBottom: "var(--space-6)" }}
       >
-        The SkillOS CLI auto-detects your installed AI clients and writes the
+        The SkillOS Labs Inc CLI auto-detects your installed AI clients and writes the
         correct MCP config. Pick your client below to see what happens under
         the hood.
       </p>
@@ -645,10 +645,10 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
       {/* Auto-install path */}
       <TerminalBlock
         label="shell"
-        copyText="skillos install"
+        copyText="SkillOS Labs Inc install"
         lines={[
           { type: "comment", text: "One command — auto-detects Claude, Antigravity, Cursor, Zed, Windsurf" },
-          { type: "cmd", text: "skillos install" },
+          { type: "cmd", text: "SkillOS Labs Inc install" },
           { type: "output", text: "" },
           { type: "output", text: "  Detected: Claude Desktop, Antigravity, Cursor" },
           { type: "output", text: "  Writing MCP config…" },
@@ -657,7 +657,7 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
           { type: "success", text: "Installed for Antigravity" },
           { type: "success", text: "Installed for Cursor" },
           { type: "output", text: "" },
-          { type: "output", text: "  Restart your AI client to load SkillOS tools." },
+          { type: "output", text: "  Restart your AI client to load SkillOS Labs Inc tools." },
         ]}
       />
 
@@ -697,7 +697,7 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
       <div className={styles.steps} style={{ marginTop: "var(--space-6)" }}>
         {[
           {
-            title: "Run skillos install",
+            title: "Run SkillOS Labs Inc install",
             desc: "Or paste the JSON config manually for your chosen client.",
           },
           {
@@ -706,11 +706,11 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
           },
           {
             title: "Open a new conversation",
-            desc: 'In your AI client (e.g. Antigravity MCP config, or Claude Settings → MCP Servers), verify "skillos" is listed.',
+            desc: 'In your AI client (e.g. Antigravity MCP config, or Claude Settings → MCP Servers), verify "SkillOS Labs Inc" is listed.',
           },
           {
             title: "Try a skill",
-            desc: 'Ask: "Activate the senior-rails-engineer skill" or invoke @skillos in your IDE.',
+            desc: 'Ask: "Activate the senior-rails-engineer skill" or invoke @SkillOS Labs Inc in your IDE.',
           },
         ].map((s, i) => (
           <div key={i} className={styles.step}>
@@ -784,7 +784,7 @@ function ChapterConnectors({ onDone }: { onDone: () => void }) {
         style={{ marginBottom: "var(--space-6)" }}
       >
         Connectors give skills access to your real-world data sources. They use
-        OAuth 2.0 — SkillOS never stores your credentials. Authorization is
+        OAuth 2.0 — SkillOS Labs Inc never stores your credentials. Authorization is
         scoped to exactly what each skill needs.
       </p>
 
@@ -828,16 +828,16 @@ function ChapterConnectors({ onDone }: { onDone: () => void }) {
       </div>
 
       <Callout type="warn">
-        Connector access tokens are stored encrypted per-user in the SkillOS
+        Connector access tokens are stored encrypted per-user in the SkillOS Labs Inc
         vault. They are never written to your local filesystem or sent to any
         third party other than the connector&apos;s own API.
       </Callout>
 
       <TerminalBlock
         label="shell"
-        copyText="skillos connectors list"
+        copyText="SkillOS Labs Inc connectors list"
         lines={[
-          { type: "cmd", text: "skillos connectors list" },
+          { type: "cmd", text: "SkillOS Labs Inc connectors list" },
           { type: "output", text: "" },
           { type: "output", text: "  github      ● connected  (repo, issues)" },
           { type: "output", text: "  notion      ○ not connected" },
@@ -847,9 +847,9 @@ function ChapterConnectors({ onDone }: { onDone: () => void }) {
 
       <TerminalBlock
         label="shell"
-        copyText="skillos connectors connect notion"
+        copyText="SkillOS Labs Inc connectors connect notion"
         lines={[
-          { type: "cmd", text: "skillos connectors connect notion" },
+          { type: "cmd", text: "SkillOS Labs Inc connectors connect notion" },
           { type: "output", text: "  Opening browser for OAuth …" },
           { type: "output", text: "  Waiting for authorization …" },
           { type: "success", text: "Notion connected — scope: pages, databases" },
@@ -917,10 +917,10 @@ function ChapterStudio({ onDone }: { onDone: () => void }) {
 
       <TerminalBlock
         label="shell — CLI alternative"
-        copyText="skillos validate my-skill.sds.yml"
+        copyText="SkillOS Labs Inc validate my-skill.sds.yml"
         lines={[
           { type: "comment", text: "Validate a local SDS file before submitting" },
-          { type: "cmd", text: "skillos validate my-skill.sds.yml" },
+          { type: "cmd", text: "SkillOS Labs Inc validate my-skill.sds.yml" },
           { type: "output", text: "" },
           { type: "output", text: "  ✓ schema valid" },
           { type: "output", text: "  ✓ tier requirements satisfied" },
@@ -1030,7 +1030,7 @@ function CompletionBanner() {
         }}
       >
         You&apos;ve installed the CLI, explored the registry, wired up your AI
-        client, connected tools, and learned how to contribute. SkillOS is
+        client, connected tools, and learned how to contribute. SkillOS Labs Inc is
         ready.
       </p>
       <div
@@ -1104,7 +1104,7 @@ export default function GettingStartedPage() {
             Interactive Tutorial
           </div>
           <h1 className={styles.heroTitle}>
-            Get started with <em>SkillOS</em>
+            Get started with <em>SkillOS Labs Inc</em>
           </h1>
           <p className={styles.heroSub}>
             Five chapters. Thirty minutes. Go from a fresh machine to running

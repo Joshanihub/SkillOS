@@ -1,6 +1,6 @@
 <##
 .SYNOPSIS
-Starts the persistent local SkillOS PostgreSQL integration database.
+Starts the persistent local SkillOS Labs Inc PostgreSQL integration database.
 
 .DESCRIPTION
 Loads the integration password from the current Windows user's environment,
@@ -28,12 +28,12 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 for ($attempt = 1; $attempt -le 20; $attempt += 1) {
-  $health = docker inspect --format '{{.State.Health.Status}}' skillos-integration-postgres 2>$null
+  $health = docker inspect --format '{{.State.Health.Status}}' SkillOS Labs Inc-integration-postgres 2>$null
   if ($health -eq "healthy") {
-    Write-Output "SkillOS integration PostgreSQL is healthy at 127.0.0.1:54329."
+    Write-Output "SkillOS Labs Inc integration PostgreSQL is healthy at 127.0.0.1:54329."
     exit 0
   }
   Start-Sleep -Seconds 3
 }
 
-throw "SkillOS integration PostgreSQL did not become healthy within 60 seconds."
+throw "SkillOS Labs Inc integration PostgreSQL did not become healthy within 60 seconds."

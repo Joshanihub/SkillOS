@@ -210,7 +210,7 @@ export function WaitlistForm({
       </form>
 
       <p className={styles.disclaimer}>
-        No spam. No marketing lists. We'll only contact you about SkillOS early access.
+        No spam. No marketing lists. We'll only contact you about SkillOS Labs Inc early access.
         Governed under Apache 2.0 / BSL 1.1.
       </p>
     </div>

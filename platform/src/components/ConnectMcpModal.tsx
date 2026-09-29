@@ -55,7 +55,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
           mcpServers: {
             skillos: {
               command: "npx",
-              args: ["-y", "skillos-cli", "serve"],
+              args: ["-y", "skillos-cli@latest", "serve"],
             },
           },
         },
@@ -72,7 +72,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
           mcpServers: {
             skillos: {
               command: "npx",
-              args: ["-y", "skillos-cli", "serve"],
+              args: ["-y", "skillos-cli@latest", "serve"],
             },
             filesystem: {
               command: "npx",
@@ -97,7 +97,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
           mcpServers: {
             skillos: {
               command: "npx",
-              args: ["-y", "skillos-cli", "serve"],
+              args: ["-y", "skillos-cli@latest", "serve"],
             },
           },
         },
@@ -114,7 +114,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
           mcpServers: {
             skillos: {
               command: "npx",
-              args: ["-y", "skillos-cli", "serve"],
+              args: ["-y", "skillos-cli@latest", "serve"],
             },
           },
         },
@@ -132,7 +132,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
             skillos: {
               command: {
                 path: "npx",
-                args: ["-y", "skillos-cli", "serve"],
+                args: ["-y", "skillos-cli@latest", "serve"],
               },
             },
           },
@@ -150,7 +150,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
           mcpServers: {
             skillos: {
               command: "npx",
-              args: ["-y", "skillos-cli", "serve"],
+              args: ["-y", "skillos-cli@latest", "serve"],
             },
           },
         },
@@ -174,7 +174,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
   }
 
   function copyInstallCommand() {
-    navigator.clipboard.writeText("npx skillos-cli@latest install --with-connectors");
+    navigator.clipboard.writeText("npx SkillOS Labs Inc-cli@latest install --with-connectors");
     setCopiedCommand(true);
     setTimeout(() => setCopiedCommand(false), 2000);
   }
@@ -187,7 +187,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Connect SkillOS to IDE"
+      aria-label="Connect SkillOS Labs Inc to IDE"
       style={{
         position: "fixed",
         inset: 0,
@@ -243,7 +243,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
             </div>
             <div>
               <h2 style={{ fontSize: "var(--text-lg, 1.125rem)", fontWeight: 700, margin: 0, color: "var(--text-primary, #fff)" }}>
-                Connect SkillOS to your Agent
+                Connect SkillOS Labs Inc to your Agent
               </h2>
               <p style={{ fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)", margin: 0 }}>
                 Instant Model Context Protocol (MCP) plug-and-play integration for 14+ AI tools
@@ -339,7 +339,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   </span>
                 </div>
                 <p style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--text-primary, #fff)", lineHeight: 1.6, margin: 0 }}>
-                  Run this single command in your terminal. It auto-detects Claude Desktop, Antigravity / Gemini CLI, Cursor, Windsurf, Zed, and 7 more tools, creates safe backups, and merges SkillOS tools with zero manual JSON editing.
+                  Run this single command in your terminal. It auto-detects Claude Desktop, Antigravity / Gemini CLI, Cursor, Windsurf, Zed, and 7 more tools, creates safe backups, and merges SkillOS Labs Inc tools with zero manual JSON editing.
                 </p>
 
                 <div
@@ -356,7 +356,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   }}
                 >
                   <code style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--accent, #e8601f)", fontWeight: 600, fontFamily: "monospace" }}>
-                    npx skillos-cli@latest install --with-connectors
+                    npx SkillOS Labs Inc-cli@latest install --with-connectors
                   </code>
                   <button
                     type="button"

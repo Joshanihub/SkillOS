@@ -18,7 +18,7 @@ founder knowledge table, its indexes, and its owner foreign key.
 
 ## Normal deployment from now on
 
-Run this only from `C:\Dev\SkillOS\platform`:
+Run this only from `C:\Dev\SkillOS Labs Inc\platform`:
 
 ```powershell
 .\node_modules\.bin\prisma.ps1 migrate deploy

@@ -1,5 +1,5 @@
 /**
- * SkillOS Provider-Neutral Model Adapter Layer
+ * SkillOS Labs Inc Provider-Neutral Model Adapter Layer
  *
  * Provides a unified interface for model execution across providers:
  * - Anthropic (Sonnet 4.6 primary, Haiku for fast routing)

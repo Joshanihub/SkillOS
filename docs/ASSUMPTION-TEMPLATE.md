@@ -1,6 +1,6 @@
 # Assumption Documentation Template
 
-When responding to ambiguous or incomplete requests (50-79% clarity), use this template to document assumptions before proceeding. This standardizes how SkillOS skills handle uncertainty across all tiers and domains.
+When responding to ambiguous or incomplete requests (50-79% clarity), use this template to document assumptions before proceeding. This standardizes how SkillOS Labs Inc skills handle uncertainty across all tiers and domains.
 
 ---
 
@@ -325,4 +325,4 @@ See [ASSUMPTION-TEMPLATE.md](../docs/ASSUMPTION-TEMPLATE.md) for full reasoning.
 
 ---
 
-*ASSUMPTION-TEMPLATE.md · SkillOS · Phase 1 Refinement · Last updated: July 2026*
+*ASSUMPTION-TEMPLATE.md · SkillOS Labs Inc · Phase 1 Refinement · Last updated: July 2026*

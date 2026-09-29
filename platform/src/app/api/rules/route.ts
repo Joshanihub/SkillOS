@@ -3,13 +3,13 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-const DEFAULT_RULES_YAML = `# SkillOS Global Workspace Rules
-# File: skillos.rules.yaml (or .skillosrules)
+const DEFAULT_RULES_YAML = `# SkillOS Labs Inc Global Workspace Rules
+# File: SkillOS Labs Inc.rules.yaml (or .SkillOS Labs Incrules)
 # These constraints are automatically injected into every activate_skill execution.
 
 version: "1.0"
 workspace:
-  name: "SkillOS Project"
+  name: "SkillOS Labs Inc Project"
   environment: "production"
 
 engineering_standards:
@@ -39,7 +39,7 @@ agent_behavior:
 `;
 
 const saveRulesSchema = z.object({
-  title: z.string().trim().min(1).max(100).default("skillos.rules.yaml"),
+  title: z.string().trim().min(1).max(100).default("SkillOS Labs Inc.rules.yaml"),
   content: z.string().min(1, "Rules content cannot be empty.").max(65536, "Rules content exceeds 64KB limit."),
 }).strict();
 
@@ -49,7 +49,7 @@ function errorResponse(status: number, error: string, code: string): NextRespons
 
 /**
  * Retrieves the active project rules for the authenticated user.
- * Returns the latest saved standard rule or the default SkillOS template.
+ * Returns the latest saved standard rule or the default SkillOS Labs Inc template.
  */
 export async function GET(): Promise<NextResponse> {
   const session = await auth();
@@ -63,7 +63,7 @@ export async function GET(): Promise<NextResponse> {
         userId: session.user.id,
         category: "standard",
         OR: [
-          { title: "skillos.rules.yaml" },
+          { title: "SkillOS Labs Inc.rules.yaml" },
           { tags: { has: "project_rules" } },
         ],
       },
@@ -91,7 +91,7 @@ export async function GET(): Promise<NextResponse> {
     return NextResponse.json({
       rules: {
         id: null,
-        title: "skillos.rules.yaml",
+        title: "SkillOS Labs Inc.rules.yaml",
         content: DEFAULT_RULES_YAML,
         timestamp: null,
         isDefault: true,
@@ -132,7 +132,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         userId: session.user.id,
         category: "standard",
         OR: [
-          { title: "skillos.rules.yaml" },
+          { title: "SkillOS Labs Inc.rules.yaml" },
           { tags: { has: "project_rules" } },
         ],
       },

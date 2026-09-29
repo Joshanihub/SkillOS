@@ -1,5 +1,5 @@
 /**
- * SkillOS Full Body Scan — 7-Layer Platform Health Diagnostic
+ * SkillOS Labs Inc Full Body Scan — 7-Layer Platform Health Diagnostic
  *
  * GET /api/admin/health-scan
  *
@@ -620,8 +620,8 @@ export async function GET() {
   const score = computeScore(layers);
   const overallStatus: ScanReport["status"] =
     layers.some((l) => l.status === "error") ? "critical" :
-    layers.some((l) => l.status === "warn") ? "degraded" :
-    "healthy";
+      layers.some((l) => l.status === "warn") ? "degraded" :
+        "healthy";
 
   const report: ScanReport = {
     status: overallStatus,

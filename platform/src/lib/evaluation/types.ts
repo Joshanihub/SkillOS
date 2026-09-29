@@ -1,6 +1,6 @@
 /**
- * SkillOS Evaluation System — Data Schemas & Types
- * Per SkillOS Constitution Part H (Evaluation System)
+ * SkillOS Labs Inc Evaluation System — Data Schemas & Types
+ * Per SkillOS Labs Inc Constitution Part H (Evaluation System)
  *
  * Primary metric: pass^k (all k trials succeed)
  * Secondary metric: pass@k (at least one trial succeeds)

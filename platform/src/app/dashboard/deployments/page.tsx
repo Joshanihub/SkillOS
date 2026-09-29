@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { DcsWorkspace } from "./DcsWorkspace";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Deployment Governance — SkillOS", description: "Draft, validate, and govern private Deployment Constitution documents." };
+export const metadata: Metadata = { title: "Deployment Governance — SkillOS Labs Inc", description: "Draft, validate, and govern private Deployment Constitution documents." };
 
 export default async function DeploymentGovernancePage(): Promise<React.JSX.Element> {
   const session = await auth();

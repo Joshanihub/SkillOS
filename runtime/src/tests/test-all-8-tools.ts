@@ -7,7 +7,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 async function main() {
-  console.log("=== STARTING SKILLOS LIVE 8-TOOL MCP RUNTIME SUITE ===");
+  console.log("=== STARTING SkillOS Labs Inc LIVE 8-TOOL MCP RUNTIME SUITE ===");
 
   const serverPath = path.resolve(__dirname, "../../dist/index.js");
   console.log(`Connecting to MCP server at: ${serverPath}`);
@@ -18,7 +18,7 @@ async function main() {
   });
 
   const client = new Client(
-    { name: "skillos-test-harness", version: "1.0.0" },
+    { name: "SkillOS Labs Inc-test-harness", version: "1.0.0" },
     { capabilities: {} }
   );
 
@@ -56,7 +56,7 @@ async function main() {
       // Test 1a: no params
       const res1a = await client.callTool({ name: "list_skills", arguments: {} });
       const text1a = (res1a.content as any[])?.[0]?.text || "";
-      const hasSkills = text1a.includes("SkillOS Registry") && text1a.includes("Tier");
+      const hasSkills = text1a.includes("SkillOS Labs Inc Registry") && text1a.includes("Tier");
 
       // Test 1b: tier filter
       const res1b = await client.callTool({ name: "list_skills", arguments: { tier: 0 } });
@@ -121,7 +121,7 @@ async function main() {
         arguments: { skill_name: "software_architect" },
       });
       const text3 = (res3.content as any[])?.[0]?.text || "";
-      const activated = text3.includes("SkillOS Skill Activated");
+      const activated = text3.includes("SkillOS Labs Inc Skill Activated");
 
       if (activated) {
         results["activate_skill"] = {
@@ -212,7 +212,7 @@ async function main() {
       const matchCount = text6.match(/###\s+(.+?)\s+\(`(.+?)`\)/g) || [];
       const count = matchCount.length;
 
-      if (count > 0 && text6.includes("SkillOS Tool Connectors")) {
+      if (count > 0 && text6.includes("SkillOS Labs Inc Tool Connectors")) {
         results["list_connectors"] = {
           status: "PASS",
           details: `Returns ${count} available tool connectors (GitHub, PostgreSQL, Supabase, Neon, Slack, Stripe, M-Pesa, Resend, Google Drive, Notion).`,
@@ -270,7 +270,7 @@ async function main() {
         },
       });
       const text8 = (res8.content as any[])?.[0]?.text || "";
-      const chained = text8.includes("SkillOS Multi-Skill Workflow") && text8.includes("software_architect → devops_specialist");
+      const chained = text8.includes("SkillOS Labs Inc Multi-Skill Workflow") && text8.includes("software_architect → devops_specialist");
 
       if (chained) {
         results["chain_skills"] = {

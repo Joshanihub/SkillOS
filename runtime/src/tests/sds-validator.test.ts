@@ -23,7 +23,7 @@ function createSkill(overrides: Partial<ParsedSkill> = {}): ParsedSkill {
       confidence_threshold: 0.9,
       dependencies: [],
       compatible_with: [],
-      maintainer: "SkillOS",
+      maintainer: "SkillOS Labs Inc",
       contributors: [],
     },
     raw_content: "",

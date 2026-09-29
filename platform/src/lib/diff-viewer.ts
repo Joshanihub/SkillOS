@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — SDS Diff Engine (BUILD-FF)
+ * SkillOS Labs Inc Platform — SDS Diff Engine (BUILD-FF)
  *
  * Computes deterministic line-level diffs and component-level impact assessments
  * between canonical registry skills and proposed contributor submissions.

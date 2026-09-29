@@ -164,13 +164,13 @@ export function getBenchmarkEvidence(query: string, industry?: string): Evidence
 
   // General fallback for unclassified questions.
   // SCAN-D fix: the previous implementation embedded the user's own question inside
-  // a snippet attributed to a SkillOS document — making the user's input appear to be
+  // a snippet attributed to a SkillOS Labs Inc document — making the user's input appear to be
   // a "found" external source. That is deceptive. Use a static, generic advisory instead.
   // retrievedAt reflects the authoring date, not the query time.
   return [
     {
-      title: "SkillOS Decision Accountability Standard (SDS-v1) — General Guidance",
-      url: "https://skillos.dev/docs/sds",
+      title: "SkillOS Labs Inc Decision Accountability Standard (SDS-v1) — General Guidance",
+      url: "https://SkillOS Labs Inc.dev/docs/sds",
       snippet:
         "Questions outside pre-indexed domains require verified primary source documentation " +
         "and qualified professional advice before action. No automated synthesis substitutes " +
@@ -181,7 +181,7 @@ export function getBenchmarkEvidence(query: string, industry?: string): Evidence
     },
     {
       title: "Enterprise AI Governance & Decision Calibration Guidelines",
-      url: "https://skillos.dev/docs/decision-accountability",
+      url: "https://SkillOS Labs Inc.dev/docs/decision-accountability",
       snippet:
         "Algorithmic outputs must be cross-referenced with verified domain authorities. " +
         "Decisions that deviate from algorithmic recommendations must record an explicit " +

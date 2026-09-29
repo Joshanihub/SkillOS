@@ -55,7 +55,7 @@ const V6_ENTRIES = [
     type: "FEATURE" as const,
     title: "Dynamic Connectors Catalog API — GET /api/connectors",
     description:
-      "Public catalog API exposing all connectors with category, auth type, region, and status. Used by the CLI for categorized discovery (skillos connectors list) and connection health checking (skillos connectors test).",
+      "Public catalog API exposing all connectors with category, auth type, region, and status. Used by the CLI for categorized discovery (SkillOS Labs Inc connectors list) and connection health checking (SkillOS Labs Inc connectors test).",
     affectedSections: ["connectors", "cli"],
     buildRef: "BUILD-V",
   },

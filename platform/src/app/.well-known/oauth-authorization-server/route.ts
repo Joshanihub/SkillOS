@@ -3,7 +3,7 @@
  * Served at /.well-known/oauth-authorization-server
  *
  * This is what allows Claude, Cursor, Windsurf, and any MCP-OAuth-aware
- * client to discover SkillOS's OAuth endpoints automatically, enabling
+ * client to discover SkillOS Labs Inc's OAuth endpoints automatically, enabling
  * "Sign in now" and "Sign in when needed" modes instead of API-key-only.
  *
  * Supports:

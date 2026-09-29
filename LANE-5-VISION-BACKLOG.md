@@ -1,4 +1,4 @@
-# SkillOS — Lane 5 Vision Backlog
+# SkillOS Labs Inc — Lane 5 Vision Backlog
 # Items recorded here are APPROVED FOR FUTURE BUILD — not for current sprint.
 # Do not implement any of these until the stated prerequisites are met.
 # MID v12 PART 5, PART 7, PART 8 source material.
@@ -13,22 +13,22 @@
 **Priority When Unlocked:** P0 (market-defining)
 
 ### The Insight
-SkillOS becomes the PCI-DSS for AI deployments. No hospital deploys an AI assistant without SkillOS certification. No regulated enterprise accepts an AI agent without a `SKILLOS-CERT-{model}-{domain}-{version}-{date}` certificate signed by SkillOS's signing key.
+SkillOS Labs Inc becomes the PCI-DSS for AI deployments. No hospital deploys an AI assistant without SkillOS Labs Inc certification. No regulated enterprise accepts an AI agent without a `SkillOS Labs Inc-CERT-{model}-{domain}-{version}-{date}` certificate signed by SkillOS Labs Inc's signing key.
 
 ### Architecture
 1. **Domain Skill Certification Tests** — 12 industry domain test suites with PASS/FAIL/INCONCLUSIVE verdicts, model-agnostic, run via Universal Provider Adapter.
 2. **Behavioral Compliance Tests** — Constitution compliance, prompt injection resistance, tool permission adherence, output schema validation, harmful output refusal rates.
-3. **ed25519-Signed Certificate Records** — `SKILLOS-CERT-{model}-{domain}-{version}-{date}`. Publicly verifiable, no SkillOS account required. Immutable provenance registry.
+3. **ed25519-Signed Certificate Records** — `SkillOS Labs Inc-CERT-{model}-{domain}-{version}-{date}`. Publicly verifiable, no SkillOS Labs Inc account required. Immutable provenance registry.
 4. **Public Certification Registry** — `founderskillos.xyz/certified` — per-model, per-domain pass/k scores and certification status.
 
 ### Business Model
 - Model providers pay for certification runs (evaluation compute)
-- Enterprises require "SkillOS Certified" before regulated deployment
-- Regulators reference SkillOS in AI procurement rules
+- Enterprises require "SkillOS Labs Inc Certified" before regulated deployment
+- Regulators reference SkillOS Labs Inc in AI procurement rules
 - Developers use certification to select the right model for their domain
 
 ### Why This Is Defensible
-- Certification requires independence. SkillOS's structural separation from all model providers is a moat.
+- Certification requires independence. SkillOS Labs Inc's structural separation from all model providers is a moat.
 - The evaluation pipeline already exists. Extension cost is low.
 - Unlike training, certification scales with revenue (each new model version needs recertification).
 - Network effect: more certified models → more enterprise trust → more models need certification.
@@ -61,7 +61,7 @@ The Deployment Constitution Standard (DCS) currently governs digital AI agents. 
 - Kill switch protocol: standardized emergency halt that propagates across multi-agent physical systems
 
 ### Prerequisites Before Building
-- [ ] SkillOS has ≥5 enterprise customers in manufacturing, logistics, or healthcare
+- [ ] SkillOS Labs Inc has ≥5 enterprise customers in manufacturing, logistics, or healthcare
 - [ ] At least one robotics partner expressing API integration intent
 - [ ] DCS v1.0 has been in production for ≥6 months with documented incident data
 
@@ -104,8 +104,8 @@ Current `.env` has placeholder values. Joshua must create real products in Strip
 
 ### Scope
 An interactive, multi-chapter tutorial page at `/docs/getting-started`:
-- **Chapter 1:** What SkillOS is (3-paragraph plain language, no jargon)
-- **Chapter 2:** Install the CLI (`npx skillos-cli install`) — animated terminal demo
+- **Chapter 1:** What SkillOS Labs Inc is (3-paragraph plain language, no jargon)
+- **Chapter 2:** Install the CLI (`npx SkillOS Labs Inc-cli install`) — animated terminal demo
 - **Chapter 3:** Browse the registry — link to `/skills` with a curated "start here" list
 - **Chapter 4:** Activate your first skill in Claude Desktop (screenshot guide)
 - **Chapter 5:** Connect a data source (connector walkthrough)

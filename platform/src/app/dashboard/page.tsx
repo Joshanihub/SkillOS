@@ -30,7 +30,7 @@ import { WhatsNew } from "@/components/WhatsNew";
 import { DEFAULT_QUOTAS, type Plan } from "@/lib/entitlements";
 import { getAggregatedDashboardUsage } from "@/lib/aggregated-stats";
 
-export const metadata: Metadata = { title: "Dashboard — SkillOS" };
+export const metadata: Metadata = { title: "Dashboard — SkillOS Labs Inc" };
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -173,7 +173,7 @@ const PLATFORM_APPS = [
   { href: "/dashboard/workforce", icon: UsersThree, title: "AI Workforce", description: "Manage teams, collaborative agents, and pooled resources.", status: "available" },
   { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project intelligence and decision context.", status: "available" },
   { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Log AI-assisted decisions and track your judgment vs. AI alignment.", status: "available" },
-  { href: "/dashboard/rules", icon: FileCode, title: "Project Rules", description: "Global constraints and .skillosrules for MCP runtime.", status: "available" },
+  { href: "/dashboard/rules", icon: FileCode, title: "Project Rules", description: "Global constraints and .SkillOS Labs Incrules for MCP runtime.", status: "available" },
   { href: "/dashboard/models", icon: Cpu, title: "Model Engine", description: "Multi-provider resilience, routing, and BYOK credentials.", status: "available" },
   { href: "/dashboard/knowledge", icon: Database, title: "Knowledge Engine", description: "Persistent live knowledge ingestion, document store, and grounding.", status: "available" },
   { href: "/dashboard/deployments", icon: ShieldCheck, title: "Deployment Governance", description: "Draft DCS constraints and validate deployment safeguards.", status: "available" },

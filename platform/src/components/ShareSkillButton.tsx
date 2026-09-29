@@ -13,12 +13,12 @@ export function ShareSkillButton({ skillName, displayName }: Props): React.JSX.E
 
   const handleShare = async () => {
     const url = typeof window !== "undefined" ? window.location.href : `https://founderskillos.xyz/skills/${skillName}`;
-    const shareText = `Check out ${displayName} on SkillOS — canonical AI agent skill standard:`;
+    const shareText = `Check out ${displayName} on SkillOS Labs Inc — canonical AI agent skill standard:`;
 
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
         await navigator.share({
-          title: `${displayName} — SkillOS`,
+          title: `${displayName} — SkillOS Labs Inc`,
           text: shareText,
           url,
         });

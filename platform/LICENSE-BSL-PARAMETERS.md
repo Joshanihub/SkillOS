@@ -1,4 +1,4 @@
-# SkillOS BSL 1.1 parameters — legal-review draft
+# SkillOS Labs Inc BSL 1.1 parameters — legal-review draft
 
 Status: **DRAFT — NOT APPROVED OR ENFORCEABLE**.
 

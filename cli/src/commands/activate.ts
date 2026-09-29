@@ -10,7 +10,7 @@ export interface ActivateOptions {
 }
 
 /**
- * Activates a skill via the SkillOS MCP subsystem.
+ * Activates a skill via the SkillOS Labs Inc MCP subsystem.
  *
  * Supports:
  * - Persistent stdio transport to local runtime (--local or --transport stdio)
@@ -85,8 +85,8 @@ export async function activateCommand(
 
   console.log(
     chalk.bold.cyan(`\n✓ Skill activated: ${canonicalName}\n`) +
-      chalk.gray("─".repeat(60)) +
-      "\n"
+    chalk.gray("─".repeat(60)) +
+    "\n"
   );
   console.log(result.content);
   console.log(chalk.gray("\n" + "─".repeat(60)));

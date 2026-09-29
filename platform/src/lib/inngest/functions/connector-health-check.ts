@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Connector Automated Health-Check Cron
+ * SkillOS Labs Inc Platform — Connector Automated Health-Check Cron
  *
  * BQ-09: Probes every active user-owned connector on a scheduled basis.
  *
@@ -99,13 +99,13 @@ export const connectorHealthCheck = inngest.createFunction(
           r.status === "fulfilled"
             ? r.value
             : {
-                userId: batch[idx].userId,
-                connectorSlug: batch[idx].connector.slug,
-                connectorName: batch[idx].connector.name,
-                ok: false,
-                code: "PROBE_EXCEPTION",
-                message: r.reason instanceof Error ? r.reason.message : "Unexpected probe failure",
-              }
+              userId: batch[idx].userId,
+              connectorSlug: batch[idx].connector.slug,
+              connectorName: batch[idx].connector.name,
+              ok: false,
+              code: "PROBE_EXCEPTION",
+              message: r.reason instanceof Error ? r.reason.message : "Unexpected probe failure",
+            }
         );
       });
 

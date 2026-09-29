@@ -1,11 +1,11 @@
 {
-  "name": "skillos-cli",
+  "name": "SkillOS Labs Inc-cli",
   "version": "1.3.3",
-  "description": "Official CLI for SkillOS — install MCP connectors, serve runtime, list, inspect, and validate SDS skills",
+  "description": "Official CLI for SkillOS Labs Inc — install MCP connectors, serve runtime, list, inspect, and validate SDS skills",
   "main": "dist/index.js",
   "bin": {
-    "skillos": "dist/index.js",
-    "skillos-cli": "dist/index.js"
+    "SkillOS Labs Inc": "dist/index.js",
+    "SkillOS Labs Inc-cli": "dist/index.js"
   },
   "files": [
     "dist",
@@ -20,7 +20,7 @@
     "url": "git+https://github.com/Joshanihub/SkillOS.git"
   },
   "keywords": [
-    "skillos",
+    "SkillOS Labs Inc",
     "mcp",
     "agent",
     "claude",

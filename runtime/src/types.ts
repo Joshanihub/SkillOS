@@ -1,5 +1,5 @@
 /**
- * SkillOS MCP Runtime — Shared Types
+ * SkillOS Labs Inc MCP Runtime — Shared Types
  * Defines the data structures for parsed skills and session state.
  */
 

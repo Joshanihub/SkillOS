@@ -10,15 +10,15 @@ import styles from "../Admin.module.css";
 import { ADMIN_NAV } from "../nav";
 import { DEFAULT_QUOTAS, type Plan } from "@/lib/entitlements";
 
-export const metadata: Metadata = { title: "Rate Limits — Admin — SkillOS" };
+export const metadata: Metadata = { title: "Rate Limits — Admin — SkillOS Labs Inc" };
 
-const PLAN_ORDER   = ["free", "pro", "team", "enterprise"];
+const PLAN_ORDER = ["free", "pro", "team", "enterprise"];
 const ACCESS_ORDER = ["ordinary", "premium", "enterprise_only"];
 
 const PLAN_COLORS: Record<string, string> = {
-  free:       "#a8a29e",
-  pro:        "#e8601f",
-  team:       "#a78bfa",
+  free: "#a8a29e",
+  pro: "#e8601f",
+  team: "#a78bfa",
   enterprise: "#60a5fa",
 };
 
@@ -37,7 +37,7 @@ export default async function AdminRateLimitsPage(props: { searchParams?: Promis
     });
   } catch {
     dataAvailable = false;
-    console.error("[SkillOS Admin] Rate-limit storage is unavailable.\n");
+    console.error("[SkillOS Labs Inc Admin] Rate-limit storage is unavailable.\n");
   }
 
   // Build a lookup map for the grid
@@ -187,7 +187,7 @@ export default async function AdminRateLimitsPage(props: { searchParams?: Promis
         <div className={styles.policyWarning}>
           <p style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-2)" }}>
             <WarningCircle size={18} weight="fill" aria-hidden="true" /> <span>Changes are applied immediately. Every save creates an <strong>AdminAuditLog</strong> entry with before/after values.
-            Set <code style={{ fontFamily: "var(--font-mono)" }}>dailyQuota = -1</code> for unlimited access.
+              Set <code style={{ fontFamily: "var(--font-mono)" }}>dailyQuota = -1</code> for unlimited access.
             </span>
           </p>
         </div>

@@ -1,4 +1,4 @@
-# SkillOS — Industry Verticals
+# SkillOS Labs Inc — Industry Verticals
 ## How current skills serve specific industries, and what premium skills each vertical needs
 
 This document maps the base registry skills to industry verticals and identifies
@@ -280,7 +280,7 @@ Based on this vertical analysis, the recommended order for the next skills:
 3. Database Specialist (Tier 1) — already in routing map, highly referenced
 4. DevOps Specialist (Tier 1) — deployment is universal
 5. Systems Thinking (Tier 0) — foundational for all complex decisions
-6. ML/AI Specialist (Tier 1) — high demand given SkillOS context
+6. ML/AI Specialist (Tier 1) — high demand given SkillOS Labs Inc context
 7. TypeScript Specialist (Tier 2) — near-universal in modern JS projects
 
 **Near-term (v2.0 registry growth, 11-20 skills):**
@@ -302,4 +302,4 @@ Contract Review Specialist (Legal)
 
 ---
 
-*INDUSTRY-VERTICALS.md · SkillOS docs/ · MIT License*
+*INDUSTRY-VERTICALS.md · SkillOS Labs Inc docs/ · MIT License*

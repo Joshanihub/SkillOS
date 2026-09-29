@@ -84,7 +84,7 @@ The intelligence layer synthesises signals from all 12 verticals in `industry_kn
 - Disruption signals: VC/PE funding rounds by vertical, patent activity, talent movement from incumbents to challengers, regulatory arbitrage plays.
 
 ### Experimental [EXPERIMENTAL]
-- Real-time RSS/feed intelligence grounding from the SkillOS knowledge store (BQ-08 feeds: arXiv, MIT Tech Review, Hacker News).
+- Real-time RSS/feed intelligence grounding from the SkillOS Labs Inc knowledge store (BQ-08 feeds: arXiv, MIT Tech Review, Hacker News).
 - Cross-vertical correlation scoring: quantifying regulatory spillover likelihood from one jurisdiction to another.
 
 ## Component 4: Capability Boundaries
@@ -375,7 +375,7 @@ outputs_to:
 portability: |
   Activates on: Claude, ChatGPT, Gemini, Cursor, any MCP host.
   Knowledge store integration is optional — activates LIVE_RETRIEVAL when
-  the SkillOS knowledge layer is available; falls back to KNOWLEDGE_SYNTHESIS.
+  the SkillOS Labs Inc knowledge layer is available; falls back to KNOWLEDGE_SYNTHESIS.
   No host-specific features required.
 ```
 

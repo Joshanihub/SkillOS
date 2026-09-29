@@ -8,11 +8,11 @@ import { RegistryOnboardingMarker } from "@/components/RegistryOnboardingMarker"
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Marketplace — SkillOS",
+  title: "Marketplace — SkillOS Labs Inc",
   description:
     "Discover and activate specialist AI skills for your team. Free core skills plus premium verticals for healthcare, fintech, legal, and cybersecurity.",
   openGraph: {
-    title: "SkillOS Marketplace",
+    title: "SkillOS Labs Inc Marketplace",
     description: "The world's first open AI skill marketplace. Free core skills, premium domain specialists.",
   },
 };

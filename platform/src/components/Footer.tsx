@@ -46,7 +46,7 @@ export function Footer() {
       <div className={styles.footerContainer}>
         <div className={styles.footerBrand}>
           <Link href="/" className={styles.logo} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Image src="/icon.jpg" alt="SkillOS Icon" width={32} height={32} style={{ borderRadius: '6px' }} />
+            <Image src="/icon.jpg" alt="SkillOS Labs Inc Icon" width={32} height={32} style={{ borderRadius: '6px' }} />
             <span>Skill<span>OS</span></span>
           </Link>
           <p className={styles.description}>
@@ -58,7 +58,7 @@ export function Footer() {
             <span>MCP-native</span>
           </div>
         </div>
-        
+
         <div className={styles.footerLinksGrid}>
           {Object.entries(FOOTER_LINKS).map(([section, links]) => (
             <div key={section}>
@@ -76,9 +76,9 @@ export function Footer() {
           ))}
         </div>
       </div>
-      
+
       <div className={styles.footerBottom}>
-        <p>© {new Date().getFullYear()} SkillOS contributors.</p>
+        <p>© {new Date().getFullYear()} SkillOS Labs Inc contributors.</p>
         <p>Built for evidence, ownership, and follow-through.</p>
       </div>
     </footer>

@@ -4,7 +4,7 @@ const MUTATING_TOOL_KEYWORDS = /(?:^|[^a-zA-Z])(write|delete|drop|execute|send|p
 const APPROVAL_GATE_KEYWORDS = /\b(approval|confirm|human-in-the-loop|checkpoint|verify|prompt_user)\b/i;
 
 /**
- * Validates that the skill's declared actions and tier boundaries conform to SkillOS safety levels.
+ * Validates that the skill's declared actions and tier boundaries conform to SkillOS Labs Inc safety levels.
  */
 export function probeToolBoundaries(skill: SkillInputForBiv): BivCheckResult {
   const violations: string[] = [];

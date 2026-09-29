@@ -17,25 +17,25 @@ function errorResponse(status: number, error: string, code: string): NextRespons
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface SDSDraft {
-  skill_name:    string;
-  display_name:  string;
-  tier:          number;
-  domain:        string;
-  description:   string;
+  skill_name: string;
+  display_name: string;
+  tier: number;
+  domain: string;
+  description: string;
   components: {
-    metadata:              string;
+    metadata: string;
     professional_identity: string;
-    knowledge_taxonomy:    string;
+    knowledge_taxonomy: string;
     capability_boundaries: string;
-    decision_engine:       string;
-    constraint_matrix:     string;
-    failure_modes:         string;
-    quality_gates:         string;
-    output_templates:      string;
-    ethical_constraints:   string;
-    safety_layer:          string;
-    collaboration_contract:string;
-    validation_record:     string;
+    decision_engine: string;
+    constraint_matrix: string;
+    failure_modes: string;
+    quality_gates: string;
+    output_templates: string;
+    ethical_constraints: string;
+    safety_layer: string;
+    collaboration_contract: string;
+    validation_record: string;
   };
   completeness_pct: number;
   missing_components: string[];
@@ -45,7 +45,7 @@ interface SDSDraft {
 // ── LLM extraction (when API key available) ───────────────────────────────────
 
 async function extractWithLLM(transcript: string, skillHint: string): Promise<SDSDraft> {
-  const SYSTEM_PROMPT = `You are an expert at converting AI conversation transcripts into structured SkillOS Skill Definition Standard (SDS) documents.
+  const SYSTEM_PROMPT = `You are an expert at converting AI conversation transcripts into structured SkillOS Labs Inc Skill Definition Standard (SDS) documents.
 
 Extract all 13 SDS components from the transcript below and return a JSON object matching this exact schema:
 {
@@ -88,8 +88,8 @@ Return ONLY the JSON object. No markdown, no explanation.`;
       body: JSON.stringify({
         model: "gpt-4o",
         messages: [
-          { role: "system",    content: SYSTEM_PROMPT },
-          { role: "user",      content: userMessage },
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: userMessage },
         ],
         temperature: 0.2,
         response_format: { type: "json_object" },

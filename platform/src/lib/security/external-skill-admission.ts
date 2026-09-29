@@ -93,7 +93,7 @@ export async function inspectExternalSkillForAdmission(
     warnings: [
       "This artifact came from an external provider and is untrusted until a human review completes.",
       "Automated checks reduce known risks but cannot prove the artifact is safe or that its declared behavior is complete.",
-      "SkillOS does not execute imported artifacts during inspection or admission.",
+      "SkillOS Labs Inc does not execute imported artifacts during inspection or admission.",
     ],
   };
 }

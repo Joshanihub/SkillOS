@@ -1,4 +1,4 @@
-# SkillOS Testing Strategy
+# SkillOS Labs Inc Testing Strategy
 
 **For ensuring skill quality, reliability, and production readiness across all tiers.**
 
@@ -363,10 +363,10 @@ After publication, skills should be tested periodically:
 
 ## Tool for Tracking Tests
 
-Use SkillOSTests.md (session-local) to track ongoing tests:
+Use SkillOS Labs IncTests.md (session-local) to track ongoing tests:
 
 ```markdown
-## SkillOSTests.md — Active Testing Log
+## SkillOS Labs IncTests.md — Active Testing Log
 
 ### Session: 2026-07-14
 
@@ -405,8 +405,8 @@ Cross-model validation (GPT-5.5): ✅ PASS (100% alignment on recommendations)
 
 ---
 
-**Testing-Strategy.md · SkillOS v1.1**  
+**Testing-Strategy.md · SkillOS Labs Inc v1.1**  
 **Version:** 1.1.0  
 **Last Updated:** 2026-07-14  
 
-*Formalized testing protocol for all SkillOS skills. Use in conjunction with SKILL-DEFINITION-STANDARD.md, SKILL-CREATOR.md, and validation/test-harness.md*
+*Formalized testing protocol for all SkillOS Labs Inc skills. Use in conjunction with SKILL-DEFINITION-STANDARD.md, SKILL-CREATOR.md, and validation/test-harness.md*

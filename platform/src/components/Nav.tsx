@@ -40,13 +40,13 @@ import {
 } from "@phosphor-icons/react";
 
 const NAV_LINKS = [
-  { href: "/marketplace",            label: "Marketplace",   section: "marketplace", icon: <Storefront size={15} weight="duotone" /> },
-  { href: "/answers",                label: "Answers",       icon: <Brain size={15} weight="duotone" /> },
-  { href: "/skills",                 label: "Registry",      section: "skills", icon: <Stack size={15} weight="duotone" /> },
-  { href: "/connectors",             label: "Connectors",    section: "connectors", icon: <Lightning size={15} weight="duotone" /> },
-  { href: "/studio",                 label: "Skill Studio",  section: "studio", icon: <Brain size={15} weight="duotone" /> },
-  { href: "/docs",                 label: "Docs",          icon: <BookOpen size={15} weight="duotone" /> },
-  { href: "/pricing",                label: "Pricing",       icon: <Tag size={15} weight="duotone" /> },
+  { href: "/marketplace", label: "Marketplace", section: "marketplace", icon: <Storefront size={15} weight="duotone" /> },
+  { href: "/answers", label: "Answers", icon: <Brain size={15} weight="duotone" /> },
+  { href: "/skills", label: "Registry", section: "skills", icon: <Stack size={15} weight="duotone" /> },
+  { href: "/connectors", label: "Connectors", section: "connectors", icon: <Lightning size={15} weight="duotone" /> },
+  { href: "/studio", label: "Skill Studio", section: "studio", icon: <Brain size={15} weight="duotone" /> },
+  { href: "/docs", label: "Docs", icon: <BookOpen size={15} weight="duotone" /> },
+  { href: "/pricing", label: "Pricing", icon: <Tag size={15} weight="duotone" /> },
 ];
 
 export function Nav() {
@@ -98,8 +98,8 @@ export function Nav() {
       >
         <div className="container nav__inner">
           {/* Wordmark */}
-          <Link href="/" className="nav__logo" aria-label="SkillOS — home" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Image src="/icon.jpg" alt="SkillOS Icon" width={32} height={32} style={{ borderRadius: '6px' }} />
+          <Link href="/" className="nav__logo" aria-label="SkillOS Labs Inc — home" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Image src="/icon.jpg" alt="SkillOS Labs Inc Icon" width={32} height={32} style={{ borderRadius: '6px' }} />
             <span>Skill<span className="nav__logo--accent">OS</span></span>
           </Link>
 
@@ -169,7 +169,7 @@ export function Nav() {
               onClick={() => setMcpModalOpen(true)}
               id="nav-connect-ide-btn"
               style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-              title="Connect SkillOS to Antigravity, Claude, Cursor, or any AI tool via MCP"
+              title="Connect SkillOS Labs Inc to Antigravity, Claude, Cursor, or any AI tool via MCP"
             >
               <Terminal size={14} weight="bold" />
               Connect IDE

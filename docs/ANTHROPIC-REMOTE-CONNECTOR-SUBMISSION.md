@@ -1,6 +1,6 @@
-# SkillOS — Anthropic Remote MCP Directory Submission Package
+# SkillOS Labs Inc — Anthropic Remote MCP Directory Submission Package
 
-This document contains the official technical specification, configuration metadata, and copy for submitting SkillOS to Anthropic's **Pre-Built Remote MCP Integrations Directory** (so users can connect SkillOS in Claude by browsing the pre-built directory without manually typing an endpoint URL).
+This document contains the official technical specification, configuration metadata, and copy for submitting SkillOS Labs Inc to Anthropic's **Pre-Built Remote MCP Integrations Directory** (so users can connect SkillOS Labs Inc in Claude by browsing the pre-built directory without manually typing an endpoint URL).
 
 ---
 
@@ -8,15 +8,15 @@ This document contains the official technical specification, configuration metad
 
 | Property | Value |
 |---|---|
-| **Connector Name** | SkillOS |
-| **Provider** | SkillOS Inc. |
+| **Connector Name** | SkillOS Labs Inc |
+| **Provider** | SkillOS Labs Inc Inc. |
 | **Official Website** | https://founderskillos.xyz |
 | **Privacy Policy** | https://founderskillos.xyz/privacy |
 | **Terms of Service** | https://founderskillos.xyz/terms |
 | **Category** | Developer Tools & AI Skills |
 | **Icon URL** | https://founderskillos.xyz/icon.jpg |
 | **Short Description** | Production-grade AI skills, autonomous workflow execution, and multi-tier domain intelligence for Claude. |
-| **Detailed Description** | SkillOS equips Claude with 50+ standardized skills across 5 tiers (Tier 0 to Tier 4) adhering to the Skill Definition Standard (SDS v1.1). Features autonomous workflow execution, multi-model evaluation, domain-specific intelligence (healthcare, fintech, legal), and real-time knowledge synthesis. |
+| **Detailed Description** | SkillOS Labs Inc equips Claude with 50+ standardized skills across 5 tiers (Tier 0 to Tier 4) adhering to the Skill Definition Standard (SDS v1.1). Features autonomous workflow execution, multi-model evaluation, domain-specific intelligence (healthcare, fintech, legal), and real-time knowledge synthesis. |
 
 ---
 
@@ -33,7 +33,7 @@ This document contains the official technical specification, configuration metad
 
 ## 3. OAuth 2.0 & OpenID Connect Discovery
 
-SkillOS implements RFC 6749, RFC 7591 (DCR), RFC 8414 (OAuth Server Metadata), OpenID Connect Discovery, and the IETF Client ID Metadata Document (CIMD) draft.
+SkillOS Labs Inc implements RFC 6749, RFC 7591 (DCR), RFC 8414 (OAuth Server Metadata), OpenID Connect Discovery, and the IETF Client ID Metadata Document (CIMD) draft.
 
 | Specification | Endpoint |
 |---|---|
@@ -51,7 +51,7 @@ SkillOS implements RFC 6749, RFC 7591 (DCR), RFC 8414 (OAuth Server Metadata), O
 ## 4. Claude Authentication Modes Supported
 
 1. **Sign in now (OAuth 2.0 Authorization Code + PKCE)**:
-   - Users are prompted to authenticate with GitHub or Google via SkillOS before calling any tool.
+   - Users are prompted to authenticate with GitHub or Google via SkillOS Labs Inc before calling any tool.
    - Code challenge method: `S256` only (enforces secure PKCE).
    - Token type: `Bearer` (HS256 signed JWT, 1-hour expiration with 30-day rotating refresh tokens).
 
@@ -60,7 +60,7 @@ SkillOS implements RFC 6749, RFC 7591 (DCR), RFC 8414 (OAuth Server Metadata), O
    - When a protected or enterprise skill is activated, the server emits HTTP 401 with `WWW-Authenticate: Bearer realm="https://founderskillos.xyz/api/mcp"` to prompt sign-in.
 
 3. **Client Identity Metadata Document (CIMD / Claude Published Identity)**:
-   - SkillOS natively supports Anthropic's hosted client identity URL as `client_id` (e.g. `https://claude.ai/oauth/client_metadata.json`), dynamically fetching and verifying redirect URIs.
+   - SkillOS Labs Inc natively supports Anthropic's hosted client identity URL as `client_id` (e.g. `https://claude.ai/oauth/client_metadata.json`), dynamically fetching and verifying redirect URIs.
 
 4. **Dynamic Client Registration (RFC 7591)**:
    - If Claude connects via automated registration, `POST /api/oauth/register` automatically provisions a client ID with loopback and Claude redirect URI support.
@@ -82,7 +82,7 @@ SkillOS implements RFC 6749, RFC 7591 (DCR), RFC 8414 (OAuth Server Metadata), O
 
 ## 6. Complete Tool Surface Exposed to Claude (33 Canonical Tools)
 
-SkillOS exposes 33 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`), grouped by capability tier and operational domain:
+SkillOS Labs Inc exposes 33 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`), grouped by capability tier and operational domain:
 
 ### A. Skill Discovery & Execution
 - `list_skills`: Discover and filter skills across Tier 0 (Foundational), Tier 1 (Domain), Tier 2 (Integration), Tier 3 (Quality), and Tier 4 (Meta).
@@ -135,7 +135,7 @@ SkillOS exposes 33 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`), grouped 
 
 1. **Access Anthropic Partner Portal**: Navigate to the Anthropic Remote MCP Directory submission form.
 2. **Submit Metadata & URLs**:
-   - Connector Name: `SkillOS`
+   - Connector Name: `SkillOS Labs Inc`
    - Remote MCP Endpoint: `https://founderskillos.xyz/api/mcp`
    - OIDC Discovery: `https://founderskillos.xyz/.well-known/openid-configuration`
    - Icon URL: `https://founderskillos.xyz/icon.jpg`

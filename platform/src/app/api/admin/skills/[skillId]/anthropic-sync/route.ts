@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Explicitly syncs an already stable Skill to Anthropic's beta Skills API.
- * Failure mode: external sync status is returned; SkillOS publication is never changed here.
+ * Failure mode: external sync status is returned; SkillOS Labs Inc publication is never changed here.
  */
 export async function POST(_request: NextRequest, { params }: { params: Promise<{ skillId: string }> }): Promise<NextResponse> {
   let session: { user?: { id?: string; role?: string | null } } | null = null;

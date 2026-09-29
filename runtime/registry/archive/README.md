@@ -1,4 +1,4 @@
-# SkillOS Registry Archive
+# SkillOS Labs Inc Registry Archive
 
 This directory stores **superseded versions** of skills. When a skill is updated to a new version, the previous version is moved here — not deleted.
 
@@ -78,4 +78,4 @@ The runtime will load from `registry/archive/` instead of the active registry.
 
 ---
 
-*registry/archive/README.md · SkillOS · MIT License*
+*registry/archive/README.md · SkillOS Labs Inc · MIT License*

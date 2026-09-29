@@ -1,7 +1,7 @@
 /**
  * lib/skill-reader.ts
  *
- * Reads and parses all skills from the SkillOS registry directory.
+ * Reads and parses all skills from the SkillOS Labs Inc registry directory.
  * Uses gray-matter for reliable YAML frontmatter parsing.
  * Called server-side only (Node.js fs).
  *
@@ -14,28 +14,28 @@ import path from "path";
 import matter from "gray-matter";
 import { prisma } from "./prisma";
 
-export type AccessLevel    = "ordinary" | "premium" | "enterprise_only";
-export type SkillStatus    = "stable" | "experimental" | "deprecated" | "draft";
+export type AccessLevel = "ordinary" | "premium" | "enterprise_only";
+export type SkillStatus = "stable" | "experimental" | "deprecated" | "draft";
 export type TemperatureMode = "precise" | "balanced" | "creative";
 
 export interface SkillMeta {
-  skillName:       string;
-  slug:            string;
-  displayName:     string;
-  version:         string;
-  tier:            number;
-  domain:          string;
-  subdomain:       string | null;
-  status:          SkillStatus;
-  accessLevel:     AccessLevel;
+  skillName: string;
+  slug: string;
+  displayName: string;
+  version: string;
+  tier: number;
+  domain: string;
+  subdomain: string | null;
+  status: SkillStatus;
+  accessLevel: AccessLevel;
   temperatureMode: TemperatureMode;
-  vertical:        string | null;
-  tags:            string[];
-  platforms:       string[];  // models this skill has been validated against
-  license:         string;
-  filePath:        string;   // relative path to .md file, safe to display publicly
-  content:         string;   // markdown body, excluding frontmatter
-  description:     string;   // first substantive paragraph from body
+  vertical: string | null;
+  tags: string[];
+  platforms: string[];  // models this skill has been validated against
+  license: string;
+  filePath: string;   // relative path to .md file, safe to display publicly
+  content: string;   // markdown body, excluding frontmatter
+  description: string;   // first substantive paragraph from body
   activationCount: number;   // injected from DB by callers; 0 here
 }
 
@@ -45,14 +45,14 @@ const REGISTRY_ROOT = process.env.REGISTRY_PATH
 
 const TIER_DIRS = ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4"];
 
-const VALID_ACCESS: AccessLevel[]     = ["ordinary", "premium", "enterprise_only"];
-const VALID_STATUS: SkillStatus[]     = ["stable", "experimental", "deprecated", "draft"];
-const VALID_TEMP:   TemperatureMode[] = ["precise", "balanced", "creative"];
+const VALID_ACCESS: AccessLevel[] = ["ordinary", "premium", "enterprise_only"];
+const VALID_STATUS: SkillStatus[] = ["stable", "experimental", "deprecated", "draft"];
+const VALID_TEMP: TemperatureMode[] = ["precise", "balanced", "creative"];
 
 /** Default access level from tier (frontmatter overrides this) */
 function defaultAccessLevel(tier: number): AccessLevel {
   if (tier <= 1) return "ordinary";
-  if (tier <= 3) return "ordinary"; // Skills up to Tier 3 are free in SkillOS v2
+  if (tier <= 3) return "ordinary"; // Skills up to Tier 3 are free in SkillOS Labs Inc v2
   return "enterprise_only";
 }
 
@@ -84,16 +84,16 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
     // skill_name is required — skip files without it (e.g. README.md)
     if (!data.skill_name) return null;
 
-    const tier        = parseInt(String(data.tier ?? "0"), 10);
-    const rawAccess   = data.access_level as string | undefined;
-    const rawStatus   = data.status as string | undefined;
-    const rawTemp     = data.temperature_mode as string | undefined;
+    const tier = parseInt(String(data.tier ?? "0"), 10);
+    const rawAccess = data.access_level as string | undefined;
+    const rawStatus = data.status as string | undefined;
+    const rawTemp = data.temperature_mode as string | undefined;
 
-    const accessLevel: AccessLevel    = VALID_ACCESS.includes(rawAccess as AccessLevel)
+    const accessLevel: AccessLevel = VALID_ACCESS.includes(rawAccess as AccessLevel)
       ? (rawAccess as AccessLevel)
       : defaultAccessLevel(tier);
 
-    const status: SkillStatus         = VALID_STATUS.includes(rawStatus as SkillStatus)
+    const status: SkillStatus = VALID_STATUS.includes(rawStatus as SkillStatus)
       ? (rawStatus as SkillStatus)
       : "experimental";
 
@@ -104,37 +104,37 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
     const rawTags = data.tags;
     const tags: string[] = rawTags
       ? (typeof rawTags === "string"
-          ? rawTags.split(",").map((t: string) => t.trim()).filter(Boolean)
-          : Array.isArray(rawTags) ? rawTags.map(String) : [])
+        ? rawTags.split(",").map((t: string) => t.trim()).filter(Boolean)
+        : Array.isArray(rawTags) ? rawTags.map(String) : [])
       : [];
 
     const rawPlatforms = data.platforms;
     const platforms: string[] = rawPlatforms
       ? (Array.isArray(rawPlatforms)
-          ? rawPlatforms.map(String)
-          : typeof rawPlatforms === "string"
-            ? rawPlatforms.split(",").map((p: string) => p.trim()).filter(Boolean)
-            : [])
+        ? rawPlatforms.map(String)
+        : typeof rawPlatforms === "string"
+          ? rawPlatforms.split(",").map((p: string) => p.trim()).filter(Boolean)
+          : [])
       : [];
 
     return {
-      skillName:       String(data.skill_name),
-      slug:            String(data.skill_name).replace(/_/g, "-").toLowerCase(),
-      displayName:     String(data.display_name ?? data.skill_name).replace(/_/g, " "),
-      version:         String(data.version ?? "1.0.0"),
+      skillName: String(data.skill_name),
+      slug: String(data.skill_name).replace(/_/g, "-").toLowerCase(),
+      displayName: String(data.display_name ?? data.skill_name).replace(/_/g, " "),
+      version: String(data.version ?? "1.0.0"),
       tier,
-      domain:          String(data.domain ?? "General"),
-      subdomain:       data.subdomain ? String(data.subdomain) : null,
+      domain: String(data.domain ?? "General"),
+      subdomain: data.subdomain ? String(data.subdomain) : null,
       status,
       accessLevel,
       temperatureMode,
-      vertical:        data.vertical ? String(data.vertical) : null,
+      vertical: data.vertical ? String(data.vertical) : null,
       tags,
       platforms,
-      license:        String(data.license ?? "Apache-2.0"),
-      filePath:        path.relative(process.cwd(), filePath),
+      license: String(data.license ?? "Apache-2.0"),
+      filePath: path.relative(process.cwd(), filePath),
       content,
-      description:     extractDescription(content),
+      description: extractDescription(content),
       activationCount: 0,
     };
   } catch (err) {

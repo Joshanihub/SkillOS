@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — NextAuth Session Type Augmentation
+ * SkillOS Labs Inc Platform — NextAuth Session Type Augmentation
  *
  * Extends the default Session/User types to include
  * plan, role, org context, and vertical addons.

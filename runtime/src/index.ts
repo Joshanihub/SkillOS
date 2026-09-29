@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * SkillOS MCP Runtime — Main Entry Point
+ * SkillOS Labs Inc MCP Runtime — Main Entry Point
  *
  * Initializes the McpServer, registers all four tools, connects via stdio.
  * Uses the high-level McpServer API from @modelcontextprotocol/sdk.
@@ -26,11 +26,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REGISTRY_ROOT = path.resolve(__dirname, "..", "registry");
 
-// Helper to recursively find skillos.rules.yaml upward from startDir
+// Helper to recursively find SkillOS Labs Inc.rules.yaml upward from startDir
 async function findProjectRules(currDir: string): Promise<string | null> {
   const possiblePaths = [
-    path.join(currDir, "skillos.rules.yaml"),
-    path.join(currDir, ".skillosrules"),
+    path.join(currDir, "SkillOS Labs Inc.rules.yaml"),
+    path.join(currDir, ".SkillOS Labs Incrules"),
   ];
 
   for (const p of possiblePaths) {
@@ -53,7 +53,7 @@ async function findProjectRules(currDir: string): Promise<string | null> {
 
 export const server = new McpServer(
   {
-    name: "skillos-runtime",
+    name: "SkillOS Labs Inc-runtime",
     version: "4.0.0",
   },
   {
@@ -98,7 +98,7 @@ export async function initRegistry(registryRoot: string): Promise<void> {
   const archivedCount = [...registry.keys()].filter(k => k.includes("@")).length;
 
   process.stderr.write(
-    `[SkillOS Runtime v4.0] Registry loaded\n` +
+    `[SkillOS Labs Inc Runtime v4.0] Registry loaded\n` +
     `  Active skills:   ${skillCount}\n` +
     `  Archived skills: ${archivedCount}\n` +
     `  Registry root:   ${registryRoot}\n`
@@ -161,13 +161,13 @@ async function checkPlatformEntitlement(
     });
 
     if (!resp.ok) {
-      process.stderr.write(`[SkillOS] Entitlement check HTTP ${resp.status} — paid access denied\n`);
+      process.stderr.write(`[SkillOS Labs Inc] Entitlement check HTTP ${resp.status} — paid access denied\n`);
       return unavailableEntitlement(accessLevel);
     }
 
     return (await resp.json()) as EntitlementResponse;
   } catch (err) {
-    process.stderr.write(`[SkillOS] Entitlement check failed: ${err}. Paid access denied.\n`);
+    process.stderr.write(`[SkillOS Labs Inc] Entitlement check failed: ${err}. Paid access denied.\n`);
     return unavailableEntitlement(accessLevel);
   }
 }
@@ -188,7 +188,7 @@ function postActivationTelemetry(skillName: string, apiKey?: string): void {
     body: JSON.stringify({ skillName }),
     signal: AbortSignal.timeout(3000),
   }).catch((err) => {
-    process.stderr.write(`[SkillOS] Activation telemetry failed (non-blocking): ${err}\n`);
+    process.stderr.write(`[SkillOS Labs Inc] Activation telemetry failed (non-blocking): ${err}\n`);
   });
 }
 
@@ -207,7 +207,7 @@ async function loadRegistryFromAPI(): Promise<SkillRegistry | null> {
       signal: AbortSignal.timeout(5000),
     });
     if (!resp.ok) {
-      process.stderr.write(`[SkillOS] Platform API returned HTTP ${resp.status} — falling back to local filesystem\n`);
+      process.stderr.write(`[SkillOS Labs Inc] Platform API returned HTTP ${resp.status} — falling back to local filesystem\n`);
       return null;
     }
     const skills: Array<Record<string, any>> = await resp.json();
@@ -258,10 +258,10 @@ async function loadRegistryFromAPI(): Promise<SkillRegistry | null> {
       };
       registry.set(s.skillName, parsed);
     }
-    process.stderr.write(`[SkillOS] Loaded ${registry.size} skills from platform API\n`);
+    process.stderr.write(`[SkillOS Labs Inc] Loaded ${registry.size} skills from platform API\n`);
     return registry;
   } catch (err) {
-    process.stderr.write(`[SkillOS] Could not reach platform API: ${err} — falling back to local filesystem\n`);
+    process.stderr.write(`[SkillOS Labs Inc] Could not reach platform API: ${err} — falling back to local filesystem\n`);
     return null;
   }
 }
@@ -286,7 +286,7 @@ function formatSkillSummary(skill: ParsedSkill): string {
 
 server.tool(
   "list_skills",
-  "List all available SkillOS skills in the registry. Filter by tier (0-4) or domain keyword. Shows SDS compliance status for each skill.",
+  "List all available SkillOS Labs Inc skills in the registry. Filter by tier (0-4) or domain keyword. Shows SDS compliance status for each skill.",
   {
     tier: z.number().int().min(0).max(4).optional().describe(
       "Filter by tier (0=Foundational, 1=Domain, 2=Technology, 3=Pattern, 4=Orchestration). Omit for all tiers."
@@ -335,7 +335,7 @@ server.tool(
     };
 
     const output: string[] = [
-      `# SkillOS Registry — ${activeSkills.length} skill(s)${tier !== undefined ? ` (Tier ${tier})` : ""}${domain ? ` matching "${domain}"` : ""}\n`,
+      `# SkillOS Labs Inc Registry — ${activeSkills.length} skill(s)${tier !== undefined ? ` (Tier ${tier})` : ""}${domain ? ` matching "${domain}"` : ""}\n`,
     ];
 
     for (const [t, skills] of Object.entries(byTier).sort()) {
@@ -358,7 +358,7 @@ server.tool(
 
 server.tool(
   "activate_skill",
-  "Activate a SkillOS skill. The model will operate under that skill's full professional identity, decision engine, constraint matrix, failure mode library, and quality gates. SDS compliance is enforced — incomplete skills cannot be activated.",
+  "Activate a SkillOS Labs Inc skill. The model will operate under that skill's full professional identity, decision engine, constraint matrix, failure mode library, and quality gates. SDS compliance is enforced — incomplete skills cannot be activated.",
   {
     skill_name: z.string().describe(
       "The skill_name from list_skills (e.g., 'software_architect', 'mobile_specialist')"
@@ -373,7 +373,7 @@ server.tool(
       "Override the skill's default temperature mode. Conservative for high-stakes domains, creative for prototyping."
     ),
     api_key: z.string().optional().describe(
-      "SkillOS platform API key (sk-os_...). Required to access premium or enterprise-only skills. Free-tier skills work without a key."
+      "SkillOS Labs Inc platform API key (sk-os_...). Required to access premium or enterprise-only skills. Free-tier skills work without a key."
     ),
   },
   async ({ skill_name, version, archive, temperature_override, api_key }) => {
@@ -420,7 +420,7 @@ server.tool(
           : reason === "rate_limit_exceeded"
             ? `Daily rate limit reached.${resetMsg} ${upgradeMsg}`
             : reason === "no_platform"
-              ? `Premium skills require a SkillOS platform subscription. ${upgradeMsg}`
+              ? `Premium skills require a SkillOS Labs Inc platform subscription. ${upgradeMsg}`
               : reason === "entitlement_unavailable"
                 ? `Premium access cannot be verified right now. Please retry shortly. ${upgradeMsg}`
                 : `Access denied: ${reason}.`;
@@ -428,7 +428,7 @@ server.tool(
       return {
         content: [{
           type: "text",
-          text: `🔒 **SkillOS Entitlement Check Failed**\n\n${reasonText}\n\nOrdinary skills are always free to use. To access premium skills, add your API key as the \`api_key\` parameter.`,
+          text: `🔒 **SkillOS Labs Inc Entitlement Check Failed**\n\n${reasonText}\n\nOrdinary skills are always free to use. To access premium skills, add your API key as the \`api_key\` parameter.`,
         }],
         isError: true,
       };
@@ -471,7 +471,7 @@ server.tool(
       : "";
 
     const activationPrompt = [
-      `# SkillOS Skill Activated: ${skill.metadata.display_name} v${skill.metadata.version}`,
+      `# SkillOS Labs Inc Skill Activated: ${skill.metadata.display_name} v${skill.metadata.version}`,
       ``,
       `**Temperature Mode:** ${effectiveTemperature}`,
       `**Tier:** ${skill.metadata.tier} | **Domain:** ${skill.metadata.domain}`,
@@ -595,7 +595,7 @@ server.tool(
       "Apply the same temperature mode to all skills in the chain."
     ),
     api_key: z.string().optional().describe(
-      "SkillOS platform API key (sk-os_...). Required if any skill in the workflow is premium or enterprise-only."
+      "SkillOS Labs Inc platform API key (sk-os_...). Required if any skill in the workflow is premium or enterprise-only."
     ),
     permission_scope: z.array(z.string()).optional().describe(
       "Bounded permission scopes that propagate across all skills in the chain (e.g. ['read:only', 'env:staging'])"
@@ -673,7 +673,7 @@ server.tool(
 
     // Build the chained activation prompt
     const chainOutput: string[] = [
-      `# SkillOS Multi-Skill Workflow`,
+      `# SkillOS Labs Inc Multi-Skill Workflow`,
       ``,
       `**Workflow:** ${workflow.join(" → ")}`,
       `**Total Steps:** ${skillsInChain.length}`,
@@ -742,7 +742,7 @@ server.tool(
     }
 
     chainOutput.push(`---`);
-    chainOutput.push(`*Workflow generated by SkillOS Runtime v3.0 · MIT License*`);
+    chainOutput.push(`*Workflow generated by SkillOS Labs Inc Runtime v3.0 · MIT License*`);
 
     return { content: [{ type: "text", text: chainOutput.join("\n") }] };
   }
@@ -1017,7 +1017,7 @@ const AVAILABLE_CONNECTORS = [
 
 server.tool(
   "list_connectors",
-  "List all available and configured external tool connectors in SkillOS (GitHub, PostgreSQL, Slack, Stripe, M-Pesa, etc.). Shows integration status and capabilities.",
+  "List all available and configured external tool connectors in SkillOS Labs Inc (GitHub, PostgreSQL, Slack, Stripe, M-Pesa, etc.). Shows integration status and capabilities.",
   {
     category: z.string().optional().describe("Filter by category: 'Developer Tools', 'Data', 'Communication', 'Finance', 'Productivity'"),
   },
@@ -1027,9 +1027,9 @@ server.tool(
       : AVAILABLE_CONNECTORS;
 
     const output = [
-      `# SkillOS Tool Connectors (${filtered.length} available)`,
+      `# SkillOS Labs Inc Tool Connectors (${filtered.length} available)`,
       ``,
-      `External tools and services connected to SkillOS:`,
+      `External tools and services connected to SkillOS Labs Inc:`,
       ``,
       ...filtered.map(c => {
         const envKey = c.slug === "github" ? "GITHUB_TOKEN" : c.slug === "postgresql" ? "DATABASE_URL" : c.slug === "slack" ? "SLACK_BOT_TOKEN" : "";
@@ -1055,7 +1055,7 @@ server.tool(
 
 server.tool(
   "test_connector",
-  "Test connectivity to a SkillOS tool connector (e.g. 'github', 'slack', 'postgresql'). Verifies credentials and reports connection health.",
+  "Test connectivity to a SkillOS Labs Inc tool connector (e.g. 'github', 'slack', 'postgresql'). Verifies credentials and reports connection health.",
   {
     slug: z.string().describe("The connector slug to test (e.g., 'github', 'slack', 'postgresql')"),
   },
@@ -1082,7 +1082,7 @@ server.tool(
       } else {
         try {
           const res = await fetch("https://api.github.com/user", {
-            headers: { Authorization: `Bearer ${token}`, "User-Agent": "SkillOS/4.0" },
+            headers: { Authorization: `Bearer ${token}`, "User-Agent": "SkillOS Labs Inc/4.0" },
             signal: AbortSignal.timeout(4000),
           });
           if (res.ok) {
@@ -1150,7 +1150,7 @@ server.tool(
       // Connector has no local env-key handler — credentials are not configured
       // in this environment. Report "Needs Configuration" so callers get an
       // accurate three-state result (Healthy / Needs Configuration / Error).
-      statusMessage = `⚠️ ${connector.name} credentials are not configured locally. Set the required environment variables or configure via the SkillOS platform to enable this connector.`;
+      statusMessage = `⚠️ ${connector.name} credentials are not configured locally. Set the required environment variables or configure via the SkillOS Labs Inc platform to enable this connector.`;
       isOk = false;
     }
 
@@ -1178,20 +1178,20 @@ async function main(): Promise<void> {
   await initRegistry(REGISTRY_ROOT);
 
   process.stderr.write(
-    `[SkillOS Runtime v4.0] Starting stdio transport\n` +
+    `[SkillOS Labs Inc Runtime v4.0] Starting stdio transport\n` +
     `  Tools: list_skills, activate_skill, get_skill_info, chain_skills, create_workflow, get_skill_routing, list_connectors, test_connector\n`
   );
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
-  process.stderr.write(`[SkillOS Runtime v4.0] Connected via stdio — ready\n`);
+  process.stderr.write(`[SkillOS Labs Inc Runtime v4.0] Connected via stdio — ready\n`);
 }
 
 // Only run when this file is the direct entry point, not when imported by http-server.ts
 if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? "")) {
   main().catch((err) => {
-    process.stderr.write(`[SkillOS Runtime v4.0] Fatal error: ${err.message}\n`);
+    process.stderr.write(`[SkillOS Labs Inc Runtime v4.0] Fatal error: ${err.message}\n`);
     process.exit(1);
   });
 }

@@ -7,8 +7,8 @@ import { GithubLogo } from "@phosphor-icons/react/dist/ssr";
 import { SignInSubmitButton } from "./SignInSubmitButton";
 
 export const metadata: Metadata = {
-  title: "Sign In — SkillOS",
-  description: "Sign in to SkillOS with your GitHub account.",
+  title: "Sign In — SkillOS Labs Inc",
+  description: "Sign in to SkillOS Labs Inc with your GitHub account.",
 };
 
 function authenticationErrorMessage(errorCode: string): string {
@@ -17,7 +17,7 @@ function authenticationErrorMessage(errorCode: string): string {
   }
 
   if (errorCode === "AccessDenied") {
-    return "Your provider approved sign-in, but SkillOS could not complete account setup. Please try again shortly.";
+    return "Your provider approved sign-in, but SkillOS Labs Inc could not complete account setup. Please try again shortly.";
   }
 
   if (errorCode === "OAuthCallbackError") {

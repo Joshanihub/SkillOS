@@ -43,15 +43,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ verified: true, plan: settlement.plan, alreadyVerified: settlement.alreadyVerified });
   } catch (error) {
     if (error instanceof PaystackPaymentVerificationError) {
-      return NextResponse.json({ error: "Payment is not verified. Your SkillOS plan has not changed.", code: error.code }, { status: 409 });
+      return NextResponse.json({ error: "Payment is not verified. Your SkillOS Labs Inc plan has not changed.", code: error.code }, { status: 409 });
     }
     if (error instanceof PaystackConfigurationError) {
       return NextResponse.json({ error: "Paystack verification is not configured.", code: "PAYSTACK_CONFIGURATION_ERROR" }, { status: 503 });
     }
     if (error instanceof PaystackApiError) {
-      return NextResponse.json({ error: "Paystack verification is temporarily unavailable. Your SkillOS plan has not changed.", code: "PAYSTACK_API_ERROR" }, { status: 502 });
+      return NextResponse.json({ error: "Paystack verification is temporarily unavailable. Your SkillOS Labs Inc plan has not changed.", code: "PAYSTACK_API_ERROR" }, { status: 502 });
     }
     console.error("[Paystack verify] Unexpected verification failure.\n");
-    return NextResponse.json({ error: "Payment could not be verified. Your SkillOS plan has not changed.", code: "PAYSTACK_VERIFY_FAILED" }, { status: 500 });
+    return NextResponse.json({ error: "Payment could not be verified. Your SkillOS Labs Inc plan has not changed.", code: "PAYSTACK_VERIFY_FAILED" }, { status: 500 });
   }
 }

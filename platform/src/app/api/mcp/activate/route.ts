@@ -1,7 +1,7 @@
 /**
  * POST /api/mcp/activate
  *
- * Activates a SkillOS skill and returns its governance system prompt.
+ * Activates a SkillOS Labs Inc skill and returns its governance system prompt.
  * Used by MCP-connected clients (Claude Desktop, Cursor, etc.).
  *
  * Auth: Bearer <api_key>  OR  session cookie.
@@ -29,10 +29,10 @@ import { getSkill } from "@/lib/skill-reader";
 import { z } from "zod";
 
 const RequestSchema = z.object({
-  skillName:       z.string().min(1),
-  version:         z.string().optional(),
+  skillName: z.string().min(1),
+  version: z.string().optional(),
   temperatureMode: z.enum(["conservative", "balanced", "creative"]).optional(),
-  accessLevel:     z.enum(["ordinary", "premium", "enterprise_only"]).optional(),
+  accessLevel: z.enum(["ordinary", "premium", "enterprise_only"]).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -49,8 +49,8 @@ export async function POST(req: NextRequest) {
       const rawKey = authHeader.slice(7);
       const keyResult = await validateApiKey(rawKey);
       if (keyResult.valid && keyResult.userId) {
-        userId      = keyResult.userId;
-        callerPlan  = keyResult.plan ?? "free";
+        userId = keyResult.userId;
+        callerPlan = keyResult.plan ?? "free";
         callerOrgId = keyResult.orgId ?? null;
         apiKeyScope = keyResult.scope ?? null;
       } else {
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
             select: { orgId: true },
           }),
         ]);
-        callerPlan  = (sub?.plan ?? "free") as Plan;
+        callerPlan = (sub?.plan ?? "free") as Plan;
         callerOrgId = membership?.orgId ?? null;
       }
     }
@@ -211,7 +211,7 @@ export async function POST(req: NextRequest) {
     // Surface quota warning in response headers so clients can surface it
     if (entitlement.reason === "quota_warning" && entitlement.warningMessage) {
       const res = NextResponse.json(response);
-      res.headers.set("X-SkillOS-Quota-Warning", entitlement.warningMessage);
+      res.headers.set("X-SkillOS Labs Inc-Quota-Warning", entitlement.warningMessage);
       return res;
     }
 

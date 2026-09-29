@@ -96,7 +96,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const meta = VERTICAL_META[slug as keyof typeof VERTICAL_META];
   if (!meta) return { title: "Not found" };
-  return { title: `${meta.label} Skills — SkillOS`, description: meta.description };
+  return { title: `${meta.label} Skills — SkillOS Labs Inc`, description: meta.description };
 }
 
 export default async function VerticalPage({ params }: { params: Promise<{ slug: string }> }) {

@@ -1,6 +1,6 @@
-# Deploying SkillOS
+# Deploying SkillOS Labs Inc
 
-This guide covers deploying the SkillOS Platform to production.
+This guide covers deploying the SkillOS Labs Inc Platform to production.
 
 ## Prerequisites
 
@@ -12,7 +12,7 @@ This guide covers deploying the SkillOS Platform to production.
 
 ## 1. Database Setup
 
-SkillOS uses SQLite in development but requires PostgreSQL in production (Vercel serverless functions cannot write to a local SQLite file).
+SkillOS Labs Inc uses SQLite in development but requires PostgreSQL in production (Vercel serverless functions cannot write to a local SQLite file).
 
 1. Create a new PostgreSQL database in Neon or Supabase.
 2. Get the connection string (starts with `postgresql://...`).
@@ -35,7 +35,7 @@ SkillOS uses SQLite in development but requires PostgreSQL in production (Vercel
 
 ## 2. Vercel Deployment
 
-1. Go to Vercel and import your SkillOS GitHub repository.
+1. Go to Vercel and import your SkillOS Labs Inc GitHub repository.
 2. Set the **Framework Preset** to Next.js.
 3. Set the **Root Directory** to `platform`.
 4. Configure the following Environment Variables:

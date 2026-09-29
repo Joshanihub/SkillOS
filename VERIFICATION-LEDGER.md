@@ -1,4 +1,4 @@
-# SkillOS Verification Ledger
+# SkillOS Labs Inc Verification Ledger
 # Format: CLAIM -> VERIFICATION COMMAND -> RESULT -> DATE -> VERIFIER
 # This file is gitignored. It tracks the evidence trail for all implementation claims.
 # Governed by MID v12 Section 10 (False Result Prevention) and RULE 7 (P7).
@@ -25,7 +25,7 @@ FAILING  = previously verified, now failing
 | Claim | Verification Command | Evidence | Date | Verifier |
 |---|---|---|---|---|
 | REPAIR 0: Next.js at 16.3.3 (RCE CVE closed) | `cd platform && node -e "require('./package.json').dependencies.next" \| cat` | `16.3.3` | 2026-09-20 | AI agent |
-| Identity: Confirmed as Joshua Amani | `grep -r "Joshua Amani" c:\Dev\SkillOS` | Verified across community, admin/owner, SDS, README, and ADRs | 2026-09-20 | AI agent |
+| Identity: Confirmed as Joshua Amani | `grep -r "Joshua Amani" c:\Dev\SkillOS Labs Inc` | Verified across community, admin/owner, SDS, README, and ADRs | 2026-09-20 | AI agent |
 | Domain: All "skill-os-rust.vercel.app" → "founderskillos.xyz" | `Select-String -Path platform/src -Pattern "skill-os-rust.vercel.app" -Recurse` | 0 matches | 2026-09-20 | AI agent |
 | REPAIR 7: Health endpoint sanitization | `cd platform && npx tsx --test src/app/api/health/route.test.ts` | 1/1 PASS | 2026-09-20 | AI agent |
 | REPAIR 10F: CSP header in next.config.ts | File inspection: `platform/next.config.ts` | `Content-Security-Policy` header present with full policy | 2026-09-20 | AI agent |
@@ -35,7 +35,7 @@ FAILING  = previously verified, now failing
 | BUILD-EE: Universal Debounced Search Component | File inspection: `platform/src/components/ui/SearchInput.tsx` | Component present with URL sync + 300ms debounce | 2026-09-20 | AI agent |
 | BUILD-FF: Admin Diff Viewer + LCS engine | `cd platform && npx tsx --test src/lib/diff-viewer.test.ts` | 3/3 PASS | 2026-09-20 | AI agent |
 | BUILD-O: CLI 1-click installer + doctor | `node cli/dist/index.js doctor` | JSON-RPC handshake, 8 MCP tools discovered in ~988ms | 2026-09-20 | AI agent |
-| BUILD-GG: ADRs 001-005 authored | File inspection: `.skillos/architecture/decisions/*.md` | 5 ADRs present, all with Joshua Amani as decider | 2026-09-20 | AI agent |
+| BUILD-GG: ADRs 001-005 authored | File inspection: `.SkillOS Labs Inc/architecture/decisions/*.md` | 5 ADRs present, all with Joshua Amani as decider | 2026-09-20 | AI agent |
 | BUILD-HH: SDS Evolution Protocol Engine | `cd platform && npx tsx --test src/lib/sds-evolution.test.ts` | 5/5 PASS | 2026-09-20 | AI agent |
 | Full test suite (35 tests) | `cd platform && npx tsx --test src/lib/rate-limit.test.ts src/app/api/health/route.test.ts src/lib/provider-trust/provider-trust.test.ts src/lib/toast.test.ts src/lib/diff-viewer.test.ts src/lib/sds-evolution.test.ts src/__tests__/skill-graph.test.ts src/lib/security/external-skill-admission.test.ts` | 35/35 PASS | 2026-09-20 | AI agent |
 | TypeScript: zero errors | `cd platform && npx tsc --noEmit` | Exit code 0 | 2026-09-20 | AI agent |
@@ -57,8 +57,8 @@ FAILING  = previously verified, now failing
 | 48 skills synced (after codebase-audit skill) | `cd platform && npx tsx scripts/sync-registry.ts` → expect 48 synced | ✅ DONE — 48 synced, 0 removed (2026-09-20) | DONE |
 | M-Pesa BUG-02: test connector | `test_connector({slug: "mpesa"})` → expect "Needs Configuration" | ✅ DONE — returns "Needs Configuration" with isError: false (2026-09-20) | DONE |
 | Cloud MCP Gateway: /api/mcp | `POST https://founderskillos.xyz/api/mcp` (JSON-RPC 2.0) | ✅ DONE — tools/list (8 tools) & activate_skill live from Neon DB (2026-09-20) | DONE |
-| NPM Package: skillos-mcp-server | `npm view skillos-mcp-server` | ✅ DONE — v3.0.0 published by joshanion, 0 secrets, clean files (2026-09-20) | DONE |
-| NPM Package: skillos-cli | `npx -y skillos-cli --version` | ✅ DONE — v1.0.0 published by joshanion, resolves globally worldwide (2026-09-20) | DONE |
+| NPM Package: SkillOS Labs Inc-mcp-server | `npm view SkillOS Labs Inc-mcp-server` | ✅ DONE — v3.0.0 published by joshanion, 0 secrets, clean files (2026-09-20) | DONE |
+| NPM Package: SkillOS Labs Inc-cli | `npx -y SkillOS Labs Inc-cli --version` | ✅ DONE — v1.0.0 published by joshanion, resolves globally worldwide (2026-09-20) | DONE |
 | Inngest end-to-end | Create workflow → check Inngest dashboard for run ID | PENDING | COULD |
 
 ---

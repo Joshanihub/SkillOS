@@ -11,7 +11,7 @@ import { EvaluationDashboard } from "./EvaluationDashboard";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Skill Evaluations — SkillOS Admin",
+  title: "Skill Evaluations — SkillOS Labs Inc Admin",
   description: "Automated empirical governance: pass^k and pass@k multi-trial test harness.",
 };
 
@@ -38,7 +38,7 @@ export default async function AdminEvaluationsPage() {
       version: s.version,
     }));
   } catch (err) {
-    console.error("[SkillOS Admin] Failed to fetch skills for evaluation:", err);
+    console.error("[SkillOS Labs Inc Admin] Failed to fetch skills for evaluation:", err);
   }
 
   // Load initial evaluation runs

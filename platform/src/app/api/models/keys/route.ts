@@ -11,7 +11,7 @@ export const SUPPORTED_PROVIDERS = [
     slug: "anthropic",
     name: "Anthropic",
     defaultModel: "claude-sonnet-5",
-    description: "Primary SkillOS execution engine. Prompt caching, 1M context, MCP tool integration. Haiku for routing; Sonnet for execution; Opus approval-required.",
+    description: "Primary SkillOS Labs Inc execution engine. Prompt caching, 1M context, MCP tool integration. Haiku for routing; Sonnet for execution; Opus approval-required.",
     envKey: "ANTHROPIC_API_KEY",
     priority: 1,
     contextWindow: "1M",

@@ -3,7 +3,7 @@
  *
  * Transcribes one user-selected audio or video clip for the current Studio
  * session. The media is forwarded to the configured provider and deliberately
- * is not written to the SkillOS database or filesystem. The client presents
+ * is not written to the SkillOS Labs Inc database or filesystem. The client presents
  * the resulting text for review before it becomes part of a skill transcript.
  */
 

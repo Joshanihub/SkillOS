@@ -9,16 +9,16 @@ import styles from "./Templates.module.css";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Workflow Templates — SkillOS",
+  title: "Workflow Templates — SkillOS Labs Inc",
   description:
     "Workflow draft templates. Compose triggers, specialist skills, and reviewable outcomes before execution is configured.",
 };
 
 // Map DB tier to badge display
 const TIER_BADGE: Record<string, { label: string; cls: string }> = {
-  starter:      { label: "Free",       cls: "badge--free" },
-  professional: { label: "Pro",        cls: "badge--pro" },
-  enterprise:   { label: "Enterprise", cls: "badge--enterprise" },
+  starter: { label: "Free", cls: "badge--free" },
+  professional: { label: "Pro", cls: "badge--pro" },
+  enterprise: { label: "Enterprise", cls: "badge--enterprise" },
 };
 
 // Server action — installs a template as a workflow for the current user
@@ -71,7 +71,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
       orderBy: [{ featured: "desc" }, { createdAt: "asc" }],
     });
   } catch {
-    console.error("[SkillOS Templates] Template storage is unavailable.\n");
+    console.error("[SkillOS Labs Inc Templates] Template storage is unavailable.\n");
   }
   const { error } = await searchParams;
 

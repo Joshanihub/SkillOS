@@ -10,8 +10,8 @@ import styles from "./Connectors.module.css";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Connectors — SkillOS",
-  description: "Connect SkillOS skills to your tools. GitHub, Slack, Stripe, M-Pesa, Paystack, Flutterwave and more — global-first connectors.",
+  title: "Connectors — SkillOS Labs Inc",
+  description: "Connect SkillOS Labs Inc skills to your tools. GitHub, Slack, Stripe, M-Pesa, Paystack, Flutterwave and more — global-first connectors.",
 };
 
 // Premium connectors logic
@@ -35,10 +35,12 @@ async function getConnectors() {
       },
     });
 
-    return { available: true, connectors: data.map((connector) => ({
-      ...connector,
-      isPremium: PREMIUM_CONNECTORS.includes(connector.slug),
-    })) };
+    return {
+      available: true, connectors: data.map((connector) => ({
+        ...connector,
+        isPremium: PREMIUM_CONNECTORS.includes(connector.slug),
+      }))
+    };
   } catch (error) {
     console.error("[connectors] Connector catalog is unavailable.", error);
     return { available: false, connectors: [] };
@@ -47,7 +49,7 @@ async function getConnectors() {
 
 export default async function ConnectorsPage() {
   const session = await auth();
-  
+
   // Entitlement Check
   let userPlan = "free";
   if (session?.user?.id) {
@@ -80,12 +82,12 @@ export default async function ConnectorsPage() {
               <Lightning size={12} weight="fill" />
               {connectorCatalog.available ? `${configurableCount} Credential Setup Paths` : "Connector Catalog Unavailable"}
             </div>
-            
+
             <h1 className={styles.heroTitle}>
               Connect your tools.<br />
               <em>Automate reality.</em>
             </h1>
-            
+
             <p className={styles.heroDesc}>
               Save encrypted credentials for supported API-key tools. OAuth providers and automated execution are shown as available only after their provider flow and worker have been configured.
             </p>

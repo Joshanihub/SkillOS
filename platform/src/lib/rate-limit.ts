@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Rate Limiting Engine (REPAIR 10B / REPAIR 20)
+ * SkillOS Labs Inc Platform — Rate Limiting Engine (REPAIR 10B / REPAIR 20)
  *
  * Implements a resilient sliding window rate limiter designed for edge and Node.js runtimes.
  * Protects all API routes from unconstrained consumption, credential brute-forcing,

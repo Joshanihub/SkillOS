@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Connectors Catalog API
+ * SkillOS Labs Inc Platform — Connectors Catalog API
  * GET /api/connectors
  *
  * Returns active connectors available across the platform.
@@ -53,9 +53,9 @@ export async function GET(req: NextRequest) {
       }),
       userId
         ? prisma.userConnector.findMany({
-            where: { userId, revokedAt: null },
-            select: { connectorId: true, connectedAt: true, testedAt: true },
-          })
+          where: { userId, revokedAt: null },
+          select: { connectorId: true, connectedAt: true, testedAt: true },
+        })
         : Promise.resolve([]),
     ]);
 

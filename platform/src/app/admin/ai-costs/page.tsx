@@ -8,7 +8,7 @@ import { ADMIN_NAV } from "../nav";
 import styles from "../Admin.module.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "AI Costs — SkillOS Admin" };
+export const metadata: Metadata = { title: "AI Costs — SkillOS Labs Inc Admin" };
 
 function usdFromMicrousd(microusd: bigint): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(microusd) / 1_000_000);
@@ -65,7 +65,7 @@ export default async function AiCostsPage(): Promise<React.JSX.Element> {
     byFeature = [...featureTotals.entries()].map(([feature, total]) => ({ feature, ...total })).sort((left, right) => Number(right.pricedMicrousd - left.pricedMicrousd));
   } catch {
     dataAvailable = false;
-    console.error("[SkillOS Admin] AI cost attribution data is unavailable.\n");
+    console.error("[SkillOS Labs Inc Admin] AI cost attribution data is unavailable.\n");
   }
 
   return (

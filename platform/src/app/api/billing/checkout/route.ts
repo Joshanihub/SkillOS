@@ -19,13 +19,13 @@ import { prisma } from "@/lib/prisma";
 // ── Stripe price map ─────────────────────────────────────────────────────────
 // Set these in .env.local after creating products in the Stripe Dashboard.
 const PRICE_IDS: Record<string, Record<"monthly" | "annual", string | undefined>> = {
-  pro:  {
+  pro: {
     monthly: process.env.STRIPE_PRICE_PRO_MONTHLY,
-    annual:  process.env.STRIPE_PRICE_PRO_ANNUAL,
+    annual: process.env.STRIPE_PRICE_PRO_ANNUAL,
   },
   team: {
     monthly: process.env.STRIPE_PRICE_TEAM_MONTHLY,
-    annual:  process.env.STRIPE_PRICE_TEAM_ANNUAL,
+    annual: process.env.STRIPE_PRICE_TEAM_ANNUAL,
   },
 };
 
@@ -53,13 +53,13 @@ async function getOrCreateStripeCustomer(
   // Create new Stripe customer
   const customer = await stripe.customers.create({
     email: email ?? undefined,
-    name:  name  ?? undefined,
+    name: name ?? undefined,
     metadata: { skillos_user_id: userId },
   });
 
   // Persist customer ID
   await prisma.subscription.upsert({
-    where:  { userId },
+    where: { userId },
     create: { userId, plan: "free", paymentCustomerId: customer.id },
     update: { paymentCustomerId: customer.id },
   });
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body", code: "INVALID_REQUEST" }, { status: 400 });
   }
 
-  const plan     = (body.plan     ?? "pro")     as "pro" | "team";
+  const plan = (body.plan ?? "pro") as "pro" | "team";
   const interval = (body.interval ?? "monthly") as "monthly" | "annual";
 
   if (!["pro", "team"].includes(plan)) {
@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
     const stripe = getStripe();
 
     const user = await prisma.user.findUnique({
-      where:  { id: session.user.id },
+      where: { id: session.user.id },
       select: { email: true, name: true },
     });
 
@@ -127,12 +127,12 @@ export async function POST(req: NextRequest) {
     const baseUrl = process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000";
 
     const checkoutSession = await stripe.checkout.sessions.create({
-      customer:   customerId,
-      mode:       "subscription",
+      customer: customerId,
+      mode: "subscription",
       line_items: [{ price: priceId, quantity: 1 }],
       success_url: `${baseUrl}/dashboard/billing?success=1&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url:  `${baseUrl}/dashboard/subscription?cancelled=1`,
-      metadata:    { skillos_user_id: session.user.id, plan, interval },
+      cancel_url: `${baseUrl}/dashboard/subscription?cancelled=1`,
+      metadata: { skillos_user_id: session.user.id, plan, interval },
       subscription_data: {
         metadata: { skillos_user_id: session.user.id, plan },
       },

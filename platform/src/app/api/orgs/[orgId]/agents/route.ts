@@ -104,7 +104,7 @@ export async function POST(
 
     const { name, skillName, description } = parsed.data;
     const agentSlug = name.toLowerCase().replace(/[^a-z0-9]/g, "-").slice(0, 24);
-    const uniqueAgentEmail = `agent-${agentSlug}-${Date.now().toString(36)}@agent.skillos.internal`;
+    const uniqueAgentEmail = `agent-${agentSlug}-${Date.now().toString(36)}@agent.SkillOS Labs Inc.internal`;
 
     // 1. Create agent user record
     const agentUser = await prisma.user.create({

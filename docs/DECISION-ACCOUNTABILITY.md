@@ -86,7 +86,7 @@ This environment is for sanitized test records and schema verification. It is no
 Start it in a later session with:
 
 ```powershell
-cd C:\Dev\SkillOS\platform
+cd C:\Dev\SkillOS Labs Inc\platform
 npm.cmd run db:integration:start
 ```
 
@@ -95,7 +95,7 @@ The helper reads the stored Windows user credential, starts only this Docker ser
 Run the persistent-database verification with:
 
 ```powershell
-cd C:\Dev\SkillOS\platform
+cd C:\Dev\SkillOS Labs Inc\platform
 npm.cmd run test:decision-accountability:integration
 ```
 

@@ -1,7 +1,7 @@
 /**
- * SkillOS Platform — Workflow Execution Engine
+ * SkillOS Labs Inc Platform — Workflow Execution Engine
  *
- * Connects to the SkillOS MCP Runtime over HTTP/SSE (not stdio) and
+ * Connects to the SkillOS Labs Inc MCP Runtime over HTTP/SSE (not stdio) and
  * sequentially executes the skills defined in a workflow definition.
  *
  * Architecture (Railway two-service):
@@ -42,14 +42,14 @@ export class WorkflowExecutionError extends Error {
 
 if (!process.env.MCP_SERVER_URL) {
   console.error(
-    "[SkillOS Executor] WARNING: MCP_SERVER_URL is not set.\n" +
+    "[SkillOS Labs Inc Executor] WARNING: MCP_SERVER_URL is not set.\n" +
     "  Workflow execution will fail when triggered.\n" +
     "  Set MCP_SERVER_URL to the internal URL of the mcp-runtime service.\n"
   );
 }
 if (!process.env.OPENAI_API_KEY) {
   console.error(
-    "[SkillOS Executor] WARNING: OPENAI_API_KEY is not set.\n" +
+    "[SkillOS Labs Inc Executor] WARNING: OPENAI_API_KEY is not set.\n" +
     "  LLM execution will fail when triggered.\n" +
     "  Set OPENAI_API_KEY in your environment.\n"
   );
@@ -97,7 +97,7 @@ function buildMcpClient(): { client: Client; transport: SSEClientTransport } {
   });
 
   const client = new Client(
-    { name: "skillos-platform", version: "1.0.0" },
+    { name: "SkillOS Labs Inc-platform", version: "1.0.0" },
     { capabilities: {} },
   );
 
@@ -114,7 +114,7 @@ async function runLLM(
   try {
     const inputTokens = approxTokens(systemPrompt) + approxTokens(userPrompt);
     console.error(
-      `[SkillOS Executor] LLM call: skill=${context.skillName} ` +
+      `[SkillOS Labs Inc Executor] LLM call: skill=${context.skillName} ` +
       `input≈${inputTokens}tk cumulative≈${context.cumulativeTokens}tk\n`
     );
 
@@ -125,7 +125,7 @@ async function runLLM(
     });
 
     console.error(
-      `[SkillOS Executor] LLM response: skill=${context.skillName} ` +
+      `[SkillOS Labs Inc Executor] LLM response: skill=${context.skillName} ` +
       `output_total≈${tokensUsed}tk\n`
     );
 
@@ -191,7 +191,7 @@ async function runLLMWithRetry(
 
       const delayMs = Math.min(1000 * 2 ** (attempt - 1), 8_000); // 1s, 2s, 4s, cap 8s
       console.error(
-        `[SkillOS Executor] Transient LLM error (attempt ${attempt}/${maxAttempts}), ` +
+        `[SkillOS Labs Inc Executor] Transient LLM error (attempt ${attempt}/${maxAttempts}), ` +
         `retrying in ${delayMs}ms: ${err instanceof Error ? err.message : err}\n`
       );
       await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -296,7 +296,7 @@ export async function initializeWorkflowRun(runId: string): Promise<InitializedW
   try {
     runInput = run.input ? JSON.parse(run.input) : {};
   } catch {
-    console.warn(`[SkillOS Executor] Malformed run.input for run=${run.id} — using empty input.`);
+    console.warn(`[SkillOS Labs Inc Executor] Malformed run.input for run=${run.id} — using empty input.`);
   }
 
   const skillsToRun = definition.skills ?? (definition.skillName ? [definition.skillName] : []);
@@ -534,7 +534,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
     await sharedMcpClient.connect(sharedTransport);
   } catch (connErr) {
     const message = connErr instanceof Error ? connErr.message : "MCP connection failed.";
-    console.error(`[SkillOS Executor] MCP connection failed for run=${runId}: ${message}\n`);
+    console.error(`[SkillOS Labs Inc Executor] MCP connection failed for run=${runId}: ${message}\n`);
     await prisma.$transaction([
       prisma.workflowRun.update({ where: { id: runId }, data: { status: "failed", error: message, finishedAt: new Date() } }),
       prisma.workflowRunAttempt.update({ where: { runId_attempt: { runId, attempt } }, data: { status: "failed", error: message, finishedAt: new Date() } }),
@@ -580,7 +580,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
     const isConfigError = error instanceof WorkflowExecutionError;
 
     console.error(
-      `[SkillOS Executor] Run failed: run=${runId} error="${message}" config_error=${isConfigError}\n`
+      `[SkillOS Labs Inc Executor] Run failed: run=${runId} error="${message}" config_error=${isConfigError}\n`
     );
 
     await prisma.$transaction([

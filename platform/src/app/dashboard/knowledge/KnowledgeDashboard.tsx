@@ -881,15 +881,17 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
               )}
 
               <div>
-                <label style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>Content</label>
+                <label style={{ fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--text-secondary)", marginBottom: "var(--space-1)", display: "block" }}>Content</label>
                 <div
                   style={{
-                    background: "var(--surface-2)",
-                    padding: "var(--space-3)",
-                    borderRadius: "var(--radius-sm)",
+                    background: "var(--bg-base)",
+                    border: "1px solid var(--border-default)",
+                    padding: "var(--space-4)",
+                    borderRadius: "var(--radius-md)",
                     maxHeight: "260px",
                     overflowY: "auto",
                     fontSize: "var(--text-sm)",
+                    color: "var(--text-primary)",
                     whiteSpace: "pre-wrap",
                     lineHeight: 1.6,
                   }}
@@ -899,13 +901,16 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
               </div>
 
               <div>
-                <label style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>Metadata</label>
+                <label style={{ fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--text-secondary)", marginBottom: "var(--space-1)", display: "block" }}>Metadata</label>
                 <pre
                   style={{
-                    background: "var(--surface-2)",
-                    padding: "var(--space-2)",
-                    borderRadius: "var(--radius-sm)",
+                    background: "var(--bg-base)",
+                    border: "1px solid var(--border-default)",
+                    padding: "var(--space-3)",
+                    borderRadius: "var(--radius-md)",
                     fontSize: "var(--text-xs)",
+                    fontFamily: "var(--font-mono)",
+                    color: "var(--text-secondary)",
                     overflowX: "auto",
                   }}
                 >

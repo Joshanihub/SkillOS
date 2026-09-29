@@ -68,12 +68,12 @@ export function ModelEngine({ initialProviders }: { initialProviders: ProviderDa
           prev.map((p) =>
             p.slug === providerSlug
               ? {
-                  ...p,
-                  byokConfigured: true,
-                  maskedKey: data.maskedKey,
-                  status: "byok",
-                  connectedAt: data.connectedAt,
-                }
+                ...p,
+                byokConfigured: true,
+                maskedKey: data.maskedKey,
+                status: "byok",
+                connectedAt: data.connectedAt,
+              }
               : p
           )
         );
@@ -117,11 +117,11 @@ export function ModelEngine({ initialProviders }: { initialProviders: ProviderDa
           prev.map((p) =>
             p.slug === providerSlug
               ? {
-                  ...p,
-                  byokConfigured: false,
-                  maskedKey: null,
-                  status: p.platformConfigured ? "platform" : "unconfigured",
-                }
+                ...p,
+                byokConfigured: false,
+                maskedKey: null,
+                status: p.platformConfigured ? "platform" : "unconfigured",
+              }
               : p
           )
         );
@@ -167,7 +167,7 @@ export function ModelEngine({ initialProviders }: { initialProviders: ProviderDa
         <div className={styles.bannerContent}>
           <ShieldCheck size={28} weight="duotone" className={styles.bannerIcon} />
           <div className={styles.bannerText}>
-            <strong>Resilient Failover Pipeline:</strong> SkillOS automatically protects your sessions against 503 capacity outages
+            <strong>Resilient Failover Pipeline:</strong> SkillOS Labs Inc automatically protects your sessions against 503 capacity outages
             and 429 rate limit spikes. If a provider is temporarily degraded, requests instantly failover upstream to the next healthy model in your chain.
           </div>
         </div>
@@ -176,9 +176,8 @@ export function ModelEngine({ initialProviders }: { initialProviders: ProviderDa
       {/* Notifications */}
       {notification && (
         <div
-          className={`${styles.notification} ${
-            notification.type === "success" ? styles.notificationSuccess : styles.notificationError
-          }`}
+          className={`${styles.notification} ${notification.type === "success" ? styles.notificationSuccess : styles.notificationError
+            }`}
         >
           {notification.type === "success" ? (
             <CheckCircle size={20} weight="fill" />
@@ -214,19 +213,18 @@ export function ModelEngine({ initialProviders }: { initialProviders: ProviderDa
                   <div className={styles.pipelineNodeHeader}>
                     <span className={styles.priorityBadge}>Hop #{p.priority}</span>
                     <div
-                      className={`${styles.statusIndicator} ${
-                        p.status === "byok"
-                          ? styles.statusIndicatorGreen
-                          : p.status === "platform"
+                      className={`${styles.statusIndicator} ${p.status === "byok"
+                        ? styles.statusIndicatorGreen
+                        : p.status === "platform"
                           ? styles.statusIndicatorBlue
                           : ""
-                      }`}
+                        }`}
                       title={
                         p.status === "byok"
                           ? "BYOK Key Active"
                           : p.status === "platform"
-                          ? "Platform Default Managed"
-                          : "Standby (No Key)"
+                            ? "Platform Default Managed"
+                            : "Standby (No Key)"
                       }
                     />
                   </div>
@@ -236,8 +234,8 @@ export function ModelEngine({ initialProviders }: { initialProviders: ProviderDa
                     {p.status === "byok"
                       ? "User BYOK"
                       : p.status === "platform"
-                      ? "Platform Managed"
-                      : "Not Configured"}
+                        ? "Platform Managed"
+                        : "Not Configured"}
                   </div>
                 </div>
 
@@ -270,21 +268,20 @@ export function ModelEngine({ initialProviders }: { initialProviders: ProviderDa
                   </div>
 
                   <span
-                    className={`${styles.statusBadge} ${
-                      p.status === "byok"
-                        ? styles.statusBadgeByok
-                        : p.status === "platform"
+                    className={`${styles.statusBadge} ${p.status === "byok"
+                      ? styles.statusBadgeByok
+                      : p.status === "platform"
                         ? styles.statusBadgePlatform
                         : styles.statusBadgeNone
-                    }`}
+                      }`}
                   >
                     {p.status === "byok" && <CheckCircle size={14} weight="fill" />}
                     {p.status === "platform" && <Sparkle size={14} weight="fill" />}
                     {p.status === "byok"
                       ? "BYOK Active"
                       : p.status === "platform"
-                      ? "Platform Default"
-                      : "Unconfigured"}
+                        ? "Platform Default"
+                        : "Unconfigured"}
                   </span>
                 </div>
 

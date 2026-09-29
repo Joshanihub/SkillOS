@@ -7,7 +7,7 @@ import { Workforce, OrganizationData } from "./Workforce";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Multi-Agent Workforce | SkillOS",
+  title: "Multi-Agent Workforce | SkillOS Labs Inc",
   description: "Collaborative agent orchestration, team workspace management, and shared automation governance.",
 };
 

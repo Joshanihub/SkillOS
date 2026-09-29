@@ -212,55 +212,55 @@ export function getClientTargets(): ClientTarget[] {
 }
 
 
-export function resolveSkillosServerEntry(options: InstallOptions): Record<string, unknown> {
+export function resolveSkillOSServerEntry(options: InstallOptions): Record<string, unknown> {
   if (options.remoteUrl) {
     return {
       url: options.remoteUrl,
       headers: {
         Authorization: "Bearer ${MCP_AUTH_TOKEN}",
       },
-      description: "SkillOS Remote MCP Runtime",
+      description: "SkillOS Labs Inc Remote MCP Runtime",
     };
   }
 
-  // Determine local runtime path
-  const candidates = [
-    path.resolve(__dirname, "../../runtime/dist/index.js"),
-    path.resolve(__dirname, "../../runtime/src/index.ts"),
-    path.resolve(process.cwd(), "runtime/dist/index.js"),
-    path.resolve(process.cwd(), "runtime/src/index.ts"),
-    path.resolve(process.cwd(), "../runtime/dist/index.js"),
-  ];
+// Determine local runtime path
+const candidates = [
+  path.resolve(__dirname, "../../runtime/dist/index.js"),
+  path.resolve(__dirname, "../../runtime/src/index.ts"),
+  path.resolve(process.cwd(), "runtime/dist/index.js"),
+  path.resolve(process.cwd(), "runtime/src/index.ts"),
+  path.resolve(process.cwd(), "../runtime/dist/index.js"),
+];
 
-  let chosenPath = "";
-  for (const c of candidates) {
-    if (fs.existsSync(c)) {
-      chosenPath = c;
-      break;
-    }
+let chosenPath = "";
+for (const c of candidates) {
+  if (fs.existsSync(c)) {
+    chosenPath = c;
+    break;
   }
+}
 
-  if (!chosenPath) {
-    return {
-      command: "npx",
-      args: ["-y", "skillos-mcp-server"],
-      env: {
-        NODE_ENV: "production",
-      },
-    };
-  }
-
-  // Normalize path with forward slashes for cross-platform JSON compatibility
-  const normalizedPath = chosenPath.replace(/\\/g, "/");
-  const isTs = chosenPath.endsWith(".ts");
-
+if (!chosenPath) {
   return {
-    command: isTs ? "npx" : "node",
-    args: isTs ? ["tsx", normalizedPath] : [normalizedPath],
+    command: "npx",
+    args: ["-y", "skillos-mcp-server"],
     env: {
       NODE_ENV: "production",
     },
   };
+}
+
+// Normalize path with forward slashes for cross-platform JSON compatibility
+const normalizedPath = chosenPath.replace(/\\/g, "/");
+const isTs = chosenPath.endsWith(".ts");
+
+return {
+  command: isTs ? "npx" : "node",
+  args: isTs ? ["tsx", normalizedPath] : [normalizedPath],
+  env: {
+    NODE_ENV: "production",
+  },
+};
 }
 
 export function resolveConnectorEntries(): Record<string, unknown> {
@@ -303,7 +303,7 @@ export function resolveConnectorEntries(): Record<string, unknown> {
 }
 
 export async function installMcpIntegration(options: InstallOptions): Promise<void> {
-  console.log(chalk.bold.cyan("\n[SkillOS] Automatic MCP & Connectors Installer"));
+  console.log(chalk.bold.cyan("\n[SkillOS Labs Inc] Automatic MCP & Connectors Installer"));
   console.log(chalk.gray("Configuring AI client MCP connections automatically...\n"));
 
   const targets = getClientTargets();
@@ -320,7 +320,7 @@ export async function installMcpIntegration(options: InstallOptions): Promise<vo
     return t.id === "claude" || t.id === "antigravity" || t.detected;
   });
 
-  const skillosServer = resolveSkillosServerEntry(options);
+  const skillosServer = resolveSkillOSServerEntry(options);
   const connectorServers = options.withConnectors ? resolveConnectorEntries() : {};
 
   const serversToInject: Record<string, unknown> = {
@@ -399,9 +399,9 @@ export async function installMcpIntegration(options: InstallOptions): Promise<vo
   }
 
   if (successCount > 0) {
-    console.log(chalk.bold.green("\n✅ SkillOS MCP Configured Successfully!"));
+    console.log(chalk.bold.green("\n✅ SkillOS Labs Inc MCP Configured Successfully!"));
     console.log(chalk.white("\nWhat was connected:"));
-    console.log(`  ${chalk.cyan("•")} ${chalk.bold("skillos")} — 50 registry definitions across Tiers 0–4`);
+    console.log(`  ${chalk.cyan("•")} ${chalk.bold("SkillOS Labs Inc")} — 50 registry definitions across Tiers 0–4`);
     if (options.withConnectors) {
       for (const name of Object.keys(connectorServers)) {
         console.log(`  ${chalk.cyan("•")} ${chalk.bold(name)} — Standard automated connector`);
@@ -412,20 +412,20 @@ export async function installMcpIntegration(options: InstallOptions): Promise<vo
     console.log(chalk.gray("  Continue.dev, Cline, Warp, Amp, Goose — use --client <id> or --all"));
     console.log(chalk.white("\nNext steps:"));
     console.log(chalk.yellow("  1. Restart your AI client."));
-    console.log(chalk.yellow("  2. Look for the 🔨 tools icon or type: \"List SkillOS skills\""));
-    console.log(chalk.yellow("  3. Activate a skill: \"Activate software_architect from SkillOS\"\n"));
+    console.log(chalk.yellow("  2. Look for the 🔨 tools icon or type: \"List SkillOS Labs Inc skills\""));
+    console.log(chalk.yellow("  3. Activate a skill: \"Activate software_architect from SkillOS Labs Inc\"\n"));
   } else {
     console.log(chalk.red("\nNo clients were configured. Run with --all or check directory permissions.\n"));
   }
 }
 
 /**
- * Diagnostic test that runs a real JSON-RPC stdio handshake against the SkillOS MCP server
+ * Diagnostic test that runs a real JSON-RPC stdio handshake against the SkillOS Labs Inc MCP server
  */
 export async function testMcpHandshake(): Promise<boolean> {
-  console.log(chalk.bold.cyan("\n[SkillOS Doctor] Testing MCP Server Stdio Handshake...\n"));
+  console.log(chalk.bold.cyan("\n[SkillOS Labs Inc Doctor] Testing MCP Server Stdio Handshake...\n"));
 
-  const entry = resolveSkillosServerEntry({});
+  const entry = resolveSkillOSServerEntry({});
   const command = (entry.command as string) || "node";
   const args = (entry.args as string[]) || [];
 
@@ -449,7 +449,7 @@ export async function testMcpHandshake(): Promise<boolean> {
 
     const timeout = setTimeout(() => {
       console.error(chalk.red("✖ Handshake timed out after 5000ms."));
-      try { child.kill(); } catch {}
+      try { child.kill(); } catch { }
       resolve(false);
     }, 5000);
 
@@ -462,7 +462,7 @@ export async function testMcpHandshake(): Promise<boolean> {
         protocolVersion: "2024-11-05",
         capabilities: {},
         clientInfo: {
-          name: "skillos-doctor",
+          name: "SkillOS Labs Inc-doctor",
           version: "1.0.0",
         },
       },
@@ -477,7 +477,7 @@ export async function testMcpHandshake(): Promise<boolean> {
     child.stderr?.on("data", (chunk: Buffer) => {
       // MCP runtime outputs diagnostic info to stderr
       const text = chunk.toString();
-      if (text.includes("SkillOS Runtime")) {
+      if (text.includes("SkillOS Labs Inc Runtime")) {
         process.stderr.write(chalk.gray(`  [stderr] ${text.trim()}\n`));
       }
       if (text.includes("Connected via stdio")) {
@@ -521,7 +521,7 @@ export async function testMcpHandshake(): Promise<boolean> {
             for (const t of tools) {
               console.log(chalk.gray(`  - ${chalk.bold(t.name)}: ${t.description.slice(0, 60)}...`));
             }
-            try { child.kill(); } catch {}
+            try { child.kill(); } catch { }
             resolve(true);
             return;
           }

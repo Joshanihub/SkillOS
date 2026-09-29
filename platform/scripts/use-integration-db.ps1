@@ -1,6 +1,6 @@
 <##
 .SYNOPSIS
-Runs one command against the persistent local SkillOS integration database.
+Runs one command against the persistent local SkillOS Labs Inc integration database.
 
 .DESCRIPTION
 Reads SKILLOS_INTEGRATION_DATABASE_URL from the current user's environment,

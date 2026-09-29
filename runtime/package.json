@@ -1,12 +1,12 @@
 {
-  "name": "skillos-mcp-server",
+  "name": "SkillOS Labs Inc-mcp-server",
   "version": "3.0.2",
-  "mcpName": "io.github.Joshanihub/skillos-mcp-server",
-  "description": "SkillOS MCP Runtime — exposes the SkillOS skill registry as activatable MCP tools",
+  "mcpName": "io.github.Joshanihub/SkillOS Labs Inc-mcp-server",
+  "description": "SkillOS Labs Inc MCP Runtime — exposes the SkillOS Labs Inc skill registry as activatable MCP tools",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
-    "skillos-mcp-server": "dist/index.js"
+    "SkillOS Labs Inc-mcp-server": "dist/index.js"
   },
   "files": [
     "dist/*.js",
@@ -22,7 +22,7 @@
   "keywords": [
     "mcp",
     "model-context-protocol",
-    "skillos",
+    "SkillOS Labs Inc",
     "claude",
     "cursor",
     "ai-agents"

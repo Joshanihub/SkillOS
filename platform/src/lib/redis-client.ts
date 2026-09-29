@@ -1,7 +1,7 @@
 import Redis from "ioredis";
 
 /**
- * SkillOS Platform — Multi-Backend Redis Abstraction
+ * SkillOS Labs Inc Platform — Multi-Backend Redis Abstraction
  *
  * Supports:
  * 1. Standard Redis via IORedis (REDIS_URL or REDIS_HOST/REDIS_PORT/REDIS_PASSWORD)

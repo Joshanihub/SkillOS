@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Global Toast Notification System (BUILD-DD)
+ * SkillOS Labs Inc Platform — Global Toast Notification System (BUILD-DD)
  *
  * Lightweight, accessible, zero-dependency notification bus.
  * Can be called from any component, utility function, or async handler.

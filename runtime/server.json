@@ -1,8 +1,8 @@
 {
     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-    "name": "io.github.Joshanihub/skillos-mcp-server",
-    "title": "SkillOS MCP Server",
-    "description": "SkillOS MCP Runtime exposes the SkillOS skill registry as activatable MCP tools for AI agents.",
+    "name": "io.github.Joshanihub/SkillOS Labs Inc-mcp-server",
+    "title": "SkillOS Labs Inc MCP Server",
+    "description": "SkillOS Labs Inc MCP Runtime exposes the SkillOS Labs Inc skill registry as activatable MCP tools for AI agents.",
     "version": "3.0.2",
     "repository": {
         "url": "https://github.com/Joshanihub/SkillOS",
@@ -13,7 +13,7 @@
     "packages": [
         {
             "registryType": "npm",
-            "identifier": "skillos-mcp-server",
+            "identifier": "SkillOS Labs Inc-mcp-server",
             "version": "3.0.2",
             "transport": {
                 "type": "stdio"

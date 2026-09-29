@@ -4,7 +4,7 @@
  * Skill-to-Skill Graph Engine (Feature 21 — Phase 4.19)
  *
  * Constructs a formal, queryable directed graph representing the compositional
- * topology of all canonical skills in the SkillOS registry.
+ * topology of all canonical skills in the SkillOS Labs Inc registry.
  *
  * Supported edge relationship types:
  * - requires:        Direct prerequisite or upstream dependency

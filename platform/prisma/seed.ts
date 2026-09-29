@@ -110,10 +110,10 @@ async function main() {
 
   // 1. Create a demo user
   const user = await prisma.user.upsert({
-    where: { email: "demo@skillos.dev" },
+    where: { email: "demo@SkillOS Labs Inc.dev" },
     update: {},
     create: {
-      email: "demo@skillos.dev",
+      email: "demo@SkillOS Labs Inc.dev",
       name: "Demo Investor",
       githubId: "demo-github-id",
       githubHandle: "demo-investor",
@@ -185,7 +185,7 @@ async function main() {
       idempotencyKey: "demo-decision-fin-underwrite-001",
       type: "BOARDROOM_VERDICT",
       context: "Algorithmic underwriting authorization for Series B tech venture loan facility ($4.2M).",
-      aiModel: "skillos-grounding-sds-v1",
+      aiModel: "SkillOS Labs Inc-grounding-sds-v1",
       aiRecommendation: "APPROVE",
       aiReasoning: "Historical debt service coverage ratio (DSCR) is 2.4x. Cash runway exceeds 22 months with positive operating margin.",
       aiConfidence: "HIGH",
@@ -210,7 +210,7 @@ async function main() {
       idempotencyKey: "demo-decision-clinical-protocol-002",
       type: "OVERRIDE",
       context: "High-stakes protocol triage: Patient presenting refractory hypertension with atypical renal biomarker elevation.",
-      aiModel: "skillos-grounding-sds-v1",
+      aiModel: "SkillOS Labs Inc-grounding-sds-v1",
       aiRecommendation: "REJECT",
       aiReasoning: "Biomarker profile flagged eGFR < 45 mL/min, which falls outside standard clinical inclusion protocol thresholds.",
       aiConfidence: "MEDIUM",
@@ -236,11 +236,11 @@ async function main() {
       idempotencyKey: "demo-decision-gdpr-rollout-003",
       type: "CONSTITUTIONAL_AMENDMENT",
       context: "Production deployment authorization for EU AI Act synthetic media watermarking and Article 83 provenance logging.",
-      aiModel: "skillos-grounding-sds-v1",
+      aiModel: "SkillOS Labs Inc-grounding-sds-v1",
       aiRecommendation: "APPROVE",
       aiReasoning: "Cryptographic signature pipeline conforms to C2PA metadata standards and satisfies EDPB transparency mandate.",
       aiConfidence: "HIGH",
-      aiEvidenceCited: JSON.stringify(["EDPB Guidelines 01/2026", "EU AI Act Transparency Specifications", "SkillOS SDS Verification Suite"]),
+      aiEvidenceCited: JSON.stringify(["EDPB Guidelines 01/2026", "EU AI Act Transparency Specifications", "SkillOS Labs Inc SDS Verification Suite"]),
       aiWarningsIssued: JSON.stringify(["Third-party scrapers may strip EXIF metadata unless sidecar JSON manifests are served."]),
       humanDecision: "APPROVED",
       humanDecisionConfidence: "HIGH",
@@ -274,10 +274,10 @@ async function main() {
     create: {
       idempotencyKey: "demo-pid-snapshot-001",
       userId: user.id,
-      content: `# SkillOS Project Intelligence Document (PID)
+      content: `# SkillOS Labs Inc Project Intelligence Document (PID)
 
 ## System Overview
-SkillOS is operating as an auditable operating system for consequential AI agent workflows.
+SkillOS Labs Inc is operating as an auditable operating system for consequential AI agent workflows.
 
 ### Architectural Core
 1. **Cryptographic Workflow Signatures:** Every skill execution payload is signed with SHA-256 HMAC provenance.

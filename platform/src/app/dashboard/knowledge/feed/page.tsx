@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { FounderKnowledgeFeed } from "./FounderKnowledgeFeed";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Personal Knowledge Feed — SkillOS" };
+export const metadata: Metadata = { title: "Personal Knowledge Feed — SkillOS Labs Inc" };
 
 export default async function FounderKnowledgeFeedPage(): Promise<React.JSX.Element> {
   const session = await auth();

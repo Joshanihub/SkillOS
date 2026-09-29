@@ -1,5 +1,5 @@
 /**
- * SkillOS Cross-Model Evaluation Harness (VISION-02)
+ * SkillOS Labs Inc Cross-Model Evaluation Harness (VISION-02)
  *
  * Evaluates SDS-compliant skills across multiple foundation model adapters
  * (Claude/Anthropic, OpenAI, Google Gemini, Mistral) to verify:
@@ -299,7 +299,7 @@ async function cli() {
   }
 
   console.log("===============================================================");
-  console.log(" SkillOS Cross-Model Evaluation Harness (VISION-02)");
+  console.log(" SkillOS Labs Inc Cross-Model Evaluation Harness (VISION-02)");
   console.log("===============================================================");
   console.log(` Target Skill:    ${options.skillName || "All Matched Skills"}`);
   console.log(` Target Tier:     ${options.tier !== undefined ? options.tier : "All Tiers"}`);

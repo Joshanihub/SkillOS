@@ -1,4 +1,4 @@
-// SkillOS Platform — Prisma Schema
+// SkillOS Labs Inc Platform — Prisma Schema
 // Migration path: SQLite (local dev) → PostgreSQL (production)
 // PII fields are annotated with @pii comments for data protection compliance
 // (GDPR, Kenya DPA 2019, NDPR, PDPA — see docs/INDUSTRY-VERTICALS.md)
@@ -145,7 +145,7 @@ model Subscription {
 //
 // Provider callbacks are never treated as proof of payment by themselves. A
 // PaymentAttempt records the exact plan, currency, and minor-unit amount that
-// SkillOS expects, so the server can compare them against the provider's verify
+// SkillOS Labs Inc expects, so the server can compare them against the provider's verify
 // API response before granting a paid entitlement.
 model PaymentAttempt {
   id                    String   @id @default(cuid())

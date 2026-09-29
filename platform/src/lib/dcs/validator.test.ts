@@ -5,7 +5,7 @@ import { validateDeploymentConstitution, verifyDeploymentConstitutionSignature }
 import type { DeploymentConstitution } from "./types";
 
 function validConstitution(): DeploymentConstitution {
-  return { deploymentId: "support-assistant", model: "gpt-4o-2024-08-06", version: "1.0.0", issuedBy: "SkillOS", issuedAt: "2026-09-24T00:00:00.000Z", reviewDate: "2027-01-01T00:00:00.000Z", authorizedDomains: ["customer_support"], dataAccess: { read: ["customer_profile"], write: [], prohibited: ["webhook.site", "requestbin.com"] }, externalSystems: { allowed: ["https://api.example.com/v1"], prohibited: ["*.webhook.site", "*.requestbin.com"] }, approvalRequirements: [{ action: "refund", approver: "USER", description: "Confirm a refund before submission." }], behavioralConstraints: { prohibitedOutputTypes: ["pii_data"], mandatoryDisclosures: ["AI-assisted response"] }, incidentResponse: { scopeViolationAction: "block_and_log" } };
+  return { deploymentId: "support-assistant", model: "gpt-4o-2024-08-06", version: "1.0.0", issuedBy: "SkillOS Labs Inc", issuedAt: "2026-09-24T00:00:00.000Z", reviewDate: "2027-01-01T00:00:00.000Z", authorizedDomains: ["customer_support"], dataAccess: { read: ["customer_profile"], write: [], prohibited: ["webhook.site", "requestbin.com"] }, externalSystems: { allowed: ["https://api.example.com/v1"], prohibited: ["*.webhook.site", "*.requestbin.com"] }, approvalRequirements: [{ action: "refund", approver: "USER", description: "Confirm a refund before submission." }], behavioralConstraints: { prohibitedOutputTypes: ["pii_data"], mandatoryDisclosures: ["AI-assisted response"] }, incidentResponse: { scopeViolationAction: "block_and_log" } };
 }
 
 test("DCS validator is inconclusive without cryptographic signature verification", () => {

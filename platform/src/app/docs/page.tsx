@@ -16,13 +16,13 @@ import {
 import styles from "./DocsHub.module.css";
 
 export const metadata: Metadata = {
-  title: "Documentation — SkillOS",
+  title: "Documentation — SkillOS Labs Inc",
   description:
-    "Complete reference for the SkillOS platform: CLI, SDK, Skill Definition Standard, MCP integration, and getting started guides.",
+    "Complete reference for the SkillOS Labs Inc platform: CLI, SDK, Skill Definition Standard, MCP integration, and getting started guides.",
   openGraph: {
-    title: "SkillOS Documentation",
+    title: "SkillOS Labs Inc Documentation",
     description:
-      "Everything you need to install, integrate, build, and publish with SkillOS.",
+      "Everything you need to install, integrate, build, and publish with SkillOS Labs Inc.",
     type: "website",
   },
 };
@@ -46,7 +46,7 @@ const DOCS = [
     badge: "Reference",
     badgeColor: "#3B82F6",
     title: "CLI Reference",
-    desc: "Every command in the skillos-cli package: install, list, inspect, validate, serve, doctor, connectors. Flags, exit codes, and examples.",
+    desc: "Every command in the SkillOS Labs Inc-cli package: install, list, inspect, validate, serve, doctor, connectors. Flags, exit codes, and examples.",
     time: "Reference",
     id: "doc-cli",
   },
@@ -83,10 +83,10 @@ const DOCS = [
 ];
 
 const QUICK_LINKS = [
-  { label: "npx -y skillos-cli serve", desc: "Run the MCP runtime", href: "/docs/mcp" },
-  { label: "npm install -g skillos-cli", desc: "Install the CLI globally", href: "/docs/cli" },
-  { label: "skillos install", desc: "Auto-configure your AI client", href: "/docs/getting-started#chapter-activate" },
-  { label: "skillos validate skill.sds.yml", desc: "Validate an SDS file locally", href: "/docs/sds" },
+  { label: "npx -y SkillOS Labs Inc-cli serve", desc: "Run the MCP runtime", href: "/docs/mcp" },
+  { label: "npm install -g SkillOS Labs Inc-cli", desc: "Install the CLI globally", href: "/docs/cli" },
+  { label: "SkillOS Labs Inc install", desc: "Auto-configure your AI client", href: "/docs/getting-started#chapter-activate" },
+  { label: "SkillOS Labs Inc validate skill.sds.yml", desc: "Validate an SDS file locally", href: "/docs/sds" },
 ];
 
 /* ── Page ─────────────────────────────────────────────────────────────────── */
@@ -130,7 +130,7 @@ export default function DocsIndexPage() {
           >
             Everything you need to build with{" "}
             <em style={{ color: "var(--accent)", fontStyle: "italic" }}>
-              SkillOS
+              SkillOS Labs Inc
             </em>
           </h1>
           <p

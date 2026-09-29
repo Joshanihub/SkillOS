@@ -1,4 +1,4 @@
-# SkillOS Tests — Active Testing Log
+# SkillOS Labs Inc Tests — Active Testing Log
 
 ## Session: 2026-09-09
 
@@ -8,9 +8,9 @@
 - **Database Schema Finding:** Column `content` in `Skill` table enforces PostgreSQL `NOT NULL` constraint (SQL error `23502` thrown when attempting raw SQL null insert).
 - **Runtime Execution:** Inserted test row with falsy content (`content = ""`), invoked `activateSkill({ skillName: '__test_null_content_skill__' })`.
 - **Expected Error:**
-  `SkillOS Registry Error: Skill '__test_null_content_skill__' exists in the registry but has no content. Sync the registry to populate the content field.`
+  `SkillOS Labs Inc Registry Error: Skill '__test_null_content_skill__' exists in the registry but has no content. Sync the registry to populate the content field.`
 - **Actual Error Observed:**
-  `SkillOS Registry Error: Skill '__test_null_content_skill__' exists in the registry but has no content. Sync the registry to populate the content field.`
+  `SkillOS Labs Inc Registry Error: Skill '__test_null_content_skill__' exists in the registry but has no content. Sync the registry to populate the content field.`
 - **Teardown:** Cleaned up test skill and activation records.
 - **Result:** ✅ **PASS** — Verified in live runtime against PostgreSQL database.
 
@@ -48,7 +48,7 @@
   - Verified with `timingSafeEqual`: legitimate signatures verify as `true`; tampered payloads, tampered secrets, or malformed headers strictly evaluate to `false`.
 - **Live HTTP Webhook Delivery:**
   - Dispatched signed payload to local HTTP receiver endpoint.
-  - Verified received headers: `X-SkillOS-Event`, `X-SkillOS-Delivery`, `X-SkillOS-Timestamp`, `X-SkillOS-Signature`.
+  - Verified received headers: `X-SkillOS Labs Inc-Event`, `X-SkillOS Labs Inc-Delivery`, `X-SkillOS Labs Inc-Timestamp`, `X-SkillOS Labs Inc-Signature`.
   - Verified cryptographic authenticity on receiver side.
 - **Failure Resilience:**
   - When destination returns HTTP 500 or network error, fails gracefully without throwing or blocking primary decision persistence.

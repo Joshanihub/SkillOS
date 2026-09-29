@@ -16,7 +16,7 @@ import {
 import { ConnectorCredentialForm } from "./ConnectorCredentialForm";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Connectors & Credentials — SkillOS Dashboard" };
+export const metadata: Metadata = { title: "Connectors & Credentials — SkillOS Labs Inc Dashboard" };
 
 export default async function ConnectorSettingsPage({
   searchParams,

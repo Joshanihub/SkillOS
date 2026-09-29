@@ -35,7 +35,7 @@ export function buildAnthropicSkillFile(skill: AnthropicSkillSource): { filename
   const parsed = matter(skill.content);
   const name = anthropicSkillName(skill.skillName);
   const sourceDescription = typeof parsed.data.description === "string" ? parsed.data.description.trim() : "";
-  const description = sourceDescription || `SkillOS guidance for ${skill.displayName}. Use for ${skill.domain} tasks when its documented constraints apply.`;
+  const description = sourceDescription || `SkillOS Labs Inc guidance for ${skill.displayName}. Use for ${skill.domain} tasks when its documented constraints apply.`;
   const content = matter.stringify(parsed.content, { ...parsed.data, name, description });
   return { filename: `${name}/SKILL.md`, content };
 }
@@ -49,7 +49,7 @@ function readAnthropicError(payload: unknown, fallback: string): string {
 /**
  * Uploads one custom Skill package through Anthropic's beta Skills API.
  * Failure mode: disabled, missing configuration, and upstream failure return a
- * structured result; none changes SkillOS publication state.
+ * structured result; none changes SkillOS Labs Inc publication state.
  */
 export async function syncSkillToAnthropic(skill: AnthropicSkillSource, fetcher: FetchLike = fetch): Promise<AnthropicSkillSyncResult> {
   if (process.env.ANTHROPIC_SKILLS_SYNC_ENABLED !== "true") {

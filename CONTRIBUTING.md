@@ -1,4 +1,4 @@
-# Contributing to SkillOS
+# Contributing to SkillOS Labs Inc
 
 Thank you for contributing. Every skill you add becomes part of the world's shared AI infrastructure.
 
@@ -77,7 +77,8 @@ registry/tier-4/   ← Orchestration (Routing, Planning, Memory, Context)
 **Naming convention:** \[skill_name]-v[version].md\
 
 Examples:
-- \eact-specialist-v1.0.0.md\
+- \
+eact-specialist-v1.0.0.md\
 - \postgresql-expert-v2.1.0.md\
 - \uthentication-pattern-v1.0.0.md\
 
@@ -96,7 +97,8 @@ Your skill's Component 12 (Collaboration Contract) must align with the routing m
 
 Open a PR (Pull Request) with:
 
-1. Your skill file in the correct \egistry/tier-X/\ directory
+1. Your skill file in the correct \
+egistry/tier-X/\ directory
 2. A completed Validation Record (Component 13) showing all three tests passed
 3. A one-paragraph description of what problem this skill solves
 
@@ -254,6 +256,6 @@ Every contributor is named in the skill's metadata and in this project's hall of
 
 Your contribution endures. Future versions of your skill carry your name.
 
----
+---SkillOS Labs Inc
 
 *CONTRIBUTING.md · SkillOS v2.0 · Apache-2.0 & BSL-1.1 · Governed Open Infrastructure*

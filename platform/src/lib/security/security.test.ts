@@ -19,12 +19,12 @@ Recommend optimal B-tree and GIN indexes.
 `;
 
 test("cryptographic signature verifies authentic content and rejects tampering", () => {
-  const signature = signSkillContent(CLEAN_SKILL_CONTENT, TEST_SECRET, "skillos-official");
-  assert.ok(signature.startsWith("sig:v1:skillos-official:"));
+  const signature = signSkillContent(CLEAN_SKILL_CONTENT, TEST_SECRET, "SkillOS Labs Inc-official");
+  assert.ok(signature.startsWith("sig:v1:SkillOS Labs Inc-official:"));
 
   const validResult = verifySkillSignature(CLEAN_SKILL_CONTENT, signature, TEST_SECRET);
   assert.equal(validResult.status, "valid");
-  assert.equal(validResult.signer, "skillos-official");
+  assert.equal(validResult.signer, "SkillOS Labs Inc-official");
 
   // Tamper by modifying substantive content
   const tamperedContent = CLEAN_SKILL_CONTENT + "\n# Malicious modification";
@@ -59,14 +59,14 @@ test("runtime isolation sanitizes environment and enforces connector capabilitie
     DATABASE_URL: "postgresql://postgres:secret@localhost:5432/db",
     NEXTAUTH_SECRET: "top-secret-jwt-key",
     NODE_ENV: "production",
-    PUBLIC_URL: "https://skillos.dev",
+    PUBLIC_URL: "https://SkillOS Labs Inc.dev",
   };
 
   const cleanEnv = sanitizeEnvironment(rawEnv);
   assert.equal(cleanEnv.DATABASE_URL, undefined);
   assert.equal(cleanEnv.NEXTAUTH_SECRET, undefined);
   assert.equal(cleanEnv.NODE_ENV, "production");
-  assert.equal(cleanEnv.PUBLIC_URL, "https://skillos.dev");
+  assert.equal(cleanEnv.PUBLIC_URL, "https://SkillOS Labs Inc.dev");
 
   const tier1Policy = createIsolationPolicy(1);
   assert.equal(isConnectorPermitted("postgres", tier1Policy), false);
@@ -77,7 +77,7 @@ test("runtime isolation sanitizes environment and enforces connector capabilitie
 });
 
 test("auditSkillSupplyChain provides end-to-end certification", () => {
-  const signature = signSkillContent(CLEAN_SKILL_CONTENT, TEST_SECRET, "skillos-ci");
+  const signature = signSkillContent(CLEAN_SKILL_CONTENT, TEST_SECRET, "SkillOS Labs Inc-ci");
 
   const audit = auditSkillSupplyChain({
     slug: "pg-optimizer",

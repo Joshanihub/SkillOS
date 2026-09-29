@@ -58,9 +58,9 @@ export function SkillActions({ skillName, canActivate, loginRequired }: SkillAct
         setActivationMessage(toolText ?? "Skill activation was not completed. Your quota has not been changed.");
         return;
       }
-      setActivationMessage("Skill activated. Its complete governance specification is available below and ready through your SkillOS MCP connection.");
+      setActivationMessage("Skill activated. Its complete governance specification is available below and ready through your SkillOS Labs Inc MCP connection.");
     } catch {
-      setActivationMessage("Skill activation could not reach SkillOS. Your quota has not been changed.");
+      setActivationMessage("Skill activation could not reach SkillOS Labs Inc. Your quota has not been changed.");
     } finally {
       setActivating(false);
     }

@@ -1,5 +1,5 @@
 name: New Skill Proposal
-description: Propose a new skill for the SkillOS registry. Use this before starting to build — it prevents overlap with existing skills and gets early feedback on your approach.
+description: Propose a new skill for the SkillOS Labs Inc registry. Use this before starting to build — it prevents overlap with existing skills and gets early feedback on your approach.
 title: "[SKILL PROPOSAL] Skill name (Tier N)"
 labels: ["skill-proposal", "community"]
 body:

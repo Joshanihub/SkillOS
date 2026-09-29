@@ -68,7 +68,7 @@ export function validateDeploymentCommand(filePath: string, options: { json?: bo
   if (!document || typeof document !== "object" || Array.isArray(document)) throw new Error("DCS document root must be an object.");
   const report = validateDeploymentDocument(document);
   if (options.json) console.log(JSON.stringify(report, null, 2)); else {
-    console.log(chalk.bold(`\nSkillOS DCS validation: ${filePath}\n`));
+    console.log(chalk.bold(`\nSkillOS Labs Inc DCS validation: ${filePath}\n`));
     for (const entry of report.gates) console.log(`${entry.result === "PASS" ? chalk.green("✔") : entry.result === "FAIL" ? chalk.red("✖") : chalk.yellow("?")} ${entry.id}: ${entry.result}${entry.reason ? ` — ${entry.reason}` : ""}`);
     console.log(`\nResult: ${report.verdict === "PASS" ? chalk.green(report.verdict) : report.verdict === "FAIL" ? chalk.red(report.verdict) : chalk.yellow(report.verdict)}`);
     if (report.verdict === "INCONCLUSIVE") console.log(chalk.yellow("No certificate was issued. Configure Registry ed25519 signature verification to evaluate G12."));

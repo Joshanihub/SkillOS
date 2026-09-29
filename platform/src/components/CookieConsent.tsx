@@ -79,7 +79,7 @@ export function CookieConsent(): React.JSX.Element | null {
       </div>
 
       <p style={{ margin: 0, color: "var(--text-secondary, #aaa)", fontSize: "0.85rem" }}>
-        SkillOS uses essential cookies to authenticate your session and preserve your preferences. We do not use third-party advertising trackers. Learn more in our{" "}
+        SkillOS Labs Inc uses essential cookies to authenticate your session and preserve your preferences. We do not use third-party advertising trackers. Learn more in our{" "}
         <Link
           href="/privacy"
           style={{ color: "var(--accent, #6366f1)", textDecoration: "underline" }}

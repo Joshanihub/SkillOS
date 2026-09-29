@@ -1,4 +1,4 @@
-# SkillOS MCP Runtime — Connection Guide
+# SkillOS Labs Inc MCP Runtime — Connection Guide
 
 > **Version:** v3.0
 > **Transport:** stdio (for local clients) | HTTP/SSE (for remote — future v3.5)
@@ -7,7 +7,7 @@
 
 ## What This Is
 
-The SkillOS MCP Runtime exposes the entire skill registry as four MCP tools that any compatible AI client can call:
+The SkillOS Labs Inc MCP Runtime exposes the entire skill registry as four MCP tools that any compatible AI client can call:
 
 | Tool                | What it does                                                               |
 | ------------------- | -------------------------------------------------------------------------- |
@@ -42,16 +42,16 @@ Add this to your Claude Desktop config file:
 ```json
 {
   "mcpServers": {
-    "skillos": {
+    "SkillOS Labs Inc": {
       "command": "node",
-      "args": ["C:/Dev/SkillOS/runtime/dist/index.js"],
-      "description": "SkillOS skill registry — activate AI specialist skills"
+      "args": ["C:/Dev/SkillOS Labs Inc/runtime/dist/index.js"],
+      "description": "SkillOS Labs Inc skill registry — activate AI specialist skills"
     }
   }
 }
 ```
 
-Restart Claude Desktop. You will see a 🔧 icon in the chat interface. The four SkillOS tools are now available.
+Restart Claude Desktop. You will see a 🔧 icon in the chat interface. The four SkillOS Labs Inc tools are now available.
 
 ---
 
@@ -61,9 +61,9 @@ Add to Cursor's MCP settings (`Cursor Settings → MCP → Add Server`):
 
 ```json
 {
-  "name": "skillos",
+  "name": "SkillOS Labs Inc",
   "command": "node",
-  "args": ["C:/Dev/SkillOS/runtime/dist/index.js"]
+  "args": ["C:/Dev/SkillOS Labs Inc/runtime/dist/index.js"]
 }
 ```
 
@@ -76,7 +76,7 @@ Install the MCP extension from the VS Code marketplace, then add:
 ```json
 {
   "mcp.servers": {
-    "skillos": {
+    "SkillOS Labs Inc": {
       "command": "node",
       "args": ["${workspaceFolder}/runtime/dist/index.js"]
     }
@@ -91,7 +91,7 @@ Install the MCP extension from the VS Code marketplace, then add:
 The server communicates via stdin/stdout JSON-RPC. Start it directly:
 
 ```bash
-node C:/Dev/SkillOS/runtime/dist/index.js
+node C:/Dev/SkillOS Labs Inc/runtime/dist/index.js
 ```
 
 The server prints startup status to **stderr** (visible in terminal, does not interfere with the JSON-RPC stream on stdout).
@@ -137,11 +137,11 @@ cd runtime && npm run build
 # Smoke test — the server should print startup info to stderr and wait
 node dist/index.js
 # Expected output on stderr:
-# [SkillOS Runtime v3.0] Started
+# [SkillOS Labs Inc Runtime v3.0] Started
 #   Active skills:   11
 #   Archived skills: 0
-#   Registry root:   C:\Dev\SkillOS\registry
-# [SkillOS Runtime v3.0] Connected via stdio — ready
+#   Registry root:   C:\Dev\SkillOS Labs Inc\registry
+# [SkillOS Labs Inc Runtime v3.0] Connected via stdio — ready
 ```
 
 ---
@@ -157,4 +157,4 @@ node dist/index.js
 
 ---
 
-_runtime/CONNECTION-GUIDE.md · SkillOS v3.0 · MIT License_
+_runtime/CONNECTION-GUIDE.md · SkillOS Labs Inc v3.0 · MIT License_

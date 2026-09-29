@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Entitlement Service
+ * SkillOS Labs Inc Platform — Entitlement Service
  *
  * Single source of truth for "can this user/org do this right now?"
  * Used by:
@@ -46,19 +46,19 @@ interface QuotaCheckContext {
 // ─── Plan Access Matrix ───────────────────────────────────────────────────────
 
 const PLAN_ACCESS: Record<Plan, Set<SkillAccessLevel>> = {
-  free:       new Set(["ordinary"]),
-  pro:        new Set(["ordinary", "premium"]),
-  team:       new Set(["ordinary", "premium"]),
+  free: new Set(["ordinary"]),
+  pro: new Set(["ordinary", "premium"]),
+  team: new Set(["ordinary", "premium"]),
   enterprise: new Set(["ordinary", "premium", "enterprise_only"]),
 };
 
 // ─── Default Policies (fallback if DB policies not found) ────────────────────
 
 export const DEFAULT_QUOTAS: Record<Plan, Record<"ordinary" | "premium", number>> = {
-  free:       { ordinary: 50,  premium: 0   },
-  pro:        { ordinary: 500, premium: 50  },
-  team:       { ordinary: 2000, premium: 200 },
-  enterprise: { ordinary: -1,  premium: -1  },
+  free: { ordinary: 50, premium: 0 },
+  pro: { ordinary: 500, premium: 50 },
+  team: { ordinary: 2000, premium: 200 },
+  enterprise: { ordinary: -1, premium: -1 },
 };
 
 // ─── Core Check ───────────────────────────────────────────────────────────────
@@ -189,9 +189,10 @@ export async function recordUsage(
   }
 
   await prisma.rateLimitUsage.upsert({
-    where: { userId_orgId_date_skillAccessLevel: useOrgPool
-      ? { userId: null as any, orgId, date: today, skillAccessLevel }
-      : { userId, orgId: null as any, date: today, skillAccessLevel }
+    where: {
+      userId_orgId_date_skillAccessLevel: useOrgPool
+        ? { userId: null as any, orgId, date: today, skillAccessLevel }
+        : { userId, orgId: null as any, date: today, skillAccessLevel }
     },
     update: {
       count: { increment: 1 },

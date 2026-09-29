@@ -2,7 +2,7 @@
 
 ## Reporting Security Vulnerabilities
 
-The SkillOS project takes security seriously. If you discover a security vulnerability, please **do not** open a public GitHub issue. Instead, follow the responsible disclosure process below.
+The SkillOS Labs Inc project takes security seriously. If you discover a security vulnerability, please **do not** open a public GitHub issue. Instead, follow the responsible disclosure process below.
 
 ---
 
@@ -10,7 +10,7 @@ The SkillOS project takes security seriously. If you discover a security vulnera
 
 ### How to Report
 
-1. **Email the maintainers** at: [security@skillos-project.org](mailto:security@skillos-project.org)
+1. **Email the maintainers** at: [security@SkillOS Labs Inc-project.org](mailto:security@SkillOS Labs Inc-project.org)
    - Include a clear description of the vulnerability
    - Provide steps to reproduce the issue
    - Include your contact information
@@ -144,7 +144,7 @@ After receiving a security report:
 - **Watch releases:** Star and watch the repository
 - **Security advisories:** GitHub notifications for known vulnerabilities
 - **Mailing list:** (Planned) Subscribe for security announcements
-- **Social media:** Follow @SkillOS for announcements
+- **Social media:** Follow @SkillOS Labs Inc for announcements
 
 ### Patching
 
@@ -155,7 +155,7 @@ After receiving a security report:
 
 ---
 
-## Scope of SkillOS Security
+## Scope of SkillOS Labs Inc Security
 
 ### In Scope
 
@@ -170,7 +170,7 @@ After receiving a security report:
 
 - Skills themselves (reported directly to skill maintainers)
 - Third-party dependencies (report to upstream projects)
-- User's local environment (outside SkillOS control)
+- User's local environment (outside SkillOS Labs Inc control)
 - Infrastructure hosting (report to hosting provider)
 
 ---
@@ -205,4 +205,4 @@ If you have questions about security reporting or policies:
 
 **Last Updated:** 2026-07-12  
 **Policy Version:** 1.0  
-**Maintained By:** SkillOS Security Team
+**Maintained By:** SkillOS Labs Inc Security Team

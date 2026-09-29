@@ -8,7 +8,7 @@ import SubscriptionDashboard from "./SubscriptionDashboard";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Subscription & Billing — SkillOS",
+  title: "Subscription & Billing — SkillOS Labs Inc",
   description: "View your current plan and upgrade through a configured payment provider.",
 };
 
@@ -67,17 +67,17 @@ export default async function SubscriptionPage(props: PageProps) {
 
   const serializedSubscription = dbSubscription
     ? {
-        id: dbSubscription.id,
-        plan: dbSubscription.plan,
-        status: dbSubscription.status,
-        paymentProvider: dbSubscription.paymentProvider,
-        paymentCustomerId: dbSubscription.paymentCustomerId,
-        canManagePaystackSubscription: dbSubscription.paymentProvider === "paystack" && dbSubscription.paymentSubscriptionId?.startsWith("SUB_") === true,
-        currentPeriodStart: dbSubscription.currentPeriodStart?.toISOString() ?? null,
-        currentPeriodEnd: dbSubscription.currentPeriodEnd?.toISOString() ?? null,
-        cancelAtPeriodEnd: dbSubscription.cancelAtPeriodEnd,
-        trialEndsAt: dbSubscription.trialEndsAt?.toISOString() ?? null,
-      }
+      id: dbSubscription.id,
+      plan: dbSubscription.plan,
+      status: dbSubscription.status,
+      paymentProvider: dbSubscription.paymentProvider,
+      paymentCustomerId: dbSubscription.paymentCustomerId,
+      canManagePaystackSubscription: dbSubscription.paymentProvider === "paystack" && dbSubscription.paymentSubscriptionId?.startsWith("SUB_") === true,
+      currentPeriodStart: dbSubscription.currentPeriodStart?.toISOString() ?? null,
+      currentPeriodEnd: dbSubscription.currentPeriodEnd?.toISOString() ?? null,
+      cancelAtPeriodEnd: dbSubscription.cancelAtPeriodEnd,
+      trialEndsAt: dbSubscription.trialEndsAt?.toISOString() ?? null,
+    }
     : null;
 
   const billingProvider = getBillingProvider();

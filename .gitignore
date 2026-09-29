@@ -1,4 +1,4 @@
-# SkillOS Project .gitignore
+# SkillOS Labs Inc Project .gitignore
 # Comprehensive exclusions for development, testing, and deployment
 
 ### IDE & Editor Files ###
@@ -61,14 +61,14 @@ env/
 pip-log.txt
 pip-delete-this-directory.txt
 
-### SkillOS Specific ###
+### SkillOS Labs Inc Specific ###
 # Validation test outputs (generated during testing)
-SkillOsTests/
+SkillOS Labs IncTests/
 test-output/
 validation-output/
 
 # Update tracking (excluded from commits, local development only)
-SkillOsUpdates/
+SkillOS Labs IncUpdates/
 
 # Session/temporary files
 .session

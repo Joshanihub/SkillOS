@@ -1,8 +1,8 @@
-# SkillOS Project Rules Specification (v1.0.0)
+# SkillOS Labs Inc Project Rules Specification (v1.0.0)
 
-Project Rules enable you to define a "project constitution" that every activated SkillOS agent must follow within your project workspace. This ensures code consistency, architectural integrity, and regulatory compliance without needing to repeat rules in every prompt.
+Project Rules enable you to define a "project constitution" that every activated SkillOS Labs Inc agent must follow within your project workspace. This ensures code consistency, architectural integrity, and regulatory compliance without needing to repeat rules in every prompt.
 
-Rules are declared in a file named `skillos.rules.yaml` or `.skillosrules` at the root of your workspace.
+Rules are declared in a file named `SkillOS Labs Inc.rules.yaml` or `.SkillOS Labs Incrules` at the root of your workspace.
 
 ---
 
@@ -54,7 +54,7 @@ restrictions:
 
 ## 2. Dynamic Runtime Injection
 
-When the SkillOS MCP Runtime activates a skill, it scans parent folders for a `skillos.rules.yaml` file. If found:
+When the SkillOS Labs Inc MCP Runtime activates a skill, it scans parent folders for a `SkillOS Labs Inc.rules.yaml` file. If found:
 1. The rules are parsed.
 2. A Markdown block `## 14. Project Rules & Constraints` is appended dynamically to the activated system prompt.
 3. The LLM is instructed to treat these rules as high-priority constraints overriding standard domain defaults.

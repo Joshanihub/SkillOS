@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — NextAuth.js v5 Configuration
+ * SkillOS Labs Inc Platform — NextAuth.js v5 Configuration
  *
  * GitHub OAuth → free plan subscription auto-created on first sign-in.
  * Session includes: userId, plan, orgId (if team), role.
@@ -226,8 +226,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         session.user.verticalAddons = isAdmin
           ? ["healthcare", "fintech", "legal", "cybersecurity"]
           : (effectivePlan !== "free" && dbUser.subscription?.verticalAddons
-              ? dbUser.subscription.verticalAddons.split(",").filter(Boolean)
-              : []);
+            ? dbUser.subscription.verticalAddons.split(",").filter(Boolean)
+            : []);
         session.user.orgId = dbUser.orgMemberships[0]?.orgId ?? null;
         session.user.orgSlug = dbUser.orgMemberships[0]?.org?.slug ?? null;
         session.user.orgRole = (dbUser.orgMemberships[0]?.role ?? null) as "owner" | "admin" | "member" | null;

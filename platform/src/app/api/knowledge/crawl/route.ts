@@ -3,7 +3,7 @@
  *
  * Crawls a website from a root URL, discovers subpages on the same origin,
  * and queues durable Inngest background jobs to extract and ingest each page into
- * the SkillOS Knowledge Document store.
+ * the SkillOS Labs Inc Knowledge Document store.
  *
  * Auth: Active user session OR Bearer API key.
  * Concurrency & execution: Inngest durable workers.
@@ -143,7 +143,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const res = await fetch(url, {
       headers: {
-        "User-Agent": "SkillOS-Crawler/1.0 (+https://founderskillos.xyz/bot)",
+        "User-Agent": "SkillOS Labs Inc-Crawler/1.0 (+https://founderskillos.xyz/bot)",
         Accept: "text/html,application/xhtml+xml",
       },
       signal: AbortSignal.timeout(8000),

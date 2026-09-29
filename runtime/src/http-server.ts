@@ -1,10 +1,10 @@
 /**
- * SkillOS MCP Runtime — HTTP/SSE Transport Layer
+ * SkillOS Labs Inc MCP Runtime — HTTP/SSE Transport Layer
  *
  * Wraps the existing MCP server with an Express HTTP listener using
  * Server-Sent Events (SSE). This is the production transport for the
  * Railway mcp-runtime service. The stdio server (index.ts) remains
- * intact for local dev use via `skillos serve`.
+ * intact for local dev use via `SkillOS Labs Inc serve`.
  *
  * Architecture:
  *   platform (Railway) ──HTTP/SSE──► mcp-runtime (Railway, port 8080)
@@ -37,7 +37,7 @@ const AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
 
 if (!AUTH_TOKEN) {
   process.stderr.write(
-    "[SkillOS MCP HTTP] FATAL: MCP_AUTH_TOKEN is not set.\n" +
+    "[SkillOS Labs Inc MCP HTTP] FATAL: MCP_AUTH_TOKEN is not set.\n" +
     "  This service must not run without an auth token — it would be open to the internet.\n" +
     "  Set MCP_AUTH_TOKEN in your environment before starting.\n"
   );
@@ -93,7 +93,7 @@ const activeTransports = new Map<string, SSEServerTransport>();
 app.get("/health", (_req: Request, res: Response) => {
   res.json({
     status: "ok",
-    service: "skillos-mcp-runtime",
+    service: "SkillOS Labs Inc-mcp-runtime",
     protocolVersion: "2026-07-28",
     spec: "MCP Spec 2026-07-28 (stateless HTTP-first)",
     timestamp: new Date().toISOString(),
@@ -110,10 +110,10 @@ app.get("/sse", requireAuthToken, async (req: Request, res: Response) => {
 
   res.on("close", () => {
     activeTransports.delete(sessionId);
-    process.stderr.write(`[SkillOS MCP HTTP] SSE session closed: ${sessionId}\n`);
+    process.stderr.write(`[SkillOS Labs Inc MCP HTTP] SSE session closed: ${sessionId}\n`);
   });
 
-  process.stderr.write(`[SkillOS MCP HTTP] SSE session opened: ${sessionId}\n`);
+  process.stderr.write(`[SkillOS Labs Inc MCP HTTP] SSE session opened: ${sessionId}\n`);
   await server.connect(transport);
 });
 
@@ -137,7 +137,7 @@ async function main(): Promise<void> {
 
   app.listen(PORT, () => {
     process.stderr.write(
-      `[SkillOS MCP HTTP] Listening on port ${PORT}\n` +
+      `[SkillOS Labs Inc MCP HTTP] Listening on port ${PORT}\n` +
       `  Registry: ${REGISTRY_ROOT}\n` +
       `  Auth:     MCP_AUTH_TOKEN is set ✓\n` +
       `  Endpoints:\n` +
@@ -149,6 +149,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  process.stderr.write(`[SkillOS MCP HTTP] Fatal startup error: ${err.message}\n`);
+  process.stderr.write(`[SkillOS Labs Inc MCP HTTP] Fatal startup error: ${err.message}\n`);
   process.exit(1);
 });

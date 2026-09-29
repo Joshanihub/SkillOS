@@ -8,7 +8,7 @@
 
 ## Background
 
-Both Stripe and Paystack use HMAC-signed webhook payloads. SkillOS verifies the
+Both Stripe and Paystack use HMAC-signed webhook payloads. SkillOS Labs Inc verifies the
 signature before processing any event. If the secret is compromised or you need to
 rotate it as part of a scheduled security cycle, follow this procedure exactly.
 
@@ -42,7 +42,7 @@ eliminates the gap in event delivery.
    Vercel, etc.) **without removing the old one yet**.
 2. Deploy.
 3. Verify delivery: send a test event from the Stripe dashboard and confirm the
-   SkillOS server logs show `[Webhook] received` without a signature error.
+   SkillOS Labs Inc server logs show `[Webhook] received` without a signature error.
 
 ### 4. Revoke the old secret
 

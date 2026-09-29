@@ -32,13 +32,13 @@ const TEMPLATES: Record<string, { name: string; icon: typeof Sparkle; descriptio
     name: "Full-Stack TypeScript & Next.js",
     icon: Code,
     description: "Production App Router, Prisma ORM, strict Zod schemas, and clean error handling.",
-    content: `# SkillOS Global Workspace Rules
-# File: skillos.rules.yaml (or .skillosrules)
+    content: `# SkillOS Labs Inc Global Workspace Rules
+# File: SkillOS Labs Inc.rules.yaml (or .SkillOS Labs Incrules)
 # These constraints are automatically injected into every activate_skill execution.
 
 version: "1.0"
 workspace:
-  name: "SkillOS Project"
+  name: "SkillOS Labs Inc Project"
   environment: "production"
 
 engineering_standards:
@@ -71,7 +71,7 @@ agent_behavior:
     name: "Strict Security & Privacy First",
     icon: ShieldCheck,
     description: "Zero-PII logging, AES-256-GCM encryption, HMAC verification, and strict compliance.",
-    content: `# SkillOS Strict Security & Privacy Constraints
+    content: `# SkillOS Labs Inc Strict Security & Privacy Constraints
 version: "1.0"
 security_profile: "high_assurance"
 
@@ -92,7 +92,7 @@ rules:
     name: "African Infrastructure & M-Pesa",
     icon: DeviceMobile,
     description: "Daraja idempotency, telecom timeout handling, 3G bundle limits, and offline queuing.",
-    content: `# SkillOS African Infrastructure & Mobile Money Rules
+    content: `# SkillOS Labs Inc African Infrastructure & Mobile Money Rules
 version: "1.0"
 region: "sub_saharan_africa"
 
@@ -120,7 +120,7 @@ mobile_first_design:
     name: "3AM Operator & Reliability",
     icon: WarningCircle,
     description: "Explicit error codes, rollback runbooks, 2-minute diagnostic time, and dead-letter queues.",
-    content: `# SkillOS 3AM Operator & Production Architecture Standards
+    content: `# SkillOS Labs Inc 3AM Operator & Production Architecture Standards
 version: "1.0"
 tier: "mission_critical"
 
@@ -187,7 +187,7 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: "skillos.rules.yaml",
+            title: "SkillOS Labs Inc.rules.yaml",
             content,
           }),
         });
@@ -205,7 +205,7 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
         setLastSavedTime(data.rules.timestamp);
         setNotification({
           type: "success",
-          message: "Project rules saved successfully to SkillOS platform memory.",
+          message: "Project rules saved successfully to SkillOS Labs Inc platform memory.",
         });
       } catch (err) {
         setNotification({
@@ -269,8 +269,8 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
       {/* Runtime Injection Explainer Banner */}
       <div className={styles.runtimeBanner}>
         <div className={styles.runtimeBannerText}>
-          <strong>How it works:</strong> When you execute a skill, the SkillOS MCP runtime searches for{" "}
-          <code>skillos.rules.yaml</code> or <code>.skillosrules</code> in your project root and injects it as Section 14
+          <strong>How it works:</strong> When you execute a skill, the SkillOS Labs Inc MCP runtime searches for{" "}
+          <code>SkillOS Labs Inc.rules.yaml</code> or <code>.SkillOS Labs Incrules</code> in your project root and injects it as Section 14
           into the model system prompt. Save your rules here to maintain your team standard or download the file into your local workspace.
         </div>
       </div>
@@ -278,9 +278,8 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
       {/* Notifications */}
       {notification && (
         <div
-          className={`${styles.notification} ${
-            notification.type === "success" ? styles.notificationSuccess : styles.notificationError
-          }`}
+          className={`${styles.notification} ${notification.type === "success" ? styles.notificationSuccess : styles.notificationError
+            }`}
         >
           {notification.type === "success" ? (
             <CheckCircle size={20} weight="fill" />
@@ -324,7 +323,7 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
           <div className={styles.panelHeader}>
             <div className={styles.panelTitle}>
               <Code size={16} weight="bold" />
-              <span>skillos.rules.yaml (Editor)</span>
+              <span>SkillOS Labs Inc.rules.yaml (Editor)</span>
             </div>
             <div className={styles.panelActions}>
               <button
@@ -430,19 +429,19 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
           <button
             type="button"
             className="btn btn--secondary"
-            onClick={() => handleDownload("skillos.rules.yaml")}
+            onClick={() => handleDownload("SkillOS Labs Inc.rules.yaml")}
           >
             <DownloadSimple size={18} weight="bold" />
-            <span>Download skillos.rules.yaml</span>
+            <span>Download SkillOS Labs Inc.rules.yaml</span>
           </button>
 
           <button
             type="button"
             className="btn btn--ghost"
-            onClick={() => handleDownload(".skillosrules")}
+            onClick={() => handleDownload(".SkillOS Labs Incrules")}
           >
             <DownloadSimple size={18} />
-            <span>Download .skillosrules</span>
+            <span>Download .SkillOS Labs Incrules</span>
           </button>
         </div>
 

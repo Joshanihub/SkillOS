@@ -54,7 +54,7 @@ test("counts only frontmatter-backed registry skills, excluding archive document
     destinations: [],
   }];
 
-  const analysis = analyzeDocumentation("C:\\Dev\\SkillOS", definitions);
+  const analysis = analyzeDocumentation("C:\\Dev\\SkillOS Labs Inc", definitions);
   assert.equal(analysis.facts[0]?.state, "KNOWN");
   // Canonical skill definitions reached 50; archive prose must not affect it.
   assert.equal(analysis.facts[0]?.value, "50");
@@ -68,7 +68,7 @@ test("reads a declared mixed-license scope without guessing its component bounda
     destinations: [],
   }];
 
-  const analysis = analyzeDocumentation("C:\\Dev\\SkillOS", definitions);
+  const analysis = analyzeDocumentation("C:\\Dev\\SkillOS Labs Inc", definitions);
   assert.equal(analysis.facts[0]?.state, "KNOWN");
   assert.equal(analysis.facts[0]?.value, "Apache 2.0 (standard, registry, runtime) · BSL 1.1 (platform)");
 });

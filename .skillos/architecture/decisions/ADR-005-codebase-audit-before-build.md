@@ -7,7 +7,7 @@
 
 ## Context
 
-The SkillOS development process exhibited a recurring failure mode: implementation began on unstable or insecure foundations. Without a structured pre-build audit:
+The SkillOS Labs Inc development process exhibited a recurring failure mode: implementation began on unstable or insecure foundations. Without a structured pre-build audit:
 - Security gaps (missing authentication, exposed endpoints) were discovered during implementation rather than before it
 - Partially-implemented features were duplicated instead of completed
 - Mock data violations were not detected until code review

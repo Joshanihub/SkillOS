@@ -7,17 +7,17 @@ import { RulesEditor, InitialRulesData } from "./RulesEditor";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Project Rules | SkillOS",
+  title: "Project Rules | SkillOS Labs Inc",
   description: "Configure workspace constraints and guidelines automatically injected into MCP skill executions.",
 };
 
-const DEFAULT_RULES_YAML = `# SkillOS Global Workspace Rules
-# File: skillos.rules.yaml (or .skillosrules)
+const DEFAULT_RULES_YAML = `# SkillOS Labs Inc Global Workspace Rules
+# File: SkillOS Labs Inc.rules.yaml (or .SkillOS Labs Incrules)
 # These constraints are automatically injected into every activate_skill execution.
 
 version: "1.0"
 workspace:
-  name: "SkillOS Project"
+  name: "SkillOS Labs Inc Project"
   environment: "production"
 
 engineering_standards:
@@ -54,7 +54,7 @@ export default async function RulesPage(): Promise<React.JSX.Element> {
 
   let initialRules: InitialRulesData = {
     id: null,
-    title: "skillos.rules.yaml",
+    title: "SkillOS Labs Inc.rules.yaml",
     content: DEFAULT_RULES_YAML,
     timestamp: null,
     isDefault: true,
@@ -66,7 +66,7 @@ export default async function RulesPage(): Promise<React.JSX.Element> {
         userId: session.user.id,
         category: "standard",
         OR: [
-          { title: "skillos.rules.yaml" },
+          { title: "SkillOS Labs Inc.rules.yaml" },
           { tags: { has: "project_rules" } },
         ],
       },

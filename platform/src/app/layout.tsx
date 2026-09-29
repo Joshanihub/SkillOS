@@ -7,12 +7,12 @@ import { Providers } from "@/components/Providers";
 import { auth } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: { default: "SkillOS", template: "%s — SkillOS" },
+  title: { default: "SkillOS Labs Inc", template: "%s — SkillOS Labs Inc" },
   description:
     "The Open AI Skills Operating System. Encode domain expertise as structured, tier-graded AI skills. Model-agnostic. MCP-native. Apache 2.0 (standard) · BSL 1.1 (platform).",
   metadataBase: new URL(process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000"),
-  openGraph: { type: "website", siteName: "SkillOS" },
-  icons: { 
+  openGraph: { type: "website", siteName: "SkillOS Labs Inc" },
+  icons: {
     icon: "/icon.jpg",
     shortcut: "/icon.jpg",
     apple: "/icon.jpg",

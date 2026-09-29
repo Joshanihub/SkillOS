@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — SDS Evolution Protocol Engine (BUILD-HH)
+ * SkillOS Labs Inc Platform — SDS Evolution Protocol Engine (BUILD-HH)
  *
  * Implements semantic versioning validation, backward compatibility checks,
  * and grace-period lifecycle management for the Skill Definition Standard (SDS).

@@ -1,8 +1,8 @@
 # Cross-Tier Routing Map
 
-**How SkillOS skills coordinate and hand off context across tiers.**
+**How SkillOS Labs Inc skills coordinate and hand off context across tiers.**
 
-This document makes visible the Workflow Layer of SkillOS — the glue that turns individual skills into orchestrated production pipelines.
+This document makes visible the Workflow Layer of SkillOS Labs Inc — the glue that turns individual skills into orchestrated production pipelines.
 
 ---
 
@@ -768,4 +768,4 @@ Each addition must include:
 
 ---
 
-*CROSS-TIER-ROUTING-MAP.md · SkillOS · Phase 1 Refinement · MIT License · Owned by the world*
+*CROSS-TIER-ROUTING-MAP.md · SkillOS Labs Inc · Phase 1 Refinement · MIT License · Owned by the world*

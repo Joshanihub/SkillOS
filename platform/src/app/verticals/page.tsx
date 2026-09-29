@@ -22,11 +22,11 @@ import {
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Industry Verticals — SkillOS",
+  title: "Industry Verticals — SkillOS Labs Inc",
   description:
-    "SkillOS provides SDS v1.1 specialist AI skills for 12 industry verticals — from healthcare and fintech to legal, education, and government.",
+    "SkillOS Labs Inc provides SDS v1.1 specialist AI skills for 12 industry verticals — from healthcare and fintech to legal, education, and government.",
   openGraph: {
-    title: "Industry Verticals — SkillOS",
+    title: "Industry Verticals — SkillOS Labs Inc",
     description:
       "50 specialist AI skills across healthcare, fintech, legal, cybersecurity, education, government, manufacturing, agriculture, logistics, energy, real estate, and media.",
   },
@@ -225,7 +225,7 @@ export default async function VerticalsPage() {
               margin: "0 auto var(--space-8)",
             }}
           >
-            SkillOS provides SDS v1.1 specialist AI skills across every major
+            SkillOS Labs Inc provides SDS v1.1 specialist AI skills across every major
             industry — with domain-specific failure modes, ethical constraints,
             and quality gates baked in from day one.
           </p>
@@ -387,7 +387,7 @@ export default async function VerticalsPage() {
               lineHeight: 1.6,
             }}
           >
-            Every SkillOS skill includes a 15-item failure mode library, domain
+            Every SkillOS Labs Inc skill includes a 15-item failure mode library, domain
             ethics layer, AOPS v1.0 evidence state tagging, and a 13-component
             SDS v1.1 validation record. No general-purpose prompts — every skill
             is purpose-built for its industry.

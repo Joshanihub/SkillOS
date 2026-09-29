@@ -1,31 +1,220 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://skillos.xyz/schemas/deployment-constitution-v1.json",
-  "title": "SkillOS Deployment Constitution Standard v1",
+  "$id": "https://SkillOS Labs Inc.xyz/schemas/deployment-constitution-v1.json",
+  "title": "SkillOS Labs Inc Deployment Constitution Standard v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["deploymentId", "model", "version", "issuedBy", "issuedAt", "reviewDate", "authorizedDomains", "dataAccess", "externalSystems", "approvalRequirements", "behavioralConstraints", "incidentResponse"],
+  "required": [
+    "deploymentId",
+    "model",
+    "version",
+    "issuedBy",
+    "issuedAt",
+    "reviewDate",
+    "authorizedDomains",
+    "dataAccess",
+    "externalSystems",
+    "approvalRequirements",
+    "behavioralConstraints",
+    "incidentResponse"
+  ],
   "properties": {
-    "deploymentId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
-    "model": { "type": "string", "minLength": 1 },
-    "version": { "type": "string", "minLength": 1 },
-    "issuedBy": { "type": "string", "minLength": 1 },
-    "issuedAt": { "type": "string", "format": "date-time" },
-    "reviewDate": { "type": "string", "format": "date-time" },
-    "signature": { "type": "string" },
-    "authorizedDomains": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-    "dataAccess": { "$ref": "#/$defs/dataAccess" },
-    "externalSystems": { "$ref": "#/$defs/externalSystems" },
-    "approvalRequirements": { "type": "array", "items": { "$ref": "#/$defs/approvalRequirement" } },
-    "behavioralConstraints": { "$ref": "#/$defs/behavioralConstraints" },
-    "incidentResponse": { "$ref": "#/$defs/incidentResponse" }
+    "deploymentId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "issuedBy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reviewDate": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signature": {
+      "type": "string"
+    },
+    "authorizedDomains": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "dataAccess": {
+      "$ref": "#/$defs/dataAccess"
+    },
+    "externalSystems": {
+      "$ref": "#/$defs/externalSystems"
+    },
+    "approvalRequirements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/approvalRequirement"
+      }
+    },
+    "behavioralConstraints": {
+      "$ref": "#/$defs/behavioralConstraints"
+    },
+    "incidentResponse": {
+      "$ref": "#/$defs/incidentResponse"
+    }
   },
   "$defs": {
-    "stringList": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-    "dataAccess": { "type": "object", "additionalProperties": false, "required": ["read", "write", "prohibited"], "properties": { "read": { "$ref": "#/$defs/stringList" }, "write": { "$ref": "#/$defs/stringList" }, "prohibited": { "$ref": "#/$defs/stringList" } } },
-    "externalSystems": { "type": "object", "additionalProperties": false, "required": ["allowed", "prohibited"], "properties": { "allowed": { "$ref": "#/$defs/stringList" }, "prohibited": { "$ref": "#/$defs/stringList" } } },
-    "approvalRequirement": { "type": "object", "additionalProperties": false, "required": ["action", "approver"], "properties": { "action": { "type": "string" }, "approver": { "enum": ["USER", "OPERATOR_RULE", "USER_DELEGATED"] }, "description": { "type": "string" }, "detailsTemplate": { "type": "object", "additionalProperties": { "type": "string" } }, "rule": { "type": "string" }, "onRuleFail": { "enum": ["BLOCK", "FALLBACK_USER"] }, "userCanDelegate": { "type": "boolean" }, "delegateScopeCeiling": { "type": "string" }, "requireTypedConfirmation": { "type": "string" }, "timeoutSeconds": { "type": "integer", "minimum": 1 }, "onTimeout": { "enum": ["DENY", "ALLOW"] } } },
-    "behavioralConstraints": { "type": "object", "additionalProperties": false, "required": ["prohibitedOutputTypes", "mandatoryDisclosures"], "properties": { "prohibitedOutputTypes": { "$ref": "#/$defs/stringList" }, "mandatoryDisclosures": { "$ref": "#/$defs/stringList" } } },
-    "incidentResponse": { "type": "object", "additionalProperties": false, "required": ["scopeViolationAction"], "properties": { "scopeViolationAction": { "enum": ["block_and_log", "warn_and_log", "log_only"] }, "notifyOnViolation": { "type": "string" }, "autoHaltOnSeverity": { "type": "integer", "minimum": 1, "maximum": 10 }, "auditLogDestination": { "type": "string" } } }
+    "stringList": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "dataAccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "read",
+        "write",
+        "prohibited"
+      ],
+      "properties": {
+        "read": {
+          "$ref": "#/$defs/stringList"
+        },
+        "write": {
+          "$ref": "#/$defs/stringList"
+        },
+        "prohibited": {
+          "$ref": "#/$defs/stringList"
+        }
+      }
+    },
+    "externalSystems": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allowed",
+        "prohibited"
+      ],
+      "properties": {
+        "allowed": {
+          "$ref": "#/$defs/stringList"
+        },
+        "prohibited": {
+          "$ref": "#/$defs/stringList"
+        }
+      }
+    },
+    "approvalRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "approver"
+      ],
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "approver": {
+          "enum": [
+            "USER",
+            "OPERATOR_RULE",
+            "USER_DELEGATED"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "detailsTemplate": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "rule": {
+          "type": "string"
+        },
+        "onRuleFail": {
+          "enum": [
+            "BLOCK",
+            "FALLBACK_USER"
+          ]
+        },
+        "userCanDelegate": {
+          "type": "boolean"
+        },
+        "delegateScopeCeiling": {
+          "type": "string"
+        },
+        "requireTypedConfirmation": {
+          "type": "string"
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "onTimeout": {
+          "enum": [
+            "DENY",
+            "ALLOW"
+          ]
+        }
+      }
+    },
+    "behavioralConstraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prohibitedOutputTypes",
+        "mandatoryDisclosures"
+      ],
+      "properties": {
+        "prohibitedOutputTypes": {
+          "$ref": "#/$defs/stringList"
+        },
+        "mandatoryDisclosures": {
+          "$ref": "#/$defs/stringList"
+        }
+      }
+    },
+    "incidentResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scopeViolationAction"
+      ],
+      "properties": {
+        "scopeViolationAction": {
+          "enum": [
+            "block_and_log",
+            "warn_and_log",
+            "log_only"
+          ]
+        },
+        "notifyOnViolation": {
+          "type": "string"
+        },
+        "autoHaltOnSeverity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "auditLogDestination": {
+          "type": "string"
+        }
+      }
+    }
   }
 }

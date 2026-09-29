@@ -4,7 +4,7 @@ import { Clock, ShieldCheck, ShieldWarning } from "@phosphor-icons/react/dist/ss
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Public AI Registry — SkillOS", description: "Evidence-backed AI deployments operating under a verified Deployment Constitution." };
+export const metadata: Metadata = { title: "Public AI Registry — SkillOS Labs Inc", description: "Evidence-backed AI deployments operating under a verified Deployment Constitution." };
 
 /** Public surface intentionally selects only explicitly certified, published constitutions. */
 export default async function DeploymentsPage(): Promise<React.JSX.Element> {

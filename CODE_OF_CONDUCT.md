@@ -1,8 +1,8 @@
-# SkillOS Community Code of Conduct
+# SkillOS Labs Inc Community Code of Conduct
 
 ## Our Commitment
 
-SkillOS is dedicated to providing a welcoming, inclusive, and harassment-free community for all members, regardless of:
+SkillOS Labs Inc is dedicated to providing a welcoming, inclusive, and harassment-free community for all members, regardless of:
 - Age
 - Body size
 - Disability
@@ -32,7 +32,7 @@ We are committed to creating an environment where everyone can contribute meanin
 
 ### Unacceptable Behavior
 
-The following behaviors are not tolerated in the SkillOS community:
+The following behaviors are not tolerated in the SkillOS Labs Inc community:
 
 - **Harassment:** Unwelcome behavior based on protected characteristics
 - **Discrimination:** Treating people unfairly based on identity or background
@@ -49,10 +49,10 @@ The following behaviors are not tolerated in the SkillOS community:
 ## Scope
 
 This Code of Conduct applies to:
-- All SkillOS project spaces (GitHub, discussions, issues, pull requests)
-- SkillOS events and community gatherings
-- Community members representing SkillOS in public spaces
-- Unofficial spaces created by community members for SkillOS discussion
+- All SkillOS Labs Inc project spaces (GitHub, discussions, issues, pull requests)
+- SkillOS Labs Inc events and community gatherings
+- Community members representing SkillOS Labs Inc in public spaces
+- Unofficial spaces created by community members for SkillOS Labs Inc discussion
 
 ---
 
@@ -127,9 +127,9 @@ This Code of Conduct is adapted from the [Contributor Covenant](https://www.cont
 
 ## Thank You
 
-Thank you for helping us build a welcoming, inclusive community around SkillOS. Your participation makes this project better for everyone.
+Thank you for helping us build a welcoming, inclusive community around SkillOS Labs Inc. Your participation makes this project better for everyone.
 
 ---
 
 **Last Updated:** 2026-07-12  
-**Maintained By:** SkillOS Community & Maintainers
+**Maintained By:** SkillOS Labs Inc Community & Maintainers

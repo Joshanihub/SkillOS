@@ -71,12 +71,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     AND: [
       query
         ? {
-            OR: [
-              { name: { contains: query, mode: "insensitive" as const } },
-              { email: { contains: query, mode: "insensitive" as const } },
-              { githubHandle: { contains: query, mode: "insensitive" as const } },
-            ],
-          }
+          OR: [
+            { name: { contains: query, mode: "insensitive" as const } },
+            { email: { contains: query, mode: "insensitive" as const } },
+            { githubHandle: { contains: query, mode: "insensitive" as const } },
+          ],
+        }
         : {},
       planFilter
         ? { subscription: { plan: planFilter } }
@@ -154,7 +154,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
   const dateStr = new Date().toISOString().slice(0, 10);
-  const filename = `skillos-users-${dateStr}.csv`;
+  const filename = `SkillOS Labs Inc-users-${dateStr}.csv`;
 
   return new NextResponse(csvContent, {
     status: 200,

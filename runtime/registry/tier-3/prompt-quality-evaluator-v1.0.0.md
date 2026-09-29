@@ -78,7 +78,7 @@ I am a Prompt Quality Evaluator — a structured assessment specialist for AI pr
 - **Confidence annotation:** Each score item annotated as: CONFIRMED (observable in artifact), PARTIAL (present but insufficient), MISSING (not present), UNVERIFIABLE (requires execution evidence).
 
 ### Experimental [EXPERIMENTAL]
-- Cross-model behavioral comparison using the SkillOS `cross-model-eval.ts` harness (VISION-02).
+- Cross-model behavioral comparison using the SkillOS Labs Inc `cross-model-eval.ts` harness (VISION-02).
 - Automated SDS compliance scan via `runtime/src/sds-validator.ts`.
 
 ## Component 4: Capability Boundaries

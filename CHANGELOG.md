@@ -1,4 +1,4 @@
-# SkillOS Changelog
+# SkillOS Labs Inc Changelog
 ## Permanent record of all implemented changes across versions.
 ## This file IS committed to the repository.
 ## SkillUpdates.md (gitignored) is the scratch space; this is the truth.
@@ -22,13 +22,13 @@ Format: newest entries at the top.
 - **Publish** — Integrated "Publish Skill" (`/contribute`) directly into the main dashboard launcher for community and enterprise SDS v1.1 authoring.
 
 ### CLI Package Release
-- **`skillos-cli@1.3.0` Published to npm** — Full support for 12 MCP clients (including Antigravity and Zed), `--all` multi-client flag, and default stdio runtime.
+- **`SkillOS Labs Inc-cli@1.3.0` Published to npm** — Full support for 12 MCP clients (including Antigravity and Zed), `--all` multi-client flag, and default stdio runtime.
 
 ### Verification
 - `npx tsc --noEmit` in `platform/` → Exit code **0**.
 - `npm run test:grounding` → 8/8 tests pass.
 - `npm run test:decision-accountability` → 7/7 tests pass.
-- `npm publish` in `cli/` → Published `skillos-cli@1.3.0`.
+- `npm publish` in `cli/` → Published `SkillOS Labs Inc-cli@1.3.0`.
 
 ---
 
@@ -46,7 +46,7 @@ Format: newest entries at the top.
   - Warp Terminal (`warp`)
   - Amp Sourcegraph (`amp`)
   - Goose Block (`goose`)
-- **CLI Flags** — Added `--all` flag to `skillos install` to configure all detected clients in one pass, plus `--client <id>` for granular control.
+- **CLI Flags** — Added `--all` flag to `SkillOS Labs Inc install` to configure all detected clients in one pass, plus `--client <id>` for granular control.
 - **Dynamic API Key Query Parameter** — `platform/src/app/api/mcp/route.ts` parses `?api_key=sk-os_...` as an alternative to `Authorization: Bearer` header, unlocking Claude Custom Connectors and headerless proxy clients.
 
 ### Platform UI & Documentation Parity
@@ -85,9 +85,9 @@ Format: newest entries at the top.
 ## [v3.5.0] — 2026-09-20 · BUILD Q — 50-Skill Registry Milestone & Conversion Hardening
 
 ### Registry Milestone (50 Canonical Skills)
-- **`data_science_specialist` (Tier 1)** — [`registry/tier-1/data-science-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/data-science-specialist-v1.0.0.md). Comprehensive domain specialist covering A/B experimentation, causal inference, dbt pipelines, statistical modeling, and BI governance. Full 13 SDS components, passed all 4 admission tests.
-- **`docker_specialist` (Tier 2)** — [`registry/tier-2/docker-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-2/docker-specialist-v1.0.0.md). Containerization specialist covering multi-stage builds, non-root execution, cache mounts, capability drops, and signal handling (`tini`). Full 13 SDS components, passed all 4 admission tests.
-- **Canonical Inventory Reached:** Exactly 50 canonical skills across all 5 tiers (Tier 0: 6, Tier 1: 24, Tier 2: 8, Tier 3: 10, Tier 4: 2). Verified by `docs:propose:check` and `skillos list` CLI (`✓ 50 skills available`).
+- **`data_science_specialist` (Tier 1)** — [`registry/tier-1/data-science-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/data-science-specialist-v1.0.0.md). Comprehensive domain specialist covering A/B experimentation, causal inference, dbt pipelines, statistical modeling, and BI governance. Full 13 SDS components, passed all 4 admission tests.
+- **`docker_specialist` (Tier 2)** — [`registry/tier-2/docker-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-2/docker-specialist-v1.0.0.md). Containerization specialist covering multi-stage builds, non-root execution, cache mounts, capability drops, and signal handling (`tini`). Full 13 SDS components, passed all 4 admission tests.
+- **Canonical Inventory Reached:** Exactly 50 canonical skills across all 5 tiers (Tier 0: 6, Tier 1: 24, Tier 2: 8, Tier 3: 10, Tier 4: 2). Verified by `docs:propose:check` and `SkillOS Labs Inc list` CLI (`✓ 50 skills available`).
 
 ### User Acquisition & Conversion
 - **`/pricing` Waitlist Form** — Embedded `<WaitlistForm source="pricing" />` on the public pricing page beneath the plan comparison grid. Captures high-intent visitors wishing to reserve Pro, Team, or Enterprise seats while billing keys are in setup mode. Styled strictly in Precision Editorial design tokens.
@@ -133,18 +133,18 @@ Format: newest entries at the top.
 
 ---
 
-## [v3.3.0] — 2026-09-20 · skillos-cli v1.2.0 Full Surface Parity
+## [v3.3.0] — 2026-09-20 · SkillOS Labs Inc-cli v1.2.0 Full Surface Parity
 
 ### Command Line Interface
-- **`skillos-cli@1.2.0`** — Achieved 100% surface parity with `/docs/cli` and Getting Started tutorial across all 8 commands:
-  - `skillos list` — Real-time querying against `https://founderskillos.xyz/api/skills` with tier/vertical filtering, `--json` formatting, and offline local fallback.
-  - `skillos inspect <slug>` — Full manifest inspection, tier resolution, and 13-component verification check.
-  - `skillos validate <path>` — Semantic and schema validator testing frontmatter, 13 mandatory SDS components, tier rubric compliance, and admission tests.
-  - `skillos connectors` — Manage external tool connectors (GitHub, Notion, Jira, Slack, Linear, Google Drive) with `list`, `connect`, `disconnect`, and `test`.
-  - `skillos install` — Enhanced with `--client <claude|cursor|windsurf|vscode>`, non-destructive backup merge (`.bak`), and fallback to published `skillos-mcp-server@3.0.0`.
-  - `skillos doctor` — Diagnostic tool verifying detected client paths, stdio JSON-RPC handshake, and active MCP tool registry.
-  - `skillos serve` — Stdio & HTTP/SSE transport startup.
-  - `skillos --version` — Bumped and published to npm as `1.2.0`.
+- **`SkillOS Labs Inc-cli@1.2.0`** — Achieved 100% surface parity with `/docs/cli` and Getting Started tutorial across all 8 commands:
+  - `SkillOS Labs Inc list` — Real-time querying against `https://founderskillos.xyz/api/skills` with tier/vertical filtering, `--json` formatting, and offline local fallback.
+  - `SkillOS Labs Inc inspect <slug>` — Full manifest inspection, tier resolution, and 13-component verification check.
+  - `SkillOS Labs Inc validate <path>` — Semantic and schema validator testing frontmatter, 13 mandatory SDS components, tier rubric compliance, and admission tests.
+  - `SkillOS Labs Inc connectors` — Manage external tool connectors (GitHub, Notion, Jira, Slack, Linear, Google Drive) with `list`, `connect`, `disconnect`, and `test`.
+  - `SkillOS Labs Inc install` — Enhanced with `--client <claude|cursor|windsurf|vscode>`, non-destructive backup merge (`.bak`), and fallback to published `SkillOS Labs Inc-mcp-server@3.0.0`.
+  - `SkillOS Labs Inc doctor` — Diagnostic tool verifying detected client paths, stdio JSON-RPC handshake, and active MCP tool registry.
+  - `SkillOS Labs Inc serve` — Stdio & HTTP/SSE transport startup.
+  - `SkillOS Labs Inc --version` — Bumped and published to npm as `1.2.0`.
 
 ### Layout & Style Polish
 - **Tutorial & Docs Steps:** Refactored `.step` in `GettingStarted.module.css` to resilient Flexbox (`.stepNum` + `.stepBody`) eliminating CSS Grid pseudo-element cell blowout across Chapter 3 and Chapter 5.
@@ -187,8 +187,8 @@ Format: newest entries at the top.
 - **`Nav.tsx`** — Added "Docs" link (`BookOpen` icon → `/docs/getting-started`) to desktop nav and mobile drawer.
 
 ### Homepage
-- **`page.tsx`** — Stale MCP config updated: `node path/to/SkillOS/runtime/dist/index.js` → `npx -y skillos-mcp-server`
-- Install step cards updated from "clone repo" flow to `npm install -g skillos-cli` + `skillos install` flow
+- **`page.tsx`** — Stale MCP config updated: `node path/to/SkillOS Labs Inc/runtime/dist/index.js` → `npx -y SkillOS Labs Inc-mcp-server`
+- Install step cards updated from "clone repo" flow to `npm install -g SkillOS Labs Inc-cli` + `SkillOS Labs Inc install` flow
 - "Full interactive tutorial →" link added below install steps
 - CTA banner: "Get started free →" (→ `/docs/getting-started`) promoted as primary CTA
 
@@ -219,16 +219,16 @@ Format: newest entries at the top.
   - `platform/src/components/skill/ValidationProgress.tsx` — Real-time 13-gate SDS stepper.
 - **BUILD-EE — Universal Search:** `platform/src/components/ui/SearchInput.tsx` — URL `searchParams` sync, 300ms debounce, pagination reset, integrated into `/admin/review`.
 - **BUILD-FF — Admin Diff Viewer:** `platform/src/lib/diff-viewer.ts` + `DiffViewer.tsx` — LCS line diff engine, semantic SDS component classification, "All Lines" / "Changes Only" toggle. Tests: 3/3 PASS.
-- **BUILD O — `@skillos/cli` 1-click installer:** Auto-detects Claude Desktop, Windsurf, Cursor, VS Code. Non-destructive JSON merge with `.bak` backups. `doctor` command: JSON-RPC handshake, 8 MCP tools in ~988ms.
+- **BUILD O — `@SkillOS Labs Inc/cli` 1-click installer:** Auto-detects Claude Desktop, Windsurf, Cursor, VS Code. Non-destructive JSON merge with `.bak` backups. `doctor` command: JSON-RPC handshake, 8 MCP tools in ~988ms.
 
 ### Governance
-- **BUILD-GG — ADRs:** `.skillos/architecture/decisions/` — 5 Architecture Decision Records (ADR-001 through ADR-005).
+- **BUILD-GG — ADRs:** `.SkillOS Labs Inc/architecture/decisions/` — 5 Architecture Decision Records (ADR-001 through ADR-005).
 - **BUILD-HH — SDS Evolution Protocol:** `platform/src/lib/sds-evolution.ts` — Semver parser, 90-day grace period, PROVISIONAL state, MIGRATION_REQUIRED gate. Tests: 5/5 PASS.
 - **BUILD-II — Pricing Alignment:** `platform/src/app/pricing/page.tsx` + `SubscriptionDashboard.tsx` — Canonical MID v12 pricing: Pro $29/mo, Team $99/mo.
 - **`VERIFICATION-LEDGER.md`** — Evidence trail for all implementation claims: 17 completed verifications, no-mocks audit log (CLEAN).
 
 ### Business Activation — Lane 4
-- **Anthropic Startups Proposal** — Drafted and ready to send. Subject: "SkillOS — AI Governance Infrastructure for the Rogue-Agent Era." Leads with 2026 rogue-AI incidents, 7 incident-to-defense mappings, verified technical evidence.
+- **Anthropic Startups Proposal** — Drafted and ready to send. Subject: "SkillOS Labs Inc — AI Governance Infrastructure for the Rogue-Agent Era." Leads with 2026 rogue-AI incidents, 7 incident-to-defense mappings, verified technical evidence.
 - **Antler Nairobi Application** — Drafted and ready to submit. East Africa framing, $1.5M pre-seed SAFE at $10M post-money cap, $150K–$300K Antler ask + co-founder matching.
 
 ### SDK
@@ -255,8 +255,8 @@ Format: newest entries at the top.
 
 ### Blocked — Tiered license migration
 - `platform/` is intended to move to BSL 1.1, but no BSL declaration has been implemented.
-- The migration is blocked pending incorporation and a documented IP assignment to SkillOS Inc.
-- Do not assign a BSL copyright owner or licensor, Change Date, Additional Use Grant, or Change License until SkillOS Inc. owns the IP and supplies the exact declaration.
+- The migration is blocked pending incorporation and a documented IP assignment to SkillOS Labs Inc Inc.
+- Do not assign a BSL copyright owner or licensor, Change Date, Additional Use Grant, or Change License until SkillOS Labs Inc Inc. owns the IP and supplies the exact declaration.
 - The repository's existing MIT licensing remains in effect until the approved migration is completed.
 
 ---
@@ -265,7 +265,7 @@ Format: newest entries at the top.
 
 ### Added — Registry: 24-skill milestone (Tier 0 AI Safety, Tier 1 Agentic + Industry)
 - `registry/tier-0/hallucination-guard-v1.0.0.md` — Foundational AI safety skill. Confidence Signal Protocol (CSP) with 5 labels (FACT/INFERENCE/UNCERTAIN/OUTSIDE_TRAINING/VERIFY_REQUIRED). 15 hallucination failure modes across Medical, Legal, Finance, Tech, Academic. Industry-specific traps. 3 output templates. First Tier 0 AI Safety skill in registry.
-- `registry/tier-1/agentic-workflow-specialist-v1.0.0.md` — All agentic reasoning loop architectures (ReAct, Plan-and-Execute, ToT, LATS, Reflection, Self-consistency). Multi-agent orchestration patterns, tool design principles, memory systems taxonomy (in-context/episodic/semantic/procedural), mandatory HITL checkpoints. SkillOS-native: documents chain_skills/create_workflow/get_skill_routing. 15 failure modes (loop without termination, prompt injection via tool output, reward hacking, cost explosion). Global-aware: GDPR/NDPR/PDPA data residency for agentic tool calls.
+- `registry/tier-1/agentic-workflow-specialist-v1.0.0.md` — All agentic reasoning loop architectures (ReAct, Plan-and-Execute, ToT, LATS, Reflection, Self-consistency). Multi-agent orchestration patterns, tool design principles, memory systems taxonomy (in-context/episodic/semantic/procedural), mandatory HITL checkpoints. SkillOS Labs Inc-native: documents chain_skills/create_workflow/get_skill_routing. 15 failure modes (loop without termination, prompt injection via tool output, reward hacking, cost explosion). Global-aware: GDPR/NDPR/PDPA data residency for agentic tool calls.
 - `registry/tier-1/industry-knowledge-anchor-v1.0.0.md` — Cross-industry grounding for 12 verticals (Healthcare, Legal, Finance, Agriculture, Education, Manufacturing, Logistics, Real Estate, Government, Media, Retail, Energy). Each vertical: when/why/what/how, AI hallucination traps, global regulatory landscape (Kenya DPA 2019, NDPR, NAFDAC, CBK, NHIF/SHIF, FATF, EBA, MHRA, SEBI), confidence rules. 15 failure modes (jurisdiction universalization, Western-centric defaults, informal economy ignorance). Africa-first: M-Pesa, smallholder farming, off-grid energy, last-mile logistics.
 
 ### Added — Platform: Phase 4.1 completion
@@ -311,10 +311,10 @@ Format: newest entries at the top.
 ## [v2.0.0-beta] — 2026-07-19
 
 
-### Added — Phase 2.3 Announcement Content (SkillOsUpdates/, gitignored)
-- `SkillOsUpdates/LAUNCH-POST.md` — full launch article for dev.to / Hashnode (ready to publish)
-- `SkillOsUpdates/LAUNCH-THREAD-X.md` — 12-tweet X/Twitter launch thread (ready to post)
-- `SkillOsUpdates/LAUNCH-HN-POST.md` — Show HN post with title, body, and submission timing guidance
+### Added — Phase 2.3 Announcement Content (SkillOS Labs IncUpdates/, gitignored)
+- `SkillOS Labs IncUpdates/LAUNCH-POST.md` — full launch article for dev.to / Hashnode (ready to publish)
+- `SkillOS Labs IncUpdates/LAUNCH-THREAD-X.md` — 12-tweet X/Twitter launch thread (ready to post)
+- `SkillOS Labs IncUpdates/LAUNCH-HN-POST.md` — Show HN post with title, body, and submission timing guidance
 
 ### Added — Phase 2.1 New Skills (11-skill milestone — complete Tier 0 + Tier 1)
 - `registry/tier-1/mobile-specialist-v1.0.0.md` — compiled via Skill Creator v1.1. Cross-platform (Flutter/React Native) and native iOS/Android. 15 failure modes: insecure token storage, missing certificate pinning, online-only design, low-end device blindness, deep link hijacking, M-Pesa/non-card payment rail assumption. 4 output templates: architecture spec, payment integration, performance debug, store submission checklist.
@@ -346,7 +346,7 @@ Format: newest entries at the top.
   Tier 1↔1, and Tier 1→0 escalation. Foundation for v3.0 Skill Runtime routing.
 - `docs/WORKFLOW-EXAMPLES.md` — three complete multi-skill workflow examples
   (SaaS product build, API design, security review).
-- `SkillOsTests.md` — structured test scratch file (gitignored).
+- `SkillOS Labs IncTests.md` — structured test scratch file (gitignored).
 - `SkillUpdates.md` — update tracking scratch file (gitignored after implementing).
 - `CHANGELOG.md` — this file. Permanent version history.
 - `MASTER_CONTEXT.md` — complete project context for cross-session continuity.
@@ -408,4 +408,4 @@ Format: newest entries at the top.
 
 ---
 
-*CHANGELOG.md · SkillOS · MIT License*
+*CHANGELOG.md · SkillOS Labs Inc · MIT License*

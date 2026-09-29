@@ -6,7 +6,7 @@ import { AnswerStudio } from "./AnswerStudio";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Answer Studio — SkillOS",
+  title: "Answer Studio — SkillOS Labs Inc",
   description:
     "Research-backed answers with grounded evidence, uncertainty quantification, and AI-human alignment tracking.",
 };

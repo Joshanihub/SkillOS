@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
-  title: "Admin — SkillOS",
+  title: "Admin — SkillOS Labs Inc",
   robots: { index: false, follow: false },
 };
 

@@ -54,7 +54,7 @@ export async function probeStoredConnector(input: { userId: string; slug: string
     switch (connector.slug) {
       case "github": {
         const response = await fetch("https://api.github.com/user", {
-          headers: { Authorization: `Bearer ${secret}`, "User-Agent": "SkillOS-Connector/1.0", Accept: "application/vnd.github+json" },
+          headers: { Authorization: `Bearer ${secret}`, "User-Agent": "SkillOS Labs Inc-Connector/1.0", Accept: "application/vnd.github+json" },
           signal: AbortSignal.timeout(5_000),
         });
         if (!response.ok) return failedProbe(400, "PROVIDER_REJECTED", `GitHub rejected the credential (HTTP ${response.status}). Verify token scopes.`);

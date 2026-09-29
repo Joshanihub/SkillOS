@@ -29,7 +29,7 @@ Set the following as server-side production and preview environment variables:
 R2_ACCOUNT_ID=your-cloudflare-account-id
 R2_ACCESS_KEY_ID=your-bucket-scoped-access-key
 R2_SECRET_ACCESS_KEY=your-bucket-scoped-secret
-R2_BUCKET_NAME=skillos-founder-media
+R2_BUCKET_NAME=SkillOS Labs Inc-founder-media
 OPENAI_API_KEY=your-openai-server-key
 OPENAI_VISION_MODEL=gpt-4.1-mini
 ```

@@ -10,7 +10,7 @@ import Link from "next/link";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Knowledge Store | SkillOS",
+  title: "Knowledge Store | SkillOS Labs Inc",
   description: "Persistent live knowledge ingestion, document store, and workflow grounding engine.",
 };
 

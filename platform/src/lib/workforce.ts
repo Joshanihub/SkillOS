@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Agent as a Service (AaaS) & Workforce Engine
+ * SkillOS Labs Inc Platform — Agent as a Service (AaaS) & Workforce Engine
  *
  * Defines agent roles, team structures, and coordinated workforce execution.
  */

@@ -1,12 +1,12 @@
-# SkillOS Agent Governance Plane — 12-month strategy
+# SkillOS Labs Inc Agent Governance Plane — 12-month strategy
 
 Status: **strategy draft; no market claim or external integration is implied by this document.**
 
 ## Thesis
 
-SkillOS should become the **evidence-native authorization plane for agents**.
+SkillOS Labs Inc should become the **evidence-native authorization plane for agents**.
 
-Agent platforms will continue to differentiate through model quality, user experience, execution speed, and specialized tools. SkillOS should not attempt to replace those surfaces. Its defensible job is to answer, across any agent and any tool:
+Agent platforms will continue to differentiate through model quality, user experience, execution speed, and specialized tools. SkillOS Labs Inc should not attempt to replace those surfaces. Its defensible job is to answer, across any agent and any tool:
 
 > Who authorized this action, for what purpose, on which data, within which limits, using which versioned policy, and what evidence proves the result?
 
@@ -16,9 +16,9 @@ This is a dependency-worthy primitive only if it is portable, fast, independentl
 
 Higgsfield demonstrates a useful product lesson: a focused multi-model execution surface can make many underlying providers feel like one product. Its public materials describe API access across creative models and an agentic workspace that routes work across models, assets, skills, and tools. Versine demonstrates the complementary gap: an agent needs a delegated, user-approved way through authentication rather than access to a password.
 
-SkillOS should sit below both patterns. A creative platform, coding agent, research agent, enterprise workflow tool, or internal agent can keep its interface and still call SkillOS for authorization, evidence, and policy decisions.
+SkillOS Labs Inc should sit below both patterns. A creative platform, coding agent, research agent, enterprise workflow tool, or internal agent can keep its interface and still call SkillOS Labs Inc for authorization, evidence, and policy decisions.
 
-Do not try to make Higgsfield “depend” on SkillOS by force. Build an open capability that gives a Higgsfield-like customer a concrete advantage: safe delegated creative-generation access, budget limits, provenance receipts, rights/policy checks, and an enterprise audit record. Adoption—not lock-in—is the dependency.
+Do not try to make Higgsfield “depend” on SkillOS Labs Inc by force. Build an open capability that gives a Higgsfield-like customer a concrete advantage: safe delegated creative-generation access, budget limits, provenance receipts, rights/policy checks, and an enterprise audit record. Adoption—not lock-in—is the dependency.
 
 ## The product: Agent Passport + Evidence Gateway
 
@@ -30,7 +30,7 @@ Minimum claims:
 
 ```json
 {
-  "issuer": "SkillOS organization ID",
+  "issuer": "SkillOS Labs Inc organization ID",
   "subject": "human or service principal ID",
   "agent": { "id": "registered agent ID", "client": "MCP/SDK client ID" },
   "purpose": "human-readable delegated task",
@@ -105,7 +105,7 @@ The first adapter targets should be selected by evidence of demand and risk, not
 | Component | Owns | Must not own |
 | --- | --- | --- |
 | Identity provider / delegated-auth bridge | User login and consent | Tool authorization policy or provider secrets |
-| SkillOS Agent Passport | Delegation scope and expiry | User passwords or long-lived third-party credentials |
+| SkillOS Labs Inc Agent Passport | Delegation scope and expiry | User passwords or long-lived third-party credentials |
 | Policy decision point | Typed authorization decision | Model reasoning or autonomous side effects |
 | Provider adapter | Credential custody and execution translation | Blanket authority beyond its grant |
 | Evidence ledger | Tamper-evident receipts and retention policy | A false claim that the output is correct |
@@ -158,7 +158,7 @@ Exit criterion: an external agent can request a capability, receive a constraine
 
 1. Integrate delegated authentication through standards-based OIDC; consider a Versine integration only after reviewing its security and commercial terms.
 2. Publish adapters for coding, creative, cloud, and regulated-workflow ecosystems.
-3. Establish a public conformance suite; “SkillOS Compatible” requires passing it, not filling out a form.
+3. Establish a public conformance suite; “SkillOS Labs Inc Compatible” requires passing it, not filling out a form.
 4. Launch a policy/manifest registry with publisher provenance, review state, revocation, and transparent evidence.
 5. Recruit design partners with one measurable risk: unauthorized publish, overspend, data disclosure, or untraceable agent action.
 
@@ -180,7 +180,7 @@ Do not optimize “number of skills” or “number of MCP tools” as primary s
 
 | Likely failure | Early signal | Mitigation |
 | --- | --- | --- |
-| SkillOS becomes an expensive policy wrapper agents bypass | SDK is not on the critical path; integrations only demo it | Make grants necessary for sensitive adapter execution and keep local verification fast. |
+| SkillOS Labs Inc becomes an expensive policy wrapper agents bypass | SDK is not on the critical path; integrations only demo it | Make grants necessary for sensitive adapter execution and keep local verification fast. |
 | The product overclaims universal compatibility | Long tool list, few independent end-to-end tests | Publish a conformance matrix with `VERIFIED/PARTIAL/UNAVAILABLE` states. |
 | Passport becomes a confused-deputy escalation vector | Delegation chains widen scopes or survive revocation | Audience-bound, short-lived grants; monotonic scope reduction; replay protection; red-team tests. |
 | Evidence ledger leaks sensitive prompts or assets | Receipts collect full provider payloads | Hash/minimize content, encrypt tenant data, define retention, support deletion workflows. |

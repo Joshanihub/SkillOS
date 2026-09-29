@@ -1,5 +1,5 @@
 /**
- * SkillOS Autonomous Systems Engine (Phase 6.4)
+ * SkillOS Labs Inc Autonomous Systems Engine (Phase 6.4)
  *
  * Provides self-improving skill capabilities and synthetic benchmark generation.
  * All outputs are grounded — no hardcoded stubs, no mock responses.
@@ -79,7 +79,7 @@ export class AutonomousEngine {
 
     const groundingContext = grounding.items.length > 0
       ? `\n\nRelevant domain knowledge (evidence state: ${grounding.primaryState}):\n` +
-        grounding.items.map((i) => `- ${i.title}: ${i.content.slice(0, 300)}`).join("\n")
+      grounding.items.map((i) => `- ${i.title}: ${i.content.slice(0, 300)}`).join("\n")
       : "";
 
     const systemPrompt =

@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Expired API Key Cleanup Cron
+ * SkillOS Labs Inc Platform — Expired API Key Cleanup Cron
  *
  * Purges API keys whose `expiresAt` is in the past on a daily schedule.
  *

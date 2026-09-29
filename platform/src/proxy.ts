@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Next.js 16 Proxy
+ * SkillOS Labs Inc Platform — Next.js 16 Proxy
  *
  * Replaces deprecated middleware convention with lightweight, Edge-safe request interception:
  *   - Global API rate limiting (in-memory sliding window)

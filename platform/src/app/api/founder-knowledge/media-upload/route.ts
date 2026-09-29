@@ -44,7 +44,7 @@ function mediaValidationError(sourceType: "photo" | "voice_note", contentType: s
 
 /**
  * Creates an owner-bound intake record and a five-minute R2 PUT URL. The browser
- * uploads directly to private storage; SkillOS never relays the media payload.
+ * uploads directly to private storage; SkillOS Labs Inc never relays the media payload.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const ownerId = await resolveFounderKnowledgeOwnerId(request);

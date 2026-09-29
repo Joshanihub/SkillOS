@@ -201,7 +201,7 @@ outputs_to:
 
 ```yaml
 validation_date: "2026-09-20"
-validator: "Joshua Amani / SkillOS CLI Validator"
+validator: "Joshua Amani / SkillOS Labs Inc CLI Validator"
 tests_passed:
   - syntax_schema: PASS
   - capability_boundaries: PASS

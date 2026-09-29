@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16.4-alpine
-    container_name: skillos-integration-postgres
+    container_name: SkillOS Labs Inc-integration-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: skillos_integration
@@ -12,7 +12,7 @@ services:
     volumes:
       - skillos_integration_postgres_v1:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: [ "CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB" ]
       interval: 5s
       timeout: 3s
       retries: 20

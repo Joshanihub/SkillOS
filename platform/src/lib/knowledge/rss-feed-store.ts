@@ -63,7 +63,7 @@ export const BASE_DEFAULT_FEEDS: ManagedRssFeed[] = [
   },
 ];
 
-const REDIS_FEEDS_KEY = "skillos:knowledge:rss_feeds_v1";
+const REDIS_FEEDS_KEY = "SkillOS Labs Inc:knowledge:rss_feeds_v1";
 
 // In-memory fallback if Redis is unavailable
 const memoryFeedStore: Map<string, ManagedRssFeed> = new Map(

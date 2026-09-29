@@ -1,8 +1,8 @@
 import type { KnowledgeItem, KnowledgeQueryOptions, KnowledgeSource } from "../types";
 
 export class DatabaseKnowledgeSource implements KnowledgeSource {
-  public readonly id = "skillos-prisma-db";
-  public readonly name = "SkillOS Structured Database";
+  public readonly id = "SkillOS Labs Inc-prisma-db";
+  public readonly name = "SkillOS Labs Inc Structured Database";
   public readonly type = "database";
   public readonly description = "Internal relational data: skills, connectors, audit trails, and execution records.";
   public readonly authorityScore = 98;

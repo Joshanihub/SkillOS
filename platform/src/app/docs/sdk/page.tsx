@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Code, ArrowLeft, ArrowRight } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = {
-  title: "SDK Guide — SkillOS",
+  title: "SDK Guide — SkillOS Labs Inc",
   description:
     "SkillOSClient TypeScript SDK v1.1.0 — all 8 methods with signatures, parameters, return types, and error codes.",
 };
@@ -146,18 +146,18 @@ export default function SdkGuidePage() {
           <div style={{ fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: "var(--text-tertiary)", marginBottom: "var(--space-4)" }}>SDK Reference</div>
           <h1 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "clamp(2rem, 4.5vw, 3.25rem)", letterSpacing: "-0.02em", lineHeight: 1.1, color: "var(--text-primary)", marginBottom: "var(--space-4)" }}>
             <Code size={30} weight="duotone" style={{ color: "var(--accent)", marginRight: "var(--space-3)", verticalAlign: "middle" }} />
-            SkillOS SDK v1.1.0
+            SkillOS Labs Inc SDK v1.1.0
           </h1>
           <p style={{ fontSize: "var(--text-lg)", color: "var(--text-secondary)", lineHeight: 1.7, maxWidth: "52ch", marginBottom: "var(--space-6)" }}>
-            TypeScript-first SDK for the SkillOS platform. 8 production methods,
+            TypeScript-first SDK for the SkillOS Labs Inc platform. 8 production methods,
             typed errors, and zero runtime dependencies beyond the platform API.
           </p>
 
           <div style={{ background: "#0F1117", borderRadius: "var(--radius-lg)", padding: "var(--space-4) var(--space-5)", marginBottom: "var(--space-5)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0" }}>
             <span style={{ color: "#94A3B8" }}># Install</span>{"\n"}
-            npm install skillos-cli{"\n\n"}
+            npm install SkillOS Labs Inc-cli{"\n\n"}
             <span style={{ color: "#94A3B8" }}># Import</span>{"\n"}
-            {"import { SkillOSClient } from 'skillos-cli/sdk';"}{"\n\n"}
+            {"import { SkillOSClient } from 'SkillOS Labs Inc-cli/sdk';"}{"\n\n"}
             <span style={{ color: "#94A3B8" }}># Initialize</span>{"\n"}
             {"const client = new SkillOSClient({ apiKey: process.env.SKILLOS_API_KEY });"}
           </div>

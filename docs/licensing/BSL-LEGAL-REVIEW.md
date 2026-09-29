@@ -2,7 +2,7 @@
 
 Status: **blocking legal review**.
 
-The BSL 1.1 form in `platform/LICENSE` uses the official MariaDB text. The BSL terms state that the license text must not otherwise be modified; SkillOS-specific choices therefore belong only in the parameter block and must be approved before release enforcement.
+The BSL 1.1 form in `platform/LICENSE` uses the official MariaDB text. The BSL terms state that the license text must not otherwise be modified; SkillOS Labs Inc-specific choices therefore belong only in the parameter block and must be approved before release enforcement.
 
 Before enabling or representing BSL enforcement, counsel must approve:
 

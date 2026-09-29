@@ -20,9 +20,9 @@ import { z } from "zod";
 
 const RequestSchema = z.object({
   category: z.string().optional(),
-  search:   z.string().optional(),
-  tag:      z.string().optional(),
-  tags:     z.array(z.string()).optional(),
+  search: z.string().optional(),
+  tag: z.string().optional(),
+  tags: z.array(z.string()).optional(),
   // userId is intentionally NOT in this schema — it is always sourced from the
   // authenticated session. Any userId field in the body is silently ignored.
 });
@@ -76,9 +76,9 @@ export async function POST(req: NextRequest) {
     const client = new SkillOSClient({ region: "global" });
     const memory = await client.getProjectMemory(userId, {
       category: parsed.data.category,
-      search:   parsed.data.search,
-      tag:      parsed.data.tag,
-      tags:     parsed.data.tags,
+      search: parsed.data.search,
+      tag: parsed.data.tag,
+      tags: parsed.data.tags,
     });
 
     return NextResponse.json({ memory });

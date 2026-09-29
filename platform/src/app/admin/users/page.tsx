@@ -17,7 +17,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Users — SkillOS Admin" };
+export const metadata: Metadata = { title: "Users — SkillOS Labs Inc Admin" };
 
 type UserRow = {
   id: string;
@@ -61,12 +61,12 @@ export default async function AdminUsersPage({
       AND: [
         query
           ? {
-              OR: [
-                { name: { contains: query, mode: "insensitive" as const } },
-                { email: { contains: query, mode: "insensitive" as const } },
-                { githubHandle: { contains: query, mode: "insensitive" as const } },
-              ],
-            }
+            OR: [
+              { name: { contains: query, mode: "insensitive" as const } },
+              { email: { contains: query, mode: "insensitive" as const } },
+              { githubHandle: { contains: query, mode: "insensitive" as const } },
+            ],
+          }
           : {},
         planFilter
           ? { subscription: { plan: planFilter } }
@@ -167,14 +167,13 @@ export default async function AdminUsersPage({
           </div>
           <div>
             <a
-              href={`/api/admin/users/export${
-                query || planFilter
-                  ? `?${new URLSearchParams({
-                      ...(query ? { q: query } : {}),
-                      ...(planFilter ? { plan: planFilter } : {}),
-                    }).toString()}`
-                  : ""
-              }`}
+              href={`/api/admin/users/export${query || planFilter
+                ? `?${new URLSearchParams({
+                  ...(query ? { q: query } : {}),
+                  ...(planFilter ? { plan: planFilter } : {}),
+                }).toString()}`
+                : ""
+                }`}
               download
               className="btn btn--secondary"
               id="users-export-btn"

@@ -57,7 +57,7 @@ export class ResilientFallbackAdapter implements ModelAdapter {
           const nextAdapter = candidates[i + 1];
           const errMsg = err instanceof Error ? err.message : String(err);
           console.error(
-            `[SkillOS Model Resilience] Provider '${adapter.provider}' encountered transient capacity error: "${errMsg}". ` +
+            `[SkillOS Labs Inc Model Resilience] Provider '${adapter.provider}' encountered transient capacity error: "${errMsg}". ` +
             `Failing over upstream to '${nextAdapter.provider}' (model=${nextAdapter.defaultModel})...\n`
           );
           continue;

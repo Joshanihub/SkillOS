@@ -9,7 +9,7 @@ import styles from "../Admin.module.css";
 import { ADMIN_NAV } from "../nav";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Skill Management — Admin — SkillOS" };
+export const metadata: Metadata = { title: "Skill Management — Admin — SkillOS Labs Inc" };
 
 export default async function AdminSkillsPage(props: { searchParams?: Promise<{ updated?: string; error?: string }> }) {
   const session = await auth();
@@ -22,7 +22,7 @@ export default async function AdminSkillsPage(props: { searchParams?: Promise<{ 
     registrySkills = await getAllSkills();
   } catch {
     registryAvailable = false;
-    console.error("[SkillOS Admin] Registry data is unavailable.\n");
+    console.error("[SkillOS Labs Inc Admin] Registry data is unavailable.\n");
   }
 
   let activationCounts: Array<{ skillName: string; _count: { _all: number } }> = [];
@@ -41,7 +41,7 @@ export default async function AdminSkillsPage(props: { searchParams?: Promise<{ 
     ]);
   } catch {
     overrideDataAvailable = false;
-    console.error("[SkillOS Admin] Skill override data is unavailable.\n");
+    console.error("[SkillOS Labs Inc Admin] Skill override data is unavailable.\n");
   }
   const dbSkillMap = new Map<string, { skillName: string; accessLevel: string; featureFlag: boolean; status: string }>();
   for (const s of dbSkills) {
@@ -62,8 +62,8 @@ export default async function AdminSkillsPage(props: { searchParams?: Promise<{ 
     const dbOverride = dbSkillMap.get(skill.skillName) ?? dbSkillMap.get(skill.slug);
     return {
       ...skill,
-      accessLevel:    (dbOverride?.accessLevel ?? skill.accessLevel) as AccessLevel,
-      featureFlag:    dbOverride?.featureFlag ?? true,
+      accessLevel: (dbOverride?.accessLevel ?? skill.accessLevel) as AccessLevel,
+      featureFlag: dbOverride?.featureFlag ?? true,
       activationCount: countMap.get(skill.skillName) ?? countMap.get(skill.slug) ?? 0,
       overrideAvailable: overrideDataAvailable,
     };

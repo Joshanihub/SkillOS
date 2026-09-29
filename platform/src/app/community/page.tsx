@@ -26,11 +26,11 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Community, Contributors & Partners — SkillOS",
+  title: "Community, Contributors & Partners — SkillOS Labs Inc",
   description:
-    "The open ecosystem behind SkillOS. Explore our Apache 2.0 / BSL 1.1 governance, contributor pathway, model partner network, and institutional investor portal.",
+    "The open ecosystem behind SkillOS Labs Inc. Explore our Apache 2.0 / BSL 1.1 governance, contributor pathway, model partner network, and institutional investor portal.",
   openGraph: {
-    title: "Community & Partners — SkillOS",
+    title: "Community & Partners — SkillOS Labs Inc",
     description: "An open architecture built on receipts, not promises.",
     type: "website",
   },
@@ -139,7 +139,7 @@ export default async function CommunityPage() {
   return (
     <div className={styles.communityPage}>
       {/* ── HERO ───────────────────────────────────────────────────────────── */}
-      <section className={styles.heroSection} aria-label="SkillOS Community Hero">
+      <section className={styles.heroSection} aria-label="SkillOS Labs Inc Community Hero">
         <div className={styles.heroContent}>
           <div className={styles.eyebrow}>
             <Users size={14} weight="bold" />
@@ -152,7 +152,7 @@ export default async function CommunityPage() {
           </h1>
 
           <p className={styles.heroSubtitle}>
-            SkillOS is designed from first principles across Nairobi, London, and San Francisco.
+            SkillOS Labs Inc is designed from first principles across Nairobi, London, and San Francisco.
             Join an open engineering community standardizing how professional expertise is encoded,
             governed, and executed across frontier AI models.
           </p>
@@ -334,7 +334,7 @@ export default async function CommunityPage() {
           <div className={styles.sectionEyebrow}>Community Progression</div>
           <h2 className={styles.sectionTitle}>The Contributor Pathway</h2>
           <p className={styles.sectionDescription}>
-            SkillOS is maintained through structured peer review. Move from domain author to core standard governance.
+            SkillOS Labs Inc is maintained through structured peer review. Move from domain author to core standard governance.
           </p>
         </div>
 
@@ -396,7 +396,7 @@ export default async function CommunityPage() {
           <div className={styles.sectionEyebrow}>Ecosystem Collaboration</div>
           <h2 className={styles.sectionTitle}>Model & Technology Partners</h2>
           <p className={styles.sectionDescription}>
-            SkillOS runs universally on any LLM or database. We maintain deep architectural compatibility
+            SkillOS Labs Inc runs universally on any LLM or database. We maintain deep architectural compatibility
             with industry leaders.
           </p>
         </div>
@@ -489,20 +489,20 @@ export default async function CommunityPage() {
 
           <div className={styles.investorStory}>
             <p>
-              SkillOS is founded by <strong>Joshua Amani</strong> in Nairobi, Kenya. We are building the foundational
+              SkillOS Labs Inc is founded by <strong>Joshua Amani</strong> in Nairobi, Kenya. We are building the foundational
               operating layer for AI skills — enabling enterprises to replace fragile prompt collections with
               tier-graded, auditable, and cryptographically verified specialist intelligence.
             </p>
             <br />
             <p>
-              SkillOS is building an auditable skill registry, an MCP runtime, and a multi-model resilience layer.
+              SkillOS Labs Inc is building an auditable skill registry, an MCP runtime, and a multi-model resilience layer.
               Platform claims are published only when backed by live operational evidence.
             </p>
           </div>
 
           <div className={styles.investorActions}>
             <a
-              href="mailto:founder@founderskillos.xyz?subject=SkillOS%20Pre-Seed%20Investment%20Inquiry"
+              href="mailto:founder@founderskillos.xyz?subject=SkillOS Labs Inc%20Pre-Seed%20Investment%20Inquiry"
               className={styles.btnPrimary}
             >
               <EnvelopeSimple size={16} weight="bold" />

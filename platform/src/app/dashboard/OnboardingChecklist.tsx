@@ -53,14 +53,14 @@ export function OnboardingChecklist({ apiKeyCreated, registryOpened, skillActiva
         <button type="button" className={styles.onboardingDismiss} onClick={dismissChecklist} disabled={dismissing} aria-busy={dismissing} aria-label="Dismiss onboarding checklist">{dismissing ? <CircleNotch size={18} className="animate-spin" /> : <X size={18} />}</button>
       </div>
       <ol className={styles.onboardingList}>
-        <ChecklistItem complete={apiKeyCreated} title="Create an API key" description="Create a key before connecting the SkillOS MCP server to your AI tool." href="/dashboard/api-keys" linkLabel="Open API keys" />
+        <ChecklistItem complete={apiKeyCreated} title="Create an API key" description="Create a key before connecting the SkillOS Labs Inc MCP server to your AI tool." href="/dashboard/api-keys" linkLabel="Open API keys" />
         <li className={styles.onboardingItem}>
           <StepIcon complete={registryOpened} />
           <div><strong>Browse the registry</strong><p>Review the available skills and their access tiers.</p>
             {registryOpened ? <span className={styles.onboardingDone}>Opened</span> : <button type="button" className="btn btn--secondary btn--sm" onClick={recordRegistryOpen} disabled={recordingRegistry}>{recordingRegistry ? <><CircleNotch size={14} className="animate-spin" /> Opening…</> : "Browse skills"}</button>}
           </div>
         </li>
-        <ChecklistItem complete={skillActivated} title="Activate a skill" description="Marks complete whenever SkillOS records a real activation — it does not need to be done last." href="/marketplace" linkLabel="Choose a skill" />
+        <ChecklistItem complete={skillActivated} title="Activate a skill" description="Marks complete whenever SkillOS Labs Inc records a real activation — it does not need to be done last." href="/marketplace" linkLabel="Choose a skill" />
       </ol>
     </section>
   );

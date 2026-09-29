@@ -25,7 +25,7 @@ export function WhatsNew(): React.JSX.Element | null {
         const response = await fetch("/api/changelog/latest", { signal: controller.signal });
         if (!response.ok) return;
         const payload = await response.json() as { entry?: LatestChangelogEntry | null };
-        if (!payload.entry || localStorage.getItem("skillos-changelog-seen") === payload.entry.id) return;
+        if (!payload.entry || localStorage.getItem("SkillOS Labs Inc-changelog-seen") === payload.entry.id) return;
         setEntry(payload.entry);
         setVisible(true);
       } catch {
@@ -40,7 +40,7 @@ export function WhatsNew(): React.JSX.Element | null {
   function dismiss(): void {
     if (!entry) return;
     try {
-      localStorage.setItem("skillos-changelog-seen", entry.id);
+      localStorage.setItem("SkillOS Labs Inc-changelog-seen", entry.id);
     } catch {
       // A privacy-restricted browser may reject localStorage; still hide for this visit.
     }

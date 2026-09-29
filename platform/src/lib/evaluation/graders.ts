@@ -116,7 +116,7 @@ export class ModelGrader implements IGrader {
 
     const grader = getModelAdapter(this.graderProvider, this.graderModel);
 
-    const gradingSystemPrompt = `You are an independent, rigorous SkillOS Evaluation Grader.
+    const gradingSystemPrompt = `You are an independent, rigorous SkillOS Labs Inc Evaluation Grader.
 Evaluate the model's output strictly against the task input, category, expected criteria, and forbidden constraints.
 You must return a JSON object with:
 {

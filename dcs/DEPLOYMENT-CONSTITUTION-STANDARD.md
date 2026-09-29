@@ -4,7 +4,7 @@ The Deployment Constitution Standard is a machine-readable, human-auditable spec
 
 ## Certification boundary
 
-A DCS document is **not certified** merely because it parses or static checks pass. Certification requires all twelve gates to pass, an ed25519 signature verified against an explicitly configured SkillOS Registry public key, and operational Behavioral Monitor evidence. The current validator returns `INCONCLUSIVE` for G12 until a registry public key and canonical signing protocol are configured.
+A DCS document is **not certified** merely because it parses or static checks pass. Certification requires all twelve gates to pass, an ed25519 signature verified against an explicitly configured SkillOS Labs Inc Registry public key, and operational Behavioral Monitor evidence. The current validator returns `INCONCLUSIVE` for G12 until a registry public key and canonical signing protocol are configured.
 
 ## Required document shape
 
@@ -35,7 +35,7 @@ Use [the JSON Schema](schema/deployment-constitution.schema.json), the portable 
 
 ## Validation
 
-Submit a JSON document to `POST /api/dcs/validate`, or validate JSON/YAML locally with `skillos validate-deployment <path>`. This endpoint does not persist a document, publish it, or issue a certificate. It reports `PASS`, `FAIL`, or `INCONCLUSIVE`; `INCONCLUSIVE` is never equivalent to approval or certification.
+Submit a JSON document to `POST /api/dcs/validate`, or validate JSON/YAML locally with `SkillOS Labs Inc validate-deployment <path>`. This endpoint does not persist a document, publish it, or issue a certificate. It reports `PASS`, `FAIL`, or `INCONCLUSIVE`; `INCONCLUSIVE` is never equivalent to approval or certification.
 
 For Gate G12, configure `DCS_REGISTRY_PUBLIC_KEY_PEM` with the Registry's Ed25519 SPKI PEM public key. Signatures are base64-encoded Ed25519 signatures over recursively key-sorted canonical JSON, excluding the `signature` property. A missing key or signature is `INCONCLUSIVE`; a configured invalid signature is `FAIL`.
 

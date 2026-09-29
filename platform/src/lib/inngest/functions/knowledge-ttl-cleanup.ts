@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Knowledge Document TTL Cleanup Cron
+ * SkillOS Labs Inc Platform — Knowledge Document TTL Cleanup Cron
  *
  * BQ-10: Purges expired KnowledgeDocument records on a daily schedule.
  *

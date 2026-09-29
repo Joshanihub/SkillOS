@@ -1,5 +1,5 @@
 /**
- * SkillOS MCP Runtime — Skill Registry Loader
+ * SkillOS Labs Inc MCP Runtime — Skill Registry Loader
  *
  * Dynamically reads all .md files from registry/tier-N/ and registry/archive/
  * Parses YAML frontmatter for metadata.
@@ -18,18 +18,18 @@ const ACTIVE_TIERS = ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4"];
 
 // Maps heading patterns to SDS component keys
 const SDS_COMPONENT_HEADERS: Record<keyof ParsedSkill["components"], RegExp> = {
-  identity:               /^##\s+Component\s+2|^##\s+.*Identity/im,
-  knowledge_taxonomy:     /^##\s+Component\s+3|^##\s+.*Knowledge\s+Taxonomy/im,
-  capability_boundaries:  /^##\s+Component\s+4|^##\s+.*Capability\s+Bound/im,
-  decision_engine:        /^##\s+Component\s+5|^##\s+.*Decision\s+Engine/im,
-  constraint_matrix:      /^##\s+Component\s+6|^##\s+.*Constraint\s+Matrix/im,
-  failure_mode_library:   /^##\s+Component\s+7|^##\s+.*Failure\s+Mode/im,
-  quality_gates:          /^##\s+Component\s+8|^##\s+.*Quality\s+Gate/im,
-  output_templates:       /^##\s+Component\s+9|^##\s+.*Output\s+Template/im,
-  ethical_constraints:    /^##\s+Component\s+10|^##\s+.*Ethical\s+Constraint/im,
-  safety_layer:           /^##\s+Component\s+11|^##\s+.*Safety\s+Layer/im,
+  identity: /^##\s+Component\s+2|^##\s+.*Identity/im,
+  knowledge_taxonomy: /^##\s+Component\s+3|^##\s+.*Knowledge\s+Taxonomy/im,
+  capability_boundaries: /^##\s+Component\s+4|^##\s+.*Capability\s+Bound/im,
+  decision_engine: /^##\s+Component\s+5|^##\s+.*Decision\s+Engine/im,
+  constraint_matrix: /^##\s+Component\s+6|^##\s+.*Constraint\s+Matrix/im,
+  failure_mode_library: /^##\s+Component\s+7|^##\s+.*Failure\s+Mode/im,
+  quality_gates: /^##\s+Component\s+8|^##\s+.*Quality\s+Gate/im,
+  output_templates: /^##\s+Component\s+9|^##\s+.*Output\s+Template/im,
+  ethical_constraints: /^##\s+Component\s+10|^##\s+.*Ethical\s+Constraint/im,
+  safety_layer: /^##\s+Component\s+11|^##\s+.*Safety\s+Layer/im,
   collaboration_contract: /^##\s+Component\s+12|^##\s+.*Collaboration\s+Contract/im,
-  validation_record:      /^##\s+Component\s+13|^##\s+.*Validation\s+Record/im,
+  validation_record: /^##\s+Component\s+13|^##\s+.*Validation\s+Record/im,
 };
 
 // ─── YAML Frontmatter Parser ──────────────────────────────────────────────────
@@ -113,7 +113,7 @@ async function parseSkillFile(
   try {
     content = await fs.readFile(filePath, "utf-8");
   } catch {
-    process.stderr.write(`[SkillOS] Warning: Could not read ${filePath}\n`);
+    process.stderr.write(`[SkillOS Labs Inc] Warning: Could not read ${filePath}\n`);
     return null;
   }
 
@@ -190,6 +190,6 @@ export async function loadRegistry(registryRoot: string): Promise<SkillRegistry>
     }
   }
 
-  process.stderr.write(`[SkillOS] Registry loaded: ${[...registry.keys()].filter(k => !k.includes("@")).length} active skills\n`);
+  process.stderr.write(`[SkillOS Labs Inc] Registry loaded: ${[...registry.keys()].filter(k => !k.includes("@")).length} active skills\n`);
   return registry;
 }

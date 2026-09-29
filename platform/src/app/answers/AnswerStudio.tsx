@@ -58,7 +58,7 @@ export function AnswerStudio() {
   const handleShareAnswer = async () => {
     if (!answer) return;
     const receipts = answer.evidence.map((e, idx) => `${idx + 1}. ${e.title} (${e.url})`).join("\n");
-    const markdownText = `# Research: ${question}\n\nTrust Score: ${answer.confidence}%\nIndustry: ${answer.industry ?? "General"}\n\n## What\n${answer.what}\n\n## Why\n${answer.why}\n\n## When\n${answer.when}\n\n## How\n${answer.how}\n\n## Evidence Receipts\n${receipts}\n\nGenerated with SkillOS Answer Studio — https://founderskillos.xyz/answers`;
+    const markdownText = `# Research: ${question}\n\nTrust Score: ${answer.confidence}%\nIndustry: ${answer.industry ?? "General"}\n\n## What\n${answer.what}\n\n## Why\n${answer.why}\n\n## When\n${answer.when}\n\n## How\n${answer.how}\n\n## Evidence Receipts\n${receipts}\n\nGenerated with SkillOS Labs Inc Answer Studio — https://founderskillos.xyz/answers`;
 
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
@@ -221,7 +221,7 @@ export function AnswerStudio() {
           <div style={{ marginTop: "var(--space-12)", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "var(--space-8)" }}>
             {[
               { n: "01", label: "Ask", desc: "Write any question that needs a grounded, defensible answer." },
-              { n: "02", label: "Research", desc: "SkillOS pulls live sources and ranks them by relevance and authority." },
+              { n: "02", label: "Research", desc: "SkillOS Labs Inc pulls live sources and ranks them by relevance and authority." },
               { n: "03", label: "Verify", desc: "Every claim is checked against its evidence before you see it." },
               { n: "04", label: "Receipts", desc: "You get the answer, the confidence score, and the sources." },
             ].map((step) => (
@@ -459,7 +459,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
       type: "BOARDROOM_VERDICT",
       context: `Answer Studio grounded research on: "${answer.question.slice(0, 300)}"`,
       aiRecommendation: {
-        model: "skillos-grounding-sds-v1",
+        model: "SkillOS Labs Inc-grounding-sds-v1",
         recommendation: aiRecommendationChoice,
         reasoning: `${answer.what} ${answer.why}`.slice(0, 1000),
         confidence: answer.confidence >= 80 ? "HIGH" : answer.confidence >= 50 ? "MEDIUM" : "LOW",
@@ -509,7 +509,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
 
         <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", marginBottom: "var(--space-5)", lineHeight: 1.6 }}>
           Turn this grounded research into a consequential, auditable enterprise decision record.
-          SkillOS tracks whether your decision concurred or overrode the model, measuring long-term calibration.
+          SkillOS Labs Inc tracks whether your decision concurred or overrode the model, measuring long-term calibration.
         </p>
 
         {result ? (
@@ -554,7 +554,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
                   Governance Model
                 </p>
                 <span style={{ fontSize: "var(--text-sm)", color: "var(--text-primary)" }}>
-                  skillos-grounding-engine
+                  SkillOS Labs Inc-grounding-engine
                 </span>
               </div>
             </div>

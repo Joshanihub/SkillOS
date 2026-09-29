@@ -142,20 +142,20 @@ export async function connectorsCommand(action: string, slug?: string): Promise<
         console.log();
       }
 
-      console.log(chalk.gray(`To connect a tool: skillos connectors connect <slug>`));
-      console.log(chalk.gray(`To test a connection: skillos connectors test <slug>\n`));
+      console.log(chalk.gray(`To connect a tool: SkillOS Labs Inc connectors connect <slug>`));
+      console.log(chalk.gray(`To test a connection: SkillOS Labs Inc connectors test <slug>\n`));
       break;
     }
 
     case "connect": {
       if (!slug) {
-        console.error(chalk.red("Error: Must specify a connector slug to connect (e.g. skillos connectors connect notion)"));
+        console.error(chalk.red("Error: Must specify a connector slug to connect (e.g. SkillOS Labs Inc connectors connect notion)"));
         process.exit(1);
       }
       const connectors = await fetchLiveConnectors();
       const target = connectors.find((c) => c.slug === slug.toLowerCase());
       if (!target) {
-        console.error(chalk.red(`Error: Unknown connector "${slug}". Run "skillos connectors list" for supported tools.`));
+        console.error(chalk.red(`Error: Unknown connector "${slug}". Run "SkillOS Labs Inc connectors list" for supported tools.`));
         process.exit(1);
       }
 
@@ -163,7 +163,7 @@ export async function connectorsCommand(action: string, slug?: string): Promise<
       if (target.scope) {
         console.log(chalk.gray(`Auth type / Scope: ${target.scope}`));
       }
-      console.log(chalk.yellow(`\nConfigure and activate this connector in your SkillOS vault:`));
+      console.log(chalk.yellow(`\nConfigure and activate this connector in your SkillOS Labs Inc vault:`));
       console.log(chalk.bold.underline(`${baseUrl}/dashboard/connectors?connector=${target.slug}`));
       console.log(chalk.green(`\n✓ Once configured, credentials are AES-256-GCM encrypted and available to all your skills.\n`));
       break;

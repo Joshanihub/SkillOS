@@ -11,7 +11,7 @@ import { inngest } from "@/lib/inngest/client";
 import type { KnowledgeItem } from "@/lib/knowledge/types";
 
 /**
- * SkillOS Knowledge Ingestion Verification Script
+ * SkillOS Labs Inc Knowledge Ingestion Verification Script
  *
  * Verifies the end-to-end ingestion pipeline:
  * 1. Document ingestion and semantic embedding generation (OpenAI text-embedding-3-small)
@@ -25,7 +25,7 @@ import type { KnowledgeItem } from "@/lib/knowledge/types";
  */
 async function runScenario() {
   console.log("=================================================");
-  console.log("  SkillOS Knowledge Ingestion Test Scenario");
+  console.log("  SkillOS Labs Inc Knowledge Ingestion Test Scenario");
   console.log("=================================================\n");
 
   const testUrl = "https://founderskillos.xyz/test-ingestion-scenario";
@@ -34,7 +34,7 @@ async function runScenario() {
     sourceId: "terminal-test",
     sourceType: "internal_doc",
     title: "Enterprise SDS v1.1 Verification Standards",
-    content: "SkillOS implements strict multi-tier skill governance where Tier 0 provides foundational systems principles, Tier 1 provides domain expertise, and Tier 3 enforces automated verification and quality gates. Real-time telemetry verifies execution without fabricating synthetic metrics.",
+    content: "SkillOS Labs Inc implements strict multi-tier skill governance where Tier 0 provides foundational systems principles, Tier 1 provides domain expertise, and Tier 3 enforces automated verification and quality gates. Real-time telemetry verifies execution without fabricating synthetic metrics.",
     url: testUrl,
     authorityScore: 94,
     publishedAt: new Date().toISOString(),

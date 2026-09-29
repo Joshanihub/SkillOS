@@ -11,7 +11,7 @@ import styles from "../Admin.module.css";
 import { ADMIN_NAV } from "../nav";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Review Queue — Admin — SkillOS" };
+export const metadata: Metadata = { title: "Review Queue — Admin — SkillOS Labs Inc" };
 
 export default async function AdminReviewPage(props: {
   searchParams?: Promise<{ q?: string }>;
@@ -57,7 +57,7 @@ export default async function AdminReviewPage(props: {
     canonicalSkillMap = Object.fromEntries(skills.map((s) => [s.skillName, s.content]));
   } catch {
     dataAvailable = false;
-    console.error("[SkillOS Admin] Review data is unavailable.\n");
+    console.error("[SkillOS Labs Inc Admin] Review data is unavailable.\n");
   }
 
   // Filter contributions if search query present

@@ -302,4 +302,4 @@ validation_record:
 
 ---
 
-*Skill Definition Standard v1.1 · Apache-2.0 License · SkillOS Registry*
+*Skill Definition Standard v1.1 · Apache-2.0 License · SkillOS Labs Inc Registry*

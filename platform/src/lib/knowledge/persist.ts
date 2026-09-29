@@ -1,5 +1,5 @@
 /**
- * SkillOS Knowledge Persistence Helper (BQ-05)
+ * SkillOS Labs Inc Knowledge Persistence Helper (BQ-05)
  *
  * Upserts KnowledgeItem arrays into the KnowledgeDocument store.
  * Called by:

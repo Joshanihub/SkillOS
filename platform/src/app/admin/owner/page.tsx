@@ -27,7 +27,7 @@ import styles from "./Owner.module.css";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Owner Cockpit — SkillOS",
+  title: "Owner Cockpit — SkillOS Labs Inc",
   description: "Unified visibility across registry scale, platform economics, legal status, and AI model workforce.",
 };
 
@@ -105,7 +105,7 @@ export default async function OwnerCockpitPage() {
     allSkills = registrySkills;
   } catch (err) {
     dataAvailable = false;
-    console.error(`[SkillOS Owner Cockpit] Telemetry query failed: ${String(err)}\n`);
+    console.error(`[SkillOS Labs Inc Owner Cockpit] Telemetry query failed: ${String(err)}\n`);
   }
 
   // Compute tier distribution
@@ -190,7 +190,7 @@ export default async function OwnerCockpitPage() {
           <div className={styles.titleArea}>
             <h1>Founder & Owner Cockpit</h1>
             <p>
-              Unified executive visibility across the SkillOS ecosystem: registry inventory, platform economics,
+              Unified executive visibility across the SkillOS Labs Inc ecosystem: registry inventory, platform economics,
               legal readiness, institutional fundraising pipeline, and autonomous AI team operations.
             </p>
             <div className={styles.badgeRow}>

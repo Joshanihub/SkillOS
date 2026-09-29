@@ -87,7 +87,7 @@ export async function GET(): Promise<NextResponse> {
   );
 
   const csv = [header, ...rows].join("\n");
-  const filename = `skillos-waitlist-${new Date().toISOString().slice(0, 10)}.csv`;
+  const filename = `SkillOS Labs Inc-waitlist-${new Date().toISOString().slice(0, 10)}.csv`;
 
   return new NextResponse(csv, {
     status: 200,

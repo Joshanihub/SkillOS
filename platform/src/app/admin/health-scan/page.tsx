@@ -5,7 +5,7 @@ import HealthScanClient from "./HealthScanClient";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Full Body Scan — Admin | SkillOS",
+  title: "Full Body Scan — Admin | SkillOS Labs Inc",
   description: "Real-time 7-layer platform health diagnostic across database, registry, auth, integrations, MCP runtime, ingestion, and edge compatibility.",
 };
 

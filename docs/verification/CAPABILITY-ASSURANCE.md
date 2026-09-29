@@ -1,6 +1,6 @@
-# SkillOS capability assurance policy
+# SkillOS Labs Inc capability assurance policy
 
-Status: **active engineering policy**. This policy governs what SkillOS may claim about a capability.
+Status: **active engineering policy**. This policy governs what SkillOS Labs Inc may claim about a capability.
 
 ## The problem this prevents
 

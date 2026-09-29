@@ -1,6 +1,6 @@
-# SkillOS Client SDK Specification (v1.1.0)
+# SkillOS Labs Inc Client SDK Specification (v1.1.0)
 
-The SkillOS SDK provides a production-grade, programmatic client for activating skills,
+The SkillOS Labs Inc SDK provides a production-grade, programmatic client for activating skills,
 querying the registry, running workflows, ingesting knowledge, checking entitlements, and
 reading the Decision Accountability Ledger — all from Node.js, Next.js, or any TypeScript backend.
 
@@ -12,9 +12,9 @@ All errors are typed as `SkillOSError` with a `SCREAMING_SNAKE_CASE` `.code` pro
 ## 1. Installation
 
 ```bash
-npm install @skillos/sdk
+npm install @SkillOS Labs Inc/sdk
 # or
-yarn add @skillos/sdk
+yarn add @SkillOS Labs Inc/sdk
 ```
 
 ---
@@ -22,9 +22,9 @@ yarn add @skillos/sdk
 ## 2. Initialization
 
 ```typescript
-import { SkillOSClient } from "@skillos/sdk";
+import { SkillOSClient } from "@SkillOS Labs Inc/sdk";
 
-const skillos = new SkillOSClient({
+const SkillOS Labs Inc = new SkillOSClient({
   apiKey: process.env.SKILLOS_API_KEY, // "sk-os_live_..."
   region: "eu-west-1",                 // Data residency: eu-west-1 | africa-nairobi | us-east-1 | global
 });
@@ -39,7 +39,7 @@ const skillos = new SkillOSClient({
 Retrieve the SDS governance system prompt for a named skill.
 
 ```typescript
-const activation = await skillos.activateSkill({
+const activation = await SkillOS Labs Inc.activateSkill({
   skillName: "software-architect",      // Required. Hyphenated or underscore form both work.
   temperatureMode: "conservative",       // Optional: conservative | balanced | creative
   accessLevel: "ordinary",              // Optional: ordinary | premium | enterprise_only
@@ -60,7 +60,7 @@ const activation = await skillos.activateSkill({
 Query the live registry. Returns up to `limit` skills (default 100), ordered by tier ASC, displayName ASC.
 
 ```typescript
-const skills = await skillos.listSkills({
+const skills = await SkillOS Labs Inc.listSkills({
   tier: 1,                  // Optional: 1 | 2
   domain: "Healthcare",     // Optional: substring match (case-insensitive)
   accessLevel: "ordinary",  // Optional: ordinary | premium | enterprise_only
@@ -81,7 +81,7 @@ Persist a workflow definition with one or more skill steps. Returns immediately 
 workflow ID. Execution is separate (see `runWorkflow`).
 
 ```typescript
-const workflow = await skillos.createWorkflow({
+const workflow = await SkillOS Labs Inc.createWorkflow({
   name: "Threat Model Pipeline",
   description: "Multi-skill security review",        // Optional
   skills: ["software-architect", "security-principles"], // Required: 1+ skill names
@@ -106,7 +106,7 @@ Enqueue a workflow execution run. Creates a `WorkflowRun` in `"queued"` state, t
 Inngest `workflow/run.queued` event for durable step execution. Non-blocking — returns immediately.
 
 ```typescript
-const run = await skillos.runWorkflow({
+const run = await SkillOS Labs Inc.runWorkflow({
   workflowId: workflow.workflowId,
   input: { ticketUrl: "https://github.com/org/repo/issues/42" },  // Optional JSON
   userId: "user-cuid",
@@ -130,7 +130,7 @@ Inject a document into the grounded knowledge store.
 
 ```typescript
 // URL mode (async)
-await skillos.ingestKnowledge({
+await SkillOS Labs Inc.ingestKnowledge({
   url: "https://owasp.org/www-project-top-ten/",
   title: "OWASP Top Ten",
   authorityScore: 90,
@@ -138,7 +138,7 @@ await skillos.ingestKnowledge({
 });
 
 // Text mode (synchronous)
-const result = await skillos.ingestKnowledge({
+const result = await SkillOS Labs Inc.ingestKnowledge({
   title: "Internal API Security Policy",
   text: "All APIs must validate JWT tokens via the central auth service...",
   sourceId: "internal-policy",
@@ -158,7 +158,7 @@ const result = await skillos.ingestKnowledge({
 Query per-user project memory records. Includes both user-owned records and globally seeded records.
 
 ```typescript
-const memories = await skillos.getProjectMemory("user-cuid", {
+const memories = await SkillOS Labs Inc.getProjectMemory("user-cuid", {
   category: "adr",          // Optional: exact category match
   search: "database",       // Optional: full-text across title, content, tags
   tag: "performance",       // Optional: single tag match
@@ -178,7 +178,7 @@ Check whether a user may activate a skill at a given access level, respecting da
 org-pooled limits for team plans.
 
 ```typescript
-const entitlement = await skillos.checkEntitlement({
+const entitlement = await SkillOS Labs Inc.checkEntitlement({
   userId: "user-cuid",
   plan: "pro",                    // free | pro | team | enterprise
   orgId: "org-cuid",              // Optional: required for team quota pooling
@@ -203,7 +203,7 @@ Aggregate alignment statistics from the Decision Accountability Ledger.
 Returns `alignmentRate: null` until ≥ 10 evaluated decisions exist (insufficient evidence guard).
 
 ```typescript
-const summary = await skillos.getDecisionSummary();
+const summary = await SkillOS Labs Inc.getDecisionSummary();
 
 // summary.total           → All DecisionRecord rows
 // summary.aligned         → Count where alignedWithAi === true
@@ -221,10 +221,10 @@ const summary = await skillos.getDecisionSummary();
 All errors are instances of `SkillOSError` with a SCREAMING_SNAKE_CASE `.code`:
 
 ```typescript
-import { SkillOSClient, SkillOSError } from "@skillos/sdk";
+import { SkillOSClient, SkillOSError } from "@SkillOS Labs Inc/sdk";
 
 try {
-  await skillos.activateSkill({ skillName: "unknown-skill" });
+  await SkillOS Labs Inc.activateSkill({ skillName: "unknown-skill" });
 } catch (error) {
   if (error instanceof SkillOSError) {
     console.error(error.code);    // "SKILL_NOT_FOUND"
@@ -262,7 +262,7 @@ Tests require `DATABASE_URL` + `DIRECT_URL` in `.env` pointing to Neon PostgreSQ
 | Option | Default | Description |
 |--------|---------|-------------|
 | `apiKey` | `process.env.SKILLOS_API_KEY` | API key for entitlement verification |
-| `baseUrl` | `https://skillos.dev` | Platform URL (override for self-hosted) |
+| `baseUrl` | `https://SkillOS Labs Inc.dev` | Platform URL (override for self-hosted) |
 | `region` | `"global"` | Data residency label propagated into responses |
 
 ---

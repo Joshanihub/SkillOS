@@ -6,7 +6,7 @@ import { getAllSkills } from "@/lib/skill-reader";
 
 export const metadata: Metadata = {
   title: "Skill Registry",
-  description: "Browse and discover AI skills for SkillOS.",
+  description: "Browse and discover AI skills for SkillOS Labs Inc.",
 };
 
 export default async function SkillsPage(
@@ -33,7 +33,7 @@ export default async function SkillsPage(
           Skill Registry
         </h1>
         <p style={{ fontSize: "1.25rem", color: "var(--text-secondary)", margin: 0, maxWidth: "600px" }}>
-          Discover and browse the official registry of model-agnostic, tier-graded AI skills for SkillOS.
+          Discover and browse the official registry of model-agnostic, tier-graded AI skills for SkillOS Labs Inc.
         </p>
       </header>
 

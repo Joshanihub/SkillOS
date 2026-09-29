@@ -30,7 +30,7 @@ export function DcsWorkspace({ initialDeployments, dataAvailable }: { initialDep
 
   async function validate(): Promise<unknown | null> {
     let document: unknown;
-    try { document = JSON.parse(source); } catch { setError("The constitution must be valid JSON before SkillOS can validate it."); return null; }
+    try { document = JSON.parse(source); } catch { setError("The constitution must be valid JSON before SkillOS Labs Inc can validate it."); return null; }
     const response = await fetch("/api/dcs/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(document) });
     const payload = await response.json().catch(() => ({})) as { report?: ValidationReport; error?: string };
     if (!response.ok || !payload.report) { setError(payload.error ?? "Validation could not be completed."); return null; }

@@ -299,7 +299,7 @@ export async function createMcpSession(config: McpClientConfig = {}): Promise<Mc
     });
 
     const client = new Client(
-      { name: "skillos-cli", version: "1.3.2" },
+      { name: "SkillOS Labs Inc-cli", version: "1.3.2" },
       { capabilities: {} }
     );
 
@@ -319,7 +319,7 @@ export async function createMcpSession(config: McpClientConfig = {}): Promise<Mc
     });
 
     const client = new Client(
-      { name: "skillos-cli", version: "1.3.2" },
+      { name: "SkillOS Labs Inc-cli", version: "1.3.2" },
       { capabilities: {} }
     );
 

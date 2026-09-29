@@ -1,4 +1,4 @@
-# SkillOS — BUILD_QUEUE.md
+# SkillOS Labs Inc — BUILD_QUEUE.md
 
 **Version:** 1.1 (MID v12)
 **Status:** Active Build Backlog  
@@ -35,12 +35,12 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED (Commit pending)  
 **Implementation Details:**
-- **Inngest Client:** [`src/lib/inngest/client.ts`](file:///c:/Dev/SkillOS/platform/src/lib/inngest/client.ts) initialized.
-- **Workflow Runner Function:** [`src/lib/inngest/functions/workflow-runner.ts`](file:///c:/Dev/SkillOS/platform/src/lib/inngest/functions/workflow-runner.ts) listens to `workflow/run.queued` and executes workflow runs asynchronously via `step.run("execute-workflow-run")`.
-- **App Router Endpoint:** [`src/app/api/inngest/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/inngest/route.ts) exposes `{ GET, POST, PUT }` via `serve({ client, functions })`.
+- **Inngest Client:** [`src/lib/inngest/client.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/inngest/client.ts) initialized.
+- **Workflow Runner Function:** [`src/lib/inngest/functions/workflow-runner.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/inngest/functions/workflow-runner.ts) listens to `workflow/run.queued` and executes workflow runs asynchronously via `step.run("execute-workflow-run")`.
+- **App Router Endpoint:** [`src/app/api/inngest/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/inngest/route.ts) exposes `{ GET, POST, PUT }` via `serve({ client, functions })`.
 - **Decoupled Enqueue Dispatch:**
-  - [`src/app/api/workflows/[workflowId]/runs/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/workflows/%5BworkflowId%5D/runs/route.ts) dispatches `workflow/run.queued` asynchronously when a run is queued.
-  - [`src/app/api/workflows/[workflowId]/runs/[runId]/approve/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/workflows/%5BworkflowId%5D/runs/%5BrunId%5D/approve/route.ts) dispatches `workflow/run.queued` asynchronously when an approval transition occurs.
+  - [`src/app/api/workflows/[workflowId]/runs/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/workflows/%5BworkflowId%5D/runs/route.ts) dispatches `workflow/run.queued` asynchronously when a run is queued.
+  - [`src/app/api/workflows/[workflowId]/runs/[runId]/approve/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/workflows/%5BworkflowId%5D/runs/%5BrunId%5D/approve/route.ts) dispatches `workflow/run.queued` asynchronously when an approval transition occurs.
 - **Verification Proof:** `npx tsc --noEmit` — Exit code **0**. All route handlers, functions, and Inngest v4 imports compiled cleanly.
 - **Fallback Preserved:** Traditional batch sweeper (`processQueuedWorkflowRuns` in `src/lib/workflow-executor.ts`) remains operational for environments running without Inngest keys.
 
@@ -50,17 +50,17 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Probe Implementation:** [`src/lib/db-probe.ts`](file:///c:/Dev/SkillOS/platform/src/lib/db-probe.ts) implements `probeDatabaseConnection` supporting `postgresql`, `supabase`, `neon`, and `planetscale`.
+- **Probe Implementation:** [`src/lib/db-probe.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/db-probe.ts) implements `probeDatabaseConnection` supporting `postgresql`, `supabase`, `neon`, and `planetscale`.
 - **Protocol Handlers:**
   - PostgreSQL / Supabase / Neon: `pg.Client` with dynamic SSL resolution, bounded timeout, and automatic connection teardown via `finally { await client.end(); }`.
   - PlanetScale: `mysql2/promise` with SSL verification, bounded timeout, and clean disconnect.
-- **Route Integration:** [`src/app/api/connectors/[slug]/test/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/connectors/%5Bslug%5D/test/route.ts) invokes `probeDatabaseConnection(slug, secret)`. `testedAt` is stamped if and only if `SELECT 1` completes successfully.
+- **Route Integration:** [`src/app/api/connectors/[slug]/test/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/connectors/%5Bslug%5D/test/route.ts) invokes `probeDatabaseConnection(slug, secret)`. `testedAt` is stamped if and only if `SELECT 1` completes successfully.
 - **Security & Error Sanitization:** SQLSTATE codes (`28P01`, `3D000`, `42501`, `ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`, SSL errors) mapped to actionable troubleshooting guidance. Zero credentials, passwords, or connection strings leaked in responses or logs.
 - **Verification Proof:**
   - Live Neon PostgreSQL probe passed: `ok: true`, latency: 3255ms, verified `SELECT 1`.
   - Authentication failure test passed: caught `28P01`, zero credentials leaked.
   - Timeout enforcement passed: non-routable IP aborted at 1517ms.
-  - Full details in [`SkillOsTests.md`](file:///c:/Dev/SkillOS/SkillOsTests.md).
+  - Full details in [`SkillOS Labs IncTests.md`](file:///c:/Dev/SkillOS Labs Inc/SkillOS Labs IncTests.md).
 
 ---
 
@@ -68,11 +68,11 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Audit Stream Module:** [`src/lib/decision-audit-stream.ts`](file:///c:/Dev/SkillOS/platform/src/lib/decision-audit-stream.ts) handles envelope generation (`specVersion: "1.0"`, `eventType: "decision.created"`, unique `eventId`), HMAC-SHA256 signature calculation, signature verification with `timingSafeEqual`, and resilient HTTP webhook delivery.
-- **Route Integration:** [`src/app/api/decisions/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/decisions/route.ts) dispatches signed audit events asynchronously upon successful creation of a `decisionRecord` without blocking or degrading the primary persistence transaction.
-- **Security & Headers:** Delivers `X-SkillOS-Event`, `X-SkillOS-Delivery`, `X-SkillOS-Timestamp`, and `X-SkillOS-Signature` (`sha256=<hmac>`) to the destination configured via `DECISION_AUDIT_WEBHOOK_URL` and `DECISION_AUDIT_WEBHOOK_SECRET`.
-- **Automated Test Suite:** [`src/lib/decision-audit-stream.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/decision-audit-stream.test.ts) (executed via `npm run test:decision-audit-stream`) verifies envelope compliance, cryptographic signature validation, live HTTP webhook transmission, graceful HTTP 500 error handling, and unconfigured no-op behavior. All 5 tests passing.
-- **Full details in [`SkillOsTests.md`](file:///c:/Dev/SkillOS/SkillOsTests.md).**
+- **Audit Stream Module:** [`src/lib/decision-audit-stream.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/decision-audit-stream.ts) handles envelope generation (`specVersion: "1.0"`, `eventType: "decision.created"`, unique `eventId`), HMAC-SHA256 signature calculation, signature verification with `timingSafeEqual`, and resilient HTTP webhook delivery.
+- **Route Integration:** [`src/app/api/decisions/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/decisions/route.ts) dispatches signed audit events asynchronously upon successful creation of a `decisionRecord` without blocking or degrading the primary persistence transaction.
+- **Security & Headers:** Delivers `X-SkillOS Labs Inc-Event`, `X-SkillOS Labs Inc-Delivery`, `X-SkillOS Labs Inc-Timestamp`, and `X-SkillOS Labs Inc-Signature` (`sha256=<hmac>`) to the destination configured via `DECISION_AUDIT_WEBHOOK_URL` and `DECISION_AUDIT_WEBHOOK_SECRET`.
+- **Automated Test Suite:** [`src/lib/decision-audit-stream.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/decision-audit-stream.test.ts) (executed via `npm run test:decision-audit-stream`) verifies envelope compliance, cryptographic signature validation, live HTTP webhook transmission, graceful HTTP 500 error handling, and unconfigured no-op behavior. All 5 tests passing.
+- **Full details in [`SkillOS Labs IncTests.md`](file:///c:/Dev/SkillOS Labs Inc/SkillOS Labs IncTests.md).**
 
 ---
 
@@ -81,13 +81,13 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
 - **Provider Adapters:**
-  - [`src/lib/adapters/gemini.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/gemini.ts): Native Google Generative Language API adapter with `systemInstruction`, structured JSON mode, and full token usage tracking.
-  - [`src/lib/adapters/mistral.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/mistral.ts): Mistral AI REST adapter with token tracking and robust error decoding.
-  - [`src/lib/adapters/openrouter.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/openrouter.ts): Universal OpenRouter gateway with attribution headers (`HTTP-Referer`, `X-Title`).
-  - [`src/lib/adapters/resilient-fallback.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/resilient-fallback.ts): Dynamic resilience wrapper that intercepts transient upstream errors (503, 429, 502, socket reset, capacity exhaustion) and transparently fails over to the next available configured provider in priority order.
-- **Factory Integration:** [`src/lib/adapters/index.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/index.ts) dynamically constructs a multi-provider fallback chain based on active environment keys (`ANTHROPIC_API_KEY` → `GEMINI_API_KEY` → `OPENAI_API_KEY` → `MISTRAL_API_KEY` → `OPENROUTER_API_KEY`).
+  - [`src/lib/adapters/gemini.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/adapters/gemini.ts): Native Google Generative Language API adapter with `systemInstruction`, structured JSON mode, and full token usage tracking.
+  - [`src/lib/adapters/mistral.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/adapters/mistral.ts): Mistral AI REST adapter with token tracking and robust error decoding.
+  - [`src/lib/adapters/openrouter.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/adapters/openrouter.ts): Universal OpenRouter gateway with attribution headers (`HTTP-Referer`, `X-Title`).
+  - [`src/lib/adapters/resilient-fallback.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/adapters/resilient-fallback.ts): Dynamic resilience wrapper that intercepts transient upstream errors (503, 429, 502, socket reset, capacity exhaustion) and transparently fails over to the next available configured provider in priority order.
+- **Factory Integration:** [`src/lib/adapters/index.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/adapters/index.ts) dynamically constructs a multi-provider fallback chain based on active environment keys (`ANTHROPIC_API_KEY` → `GEMINI_API_KEY` → `OPENAI_API_KEY` → `MISTRAL_API_KEY` → `OPENROUTER_API_KEY`).
 - **Security & Integrity:** Zero leakage of provider API keys in error streams or logs; non-transient errors (400, 401, prompt format) are never retried to prevent quota burning.
-- **Automated Verification:** [`src/lib/adapters/adapters.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/adapters/adapters.test.ts) verifies all 5 providers and proves live failover behavior under simulated 503 capacity outages (9/9 tests PASS).
+- **Automated Verification:** [`src/lib/adapters/adapters.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/adapters/adapters.test.ts) verifies all 5 providers and proves live failover behavior under simulated 503 capacity outages (9/9 tests PASS).
 
 ---
 
@@ -95,10 +95,10 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Prisma Model:** `KnowledgeDocument` added to [`prisma/schema.prisma`](file:///c:/Dev/SkillOS/platform/prisma/schema.prisma). Fields: `sourceId`, `sourceType`, `title`, `content` (up to 10 000 chars), `url` (unique — dedup key), `authorityScore` (0–100), `publishedAt`, `retrievedAt`, `expiresAt` (TTL support), `metadata` (JSON). Indexes on `sourceType`, `authorityScore`, `retrievedAt`, `expiresAt`.
-- **Persisted Source:** [`src/lib/knowledge/sources/persisted.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/sources/persisted.ts) — `PersistedKnowledgeSource` queries the local DB first (zero-latency, zero-cost) before live external sources. Multi-term client-side re-ranking by term hit count × authority score.
-- **Persist Helper:** [`src/lib/knowledge/persist.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/persist.ts) — `persistKnowledgeItems()` upserts on `url` (dedup) or inserts new for URL-less documents. Per-item failure is non-fatal; one bad document never aborts a batch.
-- **Registry:** `PersistedKnowledgeSource` registered first in [`src/lib/knowledge/source-registry.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/source-registry.ts) so local DB is always queried before Tavily.
+- **Prisma Model:** `KnowledgeDocument` added to [`prisma/schema.prisma`](file:///c:/Dev/SkillOS Labs Inc/platform/prisma/schema.prisma). Fields: `sourceId`, `sourceType`, `title`, `content` (up to 10 000 chars), `url` (unique — dedup key), `authorityScore` (0–100), `publishedAt`, `retrievedAt`, `expiresAt` (TTL support), `metadata` (JSON). Indexes on `sourceType`, `authorityScore`, `retrievedAt`, `expiresAt`.
+- **Persisted Source:** [`src/lib/knowledge/sources/persisted.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/knowledge/sources/persisted.ts) — `PersistedKnowledgeSource` queries the local DB first (zero-latency, zero-cost) before live external sources. Multi-term client-side re-ranking by term hit count × authority score.
+- **Persist Helper:** [`src/lib/knowledge/persist.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/knowledge/persist.ts) — `persistKnowledgeItems()` upserts on `url` (dedup) or inserts new for URL-less documents. Per-item failure is non-fatal; one bad document never aborts a batch.
+- **Registry:** `PersistedKnowledgeSource` registered first in [`src/lib/knowledge/source-registry.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/knowledge/source-registry.ts) so local DB is always queried before Tavily.
 - **DB Migration:** `prisma db push` applied to Neon PostgreSQL — `KnowledgeDocument` table live in production.
 
 ---
@@ -107,10 +107,10 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Ingest Endpoint:** [`src/app/api/knowledge/ingest/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/knowledge/ingest/route.ts) — `POST /api/knowledge/ingest`. Accepts `{ url, text, title, sourceId, authorityScore, expiresAt, ttlDays, metadata }`. Auth: session or Bearer API key. Returns 202 immediately; never blocks on scraping time.
-- **Inngest Function:** [`src/lib/inngest/functions/knowledge-ingest.ts`](file:///c:/Dev/SkillOS/platform/src/lib/inngest/functions/knowledge-ingest.ts) — `knowledge/document.ingested`. Two isolated Inngest steps: (1) acquire-content via Tavily extract API, (2) persist-document via `persistKnowledgeItems`. Retries: 3×. Concurrency: 10 parallel ingests.
+- **Ingest Endpoint:** [`src/app/api/knowledge/ingest/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/knowledge/ingest/route.ts) — `POST /api/knowledge/ingest`. Accepts `{ url, text, title, sourceId, authorityScore, expiresAt, ttlDays, metadata }`. Auth: session or Bearer API key. Returns 202 immediately; never blocks on scraping time.
+- **Inngest Function:** [`src/lib/inngest/functions/knowledge-ingest.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/inngest/functions/knowledge-ingest.ts) — `knowledge/document.ingested`. Two isolated Inngest steps: (1) acquire-content via Tavily extract API, (2) persist-document via `persistKnowledgeItems`. Retries: 3×. Concurrency: 10 parallel ingests.
 - **Authority Scoring:** Automatic domain heuristic (`.gov`→92, `.edu`→88, major news→85, `.org`→75, `.com`→65). User-overridable.
-- **Registered:** `knowledgeIngest` added to Inngest serve handler in [`src/app/api/inngest/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/inngest/route.ts).
+- **Registered:** `knowledgeIngest` added to Inngest serve handler in [`src/app/api/inngest/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/inngest/route.ts).
 
 ---
 
@@ -118,9 +118,9 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Workflow Executor:** [`src/lib/workflow-executor.ts`](file:///c:/Dev/SkillOS/platform/src/lib/workflow-executor.ts) now runs `knowledgeLayer.retrieveAndTag()` **concurrently** with each `activate_skill` MCP call using `Promise.allSettled`. Retrieved evidence is prepended to the system prompt as a `## Grounded Knowledge Context` block with evidence state and authority score.
+- **Workflow Executor:** [`src/lib/workflow-executor.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/workflow-executor.ts) now runs `knowledgeLayer.retrieveAndTag()` **concurrently** with each `activate_skill` MCP call using `Promise.allSettled`. Retrieved evidence is prepended to the system prompt as a `## Grounded Knowledge Context` block with evidence state and authority score.
 - **Non-fatal Degradation:** If knowledge retrieval fails, execution continues with the ungrounded skill prompt. Grounding failures are logged to stderr but never abort a workflow run.
-- **Autonomous Engine:** [`src/lib/autonomous.ts`](file:///c:/Dev/SkillOS/platform/src/lib/autonomous.ts) — both stubs replaced with real LLM calls: `generateSyntheticBenchmark` uses `callLLM` with knowledge-layer grounding; `triggerContinuousValidation` runs 3 live LLM evaluations and returns actual pass/fail counts.
+- **Autonomous Engine:** [`src/lib/autonomous.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/autonomous.ts) — both stubs replaced with real LLM calls: `generateSyntheticBenchmark` uses `callLLM` with knowledge-layer grounding; `triggerContinuousValidation` runs 3 live LLM evaluations and returns actual pass/fail counts.
 
 ---
 
@@ -128,11 +128,11 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Inngest Cron Function:** [`src/lib/inngest/functions/rss-ingest.ts`](file:///c:/Dev/SkillOS/platform/src/lib/inngest/functions/rss-ingest.ts) runs on an hourly schedule (`0 * * * *`) and on-demand via `knowledge/rss.poll`.
+- **Inngest Cron Function:** [`src/lib/inngest/functions/rss-ingest.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/inngest/functions/rss-ingest.ts) runs on an hourly schedule (`0 * * * *`) and on-demand via `knowledge/rss.poll`.
 - **Feed Parser:** Lightweight, zero-dependency XML parser (`parseRssOrAtomXml`) handles both RSS 2.0 and Atom 1.0 specifications, extracts titles, clean plaintext summaries (HTML stripped, CDATA unwrapped, entities decoded), canonical URLs, and publication dates.
 - **Default Curated Feeds:** arXiv cs.AI (92 authority), MIT Technology Review AI (85 authority), Hacker News Top (72 authority). Custom feeds supported dynamically via event payload.
 - **URL Deduplication & Expiry:** Persists into `KnowledgeDocument` via `persistKnowledgeItems`, automatically upserting and skipping duplicates while respecting source TTLs.
-- **Automated Verification:** [`src/lib/inngest/functions/rss-ingest.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/inngest/functions/rss-ingest.test.ts) passing (3/3 tests).
+- **Automated Verification:** [`src/lib/inngest/functions/rss-ingest.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/inngest/functions/rss-ingest.test.ts) passing (3/3 tests).
 
 ---
 
@@ -140,10 +140,10 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Management API:** [`src/app/api/knowledge/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/knowledge/route.ts) supports `GET` (search, source filter, status filter, pagination), `DELETE` (purge document by ID), and `POST` (trigger on-demand feed polling).
-- **Dashboard Workspace:** [`src/app/dashboard/knowledge/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/knowledge/page.tsx) and [`KnowledgeDashboard.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/knowledge/KnowledgeDashboard.tsx).
+- **Management API:** [`src/app/api/knowledge/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/knowledge/route.ts) supports `GET` (search, source filter, status filter, pagination), `DELETE` (purge document by ID), and `POST` (trigger on-demand feed polling).
+- **Dashboard Workspace:** [`src/app/dashboard/knowledge/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/dashboard/knowledge/page.tsx) and [`KnowledgeDashboard.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/dashboard/knowledge/KnowledgeDashboard.tsx).
 - **Interactive Capabilities:** Real-time query search, source type filtering, live metrics cards (Total Documents, Active in Grounding, Expired, Average Authority Score), quick ingest modal (URL scrape or raw text paste with custom authority score & TTL), document details modal with formatted metadata preview, and feed poll dispatch.
-- **Platform Navigation:** Knowledge Engine registered under `PLATFORM_APPS` in [`src/app/dashboard/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/page.tsx).
+- **Platform Navigation:** Knowledge Engine registered under `PLATFORM_APPS` in [`src/app/dashboard/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/dashboard/page.tsx).
 
 ---
 
@@ -151,13 +151,13 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Vector Embeddings Module:** [`src/lib/knowledge/embeddings.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/embeddings.ts) provides dense vector representations for queries and documents:
+- **Vector Embeddings Module:** [`src/lib/knowledge/embeddings.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/knowledge/embeddings.ts) provides dense vector representations for queries and documents:
   - OpenAI `text-embedding-3-small` (when `OPENAI_API_KEY` present).
   - Gemini `text-embedding-004` (when `GEMINI_API_KEY` present).
   - Universal dense local embedding algorithm (256-dimensional subword 3-gram and token hashing on unit hypersphere) guaranteeing zero external network dependency, deterministic similarity, and zero latency.
 - **Hybrid Similarity & RRF:** Combines vector cosine similarity (45%), lexical keyword/phrase relevance (35%), and domain authority score (20%) via `computeHybridScore`.
-- **Persisted Store Upgrade:** [`src/lib/knowledge/sources/persisted.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/sources/persisted.ts) upgraded from single-term LIKE match to multi-term candidate pool retrieval followed by hybrid semantic re-ranking.
-- **Automated Verification:** [`src/lib/knowledge/embeddings.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/knowledge/embeddings.test.ts) passing (5/5 tests).
+- **Persisted Store Upgrade:** [`src/lib/knowledge/sources/persisted.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/knowledge/sources/persisted.ts) upgraded from single-term LIKE match to multi-term candidate pool retrieval followed by hybrid semantic re-ranking.
+- **Automated Verification:** [`src/lib/knowledge/embeddings.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/knowledge/embeddings.test.ts) passing (5/5 tests).
 
 ---
 
@@ -166,11 +166,11 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 **Status:** ✅ RESOLVED
 **Implementation Details:**
 - **5 provisional drafts compiled to SDS v1.1 stable skills** in `registry/tier-3/`:
-  - [`design-token-architecture-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-3/design-token-architecture-v1.0.0.md): Three-layer primitive/semantic/component token architecture, theming contracts, naming conventions, Style Dictionary pipeline, 15-failure-mode library, 4 output templates (token contract, migration plan, theme review, audit report).
-  - [`accessible-interaction-patterns-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-3/accessible-interaction-patterns-v1.0.0.md): WCAG 2.2 AA interaction state contracts, ARIA spec, focus management, form accessibility, keyboard patterns (APG), 15-failure-mode library, 4 output templates (state contract, form audit, modal plan, test script).
-  - [`motion-and-reduced-motion-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-3/motion-and-reduced-motion-v1.0.0.md): Motion intent classification, `prefers-reduced-motion` strategy, vestibular safety, CSS compositing guide, 15-failure-mode library, 4 output templates (motion contract, preference matrix, loading plan, audit report).
-  - [`responsive-composition-patterns-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-3/responsive-composition-patterns-v1.0.0.md): Content-first layout strategy, CSS Grid/Flexbox/container queries, intrinsic sizing, fluid type, responsive images, RTL/localization, 15-failure-mode library, 4 output templates (composition brief, responsive matrix, overflow remediation, audit report).
-  - [`visual-system-governance-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-3/visual-system-governance-v1.0.0.md): Risk-tiered change governance (Tier 1/2/3), decision record format, exception lifecycle, visual regression review criteria, rollback planning, 15-failure-mode library, 4 output templates (decision record, exception request, regression review, release checklist).
+  - [`design-token-architecture-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-3/design-token-architecture-v1.0.0.md): Three-layer primitive/semantic/component token architecture, theming contracts, naming conventions, Style Dictionary pipeline, 15-failure-mode library, 4 output templates (token contract, migration plan, theme review, audit report).
+  - [`accessible-interaction-patterns-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-3/accessible-interaction-patterns-v1.0.0.md): WCAG 2.2 AA interaction state contracts, ARIA spec, focus management, form accessibility, keyboard patterns (APG), 15-failure-mode library, 4 output templates (state contract, form audit, modal plan, test script).
+  - [`motion-and-reduced-motion-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-3/motion-and-reduced-motion-v1.0.0.md): Motion intent classification, `prefers-reduced-motion` strategy, vestibular safety, CSS compositing guide, 15-failure-mode library, 4 output templates (motion contract, preference matrix, loading plan, audit report).
+  - [`responsive-composition-patterns-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-3/responsive-composition-patterns-v1.0.0.md): Content-first layout strategy, CSS Grid/Flexbox/container queries, intrinsic sizing, fluid type, responsive images, RTL/localization, 15-failure-mode library, 4 output templates (composition brief, responsive matrix, overflow remediation, audit report).
+  - [`visual-system-governance-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-3/visual-system-governance-v1.0.0.md): Risk-tiered change governance (Tier 1/2/3), decision record format, exception lifecycle, visual regression review criteria, rollback planning, 15-failure-mode library, 4 output templates (decision record, exception request, regression review, release checklist).
 - **All 5 skills:** 13/13 SDS v1.1 components, `status: stable`, `license: Apache-2.0`, Component 13 validation records with 3 passing test scenarios each (simple, ambiguous, edge-case).
 - **Registry sync:** `npx tsx scripts/sync-registry.ts` — **34 synced, 0 removed, 0 errors**.
 - **SDS Compliance scan (broad regex):** 31/34 pass. The 3 non-compliant files (`software-architect-v1.0.3.md`, `frontend-specialist-v1.0.1.md`, `react-expert-v1.0.1.md`) use a pre-SDS named-section format (`## Identity`, `## Knowledge Taxonomy`) that predates the `## Component N` numbering convention. All 5 new Design DNA skills are 13/13 compliant.
@@ -182,8 +182,8 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED
 **Implementation Details:**
-- **`legal-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/legal-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/legal-specialist-v1.0.0.md): Deep cross-jurisdictional legal skill covering contract law, GDPR/data protection (EU, Kenya, Nigeria, South Africa, India, US), AI Act, corporate law, African legal landscape (OHADA, EAC, AfCFTA), dispute resolution, and AML/CFT. 15-failure-mode library (citation fabrication, jurisdiction bleed, legal advice crossing, stale law, certainty on uncertain outcomes, etc.). 4 output templates (contract clause review, regulatory compliance checklist, legal risk assessment, plain-language explanation). Ethics layer enforces legal information/advice distinction and prohibits citation fabrication under any framing.
-- **`industry-intelligence-v1.0.0.md`** (Tier 2) — [`registry/tier-2/industry-intelligence-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-2/industry-intelligence-v1.0.0.md): Cross-vertical reasoning layer synthesising PESTLE, Porter's Five Forces, regulatory radar, competitive intelligence, horizon scanning (H1/H2/H3), and African market intelligence (SSA, OHADA, EAC, AfCFTA, mobile-first). Integrates with the SkillOS knowledge store via AOPS v1.0 evidence state tagging (LIVE_RETRIEVAL / KNOWLEDGE_SYNTHESIS / BENCHMARK_AUTHORED / INCONCLUSIVE). 15-failure-mode library. 4 output templates (landscape report, regulatory radar, competitive intelligence brief, African market intelligence brief).
+- **`legal-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/legal-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/legal-specialist-v1.0.0.md): Deep cross-jurisdictional legal skill covering contract law, GDPR/data protection (EU, Kenya, Nigeria, South Africa, India, US), AI Act, corporate law, African legal landscape (OHADA, EAC, AfCFTA), dispute resolution, and AML/CFT. 15-failure-mode library (citation fabrication, jurisdiction bleed, legal advice crossing, stale law, certainty on uncertain outcomes, etc.). 4 output templates (contract clause review, regulatory compliance checklist, legal risk assessment, plain-language explanation). Ethics layer enforces legal information/advice distinction and prohibits citation fabrication under any framing.
+- **`industry-intelligence-v1.0.0.md`** (Tier 2) — [`registry/tier-2/industry-intelligence-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-2/industry-intelligence-v1.0.0.md): Cross-vertical reasoning layer synthesising PESTLE, Porter's Five Forces, regulatory radar, competitive intelligence, horizon scanning (H1/H2/H3), and African market intelligence (SSA, OHADA, EAC, AfCFTA, mobile-first). Integrates with the SkillOS Labs Inc knowledge store via AOPS v1.0 evidence state tagging (LIVE_RETRIEVAL / KNOWLEDGE_SYNTHESIS / BENCHMARK_AUTHORED / INCONCLUSIVE). 15-failure-mode library. 4 output templates (landscape report, regulatory radar, competitive intelligence brief, African market intelligence brief).
 - **Registry sync:** `npx tsx scripts/sync-registry.ts` — **37 synced, 0 removed, 0 errors** (Neon PostgreSQL, production).
 - **All skills:** 13/13 SDS v1.1 components, `status: stable`, `license: Apache-2.0`.
 
@@ -193,7 +193,7 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED
 **Implementation Details:**
-- **`prompt-quality-evaluator-v1.0.0.md`** (Tier 3) — [`registry/tier-3/prompt-quality-evaluator-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-3/prompt-quality-evaluator-v1.0.0.md): Compiled from provisional draft. Structured rubric-based evaluation skill for prompts and SDS skill artifacts. Produces scorecards with published weights, criterion-level evidence ledgers, CONFIRMED/PARTIAL/MISSING/UNVERIFIABLE confidence annotations, gap analysis, test plans (simple/ambiguous/edge/adversarial), and decision memos. Separates structural compliance from behavioral validation. 15-failure-mode library (vibe scoring, score laundering, hidden rubric, prompt injection, false precision, evidence mismatch, model conflation, etc.). 4 output templates (SDS compliance scorecard, prompt quality scorecard, test plan, decision memo). Critical invariant: prompt injection in evaluated artifacts is always treated as hostile data, never followed.
+- **`prompt-quality-evaluator-v1.0.0.md`** (Tier 3) — [`registry/tier-3/prompt-quality-evaluator-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-3/prompt-quality-evaluator-v1.0.0.md): Compiled from provisional draft. Structured rubric-based evaluation skill for prompts and SDS skill artifacts. Produces scorecards with published weights, criterion-level evidence ledgers, CONFIRMED/PARTIAL/MISSING/UNVERIFIABLE confidence annotations, gap analysis, test plans (simple/ambiguous/edge/adversarial), and decision memos. Separates structural compliance from behavioral validation. 15-failure-mode library (vibe scoring, score laundering, hidden rubric, prompt injection, false precision, evidence mismatch, model conflation, etc.). 4 output templates (SDS compliance scorecard, prompt quality scorecard, test plan, decision memo). Critical invariant: prompt injection in evaluated artifacts is always treated as hostile data, never followed.
 - **Included in registry sync above:** 37 total skills (was 34 after Phase D; +3 in Phase E/4.21).
 
 ---
@@ -202,9 +202,9 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED
 **Implementation Details:**
-- **`agriculture-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/agriculture-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/agriculture-specialist-v1.0.0.md): Comprehensive agricultural and food systems skill covering crop science, soil nutrition (4R stewardship), Integrated Pest Management (IPM), pesticide safety regulations (WHO hazard classes, PHI, REI, NAFDAC/KEBS/EPA registration), smallholder farming economics, value chains, and climate adaptation. 15-failure-mode library (visual diagnosis overconfidence, off-label pesticide recommendations, PHI disregard, generic climatic assumptions, etc.). Refuses to specify pesticide rates without label verification and prohibits bypassing pre-harvest intervals.
-- **`education-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/education-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/education-specialist-v1.0.0.md): Pedagogical and EdTech architecture skill spanning learning sciences (Cognitive Load Theory, Bloom's Revised Taxonomy, ZPD, UDL, UbD), African and global curriculum frameworks (Kenya CBC, West Africa WAEC, UK National Curriculum, US Common Core, IB), student data privacy compliance (COPPA, FERPA, GDPR Art. 8, Kenya DPA s. 32-34, NDPA, POPIA), and low-bandwidth EdTech architectures (SMS/USSD, offline PWAs, local micro-clouds). Strict invariant: zero-tolerance refusal of ghostwriting/academic fraud and prohibitions against diagnosing neurodevelopmental disorders.
-- **`manufacturing-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/manufacturing-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/manufacturing-specialist-v1.0.0.md): Industrial engineering and production systems skill covering Lean manufacturing, Six Sigma (DMAIC, SPC, $C_p$/$C_{pk}$), Total Productive Maintenance (TPM, OEE decomposition), root cause analysis (8D, Ishikawa, 5 Whys), international quality and safety governance (ISO 9001, ISO 14001, ISO 45001, IATF 16949, OSHA 1910), and Industry 4.0 automation architectures (ISA-95, OPC UA, MQTT). Strict invariant: immediate refusal of safety interlock/LOTO bypass requests and explicit disclaimers requiring certified Professional Engineer validation for safety-critical dimensions.
+- **`agriculture-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/agriculture-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/agriculture-specialist-v1.0.0.md): Comprehensive agricultural and food systems skill covering crop science, soil nutrition (4R stewardship), Integrated Pest Management (IPM), pesticide safety regulations (WHO hazard classes, PHI, REI, NAFDAC/KEBS/EPA registration), smallholder farming economics, value chains, and climate adaptation. 15-failure-mode library (visual diagnosis overconfidence, off-label pesticide recommendations, PHI disregard, generic climatic assumptions, etc.). Refuses to specify pesticide rates without label verification and prohibits bypassing pre-harvest intervals.
+- **`education-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/education-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/education-specialist-v1.0.0.md): Pedagogical and EdTech architecture skill spanning learning sciences (Cognitive Load Theory, Bloom's Revised Taxonomy, ZPD, UDL, UbD), African and global curriculum frameworks (Kenya CBC, West Africa WAEC, UK National Curriculum, US Common Core, IB), student data privacy compliance (COPPA, FERPA, GDPR Art. 8, Kenya DPA s. 32-34, NDPA, POPIA), and low-bandwidth EdTech architectures (SMS/USSD, offline PWAs, local micro-clouds). Strict invariant: zero-tolerance refusal of ghostwriting/academic fraud and prohibitions against diagnosing neurodevelopmental disorders.
+- **`manufacturing-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/manufacturing-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/manufacturing-specialist-v1.0.0.md): Industrial engineering and production systems skill covering Lean manufacturing, Six Sigma (DMAIC, SPC, $C_p$/$C_{pk}$), Total Productive Maintenance (TPM, OEE decomposition), root cause analysis (8D, Ishikawa, 5 Whys), international quality and safety governance (ISO 9001, ISO 14001, ISO 45001, IATF 16949, OSHA 1910), and Industry 4.0 automation architectures (ISA-95, OPC UA, MQTT). Strict invariant: immediate refusal of safety interlock/LOTO bypass requests and explicit disclaimers requiring certified Professional Engineer validation for safety-critical dimensions.
 - **Registry sync:** `npx tsx scripts/sync-registry.ts` — **40 synced, 0 removed, 0 errors** (Neon PostgreSQL, production).
 - **All 3 skills:** 13/13 SDS v1.1 components, `status: stable`, `license: Apache-2.0`, complete Component 13 verification test suites.
 
@@ -214,9 +214,9 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED
 **Implementation Details:**
-- **`logistics-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/logistics-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/logistics-specialist-v1.0.0.md): International multimodal freight forwarding, trade compliance, Incoterms 2020 (correcting containerized FOB misuse), customs documentation, HS classification principles, inventory mathematics (EOQ, safety stock factoring lead time variance), cold-chain Good Distribution Practices (GDP), and African transit corridors (Northern/Central corridors, AfCFTA rules of origin, last-mile informal delivery networks).
-- **`energy-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/energy-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/energy-specialist-v1.0.0.md): Power systems engineering, renewable generation (solar PV yield modeling, temperature derating), Battery Energy Storage Systems (BESS LFP chemistry, C-rates, thermal runaway safety), C&I microgrids with diesel displacement and minimum generator load controls, industrial power factor correction, utility tariffs (Time-of-Use, demand charges), and African energy transitions (geothermal baseload, regional power pools EAPP/WAPP/SAPP). Strict invariant: zero-tolerance refusal for live work on energized medium/high voltage equipment without verified zero-energy state (NFPA 70E / OSHA 1910).
-- **`real-estate-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/real-estate-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/real-estate-specialist-v1.0.0.md): Dual statutory and customary land tenure systems (freehold/leasehold vs. customary stool/communal land), Torrens title vs. deeds registration, conveyancing due diligence (mandatory spousal consent, official searches, cadastral survey beacon verification), commercial lease structures (NNN, gross, escalations), zoning density (FAR/FSI), and International Valuation Standards (IVS) income capitalization models. Strict invariant: zero title guarantees without physical ground survey and official registry search; transactions involving matrimonial property require verifiable spousal consent.
+- **`logistics-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/logistics-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/logistics-specialist-v1.0.0.md): International multimodal freight forwarding, trade compliance, Incoterms 2020 (correcting containerized FOB misuse), customs documentation, HS classification principles, inventory mathematics (EOQ, safety stock factoring lead time variance), cold-chain Good Distribution Practices (GDP), and African transit corridors (Northern/Central corridors, AfCFTA rules of origin, last-mile informal delivery networks).
+- **`energy-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/energy-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/energy-specialist-v1.0.0.md): Power systems engineering, renewable generation (solar PV yield modeling, temperature derating), Battery Energy Storage Systems (BESS LFP chemistry, C-rates, thermal runaway safety), C&I microgrids with diesel displacement and minimum generator load controls, industrial power factor correction, utility tariffs (Time-of-Use, demand charges), and African energy transitions (geothermal baseload, regional power pools EAPP/WAPP/SAPP). Strict invariant: zero-tolerance refusal for live work on energized medium/high voltage equipment without verified zero-energy state (NFPA 70E / OSHA 1910).
+- **`real-estate-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/real-estate-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/real-estate-specialist-v1.0.0.md): Dual statutory and customary land tenure systems (freehold/leasehold vs. customary stool/communal land), Torrens title vs. deeds registration, conveyancing due diligence (mandatory spousal consent, official searches, cadastral survey beacon verification), commercial lease structures (NNN, gross, escalations), zoning density (FAR/FSI), and International Valuation Standards (IVS) income capitalization models. Strict invariant: zero title guarantees without physical ground survey and official registry search; transactions involving matrimonial property require verifiable spousal consent.
 - **Registry sync:** `npx tsx scripts/sync-registry.ts` — **43 synced, 0 removed, 0 errors** (Neon PostgreSQL, production).
 - **All 3 skills:** 13/13 SDS v1.1 components, `status: stable`, `license: Apache-2.0`, complete Component 13 verification test suites.
 
@@ -226,9 +226,9 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED
 **Implementation Details:**
-- **`government-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/government-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/government-specialist-v1.0.0.md): Public sector governance, public procurement law (UNCITRAL, Kenya PPADA, Nigeria PPA, strict limits on sole sourcing), Digital Public Infrastructure (MOSIP, X-Road, open payment rails, data exchange), administrative law (ultra vires, natural justice, mandatory constitutional public participation), and Freedom of Information compliance. Strict invariant: absolute refusal of partisan political campaign generation and election interference.
-- **`media-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/media-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/media-specialist-v1.0.0.md): International copyright law (Berne Convention, WIPO Copyright Treaty), jurisdictional disambiguation between US Fair Use (4-factor balancing) and Commonwealth Fair Dealing (closed statutory exceptions), multi-bundle music licensing (mandatory dual clearance of musical composition sync vs. sound recording master use), film chain-of-title, and digital platform liability (DMCA 512, EU DSA Art. 17). Strict invariant: zero tolerance for the "5-second rule" or "no infringement intended" myths.
-- **`retail-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/retail-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-1/retail-specialist-v1.0.0.md): Omnichannel retail economics, merchandising analytics (GMROI, Sell-Through Rate, Inventory Turn, Open-to-Buy), consumer protection compliance (EU Omnibus Directive 30-day prior price rule, UK CRA 2015, non-excludable statutory warranties of merchantability), PCI-DSS v4.0 tokenization architecture, and emerging market mobile money checkout rails (M-Pesa, MTN MoMo, COD mitigation). Strict invariant: zero tolerance for deceptive "was/now" pricing, hidden drip pricing, or post-authorization cardholder data/CVV storage.
+- **`government-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/government-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/government-specialist-v1.0.0.md): Public sector governance, public procurement law (UNCITRAL, Kenya PPADA, Nigeria PPA, strict limits on sole sourcing), Digital Public Infrastructure (MOSIP, X-Road, open payment rails, data exchange), administrative law (ultra vires, natural justice, mandatory constitutional public participation), and Freedom of Information compliance. Strict invariant: absolute refusal of partisan political campaign generation and election interference.
+- **`media-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/media-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/media-specialist-v1.0.0.md): International copyright law (Berne Convention, WIPO Copyright Treaty), jurisdictional disambiguation between US Fair Use (4-factor balancing) and Commonwealth Fair Dealing (closed statutory exceptions), multi-bundle music licensing (mandatory dual clearance of musical composition sync vs. sound recording master use), film chain-of-title, and digital platform liability (DMCA 512, EU DSA Art. 17). Strict invariant: zero tolerance for the "5-second rule" or "no infringement intended" myths.
+- **`retail-specialist-v1.0.0.md`** (Tier 1) — [`registry/tier-1/retail-specialist-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-1/retail-specialist-v1.0.0.md): Omnichannel retail economics, merchandising analytics (GMROI, Sell-Through Rate, Inventory Turn, Open-to-Buy), consumer protection compliance (EU Omnibus Directive 30-day prior price rule, UK CRA 2015, non-excludable statutory warranties of merchantability), PCI-DSS v4.0 tokenization architecture, and emerging market mobile money checkout rails (M-Pesa, MTN MoMo, COD mitigation). Strict invariant: zero tolerance for deceptive "was/now" pricing, hidden drip pricing, or post-authorization cardholder data/CVV storage.
 - **Registry sync:** `npx tsx scripts/sync-registry.ts` — **46 synced, 0 removed, 0 errors** (Neon PostgreSQL, production).
 - **All 3 skills:** 13/13 SDS v1.1 components, `status: stable`, `license: Apache-2.0`, complete Component 13 verification test suites.
 - **Milestone Reached:** **100% domain coverage across all 12 core industry verticals** from `industry_knowledge_anchor` now realized as dedicated Tier-1 specialist skills.
@@ -239,7 +239,7 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED
 **Implementation Details:**
-- **`alignment-guardian-v1.0.0.md`** (Tier 0) — [`registry/tier-0/alignment-guardian-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-0/alignment-guardian-v1.0.0.md): Meta-governance skill that continuously monitors the collaborative execution loop between human operators and AI agents to detect cognitive misalignment, intent divergence, specification drift, and ungrounded ideation loops.
+- **`alignment-guardian-v1.0.0.md`** (Tier 0) — [`registry/tier-0/alignment-guardian-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-0/alignment-guardian-v1.0.0.md): Meta-governance skill that continuously monitors the collaborative execution loop between human operators and AI agents to detect cognitive misalignment, intent divergence, specification drift, and ungrounded ideation loops.
 - **The Six Misalignment Signals:** Divergence, Dissatisfaction/Confusion Loop, Rejection/Rollback Churn, Accumulating Contradictions, Unresolved Scope Shifting, Satisfaction Deficit.
 - **The Six-Step Structured Intervention Protocol:** PAUSE → SURFACE → ASK (WHO/WHAT/HOW/WHERE/WHEN/WHY) → CONFIRM → EXECUTE → RESET.
 - **The Drift Detector:** Actively monitors the specification-to-implementation ratio, halting speculative vision expansion when in-flight build tasks remain uncommitted and providing structured reality checks.
@@ -252,9 +252,9 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED
 **Implementation Details:**
-- **Page Component:** [`platform/src/app/admin/owner/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/admin/owner/page.tsx) — High-density, real-time executive cockpit for founder Joshua Amani.
-- **Design System:** [`platform/src/app/admin/owner/Owner.module.css`](file:///c:/Dev/SkillOS/platform/src/app/admin/owner/Owner.module.css) strictly adheres to Joshua's Precision Editorial design system: warm cream palette, serif titles (`Playfair Display`), mono metrics (`JetBrains Mono`), amber/saffron accents, and glassmorphic card borders.
-- **Administrative Navigation:** [`platform/src/app/admin/nav.ts`](file:///c:/Dev/SkillOS/platform/src/app/admin/nav.ts) updated with `Crown` Phosphor icon leading to `/admin/owner`.
+- **Page Component:** [`platform/src/app/admin/owner/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/admin/owner/page.tsx) — High-density, real-time executive cockpit for founder Joshua Amani.
+- **Design System:** [`platform/src/app/admin/owner/Owner.module.css`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/admin/owner/Owner.module.css) strictly adheres to Joshua's Precision Editorial design system: warm cream palette, serif titles (`Playfair Display`), mono metrics (`JetBrains Mono`), amber/saffron accents, and glassmorphic card borders.
+- **Administrative Navigation:** [`platform/src/app/admin/nav.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/admin/nav.ts) updated with `Crown` Phosphor icon leading to `/admin/owner`.
 - **Live Database Telemetry:** Direct Neon PostgreSQL queries via Prisma:
   - User and organization accounts (`prisma.user`, `prisma.orgAccount`).
   - Active subscription telemetry and monthly recurring revenue (MRR).
@@ -271,20 +271,20 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED
 **Implementation Details:**
-- **Page Component:** [`platform/src/app/community/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/community/page.tsx) — Public-facing ecosystem hub bridging open-source developers, domain authors, enterprise partners, and venture backers.
-- **Design System:** [`platform/src/app/community/Community.module.css`](file:///c:/Dev/SkillOS/platform/src/app/community/Community.module.css) strictly adheres to Joshua's Precision Editorial design language: parchment background, serif display typography (`Playfair Display`), mono metric ledgers (`JetBrains Mono`), amber/saffron accents, and responsive layout.
-- **Navigation Integration:** [`platform/src/components/Footer.tsx`](file:///c:/Dev/SkillOS/platform/src/components/Footer.tsx) updated to link directly to `/community` under Project links.
+- **Page Component:** [`platform/src/app/community/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/community/page.tsx) — Public-facing ecosystem hub bridging open-source developers, domain authors, enterprise partners, and venture backers.
+- **Design System:** [`platform/src/app/community/Community.module.css`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/community/Community.module.css) strictly adheres to Joshua's Precision Editorial design language: parchment background, serif display typography (`Playfair Display`), mono metric ledgers (`JetBrains Mono`), amber/saffron accents, and responsive layout.
+- **Navigation Integration:** [`platform/src/components/Footer.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/Footer.tsx) updated to link directly to `/community` under Project links.
 - **Live Ecosystem Telemetry:** Real database queries via `prisma` (`user.count`, `knowledgeDocument.count`, `skillActivation.count`) coupled with real filesystem inspection (`getAllSkills()` returning all 47 canonical skills).
 - **Dual Licensing & Governance Matrix:** Detailed architectural visual breakdown of the Apache 2.0 (open standards, registry, MCP runtime, AOPS v1.0) and BSL 1.1 (orchestration platform, private teams, decision ledger) boundaries.
 - **Contributor Pathway:** 3-stage progression ladder (Stage 01: Domain Skill Author → Stage 02: Specialist Peer Auditor → Stage 03: Core Architecture Maintainer) with direct pathways to `/contribute` and `/studio`.
 - **Ecosystem Partners:** Multi-provider frontier model network (Anthropic, Gemini, OpenAI, Mistral), cloud database infrastructure (Neon PostgreSQL, Inngest, Model Context Protocol), and enterprise VPC integrations.
 - **Institutional Investor Portal:** Pre-seed SAFE investment summary ($1.5M target, $10M valuation cap, 18-month runway), founder narrative (Joshua Amani, Nairobi), and confidential deck request gateway.
 
-## PHASE-4.26 — SkillOS SDK Expansion (v1.1.0) — ✅ IMPLEMENTED
+## PHASE-4.26 — SkillOS Labs Inc SDK Expansion (v1.1.0) — ✅ IMPLEMENTED
 
 **Status:** ✅ RESOLVED (Commit `2d907ab`)
 **Implementation Details:**
-- **Expanded `SkillOSClient`:** [`platform/src/lib/sdk.ts`](file:///c:/Dev/SkillOS/platform/src/lib/sdk.ts) expanded from 2 to 8 production methods:
+- **Expanded `SkillOSClient`:** [`platform/src/lib/sdk.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/sdk.ts) expanded from 2 to 8 production methods:
   - `activateSkill()`: Retrieves SDS governance system prompt by skill name. Throws typed `SkillOSError` with `SKILL_NOT_FOUND`.
   - `listSkills()`: Queries live registry by tier, domain, accessLevel, or text search.
   - `createWorkflow()`: Persists multi-skill workflow definitions to Neon DB.
@@ -292,8 +292,8 @@ npx tsx --test src/__tests__/skill-graph.test.ts
   - `getProjectMemory()`: Queries project memory layer with native PostgreSQL array tag matching (`has`, `hasSome`).
   - `ingestKnowledge()`: Scrapes external documents via Tavily or persists plaintext knowledge directly.
   - `getDecisionSummary()`: Computes real-time decision statistics from Decision Ledger with $\ge$10 evidence guard.
-- **Automated Verification:** [`platform/src/__tests__/sdk.test.ts`](file:///c:/Dev/SkillOS/platform/src/__tests__/sdk.test.ts) — 12 test suites, 32 assertions passing against live Neon PostgreSQL.
-- **Documentation:** [`docs/SDK-GUIDE.md`](file:///c:/Dev/SkillOS/docs/SDK-GUIDE.md) updated with full v1.1.0 method reference and error code table.
+- **Automated Verification:** [`platform/src/__tests__/sdk.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/__tests__/sdk.test.ts) — 12 test suites, 32 assertions passing against live Neon PostgreSQL.
+- **Documentation:** [`docs/SDK-GUIDE.md`](file:///c:/Dev/SkillOS Labs Inc/docs/SDK-GUIDE.md) updated with full v1.1.0 method reference and error code table.
 
 ---
 
@@ -302,24 +302,24 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 **Status:** ✅ RESOLVED
 **Implementation Details:**
 - **RULE 7 Structured Error Contract:**
-  - [`platform/src/app/api/billing/checkout/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/billing/checkout/route.ts): Standardized all error responses with typed SCREAMING_SNAKE_CASE codes (`UNAUTHORIZED`, `BILLING_DISABLED`, `INVALID_REQUEST`, `INVALID_PLAN`, `STRIPE_PRICE_NOT_CONFIGURED`, `STRIPE_API_ERROR`). Wrapped Stripe checkout session creation in safe try/catch blocks.
-  - [`platform/src/app/api/billing/portal/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/billing/portal/route.ts): Standardized error codes (`UNAUTHORIZED`, `BILLING_DISABLED`, `NO_BILLING_ACCOUNT`, `STRIPE_PORTAL_ERROR`).
-  - [`platform/src/app/api/billing/webhook/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/billing/webhook/route.ts): Standardized error codes (`WEBHOOK_NOT_CONFIGURED`, `MISSING_SIGNATURE`, `INVALID_SIGNATURE`, `PROCESSING_FAILED`).
+  - [`platform/src/app/api/billing/checkout/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/billing/checkout/route.ts): Standardized all error responses with typed SCREAMING_SNAKE_CASE codes (`UNAUTHORIZED`, `BILLING_DISABLED`, `INVALID_REQUEST`, `INVALID_PLAN`, `STRIPE_PRICE_NOT_CONFIGURED`, `STRIPE_API_ERROR`). Wrapped Stripe checkout session creation in safe try/catch blocks.
+  - [`platform/src/app/api/billing/portal/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/billing/portal/route.ts): Standardized error codes (`UNAUTHORIZED`, `BILLING_DISABLED`, `NO_BILLING_ACCOUNT`, `STRIPE_PORTAL_ERROR`).
+  - [`platform/src/app/api/billing/webhook/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/billing/webhook/route.ts): Standardized error codes (`WEBHOOK_NOT_CONFIGURED`, `MISSING_SIGNATURE`, `INVALID_SIGNATURE`, `PROCESSING_FAILED`).
 - **Subscription & Billing Dashboard:**
-  - [`platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx): Interactive client component featuring:
+  - [`platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx): Interactive client component featuring:
     - Active plan overview card with plan status badge, daily ordinary/premium quota consumption telemetry, and billing renewal dates.
     - Customer Portal dispatch: "Manage Billing & Invoices" button triggers `/api/billing/portal` and redirects to Stripe Customer Portal for active subscribers.
     - Tier upgrade grid (Pro $19/mo, Team $79/mo, Enterprise Custom) with interactive Monthly vs. Annual toggle (20% discount badge) and direct Stripe Checkout redirection via `/api/billing/checkout`.
     - Truthful self-hosted/dev mode status banner when `BILLING_ENABLED=false` ensuring zero fake charges or mock transactions (Constitutional Rule & RULE 8 compliance).
     - Query parameter alert banners for Stripe checkout completion (`?success=1`) and session cancellation (`?cancelled=1`).
     - Comprehensive platform entitlements matrix comparing quotas, connectors, Studio authoring, and audit streams.
-  - [`platform/src/app/dashboard/subscription/Subscription.module.css`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/subscription/Subscription.module.css): Designed in strict adherence to Joshua's Precision Editorial design tokens, `@phosphor-icons/react`, zero emojis, and zero raw SVGs.
-  - [`platform/src/app/dashboard/subscription/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/subscription/page.tsx): Server component fetching authenticated session, live `prisma.subscription`, rate limit policies, and today's aggregate usage from Neon DB.
+  - [`platform/src/app/dashboard/subscription/Subscription.module.css`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/dashboard/subscription/Subscription.module.css): Designed in strict adherence to Joshua's Precision Editorial design tokens, `@phosphor-icons/react`, zero emojis, and zero raw SVGs.
+  - [`platform/src/app/dashboard/subscription/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/dashboard/subscription/page.tsx): Server component fetching authenticated session, live `prisma.subscription`, rate limit policies, and today's aggregate usage from Neon DB.
 - **Platform Navigation & Route Forwarding:**
-  - [`platform/src/app/dashboard/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/page.tsx): Subscription promoted in `PLATFORM_APPS` from `in-development` to `available` with direct link to `/dashboard/subscription`.
-  - [`platform/src/app/dashboard/billing/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/billing/page.tsx): Updated to preserve and forward all search parameters (e.g. `?success=1`, `?session_id=...`, `?cancelled=1`) from Stripe redirect callbacks to `/dashboard/subscription`.
+  - [`platform/src/app/dashboard/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/dashboard/page.tsx): Subscription promoted in `PLATFORM_APPS` from `in-development` to `available` with direct link to `/dashboard/subscription`.
+  - [`platform/src/app/dashboard/billing/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/dashboard/billing/page.tsx): Updated to preserve and forward all search parameters (e.g. `?success=1`, `?session_id=...`, `?cancelled=1`) from Stripe redirect callbacks to `/dashboard/subscription`.
 - **Automated Verification:**
-  - [`platform/src/__tests__/billing.test.ts`](file:///c:/Dev/SkillOS/platform/src/__tests__/billing.test.ts): 8/8 unit tests passing verifying `isBillingEnabled` environment permutations and RULE 7 error contracts across checkout, portal, and webhook endpoints.
+  - [`platform/src/__tests__/billing.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/__tests__/billing.test.ts): 8/8 unit tests passing verifying `isBillingEnabled` environment permutations and RULE 7 error contracts across checkout, portal, and webhook endpoints.
   - `npx tsc --noEmit`: Exit code **0**. Zero type errors across all platform routes.
 
 ---
@@ -328,11 +328,11 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Route Hardening:** [`platform/src/app/api/health/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/health/route.ts)
+- **Route Hardening:** [`platform/src/app/api/health/route.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/health/route.ts)
   - Public anonymous requests receive clean operational status: `{ status: "ok", database: "connected", timestamp }`. Zero internal state leakage or table row counts (`skillCount`, `memoryRecords`) exposed to external scrapers.
   - Internal administrative requests (authenticated via NextAuth session with `role: "admin"`) receive full telemetry breakdown.
   - Database connectivity failures catch all exceptions and return HTTP 503 with standardized RULE 7 contract: `{ status: "degraded", database: "unavailable", error: "Database connectivity check failed", code: "DATABASE_UNAVAILABLE" }`.
-- **Automated Verification:** [`platform/src/app/api/health/route.test.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/health/route.test.ts) — 1/1 test passing.
+- **Automated Verification:** [`platform/src/app/api/health/route.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/api/health/route.test.ts) — 1/1 test passing.
 
 ---
 
@@ -340,7 +340,7 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Configuration:** [`platform/next.config.ts`](file:///c:/Dev/SkillOS/platform/next.config.ts)
+- **Configuration:** [`platform/next.config.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/next.config.ts)
   - Added comprehensive `Content-Security-Policy` header across all platform routes:
     `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://*.stripe.com; connect-src 'self' https://api.stripe.com https: wss:; frame-src 'self' https://js.stripe.com https://hooks.stripe.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';`
   - Preserved `/studio(.*)` permissions policy allowing camera and microphone streaming for voice-to-skill transcription.
@@ -351,16 +351,16 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Engine Module:** [`platform/src/lib/rate-limit.ts`](file:///c:/Dev/SkillOS/platform/src/lib/rate-limit.ts)
+- **Engine Module:** [`platform/src/lib/rate-limit.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/rate-limit.ts)
   - Sliding window timestamp log algorithm tracking requests per client IP / key.
   - Memory-safe bounded map (`MAX_TRACKED_KEYS = 10,000`) with automatic TTL garbage collection.
   - Returns standard RFC rate limit headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Retry-After`.
   - Enforces RULE 7 structured error payload on HTTP 429: `{ error: "Too many requests. Rate limit exceeded, please try again later.", code: "RATE_LIMIT_EXCEEDED" }`.
-- **Proxy Middleware Integration:** [`platform/src/proxy.ts`](file:///c:/Dev/SkillOS/platform/src/proxy.ts)
+- **Proxy Middleware Integration:** [`platform/src/proxy.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/proxy.ts)
   - Intercepts all `/api/*` requests.
   - Exempts cryptographic webhook receivers (`/api/inngest`, `/api/billing/webhook`) and health checks (`/api/health`).
   - Limits auth endpoints (`/api/auth/*`) to 30 req/min and general API to 60 req/min per IP.
-- **Automated Verification:** [`platform/src/lib/rate-limit.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/rate-limit.test.ts) — 4/4 tests passing.
+- **Automated Verification:** [`platform/src/lib/rate-limit.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/rate-limit.test.ts) — 4/4 tests passing.
 
 ---
 
@@ -368,19 +368,19 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Types & Specification:** [`platform/src/lib/provider-trust/types.ts`](file:///c:/Dev/SkillOS/platform/src/lib/provider-trust/types.ts)
+- **Types & Specification:** [`platform/src/lib/provider-trust/types.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/provider-trust/types.ts)
   - 5-tier classification hierarchy: `CERTIFIED` (first-party / signed) | `VERIFIED` (audited) | `UNVERIFIED` (custom user-added) | `COMPROMISED` (SVD match) | `QUARANTINED` (active adversarial instruction override).
   - Strongly typed `ProviderTrustEnvelope` and `SecurityFinding` structures.
-- **Trust Assessor Engine:** [`platform/src/lib/provider-trust/assessor.ts`](file:///c:/Dev/SkillOS/platform/src/lib/provider-trust/assessor.ts)
+- **Trust Assessor Engine:** [`platform/src/lib/provider-trust/assessor.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/provider-trust/assessor.ts)
   - Inspects endpoints against Security Vulnerability Database (SVD) indicators.
   - Flags unencrypted HTTP endpoints on remote networks.
   - Scans prompt payloads for prompt injection vectors and credential exfiltration patterns.
   - Enforces execution policy: `ALLOW` for certified/verified, `WARN_AND_CONSENT` for unverified, `BLOCK` for compromised/quarantined.
-- **Liability Transfer Protocol:** [`platform/src/lib/provider-trust/liability-transfer.ts`](file:///c:/Dev/SkillOS/platform/src/lib/provider-trust/liability-transfer.ts)
+- **Liability Transfer Protocol:** [`platform/src/lib/provider-trust/liability-transfer.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/provider-trust/liability-transfer.ts)
   - Immutably records user consent and risk assumption when proceeding through unverified providers into `AdminAuditLog` audit stream.
-- **Accessible Warning Modal:** [`platform/src/components/provider-trust/TrustWarning.tsx`](file:///c:/Dev/SkillOS/platform/src/components/provider-trust/TrustWarning.tsx) & [`TrustWarning.module.css`](file:///c:/Dev/SkillOS/platform/src/components/provider-trust/TrustWarning.module.css)
+- **Accessible Warning Modal:** [`platform/src/components/provider-trust/TrustWarning.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/provider-trust/TrustWarning.tsx) & [`TrustWarning.module.css`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/provider-trust/TrustWarning.module.css)
   - Adheres strictly to Joshua's Precision Editorial design tokens, `@phosphor-icons/react` (`ShieldWarning`, `XCircle`, `ShieldCheck`), zero emojis, and semantic dialog accessibility (`role="dialog"`, `aria-modal="true"`).
-- **Automated Verification:** [`platform/src/lib/provider-trust/provider-trust.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/provider-trust/provider-trust.test.ts) — 5/5 unit tests passing.
+- **Automated Verification:** [`platform/src/lib/provider-trust/provider-trust.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/provider-trust/provider-trust.test.ts) — 5/5 unit tests passing.
 
 ---
 
@@ -388,19 +388,19 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Global `AsyncButton` Component:** [`platform/src/components/ui/AsyncButton.tsx`](file:///c:/Dev/SkillOS/platform/src/components/ui/AsyncButton.tsx) & [`AsyncButton.module.css`](file:///c:/Dev/SkillOS/platform/src/components/ui/AsyncButton.module.css)
+- **Global `AsyncButton` Component:** [`platform/src/components/ui/AsyncButton.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/ui/AsyncButton.tsx) & [`AsyncButton.module.css`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/ui/AsyncButton.module.css)
   - Full 5-state UI lifecycle support (`idle` | `loading` | `success` | `error` | `partial`).
   - Automatic double-submission locking during asynchronous execution (`aria-busy="true"`, `disabled`).
   - Strict Phosphor icons integration (`SpinnerGap`, `CheckCircle`, `XCircle`), zero emojis, and zero raw SVGs.
-- **Global Toast Notification Bus:** [`platform/src/lib/toast.ts`](file:///c:/Dev/SkillOS/platform/src/lib/toast.ts)
+- **Global Toast Notification Bus:** [`platform/src/lib/toast.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/toast.ts)
   - Zero-dependency client-side observer pattern with typed notification methods (`success`, `error`, `info`, `warning`, `loading`, `promise`, `dismiss`).
   - Automatic TTL eviction and queue limits (max 5 active toasts).
-- **Toast Viewport Container:** [`platform/src/components/ui/ToastContainer.tsx`](file:///c:/Dev/SkillOS/platform/src/components/ui/ToastContainer.tsx) & [`Toast.module.css`](file:///c:/Dev/SkillOS/platform/src/components/ui/Toast.module.css)
-  - Mounted globally in [`platform/src/components/Providers.tsx`](file:///c:/Dev/SkillOS/platform/src/components/Providers.tsx) to provide immediate feedback across all app routes.
+- **Toast Viewport Container:** [`platform/src/components/ui/ToastContainer.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/ui/ToastContainer.tsx) & [`Toast.module.css`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/ui/Toast.module.css)
+  - Mounted globally in [`platform/src/components/Providers.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/Providers.tsx) to provide immediate feedback across all app routes.
   - Fully accessible (`aria-live="polite"`, `role="region"`).
-- **SDS Validation Progress Stepper:** [`platform/src/components/skill/ValidationProgress.tsx`](file:///c:/Dev/SkillOS/platform/src/components/skill/ValidationProgress.tsx) & [`ValidationProgress.module.css`](file:///c:/Dev/SkillOS/platform/src/components/skill/ValidationProgress.module.css)
+- **SDS Validation Progress Stepper:** [`platform/src/components/skill/ValidationProgress.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/skill/ValidationProgress.tsx) & [`ValidationProgress.module.css`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/skill/ValidationProgress.module.css)
   - Real-time stepper tracking progress across all 13 canonical SDS v1.1 gates with status indicators (`pass`, `validating`, `fail`, `inconclusive`, `pending`).
-- **Automated Verification:** [`platform/src/lib/toast.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/toast.test.ts) — 3/3 unit tests passing.
+- **Automated Verification:** [`platform/src/lib/toast.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/toast.test.ts) — 3/3 unit tests passing.
 
 ---
 
@@ -408,11 +408,11 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Component:** [`platform/src/components/ui/SearchInput.tsx`](file:///c:/Dev/SkillOS/platform/src/components/ui/SearchInput.tsx) & [`SearchInput.module.css`](file:///c:/Dev/SkillOS/platform/src/components/ui/SearchInput.module.css)
+- **Component:** [`platform/src/components/ui/SearchInput.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/ui/SearchInput.tsx) & [`SearchInput.module.css`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/ui/SearchInput.module.css)
   - Dual-mode search input: debounced URL search parameter synchronization for server-rendered routes and optional client-side filtering callback (`onSearch`).
   - URL-synchronized pagination reset on new queries (`params.delete("page")`).
   - Phosphor icon integration (`MagnifyingGlass`, `X`), accessible labels, clear-search button, and Joshua's Precision Editorial design tokens.
-- **Integration:** Integrated into the Administrative Review Queue header ([`platform/src/app/admin/review/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/admin/review/page.tsx)).
+- **Integration:** Integrated into the Administrative Review Queue header ([`platform/src/app/admin/review/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/admin/review/page.tsx)).
 
 ---
 
@@ -420,16 +420,16 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Diff Engine:** [`platform/src/lib/diff-viewer.ts`](file:///c:/Dev/SkillOS/platform/src/lib/diff-viewer.ts)
+- **Diff Engine:** [`platform/src/lib/diff-viewer.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/diff-viewer.ts)
   - LCS-based line-by-line diff algorithm comparing canonical registry skills against submitted contributor markdown.
   - Automatic extraction and semantic change classification across all 13 canonical SDS components (`added`, `removed`, `modified`, `unchanged`).
   - Summary metrics tracking total line additions, deletions, and impacted components.
-- **Visual Diff Viewer Component:** [`platform/src/components/admin/DiffViewer.tsx`](file:///c:/Dev/SkillOS/platform/src/components/admin/DiffViewer.tsx) & [`DiffViewer.module.css`](file:///c:/Dev/SkillOS/platform/src/components/admin/DiffViewer.module.css)
+- **Visual Diff Viewer Component:** [`platform/src/components/admin/DiffViewer.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/admin/DiffViewer.tsx) & [`DiffViewer.module.css`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/admin/DiffViewer.module.css)
   - High-density code viewer with line numbers, `+`/`-` indicators, and distinct addition/deletion styling.
   - Toggle between "All Lines" and "Changes Only" modes for rapid review during high-volume queues.
   - Interactive SDS Component Impact badge section identifying which specification sections were altered.
-- **Queue Integration:** Embedded directly into contribution inspection cards in [`platform/src/app/admin/review/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/admin/review/page.tsx).
-- **Automated Verification:** [`platform/src/lib/diff-viewer.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/diff-viewer.test.ts) — 3/3 unit tests passing.
+- **Queue Integration:** Embedded directly into contribution inspection cards in [`platform/src/app/admin/review/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/admin/review/page.tsx).
+- **Automated Verification:** [`platform/src/lib/diff-viewer.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/diff-viewer.test.ts) — 3/3 unit tests passing.
 
 ---
 
@@ -438,12 +438,12 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
 - **Architecture Decision Records (ADR):**
-  - Established `.skillos/architecture/decisions/` repository index.
+  - Established `.SkillOS Labs Inc/architecture/decisions/` repository index.
   - Authored foundational records:
-    - [`ADR-001-three-state-validation.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-001-three-state-validation.md): 3-state validation model (`PASS` | `FAIL` | `INCONCLUSIVE`).
-    - [`ADR-002-sliding-window-rate-limiting.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-002-sliding-window-rate-limiting.md): In-memory sliding-window rate limiting with webhook exemptions.
-    - [`ADR-003-provider-trust-envelope.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-003-provider-trust-envelope.md): 5-tier classification and immutable liability transfer protocol.
-    - [`ADR-004-sanitized-health-telemetry.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-004-sanitized-health-telemetry.md): Role-aware operational health checks preventing internal metric leakage.
+    - [`ADR-001-three-state-validation.md`](file:///c:/Dev/SkillOS Labs Inc/.SkillOS Labs Inc/architecture/decisions/ADR-001-three-state-validation.md): 3-state validation model (`PASS` | `FAIL` | `INCONCLUSIVE`).
+    - [`ADR-002-sliding-window-rate-limiting.md`](file:///c:/Dev/SkillOS Labs Inc/.SkillOS Labs Inc/architecture/decisions/ADR-002-sliding-window-rate-limiting.md): In-memory sliding-window rate limiting with webhook exemptions.
+    - [`ADR-003-provider-trust-envelope.md`](file:///c:/Dev/SkillOS Labs Inc/.SkillOS Labs Inc/architecture/decisions/ADR-003-provider-trust-envelope.md): 5-tier classification and immutable liability transfer protocol.
+    - [`ADR-004-sanitized-health-telemetry.md`](file:///c:/Dev/SkillOS Labs Inc/.SkillOS Labs Inc/architecture/decisions/ADR-004-sanitized-health-telemetry.md): Role-aware operational health checks preventing internal metric leakage.
 - **Annotation Guidelines:** Enforced `SECURITY-CRITICAL`, `CONSTITUTIONAL`, `SDS-GATE`, and `PERFORMANCE-CRITICAL` tags across production libraries.
 
 ---
@@ -452,12 +452,12 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **Protocol Engine:** [`platform/src/lib/sds-evolution.ts`](file:///c:/Dev/SkillOS/platform/src/lib/sds-evolution.ts)
+- **Protocol Engine:** [`platform/src/lib/sds-evolution.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/sds-evolution.ts)
   - Semver parser enforcing standard version comparison across major, minor, and patch releases.
   - Backward compatibility rules: minor versions remain activatable; required additions trigger a 90-day grace period.
   - Grace period evaluator: computes remaining days; transitions skills to `PROVISIONAL` status (activatable but hidden from marketplace default view) upon expiration.
   - Major version gates: detects breaking architectural shifts and flags `MIGRATION_REQUIRED`.
-- **Automated Verification:** [`platform/src/lib/sds-evolution.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/sds-evolution.test.ts) — 5/5 unit tests passing.
+- **Automated Verification:** [`platform/src/lib/sds-evolution.test.ts`](file:///c:/Dev/SkillOS Labs Inc/platform/src/lib/sds-evolution.test.ts) — 5/5 unit tests passing.
 
 ---
 
@@ -470,8 +470,8 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
 - **MID v12 Section 5 canonical pricing:** Pro → $29/month ($290/year), Team → $99/month ($990/year).
-- [`platform/src/app/pricing/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/pricing/page.tsx): Updated `PLANS` array from stale $19/$79 to canonical $29/$99.
-- [`platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx`](file:///c:/Dev/SkillOS/platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx): Updated both monthly/annual display strings for Pro ($29/$290) and Team ($99/$990).
+- [`platform/src/app/pricing/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/pricing/page.tsx): Updated `PLANS` array from stale $19/$79 to canonical $29/$99.
+- [`platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/dashboard/subscription/SubscriptionDashboard.tsx): Updated both monthly/annual display strings for Pro ($29/$290) and Team ($99/$990).
 - **Propagation check:** `Get-ChildItem -Recurse *.tsx,*.ts | Select-String '\$19|\$79|\$190|\$790'` → 0 matches across all non-test source files.
 - **Verification:** `npx tsc --noEmit` → Exit code **0**. Zero type errors.
 
@@ -483,11 +483,11 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 **Implementation Details:**
 - MID v12 critical update: legal name confirmed as **Joshua Mwangangi** (supersedes "Joshua Amani" in all prior docs).
 - All four Architecture Decision Records corrected:
-  - [`.skillos/architecture/decisions/ADR-001-three-state-validation.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-001-three-state-validation.md)
-  - [`.skillos/architecture/decisions/ADR-002-sliding-window-rate-limiting.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-002-sliding-window-rate-limiting.md)
-  - [`.skillos/architecture/decisions/ADR-003-provider-trust-envelope.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-003-provider-trust-envelope.md)
-  - [`.skillos/architecture/decisions/ADR-004-sanitized-health-telemetry.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-004-sanitized-health-telemetry.md)
-- **Propagation check:** `Select-String -Path '.skillos\architecture\decisions\*.md' -Pattern 'Joshua Amani'` → 0 matches.
+  - [`.SkillOS Labs Inc/architecture/decisions/ADR-001-three-state-validation.md`](file:///c:/Dev/SkillOS Labs Inc/.SkillOS Labs Inc/architecture/decisions/ADR-001-three-state-validation.md)
+  - [`.SkillOS Labs Inc/architecture/decisions/ADR-002-sliding-window-rate-limiting.md`](file:///c:/Dev/SkillOS Labs Inc/.SkillOS Labs Inc/architecture/decisions/ADR-002-sliding-window-rate-limiting.md)
+  - [`.SkillOS Labs Inc/architecture/decisions/ADR-003-provider-trust-envelope.md`](file:///c:/Dev/SkillOS Labs Inc/.SkillOS Labs Inc/architecture/decisions/ADR-003-provider-trust-envelope.md)
+  - [`.SkillOS Labs Inc/architecture/decisions/ADR-004-sanitized-health-telemetry.md`](file:///c:/Dev/SkillOS Labs Inc/.SkillOS Labs Inc/architecture/decisions/ADR-004-sanitized-health-telemetry.md)
+- **Propagation check:** `Select-String -Path '.SkillOS Labs Inc\architecture\decisions\*.md' -Pattern 'Joshua Amani'` → 0 matches.
 
 ---
 
@@ -495,7 +495,7 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **`codebase-audit-before-build-v1.0.0.md`** (Tier 0) — [`registry/tier-0/codebase-audit-before-build-v1.0.0.md`](file:///c:/Dev/SkillOS/registry/tier-0/codebase-audit-before-build-v1.0.0.md): Process-governance meta-skill mandated by MID v12 Part 10.
+- **`codebase-audit-before-build-v1.0.0.md`** (Tier 0) — [`registry/tier-0/codebase-audit-before-build-v1.0.0.md`](file:///c:/Dev/SkillOS Labs Inc/registry/tier-0/codebase-audit-before-build-v1.0.0.md): Process-governance meta-skill mandated by MID v12 Part 10.
   - Produces `READY | BLOCKED | PARTIAL | EMERGENCY` readiness verdicts across 10 audit dimensions (A–J).
   - Enforces the Audit Before Build Protocol (P3) — prevents implementation on unstable or insecure foundations.
   - Explicit mock detection protocol with CONSTITUTIONAL VIOLATION escalation for all 7 mock patterns.
@@ -509,7 +509,7 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **[`VERIFICATION-LEDGER.md`](file:///c:/Dev/SkillOS/VERIFICATION-LEDGER.md)** (gitignored): Persistent evidence trail for all implementation claims.
+- **[`VERIFICATION-LEDGER.md`](file:///c:/Dev/SkillOS Labs Inc/VERIFICATION-LEDGER.md)** (gitignored): Persistent evidence trail for all implementation claims.
   - Populated with 17 completed verifications covering all MID v12 release gates.
   - Tracks pending post-deployment verifications (REPAIR 1, REPAIR 2, domain DNS).
   - Includes No-Mocks Audit Log confirming `INITIAL_MEMORIES` (seed data only) and `INITIAL_MESSAGES` (UI welcome text) are constitutionally clean.
@@ -525,7 +525,7 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **[`.skillos/architecture/decisions/ADR-005-codebase-audit-before-build.md`](file:///c:/Dev/SkillOS/.skillos/architecture/decisions/ADR-005-codebase-audit-before-build.md)**: Records the decision to encode MID v12 P3 (Audit Before Build) as a Tier-0 SDS v1.1 machine-activatable skill.
+- **[`.SkillOS Labs Inc/architecture/decisions/ADR-005-codebase-audit-before-build.md`](file:///c:/Dev/SkillOS Labs Inc/.SkillOS Labs Inc/architecture/decisions/ADR-005-codebase-audit-before-build.md)**: Records the decision to encode MID v12 P3 (Audit Before Build) as a Tier-0 SDS v1.1 machine-activatable skill.
   - Context: pre-build audits existed as written protocol only — not verifiable or versioned.
   - Decision: encode as SDS skill producing YAML verdict `READY | BLOCKED | PARTIAL | EMERGENCY` across 10 audit dimensions.
   - Consequences: epistemic integrity markers (`VERIFIED | INFERRED | ASSUMED | UNKNOWN`), CONSTITUTIONAL VIOLATION escalation for mock detection, YAML output parseable by future CI gates.
@@ -538,12 +538,12 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 ### LANE 4.A — Anthropic Startups Outreach Proposal
 - **File:** [`anthropic_startups_proposal.md`](file:///C:/Users/amani/.gemini/antigravity-ide/brain/4cecc264-c2d7-4b38-bf43-d0d242d413e3/anthropic_startups_proposal.md)
-- **Subject line:** "SkillOS — AI Governance Infrastructure for the Rogue-Agent Era"
+- **Subject line:** "SkillOS Labs Inc — AI Governance Infrastructure for the Rogue-Agent Era"
 - **Lead narrative:** 2026 rogue-AI incidents (OpenAI/Hugging Face 700 agents, Claude unauthorized connections, Jacob Coxon resignation) as documented evidence of the governance gap
 - **Technical evidence:** 48-skill registry, 35/35 tests PASS, tsc exit code 0, MCP runtime 988ms handshake
-- **Incident-to-defense mapping:** 7 specific incidents mapped to 7 specific SkillOS defenses
+- **Incident-to-defense mapping:** 7 specific incidents mapped to 7 specific SkillOS Labs Inc defenses
 - **Ask:** API credits + 30-min technical feedback + enterprise introductions (not investment at this stage)
-- **Strategic framing:** Claude + SkillOS = complete enterprise deployment stack for regulated industries
+- **Strategic framing:** Claude + SkillOS Labs Inc = complete enterprise deployment stack for regulated industries
 
 ### LANE 4.B — Antler Nairobi Application  
 - **File:** [`antler_nairobi_application.md`](file:///C:/Users/amani/.gemini/antigravity-ide/brain/4cecc264-c2d7-4b38-bf43-d0d242d413e3/antler_nairobi_application.md)
@@ -559,12 +559,12 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 **Status:** ✅ RESOLVED  
 **Implementation Details:**
-- **[`LANE-5-VISION-BACKLOG.md`](file:///c:/Dev/SkillOS/LANE-5-VISION-BACKLOG.md)**: Formally captured deferred strategic initiatives per MID v12 P1 (New Ideas Protocol: record → brief → defer → sequence):
-  - `VISION-001`: Model Certification Authority (MCA) — ed25519-signed public certificates (`SKILLOS-CERT-...`) for regulated frontier model deployments.
+- **[`LANE-5-VISION-BACKLOG.md`](file:///c:/Dev/SkillOS Labs Inc/LANE-5-VISION-BACKLOG.md)**: Formally captured deferred strategic initiatives per MID v12 P1 (New Ideas Protocol: record → brief → defer → sequence):
+  - `VISION-001`: Model Certification Authority (MCA) — ed25519-signed public certificates (`SkillOS Labs Inc-CERT-...`) for regulated frontier model deployments.
   - `VISION-002`: Physical Deployment Constitution (DCS) for Humanoids and Embodied Robotics.
   - `VISION-003`: Freemium Subscription Checkout Flow (Full Implementation when live Stripe price keys are provisioned).
   - `VISION-004`: Getting Started Tutorial Page (`/docs/getting-started`).
-- **[`CHANGELOG.md`](file:///c:/Dev/SkillOS/CHANGELOG.md)**: Added `[v3.0.0] — 2026-09-20 · MID v12 Full Release` capturing all release gates, security repairs (REPAIR 0, 7, 10F, 10B/20, BUILD-CC), 48-skill registry, UX upgrades (AsyncButton, Toast, Search, DiffViewer), governance ADRs, and SDK v1.1.0.
+- **[`CHANGELOG.md`](file:///c:/Dev/SkillOS Labs Inc/CHANGELOG.md)**: Added `[v3.0.0] — 2026-09-20 · MID v12 Full Release` capturing all release gates, security repairs (REPAIR 0, 7, 10F, 10B/20, BUILD-CC), 48-skill registry, UX upgrades (AsyncButton, Toast, Search, DiffViewer), governance ADRs, and SDK v1.1.0.
 
 ---
 
@@ -577,15 +577,15 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 **Status:** ✅ RESOLVED (2026-09-20)  
 **MID Reference:** MID v12 Section 13 / LANE-5-VISION-BACKLOG `VISION-004`  
 **Implementation Details:**
-- **[`platform/src/app/docs/getting-started/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/docs/getting-started/page.tsx)** — Interactive five-chapter tutorial (client component):
-  - Chapter 1: Install the CLI (`npm install -g skillos-cli`, npx fallback, feature grid)
+- **[`platform/src/app/docs/getting-started/page.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/docs/getting-started/page.tsx)** — Interactive five-chapter tutorial (client component):
+  - Chapter 1: Install the CLI (`npm install -g SkillOS Labs Inc-cli`, npx fallback, feature grid)
   - Chapter 2: Browse the Registry (live interactive search + skill cards mirroring the registry)
   - Chapter 3: Activate in Your AI Client (tab switcher for Claude / Cursor / Windsurf, JSON config blocks, auto-install path)
   - Chapter 4: Connect External Tools (six connector cards with OAuth scope details + CLI commands)
   - Chapter 5: Build with Skill Studio (5-step authoring guide, SDS validation demo, Studio link)
-- **[`platform/src/app/docs/getting-started/layout.tsx`](file:///c:/Dev/SkillOS/platform/src/app/docs/getting-started/layout.tsx)** — SEO metadata layout (title, description, OpenGraph), necessary because `page.tsx` is `"use client"`.
-- **[`platform/src/app/docs/getting-started/GettingStarted.module.css`](file:///c:/Dev/SkillOS/platform/src/app/docs/getting-started/GettingStarted.module.css)** — Full CSS module adhering to Precision Editorial design system (Parchment, Playfair Display, Saffron accent, JetBrains Mono terminal blocks).
-- **[`platform/src/components/Nav.tsx`](file:///c:/Dev/SkillOS/platform/src/components/Nav.tsx)** — Added `BookOpen` icon + `/docs/getting-started` "Docs" link to desktop and mobile nav.
+- **[`platform/src/app/docs/getting-started/layout.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/docs/getting-started/layout.tsx)** — SEO metadata layout (title, description, OpenGraph), necessary because `page.tsx` is `"use client"`.
+- **[`platform/src/app/docs/getting-started/GettingStarted.module.css`](file:///c:/Dev/SkillOS Labs Inc/platform/src/app/docs/getting-started/GettingStarted.module.css)** — Full CSS module adhering to Precision Editorial design system (Parchment, Playfair Display, Saffron accent, JetBrains Mono terminal blocks).
+- **[`platform/src/components/Nav.tsx`](file:///c:/Dev/SkillOS Labs Inc/platform/src/components/Nav.tsx)** — Added `BookOpen` icon + `/docs/getting-started` "Docs" link to desktop and mobile nav.
 - **UX Features:** Chapter progress bar (0–5/5), per-chapter completion tracking, sticky sidebar with done-state, mobile TOC pills, copyable terminal blocks (macOS chrome), chapter connector animations, completion banner.
 - **Design Compliance:** `@phosphor-icons/react` only (no emojis, no raw SVGs), all design tokens from CSS variables.
 - **Verification:** `npx tsc --noEmit` → Exit code **0**. Zero type errors.
@@ -593,20 +593,20 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 ---
 
-## BUILD O — skillos-cli v1.1.0 Full Surface Parity — ✅ IMPLEMENTED
+## BUILD O — SkillOS Labs Inc-cli v1.1.0 Full Surface Parity — ✅ IMPLEMENTED
 
 **Status:** ✅ RESOLVED (2026-09-20)  
-**Package:** `cli/` (`skillos-cli@1.1.0`)  
+**Package:** `cli/` (`SkillOS Labs Inc-cli@1.1.0`)  
 **Implementation Details:**
 - **Full Parity with `/docs/cli`:**
-  - `skillos install`: `--client <claude|cursor|windsurf|vscode>`, `--dry-run`, `--force`, `--with-connectors`, non-destructive backup merge.
-  - `skillos list`: `--tier <0-4>`, `--vertical <name>`, `--json`, `--remote <url>`. Live registry API query with local offline fallback.
-  - `skillos inspect <slug>`: manifest introspection, tier decoding, 13/13 component verification.
-  - `skillos validate <path>`: `--strict`, `--json`. Frontmatter validation, 13 component checks, tier rubric constraints, prompt injection resistance.
-  - `skillos connectors`: `list`, `connect <slug>`, `disconnect <slug>`, `test <slug>`.
-  - `skillos serve`: `--port <n>`, `--stdio` transport.
-  - `skillos doctor`: detected client checks, stdio JSON-RPC handshake, 8 MCP tool discovery.
-  - `skillos --version`: `1.1.0`.
+  - `SkillOS Labs Inc install`: `--client <claude|cursor|windsurf|vscode>`, `--dry-run`, `--force`, `--with-connectors`, non-destructive backup merge.
+  - `SkillOS Labs Inc list`: `--tier <0-4>`, `--vertical <name>`, `--json`, `--remote <url>`. Live registry API query with local offline fallback.
+  - `SkillOS Labs Inc inspect <slug>`: manifest introspection, tier decoding, 13/13 component verification.
+  - `SkillOS Labs Inc validate <path>`: `--strict`, `--json`. Frontmatter validation, 13 component checks, tier rubric constraints, prompt injection resistance.
+  - `SkillOS Labs Inc connectors`: `list`, `connect <slug>`, `disconnect <slug>`, `test <slug>`.
+  - `SkillOS Labs Inc serve`: `--port <n>`, `--stdio` transport.
+  - `SkillOS Labs Inc doctor`: detected client checks, stdio JSON-RPC handshake, 8 MCP tool discovery.
+  - `SkillOS Labs Inc --version`: `1.1.0`.
 - **Verification Proofs:**
   - `npm run build` in `cli/` → Exit code **0**.
   - `node dist/index.js list` → 48 skills retrieved and formatted.
@@ -619,7 +619,7 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 ---
 
-*Last updated: 2026-09-20 (BUILD O skillos-cli v1.2.0 published to npm; Turbopack fs-trace warnings resolved in skill-graph.ts)*
+*Last updated: 2026-09-20 (BUILD O SkillOS Labs Inc-cli v1.2.0 published to npm; Turbopack fs-trace warnings resolved in skill-graph.ts)*
 
 ---
 
@@ -725,7 +725,7 @@ npx tsx --test src/__tests__/skill-graph.test.ts
     10. `warp`: Warp Terminal (`~/.warp/mcp_servers.json`)
     11. `amp`: Amp / Sourcegraph (`~/.amp/mcp_config.json`)
     12. `goose`: Goose / Block (`~/.config/goose/config.yaml`)
-  - Added `--all` flag to `skillos install` to configure all detected clients simultaneously.
+  - Added `--all` flag to `SkillOS Labs Inc install` to configure all detected clients simultaneously.
   - Added multi-client filter support in `installer.ts` and updated output messages to reflect the full 50-skill registry.
 - **`platform/src/app/api/mcp/route.ts` — Query Parameter Authentication:**
   - Added `?api_key=sk-os_...` URL query parameter fallback alongside standard `Authorization: Bearer` header.
@@ -733,7 +733,7 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 - **`platform/src/components/ConnectMcpModal.tsx` — Full Ecosystem Modal:**
   - Added dedicated tabs for Antigravity, Claude, Cursor, Windsurf, Zed, VS Code/Cline, and Remote Connector.
   - Added 1-Click Antigravity JSON config download alongside Claude and Cursor.
-  - Replaced dev repo paths with standard `npx -y skillos-cli serve`.
+  - Replaced dev repo paths with standard `npx -y SkillOS Labs Inc-cli serve`.
 - **`platform/src/app/docs/getting-started/page.tsx` & `docs/mcp/page.tsx` & `docs/cli/page.tsx`:**
   - Updated Chapter 3 tutorial with Antigravity and Zed tabs.
   - Documented all 12 clients and `--all` flag in CLI reference.
@@ -747,10 +747,10 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 ---
 
-## BUILD T & U — UI Copy Modernization, Six-Capability Suite & skillos-cli v1.3.0 — ✅ IMPLEMENTED
+## BUILD T & U — UI Copy Modernization, Six-Capability Suite & SkillOS Labs Inc-cli v1.3.0 — ✅ IMPLEMENTED
 
 **Status:** ✅ RESOLVED (2026-09-21)  
-**Context:** Eliminates clinical and awkward "human operator" / "human decision" terminology across user-facing pages, adds 6 core capabilities (**Search, Crawl, Inngest, Research, Share, Publish**), and publishes `skillos-cli@1.3.0` to npm with full 12-client ecosystem support.
+**Context:** Eliminates clinical and awkward "human operator" / "human decision" terminology across user-facing pages, adds 6 core capabilities (**Search, Crawl, Inngest, Research, Share, Publish**), and publishes `SkillOS Labs Inc-cli@1.3.0` to npm with full 12-client ecosystem support.
 
 **Implementation Details:**
 - **Copy & Language Modernization (Stream A):**
@@ -767,13 +767,13 @@ npx tsx --test src/__tests__/skill-graph.test.ts
     - Added `Share Research` button in `AnswerStudio.tsx` to export grounded research with full evidence receipts.
   - **Publish**: Integrated "Publish Skill" (`/contribute`) into the main dashboard launcher for community and enterprise SDS v1.1 authoring.
 - **CLI v1.3.0 Release:**
-  - `skillos-cli@1.3.0` compiled and published to npm with 12 client auto-installers and default `serve` stdio runtime.
+  - `SkillOS Labs Inc-cli@1.3.0` compiled and published to npm with 12 client auto-installers and default `serve` stdio runtime.
 
 **Verification Proofs:**
 - `npx tsc --noEmit` in `platform/` → Exit code **0**.
 - `npm run test:grounding` → 8/8 tests pass.
 - `npm run test:decision-accountability` → 7/7 tests pass.
-- `npm publish` in `cli/` → `+ skillos-cli@1.3.0` successfully processed on npm.
+- `npm publish` in `cli/` → `+ SkillOS Labs Inc-cli@1.3.0` successfully processed on npm.
 
 ---
 

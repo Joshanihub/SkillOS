@@ -16,7 +16,7 @@ const MCP_TOOLS = [
   // ── Skill Tools ──────────────────────────────────────────────────────────────
   {
     name: "list_skills",
-    description: "List all available SkillOS skills in the registry. Filter by tier, domain, or search query.",
+    description: "List all available SkillOS Labs Inc skills in the registry. Filter by tier, domain, or search query.",
     inputSchema: {
       type: "object",
       properties: {
@@ -28,7 +28,7 @@ const MCP_TOOLS = [
   },
   {
     name: "activate_skill",
-    description: "Activate a SkillOS skill. Returns the complete SDS v1.1 governance system prompt and operational constraints.",
+    description: "Activate a SkillOS Labs Inc skill. Returns the complete SDS v1.1 governance system prompt and operational constraints.",
     inputSchema: {
       type: "object",
       properties: {
@@ -91,7 +91,7 @@ const MCP_TOOLS = [
   },
   {
     name: "test_connector",
-    description: "Test connectivity to a SkillOS tool connector. Verifies credentials and reports status.",
+    description: "Test connectivity to a SkillOS Labs Inc tool connector. Verifies credentials and reports status.",
     inputSchema: {
       type: "object",
       properties: {
@@ -219,7 +219,7 @@ const MCP_TOOLS = [
   // ── Marketplace ───────────────────────────────────────────────────────────────
   {
     name: "marketplace_search",
-    description: "Search the SkillOS marketplace for publishable community skills and templates.",
+    description: "Search the SkillOS Labs Inc marketplace for publishable community skills and templates.",
     inputSchema: {
       type: "object",
       properties: {
@@ -238,7 +238,7 @@ const MCP_TOOLS = [
   // ── Crawl, Share & Publish Tools ──────────────────────────────────────────
   {
     name: "knowledge_crawl",
-    description: "Deep crawl a documentation site or web domain to extract structured knowledge records into SkillOS with authority scoring.",
+    description: "Deep crawl a documentation site or web domain to extract structured knowledge records into SkillOS Labs Inc with authority scoring.",
     inputSchema: {
       type: "object",
       properties: {
@@ -388,7 +388,7 @@ const MCP_TOOLS = [
   },
   {
     name: "system_health",
-    description: "Return real-time SkillOS platform health, database connectivity status, and telemetry.",
+    description: "Return real-time SkillOS Labs Inc platform health, database connectivity status, and telemetry.",
     inputSchema: { type: "object", properties: {} },
   },
 ];
@@ -414,20 +414,20 @@ const SDS_COMPONENTS = [
 
 const SDS_COMPONENT_PATTERNS: Record<(typeof SDS_COMPONENTS)[number], RegExp> = {
   // Component 1 — YAML frontmatter block
-  metadata:               /^---\r?\n[\s\S]*?\r?\n---/,
+  metadata: /^---\r?\n[\s\S]*?\r?\n---/,
   // Components 2–13 — heading either uses the canonical numbered form or the component name
-  identity:               /##\s+(?:Component\s+2\b|[^\n]*\bIdentity\b)/i,
-  knowledge_taxonomy:     /##\s+(?:Component\s+3\b|[^\n]*\bKnowledge\s+Taxonomy\b)/i,
-  capability_boundaries:  /##\s+(?:Component\s+4\b|[^\n]*\bCapability\s+Bound)/i,
-  decision_engine:        /##\s+(?:Component\s+5\b|[^\n]*\bDecision\s+Engine\b)/i,
-  constraint_matrix:      /##\s+(?:Component\s+6\b|[^\n]*\bConstraint\s+Matrix\b)/i,
-  failure_modes:          /##\s+(?:Component\s+7\b|[^\n]*\bFailure\s+Mode)/i,
-  quality_gates:          /##\s+(?:Component\s+8\b|[^\n]*\bQuality\s+Gate)/i,
-  output_templates:       /##\s+(?:Component\s+9\b|[^\n]*\bOutput\s+Template)/i,
-  ethical_constraints:    /##\s+(?:Component\s+10\b|[^\n]*\bEthical\s+Constraint)/i,
-  safety_layer:           /##\s+(?:Component\s+11\b|[^\n]*\bSafety\s+Layer\b)/i,
+  identity: /##\s+(?:Component\s+2\b|[^\n]*\bIdentity\b)/i,
+  knowledge_taxonomy: /##\s+(?:Component\s+3\b|[^\n]*\bKnowledge\s+Taxonomy\b)/i,
+  capability_boundaries: /##\s+(?:Component\s+4\b|[^\n]*\bCapability\s+Bound)/i,
+  decision_engine: /##\s+(?:Component\s+5\b|[^\n]*\bDecision\s+Engine\b)/i,
+  constraint_matrix: /##\s+(?:Component\s+6\b|[^\n]*\bConstraint\s+Matrix\b)/i,
+  failure_modes: /##\s+(?:Component\s+7\b|[^\n]*\bFailure\s+Mode)/i,
+  quality_gates: /##\s+(?:Component\s+8\b|[^\n]*\bQuality\s+Gate)/i,
+  output_templates: /##\s+(?:Component\s+9\b|[^\n]*\bOutput\s+Template)/i,
+  ethical_constraints: /##\s+(?:Component\s+10\b|[^\n]*\bEthical\s+Constraint)/i,
+  safety_layer: /##\s+(?:Component\s+11\b|[^\n]*\bSafety\s+Layer\b)/i,
   collaboration_contract: /##\s+(?:Component\s+12\b|[^\n]*\bCollaboration\s+Contract\b)/i,
-  validation_record:      /##\s+(?:Component\s+13\b|[^\n]*\bValidation\s+Record\b)/i,
+  validation_record: /##\s+(?:Component\s+13\b|[^\n]*\bValidation\s+Record\b)/i,
 };
 
 interface McpCaller {
@@ -678,10 +678,10 @@ export async function GET() {
 
   return NextResponse.json({
     status: "ok",
-    service: "skillos-mcp-gateway",
+    service: "SkillOS Labs Inc-mcp-gateway",
     version: "3.1.0",
     protocolVersion: "2024-11-05",
-    description: "SkillOS Model Context Protocol (MCP) Cloud Gateway",
+    description: "SkillOS Labs Inc Model Context Protocol (MCP) Cloud Gateway",
     toolsCount: MCP_TOOLS.length,
     skillsCount: skillCount,
     tools: MCP_TOOLS.map(t => ({ name: t.name, description: t.description })),
@@ -756,7 +756,7 @@ export async function POST(req: NextRequest) {
           tools: { listChanged: false },
         },
         serverInfo: {
-          name: "skillos-mcp-gateway",
+          name: "SkillOS Labs Inc-mcp-gateway",
           version: "3.1.0",
         },
       },
@@ -825,12 +825,12 @@ export async function POST(req: NextRequest) {
 
         const filtered = search
           ? publicSkills.filter(
-              s =>
-                s.skillName.toLowerCase().includes(search) ||
-                s.displayName.toLowerCase().includes(search) ||
-                s.domain.toLowerCase().includes(search) ||
-                (s.verticalTags && s.verticalTags.toLowerCase().includes(search))
-            )
+            s =>
+              s.skillName.toLowerCase().includes(search) ||
+              s.displayName.toLowerCase().includes(search) ||
+              s.domain.toLowerCase().includes(search) ||
+              (s.verticalTags && s.verticalTags.toLowerCase().includes(search))
+          )
           : publicSkills;
 
         const isAuthenticated = !!caller;
@@ -839,7 +839,7 @@ export async function POST(req: NextRequest) {
           : `\n\n---\n🔒 **Unauthenticated** — \`activate_skill\` and all write tools require a Bearer token.\nGet your API key at: https://founderskillos.xyz/dashboard/keys\nPass it as: \`Authorization: Bearer <your-api-key>\``;
 
         const text = [
-          `# SkillOS Registry (${filtered.length} Skills Available)`,
+          `# SkillOS Labs Inc Registry (${filtered.length} Skills Available)`,
           "",
           ...filtered.map(s => `- **${s.displayName}** (\`${s.skillName}\` v${s.version}) — Tier ${s.tier} [${s.domain}] (${s.accessLevel})`),
           authFooter,
@@ -1114,15 +1114,15 @@ export async function POST(req: NextRequest) {
           const platformStatus = activationReady && isAuthenticated
             ? "Operational"
             : !activationReady
-            ? "Degraded — registry artifact or entitlement metadata probe failed; some activate_skill calls cannot be trusted"
-            : "Partial — activate_skill requires authentication";
+              ? "Degraded — registry artifact or entitlement metadata probe failed; some activate_skill calls cannot be trusted"
+              : "Partial — activate_skill requires authentication";
 
           const toolsAvailable = isAuthenticated
             ? `${MCP_TOOLS.length} active runtime tools (all tools accessible)`
             : `${MCP_TOOLS.length} active runtime tools; discovery tools are public while activate_skill and write tools require authentication`;
 
           const healthReport = [
-            "# SkillOS Platform Health",
+            "# SkillOS Labs Inc Platform Health",
             `- **Status:** ${platformStatus}`,
             `- **Database:** Connected (Neon PostgreSQL)`,
             `- **Activation Probe:** ${activationReady ? `✅ PASS (${registrySkills.length} registry artifacts each have entitlement metadata)` : `❌ FAIL — ${unloadableSkills.length} artifact(s) unloadable; ${skillsWithoutPolicy.length} artifact(s) lack entitlement metadata`}`,
@@ -1131,18 +1131,18 @@ export async function POST(req: NextRequest) {
             `- **Runtime Tools:** ${toolsAvailable}`,
             ...(isAdmin
               ? [
-                  `- **Registered Skills:** ${skillsCount}`,
-                  `- **Stored Memories:** ${memoryCount}`,
-                ]
+                `- **Registered Skills:** ${skillsCount}`,
+                `- **Stored Memories:** ${memoryCount}`,
+              ]
               : []),
             ...(!isAuthenticated
               ? [
-                  "",
-                  "## How to Authenticate",
-                  "1. Go to https://founderskillos.xyz/dashboard/keys to generate an API key",
-                  "2. Add it to your MCP client config: `Authorization: Bearer <your-api-key>`",
-                  "3. Or download the pre-configured MCP config at: https://founderskillos.xyz/api/mcp/config?client=claude",
-                ]
+                "",
+                "## How to Authenticate",
+                "1. Go to https://founderskillos.xyz/dashboard/keys to generate an API key",
+                "2. Add it to your MCP client config: `Authorization: Bearer <your-api-key>`",
+                "3. Or download the pre-configured MCP config at: https://founderskillos.xyz/api/mcp/config?client=claude",
+              ]
               : []),
           ].join("\n");
 
@@ -1161,7 +1161,7 @@ export async function POST(req: NextRequest) {
               content: [
                 {
                   type: "text",
-                  text: "# SkillOS Platform Health\n- **Status:** Degraded\n- **Database:** Disconnected or unreachable\n- **Timestamp:** " + new Date().toISOString(),
+                  text: "# SkillOS Labs Inc Platform Health\n- **Status:** Degraded\n- **Database:** Disconnected or unreachable\n- **Timestamp:** " + new Date().toISOString(),
                 },
               ],
               isError: true,
@@ -1182,7 +1182,7 @@ export async function POST(req: NextRequest) {
             result: {
               content: [{
                 type: "text",
-                text: "# SkillOS Skill Routing\n- **Status:** `INVALID_INPUT`\n- **Message:** Please provide a `query` string describing your task or domain.",
+                text: "# SkillOS Labs Inc Skill Routing\n- **Status:** `INVALID_INPUT`\n- **Message:** Please provide a `query` string describing your task or domain.",
               }],
             },
           });
@@ -1201,7 +1201,7 @@ export async function POST(req: NextRequest) {
 
         if (isAmbiguous) {
           const text = [
-            "# SkillOS Skill Routing",
+            "# SkillOS Labs Inc Skill Routing",
             "- **Status:** `AMBIGUOUS`",
             "- **Guidance:** Your query is too general to route to a single specialist.",
             "- **Clarification Question:** What specific domain, framework, or compliance standard are you working with?",
@@ -1326,10 +1326,10 @@ export async function POST(req: NextRequest) {
         // 3. Out of domain check (NO_MATCH)
         if (scoredCandidates.length === 0) {
           const text = [
-            "# SkillOS Skill Routing",
+            "# SkillOS Labs Inc Skill Routing",
             "- **Status:** `NO_MATCH`",
             "- **Verdict:** No matching governed skill found in registry.",
-            "- **Explanation:** The SkillOS registry specializes in software architecture, security, compliance, financial technology, AI governance, and mission-critical engineering verticals.",
+            "- **Explanation:** The SkillOS Labs Inc registry specializes in software architecture, security, compliance, financial technology, AI governance, and mission-critical engineering verticals.",
             "- **Next Steps:** Call `list_skills` to view all 50 active governed skills, or rephrase with technical/domain terms.",
           ].join("\n");
 
@@ -1344,7 +1344,7 @@ export async function POST(req: NextRequest) {
         const alternates = scoredCandidates.slice(1, 4);
 
         const text = [
-          `# SkillOS Routing Recommendation`,
+          `# SkillOS Labs Inc Routing Recommendation`,
           `- **Recommended Skill:** \`${top.skillName}\` (${top.displayName})`,
           `- **Tier:** Tier ${top.tier} [${top.domain}]`,
           `- **Match Confidence Score:** ${top.score}`,
@@ -1352,10 +1352,10 @@ export async function POST(req: NextRequest) {
           "",
           ...(alternates.length > 0
             ? [
-                "### Alternate Specialists:",
-                ...alternates.map((a) => `- \`${a.skillName}\` (${a.displayName}, Tier ${a.tier}) — Score: ${a.score}`),
-                "",
-              ]
+              "### Alternate Specialists:",
+              ...alternates.map((a) => `- \`${a.skillName}\` (${a.displayName}, Tier ${a.tier}) — Score: ${a.score}`),
+              "",
+            ]
             : []),
           `To inspect this skill's SDS specification and failure modes, call: \`get_skill_info(skill_name: "${top.skillName}")\`.`,
         ].join("\n");
@@ -1420,10 +1420,10 @@ export async function POST(req: NextRequest) {
             nextStep: validation.valid
               ? "Run skill_contribute to submit this validated artifact for human review."
               : validation.issues.length > 0 && !validation.valid
-              ? "Resolve all substance issues flagged above before submitting. This artifact will be rejected on contribution."
-              : validation.structuralValid
-              ? "Resolve the substance and placeholder notices above before submitting."
-              : "Add all missing SDS components and validate again.",
+                ? "Resolve all substance issues flagged above before submitting. This artifact will be rejected on contribution."
+                : validation.structuralValid
+                  ? "Resolve the substance and placeholder notices above before submitting."
+                  : "Add all missing SDS components and validate again.",
           },
           null,
           2
@@ -1468,7 +1468,7 @@ export async function POST(req: NextRequest) {
             jsonrpc: "2.0",
             id,
             result: {
-              content: [{ type: "text", text: `❌ Skill '${skillName}' not found in SkillOS registry.` }],
+              content: [{ type: "text", text: `❌ Skill '${skillName}' not found in SkillOS Labs Inc registry.` }],
               isError: true,
             },
           });
@@ -1509,7 +1509,7 @@ export async function POST(req: NextRequest) {
         // used here: it is mutable operational state, not published provenance.
         const artifactSha256 = createHash("sha256").update(registrySkill.content, "utf8").digest("hex");
         const responseText = [
-          `# SkillOS Skill Activated: ${registrySkill.displayName} (v${registrySkill.version})`,
+          `# SkillOS Labs Inc Skill Activated: ${registrySkill.displayName} (v${registrySkill.version})`,
           `- **Tier:** ${registrySkill.tier}`,
           `- **Domain:** ${registrySkill.domain}`,
           `- **Status:** ${registrySkill.status}`,
@@ -1548,8 +1548,8 @@ export async function POST(req: NextRequest) {
           orderBy: [{ category: "asc" }, { name: "asc" }],
         });
         const text = [
-          "# Available SkillOS Tool Connectors",
-          "> Note: This lists connector integrations available in the SkillOS catalog. To check which connectors have active credentials configured for your account, call `connector_status`.",
+          "# Available SkillOS Labs Inc Tool Connectors",
+          "> Note: This lists connector integrations available in the SkillOS Labs Inc catalog. To check which connectors have active credentials configured for your account, call `connector_status`.",
           "",
           ...(connectors.length === 0
             ? ["No connector records are currently configured in catalog."]
@@ -1712,8 +1712,8 @@ export async function POST(req: NextRequest) {
         const text = workflows.length === 0
           ? "No workflows found."
           : ["# Workflows", "", ...workflows.map(
-              (w) => `- **${w.name}** (\`${w.id}\`) — Status: ${w.status} | Trigger: ${w.triggerType} | Updated: ${new Date(w.updatedAt).toLocaleDateString()}`
-            )].join("\n");
+            (w) => `- **${w.name}** (\`${w.id}\`) — Status: ${w.status} | Trigger: ${w.triggerType} | Updated: ${new Date(w.updatedAt).toLocaleDateString()}`
+          )].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
 
@@ -1957,8 +1957,9 @@ export async function POST(req: NextRequest) {
               }],
             },
           });
-        } catch (error) {
-          console.error("[mcp] research_query failed", error instanceof Error ? error.message : "unknown");
+        } catch (error: unknown) {
+          const errorMessage = error instanceof Error ? error.message : "unknown";
+          console.error("[mcp] research_query failed", errorMessage);
           return toolError(id, "RESEARCH_UNAVAILABLE", "The research provider could not retrieve evidence. No research brief was generated.", 503);
         }
       }
@@ -1978,8 +1979,8 @@ export async function POST(req: NextRequest) {
         const text = memberships.length === 0
           ? "No members found for this organisation."
           : ["# Organisation Members", "", ...memberships.map(
-              (m) => `- **${m.user?.name ?? m.user?.email ?? "Unknown"}** (${m.user?.githubHandle ? `@${m.user.githubHandle}` : m.user?.email}) — Role: ${m.role} | Joined: ${new Date(m.invitedAt).toLocaleDateString()}`
-            )].join("\n");
+            (m) => `- **${m.user?.name ?? m.user?.email ?? "Unknown"}** (${m.user?.githubHandle ? `@${m.user.githubHandle}` : m.user?.email}) — Role: ${m.role} | Joined: ${new Date(m.invitedAt).toLocaleDateString()}`
+          )].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
 
@@ -1996,8 +1997,8 @@ export async function POST(req: NextRequest) {
         const text = decisions.length === 0
           ? "No decision records found."
           : ["# Architectural Decision Records", "", ...decisions.map(
-              (d) => `## [${d.type}] Recommendation: ${d.aiRecommendation} | Verdict: ${d.humanDecision ?? "Pending"}\n${d.context ? d.context.slice(0, 200) + (d.context.length > 200 ? "…" : "") : "_No context_"}\n_Recorded: ${new Date(d.createdAt).toLocaleDateString()}_`
-            )].join("\n\n");
+            (d) => `## [${d.type}] Recommendation: ${d.aiRecommendation} | Verdict: ${d.humanDecision ?? "Pending"}\n${d.context ? d.context.slice(0, 200) + (d.context.length > 200 ? "…" : "") : "_No context_"}\n_Recorded: ${new Date(d.createdAt).toLocaleDateString()}_`
+          )].join("\n\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
 
@@ -2015,8 +2016,8 @@ export async function POST(req: NextRequest) {
         const text = entries.length === 0
           ? "No audit entries found."
           : ["# Admin Audit Log", "", ...entries.map(
-              (e) => `- \`${e.action}\` on ${e.targetType} \`${e.targetId}\` — ${new Date(e.createdAt).toLocaleString()}`
-            )].join("\n");
+            (e) => `- \`${e.action}\` on ${e.targetType} \`${e.targetId}\` — ${new Date(e.createdAt).toLocaleString()}`
+          )].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
 
@@ -2049,8 +2050,8 @@ export async function POST(req: NextRequest) {
         const text = skills.length === 0
           ? `No marketplace skills matched: "${query}"`
           : ["# Marketplace Results", `Query: "${query}"`, "", ...skills.map(
-              (s) => `- **${s.displayName}** (\`${s.skillName}\` v${s.version}) — Tier ${s.tier} · ${s.domain}`
-            )].join("\n");
+            (s) => `- **${s.displayName}** (\`${s.skillName}\` v${s.version}) — Tier ${s.tier} · ${s.domain}`
+          )].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
 
@@ -2234,7 +2235,7 @@ export async function POST(req: NextRequest) {
           `- **Domain:** ${skill.domain}`,
           `- **Version:** v${skill.version}`,
           "",
-          `✅ Published to the SkillOS database registry and browse surface (/skills/${skill.skillName}).`,
+          `✅ Published to the SkillOS Labs Inc database registry and browse surface (/skills/${skill.skillName}).`,
         ].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }

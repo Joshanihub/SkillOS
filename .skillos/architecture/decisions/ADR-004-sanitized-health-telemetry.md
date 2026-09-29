@@ -15,6 +15,6 @@ Standard cloud load balancers and uptime monitoring probes require an unauthenti
 3. For database connectivity check failures: Sanitize exceptions and return HTTP 503 with standardized RULE 7 error contract (`{ status: "degraded", database: "unavailable", error: "Database connectivity check failed", code: "DATABASE_UNAVAILABLE" }`), ensuring zero database connection strings, credentials, or SQLSTATE traces are exposed.
 
 ## Consequences
-- Prevents external enumeration of SkillOS platform growth and database sizing.
+- Prevents external enumeration of SkillOS Labs Inc platform growth and database sizing.
 - Preserves compatibility with standard cloud infrastructure health checks (Vercel, Render, AWS ALB).
 - Protects credentials under database failover or configuration errors.

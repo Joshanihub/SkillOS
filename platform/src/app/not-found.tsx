@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Question } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = {
-  title: "Page Not Found — SkillOS",
+  title: "Page Not Found — SkillOS Labs Inc",
   description: "The page you are looking for does not exist.",
 };
 

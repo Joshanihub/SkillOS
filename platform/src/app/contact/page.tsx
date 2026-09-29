@@ -30,10 +30,10 @@ export default function ContactPage() {
         setState({ kind: "error", message: payload.error ?? "Your message could not be sent." });
         return;
       }
-      setState({ kind: "success", message: "Your message has been delivered to the SkillOS team." });
+      setState({ kind: "success", message: "Your message has been delivered to the SkillOS Labs Inc team." });
       setMessage("");
     } catch {
-      setState({ kind: "error", message: "Could not reach SkillOS. Check your connection and try again." });
+      setState({ kind: "error", message: "Could not reach SkillOS Labs Inc. Check your connection and try again." });
     }
   }
 
@@ -42,7 +42,7 @@ export default function ContactPage() {
       <div className="container" style={{ maxWidth: 720 }}>
         <Link href="/pricing" className="breadcrumb__link">← Back to pricing</Link>
         <header style={{ marginTop: "var(--space-6)", marginBottom: "var(--space-8)" }}>
-          <h1>Contact SkillOS</h1>
+          <h1>Contact SkillOS Labs Inc</h1>
           <p style={{ color: "var(--text-secondary)", maxWidth: 620 }}>For enterprise deployments, billing changes, annual plans, and migrations. We will use your details only to respond to this request.</p>
         </header>
         <form onSubmit={submit} className="card" style={{ display: "grid", gap: "var(--space-4)", padding: "var(--space-6)" }}>

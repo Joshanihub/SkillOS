@@ -31,7 +31,7 @@ function getResend(): Resend | null {
 
 export interface EmailUser {
   email: string | null | undefined;
-  name:  string | null | undefined;
+  name: string | null | undefined;
 }
 
 export type EmailDeliveryStatus = "sent" | "unconfigured" | "failed";
@@ -78,7 +78,7 @@ function htmlShell(title: string, bodyHtml: string): string {
       ${bodyHtml}
     </div>
     <div class="footer">
-      <p>SkillOS — The Open Standard for Auditable AI Skills</p>
+      <p>SkillOS Labs Inc — The Open Standard for Auditable AI Skills</p>
       <p><a href="https://founderskillos.xyz">founderskillos.xyz</a> &middot; Apache 2.0 / BSL 1.1</p>
     </div>
   </div>
@@ -96,11 +96,11 @@ export async function sendWelcomeEmail(user: EmailUser): Promise<void> {
   if (!resend || !user.email) return;
 
   const name = firstName(user);
-  const subject = "Welcome to SkillOS";
+  const subject = "Welcome to SkillOS Labs Inc";
   const html = htmlShell(subject, `
     <p>Hi ${name},</p>
-    <p>Welcome to SkillOS. Your account is ready.</p>
-    <p>SkillOS gives you access to a standard registry of production-ready AI skills with strict quality gates, failure mode handling, and audit logging.</p>
+    <p>Welcome to SkillOS Labs Inc. Your account is ready.</p>
+    <p>SkillOS Labs Inc gives you access to a standard registry of production-ready AI skills with strict quality gates, failure mode handling, and audit logging.</p>
     <p>Here's how to get started:</p>
     <ul>
       <li><a href="https://founderskillos.xyz/skills" style="color:#E8601F;">Browse the Skill Registry</a> — explore 50 production-verified skills across 5 tiers</li>
@@ -112,8 +112,8 @@ export async function sendWelcomeEmail(user: EmailUser): Promise<void> {
 
   try {
     const { error } = await resend.emails.send({
-      from:    FROM,
-      to:      user.email,
+      from: FROM,
+      to: user.email,
       subject,
       html,
     });
@@ -129,7 +129,7 @@ export async function sendWelcomeEmail(user: EmailUser): Promise<void> {
  * Sent when an admin approves a skill contribution.
  */
 export async function sendContributionApprovedEmail(
-  user:      EmailUser,
+  user: EmailUser,
   skillName: string,
 ): Promise<void> {
   const resend = getResend();
@@ -139,15 +139,15 @@ export async function sendContributionApprovedEmail(
   const subject = `Your skill contribution was approved — ${skillName}`;
   const html = htmlShell(subject, `
     <p>Hi ${name},</p>
-    <p>Great news — your skill contribution <strong>${skillName}</strong> has been reviewed and <strong>approved</strong>. It is now live in the SkillOS registry.</p>
+    <p>Great news — your skill contribution <strong>${skillName}</strong> has been reviewed and <strong>approved</strong>. It is now live in the SkillOS Labs Inc registry.</p>
     <p>Thank you for improving the platform. Your contribution is credited to your profile.</p>
     <p>You can view the published skill in the <a href="https://founderskillos.xyz/skills" style="color:#E8601F;">skill registry</a>.</p>
   `);
 
   try {
     const { error } = await resend.emails.send({
-      from:    FROM,
-      to:      user.email,
+      from: FROM,
+      to: user.email,
       subject,
       html,
     });
@@ -163,9 +163,9 @@ export async function sendContributionApprovedEmail(
  * Sent when an admin rejects a skill contribution, with optional reviewer notes.
  */
 export async function sendContributionRejectedEmail(
-  user:      EmailUser,
+  user: EmailUser,
   skillName: string,
-  notes?:    string | null,
+  notes?: string | null,
 ): Promise<void> {
   const resend = getResend();
   if (!resend || !user.email) return;
@@ -186,8 +186,8 @@ export async function sendContributionRejectedEmail(
 
   try {
     const { error } = await resend.emails.send({
-      from:    FROM,
-      to:      user.email,
+      from: FROM,
+      to: user.email,
       subject,
       html,
     });
@@ -210,9 +210,9 @@ export async function sendUpgradeReceiptEmail(
   const resend = getResend();
   if (!resend || !user.email) return;
 
-  const name       = firstName(user);
-  const planLabel  = plan.charAt(0).toUpperCase() + plan.slice(1);
-  const subject    = `You're now on the SkillOS ${planLabel} plan`;
+  const name = firstName(user);
+  const planLabel = plan.charAt(0).toUpperCase() + plan.slice(1);
+  const subject = `You're now on the SkillOS Labs Inc ${planLabel} plan`;
   const html = htmlShell(subject, `
     <p>Hi ${name},</p>
     <p>Your upgrade to the <span class="badge">${planLabel}</span> plan is confirmed. You now have access to premium skills, higher rate limits, and all plan features.</p>
@@ -222,8 +222,8 @@ export async function sendUpgradeReceiptEmail(
 
   try {
     const { error } = await resend.emails.send({
-      from:    FROM,
-      to:      user.email,
+      from: FROM,
+      to: user.email,
       subject,
       html,
     });
@@ -253,7 +253,7 @@ export async function sendOrganizationInvitationEmail(input: {
   const inviter = escapeHtml(firstName({ name: input.inviterName, email: null }));
   const organization = escapeHtml(input.organizationName);
   const role = input.role === "admin" ? "administrator" : "member";
-  const subject = `You are invited to join ${input.organizationName} on SkillOS`;
+  const subject = `You are invited to join ${input.organizationName} on SkillOS Labs Inc`;
   const html = htmlShell(subject, `
     <p>Hi,</p>
     <p>${inviter} invited you to join <strong>${organization}</strong> as a ${role}.</p>
@@ -300,7 +300,7 @@ export async function sendSalesInquiryEmail(input: {
     return { inbox: "unconfigured", autoReply: "not_attempted" };
   }
 
-  const subject = `[SkillOS ${input.topic}] enquiry from ${input.senderName}`;
+  const subject = `[SkillOS Labs Inc ${input.topic}] enquiry from ${input.senderName}`;
   const html = htmlShell(subject, `
     <p><strong>Topic:</strong> ${escapeHtml(input.topic)}</p>
     <p><strong>From:</strong> ${escapeHtml(input.senderName)} (${escapeHtml(input.senderEmail)})</p>
@@ -347,7 +347,7 @@ export async function sendPaymentFailedEmail(
 
   const name = firstName(user);
   const planLabel = opts.plan.charAt(0).toUpperCase() + opts.plan.slice(1);
-  const subject = `Action required: payment failed for your SkillOS ${planLabel} plan`;
+  const subject = `Action required: payment failed for your SkillOS Labs Inc ${planLabel} plan`;
 
   const retryNotice = opts.nextAttemptAt
     ? `<p>Stripe will automatically retry on <strong>${new Date(opts.nextAttemptAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</strong>. If the retry also fails, your subscription will be cancelled and access downgraded to the Free plan.</p>`
@@ -359,7 +359,7 @@ export async function sendPaymentFailedEmail(
 
   const html = htmlShell(subject, `
     <p>Hi ${name},</p>
-    <p>We were unable to process your payment for the SkillOS <span class="badge">${planLabel}</span> plan. Your account remains active, but action is required to keep it that way.</p>
+    <p>We were unable to process your payment for the SkillOS Labs Inc <span class="badge">${planLabel}</span> plan. Your account remains active, but action is required to keep it that way.</p>
     ${retryNotice}
     ${portalLink}
     <p>If you believe this is an error, contact your bank or reach us at <a href="mailto:billing@founderskillos.xyz" style="color:#E8601F;">billing@founderskillos.xyz</a>.</p>
@@ -367,8 +367,8 @@ export async function sendPaymentFailedEmail(
 
   try {
     const { error } = await resend.emails.send({
-      from:    FROM,
-      to:      user.email,
+      from: FROM,
+      to: user.email,
       subject,
       html,
     });

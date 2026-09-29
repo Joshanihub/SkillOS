@@ -28,7 +28,7 @@ const mockSecurityAudit: SkillSecurityAudit = {
   version: "1.0.0",
   signature: {
     status: "valid",
-    signer: "skillos-ci",
+    signer: "SkillOS Labs Inc-ci",
     digestSha256: "abc123sha",
     verifiedAt: "2026-09-08T00:00:00.000Z",
   },

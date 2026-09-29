@@ -65,7 +65,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
               marginBottom: "1.5rem",
             }}
           >
-            SkillOS could not load.
+            SkillOS Labs Inc could not load.
           </h1>
           <p
             style={{

@@ -60,7 +60,7 @@ async function main() {
     }
 
     // 3. Verify assertion
-    const expectedPrefix = `SkillOS Registry Error: Skill '${TEST_SKILL_NAME}' exists in the registry but has no content.`;
+    const expectedPrefix = `SkillOS Labs Inc Registry Error: Skill '${TEST_SKILL_NAME}' exists in the registry but has no content.`;
     if (!threwError) {
       console.error("❌ FAILED: activateSkill() did not throw on falsy/null content!");
       process.exit(1);
@@ -77,8 +77,8 @@ async function main() {
   } finally {
     // 4. Cleanup
     console.log("Cleaning up test skill and activation records...");
-    await prisma.skillActivation.deleteMany({ where: { skillName: TEST_SKILL_NAME } }).catch(() => {});
-    await prisma.skill.delete({ where: { skillName: TEST_SKILL_NAME } }).catch(() => {});
+    await prisma.skillActivation.deleteMany({ where: { skillName: TEST_SKILL_NAME } }).catch(() => { });
+    await prisma.skill.delete({ where: { skillName: TEST_SKILL_NAME } }).catch(() => { });
     await prisma.$disconnect();
     console.log("[BUG-01 Test] Teardown complete.\n");
   }

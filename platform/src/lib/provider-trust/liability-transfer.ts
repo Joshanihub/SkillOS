@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Liability Transfer Protocol (BUILD-CC)
+ * SkillOS Labs Inc Platform — Liability Transfer Protocol (BUILD-CC)
  *
  * Persists an immutable audit checkpoint when an operator or user explicitly
  * consents to execute instructions through an UNVERIFIED provider.

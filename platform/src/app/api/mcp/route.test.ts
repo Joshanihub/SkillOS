@@ -10,7 +10,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
 
     const data = await res.json();
     assert.equal(data.status, "ok");
-    assert.equal(data.service, "skillos-mcp-gateway");
+    assert.equal(data.service, "SkillOS Labs Inc-mcp-gateway");
     assert.equal(data.version, "3.1.0");
     assert.ok(data.toolsCount >= 25);
     assert.ok(Array.isArray(data.tools));
@@ -34,7 +34,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     const data = await res.json();
     assert.equal(data.jsonrpc, "2.0");
     assert.equal(data.id, 1);
-    assert.equal(data.result.serverInfo.name, "skillos-mcp-gateway");
+    assert.equal(data.result.serverInfo.name, "SkillOS Labs Inc-mcp-gateway");
     assert.equal(data.result.serverInfo.version, "3.1.0");
     assert.ok(data.result.capabilities.tools);
   });
@@ -111,7 +111,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     const data = await res.json();
     assert.equal(data.id, 3);
     assert.equal(data.result.isError, undefined);
-    assert.match(data.result.content[0].text, /^# SkillOS Registry \(/);
+    assert.match(data.result.content[0].text, /^# SkillOS Labs Inc Registry \(/);
   });
 
   it("POST /api/mcp requires authentication before a connector inventory call", async () => {
@@ -188,7 +188,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     const data = await res.json();
     assert.equal(data.id, 7);
     assert.equal(data.result.isError, undefined);
-    assert.match(data.result.content[0].text, /SkillOS Platform Health/);
+    assert.match(data.result.content[0].text, /SkillOS Labs Inc Platform Health/);
     assert.match(data.result.content[0].text, /33 active/);
   });
 
@@ -206,7 +206,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
               deploymentId: "dep-test-1",
               model: "claude-sonnet-5",
               version: "1.0.0",
-              issuedBy: "admin@skillos.dev",
+              issuedBy: "admin@SkillOS Labs Inc.dev",
               issuedAt: "2026-09-24T00:00:00.000Z",
               reviewDate: "2026-12-01T00:00:00.000Z",
               authorizedDomains: ["customer_support"],

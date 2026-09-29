@@ -8,7 +8,7 @@ import { getAggregatedUserJudgmentStats } from "@/lib/aggregated-stats";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Judgment Layer — SkillOS",
+  title: "Judgment Layer — SkillOS Labs Inc",
   description: "Log consequential AI-assisted decisions, record human overrides, and track outcome alignment over time.",
 };
 

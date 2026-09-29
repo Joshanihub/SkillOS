@@ -8,7 +8,7 @@ import PricingCTA from "@/components/PricingCTA";
 import styles from "./Pricing.module.css";
 
 export const metadata: Metadata = {
-  title: "Pricing — SkillOS",
+  title: "Pricing — SkillOS Labs Inc",
   description: "Free to start, scale with your needs. Plans for individuals, teams, and enterprise — with vertical add-ons for Healthcare, Fintech, and Legal.",
 };
 
@@ -112,8 +112,8 @@ const FAQS = [
   { q: "Does the free tier require a credit card?", a: "No. Sign in with GitHub or Google and you're in. No card until you upgrade." },
   { q: "What counts as a 'skill activation'?", a: "Each call to activate_skill or chain_skills (via MCP or API) that successfully loads a skill. Browse, search, and info calls are never counted." },
   { q: "When does my daily quota reset?", a: "At midnight UTC every day. You'll see the exact reset time in your dashboard when you're close to the limit." },
-  { q: "Can I cancel or change my plan?", a: "Stripe subscriptions can be managed through its customer portal. Paystack subscription changes are handled through SkillOS billing support so a second payment mandate is never created accidentally." },
-  { q: "Is SkillOS open source?", a: "The registry uses the licenses declared with its skill definitions. The platform licensing is stated in the site footer and repository documentation." },
+  { q: "Can I cancel or change my plan?", a: "Stripe subscriptions can be managed through its customer portal. Paystack subscription changes are handled through SkillOS Labs Inc billing support so a second payment mandate is never created accidentally." },
+  { q: "Is SkillOS Labs Inc open source?", a: "The registry uses the licenses declared with its skill definitions. The platform licensing is stated in the site footer and repository documentation." },
   { q: "Do vertical add-ons require a base plan?", a: "Vertical add-ons are planned and are not available for purchase yet." },
 ];
 

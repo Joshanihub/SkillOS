@@ -1,4 +1,4 @@
-# SkillOS — Definitive Master Implementation Guide
+# SkillOS Labs Inc — Definitive Master Implementation Guide
 ## All Sessions · All Audits · Full Vision · Verified September 2026
 
 > **This is the single document.** It supersedes every previous guide across
@@ -20,7 +20,7 @@
 - **Name:** Joshua Amani
 - **Location:** Nairobi, Kenya
 - **Background:** Self-taught developer. Never formally employed. Taught himself everything from first principles.
-- **Mission:** Build SkillOS as the world's first open, auditable AI skill operating system with cryptographic provenance, model-agnostic execution, and uncompromising engineering discipline.
+- **Mission:** Build SkillOS Labs Inc as the world's first open, auditable AI skill operating system with cryptographic provenance, model-agnostic execution, and uncompromising engineering discipline.
 
 ---
 

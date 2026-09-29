@@ -52,11 +52,11 @@ async function testActivateSkillHappy() {
   }
 
   const result = await client.activateSkill({ skillName: firstSkill.skillName });
-  ok("returns skillName",   result.skillName === firstSkill.skillName);
-  ok("returns version",     typeof result.version === "string" && result.version.length > 0);
-  ok("returns systemPrompt",result.systemPrompt.length > 0);
-  ok("allowed=true",        result.allowed === true);
-  ok("region propagated",   result.region === "eu-west-1");
+  ok("returns skillName", result.skillName === firstSkill.skillName);
+  ok("returns version", typeof result.version === "string" && result.version.length > 0);
+  ok("returns systemPrompt", result.systemPrompt.length > 0);
+  ok("allowed=true", result.allowed === true);
+  ok("region propagated", result.region === "eu-west-1");
 }
 
 // ─── Test 2: activateSkill — not found ────────────────────────────────────────
@@ -73,15 +73,15 @@ async function testActivateSkillNotFound() {
 async function testListSkillsAll() {
   console.log("\n[3] listSkills — all (no filter)");
   const skills = await client.listSkills({ limit: 10 });
-  ok("returns array",      Array.isArray(skills));
-  ok("up to limit 10",     skills.length <= 10);
+  ok("returns array", Array.isArray(skills));
+  ok("up to limit 10", skills.length <= 10);
   if (skills.length > 0) {
     const s = skills[0];
-    ok("has skillName",    typeof s.skillName === "string");
-    ok("has displayName",  typeof s.displayName === "string");
-    ok("has tier",         typeof s.tier === "number");
-    ok("has domain",       typeof s.domain === "string");
-    ok("has accessLevel",  typeof s.accessLevel === "string");
+    ok("has skillName", typeof s.skillName === "string");
+    ok("has displayName", typeof s.displayName === "string");
+    ok("has tier", typeof s.tier === "number");
+    ok("has domain", typeof s.domain === "string");
+    ok("has accessLevel", typeof s.accessLevel === "string");
   }
 }
 
@@ -89,7 +89,7 @@ async function testListSkillsAll() {
 async function testListSkillsByTier() {
   console.log("\n[4] listSkills — tier:1 filter");
   const skills = await client.listSkills({ tier: 1, limit: 5 });
-  ok("all tier-1",  skills.every((s) => s.tier === 1));
+  ok("all tier-1", skills.every((s) => s.tier === 1));
 }
 
 // ─── Test 5: createWorkflow — validation error ────────────────────────────────
@@ -126,10 +126,10 @@ async function testCreateWorkflowHappy() {
     userId: user.id,
   });
   ok("returns workflowId", typeof result.workflowId === "string" && result.workflowId.length > 0);
-  ok("status is draft",    result.status === "draft");
+  ok("status is draft", result.status === "draft");
 
   // Cleanup
-  await prisma.workflow.delete({ where: { id: result.workflowId } }).catch(() => {});
+  await prisma.workflow.delete({ where: { id: result.workflowId } }).catch(() => { });
 }
 
 // ─── Test 7: getProjectMemory — empty result for fake user ────────────────────
@@ -170,12 +170,12 @@ async function testIngestKnowledgeText() {
     sourceId: "sdk-test",
     authorityScore: 50,
   });
-  ok("status=persisted",    result.status === "persisted");
+  ok("status=persisted", result.status === "persisted");
   ok("documentId returned", typeof result.documentId === "string");
 
   // Cleanup
   if (result.documentId) {
-    await prisma.knowledgeDocument.delete({ where: { id: result.documentId } }).catch(() => {});
+    await prisma.knowledgeDocument.delete({ where: { id: result.documentId } }).catch(() => { });
   }
 }
 
@@ -183,12 +183,12 @@ async function testIngestKnowledgeText() {
 async function testGetDecisionSummary() {
   console.log("\n[11] getDecisionSummary");
   const summary = await client.getDecisionSummary();
-  ok("total is number",              typeof summary.total === "number");
-  ok("aligned is number",            typeof summary.aligned === "number");
-  ok("overrideCount is number",      typeof summary.overrideCount === "number");
-  ok("inconclusiveCount is number",  typeof summary.inconclusiveCount === "number");
+  ok("total is number", typeof summary.total === "number");
+  ok("aligned is number", typeof summary.aligned === "number");
+  ok("overrideCount is number", typeof summary.overrideCount === "number");
+  ok("inconclusiveCount is number", typeof summary.inconclusiveCount === "number");
   ok("alignmentRate null or number", summary.alignmentRate === null || typeof summary.alignmentRate === "number");
-  ok("aligned <= total",             summary.aligned <= summary.total);
+  ok("aligned <= total", summary.aligned <= summary.total);
 }
 
 // ─── Test 12: SkillOSError structure ─────────────────────────────────────────
@@ -198,9 +198,9 @@ async function testSkillOSErrorStructure() {
     await client.activateSkill({ skillName: "nonexistent-skill-abc" });
   } catch (error) {
     if (error instanceof SkillOSError) {
-      ok("is SkillOSError",     error.name === "SkillOSError");
-      ok("has code property",   typeof error.code === "string");
-      ok("code is SCREAMING",   error.code === error.code.toUpperCase());
+      ok("is SkillOSError", error.name === "SkillOSError");
+      ok("has code property", typeof error.code === "string");
+      ok("code is SCREAMING", error.code === error.code.toUpperCase());
       ok("message is readable", error.message.length > 0);
     } else {
       ok("is SkillOSError", false, "threw non-SkillOSError");
@@ -211,7 +211,7 @@ async function testSkillOSErrorStructure() {
 // ─── Runner ───────────────────────────────────────────────────────────────────
 async function runAll() {
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-  console.log("  SkillOS SDK Test Suite v1.1.0");
+  console.log("  SkillOS Labs Inc SDK Test Suite v1.1.0");
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
 
   try {

@@ -139,7 +139,7 @@ export default function SubscriptionDashboard({
         if (cancelled) return;
         if (!response.ok || !payload.verified) {
           setErrorNotice({
-            message: payload.error || "Payment has not been verified. Your SkillOS plan has not changed.",
+            message: payload.error || "Payment has not been verified. Your SkillOS Labs Inc plan has not changed.",
             code: payload.code || "PAYSTACK_VERIFY_FAILED",
           });
           return;
@@ -157,7 +157,7 @@ export default function SubscriptionDashboard({
       .catch(() => {
         if (!cancelled) {
           setErrorNotice({
-            message: "Paystack verification could not be reached. Your SkillOS plan has not changed.",
+            message: "Paystack verification could not be reached. Your SkillOS Labs Inc plan has not changed.",
             code: "NETWORK_ERROR",
           });
         }
@@ -299,7 +299,7 @@ export default function SubscriptionDashboard({
       router.replace("/dashboard/subscription?success=1");
       router.refresh();
     } catch {
-      setErrorNotice({ message: "The downgrade could not reach SkillOS. Your plan has not changed.", code: "NETWORK_ERROR" });
+      setErrorNotice({ message: "The downgrade could not reach SkillOS Labs Inc. Your plan has not changed.", code: "NETWORK_ERROR" });
     } finally {
       setDowngradeLoading(null);
     }
@@ -827,7 +827,7 @@ export default function SubscriptionDashboard({
       <footer className={styles.envNote}>
         <Sparkle size={14} aria-hidden="true" />
         <span>
-          SkillOS Subscription Gateway · Dual licensed Apache 2.0 / BSL 1.1 · Stripe API 2026-08-26.dahlia
+          SkillOS Labs Inc Subscription Gateway · Dual licensed Apache 2.0 / BSL 1.1 · Stripe API 2026-08-26.dahlia
         </span>
       </footer>
     </div>

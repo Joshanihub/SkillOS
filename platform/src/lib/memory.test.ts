@@ -50,7 +50,7 @@ describe("BQ-12: Memory Layer & Native PostgreSQL Tag Verification", () => {
 
     const exported = exportMemoryContext(sampleRecords);
 
-    assert.ok(exported.includes("# SkillOS Project Memory Context Export"));
+    assert.ok(exported.includes("# SkillOS Labs Inc Project Memory Context Export"));
     assert.ok(exported.includes("## [ADR] Test ADR"));
     assert.ok(exported.includes("**Tags:** database, postgres, arrays"));
     assert.ok(exported.includes("We choose PostgreSQL native arrays over JSON strings."));

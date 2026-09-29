@@ -3,32 +3,32 @@ import Link from "next/link";
 import { TreeStructure, ArrowLeft, ArrowRight, CheckCircle } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = {
-  title: "Skill Definition Standard — SkillOS",
+  title: "Skill Definition Standard — SkillOS Labs Inc",
   description:
-    "The SDS v1.1 specification: 13 mandatory components, tier rubric (0–4), frontmatter schema, and admission gates for every skill in the SkillOS registry.",
+    "The SDS v1.1 specification: 13 mandatory components, tier rubric (0–4), frontmatter schema, and admission gates for every skill in the SkillOS Labs Inc registry.",
 };
 
 const COMPONENTS = [
-  { num: 1,  name: "Identity & Classification",   desc: "skill_name (slug), version (semver), tier (0–4), vertical, status (draft|provisional|stable), license." },
-  { num: 2,  name: "Epistemic Scope",              desc: "Exact boundaries of what the skill knows and does not know. What queries it should decline." },
-  { num: 3,  name: "Conceptual Framework",        desc: "The mental model and first-principle axioms the skill uses to reason within its domain." },
-  { num: 4,  name: "Knowledge Taxonomy",          desc: "Structured breakdown of sub-domains, concepts, and methodologies the skill covers." },
-  { num: 5,  name: "Cross-Tier Dependencies",     desc: "Explicit list of lower-tier skills this skill depends on. Must be present in registry at activation." },
-  { num: 6,  name: "Tool Surface",                desc: "All MCP tools the skill may invoke. Scoped permissions per tool (read | write | execute)." },
-  { num: 7,  name: "Failure Mode Library",        desc: "Exactly 15 named failure modes: trigger conditions, detection signals, and correct recovery behavior." },
-  { num: 8,  name: "Output Templates",            desc: "Exactly 4 structured output formats with field names, types, and example values." },
-  { num: 9,  name: "Prompt Template",             desc: "The canonical system prompt. Must reference Epistemic Scope and at least one Failure Mode." },
-  { num: 10, name: "Ethics Layer",                desc: "Hard invariants: absolute refusals, mandatory disclaimers, and regulatory compliance anchors." },
-  { num: 11, name: "Evolution Protocol",          desc: "Versioning rules, deprecation timeline (90-day grace for minor additions), and migration notes." },
-  { num: 12, name: "Contributor Attribution",     desc: "Author identity, review history, and source references for all domain claims." },
-  { num: 13, name: "Validation Record",           desc: "3 test scenarios (simple, ambiguous, edge-case) with PASS | FAIL | INCONCLUSIVE verdicts per scenario." },
+  { num: 1, name: "Identity & Classification", desc: "skill_name (slug), version (semver), tier (0–4), vertical, status (draft|provisional|stable), license." },
+  { num: 2, name: "Epistemic Scope", desc: "Exact boundaries of what the skill knows and does not know. What queries it should decline." },
+  { num: 3, name: "Conceptual Framework", desc: "The mental model and first-principle axioms the skill uses to reason within its domain." },
+  { num: 4, name: "Knowledge Taxonomy", desc: "Structured breakdown of sub-domains, concepts, and methodologies the skill covers." },
+  { num: 5, name: "Cross-Tier Dependencies", desc: "Explicit list of lower-tier skills this skill depends on. Must be present in registry at activation." },
+  { num: 6, name: "Tool Surface", desc: "All MCP tools the skill may invoke. Scoped permissions per tool (read | write | execute)." },
+  { num: 7, name: "Failure Mode Library", desc: "Exactly 15 named failure modes: trigger conditions, detection signals, and correct recovery behavior." },
+  { num: 8, name: "Output Templates", desc: "Exactly 4 structured output formats with field names, types, and example values." },
+  { num: 9, name: "Prompt Template", desc: "The canonical system prompt. Must reference Epistemic Scope and at least one Failure Mode." },
+  { num: 10, name: "Ethics Layer", desc: "Hard invariants: absolute refusals, mandatory disclaimers, and regulatory compliance anchors." },
+  { num: 11, name: "Evolution Protocol", desc: "Versioning rules, deprecation timeline (90-day grace for minor additions), and migration notes." },
+  { num: 12, name: "Contributor Attribution", desc: "Author identity, review history, and source references for all domain claims." },
+  { num: 13, name: "Validation Record", desc: "3 test scenarios (simple, ambiguous, edge-case) with PASS | FAIL | INCONCLUSIVE verdicts per scenario." },
 ];
 
 const TIERS = [
-  { tier: 0, name: "Foundation",    color: "#F59E0B", desc: "Meta-governance and process skills. Apply across all domains. E.g. alignment-guardian, codebase-audit-before-build." },
-  { tier: 1, name: "Domain",        color: "#22C55E", desc: "Deep vertical specialists. Healthcare, fintech, legal, agriculture, etc. Broad within one domain." },
-  { tier: 2, name: "Technology",    color: "#3B82F6", desc: "Technology-specific expertise within a domain. E.g. senior-rails-engineer, industry-intelligence." },
-  { tier: 3, name: "Pattern",       color: "#A78BFA", desc: "Cross-cutting design patterns applied to a domain. E.g. design-token-architecture, prompt-quality-evaluator." },
+  { tier: 0, name: "Foundation", color: "#F59E0B", desc: "Meta-governance and process skills. Apply across all domains. E.g. alignment-guardian, codebase-audit-before-build." },
+  { tier: 1, name: "Domain", color: "#22C55E", desc: "Deep vertical specialists. Healthcare, fintech, legal, agriculture, etc. Broad within one domain." },
+  { tier: 2, name: "Technology", color: "#3B82F6", desc: "Technology-specific expertise within a domain. E.g. senior-rails-engineer, industry-intelligence." },
+  { tier: 3, name: "Pattern", color: "#A78BFA", desc: "Cross-cutting design patterns applied to a domain. E.g. design-token-architecture, prompt-quality-evaluator." },
   { tier: 4, name: "Orchestration", color: "#F472B6", desc: "Multi-skill orchestration and workflow coordination. Depends on ≥2 lower-tier skills." },
 ];
 
@@ -49,8 +49,8 @@ export default function SdsReferencePage() {
             Skill Definition Standard v1.1
           </h1>
           <p style={{ fontSize: "var(--text-lg)", color: "var(--text-secondary)", lineHeight: 1.7, maxWidth: "54ch", marginBottom: "var(--space-6)" }}>
-            Every skill in the SkillOS registry must satisfy all 13 SDS components.
-            The standard is machine-verifiable: <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>skillos validate</code> runs
+            Every skill in the SkillOS Labs Inc registry must satisfy all 13 SDS components.
+            The standard is machine-verifiable: <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>SkillOS Labs Inc validate</code> runs
             the admission gates locally before submission.
           </p>
           <div style={{ display: "flex", gap: "var(--space-3)" }}>
@@ -91,7 +91,7 @@ export default function SdsReferencePage() {
               The 13 Mandatory Components
             </h2>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.65, marginBottom: "var(--space-8)" }}>
-              Every component must be present and non-empty. <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>skillos validate</code> checks structural compliance;
+              Every component must be present and non-empty. <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>SkillOS Labs Inc validate</code> checks structural compliance;
               governance review checks semantic quality.
             </p>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>

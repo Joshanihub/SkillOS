@@ -7,7 +7,7 @@ import { ADMIN_NAV } from "./nav";
 import styles from "./Admin.module.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Admin — SkillOS" };
+export const metadata: Metadata = { title: "Admin — SkillOS Labs Inc" };
 
 export default async function AdminPage() {
   const session = await auth();
@@ -31,12 +31,12 @@ export default async function AdminPage() {
   }
 
   const stats = [
-    { label: "Total Users",           value: dataAvailable ? totalUsers.toLocaleString() : "—", delta: dataAvailable ? "all time" : "unavailable" },
-    { label: "Skills in Registry",    value: dataAvailable ? skillCount.toString() : "—", delta: dataAvailable ? "from registry" : "unavailable" },
+    { label: "Total Users", value: dataAvailable ? totalUsers.toLocaleString() : "—", delta: dataAvailable ? "all time" : "unavailable" },
+    { label: "Skills in Registry", value: dataAvailable ? skillCount.toString() : "—", delta: dataAvailable ? "from registry" : "unavailable" },
     // Contributions pending review — matches review queue; shows correct number for the badge
     { label: "Contributions Pending", value: dataAvailable ? pendingContributions.toString() : "—", delta: dataAvailable ? "needs review" : "unavailable", alert: dataAvailable && pendingContributions > 0 },
-    { label: "Activations Today",     value: dataAvailable ? totalActivationsToday.toLocaleString() : "—", delta: dataAvailable ? "today" : "unavailable" },
-    { label: "Studio Pending",        value: dataAvailable ? pendingStudioRecordings.toString() : "—", delta: dataAvailable ? "recordings" : "unavailable", alert: dataAvailable && pendingStudioRecordings > 0 },
+    { label: "Activations Today", value: dataAvailable ? totalActivationsToday.toLocaleString() : "—", delta: dataAvailable ? "today" : "unavailable" },
+    { label: "Studio Pending", value: dataAvailable ? pendingStudioRecordings.toString() : "—", delta: dataAvailable ? "recordings" : "unavailable", alert: dataAvailable && pendingStudioRecordings > 0 },
   ];
 
   return (
@@ -158,8 +158,8 @@ export default async function AdminPage() {
         <div className="card">
           <h2 className={styles.cardTitle}>Quick Actions</h2>
           <div className={styles.actionGroup}>
-            <Link href="/admin/skills"      className="btn btn--secondary" id="admin-manage-skills">Manage Skills</Link>
-            <Link href="/admin/review"      className="btn btn--primary"   id="admin-review-prs">
+            <Link href="/admin/skills" className="btn btn--secondary" id="admin-manage-skills">Manage Skills</Link>
+            <Link href="/admin/review" className="btn btn--primary" id="admin-review-prs">
               Review PRs {dataAvailable && pendingContributions > 0 && `(${pendingContributions})`}
             </Link>
             <Link href="/admin/rate-limits" className="btn btn--secondary" id="admin-rate-limits">Edit Rate Limits</Link>

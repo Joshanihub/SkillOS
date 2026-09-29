@@ -31,11 +31,11 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "SkillOS — The Open AI Skills Operating System",
+  title: "SkillOS Labs Inc — The Open AI Skills Operating System",
   description:
-    "Encode any domain expert as a structured, tier-graded AI skill. From software engineering to healthcare, fintech, and legal — SkillOS installs expertise into AI models.",
+    "Encode any domain expert as a structured, tier-graded AI skill. From software engineering to healthcare, fintech, and legal — SkillOS Labs Inc installs expertise into AI models.",
   openGraph: {
-    title: "SkillOS — The Open AI Skills Operating System",
+    title: "SkillOS Labs Inc — The Open AI Skills Operating System",
     description: "Encode any domain expert as a structured, tier-graded AI skill.",
     type: "website",
   },
@@ -43,15 +43,15 @@ export const metadata: Metadata = {
 
 const VERTICALS = [
   { slug: "software-engineering", icon: <Gear weight="duotone" />, label: "Software Engineering" },
-  { slug: "healthcare",           icon: <FirstAid weight="duotone" />, label: "Healthcare"           },
-  { slug: "fintech",              icon: <CreditCard weight="duotone" />, label: "Fintech"              },
-  { slug: "legal",                icon: <Scales weight="duotone" />, label: "Legal"               },
-  { slug: "cybersecurity",        icon: <LockKey weight="duotone" />, label: "Cybersecurity"       },
-  { slug: "education",            icon: <GraduationCap weight="duotone" />, label: "Education"           },
-  { slug: "government",           icon: <Bank weight="duotone" />, label: "Government"         },
-  { slug: "research",             icon: <Flask weight="duotone" />, label: "Research & Science"  },
-  { slug: "media",                icon: <Megaphone weight="duotone" />, label: "Media & Marketing"   },
-  { slug: "manufacturing",        icon: <Factory weight="duotone" />, label: "Manufacturing"       },
+  { slug: "healthcare", icon: <FirstAid weight="duotone" />, label: "Healthcare" },
+  { slug: "fintech", icon: <CreditCard weight="duotone" />, label: "Fintech" },
+  { slug: "legal", icon: <Scales weight="duotone" />, label: "Legal" },
+  { slug: "cybersecurity", icon: <LockKey weight="duotone" />, label: "Cybersecurity" },
+  { slug: "education", icon: <GraduationCap weight="duotone" />, label: "Education" },
+  { slug: "government", icon: <Bank weight="duotone" />, label: "Government" },
+  { slug: "research", icon: <Flask weight="duotone" />, label: "Research & Science" },
+  { slug: "media", icon: <Megaphone weight="duotone" />, label: "Media & Marketing" },
+  { slug: "manufacturing", icon: <Factory weight="duotone" />, label: "Manufacturing" },
 ];
 
 const TIER_LABELS: Record<number, string> = {
@@ -116,55 +116,55 @@ export default async function HomePage() {
       {/* ── HERO ─────────────────────────────────────────────────────────────── */}
       <section
         className="hero noise-overlay"
-        aria-label="SkillOS — hero"
+        aria-label="SkillOS Labs Inc — hero"
       >
         <div className="hero__frame">
-        <div className="hero__content">
-          {/* Eyebrow */}
-          <div className="hero__eyebrow">
-            <CheckCircle size={12} weight="fill" />
-            SkillOS atlas — skills, evidence, and decisions in one system
+          <div className="hero__content">
+            {/* Eyebrow */}
+            <div className="hero__eyebrow">
+              <CheckCircle size={12} weight="fill" />
+              SkillOS Labs Inc atlas — skills, evidence, and decisions in one system
+            </div>
+
+            {/* Display headline */}
+            <h1 className="hero__title">
+              Build answers<br />
+              <em>you can defend.</em>
+            </h1>
+
+            <p className="hero__subtitle">
+              SkillOS Labs Inc turns expert practice into a structured operating system for agents.
+              Research with receipts, route work safely, and keep you in control at the moment that matters.
+            </p>
+
+            <div className="hero__cta">
+              <Link href="/marketplace" className="btn btn--primary btn--lg" id="hero-browse-btn">
+                Browse Marketplace
+                <ArrowRight size={18} weight="bold" />
+              </Link>
+              <Link href="/answers" className="btn btn--outline btn--lg" id="hero-contribute-btn">
+                Try Answer Studio
+              </Link>
+            </div>
+
+            <div className="hero__proof">
+              <span>Apache 2.0 (standard) · BSL 1.1 (platform)</span>
+              <span>·</span>
+              <span>Model-agnostic</span>
+              <span>·</span>
+              <span>MCP-native</span>
+              <span>·</span>
+              <span>No vendor lock-in</span>
+            </div>
           </div>
 
-          {/* Display headline */}
-          <h1 className="hero__title">
-            Build answers<br />
-            <em>you can defend.</em>
-          </h1>
-
-          <p className="hero__subtitle">
-            SkillOS turns expert practice into a structured operating system for agents.
-            Research with receipts, route work safely, and keep you in control at the moment that matters.
-          </p>
-
-          <div className="hero__cta">
-            <Link href="/marketplace" className="btn btn--primary btn--lg" id="hero-browse-btn">
-              Browse Marketplace
-              <ArrowRight size={18} weight="bold" />
-            </Link>
-            <Link href="/answers" className="btn btn--outline btn--lg" id="hero-contribute-btn">
-              Try Answer Studio
-            </Link>
+          <div className="hero__visual" aria-label="Skill Atlas: skills connect to evidence and reviewer-approved next steps">
+            <ThreeHero />
+            <div className="hero__visual-label hero__visual-label--top">01 / Skill</div>
+            <div className="hero__visual-label hero__visual-label--middle">02 / Evidence</div>
+            <div className="hero__visual-label hero__visual-label--bottom">03 / Reviewer-approved next step</div>
+            <div className="hero__visual-caption"><span>LIVE ATLAS</span><strong>Expertise becomes an accountable system.</strong></div>
           </div>
-
-          <div className="hero__proof">
-            <span>Apache 2.0 (standard) · BSL 1.1 (platform)</span>
-            <span>·</span>
-            <span>Model-agnostic</span>
-            <span>·</span>
-            <span>MCP-native</span>
-            <span>·</span>
-            <span>No vendor lock-in</span>
-          </div>
-        </div>
-
-        <div className="hero__visual" aria-label="Skill Atlas: skills connect to evidence and reviewer-approved next steps">
-          <ThreeHero />
-          <div className="hero__visual-label hero__visual-label--top">01 / Skill</div>
-          <div className="hero__visual-label hero__visual-label--middle">02 / Evidence</div>
-          <div className="hero__visual-label hero__visual-label--bottom">03 / Reviewer-approved next step</div>
-          <div className="hero__visual-caption"><span>LIVE ATLAS</span><strong>Expertise becomes an accountable system.</strong></div>
-        </div>
         </div>
 
         {/* Scroll hint */}
@@ -214,7 +214,7 @@ export default async function HomePage() {
         </div>
       )}
 
-      {/* ── WHAT IS SKILLOS ──────────────────────────────────────────────────── */}
+      {/* ── WHAT IS SkillOS Labs Inc ──────────────────────────────────────────────────── */}
       <section className="section">
         <div className="container">
           <RevealSection variant="up">
@@ -231,7 +231,7 @@ export default async function HomePage() {
                   No open registry. Nobody has open-sourced the standard.
                 </p>
               </div>
-              <aside className={styles.problemPanel} aria-label="The operating gap without SkillOS">
+              <aside className={styles.problemPanel} aria-label="The operating gap without SkillOS Labs Inc">
                 <span className={styles.problemPanelEyebrow}>Without a shared system</span>
                 <div className={styles.problemPanelRows}>
                   <div className={styles.problemPanelRow}><span>Prompting</span><strong>Inconsistent outputs</strong></div>
@@ -264,7 +264,7 @@ export default async function HomePage() {
                 {
                   icon: <Lightning size={22} weight="duotone" />,
                   title: "MCP-Native Runtime",
-                  desc: "The SkillOS MCP server exposes every skill as an activatable tool. Connects with Antigravity, Claude, Cursor, Windsurf, Zed, and 14+ AI tools via one config.",
+                  desc: "The SkillOS Labs Inc MCP server exposes every skill as an activatable tool. Connects with Antigravity, Claude, Cursor, Windsurf, Zed, and 14+ AI tools via one config.",
                 },
                 {
                   icon: <Brain size={22} weight="duotone" />,
@@ -455,9 +455,9 @@ export default async function HomePage() {
               <div className="code-block__body">
                 <pre style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "var(--text-primary)", lineHeight: 1.7, margin: 0 }}><code>{`{
   "mcpServers": {
-    "skillos": {
+    "SkillOS Labs Inc": {
       "command": "npx",
-      "args": ["-y", "skillos-cli", "serve"]
+      "args": ["-y", "SkillOS Labs Inc-cli", "serve"]
     }
   }
 }`}</code></pre>
@@ -468,7 +468,7 @@ export default async function HomePage() {
           <RevealSection delay={0.1}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "var(--space-4)", marginTop: "var(--space-6)" }}>
               {[
-                { step: "01", title: "Install the CLI", desc: "npm install -g skillos-cli — then run skillos install to auto-configure your AI client." },
+                { step: "01", title: "Install the CLI", desc: "npm install -g SkillOS Labs Inc-cli — then run SkillOS Labs Inc install to auto-configure your AI client." },
                 { step: "02", title: "Configure MCP", desc: "One JSON block in your client's MCP configuration. The CLI writes it for you automatically." },
                 { step: "03", title: "Activate skills", desc: 'Say "activate the Backend Specialist" and start working. No local setup required.' },
               ].map((s) => (

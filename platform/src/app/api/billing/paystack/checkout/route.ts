@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
 
   // Starting another checkout for an active paid Paystack plan could create a
   // second billing mandate. Recurring subscriptions use Paystack's hosted
-  // management page; one-off periods can only move downward in SkillOS.
+  // management page; one-off periods can only move downward in SkillOS Labs Inc.
   const [activeSubscription, recentAttempt] = await Promise.all([
     prisma.subscription.findUnique({
       where: { userId: session.user.id },
@@ -88,7 +88,7 @@ export async function POST(request: NextRequest) {
   try {
     const configuration = getPaystackPlanConfiguration(parsedRequest.plan, parsedRequest.interval);
     // Paystack permits alphanumeric references plus '.', '=', and '-'.
-    const reference = `skillos-${randomUUID()}`;
+    const reference = `SkillOS Labs Inc-${randomUUID()}`;
     const paymentAttempt = await prisma.paymentAttempt.create({
       data: {
         userId: session.user.id,
@@ -108,8 +108,7 @@ export async function POST(request: NextRequest) {
         planCode: configuration.planCode,
         currency: configuration.currency,
         callbackUrl: getPaystackCallbackUrl(reference),
-        metadata: {
-          skillos_user_id: session.user.id,
+        metadata: { skillos_user_id: session.user.id,
           payment_attempt_id: paymentAttempt.id,
           plan: parsedRequest.plan,
           interval: parsedRequest.interval,
@@ -129,7 +128,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Paystack is not fully configured for this plan.", code: "PAYSTACK_CONFIGURATION_ERROR" }, { status: 503 });
     }
     if (error instanceof PaystackApiError) {
-      return NextResponse.json({ error: "Paystack could not initialize checkout. No charge has been accepted by SkillOS.", code: "PAYSTACK_API_ERROR" }, { status: 502 });
+      return NextResponse.json({ error: "Paystack could not initialize checkout. No charge has been accepted by SkillOS Labs Inc.", code: "PAYSTACK_API_ERROR" }, { status: 502 });
     }
     console.error(`[Paystack checkout] Unexpected error userId=${session.user.id}\n`);
     return NextResponse.json({ error: "Could not initialize Paystack checkout.", code: "PAYSTACK_CHECKOUT_FAILED" }, { status: 500 });

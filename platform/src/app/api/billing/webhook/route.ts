@@ -33,20 +33,20 @@ const WEBHOOK_IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
 
 // ── Plan resolution ──────────────────────────────────────────────────────────
 
-/** Map a Stripe price ID to a SkillOS plan name. */
+/** Map a Stripe price ID to a SkillOS Labs Inc plan name. */
 function planFromPriceId(priceId: string | null | undefined): string | null {
   if (!priceId) return null;
-  const proMonthly  = process.env.STRIPE_PRICE_PRO_MONTHLY;
-  const proAnnual   = process.env.STRIPE_PRICE_PRO_ANNUAL;
+  const proMonthly = process.env.STRIPE_PRICE_PRO_MONTHLY;
+  const proAnnual = process.env.STRIPE_PRICE_PRO_ANNUAL;
   const teamMonthly = process.env.STRIPE_PRICE_TEAM_MONTHLY;
-  const teamAnnual  = process.env.STRIPE_PRICE_TEAM_ANNUAL;
+  const teamAnnual = process.env.STRIPE_PRICE_TEAM_ANNUAL;
 
-  if (priceId === proMonthly  || priceId === proAnnual)  return "pro";
-  if (priceId === teamMonthly || priceId === teamAnnual)  return "team";
+  if (priceId === proMonthly || priceId === proAnnual) return "pro";
+  if (priceId === teamMonthly || priceId === teamAnnual) return "team";
   return null;
 }
 
-/** Extract the SkillOS user ID from Stripe metadata (subscription or session). */
+/** Extract the SkillOS Labs Inc user ID from Stripe metadata (subscription or session). */
 function extractUserId(metadata: Stripe.Metadata | null): string | null {
   return metadata?.["skillos_user_id"] ?? null;
 }
@@ -83,7 +83,7 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
   const stripe = getStripe();
   const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionId);
   const priceId = stripeSubscription.items.data[0]?.price?.id;
-  const plan    = planFromPriceId(priceId) ?? "pro";
+  const plan = planFromPriceId(priceId) ?? "pro";
 
   const stripeSubAny = stripeSubscription as any;
   const periodStart = stripeSubAny.current_period_start
@@ -94,31 +94,31 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
     : null;
 
   await prisma.subscription.upsert({
-    where:  { userId },
+    where: { userId },
     create: {
       userId,
       plan,
-      status:                 "active",
-      paymentProvider:        "stripe",
-      paymentCustomerId:      session.customer as string,
-      paymentSubscriptionId:  subscriptionId,
-      currentPeriodStart:     periodStart ?? undefined,
-      currentPeriodEnd:       periodEnd ?? undefined,
+      status: "active",
+      paymentProvider: "stripe",
+      paymentCustomerId: session.customer as string,
+      paymentSubscriptionId: subscriptionId,
+      currentPeriodStart: periodStart ?? undefined,
+      currentPeriodEnd: periodEnd ?? undefined,
     },
     update: {
       plan,
-      status:                 "active",
-      paymentCustomerId:      session.customer as string,
-      paymentSubscriptionId:  subscriptionId,
-      currentPeriodStart:     periodStart ?? undefined,
-      currentPeriodEnd:       periodEnd ?? undefined,
-      cancelAtPeriodEnd:      false,
+      status: "active",
+      paymentCustomerId: session.customer as string,
+      paymentSubscriptionId: subscriptionId,
+      currentPeriodStart: periodStart ?? undefined,
+      currentPeriodEnd: periodEnd ?? undefined,
+      cancelAtPeriodEnd: false,
     },
   });
 
   // Notify the user of their successful upgrade — fire-and-forget.
   prisma.user.findUnique({
-    where:  { id: userId },
+    where: { id: userId },
     select: { email: true, name: true },
   }).then((user) => {
     if (user) {
@@ -140,31 +140,31 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
   }
 
   const priceId = subscription.items.data[0]?.price?.id;
-  const plan    = planFromPriceId(priceId) ?? "pro";
-  const status  = subscription.status === "active" ? "active"
-    : subscription.status === "trialing"           ? "trialing"
-    : subscription.status === "past_due"           ? "past_due"
-    : "active";
+  const plan = planFromPriceId(priceId) ?? "pro";
+  const status = subscription.status === "active" ? "active"
+    : subscription.status === "trialing" ? "trialing"
+      : subscription.status === "past_due" ? "past_due"
+        : "active";
 
   await prisma.subscription.upsert({
-    where:  { userId },
+    where: { userId },
     create: {
       userId,
       plan,
       status,
-      paymentProvider:        "stripe",
-      paymentCustomerId:      subscription.customer as string,
-      paymentSubscriptionId:  subscription.id,
-      currentPeriodStart:     new Date((subscription as any).current_period_start * 1000),
-      currentPeriodEnd:       new Date((subscription as any).current_period_end * 1000),
-      cancelAtPeriodEnd:      subscription.cancel_at_period_end,
+      paymentProvider: "stripe",
+      paymentCustomerId: subscription.customer as string,
+      paymentSubscriptionId: subscription.id,
+      currentPeriodStart: new Date((subscription as any).current_period_start * 1000),
+      currentPeriodEnd: new Date((subscription as any).current_period_end * 1000),
+      cancelAtPeriodEnd: subscription.cancel_at_period_end,
     },
     update: {
       plan,
       status,
-      currentPeriodStart:     new Date((subscription as any).current_period_start * 1000),
-      currentPeriodEnd:       new Date((subscription as any).current_period_end * 1000),
-      cancelAtPeriodEnd:      subscription.cancel_at_period_end,
+      currentPeriodStart: new Date((subscription as any).current_period_start * 1000),
+      currentPeriodEnd: new Date((subscription as any).current_period_end * 1000),
+      cancelAtPeriodEnd: subscription.cancel_at_period_end,
     },
   });
 
@@ -179,7 +179,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
 
   await prisma.subscription.update({
     where: { userId },
-    data:  { plan: "free", status: "cancelled", cancelAtPeriodEnd: false },
+    data: { plan: "free", status: "cancelled", cancelAtPeriodEnd: false },
   });
 
   console.error(`[Webhook] subscription.deleted: userId=${maskId(userId)} downgraded to free\n`);
@@ -191,19 +191,19 @@ async function handlePaymentFailed(invoice: Stripe.Invoice) {
 
   await prisma.subscription.updateMany({
     where: { paymentCustomerId: customerId },
-    data:  { status: "past_due" },
+    data: { status: "past_due" },
   });
 
   // Dunning email — look up user and send payment-failed notification.
   // Fire-and-forget: a transient email failure must NOT cause the webhook to
   // return 500 (which would trigger Stripe retries for a successfully-processed event).
   prisma.subscription.findFirst({
-    where:  { paymentCustomerId: customerId },
+    where: { paymentCustomerId: customerId },
     select: { userId: true, plan: true },
   }).then((sub) => {
     if (!sub) return;
     return prisma.user.findUnique({
-      where:  { id: sub.userId },
+      where: { id: sub.userId },
       select: { email: true, name: true },
     }).then((user) => {
       if (user) {
@@ -212,9 +212,9 @@ async function handlePaymentFailed(invoice: Stripe.Invoice) {
         sendPaymentFailedEmail(
           { email: user.email, name: user.name },
           {
-            plan:         sub.plan ?? "pro",
+            plan: sub.plan ?? "pro",
             nextAttemptAt: nextAttemptTs ? new Date(nextAttemptTs * 1000).toISOString() : null,
-            portalUrl:    null, // Portal URL requires an API call; omit to keep handler fast
+            portalUrl: null, // Portal URL requires an API call; omit to keep handler fast
           },
         ).catch((err) =>
           console.error(`[Webhook] Dunning email error customerId=${maskId(customerId)}: ${err}\n`)

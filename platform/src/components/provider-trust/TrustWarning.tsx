@@ -40,7 +40,7 @@ export function TrustWarning({ envelope, onProceed, onCancel }: TrustWarningProp
         </div>
 
         <p className={styles.description}>
-          <strong>{envelope.providerName}</strong> has not been certified by SkillOS.
+          <strong>{envelope.providerName}</strong> has not been certified by SkillOS Labs Inc.
           {envelope.findings.length > 0 && ` ${envelope.findings.length} security finding(s) detected.`}
         </p>
 
@@ -63,14 +63,14 @@ export function TrustWarning({ envelope, onProceed, onCancel }: TrustWarningProp
         <div className={styles.warningBox}>
           {isBlocked ? (
             <span>
-              This provider cannot be used with SkillOS until active security vulnerabilities,
+              This provider cannot be used with SkillOS Labs Inc until active security vulnerabilities,
               unauthorized endpoint routing, or prompt manipulation vectors are resolved.
             </span>
           ) : (
             <span>
               If this provider is compromised, it may attempt to alter model governance,
               leak environment variables, or execute unverified commands. By proceeding, you accept
-              responsibility under the SkillOS Liability Transfer Protocol.
+              responsibility under the SkillOS Labs Inc Liability Transfer Protocol.
             </span>
           )}
         </div>

@@ -1,12 +1,12 @@
 /**
- * SkillOS Platform — Provider Trust Verification System (BUILD-CC)
+ * SkillOS Labs Inc Platform — Provider Trust Verification System (BUILD-CC)
  *
  * Types for runtime provider classification, trust evaluation,
  * and security finding envelopes.
  */
 
 export type TrustLevel =
-  | "CERTIFIED"     // SkillOS validated, ed25519 signed, regular scans
+  | "CERTIFIED"     // SkillOS Labs Inc validated, ed25519 signed, regular scans
   | "VERIFIED"      // Known provider, third-party verification
   | "UNVERIFIED"    // User-added, no validation performed
   | "COMPROMISED"   // Known security issues detected in SVD

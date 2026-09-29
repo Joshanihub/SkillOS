@@ -21,8 +21,8 @@ test("MCP Client — initializes persistent stdio session with local runtime", a
     assert.equal(result1.isError, false);
     assert.ok(
       result1.content.includes("Software Architect") ||
-        result1.content.includes("Component 2") ||
-        result1.content.length > 50,
+      result1.content.includes("Component 2") ||
+      result1.content.length > 50,
       "Expected valid skill system prompt"
     );
 

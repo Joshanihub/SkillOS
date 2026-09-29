@@ -3,9 +3,9 @@ import { Metadata } from "next";
 import { CheckCircle, Lightning } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = {
-  title: "Contribute a Skill — SkillOS",
+  title: "Contribute a Skill — SkillOS Labs Inc",
   description:
-    "Submit a new skill to the SkillOS registry. Every skill must follow the 13-component Skill Definition Standard (SDS). Learn what's required, how to write each component, and how to get your skill validated.",
+    "Submit a new skill to the SkillOS Labs Inc registry. Every skill must follow the 13-component Skill Definition Standard (SDS). Learn what's required, how to write each component, and how to get your skill validated.",
 };
 
 const SDS_COMPONENTS = [
@@ -167,7 +167,7 @@ export default function ContributePage() {
           </div>
           <h1 className="contribute-hero__title">
             Contribute a Skill to
-            <span className="text-gradient"> SkillOS</span>
+            <span className="text-gradient"> SkillOS Labs Inc</span>
           </h1>
           <p className="contribute-hero__subtitle">
             Every skill in the registry follows the 13-component Skill Definition Standard (SDS).
@@ -285,7 +285,7 @@ export default function ContributePage() {
             <div className="contribute-quality__body">
               <h2 className="contribute-quality__title">The Quality Bar</h2>
               <p className="contribute-quality__text">
-                SkillOS skills are activated in production AI systems. They need to handle edge cases,
+                SkillOS Labs Inc skills are activated in production AI systems. They need to handle edge cases,
                 failure modes, and global context — not just the happy path. If your skill only covers
                 the easy cases, it will be sent back for revision. The 15-failure-mode requirement
                 exists because the hard cases are where skills earn their place.

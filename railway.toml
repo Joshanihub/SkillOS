@@ -1,4 +1,4 @@
-# railway.toml — SkillOS Production Deployment
+# railway.toml — SkillOS Labs Inc Production Deployment
 #
 # Two-service architecture on Railway:
 #   - platform    : Next.js 16 app (long-running Node container)

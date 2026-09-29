@@ -13,7 +13,7 @@ import styles from "./DecisionAccountability.module.css";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Decision Accountability — SkillOS Admin",
+  title: "Decision Accountability — SkillOS Labs Inc Admin",
   description: "Private accountability records for consequential human and AI decisions.",
 };
 

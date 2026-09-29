@@ -1,5 +1,5 @@
 /**
- * SkillOS Platform — Memory Layer Service
+ * SkillOS Labs Inc Platform — Memory Layer Service
  *
  * Provides persistent project knowledge, Architectural Decision Records (ADRs),
  * skill execution memories, and agent working context across sessions.
@@ -62,7 +62,7 @@ export const INITIAL_MEMORIES: MemoryRecordData[] = [
 
 export function exportMemoryContext(records: MemoryRecordData[]): string {
   const lines: string[] = [
-    `# SkillOS Project Memory Context Export`,
+    `# SkillOS Labs Inc Project Memory Context Export`,
     `# Exported: ${new Date().toISOString()}`,
     ``,
   ];
@@ -99,7 +99,7 @@ export async function getProjectMemories(userId?: string, category?: MemoryCateg
     where,
     orderBy: { timestamp: "desc" },
   });
-  
+
   return records.map((r) => ({
     id: r.id,
     title: r.title,
