@@ -127,15 +127,16 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    const record = await prisma.memoryRecord.findFirst({
-      where: { id, userId: session.user.id },
+    // Atomic ownership-checked delete — no TOCTOU race between find and delete.
+    // deleteMany returns count=0 when the record doesn't exist or belongs to
+    // a different user, which we surface as 404.
+    const result = await prisma.memoryRecord.deleteMany({
+      where: { id, userId: session.user.id, isSeeded: false },
     });
 
-    if (!record) {
+    if (result.count === 0) {
       return errorResponse(404, "Memory record not found or not owned by user", "NOT_FOUND");
     }
-
-    await prisma.memoryRecord.delete({ where: { id } });
 
     return NextResponse.json({ success: true, id });
   } catch (error) {

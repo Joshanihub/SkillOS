@@ -17,6 +17,9 @@
  * - The new key inherits the same expiry duration from the old key's
  *   remaining days (if the original had a hard expiry).
  *
+ * Rate limiting: 5 rotations per user per hour to prevent an attacker from
+ * repeatedly cycling a compromised key to invalidate the legitimate owner's copy.
+ *
  * 3AM Test: rotation failure leaves the old key intact — the transaction
  * rolls back atomically so the user is never left without a working key.
  */
@@ -26,6 +29,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { randomBytes, createHash } from "crypto";
 import { invalidateApiKeyCache } from "@/lib/entitlements";
+import { checkRateLimit, createRateLimitExceededResponse, getRateLimitHeaders } from "@/lib/rate-limit";
 
 export async function POST(
   req: NextRequest,
@@ -34,6 +38,12 @@ export async function POST(
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
+  }
+
+  // Rate limit: 5 rotations per user per hour
+  const rl = checkRateLimit(`key-rotate:${session.user.id}`, { limit: 5, windowMs: 60 * 60 * 1000 });
+  if (!rl.success) {
+    return createRateLimitExceededResponse(rl);
   }
 
   const { id } = await params;
@@ -150,6 +160,9 @@ export async function POST(
       rotatedKeyId: existingKey.id,
       rotatedKeyPrefix: existingKey.keyPrefix,
     },
-    { status: 201 }
+    {
+      status: 201,
+      headers: getRateLimitHeaders(rl),
+    }
   );
 }

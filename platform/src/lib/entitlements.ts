@@ -269,8 +269,17 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
   try {
     const cached = await redisGet(cacheKey);
     if (cached) {
-      const parsed = JSON.parse(cached) as ValidateApiKeyResult;
+      const parsed = JSON.parse(cached) as ValidateApiKeyResult & { expiresAt?: string | null };
       if (parsed.valid && parsed.keyId) {
+        // Enforce expiry even for cached results — the cache TTL (120 s) means
+        // an expired key could otherwise authenticate for up to 2 more minutes.
+        if (parsed.expiresAt && new Date(parsed.expiresAt) < new Date()) {
+          // Evict the stale positive cache entry so the next call goes to DB
+          void redisDel(cacheKey).catch(() => null);
+          void redisSet(cacheKey, JSON.stringify({ valid: false }), 15).catch(() => null);
+          return { valid: false };
+        }
+
         // Touch lastUsedAt asynchronously throttled to once every 5 minutes
         const touchKey = `auth:apikey:touched:${parsed.keyId}`;
         const touched = await redisGet(touchKey);
@@ -282,7 +291,10 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
           }).catch(() => null);
         }
       }
-      return parsed;
+      // Strip the internal expiresAt field before returning to callers
+      const { expiresAt: _exp, ...clientResult } = parsed;
+      void _exp; // suppress unused var lint
+      return clientResult as ValidateApiKeyResult;
     }
   } catch {
     // Redis unavailable — gracefully proceed to direct database lookup
@@ -341,8 +353,13 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
     keyId: apiKey.id,
   };
 
-  // Cache successful validation in Redis with 120s TTL
-  void redisSet(cacheKey, JSON.stringify(result), API_KEY_CACHE_TTL_SECONDS).catch(() => null);
+  // Cache successful validation in Redis with 120s TTL.
+  // Include expiresAt so the cache path can enforce expiry without a DB round-trip.
+  const cachePayload = {
+    ...result,
+    expiresAt: apiKey.expiresAt?.toISOString() ?? null,
+  };
+  void redisSet(cacheKey, JSON.stringify(cachePayload), API_KEY_CACHE_TTL_SECONDS).catch(() => null);
 
   return result;
 }

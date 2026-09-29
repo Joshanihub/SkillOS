@@ -22,6 +22,14 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { sendUpgradeReceiptEmail } from "@/lib/email";
+import { redisSetNx } from "@/lib/redis-client";
+
+/**
+ * Idempotency window for Stripe webhook events.
+ * Stripe retries events for up to 3 days; 24 h covers the common retry window
+ * and keeps the Redis key store bounded.
+ */
+const WEBHOOK_IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
 
 // ── Plan resolution ──────────────────────────────────────────────────────────
 
@@ -214,6 +222,21 @@ export async function POST(req: NextRequest) {
     console.error(`[Webhook] Signature verification failed: ${err}\n`);
     return NextResponse.json({ error: "Invalid signature", code: "INVALID_SIGNATURE" }, { status: 400 });
   }
+
+  // ── Idempotency guard ─────────────────────────────────────────────────────
+  // Stripe provides a unique event ID per delivery. We use SET NX to ensure
+  // each event is processed exactly once within a 24-hour window.
+  // Falls back to allow-through when Redis is not configured (fail open).
+  const isNewEvent = await redisSetNx(
+    `stripe:wh:${event.id}`,
+    "1",
+    WEBHOOK_IDEMPOTENCY_TTL_SECONDS,
+  );
+  if (!isNewEvent) {
+    // Already processed — return 200 so Stripe stops retrying
+    return NextResponse.json({ received: true, deduplicated: true, id: event.id }, { status: 200 });
+  }
+  // ─────────────────────────────────────────────────────────────────────────
 
   try {
     switch (event.type) {
