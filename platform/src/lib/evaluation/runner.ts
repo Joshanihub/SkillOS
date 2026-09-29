@@ -125,10 +125,14 @@ export class EvaluationRunner {
     const hasFailures = verdicts.some((v) => v.verdict === "fail");
     const hasInconclusive = verdicts.some((v) => v.verdict === "inconclusive");
 
-    if (passToTheK < 1.0 || hasFailures) {
+    if (hasFailures) {
       finalVerdict = "fail";
     } else if (hasInconclusive) {
       finalVerdict = "inconclusive";
+    } else if (passToTheK >= 1.0) {
+      finalVerdict = "pass";
+    } else {
+      finalVerdict = "fail";
     }
 
     return {

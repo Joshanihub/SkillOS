@@ -21,7 +21,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
-import { sendUpgradeReceiptEmail } from "@/lib/email";
+import { sendUpgradeReceiptEmail, sendPaymentFailedEmail } from "@/lib/email";
 import { redisSetNx } from "@/lib/redis-client";
 
 /**
@@ -193,6 +193,37 @@ async function handlePaymentFailed(invoice: Stripe.Invoice) {
     where: { paymentCustomerId: customerId },
     data:  { status: "past_due" },
   });
+
+  // Dunning email — look up user and send payment-failed notification.
+  // Fire-and-forget: a transient email failure must NOT cause the webhook to
+  // return 500 (which would trigger Stripe retries for a successfully-processed event).
+  prisma.subscription.findFirst({
+    where:  { paymentCustomerId: customerId },
+    select: { userId: true, plan: true },
+  }).then((sub) => {
+    if (!sub) return;
+    return prisma.user.findUnique({
+      where:  { id: sub.userId },
+      select: { email: true, name: true },
+    }).then((user) => {
+      if (user) {
+        const invoiceAny = invoice as any;
+        const nextAttemptTs: number | null = invoiceAny.next_payment_attempt ?? null;
+        sendPaymentFailedEmail(
+          { email: user.email, name: user.name },
+          {
+            plan:         sub.plan ?? "pro",
+            nextAttemptAt: nextAttemptTs ? new Date(nextAttemptTs * 1000).toISOString() : null,
+            portalUrl:    null, // Portal URL requires an API call; omit to keep handler fast
+          },
+        ).catch((err) =>
+          console.error(`[Webhook] Dunning email error customerId=${maskId(customerId)}: ${err}\n`)
+        );
+      }
+    });
+  }).catch((err) =>
+    console.error(`[Webhook] Failed to look up user for dunning email customerId=${maskId(customerId)}: ${err}\n`)
+  );
 
   console.error(`[Webhook] invoice.payment_failed: customerId=${maskId(customerId)}\n`);
 }

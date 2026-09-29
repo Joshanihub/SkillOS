@@ -15,6 +15,7 @@
  *   - src/lib/auth.ts                                    → sendWelcomeEmail (createUser event)
  *   - src/app/api/admin/contributions/[id]/route.ts      → sendContributionApprovedEmail / sendContributionRejectedEmail
  *   - src/app/api/billing/webhook/route.ts               → sendUpgradeReceiptEmail (checkout.session.completed)
+ *   - src/app/api/billing/webhook/route.ts               → sendPaymentFailedEmail (invoice.payment_failed dunning)
  */
 
 import { Resend } from "resend";
@@ -317,5 +318,64 @@ export async function sendSalesInquiryEmail(input: {
   } catch (error) {
     console.error(`[Email] sales enquiry delivery failed: ${error instanceof Error ? error.name : "unknown"}`);
     return { inbox: "failed", autoReply: "not_attempted" };
+  }
+}
+
+/**
+ * Dunning email — sent when Stripe raises invoice.payment_failed.
+ *
+ * The user has a grace period (configurable in the Stripe Dashboard) before
+ * their subscription is cancelled. This email nudges them to update their
+ * payment method before that deadline.
+ *
+ * Failure mode: returns void; callers must not throw if email delivery fails.
+ * A failed dunning email must never block the webhook handler from returning 200.
+ */
+export async function sendPaymentFailedEmail(
+  user: EmailUser,
+  opts: {
+    /** ISO-8601 timestamp when Stripe will next retry, or null if unknown */
+    nextAttemptAt?: string | null;
+    /** Plan that is at risk of cancellation */
+    plan: string;
+    /** Direct URL to the Stripe Customer Portal (optional — shown if provided) */
+    portalUrl?: string | null;
+  } = { plan: "pro" },
+): Promise<void> {
+  const resend = getResend();
+  if (!resend || !user.email) return;
+
+  const name = firstName(user);
+  const planLabel = opts.plan.charAt(0).toUpperCase() + opts.plan.slice(1);
+  const subject = `Action required: payment failed for your SkillOS ${planLabel} plan`;
+
+  const retryNotice = opts.nextAttemptAt
+    ? `<p>Stripe will automatically retry on <strong>${new Date(opts.nextAttemptAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</strong>. If the retry also fails, your subscription will be cancelled and access downgraded to the Free plan.</p>`
+    : `<p>Stripe will retry your payment automatically. If it continues to fail, your subscription will be cancelled and access downgraded to the Free plan.</p>`;
+
+  const portalLink = opts.portalUrl
+    ? `<p><a href="${escapeHtml(opts.portalUrl)}" style="color:#E8601F;">Update your payment method in the Stripe Customer Portal</a></p>`
+    : `<p>Log in and go to <strong>Dashboard → Subscription</strong> to update your payment method before your next retry.</p>`;
+
+  const html = htmlShell(subject, `
+    <p>Hi ${name},</p>
+    <p>We were unable to process your payment for the SkillOS <span class="badge">${planLabel}</span> plan. Your account remains active, but action is required to keep it that way.</p>
+    ${retryNotice}
+    ${portalLink}
+    <p>If you believe this is an error, contact your bank or reach us at <a href="mailto:billing@founderskillos.xyz" style="color:#E8601F;">billing@founderskillos.xyz</a>.</p>
+  `);
+
+  try {
+    const { error } = await resend.emails.send({
+      from:    FROM,
+      to:      user.email,
+      subject,
+      html,
+    });
+    if (error) {
+      console.error(`[Email] sendPaymentFailedEmail failed for ${user.email}: ${JSON.stringify(error)}`);
+    }
+  } catch (err) {
+    console.error(`[Email] sendPaymentFailedEmail unexpected error: ${err instanceof Error ? err.message : String(err)}`);
   }
 }

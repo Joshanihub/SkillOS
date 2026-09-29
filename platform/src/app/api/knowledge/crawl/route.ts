@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
+import { redisSetNx } from "@/lib/redis-client";
 import { z } from "zod";
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
@@ -121,6 +122,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!safety.safe) {
     return errorResponse(400, safety.reason ?? "URL violates SSRF safety policy.", "SSRF_PROHIBITED");
   }
+
+  // ── Idempotency guard ────────────────────────────────────────────────────
+  // Prevent the same admin user from dispatching concurrent crawl jobs for the
+  // same root URL. The Redis lock expires after 60 s — enough time for the
+  // Inngest dispatch to complete. Without Redis this fails open (allows through).
+  const normalizedUrl = url.toLowerCase().replace(/\/$/, "");
+  const crawlLockKey = `crawl:lock:${identity.userId}:${normalizedUrl}`;
+  const acquired = await redisSetNx(crawlLockKey, "1", 60);
+  if (!acquired) {
+    return errorResponse(
+      429,
+      "A crawl for this URL is already in progress. Please wait 60 seconds before re-submitting.",
+      "CRAWL_IN_PROGRESS"
+    );
+  }
+  // ────────────────────────────────────────────────────────────────────────
 
   let discoveredUrls: string[] = [url];
   try {

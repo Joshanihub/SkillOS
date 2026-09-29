@@ -16,6 +16,7 @@ import {
   Trash,
   Play,
 } from "@phosphor-icons/react";
+import { WorkflowDagVisualizer, type WorkflowStage } from "@/components/WorkflowDagVisualizer";
 
 type Template = "issue" | "research" | "review";
 type TriggerType =
@@ -95,6 +96,15 @@ export function WorkflowBuilder({
   const [customCustomSkillText, setCustomCustomSkillText] = useState("");
   const [customOutcome, setCustomOutcome] = useState("");
   const [customRequiresApproval, setCustomRequiresApproval] = useState(true);
+  const [customStages, setCustomStages] = useState<WorkflowStage[]>([
+    {
+      id: "stage-1",
+      skillName: "software_architect",
+      purpose: "Deconstruct inputs, evaluate technical constraints, and draft execution strategy",
+      tier: 3,
+      status: "idle",
+    },
+  ]);
 
   const activeTemplate = templates[template];
 
@@ -137,14 +147,24 @@ export function WorkflowBuilder({
     setSaving(true);
     setNotice(null);
 
+    const resolvedSkill =
+      activeTab === "template"
+        ? displayConfig.skill
+        : customStages[0]?.skillName || displayConfig.skill;
+    const resolvedSteps =
+      activeTab === "template"
+        ? [displayConfig.skill]
+        : customStages.map((s) => s.skillName);
+
     const payloadBody = {
       name: displayConfig.title,
       description: displayConfig.description || undefined,
       triggerType: displayConfig.triggerType,
-      skillName: displayConfig.skill,
+      skillName: resolvedSkill,
       outcome: displayConfig.outcome,
       delivery: "none",
       requiresApproval: displayConfig.requiresApproval,
+      steps: resolvedSteps,
     };
 
     try {
@@ -494,13 +514,37 @@ export function WorkflowBuilder({
         </div>
       )}
 
-      {/* Live Workflow Canvas Preview */}
-      <div className="workflow-canvas" aria-label={`${displayConfig.title} workflow preview`}>
-        <WorkflowNode label="Trigger" value={displayConfig.trigger} icon={<Lightning size={20} />} />
-        <ArrowRight className="workflow-canvas__arrow" size={20} aria-hidden="true" />
-        <WorkflowNode label="Specialist Skill" value={displayConfig.skill} icon={<Sparkle size={20} />} featured />
-        <ArrowRight className="workflow-canvas__arrow" size={20} aria-hidden="true" />
-        <WorkflowNode label="Reviewable Outcome" value={displayConfig.outcome} icon={<CheckCircle size={20} />} />
+      {/* Live Workflow DAG Visualizer */}
+      <div style={{ marginBottom: "var(--space-6)" }}>
+        <WorkflowDagVisualizer
+          title={`${displayConfig.title} — Directed Acyclic Graph`}
+          trigger={{
+            type: displayConfig.triggerType,
+            label: displayConfig.trigger,
+            detail: displayConfig.description,
+          }}
+          stages={
+            activeTab === "template"
+              ? [
+                  {
+                    id: `template-${displayConfig.skill}`,
+                    skillName: displayConfig.skill,
+                    purpose: displayConfig.outcome,
+                    tier: displayConfig.skill === "software_architect" ? 3 : 2,
+                    status: "idle",
+                  },
+                ]
+              : customStages
+          }
+          requiresApproval={displayConfig.requiresApproval}
+          outcome={{
+            label: displayConfig.outcome,
+            detail: "Cited, verified review artifact with provenance and decision hashes",
+          }}
+          editable={activeTab === "custom"}
+          onStagesChange={setCustomStages}
+          onApprovalChange={setCustomRequiresApproval}
+        />
       </div>
 
       <div className="workflow-builder__footer">

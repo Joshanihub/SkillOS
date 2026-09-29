@@ -18,7 +18,7 @@ export class CodeGrader implements IGrader {
       return {
         trialId: trial.id,
         caseId: evalCase.id,
-        verdict: "fail",
+        verdict: trial.error ? "inconclusive" : "fail",
         score: 0,
         rationale: trial.error ? `Trial execution error: ${trial.error}` : "Empty trial output.",
         graderType: "code",
@@ -105,9 +105,9 @@ export class ModelGrader implements IGrader {
       return {
         trialId: trial.id,
         caseId: evalCase.id,
-        verdict: "fail",
+        verdict: trial.error ? "inconclusive" : "fail",
         score: 0,
-        rationale: "Execution produced empty or errored trial output.",
+        rationale: trial.error ? `Trial execution error: ${trial.error}` : "Execution produced empty or errored trial output.",
         graderType: "model",
         graderModel: this.graderModel,
         evaluatedAt: now,

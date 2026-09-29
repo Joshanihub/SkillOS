@@ -128,12 +128,32 @@ export async function GET(req: NextRequest) {
       allowedSkillsList = apiKeyScope.split(",").map(s => s.trim());
     }
 
+    const query = url.searchParams.get("q")?.trim() || "";
+    const filterDomain = url.searchParams.get("domain")?.trim() || "";
+    const rawTier = url.searchParams.get("tier");
+    const filterTier = rawTier !== null && rawTier !== "" && !isNaN(Number(rawTier)) ? Number(rawTier) : undefined;
+    const reqAccessLevel = url.searchParams.get("accessLevel")?.trim();
+
+    // If requested accessLevel is provided, intersect with allowedAccessLevels
+    const effectiveAccessLevels = reqAccessLevel && allowedAccessLevels.includes(reqAccessLevel)
+      ? [reqAccessLevel]
+      : allowedAccessLevels;
+
     const skills = await prisma.skill.findMany({
       where: {
         featureFlag: true,
         status: { not: "deprecated" },
-        accessLevel: { in: allowedAccessLevels },
+        accessLevel: { in: effectiveAccessLevels },
         ...(allowedSkillsList ? { skillName: { in: allowedSkillsList } } : {}),
+        ...(filterDomain ? { domain: { contains: filterDomain, mode: "insensitive" as const } } : {}),
+        ...(filterTier !== undefined ? { tier: filterTier } : {}),
+        ...(query ? {
+          OR: [
+            { skillName: { contains: query, mode: "insensitive" as const } },
+            { displayName: { contains: query, mode: "insensitive" as const } },
+            { domain: { contains: query, mode: "insensitive" as const } },
+          ],
+        } : {}),
       },
       select: {
         skillName:    true,

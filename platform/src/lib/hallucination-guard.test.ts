@@ -36,3 +36,17 @@ test("keeps inferred claims cautious even when they cite evidence", () => {
   assert.equal(result.requiresCaution, true);
   assert.ok(result.limitations.some((item) => item.includes("inferred rather than directly supported")));
 });
+
+test("forces requiresCaution and high-stakes limitation on drug-safety query without industry tag", () => {
+  const result = guardGroundedAnswer({
+    question: "Is it safe to combine warfarin with ibuprofen?",
+    what: "", why: "", when: "", how: "",
+    evidence,
+    claims: [{ content: "A cited requirement.", status: "cited", evidenceIndexes: [0] }],
+    createdAt: "2026-08-09T00:00:00.000Z",
+  });
+  assert.equal(result.requiresCaution, true);
+  assert.ok(result.confidence <= 75);
+  assert.ok(result.limitations.some((item) => item.includes("high-stakes")));
+});
+

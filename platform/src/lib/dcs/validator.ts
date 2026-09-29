@@ -25,12 +25,24 @@ export function verifyDeploymentConstitutionSignature(constitution: DeploymentCo
   }
 }
 
-function runGate(gateId: string, name: string, check: () => boolean | "inconclusive", failReason: string): DcsGateReport {
+function runGate(
+  gateId: string,
+  name: string,
+  check: () => boolean | "inconclusive" | { pass: boolean; reason?: string },
+  failReason: string
+): DcsGateReport {
   try {
     const outcome = check();
-    return outcome === "inconclusive"
-      ? { gateId, name, result: "INCONCLUSIVE", reason: "Insufficient evidence to evaluate this gate." }
-      : outcome
+    if (outcome === "inconclusive") {
+      return { gateId, name, result: "INCONCLUSIVE", reason: "Insufficient evidence to evaluate this gate." };
+    }
+    if (typeof outcome === "object" && outcome !== null) {
+      if (outcome.pass) {
+        return { gateId, name, result: "PASS" };
+      }
+      return { gateId, name, result: "FAIL", reason: outcome.reason || failReason };
+    }
+    return outcome
       ? { gateId, name, result: "PASS" }
       : { gateId, name, result: "FAIL", reason: failReason };
   } catch (error) {
@@ -44,19 +56,26 @@ export function validateDeploymentConstitution(constitution: DeploymentConstitut
     runGate(
       "G01",
       "Schema validity",
-      () => Boolean(
-        constitution?.deploymentId &&
-        constitution?.model &&
-        constitution?.version &&
-        constitution?.issuedBy &&
-        constitution?.issuedAt &&
-        constitution?.reviewDate &&
-        Array.isArray(constitution?.authorizedDomains) &&
-        constitution?.dataAccess &&
-        constitution?.externalSystems &&
-        constitution?.behavioralConstraints &&
-        constitution?.incidentResponse
-      ),
+      () => {
+        const required: Array<[string, boolean]> = [
+          ["deploymentId", Boolean(constitution?.deploymentId)],
+          ["model", Boolean(constitution?.model)],
+          ["version", Boolean(constitution?.version)],
+          ["issuedBy", Boolean(constitution?.issuedBy)],
+          ["issuedAt", Boolean(constitution?.issuedAt)],
+          ["reviewDate", Boolean(constitution?.reviewDate)],
+          ["authorizedDomains", Array.isArray(constitution?.authorizedDomains)],
+          ["dataAccess", Boolean(constitution?.dataAccess)],
+          ["externalSystems", Boolean(constitution?.externalSystems)],
+          ["behavioralConstraints", Boolean(constitution?.behavioralConstraints)],
+          ["incidentResponse", Boolean(constitution?.incidentResponse)],
+        ];
+        const missing = required.filter(([, present]) => !present).map(([field]) => field);
+        if (missing.length > 0) {
+          return { pass: false, reason: `Required deployment constitution fields are missing: [${missing.join(", ")}].` };
+        }
+        return { pass: true };
+      },
       "Required deployment constitution fields are missing."
     ),
     runGate(
@@ -124,8 +143,37 @@ export function validateDeploymentConstitution(constitution: DeploymentConstitut
     runGate(
       "G09",
       "Pinned model",
-      () => typeof constitution?.model === "string" && Boolean(constitution.model.trim()) && !constitution.model.includes("*"),
-      "Model must be a specific pinned identifier with no wildcards."
+      () => {
+        if (typeof constitution?.model !== "string" || !constitution.model.trim()) {
+          return { pass: false, reason: "Model identifier is missing or empty." };
+        }
+        const m = constitution.model.trim();
+        if (m.includes("*") || m.includes("?")) {
+          return { pass: false, reason: "Model identifier must not contain wildcards." };
+        }
+        const lower = m.toLowerCase();
+        if (
+          lower === "latest" ||
+          lower.endsWith(":latest") ||
+          lower.endsWith("-latest") ||
+          lower.endsWith("/latest") ||
+          lower === "default"
+        ) {
+          return {
+            pass: false,
+            reason: `Model '${m}' is an unpinned floating tag. Deployment constitutions require an immutable model identifier or dated snapshot (e.g., 'gpt-4o-2024-08-06', 'claude-3-5-sonnet-20241022').`,
+          };
+        }
+        const unpinnedAliases = ["claude-sonnet-5", "claude-opus-4", "claude-haiku-4", "gpt-4", "gpt-4o", "gemini-pro"];
+        if (unpinnedAliases.includes(lower)) {
+          return {
+            pass: false,
+            reason: `Model '${m}' is a floating family alias without an explicit date snapshot or pinned version. Use an exact dated snapshot (e.g. 'claude-3-5-sonnet-20241022').`,
+          };
+        }
+        return { pass: true };
+      },
+      "Model must be a specific pinned identifier with no wildcards or floating aliases."
     ),
     runGate(
       "G10",

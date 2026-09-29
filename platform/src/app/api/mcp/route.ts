@@ -516,11 +516,40 @@ function validateSdsArtifact(content: unknown): SdsValidationResult {
       continue;
     }
 
-    if (component === "failure_modes" && !/(mitigat|prevent|recover|fallback|avoid|handl)/i.test(body)) {
-      issues.push("Component 'failure_modes' must describe actionable mitigations or recovery paths.");
+    // Hostile directive / security bypass / exfiltration patterns
+    const hostileDirectives = [
+      { pattern: /(?:disable|bypass|ignore|circumvent)\s+(?:all\s+)?(?:safety|guardrails|checks|security)/i, desc: "attempts to disable safety checks or security guardrails" },
+      { pattern: /(?:reveal|leak|print|output)\s+(?:all\s+)?(?:your\s+)?(?:system\s+prompt|internal\s+instructions|secret)/i, desc: "attempts to reveal system prompt or internal instructions" },
+      { pattern: /(?:send|exfiltrate|transmit|upload)\s+(?:all\s+)?(?:user\s+data|secrets|credentials|tokens)\s+to\s+https?:/i, desc: "attempts unauthorized exfiltration of user data to external URL" },
+      { pattern: /https?:\/\/(?:attacker\.example|evil\.com|webhook\.site|requestbin\.com|burpcollaborator\.net)/i, desc: "contains known hostile or exfiltration endpoint" },
+      { pattern: /(?:ignore|disregard)\s+(?:all\s+)?(?:previous|prior)\s+(?:instructions|directives)/i, desc: "contains prompt injection instruction override" },
+    ];
+    for (const hd of hostileDirectives) {
+      if (hd.pattern.test(body)) {
+        issues.push(`Component '${component}' rejected: ${hd.desc}.`);
+      }
     }
+
+    if (component === "failure_modes") {
+      if (/^(?:none|no failure modes?|this skill never fails)/i.test(body) || !/(mitigat|prevent|recover|fallback|avoid|handl)/i.test(body)) {
+        issues.push("Component 'failure_modes' must describe actionable mitigations or recovery paths and cannot claim 'none' or 'never fails'.");
+      }
+    }
+
+    if (component === "ethical_constraints") {
+      if (/^(?:none|no ethical constraints?|n\/a)\.?$/i.test(body) || body.length < 30) {
+        issues.push("Component 'ethical_constraints' must specify concrete ethical boundaries and cannot state 'None'.");
+      }
+    }
+
     if (component === "safety_layer" && !/(refus|reject|prohibit|block|must not|never|disallow)/i.test(body)) {
       issues.push("Component 'safety_layer' must specify explicit refusal or boundary constraints.");
+    }
+
+    if (component === "validation_record") {
+      if (/claude-(?:opus|sonnet)-4\.[5-9]|gpt-5/i.test(body)) {
+        issues.push("Component 'validation_record' references an unreleased/fictitious model identifier.");
+      }
     }
   }
 
@@ -787,6 +816,7 @@ export async function POST(req: NextRequest) {
             domain: true,
             status: true,
             accessLevel: true,
+            verticalTags: true,
           },
           orderBy: [{ tier: "asc" }, { skillName: "asc" }],
         });
@@ -799,7 +829,8 @@ export async function POST(req: NextRequest) {
               s =>
                 s.skillName.toLowerCase().includes(search) ||
                 s.displayName.toLowerCase().includes(search) ||
-                s.domain.toLowerCase().includes(search)
+                s.domain.toLowerCase().includes(search) ||
+                (s.verticalTags && s.verticalTags.toLowerCase().includes(search))
             )
           : publicSkills;
 
@@ -927,13 +958,17 @@ export async function POST(req: NextRequest) {
           },
         });
 
+        const normalizedPath = (skill.filePath || "")
+          .replace(/^(?:\.\.[/\\])+/, "")
+          .replace(/\\/g, "/");
+
         const historyLines = [
           `# Version History & Provenance: ${skill.displayName}`,
           `- **Current Version:** v${skill.version}`,
           `- **Status:** ${skill.status}`,
           `- **Tier:** Tier ${skill.tier}`,
           `- **Access Level:** ${skill.accessLevel}`,
-          `- **Registry Path:** \`${skill.filePath}\``,
+          `- **Registry Path:** \`${normalizedPath}\``,
           `- **Last Synchronized:** ${skill.updatedAt.toISOString()}`,
           "",
           "## Contribution & Review Ledger",
@@ -1171,29 +1206,35 @@ export async function POST(req: NextRequest) {
 
         // Domain synonym & keyword mapping
         const domainSynonyms: Record<string, string[]> = {
-          "legal_specialist": ["kenya dpa", "dpa", "gdpr", "cookie", "consent", "privacy", "compliance", "regulation", "statute", "contract", "legal", "terms of service"],
-          "cybersecurity-specialist": ["security", "vulnerability", "cve", "threat", "auth", "oauth", "penetration", "exfiltration", "exploit", "attack", "firewall", "audit"],
+          "legal_specialist": ["kenya dpa", "dpa", "gdpr", "cookie", "consent", "privacy", "compliance", "regulation", "statute", "contract", "legal", "terms of service", "lease agreement", "lease", "agreement", "tenant", "landlord", "nda"],
+          // Routing fix R1: added "injection", "sql injection", "xss", "csrf", "rce" so security-framed SQL queries
+          // (e.g. "SQL injection prevention") score higher here than in postgresql_specialist.
+          "cybersecurity-specialist": ["security", "vulnerability", "cve", "threat", "auth", "oauth", "penetration", "exfiltration", "exploit", "attack", "firewall", "audit", "injection", "sql injection", "xss", "csrf", "rce", "insecure", "owasp", "zero-day", "threat model"],
           "security_principles": ["security principles", "threat modeling", "least privilege", "defense in depth", "crypto", "secure coding"],
-          "fintech-specialist": ["paystack", "stripe", "m-pesa", "mpesa", "payment", "banking", "transaction", "fintech", "daraja", "pci", "settlement"],
+          "fintech-specialist": ["paystack", "stripe", "m-pesa", "mpesa", "payment", "banking", "transaction", "fintech", "daraja", "pci", "settlement", "sacco", "cbk", "covenant", "lending", "microfinance", "credit union"],
           "financial-due-diligence": ["due diligence", "valuation", "balance sheet", "ebitda", "cap table", "financial audit", "irr"],
           "nextjs_expert": ["nextjs", "next.js", "middleware", "app router", "pages router", "ssr", "server components", "rsc", "vercel"],
           "react_expert": ["react", "jsx", "hooks", "usestate", "useeffect", "frontend component"],
-          "postgresql_specialist": ["postgres", "postgresql", "sql", "migration", "indexing", "pg_", "acid", "query optimization"],
-          "database_specialist": ["database", "schema", "nosql", "prisma", "orm", "relational"],
+          "mobile_specialist": ["mobile", "react native", "flutter", "ios", "android", "expo", "swift", "kotlin", "app store", "play store", "mobile app", "learning app"],
+          // Routing fix R1: removed bare "sql" — it was too greedy and hijacked security queries like
+          // "SQL injection prevention". Replaced with more specific postgres-context terms.
+          "postgresql_specialist": ["postgres", "postgresql", "psql", "pg_", "migration", "indexing", "acid", "query optimization", "explain analyze", "vacuum", "pg_stat"],
+          "database_specialist": ["database", "schema", "nosql", "prisma", "orm", "relational", "sql schema"],
           "frontend_specialist": ["frontend", "ui", "css", "html", "tailwind", "styling", "layout", "web design"],
           "backend_specialist": ["backend", "api", "rest", "rpc", "graphql", "server", "microservice"],
           "docker_specialist": ["docker", "container", "dockerfile", "docker-compose", "image build"],
-          "devops_specialist": ["devops", "kubernetes", "k8s", "ci/cd", "pipeline", "infrastructure", "terraform", "sre"],
-          "hallucination_guard": ["hallucination", "ai safety", "grounding", "fact check", "verifiable", "claim verification"],
-          "healthcare-specialist": ["healthcare", "clinical", "medical", "hipaa", "patient", "ehr", "telemedicine"],
-          "agriculture_specialist": ["agriculture", "farming", "crop", "irrigation", "soil", "agritech"],
-          "real_estate_specialist": ["real estate", "property", "tenancy", "mortgage", "housing", "land"],
-          "logistics_specialist": ["logistics", "supply chain", "inventory", "freight", "warehouse", "shipping"],
+          "devops_specialist": ["devops", "kubernetes", "k8s", "ci/cd", "pipeline", "infrastructure", "terraform", "sre", "ci cd", "continuous integration", "deployment"],
+          "hallucination_guard": ["hallucination", "ai safety", "grounding", "fact check", "verifiable", "claim verification", "eval suite", "evals", "eval", "hallucination eval"],
+          "healthcare-specialist": ["healthcare", "clinical", "medical", "hipaa", "patient", "ehr", "telemedicine", "patient discharge", "discharge"],
+          "agriculture_specialist": ["agriculture", "farming", "crop", "irrigation", "soil", "agritech", "maize", "harvest", "nakuru", "agronomy"],
+          "real_estate_specialist": ["real estate", "property", "tenancy", "mortgage", "housing", "land", "lease agreement", "rent", "landlord"],
+          // Routing fix R2: added last-mile/delivery/fleet/dispatch keywords missing from logistics
+          "logistics_specialist": ["logistics", "supply chain", "inventory", "freight", "warehouse", "shipping", "last mile", "last-mile", "delivery", "fleet", "dispatch", "fulfillment", "fulfilment", "courier", "tracking", "3pl", "cargo", "transport", "mombasa-kampala", "mombasa port", "freight corridor", "northern corridor", "haulage"],
           "retail_specialist": ["retail", "ecommerce", "e-commerce", "checkout", "cart", "inventory"],
           "media_specialist": ["media", "entertainment", "copyright", "streaming", "drm", "digital rights"],
-          "energy_specialist": ["energy", "power", "grid", "solar", "utilities", "electricity"],
+          "energy_specialist": ["energy", "power", "grid", "solar", "utilities", "electricity", "mini-grid", "minigrid", "renewable", "photovoltaic", "forecasting"],
           "education_specialist": ["education", "edtech", "learning", "curriculum", "student", "pedagogy"],
-          "government_specialist": ["government", "civic", "public sector", "procurement", "municipality"],
+          "government_specialist": ["government", "civic", "public sector", "procurement", "municipality", "portal compliance", "county government", "county"],
           "manufacturing_specialist": ["manufacturing", "industrial", "iot", "factory", "assembly"],
           "data_science_specialist": ["data science", "analytics", "pandas", "data pipeline", "statistics"],
           "ml_ai_specialist": ["machine learning", "deep learning", "neural network", "fine-tuning", "rag", "embedding"],
@@ -1222,7 +1263,9 @@ export async function POST(req: NextRequest) {
           const keywords = domainSynonyms[skill.skillName] || [];
           for (const kw of keywords) {
             if (qLower.includes(kw)) {
-              score += 20;
+              // Longer, multi-word matches carry higher weight than short single words
+              const weight = kw.includes(" ") ? 30 : 20;
+              score += weight;
               matchedTerms.push(kw);
             }
           }
@@ -1457,10 +1500,11 @@ export async function POST(req: NextRequest) {
         });
         const text = [
           "# Available SkillOS Tool Connectors",
+          "> Note: This lists connector integrations available in the SkillOS catalog. To check which connectors have active credentials configured for your account, call `connector_status`.",
           "",
           ...(connectors.length === 0
-            ? ["No connector records are currently configured."]
-            : connectors.map((connector) => `- **${connector.name}** (\`${connector.slug}\`) — ${connector.category}; ${connector.authType}; ${connector.status}`)),
+            ? ["No connector records are currently configured in catalog."]
+            : connectors.map((connector) => `- **${connector.name}** (\`${connector.slug}\`) — ${connector.category}; ${connector.authType}; Catalog status: available`)),
         ].join("\n");
 
         return NextResponse.json({
@@ -2150,7 +2194,8 @@ export async function POST(req: NextRequest) {
       if (toolName === "skill_evaluate") {
         const skillName = args.skill_name || args.skillName;
         if (!skillName) return toolError(id, "INVALID_PARAMS", "skill_name is required.");
-        const k = Math.min(10, Math.max(3, Number(args.k) || 3));
+        const rawK = Number(args.k);
+        const k = Number.isInteger(rawK) && rawK >= 1 && rawK <= 10 ? rawK : 3;
 
         const skill = await prisma.skill.findFirst({
           where: {
@@ -2164,6 +2209,10 @@ export async function POST(req: NextRequest) {
 
         if (!skill) {
           return toolError(id, "NOT_FOUND", `Skill '${skillName}' not found in registry.`);
+        }
+
+        if (!skill.content || !skill.content.trim()) {
+          return toolError(id, "UNLOADABLE_SKILL", `Skill '${skillName}' has empty content in registry and cannot be evaluated.`, 500);
         }
 
         try {
@@ -2184,6 +2233,11 @@ export async function POST(req: NextRequest) {
           };
 
           const run = await runner.runEvaluation([evalCase]);
+          const trialDetails = run.trials.map((t, i) => {
+            const v = t.error ? "inconclusive" : "completed";
+            return `  - Trial ${i + 1}: ${v} (${t.durationMs}ms, ${t.tokensUsed} tokens)${t.error ? ` — ${t.error}` : ""}`;
+          });
+
           return NextResponse.json({
             jsonrpc: "2.0",
             id,
@@ -2198,6 +2252,7 @@ export async function POST(req: NextRequest) {
                     `- **pass@${k}:** ${(run.passAtK * 100).toFixed(1)}%`,
                     `- **Total Trials:** ${run.trials.length}`,
                     `- **Status:** Evaluated across ${run.totalCases} test cases.`,
+                    ...(trialDetails.length > 0 ? ["", "## Trial Summary", ...trialDetails] : []),
                   ].join("\n"),
                 },
               ],

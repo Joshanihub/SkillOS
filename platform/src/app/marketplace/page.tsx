@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default async function MarketplacePage({
   searchParams,
 }: {
-  searchParams: Promise<{ access?: string; domain?: string; tier?: string }>;
+  searchParams: Promise<{ access?: string; domain?: string; tier?: string; q?: string; sort?: string }>;
 }) {
   const [params, allSkills] = await Promise.all([searchParams, getAllSkills()]);
   const domains = [...new Set(allSkills.map((skill) => skill.domain))].sort();
@@ -74,7 +74,13 @@ export default async function MarketplacePage({
       <MarketplaceBrowser
         skills={marketplaceSkills}
         domains={domains}
-        initialFilters={{ access: params.access, domain: params.domain, tier: params.tier }}
+        initialFilters={{
+          access: params.access,
+          domain: params.domain,
+          tier: params.tier,
+          q: params.q,
+          sort: params.sort,
+        }}
       />
     </div>
   );

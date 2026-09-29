@@ -13,6 +13,7 @@ import { scheduledRssIngest } from "@/lib/inngest/functions/rss-ingest";
 import { founderKnowledgeMediaIngest } from "@/lib/inngest/functions/founder-knowledge-media";
 import { connectorHealthCheck } from "@/lib/inngest/functions/connector-health-check";
 import { knowledgeTtlCleanup } from "@/lib/inngest/functions/knowledge-ttl-cleanup";
+import { apikeyExpiryCleanup } from "@/lib/inngest/functions/apikey-expiry-cleanup";
 
 export const { GET, POST, PUT } = serve({
   client: inngest,
@@ -23,5 +24,6 @@ export const { GET, POST, PUT } = serve({
     scheduledRssIngest,
     connectorHealthCheck,
     knowledgeTtlCleanup,
+    apikeyExpiryCleanup,
   ],
 });

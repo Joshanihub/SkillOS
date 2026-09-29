@@ -455,5 +455,102 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.doesNotMatch(text, /Validator error: TypeError/);
     assert.match(text, /Verdict:.*\bFAIL\b/);
   });
+
+  it("list_skills: search matches verticalTags (e.g. 'africa' returns African regional specialists)", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 20,
+        method: "tools/call",
+        params: { name: "list_skills", arguments: { search: "africa" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    // Should match fintech-specialist, legal_specialist, etc. through verticalTags
+    assert.match(text, /fintech-specialist|legal_specialist/);
+  });
+
+  it("get_skill_routing: routes 'SQL injection prevention' to cybersecurity-specialist (not postgresql_specialist)", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 21,
+        method: "tools/call",
+        params: { name: "get_skill_routing", arguments: { query: "SQL injection prevention and mitigation" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.match(text, /cybersecurity-specialist/);
+    assert.doesNotMatch(text, /Recommended Skill: `postgresql_specialist`/);
+  });
+
+  it("get_skill_routing: routes 'Last mile delivery fleet routing' to logistics_specialist", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 22,
+        method: "tools/call",
+        params: { name: "get_skill_routing", arguments: { query: "Last mile delivery fleet routing" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.match(text, /logistics_specialist/);
+  });
+
+  it("get_skill_routing: routes 'Maize irrigation, Nakuru' to agriculture_specialist", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 23,
+        method: "tools/call",
+        params: { name: "get_skill_routing", arguments: { query: "Maize irrigation, Nakuru" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.match(text, /agriculture_specialist/);
+  });
+
+  it("get_skill_routing: routes 'Solar mini-grid forecasting' to energy_specialist", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 24,
+        method: "tools/call",
+        params: { name: "get_skill_routing", arguments: { query: "Solar mini-grid forecasting" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.match(text, /energy_specialist/);
+  });
 });
 
