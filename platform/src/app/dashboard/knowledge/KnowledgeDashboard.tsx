@@ -19,6 +19,21 @@ import {
 } from "@phosphor-icons/react";
 import styles from "./Knowledge.module.css";
 
+export interface ManagedFeedItem {
+  id: string;
+  name: string;
+  url: string;
+  category: string;
+  authorityScore: number;
+  ttlDays: number;
+  isDefault: boolean;
+  enabled: boolean;
+  createdAt: string;
+  lastPolledAt?: string;
+  lastItemCount?: number;
+  documentCount?: number;
+}
+
 export interface KnowledgeDocumentItem {
   id: string;
   sourceId: string;
@@ -71,9 +86,150 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
   const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null);
   const [bannerMsg, setBannerMsg] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
+  // Feeds Management State
+  const [isFeedsOpen, setIsFeedsOpen] = useState(false);
+  const [feeds, setFeeds] = useState<ManagedFeedItem[]>([]);
+  const [isLoadingFeeds, setIsLoadingFeeds] = useState(false);
+  const [pollingFeedUrl, setPollingFeedUrl] = useState<string | null>(null);
+
+  // New Feed Form State
+  const [feedNameInput, setFeedNameInput] = useState("");
+  const [feedUrlInput, setFeedUrlInput] = useState("");
+  const [feedCategoryInput, setFeedCategoryInput] = useState("research");
+  const [feedAuthorityInput, setFeedAuthorityInput] = useState("80");
+  const [feedTtlInput, setFeedTtlInput] = useState("90");
+  const [feedPollNowInput, setFeedPollNowInput] = useState(true);
+  const [isAddingFeed, setIsAddingFeed] = useState(false);
+
   const showBanner = (text: string, type: "success" | "error" = "success") => {
     setBannerMsg({ text, type });
     setTimeout(() => setBannerMsg(null), 5000);
+  };
+
+  const fetchFeeds = async () => {
+    setIsLoadingFeeds(true);
+    try {
+      const res = await fetch("/api/knowledge/feeds");
+      if (res.ok) {
+        const data = await res.json();
+        setFeeds(data.feeds ?? []);
+      } else {
+        showBanner("Failed to load registered RSS feeds.", "error");
+      }
+    } catch {
+      showBanner("Error fetching feed sources.", "error");
+    } finally {
+      setIsLoadingFeeds(false);
+    }
+  };
+
+  const handleOpenFeedsModal = () => {
+    setIsFeedsOpen(true);
+    fetchFeeds();
+  };
+
+  const handleAddFeed = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!feedUrlInput.trim() || !feedNameInput.trim()) {
+      showBanner("Feed name and URL are required.", "error");
+      return;
+    }
+    setIsAddingFeed(true);
+    try {
+      const res = await fetch("/api/knowledge/feeds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: feedNameInput.trim(),
+          url: feedUrlInput.trim(),
+          category: feedCategoryInput.trim(),
+          authorityScore: parseInt(feedAuthorityInput, 10) || 75,
+          ttlDays: parseInt(feedTtlInput, 10) || 90,
+          pollNow: feedPollNowInput,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showBanner(
+          feedPollNowInput
+            ? `Feed registered and initial poll dispatched: ${feedNameInput}`
+            : `Feed registered: ${feedNameInput}`
+        );
+        setFeedNameInput("");
+        setFeedUrlInput("");
+        fetchFeeds();
+      } else {
+        showBanner(data.error || "Failed to register feed.", "error");
+      }
+    } catch {
+      showBanner("Error submitting new feed.", "error");
+    } finally {
+      setIsAddingFeed(false);
+    }
+  };
+
+  const handleToggleFeed = async (url: string, currentEnabled: boolean) => {
+    try {
+      const res = await fetch("/api/knowledge/feeds", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, enabled: !currentEnabled }),
+      });
+      if (res.ok) {
+        setFeeds((prev) =>
+          prev.map((f) => (f.url === url ? { ...f, enabled: !currentEnabled } : f))
+        );
+        showBanner(`Feed ${!currentEnabled ? "enabled" : "disabled"}.`);
+      } else {
+        showBanner("Failed to update feed status.", "error");
+      }
+    } catch {
+      showBanner("Error updating feed status.", "error");
+    }
+  };
+
+  const handleRemoveFeed = async (url: string) => {
+    if (!confirm("Are you sure you want to remove or disable this feed?")) return;
+    try {
+      const res = await fetch(`/api/knowledge/feeds?url=${encodeURIComponent(url)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        showBanner("Feed removed.");
+        fetchFeeds();
+      } else {
+        showBanner("Failed to delete feed.", "error");
+      }
+    } catch {
+      showBanner("Error deleting feed.", "error");
+    }
+  };
+
+  const handlePollSingleFeed = async (feed: ManagedFeedItem) => {
+    setPollingFeedUrl(feed.url);
+    try {
+      const res = await fetch("/api/knowledge/feeds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: feed.name,
+          url: feed.url,
+          category: feed.category,
+          authorityScore: feed.authorityScore,
+          ttlDays: feed.ttlDays,
+          pollNow: true,
+        }),
+      });
+      if (res.ok) {
+        showBanner(`Polling dispatched for ${feed.name}.`);
+      } else {
+        showBanner(`Failed to trigger poll for ${feed.name}.`, "error");
+      }
+    } catch {
+      showBanner("Error dispatching feed poll.", "error");
+    } finally {
+      setPollingFeedUrl(null);
+    }
   };
 
   const handleSearch = async (q: string, source: string, status: string) => {
@@ -263,11 +419,20 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
           <button
             type="button"
             className="btn btn--secondary btn--sm"
+            onClick={handleOpenFeedsModal}
+            title="Manage registered RSS/Atom feeds and crawl sources"
+          >
+            <Rss size={16} weight="bold" />
+            Manage Sources
+          </button>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
             onClick={handlePollFeeds}
             disabled={isPolling}
             title="Trigger hourly RSS feed poll immediately"
           >
-            <Rss size={16} weight="bold" />
+            <ArrowClockwise size={16} weight="bold" className={isPolling ? "animate-spin" : ""} />
             {isPolling ? "Polling..." : "Poll Feeds"}
           </button>
           <button
@@ -757,6 +922,234 @@ export function KnowledgeDashboard({ initialDocs, initialStats, dataAvailable = 
               >
                 Close
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Manage Feeds Modal ──────────────────────────────────────────────── */}
+      {isFeedsOpen && (
+        <div className={styles.modalOverlay} onClick={() => setIsFeedsOpen(false)}>
+          <div
+            className={styles.modalContent}
+            style={{ maxWidth: "680px" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={styles.modalHeader}>
+              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                <Rss size={22} color="var(--accent)" weight="bold" />
+                <h2 style={{ margin: 0 }}>Registered Knowledge Sources</h2>
+              </div>
+              <button
+                type="button"
+                className={styles.actionBtn}
+                onClick={() => setIsFeedsOpen(false)}
+                aria-label="Close feeds modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", margin: "0 0 var(--space-4)" }}>
+              Manage persistent RSS 2.0 / Atom 1.0 feed subscriptions polled by Inngest background workers.
+              External URLs are automatically verified against private SSRF boundary rules.
+            </p>
+
+            {/* Feeds List */}
+            {isLoadingFeeds ? (
+              <div style={{ textAlign: "center", padding: "var(--space-8)", color: "var(--text-secondary)" }}>
+                <CircleNotch size={24} className="animate-spin" style={{ margin: "0 auto var(--space-2)" }} />
+                <span>Loading configured feed sources…</span>
+              </div>
+            ) : feeds.length === 0 ? (
+              <p style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", textAlign: "center" }}>
+                No feeds configured. Add one below.
+              </p>
+            ) : (
+              <div className={styles.feedsList}>
+                {feeds.map((feed) => {
+                  const isPollingThis = pollingFeedUrl === feed.url;
+                  return (
+                    <div key={feed.id || feed.url} className={styles.feedCard}>
+                      <div className={styles.feedInfo}>
+                        <div className={styles.feedTitleRow}>
+                          <span className={styles.feedTitle}>{feed.name}</span>
+                          {feed.isDefault ? (
+                            <span className={styles.feedBadgeDefault}>Default</span>
+                          ) : (
+                            <span className={styles.feedBadgeCustom}>Custom</span>
+                          )}
+                          {!feed.enabled && (
+                            <span className={styles.feedBadgeDisabled}>Disabled</span>
+                          )}
+                        </div>
+                        <span className={styles.feedUrl} title={feed.url}>
+                          {feed.url}
+                        </span>
+                        <div className={styles.feedMeta}>
+                          <span>Category: <strong>{feed.category}</strong></span>
+                          <span>•</span>
+                          <span>Auth Score: <strong>{feed.authorityScore}</strong></span>
+                          <span>•</span>
+                          <span>TTL: <strong>{feed.ttlDays}d</strong></span>
+                          {typeof feed.documentCount === "number" && (
+                            <>
+                              <span>•</span>
+                              <span><strong>{feed.documentCount}</strong> docs</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className={styles.feedActions}>
+                        <button
+                          type="button"
+                          className={styles.feedActionBtn}
+                          onClick={() => handlePollSingleFeed(feed)}
+                          disabled={isPollingThis || !feed.enabled}
+                          title="Poll this feed now"
+                        >
+                          <ArrowClockwise
+                            size={12}
+                            weight="bold"
+                            className={isPollingThis ? "animate-spin" : ""}
+                          />
+                          {isPollingThis ? "Polling…" : "Poll"}
+                        </button>
+
+                        <button
+                          type="button"
+                          className={styles.feedActionBtn}
+                          onClick={() => handleToggleFeed(feed.url, feed.enabled)}
+                          title={feed.enabled ? "Disable polling for this feed" : "Enable this feed"}
+                        >
+                          {feed.enabled ? "Disable" : "Enable"}
+                        </button>
+
+                        {!feed.isDefault && (
+                          <button
+                            type="button"
+                            className={`${styles.feedActionBtn} ${styles.feedActionBtnDanger}`}
+                            onClick={() => handleRemoveFeed(feed.url)}
+                            title="Delete this custom feed"
+                          >
+                            <Trash size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Add Feed Form */}
+            <div className={styles.feedAddBox}>
+              <h3 className={styles.feedAddBoxTitle}>
+                <Plus size={16} weight="bold" />
+                Register New RSS/Atom Feed
+              </h3>
+
+              <form onSubmit={handleAddFeed} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                <div className={styles.feedGridRow}>
+                  <div className={styles.formGroup}>
+                    <label>Feed Name *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. OpenAI Research Blog"
+                      className={styles.formInput}
+                      value={feedNameInput}
+                      onChange={(e) => setFeedNameInput(e.target.value)}
+                    />
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label>Category</label>
+                    <select
+                      className={styles.formInput}
+                      value={feedCategoryInput}
+                      onChange={(e) => setFeedCategoryInput(e.target.value)}
+                    >
+                      <option value="research">Research</option>
+                      <option value="industry">Industry News</option>
+                      <option value="tech-news">Tech News</option>
+                      <option value="governance">Governance &amp; Policy</option>
+                      <option value="security">Security &amp; Vulnerabilities</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className={styles.formGroup}>
+                  <label>Feed URL (RSS or Atom) *</label>
+                  <input
+                    type="url"
+                    required
+                    placeholder="https://example.com/feed.xml or https://blog.org/rss"
+                    className={styles.formInput}
+                    value={feedUrlInput}
+                    onChange={(e) => setFeedUrlInput(e.target.value)}
+                  />
+                  <span style={{ fontSize: "11px", color: "var(--text-tertiary)", marginTop: "2px" }}>
+                    Verified via SSRF filter. Private IPs, localhosts, and cloud metadata endpoints are blocked.
+                  </span>
+                </div>
+
+                <div className={styles.feedGridRow}>
+                  <div className={styles.formGroup}>
+                    <label>Authority Score (1–100)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      className={styles.formInput}
+                      value={feedAuthorityInput}
+                      onChange={(e) => setFeedAuthorityInput(e.target.value)}
+                    />
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label>Retention TTL (Days)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="365"
+                      className={styles.formInput}
+                      value={feedTtlInput}
+                      onChange={(e) => setFeedTtlInput(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", margin: "var(--space-1) 0" }}>
+                  <input
+                    type="checkbox"
+                    id="pollNowCheckbox"
+                    checked={feedPollNowInput}
+                    onChange={(e) => setFeedPollNowInput(e.target.checked)}
+                  />
+                  <label htmlFor="pollNowCheckbox" style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", cursor: "pointer" }}>
+                    Dispatch immediate poll to ingest latest feed articles
+                  </label>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-2)" }}>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => setIsFeedsOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn--primary btn--sm"
+                    disabled={isAddingFeed}
+                  >
+                    {isAddingFeed ? "Validating & Adding…" : "Add Feed"}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

@@ -171,7 +171,15 @@ export const scheduledRssIngest = inngest.createFunction(
   },
   async ({ event, step }) => {
     const customFeeds = (event.data as { feeds?: RssFeedConfig[] })?.feeds;
-    const feedsToPoll = customFeeds && customFeeds.length > 0 ? customFeeds : DEFAULT_RSS_FEEDS;
+    let feedsToPoll = customFeeds && customFeeds.length > 0 ? customFeeds : null;
+    if (!feedsToPoll || feedsToPoll.length === 0) {
+      try {
+        const { getActiveFeeds } = await import("@/lib/knowledge/rss-feed-store");
+        feedsToPoll = await getActiveFeeds();
+      } catch {
+        feedsToPoll = DEFAULT_RSS_FEEDS;
+      }
+    }
 
     let totalDiscovered = 0;
     let totalPersisted = 0;
