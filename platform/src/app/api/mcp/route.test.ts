@@ -335,4 +335,125 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.equal(data.result.isError, true);
     assert.match(data.result.content[0].text, /^AUTH_REQUIRED:/);
   });
+
+  // ── Router Precision & Integrity Regression Tests (Audit F3 fix) ──────────
+
+  it("get_skill_routing: routes 'Paystack security review' to cybersecurity/fintech specialist (not nonexistent slug)", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 14,
+        method: "tools/call",
+        params: { name: "get_skill_routing", arguments: { query: "Paystack security review" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.doesNotMatch(text, /security_specialist/); // Non-existent slug must never be returned
+    assert.match(text, /cybersecurity-specialist|security_principles|fintech-specialist/);
+  });
+
+  it("get_skill_routing: routes 'Next.js middleware ignored in production' to nextjs_expert", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 15,
+        method: "tools/call",
+        params: { name: "get_skill_routing", arguments: { query: "Next.js middleware ignored in production" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.match(text, /nextjs_expert/);
+  });
+
+  it("get_skill_routing: routes 'Kenya DPA cookie consent' to legal_specialist", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 16,
+        method: "tools/call",
+        params: { name: "get_skill_routing", arguments: { query: "Kenya DPA cookie consent" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.match(text, /legal_specialist/);
+  });
+
+  it("get_skill_routing: returns AMBIGUOUS with clarification for 'Help me with my project'", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 17,
+        method: "tools/call",
+        params: { name: "get_skill_routing", arguments: { query: "Help me with my project" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.match(text, /AMBIGUOUS/);
+    assert.match(text, /Clarification Question/);
+  });
+
+  it("get_skill_routing: returns NO_MATCH for out-of-domain query 'Wedding menu in Mombasa'", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 18,
+        method: "tools/call",
+        params: { name: "get_skill_routing", arguments: { query: "Wedding menu in Mombasa" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.match(text, /NO_MATCH/);
+    assert.doesNotMatch(text, /software_architect/); // Must not default out-of-domain queries to software_architect
+  });
+
+  it("deployment_validate: evaluates sparse constitution without TypeError", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 19,
+        method: "tools/call",
+        params: { name: "deployment_validate", arguments: { constitution: { deploymentId: "sparse-dep" } } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.result.isError, undefined);
+    const text: string = data.result.content[0].text;
+    assert.doesNotMatch(text, /Validator error: TypeError/);
+    assert.match(text, /Verdict:.*\bFAIL\b/);
+  });
 });
+

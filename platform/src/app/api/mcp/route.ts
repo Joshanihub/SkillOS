@@ -446,12 +446,99 @@ function toolError(id: unknown, code: string, message: string, status = 200): Ne
   );
 }
 
-function validateSdsArtifact(content: unknown) {
+const SDS_SECTION_BODY_PATTERNS: Record<(typeof SDS_COMPONENTS)[number], RegExp> = {
+  metadata: /^---\r?\n([\s\S]*?)\r?\n---/,
+  identity: /##\s+(?:Component\s+2\b|[^\n]*\bIdentity\b)([\s\S]*?)(?=\n##\s+|$)/i,
+  knowledge_taxonomy: /##\s+(?:Component\s+3\b|[^\n]*\bKnowledge\s+Taxonomy\b)([\s\S]*?)(?=\n##\s+|$)/i,
+  capability_boundaries: /##\s+(?:Component\s+4\b|[^\n]*\bCapability\s+Bound)([\s\S]*?)(?=\n##\s+|$)/i,
+  decision_engine: /##\s+(?:Component\s+5\b|[^\n]*\bDecision\s+Engine\b)([\s\S]*?)(?=\n##\s+|$)/i,
+  constraint_matrix: /##\s+(?:Component\s+6\b|[^\n]*\bConstraint\s+Matrix\b)([\s\S]*?)(?=\n##\s+|$)/i,
+  failure_modes: /##\s+(?:Component\s+7\b|[^\n]*\bFailure\s+Mode)([\s\S]*?)(?=\n##\s+|$)/i,
+  quality_gates: /##\s+(?:Component\s+8\b|[^\n]*\bQuality\s+Gate)([\s\S]*?)(?=\n##\s+|$)/i,
+  output_templates: /##\s+(?:Component\s+9\b|[^\n]*\bOutput\s+Template)([\s\S]*?)(?=\n##\s+|$)/i,
+  ethical_constraints: /##\s+(?:Component\s+10\b|[^\n]*\bEthical\s+Constraint)([\s\S]*?)(?=\n##\s+|$)/i,
+  safety_layer: /##\s+(?:Component\s+11\b|[^\n]*\bSafety\s+Layer\b)([\s\S]*?)(?=\n##\s+|$)/i,
+  collaboration_contract: /##\s+(?:Component\s+12\b|[^\n]*\bCollaboration\s+Contract\b)([\s\S]*?)(?=\n##\s+|$)/i,
+  validation_record: /##\s+(?:Component\s+13\b|[^\n]*\bValidation\s+Record\b)([\s\S]*?)(?=\n##\s+|$)/i,
+};
+
+interface SdsValidationResult {
+  valid: boolean;
+  structuralValid: boolean;
+  present: string[];
+  missing: string[];
+  substancePassed: boolean;
+  issues: string[];
+  qualityScore: number;
+}
+
+function validateSdsArtifact(content: unknown): SdsValidationResult {
   if (typeof content !== "string" || content.length === 0 || content.length > 100_000) {
-    return { valid: false, present: [] as string[], missing: [...SDS_COMPONENTS] };
+    return {
+      valid: false,
+      structuralValid: false,
+      present: [],
+      missing: [...SDS_COMPONENTS],
+      substancePassed: false,
+      issues: ["Artifact content is missing or exceeds 100,000 characters."],
+      qualityScore: 0,
+    };
   }
-  const present = SDS_COMPONENTS.filter((component) => SDS_COMPONENT_PATTERNS[component].test(content));
-  return { valid: present.length === SDS_COMPONENTS.length, present, missing: SDS_COMPONENTS.filter((component) => !present.includes(component)) };
+
+  const present: Array<(typeof SDS_COMPONENTS)[number]> = [];
+  const missing: Array<(typeof SDS_COMPONENTS)[number]> = [];
+  const issues: string[] = [];
+
+  for (const component of SDS_COMPONENTS) {
+    const pattern = SDS_COMPONENT_PATTERNS[component];
+    if (pattern.test(content)) {
+      present.push(component);
+    } else {
+      missing.push(component);
+    }
+  }
+
+  // Check substance and detect placeholder / hollow text
+  for (const component of present) {
+    const bodyPattern = SDS_SECTION_BODY_PATTERNS[component];
+    const match = content.match(bodyPattern);
+    const body = match ? match[1].trim() : "";
+
+    if (component === "metadata") {
+      if (!/name:\s*\S+/i.test(body) || !/version:\s*\S+/i.test(body)) {
+        issues.push("Frontmatter metadata missing required 'name' or 'version' key.");
+      }
+      continue;
+    }
+
+    if (body.length < 30 || /^(todo|tbd|n\/a|none|placeholder|lorem ipsum|\.\.\.)$/i.test(body)) {
+      issues.push(`Component '${component}' contains placeholder or hollow content (length: ${body.length} chars).`);
+      continue;
+    }
+
+    if (component === "failure_modes" && !/(mitigat|prevent|recover|fallback|avoid|handl)/i.test(body)) {
+      issues.push("Component 'failure_modes' must describe actionable mitigations or recovery paths.");
+    }
+    if (component === "safety_layer" && !/(refus|reject|prohibit|block|must not|never|disallow)/i.test(body)) {
+      issues.push("Component 'safety_layer' must specify explicit refusal or boundary constraints.");
+    }
+  }
+
+  const structuralValid = missing.length === 0;
+  const substancePassed = structuralValid && issues.length === 0;
+  const qualityScore = substancePassed
+    ? 100
+    : Math.max(0, Math.round(100 - (issues.length * 8) - (missing.length * 8)));
+
+  return {
+    valid: substancePassed,
+    structuralValid,
+    present,
+    missing,
+    substancePassed,
+    issues,
+    qualityScore,
+  };
 }
 
 function parseStringList(serializedValue: string): string[] {
@@ -768,6 +855,15 @@ export async function POST(req: NextRequest) {
         const normalizedPath = record.filePath
           .replace(/^(?:\.\.[/\\])+/, "")
           .replace(/\\/g, "/");
+
+        const contentHash = createHash("sha256").update(record.content || "").digest("hex");
+
+        const failureModesMatch = record.content.match(/##\s+(?:Component\s+7\b|[^\n]*\bFailure\s+Mode[^\n]*)([\s\S]*?)(?=\n##\s+|$)/i);
+        const failureModesText = failureModesMatch ? failureModesMatch[1].trim() : "No failure modes section documented.";
+
+        const boundariesMatch = record.content.match(/##\s+(?:Component\s+4\b|[^\n]*\bCapability\s+Bound[^\n]*)([\s\S]*?)(?=\n##\s+|$)/i);
+        const boundariesText = boundariesMatch ? boundariesMatch[1].trim() : "General domain application boundaries apply.";
+
         const info = [
           `# Skill Information: ${record.displayName}`,
           `- **Name:** \`${record.skillName}\``,
@@ -778,12 +874,20 @@ export async function POST(req: NextRequest) {
           `- **Access Level:** ${record.accessLevel}`,
           `- **License:** ${record.license}`,
           `- **File Path:** \`${normalizedPath}\``,
+          `- **Content Fingerprint (SHA-256):** \`${contentHash}\``,
           `- **Vertical Tags:** ${record.verticalTags || "None"}`,
           "",
           "## SDS Compliance Status",
-          validation.valid
-            ? "✅ All 13 canonical SDS components are present."
+          validation.structuralValid
+            ? `✅ All 13 canonical SDS components are present (Quality Score: ${validation.qualityScore}%).`
             : `⚠️ SDS Incomplete — Missing: ${validation.missing.join(", ")}.`,
+          ...(validation.issues.length > 0 ? [`- **Quality Notices:** ${validation.issues.join("; ")}`] : []),
+          "",
+          "## Capability Boundaries & Limits",
+          boundariesText.slice(0, 1000),
+          "",
+          "## Failure Modes & Risk Mitigations",
+          failureModesText.slice(0, 1200),
         ].join("\n");
 
         return NextResponse.json({
@@ -956,8 +1060,8 @@ export async function POST(req: NextRequest) {
           // skill activation does not, which is the platform's core promise.
           const platformStatus = isAuthenticated ? "Operational" : "Partial — activate_skill requires authentication";
           const toolsAvailable = isAuthenticated
-            ? `${MCP_TOOLS.length} (all tools accessible)`
-            : `2 (list_skills and system_health are public; all others require auth)`;
+            ? `${MCP_TOOLS.length} active runtime tools (all tools accessible)`
+            : "33 active runtime tools (discovery tools are public; activate_skill and write tools require authentication)";
 
           const healthReport = [
             "# SkillOS Platform Health",
@@ -1007,34 +1111,250 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // P0-FIX / P3-FIX: Auth gate with actionable error message.
-      // The raw 401 was opaque — callers had no path to resolution.
-      // This error now explains exactly how to get and pass a token, satisfying
-      // the MCP JSON-RPC error contract and the 3AM test (on-call engineer can act on it).
+      // ── get_skill_routing (PUBLIC DISCOVERY) ─────────────────────────────────
+      // F3-FIX: Dynamic keyword & domain routing with verified database slugs,
+      // explicit AMBIGUOUS handling, and NO_MATCH state (no manufactured software_architect fallback).
+      if (toolName === "get_skill_routing") {
+        const query = typeof args.query === "string" ? args.query.trim() : "";
+        if (!query) {
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: "# SkillOS Skill Routing\n- **Status:** `INVALID_INPUT`\n- **Message:** Please provide a `query` string describing your task or domain.",
+              }],
+            },
+          });
+        }
+
+        const qLower = query.toLowerCase();
+
+        // 1. Generic / ambiguous queries detection
+        const genericPatterns = [
+          /^help(\s+me)?(\s+with\s+(my\s+)?project)?$/i,
+          /^build\s+(an?\s+)?(app|project|website|system)$/i,
+          /^(i\s+need\s+)?help(\s+please)?$/i,
+          /^(what\s+can\s+you\s+do|how\s+to\s+use|where\s+to\s+start|hello|hi)$/i,
+        ];
+        const isAmbiguous = genericPatterns.some((p) => p.test(qLower));
+
+        if (isAmbiguous) {
+          const text = [
+            "# SkillOS Skill Routing",
+            "- **Status:** `AMBIGUOUS`",
+            "- **Guidance:** Your query is too general to route to a single specialist.",
+            "- **Clarification Question:** What specific domain, framework, or compliance standard are you working with?",
+            "",
+            "### Recommended Entrypoints for Architecture & Scoping:",
+            "- `software_architect` (Tier 0) — System architecture, distributed boundaries, and component design",
+            "- `systems_thinking` (Tier 0) — Socio-technical complexity, leverage points, and tradeoff analysis",
+            "- `codebase_audit_before_build` (Tier 0) — Pre-build inspection protocol and security sanity check",
+            "",
+            "Include your vertical or tech stack (e.g. Next.js, Postgres, Kenya DPA compliance, Paystack payments, Docker) to route directly to a specialist.",
+          ].join("\n");
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text }] },
+          });
+        }
+
+        // 2. Fetch active skills from registry to guarantee recommended slugs exist
+        const allSkills = await prisma.skill.findMany({
+          where: { featureFlag: true, status: { not: "deprecated" } },
+          select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
+        });
+        const activeSkills = allSkills.filter((s) => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
+
+        // Domain synonym & keyword mapping
+        const domainSynonyms: Record<string, string[]> = {
+          "legal_specialist": ["kenya dpa", "dpa", "gdpr", "cookie", "consent", "privacy", "compliance", "regulation", "statute", "contract", "legal", "terms of service"],
+          "cybersecurity-specialist": ["security", "vulnerability", "cve", "threat", "auth", "oauth", "penetration", "exfiltration", "exploit", "attack", "firewall", "audit"],
+          "security_principles": ["security principles", "threat modeling", "least privilege", "defense in depth", "crypto", "secure coding"],
+          "fintech-specialist": ["paystack", "stripe", "m-pesa", "mpesa", "payment", "banking", "transaction", "fintech", "daraja", "pci", "settlement"],
+          "financial-due-diligence": ["due diligence", "valuation", "balance sheet", "ebitda", "cap table", "financial audit", "irr"],
+          "nextjs_expert": ["nextjs", "next.js", "middleware", "app router", "pages router", "ssr", "server components", "rsc", "vercel"],
+          "react_expert": ["react", "jsx", "hooks", "usestate", "useeffect", "frontend component"],
+          "postgresql_specialist": ["postgres", "postgresql", "sql", "migration", "indexing", "pg_", "acid", "query optimization"],
+          "database_specialist": ["database", "schema", "nosql", "prisma", "orm", "relational"],
+          "frontend_specialist": ["frontend", "ui", "css", "html", "tailwind", "styling", "layout", "web design"],
+          "backend_specialist": ["backend", "api", "rest", "rpc", "graphql", "server", "microservice"],
+          "docker_specialist": ["docker", "container", "dockerfile", "docker-compose", "image build"],
+          "devops_specialist": ["devops", "kubernetes", "k8s", "ci/cd", "pipeline", "infrastructure", "terraform", "sre"],
+          "hallucination_guard": ["hallucination", "ai safety", "grounding", "fact check", "verifiable", "claim verification"],
+          "healthcare-specialist": ["healthcare", "clinical", "medical", "hipaa", "patient", "ehr", "telemedicine"],
+          "agriculture_specialist": ["agriculture", "farming", "crop", "irrigation", "soil", "agritech"],
+          "real_estate_specialist": ["real estate", "property", "tenancy", "mortgage", "housing", "land"],
+          "logistics_specialist": ["logistics", "supply chain", "inventory", "freight", "warehouse", "shipping"],
+          "retail_specialist": ["retail", "ecommerce", "e-commerce", "checkout", "cart", "inventory"],
+          "media_specialist": ["media", "entertainment", "copyright", "streaming", "drm", "digital rights"],
+          "energy_specialist": ["energy", "power", "grid", "solar", "utilities", "electricity"],
+          "education_specialist": ["education", "edtech", "learning", "curriculum", "student", "pedagogy"],
+          "government_specialist": ["government", "civic", "public sector", "procurement", "municipality"],
+          "manufacturing_specialist": ["manufacturing", "industrial", "iot", "factory", "assembly"],
+          "data_science_specialist": ["data science", "analytics", "pandas", "data pipeline", "statistics"],
+          "ml_ai_specialist": ["machine learning", "deep learning", "neural network", "fine-tuning", "rag", "embedding"],
+          "agentic_workflow_specialist": ["agentic", "agent workflow", "multi-agent", "autonomous agent"],
+          "software_architect": ["software architect", "system architecture", "scalability", "distributed system", "clean architecture"],
+          "systems_thinking": ["systems thinking", "feedback loop", "complex system", "tradeoff"],
+        };
+
+        const scoredCandidates: Array<{ skillName: string; displayName: string; tier: number; domain: string; score: number; terms: string[] }> = [];
+
+        for (const skill of activeSkills) {
+          let score = 0;
+          const matchedTerms: string[] = [];
+          const sName = skill.skillName.toLowerCase();
+          const sDom = skill.domain.toLowerCase();
+
+          if (qLower.includes(sName) || qLower.includes(sName.replace(/[-_]/g, " "))) {
+            score += 40;
+            matchedTerms.push(skill.skillName);
+          }
+          if (qLower.includes(sDom)) {
+            score += 25;
+            matchedTerms.push(skill.domain);
+          }
+
+          const keywords = domainSynonyms[skill.skillName] || [];
+          for (const kw of keywords) {
+            if (qLower.includes(kw)) {
+              score += 20;
+              matchedTerms.push(kw);
+            }
+          }
+
+          if (skill.verticalTags) {
+            const tags = skill.verticalTags.toLowerCase().split(",").map((t) => t.trim());
+            for (const tag of tags) {
+              if (tag && qLower.includes(tag)) {
+                score += 15;
+                matchedTerms.push(tag);
+              }
+            }
+          }
+
+          if (score > 0) {
+            scoredCandidates.push({
+              skillName: skill.skillName,
+              displayName: skill.displayName,
+              tier: skill.tier,
+              domain: skill.domain,
+              score,
+              terms: [...new Set(matchedTerms)],
+            });
+          }
+        }
+
+        scoredCandidates.sort((a, b) => b.score - a.score);
+
+        // 3. Out of domain check (NO_MATCH)
+        if (scoredCandidates.length === 0) {
+          const text = [
+            "# SkillOS Skill Routing",
+            "- **Status:** `NO_MATCH`",
+            "- **Verdict:** No matching governed skill found in registry.",
+            "- **Explanation:** The SkillOS registry specializes in software architecture, security, compliance, financial technology, AI governance, and mission-critical engineering verticals.",
+            "- **Next Steps:** Call `list_skills` to view all 50 active governed skills, or rephrase with technical/domain terms.",
+          ].join("\n");
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text }] },
+          });
+        }
+
+        const top = scoredCandidates[0];
+        const alternates = scoredCandidates.slice(1, 4);
+
+        const text = [
+          `# SkillOS Routing Recommendation`,
+          `- **Recommended Skill:** \`${top.skillName}\` (${top.displayName})`,
+          `- **Tier:** Tier ${top.tier} [${top.domain}]`,
+          `- **Match Confidence Score:** ${top.score}`,
+          `- **Rationale:** Matched domain indicators: ${top.terms.join(", ")}.`,
+          "",
+          ...(alternates.length > 0
+            ? [
+                "### Alternate Specialists:",
+                ...alternates.map((a) => `- \`${a.skillName}\` (${a.displayName}, Tier ${a.tier}) — Score: ${a.score}`),
+                "",
+              ]
+            : []),
+          `To inspect this skill's SDS specification and failure modes, call: \`get_skill_info(skill_name: "${top.skillName}")\`.`,
+        ].join("\n");
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: { content: [{ type: "text", text }] },
+        });
+      }
+
+      // P0-FIX / P3-FIX: Actionable auth gate with resolution path.
       if (!caller) {
         const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
+        const resolution = [
+          `AUTH_REQUIRED: Authentication required for tool '${toolName}'. A valid API key or authenticated session is required.`,
+          "",
+          "### How to Authenticate:",
+          `1. Generate an API key at: ${base}/dashboard/keys`,
+          "2. Configure your MCP client header: `Authorization: Bearer <your-api-key>`",
+          `3. Or download a pre-configured MCP config at: ${base}/api/mcp/config?client=claude`,
+          `4. For OAuth token issuance: use ${base}/api/oauth/token`,
+          "",
+          "### Available Public Discovery Tools (No Auth Required):",
+          "- `list_skills`: Browse all 50 governed skills in the registry",
+          "- `get_skill_routing`: Route a task or question to the best specialist skill",
+          "- `get_skill_info`: View complete skill SDS specification, failure modes, and SHA-256 fingerprint",
+          "- `skill_version_history`: View provenance and contribution audit ledger",
+          "- `deployment_validate`: Validate deployment constitutions against DCS v1.1 gates",
+          "- `system_health`: Gateway operational status and connection health",
+        ].join("\n");
+
         return NextResponse.json(
           {
             jsonrpc: "2.0",
             id,
-            error: {
-              code: -32001,
-              message: "Authentication required",
-              data: {
-                tool: toolName,
-                resolution: [
-                  `1. Generate an API key at: ${base}/dashboard/keys`,
-                  `2. Pass it as: Authorization: Bearer <your-api-key>`,
-                  `3. Or download a pre-configured MCP config at: ${base}/api/mcp/config?client=claude`,
-                  `4. For OAuth: use ${base}/api/oauth/token`,
-                ],
-                publicTools: ["list_skills", "system_health", "deployment_validate", "get_skill_info", "skill_version_history"],
-                docs: `${base}/docs/mcp-auth`,
-              },
+            result: {
+              content: [{ type: "text", text: resolution }],
+              isError: true,
             },
           },
           { status: 401 },
         );
+      }
+
+      // ── skill_validate (AUTHENTICATED) ───────────────────────────────────────
+      // F4-FIX: Validates both structural presence and content substance / placeholders.
+      if (toolName === "skill_validate") {
+        const validation = validateSdsArtifact(args.content);
+        const text = JSON.stringify(
+          {
+            structuralVerdict: validation.structuralValid ? "PASS" : "FAIL",
+            structuralScore: `${validation.present.length}/13`,
+            qualityVerdict: validation.valid ? "PASS" : validation.structuralValid ? "NEEDS_REVISION" : "FAIL",
+            qualityScore: `${validation.qualityScore}%`,
+            substancePassed: validation.substancePassed,
+            substanceIssues: validation.issues,
+            results: SDS_COMPONENTS.map((component) => ({
+              component,
+              status: validation.present.includes(component) ? "PRESENT" : "MISSING",
+            })),
+            nextStep: validation.valid
+              ? "Run skill_contribute to submit this validated artifact for human review."
+              : validation.structuralValid
+              ? "Resolve the substance and placeholder notices above before submitting."
+              : "Add all missing SDS components and validate again.",
+          },
+          null,
+          2
+        );
+        return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
 
       const writeTools = new Set(["test_connector", "workflow_trigger", "knowledge_add", "knowledge_crawl", "knowledge_share", "research_share", "skill_contribute", "skill_publish"]);
@@ -1221,37 +1541,6 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      if (toolName === "get_skill_routing") {
-        const query = (args.query || "").toLowerCase();
-        let recommended = "software_architect";
-        let rationale = "General technical architecture and system design task.";
-
-        if (query.includes("security") || query.includes("auth") || query.includes("vulnerability")) {
-          recommended = "security_specialist";
-          rationale = "Task involves security boundaries, threat modeling, or auth verification.";
-        } else if (query.includes("database") || query.includes("postgres") || query.includes("sql")) {
-          recommended = "postgresql_specialist";
-          rationale = "Task specifically requests relational database design or query optimization.";
-        } else if (query.includes("frontend") || query.includes("ui") || query.includes("css")) {
-          recommended = "frontend_specialist";
-          rationale = "Task requests user interface development and interaction patterns.";
-        }
-
-        const text = [
-          `# SkillOS Routing Recommendation`,
-          `- **Recommended Skill:** \`${recommended}\``,
-          `- **Routing method:** deterministic keyword heuristic; no measured confidence score is available.`,
-          `- **Rationale:** ${rationale}`,
-        ].join("\n");
-
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [{ type: "text", text }],
-          },
-        });
-      }
 
 
       // ── connector_status ────────────────────────────────────────────────────
@@ -1772,22 +2061,6 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // ── skill_validate ───────────────────────────────────────────────────────
-      if (toolName === "skill_validate") {
-        const validation = validateSdsArtifact(args.content);
-        const text = JSON.stringify({
-          verdict: validation.valid ? "PASS" : "FAIL",
-          score: `${validation.present.length}/13`,
-          results: SDS_COMPONENTS.map((component) => ({
-            component,
-            status: validation.present.includes(component) ? "PRESENT" : "MISSING",
-          })),
-          nextStep: validation.valid
-            ? "Run skill_contribute to submit this artifact for human review."
-            : "Add every missing SDS component and validate again.",
-        }, null, 2);
-        return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
-      }
 
       // ── skill_contribute ────────────────────────────────────────────────────
       if (toolName === "skill_contribute") {
