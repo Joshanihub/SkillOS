@@ -1,88 +1,52 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Produces an OAuth-capable remote MCP configuration without embedding a
+ * bearer credential. Local MCP clients complete the authorization flow after
+ * import; SkillOS never exports a shared server secret or connector credential.
+ */
+export function buildRemoteMcpConfig(baseUrl: string): { mcpServers: Record<string, unknown> } {
+  return {
+    mcpServers: {
+      skillos: {
+        url: `${baseUrl}/api/mcp`,
+        description: "SkillOS cloud MCP gateway — sign in with OAuth or configure a user-scoped SkillOS API key in your MCP client.",
+      },
+    },
+  };
+}
 
 export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const client = searchParams.get("client") || "claude"; // "claude" | "cursor" | "vscode"
   const isDownload = searchParams.get("download") === "true";
 
-  // Build standard SkillOS MCP Server entry
-  const baseUrl = process.env.NEXT_PUBLIC_URL || "https://founderskillos.xyz";
-  const mcpToken = process.env.MCP_AUTH_TOKEN?.trim();
-  if (!mcpToken) {
+  let session: { user?: { id?: string } } | null = null;
+  try {
+    const authResult = await auth();
+    if (authResult && typeof authResult === "object" && "user" in authResult) {
+      session = authResult as { user?: { id?: string } };
+    }
+  } catch {
+    session = null;
+  }
+  if (!session?.user?.id) {
     return NextResponse.json(
-      { error: "MCP authentication is not configured", code: "MCP_AUTH_NOT_CONFIGURED" },
-      { status: 503 },
+      { error: "Authentication required to download MCP configuration", code: "UNAUTHENTICATED" },
+      { status: 401 },
     );
   }
 
-  const session = await auth();
-
-  const mcpServers: Record<string, unknown> = {
-    skillos: {
-      url: `${baseUrl}/api/mcp`,
-      headers: {
-        Authorization: `Bearer ${mcpToken}`,
-      },
-      description: "SkillOS AI Skill Registry — authenticated cloud MCP gateway",
-    },
-    filesystem: {
-      command: "npx",
-      args: ["-y", "@modelcontextprotocol/server-filesystem", "${workspaceFolder}"],
-    },
-    memory: {
-      command: "npx",
-      args: ["-y", "@modelcontextprotocol/server-memory"],
-    },
-  };
-
-  // If user is authenticated, check which connectors they have active
-  if (session?.user?.id) {
-    try {
-      const userConnectors = await prisma.userConnector.findMany({
-        where: {
-          userId: session.user.id,
-          revokedAt: null,
-        },
-        include: {
-          connector: true,
-        },
-      });
-
-      for (const uc of userConnectors) {
-        const slug = uc.connector.slug;
-        if (slug === "github") {
-          mcpServers["github"] = {
-            command: "npx",
-            args: ["-y", "@modelcontextprotocol/server-github"],
-            env: {
-              GITHUB_PERSONAL_ACCESS_TOKEN: "${GITHUB_TOKEN}",
-            },
-          };
-        } else if (slug === "postgresql" || slug === "supabase" || slug === "neon") {
-          mcpServers[slug] = {
-            command: "npx",
-            args: ["-y", "@modelcontextprotocol/server-postgres", "${DATABASE_URL}"],
-          };
-        } else if (slug === "slack") {
-          mcpServers["slack"] = {
-            command: "npx",
-            args: ["-y", "@modelcontextprotocol/server-slack"],
-            env: {
-              SLACK_BOT_TOKEN: "${SLACK_BOT_TOKEN}",
-            },
-          };
-        }
-      }
-    } catch (err) {
-      console.error("[api/mcp/config] Error retrieving user connectors:", err);
-    }
-  }
-
-  const payload = { mcpServers };
+  // A config file is a connection instruction, not a credential-delivery
+  // mechanism. Do not export MCP_AUTH_TOKEN: it is a service secret, not a
+  // caller-scoped capability. Do not emit connector processes either: SkillOS
+  // stores connector credentials server-side and cannot furnish local clients
+  // with verified third-party environment variables.
+  const baseUrl = process.env.NEXT_PUBLIC_URL || "https://founderskillos.xyz";
+  const payload = buildRemoteMcpConfig(baseUrl);
 
   if (isDownload) {
     const filename = client === "antigravity"

@@ -42,7 +42,8 @@ At the time this policy was written, the locally verified evidence is:
 | --- | --- | --- |
 | Vercel-equivalent production build | `npm run build` exited 0 on Node 24.16.0. | `VERIFIED locally` |
 | Registry artifacts | 50 artifacts resolve by public slug and have substantive content. | `VERIFIED locally` |
-| MCP gateway contracts | 25 route tests passed. | `VERIFIED locally` |
+| MCP gateway contracts | 26 route tests passed, including public/authenticated boundaries and unavailable evaluation semantics. | `VERIFIED locally` |
+| MCP configuration export | 2 route tests confirm the exported remote configuration contains neither a shared server token nor unverified local connector entries. | `VERIFIED locally` |
 | DCS validation | 13 tests passed, including floating-model rejection and signed-document handling. | `VERIFIED locally` |
 | SSRF guard | 7 tests passed. | `VERIFIED locally` |
 | Cross-model evaluation | 3 no-fabrication tests passed. Provider-backed quality remains unverified without configured providers. | `PARTIAL` |

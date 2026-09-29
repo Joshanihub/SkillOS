@@ -4,12 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { checkEntitlement, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
 import { inngest } from "@/lib/inngest/client";
-import { ModelProviderNotConfiguredError, getModelAdapter } from "@/lib/adapters";
+import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { validateDeploymentConstitution } from "@/lib/dcs/validator";
 import type { DeploymentConstitution } from "@/lib/dcs/types";
-import type { EvaluationCase } from "@/lib/evaluation/types";
-import { EvaluationRunner } from "@/lib/evaluation/runner";
 import { getAllSkills, getSkill } from "@/lib/skill-reader";
 
 export const dynamic = "force-dynamic";
@@ -306,7 +304,7 @@ const MCP_TOOLS = [
   // ── Evaluation & Testing Tools ───────────────────────────────────────────────
   {
     name: "skill_evaluate",
-    description: "Trigger a formal evaluation run for a skill against its benchmark prompts and measure pass^k consistency.",
+    description: "Evaluation entry point. Currently unavailable through MCP until each skill has a reviewed benchmark pack and the run can be durably evidenced.",
     inputSchema: {
       type: "object",
       properties: {
@@ -996,6 +994,11 @@ export async function POST(req: NextRequest) {
 
       // ── memory_search ────────────────────────────────────────────────────────
       if (toolName === "memory_search") {
+        // Memory is owner-scoped. Even seeded records can include internal
+        // operational context, so discovery callers must not enumerate it.
+        if (!caller) {
+          return toolError(id, "AUTH_REQUIRED", "Authentication is required to search caller-scoped memory.", 401);
+        }
         const query = typeof args.query === "string" ? args.query.trim() : "";
         if (!query) return toolError(id, "INVALID_PARAMS", "query is required.");
         const category = typeof args.category === "string" ? args.category.trim() : undefined;
@@ -1004,9 +1007,7 @@ export async function POST(req: NextRequest) {
         const records = await prisma.memoryRecord.findMany({
           where: {
             AND: [
-              caller
-                ? { OR: [{ userId: caller.userId }, { userId: null }, { isSeeded: true }] }
-                : { OR: [{ userId: null }, { isSeeded: true }] },
+              { OR: [{ userId: caller.userId }, { userId: null }, { isSeeded: true }] },
               ...(category ? [{ category }] : []),
               {
                 OR: [
@@ -2240,92 +2241,12 @@ export async function POST(req: NextRequest) {
 
       // ── skill_evaluate ───────────────────────────────────────────────────────
       if (toolName === "skill_evaluate") {
-        const skillName = args.skill_name || args.skillName;
-        if (!skillName) return toolError(id, "INVALID_PARAMS", "skill_name is required.");
-        const rawK = Number(args.k);
-        const k = Number.isInteger(rawK) && rawK >= 1 && rawK <= 10 ? rawK : 3;
-
-        const skill = await prisma.skill.findFirst({
-          where: {
-            OR: [
-              { skillName },
-              { skillName: skillName.replace(/-/g, "_") },
-              { skillName: skillName.replace(/_/g, "-") },
-            ],
-          },
-        });
-
-        if (!skill) {
-          return toolError(id, "NOT_FOUND", `Skill '${skillName}' not found in registry.`);
-        }
-
-        if (!skill.content || !skill.content.trim()) {
-          return toolError(id, "UNLOADABLE_SKILL", `Skill '${skillName}' has empty content in registry and cannot be evaluated.`, 500);
-        }
-
-        try {
-          const adapter = getModelAdapter();
-          const runner = new EvaluationRunner({
-            kValue: k,
-            modelAdapter: adapter,
-            systemPrompt: skill.content,
-          });
-
-          const evalCase: EvaluationCase = {
-            id: `case_${skill.skillName}`,
-            skillId: skill.skillName,
-            skillVersion: skill.version,
-            category: "happy_path",
-            input: `Execute core competency for ${skill.displayName}. Follow all operational constraints and quality checklists.`,
-            grader: "model",
-          };
-
-          const run = await runner.runEvaluation([evalCase]);
-          const trialDetails = run.trials.map((t, i) => {
-            const v = t.error ? "inconclusive" : "completed";
-            return `  - Trial ${i + 1}: ${v} (${t.durationMs}ms, ${t.tokensUsed} tokens)${t.error ? ` — ${t.error}` : ""}`;
-          });
-
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [
-                {
-                  type: "text",
-                  text: [
-                    `# Skill Evaluation: ${skill.displayName} (v${skill.version})`,
-                    `- **Verdict:** ${run.finalVerdict}`,
-                    `- **pass^${k}:** ${(run.passToTheK * 100).toFixed(1)}%`,
-                    `- **pass@${k}:** ${(run.passAtK * 100).toFixed(1)}%`,
-                    `- **Total Trials:** ${run.trials.length}`,
-                    `- **Status:** Evaluated across ${run.totalCases} test cases.`,
-                    ...(trialDetails.length > 0 ? ["", "## Trial Summary", ...trialDetails] : []),
-                  ].join("\n"),
-                },
-              ],
-            },
-          });
-        } catch (err: unknown) {
-          const reason = err instanceof Error ? err.message : String(err);
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [
-                {
-                  type: "text",
-                  text: [
-                    `# Skill Evaluation: ${skill.displayName} (v${skill.version})`,
-                    `- **Verdict:** INCONCLUSIVE`,
-                    `- **Reason:** Provider unavailable or unconfigured for evaluation run (${reason}).`,
-                    `- **Policy:** SkillOS never fabricates synthetic or simulated evaluation scores.`,
-                  ].join("\n"),
-                },
-              ],
-            },
-          });
-        }
+        return toolError(
+          id,
+          "EVALUATION_UNAVAILABLE",
+          "MCP evaluation is disabled until the requested skill has a reviewed benchmark pack and every run is persisted as durable evidence. No model call or score was produced.",
+          503,
+        );
       }
 
 

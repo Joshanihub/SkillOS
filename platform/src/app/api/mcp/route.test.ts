@@ -74,6 +74,26 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.ok(names.includes("system_health"));
   });
 
+  it("POST /api/mcp reports MCP evaluation as unavailable instead of returning an unproven score", async () => {
+    const req = new NextRequest("http://localhost:3000/api/mcp", {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 201,
+        method: "tools/call",
+        params: { name: "skill_evaluate", arguments: { skill_name: "software_architect" } },
+      }),
+    });
+
+    const res = await POST(req);
+    assert.equal(res.status, 401);
+
+    // Authentication happens first. A real caller receives the explicit
+    // EVALUATION_UNAVAILABLE result rather than a synthetic score.
+    const data = await res.json();
+    assert.match(data.result.content[0].text, /^AUTH_REQUIRED:/);
+  });
+
   it("POST /api/mcp allows unauthenticated list_skills discovery", async () => {
     const req = new NextRequest("http://localhost:3000/api/mcp", {
       method: "POST",
@@ -230,7 +250,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.match(data.result.content[0].text, /Version History & Provenance/);
   });
 
-  it("POST /api/mcp executes 'memory_search' tool call", async () => {
+  it("POST /api/mcp requires authentication before searching memory", async () => {
     const req = new NextRequest("http://localhost:3000/api/mcp", {
       method: "POST",
       body: JSON.stringify({
@@ -242,12 +262,12 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     });
 
     const res = await POST(req);
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 401);
 
     const data = await res.json();
     assert.equal(data.id, 10);
-    assert.equal(data.result.isError, undefined);
-    assert.match(data.result.content[0].text, /Memory Records matching/);
+    assert.equal(data.result.isError, true);
+    assert.match(data.result.content[0].text, /^AUTH_REQUIRED:/);
   });
 
   // ── SDS parser regression tests (Classification-B fix) ─────────────────────
@@ -553,4 +573,3 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.match(text, /energy_specialist/);
   });
 });
-

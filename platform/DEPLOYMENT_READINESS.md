@@ -10,6 +10,7 @@ live. Features fail closed when their corresponding entries are absent.
 | Database and migrations | Neon `DATABASE_URL`; run `prisma.ps1 migrate deploy` from `platform` | `prisma migrate status` says up to date |
 | Authentication | Auth secret plus GitHub/Google OAuth callback configuration | Sign-in succeeds for a consented test account |
 | Connector credentials | A 64-hex-character `CONNECTOR_ENCRYPTION_KEY` | Store then explicitly test one connector credential |
+| MCP client configuration | User signs in through supported MCP OAuth, or configures a user-scoped SkillOS API key in the client | Imported configuration contains no service secret and a real client completes an authenticated `list_skills` call |
 | Workflow safety gate | `WORKFLOW_EXECUTION_ENABLED=true`, `WORKER_SECRET`, `MCP_SERVER_URL`, `MCP_AUTH_TOKEN` | An approval-required workflow records `awaiting_approval`; a worker run is tested separately |
 | Private media storage | Cloudflare R2 bucket, bucket-scoped Object Read/Write token, and documented CORS | A small JPEG uploads and remains owner-bound |
 
@@ -68,3 +69,8 @@ allowing an overage.
   `EvaluationRunRecord` migration has not been applied or its integrity check
   fails. Do not represent the absence of a visible run as evidence that no run
   occurred.
+- The MCP `skill_evaluate` tool is intentionally `UNAVAILABLE`. It does not run
+  a one-prompt model call or publish a pass score until reviewed per-skill
+  benchmark packs and durable evidence are available through that surface.
+- `memory_search` is authenticated and owner-scoped. It is not a public MCP
+  discovery capability, including for seeded operational records.

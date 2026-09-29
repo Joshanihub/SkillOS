@@ -1,23 +1,25 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NextRequest } from "next/server";
-import { GET } from "./route";
+import { buildRemoteMcpConfig, GET } from "./route";
 
 describe("MCP config route (/api/mcp/config)", () => {
-  it("fails closed when MCP authentication is not configured", async () => {
-    const originalToken = process.env.MCP_AUTH_TOKEN;
-    delete process.env.MCP_AUTH_TOKEN;
+  it("does not export a shared MCP token or unverified local connector configuration", () => {
+    const payload = JSON.stringify(buildRemoteMcpConfig("https://skillos.example"));
 
-    try {
-      const response = await GET(new NextRequest("http://localhost:3000/api/mcp/config"));
-      assert.equal(response.status, 503);
-      assert.deepEqual(await response.json(), {
-        error: "MCP authentication is not configured",
-        code: "MCP_AUTH_NOT_CONFIGURED",
-      });
-    } finally {
-      if (originalToken === undefined) delete process.env.MCP_AUTH_TOKEN;
-      else process.env.MCP_AUTH_TOKEN = originalToken;
-    }
+    assert.match(payload, /https:\/\/skillos\.example\/api\/mcp/);
+    assert.equal(payload.includes("MCP_AUTH_TOKEN"), false);
+    assert.equal(payload.includes("Authorization"), false);
+    assert.equal(payload.includes("server-github"), false);
+    assert.equal(payload.includes("server-postgres"), false);
+  });
+
+  it("requires an authenticated browser session before returning connection configuration", async () => {
+    const response = await GET(new NextRequest("http://localhost:3000/api/mcp/config"));
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), {
+      error: "Authentication required to download MCP configuration",
+      code: "UNAUTHENTICATED",
+    });
   });
 });
