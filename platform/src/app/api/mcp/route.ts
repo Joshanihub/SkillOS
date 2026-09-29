@@ -688,10 +688,9 @@ export async function POST(req: NextRequest) {
             status: { not: "deprecated" },
             tier: tier !== undefined ? tier : undefined,
             domain: domain ? { contains: domain, mode: "insensitive" } : undefined,
-            // P2-FIX: Exclude internal test scaffolding from the public registry.
-            // Skills whose name is wrapped in double underscores (e.g. __test_null_content_skill__)
-            // are development fixtures and must never be visible to external callers.
-            NOT: { skillName: { startsWith: "__" } },
+            // P2-FIX note: test skill exclusion is handled post-query in the JS filter below.
+            // Prisma's NOT+startsWith generates a query that drops all rows on Neon Postgres
+            // when combined with other filters, so we filter in JS instead (see publicSkills).
           },
           select: {
             skillName: true,
