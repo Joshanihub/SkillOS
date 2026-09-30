@@ -21,9 +21,9 @@ export const agentExecutionJob = inngest.createFunction(
         match: "data.executionId",
       },
     ],
+    triggers: [{ event: "agent/execution.start" }],
   },
-  { event: "agent/execution.start" },
-  async ({ event, step }: any) => {
+  async ({ event, step }) => {
     const { executionId, agentSeatId, skillName, input, config } = event.data;
 
     // Check if execution was cancelled before starting
