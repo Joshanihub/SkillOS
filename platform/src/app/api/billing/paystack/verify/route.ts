@@ -13,7 +13,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
   }
 
-  const reference = request.nextUrl.searchParams.get("reference");
+  // Paystack sends both 'reference' and 'trxref' - handle both
+  const reference = request.nextUrl.searchParams.get("reference") ||
+    request.nextUrl.searchParams.get("trxref") ||
+    request.nextUrl.searchParams.get("paystack_reference");
+
   if (!reference) {
     return NextResponse.json({ error: "reference is required", code: "INVALID_REQUEST" }, { status: 400 });
   }
