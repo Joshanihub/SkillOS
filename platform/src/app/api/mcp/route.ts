@@ -2285,6 +2285,342 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      // ── Agent Management Tools ───────────────────────────────────────────────
+
+      // ── create_agent ──────────────────────────────────────────────────────────
+      if (toolName === "create_agent") {
+        const name = args.name;
+        const skills = Array.isArray(args.skills) ? args.skills : [];
+        const trigger = args.trigger || "manual";
+
+        if (!name || name.length < 3) {
+          return toolError(id, "INVALID_PARAMS", "Agent name must be at least 3 characters.");
+        }
+        if (skills.length === 0) {
+          return toolError(id, "INVALID_PARAMS", "At least one skill is required.");
+        }
+
+        try {
+          const agent = await prisma.workflow.create({
+            data: {
+              userId: caller.userId,
+              name,
+              description: args.description || `Agent with skills: ${skills.join(", ")}`,
+              status: "ready",
+              triggerType: trigger,
+              definition: JSON.stringify({ skills, trigger }),
+              requiresApproval: false,
+            },
+          });
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  agent_id: agent.id,
+                  name: agent.name,
+                  skills,
+                  status: "ready",
+                  created_at: agent.createdAt.toISOString(),
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] create_agent failed", error);
+          return toolError(id, "AGENT_CREATION_FAILED", "Failed to create agent.", 500, requestId);
+        }
+      }
+
+      // ── list_agents ───────────────────────────────────────────────────────────
+      if (toolName === "list_agents") {
+        try {
+          const agents = await prisma.workflow.findMany({
+            where: { userId: caller.userId },
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              status: true,
+              triggerType: true,
+              createdAt: true,
+              updatedAt: true,
+              _count: { select: { runs: true } },
+            },
+            orderBy: { createdAt: "desc" },
+            take: 50,
+          });
+
+          const text = agents.length === 0
+            ? "No agents found. Create one with create_agent."
+            : JSON.stringify(agents.map(a => ({
+              agent_id: a.id,
+              name: a.name,
+              description: a.description,
+              status: a.status,
+              trigger: a.triggerType,
+              total_runs: a._count.runs,
+              created_at: a.createdAt.toISOString(),
+              updated_at: a.updatedAt.toISOString(),
+            })), null, 2);
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text }] },
+          });
+        } catch (error) {
+          console.error("[mcp] list_agents failed", error);
+          return toolError(id, "AGENT_LIST_FAILED", "Failed to list agents.", 500, requestId);
+        }
+      }
+
+      // ── execute_agent ─────────────────────────────────────────────────────────
+      if (toolName === "execute_agent") {
+        const agentId = args.agent_id;
+        const input = args.input || {};
+
+        if (!agentId) {
+          return toolError(id, "INVALID_PARAMS", "agent_id is required.");
+        }
+
+        try {
+          const agent = await prisma.workflow.findUnique({
+            where: { id: agentId, userId: caller.userId },
+          });
+
+          if (!agent) {
+            return toolError(id, "NOT_FOUND", `Agent '${agentId}' not found.`);
+          }
+
+          const run = await prisma.workflowRun.create({
+            data: {
+              workflowId: agent.id,
+              initiatedBy: caller.userId,
+              status: "running",
+              input: JSON.stringify(input),
+              startedAt: new Date(),
+            },
+          });
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  execution_id: run.id,
+                  agent_id: agentId,
+                  status: "running",
+                  started_at: run.startedAt?.toISOString(),
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] execute_agent failed", error);
+          return toolError(id, "AGENT_EXECUTION_FAILED", "Failed to execute agent.", 500, requestId);
+        }
+      }
+
+      // ── get_agent_status ──────────────────────────────────────────────────────
+      if (toolName === "get_agent_status") {
+        const executionId = args.execution_id;
+
+        if (!executionId) {
+          return toolError(id, "INVALID_PARAMS", "execution_id is required.");
+        }
+
+        try {
+          const run = await prisma.workflowRun.findUnique({
+            where: { id: executionId },
+            include: {
+              workflow: { select: { name: true, userId: true } },
+            },
+          });
+
+          if (!run || run.workflow.userId !== caller.userId) {
+            return toolError(id, "NOT_FOUND", `Execution '${executionId}' not found.`);
+          }
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  execution_id: run.id,
+                  agent_name: run.workflow.name,
+                  status: run.status,
+                  started_at: run.startedAt?.toISOString(),
+                  finished_at: run.finishedAt?.toISOString(),
+                  error: run.error,
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] get_agent_status failed", error);
+          return toolError(id, "STATUS_CHECK_FAILED", "Failed to get agent status.", 500, requestId);
+        }
+      }
+
+      // ── get_agent_logs ────────────────────────────────────────────────────────
+      if (toolName === "get_agent_logs") {
+        const executionId = args.execution_id;
+
+        if (!executionId) {
+          return toolError(id, "INVALID_PARAMS", "execution_id is required.");
+        }
+
+        try {
+          const run = await prisma.workflowRun.findUnique({
+            where: { id: executionId },
+            include: {
+              workflow: { select: { userId: true } },
+            },
+          });
+
+          if (!run || run.workflow.userId !== caller.userId) {
+            return toolError(id, "NOT_FOUND", `Execution '${executionId}' not found.`);
+          }
+
+          const logs = run.output ? JSON.parse(run.output) : { message: "No logs available yet." };
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({ execution_id: executionId, logs }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] get_agent_logs failed", error);
+          return toolError(id, "LOGS_FETCH_FAILED", "Failed to get agent logs.", 500, requestId);
+        }
+      }
+
+      // ── pause_agent ───────────────────────────────────────────────────────────
+      if (toolName === "pause_agent") {
+        const agentId = args.agent_id;
+
+        if (!agentId) {
+          return toolError(id, "INVALID_PARAMS", "agent_id is required.");
+        }
+
+        try {
+          const agent = await prisma.workflow.findUnique({
+            where: { id: agentId, userId: caller.userId },
+          });
+
+          if (!agent) {
+            return toolError(id, "NOT_FOUND", `Agent '${agentId}' not found.`);
+          }
+
+          await prisma.workflow.update({
+            where: { id: agentId },
+            data: { status: "paused" },
+          });
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({ agent_id: agentId, status: "paused" }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] pause_agent failed", error);
+          return toolError(id, "PAUSE_FAILED", "Failed to pause agent.", 500, requestId);
+        }
+      }
+
+      // ── resume_agent ──────────────────────────────────────────────────────────
+      if (toolName === "resume_agent") {
+        const agentId = args.agent_id;
+
+        if (!agentId) {
+          return toolError(id, "INVALID_PARAMS", "agent_id is required.");
+        }
+
+        try {
+          const agent = await prisma.workflow.findUnique({
+            where: { id: agentId, userId: caller.userId },
+          });
+
+          if (!agent) {
+            return toolError(id, "NOT_FOUND", `Agent '${agentId}' not found.`);
+          }
+
+          await prisma.workflow.update({
+            where: { id: agentId },
+            data: { status: "ready" },
+          });
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({ agent_id: agentId, status: "ready" }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] resume_agent failed", error);
+          return toolError(id, "RESUME_FAILED", "Failed to resume agent.", 500, requestId);
+        }
+      }
+
+      // ── terminate_agent ───────────────────────────────────────────────────────
+      if (toolName === "terminate_agent") {
+        const agentId = args.agent_id;
+
+        if (!agentId) {
+          return toolError(id, "INVALID_PARAMS", "agent_id is required.");
+        }
+
+        try {
+          const agent = await prisma.workflow.findUnique({
+            where: { id: agentId, userId: caller.userId },
+          });
+
+          if (!agent) {
+            return toolError(id, "NOT_FOUND", `Agent '${agentId}' not found.`);
+          }
+
+          await prisma.workflow.delete({
+            where: { id: agentId },
+          });
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({ agent_id: agentId, status: "terminated" }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] terminate_agent failed", error);
+          return toolError(id, "TERMINATE_FAILED", "Failed to terminate agent.", 500, requestId);
+        }
+      }
+
       // ── skill_version_history ────────────────────────────────────────────────
       if (toolName === "skill_version_history") {
         const skillName = args.skill_name || args.skillName;
