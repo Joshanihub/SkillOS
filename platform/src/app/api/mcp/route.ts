@@ -1462,7 +1462,9 @@ export async function POST(req: NextRequest) {
           /^help(\s+me)?(\s+with\s+(my\s+)?project)?$/i,
           /^build\s+(an?\s+)?(app|project|website|system)$/i,
           /^(i\s+need\s+)?help(\s+please)?$/i,
-          /^(what\s+can\s+you\s+do|how\s+to\s+use|where\s+to\s+start|hello|hi)$/i,
+          /^(what\s+can\s+you\s+do|how\s+to\s+use|where\s+to\s+start|hello|hi|hey)$/i,
+          /^(help\s+me\s+)?build\s+an?\s+app$/i,
+          /^what\s+(can|do)\s+you/i,
         ];
         const isAmbiguous = genericPatterns.some((p) => p.test(qLower));
 
@@ -1530,7 +1532,7 @@ export async function POST(req: NextRequest) {
           "data_science_specialist": ["data science", "analytics", "pandas", "data pipeline", "statistics"],
           "ml_ai_specialist": ["machine learning", "deep learning", "neural network", "fine-tuning", "rag", "embedding"],
           "agentic_workflow_specialist": ["agentic", "agent workflow", "multi-agent", "autonomous agent"],
-          "software_architect": ["software architect", "system architecture", "scalability", "distributed system", "clean architecture"],
+          "software_architect": ["software architect", "system architecture", "scalability", "distributed system", "clean architecture", "microservices", "microservice", "service-oriented", "soa", "design patterns", "scalable", "architecture"],
           "systems_thinking": ["systems thinking", "feedback loop", "complex system", "tradeoff"],
         };
 
@@ -3185,7 +3187,9 @@ export async function POST(req: NextRequest) {
           /^help(\s+me)?(\s+with\s+(my\s+)?project)?$/i,
           /^build\s+(an?\s+)?(app|project|website|system)$/i,
           /^(i\s+need\s+)?help(\s+please)?$/i,
-          /^(what\s+can\s+you\s+do|how\s+to\s+use|where\s+to\s+start|hello|hi)$/i,
+          /^(what\s+can\s+you\s+do|how\s+to\s+use|where\s+to\s+start|hello|hi|hey)$/i,
+          /^(help\s+me\s+)?build\s+an?\s+app$/i,
+          /^what\s+(can|do)\s+you/i,
         ];
         const isAmbiguous = genericPatterns.some((p) => p.test(qLower));
 
@@ -3253,7 +3257,7 @@ export async function POST(req: NextRequest) {
           "data_science_specialist": ["data science", "analytics", "pandas", "data pipeline", "statistics"],
           "ml_ai_specialist": ["machine learning", "deep learning", "neural network", "fine-tuning", "rag", "embedding"],
           "agentic_workflow_specialist": ["agentic", "agent workflow", "multi-agent", "autonomous agent"],
-          "software_architect": ["software architect", "system architecture", "scalability", "distributed system", "clean architecture"],
+          "software_architect": ["software architect", "system architecture", "scalability", "distributed system", "clean architecture", "microservices", "microservice", "service-oriented", "soa", "design patterns", "scalable", "architecture"],
           "systems_thinking": ["systems thinking", "feedback loop", "complex system", "tradeoff"],
         };
 
