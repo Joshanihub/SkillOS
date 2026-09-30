@@ -10,7 +10,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
-import { createAnthropicAdapter } from "@/lib/adapters/anthropic";
+import { AnthropicAdapter } from "@/lib/adapters/anthropic";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 
 export class AgentExecutionError extends Error {
@@ -155,13 +155,13 @@ export async function executeAgentWorkflow(
     const modelName = (config?.model as string) || "claude-sonnet-5";
     await addLog(executionId, "info", `Initializing model: ${modelName}`);
 
-    let adapter;
+    let adapter: AnthropicAdapter;
     try {
-      adapter = createAnthropicAdapter({
-        modelName,
-        temperature: (config?.temperature as number) || 0.7,
-        maxTokens: (config?.maxTokens as number) || 4096,
-      });
+      adapter = new AnthropicAdapter(modelName);
+
+      if (!adapter.isConfigured()) {
+        throw new ModelProviderNotConfiguredError("Anthropic API is not configured. Set ANTHROPIC_API_KEY environment variable.");
+      }
     } catch (error) {
       if (error instanceof ModelProviderNotConfiguredError) {
         throw new AgentExecutionError(
@@ -188,10 +188,13 @@ export async function executeAgentWorkflow(
     try {
       // Simple non-streaming invocation for MVP
       // TODO: Add streaming support with pause/resume checks in Phase 3.2
-      const response = await adapter.invoke(
-        [{ role: "user", content: userMessage }],
-        systemPrompt
-      );
+      const response = await adapter.execute({
+        model: modelName,
+        messages: [{ role: "user", content: userMessage }],
+        system: systemPrompt,
+        temperature: (config?.temperature as number) || 0.7,
+        maxTokens: (config?.maxTokens as number) || 4096,
+      });
 
       fullResponse = response.content;
 
