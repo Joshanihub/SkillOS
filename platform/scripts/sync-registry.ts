@@ -1,126 +1,118 @@
-import fs from "fs";
-import path from "path";
-import matter from "gray-matter";
-import { PrismaClient } from "@prisma/client";
+#!/usr/bin/env tsx
+/**
+ * scripts/sync-registry.ts
+ *
+ * Synchronizes all skills from the file-based registry to the PostgreSQL database.
+ * This ensures the Skill table matches the canonical markdown files.
+ *
+ * Usage:
+ *   npx tsx scripts/sync-registry.ts
+ *
+ * What it does:
+ *   1. Loads all skills from registry markdown files
+ *   2. Upserts each skill into the Skill table (creates or updates)
+ *   3. Reports statistics on skills processed
+ */
 
-try { process.loadEnvFile(".env.local"); } catch (_) {}
-try { process.loadEnvFile(".env"); } catch (_) {}
-
-const prisma = new PrismaClient({
-  datasources: process.env.DIRECT_URL ? { db: { url: process.env.DIRECT_URL } } : undefined,
-});
-const REGISTRY_DIR = path.join(__dirname, "../../registry");
-
-async function walkDir(dir: string): Promise<string[]> {
-  let results: string[] = [];
-  const list = await fs.promises.readdir(dir, { withFileTypes: true });
-  for (const file of list) {
-    const filePath = path.join(dir, file.name);
-    if (file.isDirectory()) {
-      results = results.concat(await walkDir(filePath));
-    } else if (file.name.endsWith(".md")) {
-      results.push(filePath);
-    }
-  }
-  return results;
-}
+import { getAllSkills } from "../src/lib/skill-reader";
+import { prisma } from "../src/lib/prisma";
 
 async function main() {
-  console.log(`Scanning registry directory: ${REGISTRY_DIR}`);
-  const files = await walkDir(REGISTRY_DIR);
-  
-  let synced = 0;
+  console.log("🔄 Starting registry sync...\n");
+
+  // Load all skills from filesystem
+  console.log("📖 Reading skills from registry...");
+  const skills = await getAllSkills();
+  console.log(`   Found ${skills.length} skills in registry\n`);
+
+  if (skills.length === 0) {
+    console.log("⚠️  No skills found. Check registry path.\n");
+    return;
+  }
+
+  // Sync each skill to database
+  let created = 0;
+  let updated = 0;
   let errors = 0;
-  const filesystemSkillNames = new Set<string>();
 
-  for (const filePath of files) {
+  console.log("💾 Syncing to database...");
+
+  for (const skill of skills) {
     try {
-      const fileText = await fs.promises.readFile(filePath, "utf8");
-      const { data, content } = matter(fileText);
-
-      if (!data.skill_name) {
-        console.warn(`[WARN] Skipping ${filePath} (missing skill_name in frontmatter)`);
-        continue;
-      }
-
-      filesystemSkillNames.add(data.skill_name);
-
-      // Produce a clean repo-root-relative POSIX path, e.g. "registry/tier-1/skill.md".
-      // path.relative() from inside platform/ returns "..\registry\..." on Windows;
-      // strip the leading "../" traversal and normalise backslashes.
-      const rawRelative = path.relative(process.cwd(), filePath);
-      const normalizedFilePath = rawRelative
-        .replace(/^(?:\.\.[/\\])+/, "")   // strip leading ../ or ..\
-        .replace(/\\/g, "/");              // backslash → forward slash
-
-      await prisma.skill.upsert({
-        where: { skillName: data.skill_name },
-        update: {
-          displayName: data.display_name || data.skill_name,
-          version: data.version?.toString() || "1.0.0",
-          status: data.status || "experimental",
-          domain: data.domain || "General",
-          tier: typeof data.tier === "number" ? data.tier : parseInt(data.tier) || 1,
-          accessLevel: data.access_level || "ordinary",
-          license: data.license || "Apache-2.0",
-          filePath: normalizedFilePath,
-          content: fileText,
-          verticalTags: Array.isArray(data.tags) ? data.tags.join(",") : (data.tags || "")
-        },
-        create: {
-          skillName: data.skill_name,
-          displayName: data.display_name || data.skill_name,
-          version: data.version?.toString() || "1.0.0",
-          status: data.status || "experimental",
-          domain: data.domain || "General",
-          tier: typeof data.tier === "number" ? data.tier : parseInt(data.tier) || 1,
-          accessLevel: data.access_level || "ordinary",
-          license: data.license || "Apache-2.0",
-          filePath: normalizedFilePath,
-          content: fileText,
-          verticalTags: Array.isArray(data.tags) ? data.tags.join(",") : (data.tags || "")
-        }
+      // Check if skill exists
+      const existing = await prisma.skill.findUnique({
+        where: { skillName: skill.skillName },
+        select: { id: true, activationCount: true },
       });
-      synced++;
-    } catch (err) {
-      console.error(`[ERROR] Failed to process ${filePath}:`, err);
-      errors++;
-    }
-  }
 
-  // Find and remove stale database records not present in filesystem
-  const dbSkills = await prisma.skill.findMany({ select: { id: true, skillName: true, filePath: true } });
-  let removed = 0;
-
-  for (const dbSkill of dbSkills) {
-    if (!filesystemSkillNames.has(dbSkill.skillName)) {
-      if (dbSkill.filePath.startsWith("mcp-submissions/")) {
-        console.log(`[CLEANUP] Preserving approved MCP submission: ${dbSkill.skillName}`);
-        continue;
+      if (existing) {
+        // Update existing skill, preserve activationCount
+        await prisma.skill.update({
+          where: { skillName: skill.skillName },
+          data: {
+            displayName: skill.displayName,
+            version: skill.version,
+            status: skill.status,
+            domain: skill.domain,
+            subdomain: skill.subdomain,
+            tier: skill.tier,
+            accessLevel: skill.accessLevel,
+            license: skill.license,
+            languages: skill.platforms.join(","), // Store platforms in languages field
+            platforms: "universal",
+            filePath: skill.filePath,
+            content: skill.content,
+            verticalTags: skill.vertical || "",
+            // Preserve activationCount, featured, featureFlag from existing record
+            updatedAt: new Date(),
+          },
+        });
+        updated++;
+        console.log(`   ✓ Updated: ${skill.skillName}`);
+      } else {
+        // Create new skill
+        await prisma.skill.create({
+          data: {
+            skillName: skill.skillName,
+            displayName: skill.displayName,
+            version: skill.version,
+            status: skill.status,
+            domain: skill.domain,
+            subdomain: skill.subdomain,
+            tier: skill.tier,
+            accessLevel: skill.accessLevel,
+            license: skill.license,
+            languages: skill.platforms.join(","),
+            platforms: "universal",
+            filePath: skill.filePath,
+            content: skill.content,
+            verticalTags: skill.vertical || "",
+            activationCount: 0,
+            featured: false,
+            featureFlag: true,
+          },
+        });
+        created++;
+        console.log(`   + Created: ${skill.skillName}`);
       }
-      console.log(`[CLEANUP] Removing stale skill record: ${dbSkill.skillName}`);
-      await prisma.$transaction([
-        prisma.contribution.updateMany({ where: { skillId: dbSkill.id }, data: { skillId: null } }),
-        prisma.validationResult.deleteMany({ where: { skillId: dbSkill.id } }),
-        prisma.rating.deleteMany({ where: { skillId: dbSkill.id } }),
-        prisma.skill.delete({ where: { id: dbSkill.id } }),
-      ]);
-      removed++;
+    } catch (error) {
+      errors++;
+      console.error(`   ✗ Error syncing ${skill.skillName}:`, error);
     }
   }
 
-  console.log(`\nRegistry Sync Complete!`);
-  console.log(`✅ Synced: ${synced}`);
-  console.log(`🗑️ Removed: ${removed}`);
-  if (errors > 0) console.log(`❌ Errors: ${errors}`);
+  console.log(`\n✅ Sync complete!`);
+  console.log(`   Created: ${created}`);
+  console.log(`   Updated: ${updated}`);
+  console.log(`   Errors:  ${errors}`);
+  console.log(`   Total:   ${skills.length}\n`);
 }
 
 main()
-  .then(async () => {
-    await prisma.$disconnect();
-  })
-  .catch(async (e) => {
-    console.error(e);
-    await prisma.$disconnect();
+  .catch((error) => {
+    console.error("❌ Sync failed:", error);
     process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
   });
