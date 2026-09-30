@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
   try {
     const configuration = getPaystackPlanConfiguration(parsedRequest.plan, parsedRequest.interval);
     // Paystack permits alphanumeric references plus '.', '=', and '-'.
-    const reference = `SkillOS Labs Inc-${randomUUID()}`;
+    const reference = `skillos-${randomUUID()}`;
     const paymentAttempt = await prisma.paymentAttempt.create({
       data: {
         userId: session.user.id,
