@@ -54,7 +54,7 @@ async function addLog(
 
   if (!execution) return;
 
-  const logs = (execution.logs as ExecutionLog[]) || [];
+  const logs = (execution.logs as unknown as ExecutionLog[]) || [];
   logs.push({
     timestamp: new Date().toISOString(),
     level,
@@ -64,7 +64,7 @@ async function addLog(
 
   await prisma.agentExecution.update({
     where: { id: executionId },
-    data: { logs },
+    data: { logs: logs as any },
   });
 }
 
@@ -128,7 +128,7 @@ export async function executeAgentWorkflow(
     await addLog(executionId, "info", `Loading skill: ${skillName}`);
 
     const allSkills = await getAllSkills();
-    const skill = allSkills.find((s) => s.name === skillName);
+    const skill = allSkills.find((s) => s.skillName === skillName);
 
     if (!skill) {
       throw new AgentExecutionError(
@@ -137,18 +137,18 @@ export async function executeAgentWorkflow(
       );
     }
 
-    const skillArtifact = await loadVerifiedSkillArtifact(skill.name);
-    if (!skillArtifact || !skillArtifact.prompt?.systemPrompt) {
+    const skillArtifact = await loadVerifiedSkillArtifact(skill.skillName);
+    if (!skillArtifact || !skillArtifact.skill?.content) {
       throw new AgentExecutionError(
-        `Skill "${skillName}" has no system prompt.`,
+        `Skill "${skillName}" could not be loaded.`,
         "SKILL_INVALID"
       );
     }
 
     await addLog(executionId, "info", "Skill loaded successfully", {
-      skillName: skill.name,
+      skillName: skill.skillName,
       tier: skill.tier,
-      domain: skill.metadata?.domain,
+      domain: skill.domain,
     });
 
     // ── Step 2: Initialize model adapter ────────────────────────────────────
@@ -173,7 +173,7 @@ export async function executeAgentWorkflow(
     }
 
     // ── Step 3: Construct system prompt and user message ───────────────────
-    const systemPrompt = skillArtifact.prompt.systemPrompt;
+    const systemPrompt = skillArtifact.skill.content;
     const userMessage = JSON.stringify(input, null, 2);
 
     await addLog(executionId, "info", "Invoking model", {
@@ -189,9 +189,9 @@ export async function executeAgentWorkflow(
       // Simple non-streaming invocation for MVP
       // TODO: Add streaming support with pause/resume checks in Phase 3.2
       const response = await adapter.execute({
-        model: modelName,
-        messages: [{ role: "user", content: userMessage }],
-        system: systemPrompt,
+        messages: [
+          { role: "user", content: `${systemPrompt}\n\n${userMessage}` }
+        ],
         temperature: (config?.temperature as number) || 0.7,
         maxTokens: (config?.maxTokens as number) || 4096,
       });
@@ -213,8 +213,6 @@ export async function executeAgentWorkflow(
       await addLog(executionId, "info", "Model invocation completed", {
         durationMs: duration,
         responseLength: fullResponse.length,
-        inputTokens: response.usage?.inputTokens,
-        outputTokens: response.usage?.outputTokens,
       });
 
       // ── Step 5: Parse and store output ────────────────────────────────────
@@ -233,16 +231,14 @@ export async function executeAgentWorkflow(
       await prisma.agentExecution.update({
         where: { id: executionId },
         data: {
-          output: structuredOutput,
+          output: structuredOutput as any,
           status: "success",
           completedAt: new Date(),
           metadata: {
             skillName,
             modelName,
             durationMs: duration,
-            inputTokens: response.usage?.inputTokens,
-            outputTokens: response.usage?.outputTokens,
-          },
+          } as any,
         },
       });
 

@@ -59,7 +59,7 @@ export async function createAgentSeat(params: CreateAgentSeatParams): Promise<Ag
       userId: params.userId,
       seatCode: params.seatCode,
       skillName: params.skillName,
-      config: params.config || {},
+      config: params.config as any || {},
     },
   });
 
@@ -205,9 +205,11 @@ export async function startExecution(
     data: {
       agentId: params.agentId,
       status: "pending",
-      input: params.input,
-      logs: [],
-      metadata: {},
+      input: params.input as any,
+      logs: [] as any,
+      metadata: {} as any,
+      workflowId: null,
+      runId: null,
     },
   });
 
@@ -232,7 +234,7 @@ export async function startExecution(
         metadata: {
           error: "Failed to dispatch execution job",
           details: error instanceof Error ? error.message : "Unknown error",
-        },
+        } as any,
         completedAt: new Date(),
       },
     });
@@ -296,6 +298,8 @@ export async function getExecutionStatus(
     completedAt: execution.completedAt,
     agentSeatCode: execution.agent.seatCode,
     skillName: execution.agent.skillName,
+    workflowId: null,
+    runId: null,
   };
 }
 
@@ -448,9 +452,9 @@ export async function terminateExecution(
       status: "terminated",
       completedAt: new Date(),
       metadata: {
-        ...execution.metadata,
+        ...(execution.metadata as any || {}),
         terminationReason: reason || "User-initiated termination",
-      },
+      } as any,
     },
   });
 }
