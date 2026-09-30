@@ -1,0 +1,680 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SkillOS Labs Inc Platform API",
+    "version": "6.0.0",
+    "description": "SkillOS Labs Inc is an open, auditable AI skill operating system with cryptographic provenance, model-agnostic execution, and deployment constitution governance. This API provides access to skill registry, workflows, knowledge management, and MCP runtime.",
+    "contact": {
+      "name": "SkillOS Labs Inc",
+      "url": "https://founderskillos.xyz",
+      "email": "founder@founderskillos.xyz"
+    },
+    "license": {
+      "name": "BSL 1.1 (Platform) / Apache 2.0 (Standards & Registry)",
+      "url": "https://github.com/skillos-labs/skillos/blob/main/LICENSE"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://founderskillos.xyz/api",
+      "description": "Production"
+    },
+    {
+      "url": "http://localhost:3000/api",
+      "description": "Local Development"
+    }
+  ],
+  "security": [
+    {
+      "BearerAuth": []
+    },
+    {
+      "SessionCookie": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Skills",
+      "description": "Skill registry and activation endpoints"
+    },
+    {
+      "name": "Workflows",
+      "description": "Multi-skill workflow orchestration"
+    },
+    {
+      "name": "MCP",
+      "description": "Model Context Protocol runtime and tools"
+    },
+    {
+      "name": "Knowledge",
+      "description": "Knowledge document ingestion and retrieval"
+    },
+    {
+      "name": "Memory",
+      "description": "Project memory and context management"
+    },
+    {
+      "name": "Decisions",
+      "description": "Decision accountability ledger"
+    },
+    {
+      "name": "Organizations",
+      "description": "Team and organization management"
+    },
+    {
+      "name": "Billing",
+      "description": "Subscription and payment endpoints"
+    },
+    {
+      "name": "Auth",
+      "description": "Authentication and authorization"
+    },
+    {
+      "name": "Admin",
+      "description": "Administrative endpoints (admin-only)"
+    }
+  ],
+  "paths": {
+    "/skills": {
+      "get": {
+        "tags": ["Skills"],
+        "summary": "List all skills",
+        "description": "Returns feature-flagged skills from the registry. Filter by tier, domain, or search query. Authentication optional but recommended for premium skills.",
+        "operationId": "listSkills",
+        "parameters": [
+          {
+            "name": "tier",
+            "in": "query",
+            "description": "Filter by tier: 0 (Foundational), 1 (Domain), 2 (Integration), 3 (Quality), 4 (Meta)",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            }
+          },
+          {
+            "name": "domain",
+            "in": "query",
+            "description": "Filter by domain keyword (e.g., 'security', 'architecture', 'fintech')",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Search query across skill names, titles, and descriptions",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skillName",
+            "in": "query",
+            "description": "Fetch specific skill by name (returns single skill object)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Skill"
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/Skill"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "get": {
+        "tags": ["MCP"],
+        "summary": "MCP protocol discovery",
+        "description": "Returns MCP server capabilities, tool list, and OAuth configuration",
+        "operationId": "mcpDiscovery",
+        "responses": {
+          "200": {
+            "description": "MCP server metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "example": "SkillOS Labs Inc MCP Server"
+                    },
+                    "version": {
+                      "type": "string",
+                      "example": "6.0.0"
+                    },
+                    "transport": {
+                      "type": "string",
+                      "example": "stateless-json-rpc-over-http"
+                    },
+                    "oauth": {
+                      "type": "object",
+                      "properties": {
+                        "authorizationServer": {
+                          "type": "string"
+                        },
+                        "authorizationEndpoint": {
+                          "type": "string"
+                        },
+                        "tokenEndpoint": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["MCP"],
+        "summary": "Execute MCP tools",
+        "description": "JSON-RPC 2.0 endpoint for executing MCP tools (activate_skill, list_skills, create_workflow, etc.)",
+        "operationId": "mcpExecute",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["jsonrpc", "method"],
+                "properties": {
+                  "jsonrpc": {
+                    "type": "string",
+                    "enum": ["2.0"]
+                  },
+                  "id": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "tools/list",
+                      "tools/call"
+                    ]
+                  },
+                  "params": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jsonrpc": {
+                      "type": "string",
+                      "enum": ["2.0"]
+                    },
+                    "id": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ]
+                    },
+                    "result": {
+                      "type": "object"
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "System health check",
+        "description": "Returns platform health status. Public callers receive sanitized status; admin users receive detailed telemetry.",
+        "operationId": "healthCheck",
+        "responses": {
+          "200": {
+            "description": "System healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": ["ok", "degraded"]
+                    },
+                    "database": {
+                      "type": "string",
+                      "enum": ["connected", "unavailable"]
+                    },
+                    "registry": {
+                      "type": "string",
+                      "enum": ["available", "unavailable"]
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "latencyMs": {
+                      "type": "number",
+                      "description": "Database latency in milliseconds"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "207": {
+            "description": "Partial system degradation"
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows": {
+      "get": {
+        "tags": ["Workflows"],
+        "summary": "List user workflows",
+        "description": "Returns all workflows owned by the authenticated user",
+        "operationId": "listWorkflows",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workflow list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Workflow"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": ["Workflows"],
+        "summary": "Create workflow",
+        "description": "Create a new multi-skill workflow",
+        "operationId": "createWorkflow",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "definition"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "definition": {
+                    "type": "object",
+                    "description": "Workflow JSON definition"
+                  },
+                  "triggerType": {
+                    "type": "string",
+                    "enum": ["manual", "webhook", "schedule"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Workflow created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/admin/monitoring": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "Monitoring dashboard",
+        "description": "Real-time metrics, error statistics, and system health (admin-only)",
+        "operationId": "getMonitoring",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Monitoring data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "database": {
+                      "type": "object",
+                      "properties": {
+                        "healthy": {
+                          "type": "boolean"
+                        },
+                        "latencyMs": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "metrics": {
+                      "type": "object",
+                      "properties": {
+                        "timings": {
+                          "type": "object"
+                        },
+                        "counters": {
+                          "type": "object"
+                        }
+                      }
+                    },
+                    "errors": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "number"
+                        },
+                        "byCategory": {
+                          "type": "object"
+                        },
+                        "bySeverity": {
+                          "type": "object"
+                        }
+                      }
+                    },
+                    "cache": {
+                      "type": "object"
+                    },
+                    "system": {
+                      "type": "object",
+                      "properties": {
+                        "nodeVersion": {
+                          "type": "string"
+                        },
+                        "platform": {
+                          "type": "string"
+                        },
+                        "uptime": {
+                          "type": "number"
+                        },
+                        "memoryUsage": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "sk-os_<hash>",
+        "description": "SkillOS API key. Generate at /dashboard/keys"
+      },
+      "SessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "authjs.session-token",
+        "description": "NextAuth session cookie (browser usage)"
+      }
+    },
+    "schemas": {
+      "Skill": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "skillName": {
+            "type": "string",
+            "description": "Canonical skill identifier (underscore-separated)"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^v\\d+\\.\\d+\\.\\d+$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["experimental", "stable", "deprecated"]
+          },
+          "domain": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "accessLevel": {
+            "type": "string",
+            "enum": ["ordinary", "premium", "enterprise_only"]
+          },
+          "license": {
+            "type": "string",
+            "default": "Apache-2.0"
+          },
+          "content": {
+            "type": "string",
+            "description": "Full SDS v1.1 skill markdown (authenticated only)"
+          }
+        }
+      },
+      "Workflow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "ready", "archived"]
+          },
+          "triggerType": {
+            "type": "string",
+            "enum": ["manual", "webhook", "schedule"]
+          },
+          "definition": {
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error", "code"],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Human-readable error message"
+          },
+          "code": {
+            "type": "string",
+            "description": "SCREAMING_SNAKE_CASE error code",
+            "pattern": "^[A-Z_]+$"
+          },
+          "errorId": {
+            "type": "string",
+            "description": "Unique error identifier for tracking"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Authentication required",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Authentication required",
+              "code": "UNAUTHENTICATED"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Insufficient permissions",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Insufficient permissions",
+              "code": "FORBIDDEN"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource not found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Resource not found",
+              "code": "NOT_FOUND"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Invalid request parameters",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Invalid input",
+              "code": "INVALID_INPUT"
+            }
+          }
+        }
+      }
+    }
+  }
+}
