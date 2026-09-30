@@ -10,6 +10,9 @@ import { validateDeploymentConstitution } from "@/lib/dcs/validator";
 import type { DeploymentConstitution } from "@/lib/dcs/types";
 import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
 import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
+import { logger } from "@/lib/logger";
+import { metrics, METRICS } from "@/lib/metrics";
+import { errorTracker } from "@/lib/error-tracker";
 
 export const dynamic = "force-dynamic";
 

@@ -1,145 +1,273 @@
-/**
- * lib/logger.ts — Structured JSON Logger
- *
- * Provides a thin, zero-dependency structured logging layer that:
- *   - Emits newline-delimited JSON to stdout/stderr in production
- *   - Falls back to human-readable format in development (NODE_ENV !== "production")
- *   - Never throws — every log call is wrapped in a try/catch
- *   - Is safe for Edge Runtime (no process.env.NODE_DEBUG or fs dependencies)
- *
- * Usage:
- *   import { logger } from "@/lib/logger";
- *   logger.info("Request received", { path: req.url, userId });
- *   logger.warn("Rate limit approaching", { userId, usage: 180, quota: 200 });
- *   logger.error("Webhook handler failed", { eventId, error: err.message });
- *
- * Log levels (in order of severity):
- *   debug  - verbose diagnostics, suppressed in production unless LOG_LEVEL=debug
- *   info   - routine operational events
- *   warn   - recoverable issues or approaching limits
- *   error  - errors that require investigation
- *
- * Environment:
- *   LOG_LEVEL  - minimum log level to emit (default: "info" in prod, "debug" in dev)
- *   LOG_FORMAT - "json" | "pretty" (default: "json" in prod, "pretty" in dev)
- *
- * 3AM test: every log line is machine-parseable, includes a timestamp, level,
- * message, and caller-supplied context. Log aggregators (Datadog, Loki, CloudWatch)
- * can extract these fields without custom parsers.
- */
+// SkillOS Labs Inc — Structured Logging System
+// Production-ready logging with contextual information and performance tracking
 
-type LogLevel = "debug" | "info" | "warn" | "error";
-type LogContext = Record<string, unknown>;
+export type LogLevel = "debug" | "info" | "warn" | "error" | "fatal";
+export type LogContext = Record<string, unknown>;
 
-const LEVEL_ORDER: Record<LogLevel, number> = {
-  debug: 0,
-  info:  1,
-  warn:  2,
-  error: 3,
-};
-
-const LEVEL_COLORS: Record<LogLevel, string> = {
-  debug: "\x1b[90m", // grey
-  info:  "\x1b[36m", // cyan
-  warn:  "\x1b[33m", // yellow
-  error: "\x1b[31m", // red
-};
-const RESET = "\x1b[0m";
-
-function resolveMinLevel(): LogLevel {
-  const envLevel = process.env.LOG_LEVEL?.toLowerCase() as LogLevel | undefined;
-  if (envLevel && envLevel in LEVEL_ORDER) return envLevel;
-  return process.env.NODE_ENV === "production" ? "info" : "debug";
+interface LogEntry {
+  timestamp: string;
+  level: LogLevel;
+  message: string;
+  context?: LogContext;
+  duration?: number;
+  error?: {
+    name: string;
+    message: string;
+    stack?: string;
+    code?: string;
+  };
+  requestId?: string;
+  userId?: string;
+  endpoint?: string;
 }
 
-function resolveFormat(): "json" | "pretty" {
-  if (process.env.LOG_FORMAT === "json") return "json";
-  if (process.env.LOG_FORMAT === "pretty") return "pretty";
-  return process.env.NODE_ENV === "production" ? "json" : "pretty";
-}
+class Logger {
+  private minLevel: LogLevel;
+  private isProd: boolean;
 
-function emit(level: LogLevel, message: string, ctx?: LogContext): void {
-  try {
-    const minLevel = resolveMinLevel();
-    if (LEVEL_ORDER[level] < LEVEL_ORDER[minLevel]) return;
+  constructor() {
+    this.isProd = process.env.NODE_ENV === "production";
+    this.minLevel = this.isProd ? "info" : "debug";
+  }
 
-    const format = resolveFormat();
-    const ts = new Date().toISOString();
-    const entry = { ts, level, msg: message, ...ctx };
+  private shouldLog(level: LogLevel): boolean {
+    const levels: LogLevel[] = ["debug", "info", "warn", "error", "fatal"];
+    return levels.indexOf(level) >= levels.indexOf(this.minLevel);
+  }
 
-    if (format === "json") {
-      const line = JSON.stringify(entry);
-      if (level === "error" || level === "warn") {
-        process.stderr.write(line + "\n");
-      } else {
-        process.stdout.write(line + "\n");
-      }
+  private formatEntry(entry: LogEntry): string {
+    if (this.isProd) {
+      // Structured JSON for production log aggregation
+      return JSON.stringify(entry);
     } else {
-      // Pretty-print for local dev
-      const color = LEVEL_COLORS[level] ?? "";
-      const prefix = `${color}[${level.toUpperCase()}]${RESET} ${ts}`;
-      const ctxStr = ctx && Object.keys(ctx).length > 0 ? " " + JSON.stringify(ctx) : "";
-      const line = `${prefix} ${message}${ctxStr}`;
-      if (level === "error" || level === "warn") {
-        process.stderr.write(line + "\n");
-      } else {
-        process.stdout.write(line + "\n");
+      // Human-readable for development
+      const emoji = {
+        debug: "🔍",
+        info: "ℹ️",
+        warn: "⚠️",
+        error: "❌",
+        fatal: "💀",
+      }[entry.level];
+
+      let output = `${emoji} [${entry.level.toUpperCase()}] ${entry.message}`;
+
+      if (entry.duration !== undefined) {
+        output += ` (${entry.duration}ms)`;
       }
+
+      if (entry.context && Object.keys(entry.context).length > 0) {
+        output += `\n  Context: ${JSON.stringify(entry.context, null, 2)}`;
+      }
+
+      if (entry.error) {
+        output += `\n  Error: ${entry.error.name}: ${entry.error.message}`;
+        if (entry.error.stack && !this.isProd) {
+          output += `\n${entry.error.stack}`;
+        }
+      }
+
+      return output;
     }
-  } catch {
-    // Never let the logger itself crash the application
+  }
+
+  private log(level: LogLevel, message: string, context?: LogContext): void {
+    if (!this.shouldLog(level)) return;
+
+    const entry: LogEntry = {
+      timestamp: new Date().toISOString(),
+      level,
+      message,
+      ...(context && { context }),
+    };
+
+    const formatted = this.formatEntry(entry);
+
+    switch (level) {
+      case "debug":
+      case "info":
+        console.log(formatted);
+        break;
+      case "warn":
+        console.warn(formatted);
+        break;
+      case "error":
+      case "fatal":
+        console.error(formatted);
+        break;
+    }
+  }
+
+  debug(message: string, context?: LogContext): void {
+    this.log("debug", message, context);
+  }
+
+  info(message: string, context?: LogContext): void {
+    this.log("info", message, context);
+  }
+
+  warn(message: string, context?: LogContext): void {
+    this.log("warn", message, context);
+  }
+
+  error(message: string, error?: Error | unknown, context?: LogContext): void {
+    const entry: LogEntry = {
+      timestamp: new Date().toISOString(),
+      level: "error",
+      message,
+      ...(context && { context }),
+    };
+
+    if (error instanceof Error) {
+      entry.error = {
+        name: error.name,
+        message: error.message,
+        stack: this.isProd ? undefined : error.stack,
+        code: (error as any).code,
+      };
+    } else if (error) {
+      entry.error = {
+        name: "Unknown",
+        message: String(error),
+      };
+    }
+
+    console.error(this.formatEntry(entry));
+  }
+
+  fatal(message: string, error?: Error | unknown, context?: LogContext): void {
+    const entry: LogEntry = {
+      timestamp: new Date().toISOString(),
+      level: "fatal",
+      message,
+      ...(context && { context }),
+    };
+
+    if (error instanceof Error) {
+      entry.error = {
+        name: error.name,
+        message: error.message,
+        stack: error.stack,
+        code: (error as any).code,
+      };
+    }
+
+    console.error(this.formatEntry(entry));
+  }
+
+  /**
+   * Create a performance timer
+   */
+  startTimer(): () => number {
+    const start = Date.now();
+    return () => Date.now() - start;
+  }
+
+  /**
+   * Log with timing information
+   */
+  timed(level: LogLevel, message: string, duration: number, context?: LogContext): void {
+    if (!this.shouldLog(level)) return;
+
+    const entry: LogEntry = {
+      timestamp: new Date().toISOString(),
+      level,
+      message,
+      duration,
+      ...(context && { context }),
+    };
+
+    const formatted = this.formatEntry(entry);
+
+    switch (level) {
+      case "debug":
+      case "info":
+        console.log(formatted);
+        break;
+      case "warn":
+        console.warn(formatted);
+        break;
+      case "error":
+      case "fatal":
+        console.error(formatted);
+        break;
+    }
+  }
+
+  /**
+   * Create a child logger with persistent context
+   */
+  child(childContext: LogContext): ChildLogger {
+    return new ChildLogger(this, childContext);
   }
 }
 
-export const logger = {
-  debug: (message: string, ctx?: LogContext) => emit("debug", message, ctx),
-  info:  (message: string, ctx?: LogContext) => emit("info",  message, ctx),
-  warn:  (message: string, ctx?: LogContext) => emit("warn",  message, ctx),
-  error: (message: string, ctx?: LogContext) => emit("error", message, ctx),
+class ChildLogger {
+  constructor(
+    private parent: Logger,
+    private persistentContext: LogContext
+  ) { }
 
-  /**
-   * Log an error object with auto-extracted message and stack.
-   * Avoids leaking raw stack traces to callers; only logs to server stderr.
-   */
-  exception: (message: string, err: unknown, ctx?: LogContext) => {
-    const errorCtx: LogContext = {
-      ...ctx,
-      errorType: err instanceof Error ? err.name : typeof err,
-      errorMsg:  err instanceof Error ? err.message : String(err),
-    };
-    // Stack is only included in non-production for debugging
-    if (process.env.NODE_ENV !== "production" && err instanceof Error && err.stack) {
-      errorCtx.stack = err.stack;
-    }
-    emit("error", message, errorCtx);
-  },
+  private mergeContext(context?: LogContext): LogContext {
+    return { ...this.persistentContext, ...context };
+  }
 
-  /**
-   * Create a child logger that automatically includes shared context on every call.
-   *
-   * @example
-   * const log = logger.child({ requestId: "abc123", userId });
-   * log.info("Processing request");  // → { requestId: "abc123", userId: ..., msg: "..." }
-   */
-  child: (sharedCtx: LogContext) => ({
-    debug: (message: string, ctx?: LogContext) => emit("debug", message, { ...sharedCtx, ...ctx }),
-    info:  (message: string, ctx?: LogContext) => emit("info",  message, { ...sharedCtx, ...ctx }),
-    warn:  (message: string, ctx?: LogContext) => emit("warn",  message, { ...sharedCtx, ...ctx }),
-    error: (message: string, ctx?: LogContext) => emit("error", message, { ...sharedCtx, ...ctx }),
-    exception: (message: string, err: unknown, ctx?: LogContext) => {
-      const errorCtx: LogContext = {
-        ...sharedCtx,
-        ...ctx,
-        errorType: err instanceof Error ? err.name : typeof err,
-        errorMsg:  err instanceof Error ? err.message : String(err),
-      };
-      if (process.env.NODE_ENV !== "production" && err instanceof Error && err.stack) {
-        errorCtx.stack = err.stack;
-      }
-      emit("error", message, errorCtx);
-    },
-  }),
-} as const;
+  debug(message: string, context?: LogContext): void {
+    this.parent.debug(message, this.mergeContext(context));
+  }
 
-export type Logger = typeof logger;
-export type ChildLogger = ReturnType<typeof logger.child>;
+  info(message: string, context?: LogContext): void {
+    this.parent.info(message, this.mergeContext(context));
+  }
+
+  warn(message: string, context?: LogContext): void {
+    this.parent.warn(message, this.mergeContext(context));
+  }
+
+  error(message: string, error?: Error | unknown, context?: LogContext): void {
+    this.parent.error(message, error, this.mergeContext(context));
+  }
+
+  fatal(message: string, error?: Error | unknown, context?: LogContext): void {
+    this.parent.fatal(message, error, this.mergeContext(context));
+  }
+
+  startTimer(): () => number {
+    return this.parent.startTimer();
+  }
+
+  timed(level: LogLevel, message: string, duration: number, context?: LogContext): void {
+    this.parent.timed(level, message, duration, this.mergeContext(context));
+  }
+
+  child(childContext: LogContext): ChildLogger {
+    return new ChildLogger(this.parent, this.mergeContext(childContext));
+  }
+}
+
+// Singleton logger instance
+export const logger = new Logger();
+
+/**
+ * Wrapper for async operations with automatic logging and timing
+ */
+export async function withLogging<T>(
+  operation: string,
+  fn: () => Promise<T>,
+  context?: LogContext
+): Promise<T> {
+  const timer = logger.startTimer();
+  const log = context ? logger.child(context) : logger;
+
+  log.debug(`Starting: ${operation}`);
+
+  try {
+    const result = await fn();
+    const duration = timer();
+    log.timed("info", `Completed: ${operation}`, duration);
+    return result;
+  } catch (error) {
+    const duration = timer();
+    log.error(`Failed: ${operation}`, error, { duration });
+    throw error;
+  }
+}
