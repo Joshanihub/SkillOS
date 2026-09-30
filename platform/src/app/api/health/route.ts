@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { redisGet } from "@/lib/redis-client";
 import { getAllSkills } from "@/lib/skill-reader";
+import { healthCache, cacheKeys, withCache } from "@/lib/cache";
+import { checkDatabaseHealth } from "@/lib/db-optimizer";
 
 /**
  * REPAIR 7 / Phase 5: System Health & Connectivity Endpoint
@@ -77,9 +79,6 @@ async function connectorFleetSummary(): Promise<{
 
 export async function GET() {
   try {
-    // Quick DB connectivity check — must succeed before anything else
-    await prisma.$queryRaw`SELECT 1`;
-
     let isAdmin = false;
     try {
       const session = await auth();
@@ -89,48 +88,69 @@ export async function GET() {
       isAdmin = false;
     }
 
-    // A database-only probe cannot establish that governed skill activation is
-    // usable. Verify the immutable artifact layer without exposing its inventory.
-    const registrySkills = await getAllSkills();
-    const registryReady = registrySkills.length > 0 && registrySkills.every((skill) => skill.content.trim().length >= 100);
+    // Use cached health check for public (30s TTL), fresh for admin
+    const cacheKey = cacheKeys.health();
+    const cacheTtl = isAdmin ? 5 : 30; // Admin gets fresher data
 
-    // Public health response — never leak internal metrics to anonymous callers
-    const responseData: Record<string, unknown> = {
-      status: registryReady ? "ok" : "degraded",
-      database: "connected",
-      registry: registryReady ? "available" : "unavailable",
-      timestamp: new Date().toISOString(),
-    };
+    const responseData = await withCache(
+      healthCache,
+      cacheKey + (isAdmin ? ':admin' : ':public'),
+      cacheTtl,
+      async () => {
+        // Quick DB connectivity check with timeout
+        const dbHealth = await checkDatabaseHealth(5000);
 
-    if (isAdmin) {
-      // Run extended probes concurrently — individual failures must not crash the endpoint
-      const [skillCount, memoryCount, redisStatus, mcpStatus, connectorSummary] =
-        await Promise.all([
-          prisma.skill.count().catch(() => 0),
-          prisma.memoryRecord.count().catch(() => 0),
-          probeRedis().catch(() => "unavailable" as const),
-          probeMcpRuntime().catch(() => "unavailable" as const),
-          connectorFleetSummary().catch(() => ({
-            totalActive: -1,
-            probedLast24h: -1,
-            neverProbed: -1,
-          })),
-        ]);
+        if (!dbHealth.healthy) {
+          throw new Error(dbHealth.error || "Database unavailable");
+        }
 
-      responseData.skillCount = skillCount;
-      responseData.skillsInRegistry = skillCount;
-      responseData.memoryRecords = memoryCount;
-      responseData.redis = redisStatus;
-      responseData.mcpRuntime = mcpStatus;
-      responseData.connectors = connectorSummary;
+        // A database-only probe cannot establish that governed skill activation is
+        // usable. Verify the immutable artifact layer without exposing its inventory.
+        const registrySkills = await getAllSkills();
+        const registryReady = registrySkills.length > 0 && registrySkills.every((skill) => skill.content.trim().length >= 100);
 
-      // Derive overall platform status from sub-system probes
-      const hasDegradedDependency =
-        !registryReady || redisStatus === "unavailable" || mcpStatus === "unavailable";
-      if (hasDegradedDependency) {
-        responseData.status = "degraded";
+        // Public health response — never leak internal metrics to anonymous callers
+        const data: Record<string, unknown> = {
+          status: registryReady ? "ok" : "degraded",
+          database: "connected",
+          registry: registryReady ? "available" : "unavailable",
+          latencyMs: dbHealth.latencyMs,
+          timestamp: new Date().toISOString(),
+        };
+
+        if (isAdmin) {
+          // Run extended probes concurrently — individual failures must not crash the endpoint
+          const [skillCount, memoryCount, redisStatus, mcpStatus, connectorSummary] =
+            await Promise.all([
+              prisma.skill.count().catch(() => 0),
+              prisma.memoryRecord.count().catch(() => 0),
+              probeRedis().catch(() => "unavailable" as const),
+              probeMcpRuntime().catch(() => "unavailable" as const),
+              connectorFleetSummary().catch(() => ({
+                totalActive: -1,
+                probedLast24h: -1,
+                neverProbed: -1,
+              })),
+            ]);
+
+          data.skillCount = skillCount;
+          data.skillsInRegistry = skillCount;
+          data.memoryRecords = memoryCount;
+          data.redis = redisStatus;
+          data.mcpRuntime = mcpStatus;
+          data.connectors = connectorSummary;
+
+          // Derive overall platform status from sub-system probes
+          const hasDegradedDependency =
+            !registryReady || redisStatus === "unavailable" || mcpStatus === "unavailable";
+          if (hasDegradedDependency) {
+            data.status = "degraded";
+          }
+        }
+
+        return data;
       }
-    }
+    );
 
     const httpStatus = responseData.status === "degraded" ? 207 : 200;
     return NextResponse.json(responseData, { status: httpStatus });

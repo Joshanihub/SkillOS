@@ -13,6 +13,8 @@ import { auth } from "@/lib/auth";
 import { validateApiKey, type Plan } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
+import { skillCache, cacheKeys, withCache } from "@/lib/cache";
+import { getOptimizedSkillList } from "@/lib/db-optimizer";
 
 export async function GET(req: NextRequest) {
   try {
@@ -78,16 +80,16 @@ export async function GET(req: NextRequest) {
           ],
         },
         select: {
-          skillName:    true,
-          displayName:  true,
-          version:      true,
-          status:       true,
-          domain:       true,
-          subdomain:    true,
-          tier:         true,
-          accessLevel:  true,
-          license:      true,
-          filePath:     true,
+          skillName: true,
+          displayName: true,
+          version: true,
+          status: true,
+          domain: true,
+          subdomain: true,
+          tier: true,
+          accessLevel: true,
+          license: true,
+          filePath: true,
           ...(authenticated ? { content: true, verticalTags: true } : {}),
         },
       });
@@ -156,16 +158,16 @@ export async function GET(req: NextRequest) {
         } : {}),
       },
       select: {
-        skillName:    true,
-        displayName:  true,
-        version:      true,
-        status:       true,
-        domain:       true,
-        subdomain:    true,
-        tier:         true,
-        accessLevel:  true,
-        license:      true,
-        filePath:     true,
+        skillName: true,
+        displayName: true,
+        version: true,
+        status: true,
+        domain: true,
+        subdomain: true,
+        tier: true,
+        accessLevel: true,
+        license: true,
+        filePath: true,
         ...(authenticated ? { content: true, verticalTags: true } : {}),
       },
       orderBy: [{ tier: "asc" }, { skillName: "asc" }],
