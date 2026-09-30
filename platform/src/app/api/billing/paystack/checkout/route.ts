@@ -138,9 +138,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Paystack is not fully configured for this plan.", code: "PAYSTACK_CONFIGURATION_ERROR" }, { status: 503 });
     }
     if (error instanceof PaystackApiError) {
-      return NextResponse.json({ error: "Paystack could not initialize checkout. No charge has been accepted by SkillOS Labs Inc.", code: "PAYSTACK_API_ERROR" }, { status: 502 });
+      // Log the actual Paystack error for debugging
+      console.error(`[Paystack checkout] API Error for user ${session.user.id}: ${error.message}`);
+      return NextResponse.json({
+        error: "Paystack could not initialize checkout. No charge has been accepted by SkillOS Labs Inc.",
+        code: "PAYSTACK_API_ERROR",
+        debug: process.env.NODE_ENV === "development" ? error.message : undefined
+      }, { status: 502 });
     }
-    console.error(`[Paystack checkout] Unexpected error userId=${session.user.id}\n`);
+    console.error(`[Paystack checkout] Unexpected error userId=${session.user.id}`, error);
     return NextResponse.json({ error: "Could not initialize Paystack checkout.", code: "PAYSTACK_CHECKOUT_FAILED" }, { status: 500 });
   }
 }

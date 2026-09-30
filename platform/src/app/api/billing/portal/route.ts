@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { PLAN_PRICING } from "@/lib/plan-pricing";
 import { calculateAddonCost, getActiveAddons } from "@/lib/usage-addons";
 
 export const dynamic = "force-dynamic";
@@ -56,10 +57,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const addonCost = subscription ? await calculateAddonCost(subscription.id) : 0;
 
-    // Define plan pricing (in USD)
+    // Get plan pricing from canonical source (in USD, convert to cents for calculation)
     const planPricing: Record<string, Record<string, number>> = {
-      pro: { monthly: 19, annual: 190 },
-      team: { monthly: 79, annual: 790 },
+      pro: { monthly: PLAN_PRICING.pro.monthlyUsd * 100, annual: PLAN_PRICING.pro.annualUsd * 100 },
+      team: { monthly: PLAN_PRICING.team.monthlyUsd * 100, annual: PLAN_PRICING.team.annualUsd * 100 },
     };
 
     const basePriceMonthly = subscription && subscription.plan !== "free"

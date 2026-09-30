@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { PaystackApiError, PaystackConfigurationError } from "@/lib/paystack";
+import { PaystackApiError, PaystackConfigurationError, getPaystackPlanConfiguration } from "@/lib/paystack";
 
 export const dynamic = "force-dynamic";
 
@@ -55,10 +55,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }, { status: 409 });
   }
 
-  // Define plan pricing (in cents/minor units)
+  // Get plan pricing from environment configuration (in cents/minor units)
+  const proMonthly = getPaystackPlanConfiguration("pro", "monthly");
+  const teamMonthly = getPaystackPlanConfiguration("team", "monthly");
   const planPricing: Record<string, number> = {
-    pro: 1900, // $19.00/month
-    team: 7900, // $79.00/month
+    pro: proMonthly.expectedAmount,
+    team: teamMonthly.expectedAmount,
   };
 
   const currentPrice = planPricing[subscription.plan || "free"] || 0;

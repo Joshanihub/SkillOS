@@ -14,6 +14,7 @@ import { founderKnowledgeMediaIngest } from "@/lib/inngest/functions/founder-kno
 import { connectorHealthCheck } from "@/lib/inngest/functions/connector-health-check";
 import { knowledgeTtlCleanup } from "@/lib/inngest/functions/knowledge-ttl-cleanup";
 import { apikeyExpiryCleanup } from "@/lib/inngest/functions/apikey-expiry-cleanup";
+import { agentExecutionJob } from "@/lib/inngest/functions/agent-execution";
 
 export const { GET, POST, PUT } = serve({
   client: inngest,
@@ -25,5 +26,6 @@ export const { GET, POST, PUT } = serve({
     connectorHealthCheck,
     knowledgeTtlCleanup,
     apikeyExpiryCleanup,
+    agentExecutionJob,
   ],
 });

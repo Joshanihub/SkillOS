@@ -106,6 +106,95 @@ const MCP_TOOLS = [
     description: "List the authenticated user's connector credential state. Reports stored, revoked, and last-verified status; it does not claim a fresh provider health check.",
     inputSchema: { type: "object", properties: {} },
   },
+  // ── Agent Tools ───────────────────────────────────────────────────────────────
+  {
+    name: "create_agent",
+    description: "Create a new autonomous agent seat with a specific skill assignment. Returns agent ID for execution management.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        seat_code: { type: "string", description: "Unique identifier for this agent seat (e.g. 'architect-primary', 'security-reviewer')" },
+        skill_name: { type: "string", description: "The skill to assign to this agent (must exist in registry)" },
+        config: { type: "object", description: "Optional configuration parameters (model preference, temperature, constraints)" },
+      },
+      required: ["seat_code", "skill_name"],
+    },
+  },
+  {
+    name: "list_agents",
+    description: "List all agent seats owned by the current user with their status and execution history.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "execute_agent",
+    description: "Start a new execution on an agent seat. Returns execution ID for status tracking.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        agent_id: { type: "string", description: "The agent seat ID (from create_agent or list_agents)" },
+        input: { type: "object", description: "Input data/context for this execution" },
+      },
+      required: ["agent_id", "input"],
+    },
+  },
+  {
+    name: "get_agent_status",
+    description: "Query the current status of an agent execution (pending, running, paused, success, failed, terminated).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        execution_id: { type: "string", description: "The execution ID from execute_agent" },
+      },
+      required: ["execution_id"],
+    },
+  },
+  {
+    name: "pause_agent",
+    description: "Pause a running agent execution. Can be resumed later.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        execution_id: { type: "string", description: "The execution ID to pause" },
+        reason: { type: "string", description: "Optional reason for pausing" },
+      },
+      required: ["execution_id"],
+    },
+  },
+  {
+    name: "resume_agent",
+    description: "Resume a paused agent execution from where it left off.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        execution_id: { type: "string", description: "The execution ID to resume" },
+      },
+      required: ["execution_id"],
+    },
+  },
+  {
+    name: "terminate_agent",
+    description: "Terminate a running or paused agent execution. Cannot be resumed after termination.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        execution_id: { type: "string", description: "The execution ID to terminate" },
+        reason: { type: "string", description: "Optional reason for termination" },
+      },
+      required: ["execution_id"],
+    },
+  },
+  {
+    name: "get_agent_logs",
+    description: "Retrieve execution logs, outputs, and metadata for an agent execution.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        execution_id: { type: "string", description: "The execution ID" },
+        include_full_output: { type: "boolean", description: "Whether to include full output (may be large)" },
+      },
+      required: ["execution_id"],
+    },
+  },
   // ── Workflow Tools ────────────────────────────────────────────────────────────
   {
     name: "workflow_list",

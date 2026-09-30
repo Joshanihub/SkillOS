@@ -216,6 +216,13 @@ async function paystackRequest(path: string, init: RequestInit): Promise<unknown
   const responseObject = readObject(payload);
   if (!response.ok || responseObject.status !== true) {
     const providerMessage = readString(responseObject.message);
+    const errorDetail = `HTTP ${response.status}: ${providerMessage || "Unknown error"}`;
+    console.error(`[Paystack API] Request failed: ${errorDetail}`, {
+      endpoint: path,
+      status: response.status,
+      paystackStatus: responseObject.status,
+      message: providerMessage,
+    });
     throw new PaystackApiError(providerMessage ? `Paystack rejected the request: ${providerMessage}` : "Paystack rejected the request.");
   }
 
