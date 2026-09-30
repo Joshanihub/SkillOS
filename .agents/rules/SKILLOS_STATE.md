@@ -19,9 +19,33 @@ Production status, capability counts, and deployment claims in this file are his
 | Web Platform | ✅ Next.js 16.3.3, deployed on Vercel | v6.0 |
 | Database | ✅ Neon PostgreSQL via Prisma | Pooled + direct URLs |
 | Auth | ✅ NextAuth v5 — GitHub + Google OAuth | Admin via `ADMIN_GITHUB_HANDLES` |
-| Payments | ✅ Paystack (test mode) | `PAYSTACK_BILLING_ENABLED` flag |
+| Payments | ✅ Paystack (LIVE mode) | USD, 4 live plans configured |
 | Ingestion | ✅ Inngest pipeline — URL crawl + PDF + text | OpenAI text-embedding-3-small |
 | Email | ✅ Resend — welcome + skill-review emails | Edge-safe (no process.stderr) |
+
+---
+
+## 🚨 CRITICAL: Database Safety Protocol
+
+**PRODUCTION DATABASE INCIDENT RECORD**
+
+On September 30, 2026, the production database was accidentally reset due to accepting a Prisma migration reset prompt. This incident resulted in complete data loss of all users, subscriptions, skills, workflows, and connectors.
+
+**MANDATORY DATABASE SAFETY RULES**:
+- ❌ **NEVER** run `npx prisma migrate reset` in production
+- ❌ **NEVER** accept Prisma's "reset database" prompt (always answer NO)
+- ❌ **NEVER** run `npx prisma db push` with data loss warnings
+- ✅ **ONLY** use `npx prisma migrate deploy` for production migrations
+- ✅ **ALWAYS** use `npx prisma migrate resolve --rolled-back` for failed migrations
+- 📖 **SEE** `.agents/rules/DATABASE_SAFETY.md` for complete safety protocols
+
+**Recovery Protocol**:
+- Neon provides point-in-time restore (PITR) via Console → Backup & Restore
+- History window: 6 hours (Free), 7 days (Launch), 30 days (Scale)
+- Use Time Travel Assist to verify data before restoring
+- Backup branch is automatically created during restore
+
+**Safety Hook Active**: `.kiro/hooks/database-safety-check.json` prevents destructive commands.
 
 ---
 

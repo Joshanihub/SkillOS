@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Database Safety Check",
+      "trigger": "PreToolUse",
+      "description": "Prevents destructive database commands from being executed without explicit confirmation",
+      "matcher": "execute_pwsh",
+      "action": {
+        "type": "agent",
+        "prompt": "CRITICAL DATABASE SAFETY CHECK:\n\nBefore executing any command, check if it contains ANY of these DESTRUCTIVE database operations:\n- \"prisma migrate reset\"\n- \"prisma migrate dev\" (when database might be reset)\n- \"prisma db push\" (with potential data loss)\n- \"DROP DATABASE\"\n- \"TRUNCATE TABLE\"\n\nIf the command contains ANY destructive database operation:\n1. STOP immediately - DO NOT execute\n2. Alert the user about the danger\n3. Reference .agents/rules/DATABASE_SAFETY.md\n4. Suggest the safe alternative from that file\n5. Require explicit user confirmation before proceeding\n\nThis is a PRODUCTION database. Data loss is catastrophic."
+      }
+    }
+  ]
+}
