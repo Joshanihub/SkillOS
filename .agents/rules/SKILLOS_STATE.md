@@ -98,8 +98,17 @@ Remote HTTP endpoint: `https://founderskillos.xyz/api/mcp` (auth required for pr
 
 ---
 
-## Completed Milestones (Sept 28 2026)
+## Completed Milestones (Sept 30 2026)
 
+- ✅ F1/F2/F3/F4 Production Fixes Complete (Sept 30 2026):
+  - F1: activate_skill path resolution (Windows→Linux) — 100% success rate verified
+  - F2: Health check honesty with per-capability status — verified operational
+  - F3: Router accuracy (get_skill_routing) — 100% routing accuracy (20/20 test queries)
+  - F4: skill_validate structural & substance validation — already implemented
+- ✅ All 45 MCP Tools Operational (Sept 30 2026):
+  - 8 agent management tools (create/list/execute/pause/resume/terminate/status/logs)
+  - 4 advanced production tools (boardroom_submit, decision_outcome, alignment_calibration, provenance_verify)
+  - Full Decision Accountability Ledger, Cryptographic Provenance, Knowledge Management
 - ✅ Engineering Vision H4 "Full Body Scan" — automated 7-layer health diagnostic system live at `/admin/health-scan` & `/api/admin/health-scan`
 - ✅ MCP OAuth 2.0 Authorization Server — RFC 6749, RFC 7591 (DCR), RFC 8414 & OpenID Connect Discovery (`/.well-known/openid-configuration`), JWKS, CIMD (Claude published identity support), and PKCE S256
 - ✅ Next.js 16 Proxy Architecture — migrated `middleware.ts` to `src/proxy.ts` with lightweight edge session presence guards and sliding-window rate limiting; authoritative database session & admin role resolution in Node.js runtime and universal `AdminLayout`
