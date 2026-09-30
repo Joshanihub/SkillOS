@@ -148,7 +148,8 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
       tags,
       platforms,
       license: String(data.license ?? "Apache-2.0"),
-      filePath: path.relative(process.cwd(), filePath),
+      // Fix F1: Always store paths with forward slashes for cross-platform compatibility
+      filePath: path.relative(process.cwd(), filePath).replace(/\\/g, '/'),
       content,
       description: extractDescription(content),
       activationCount: 0,
@@ -311,10 +312,15 @@ export async function loadSkillArtifact(skillName: string): Promise<SkillArtifac
   const metadata = await getSkill(skillName);
   if (!metadata || !/^\.?[./\\]*registry[\\/]tier-[0-4][\\/]/.test(metadata.filePath)) return null;
 
+  // Fix F1: Normalize path separators for cross-platform compatibility
+  // Windows stores backslashes in filePath, but Linux needs forward slashes for path.basename()
+  const normalizedPath = metadata.filePath.replace(/\\/g, '/');
+  const filename = normalizedPath.split('/').pop() || '';
+
   const registryFile = path.join(
     resolveRegistryRoot(),
     `tier-${metadata.tier}`,
-    path.basename(metadata.filePath),
+    filename,
   );
   const skill = await parseSkillFile(registryFile);
   if (!skill || skill.skillName !== metadata.skillName || skill.content.trim().length < 100) return null;
