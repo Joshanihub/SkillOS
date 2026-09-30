@@ -1,9 +1,9 @@
 /**
  * SkillOS Labs Inc Platform — Next.js Proxy
  *
- * Edge-safe request interception for API rate limiting and boundary session
- * presence checks. Authoritative authorization remains in route handlers and
- * server components.
+ * Edge-safe request interception for API rate limiting, security headers,
+ * and boundary session presence checks. Authoritative authorization remains
+ * in route handlers and server components.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -22,6 +22,45 @@ function hasSessionCookie(req: NextRequest): boolean {
     req.cookies.has("__Secure-authjs.session-token") ||
     req.cookies.has("next-auth.session-token") ||
     req.cookies.has("__Secure-next-auth.session-token")
+  );
+}
+
+function applySecurityHeaders(response: NextResponse) {
+  // Content Security Policy
+  // Allows Next.js, Vercel Analytics, and common CDNs
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://vercel.live https://va.vercel-scripts.com",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self' https://vercel.live https://*.vercel.com wss://ws-*.pusher.com",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; ");
+
+  response.headers.set("Content-Security-Policy", csp);
+
+  // HSTS: Force HTTPS for 1 year, including subdomains
+  response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
+
+  // Prevent MIME type sniffing
+  response.headers.set("X-Content-Type-Options", "nosniff");
+
+  // Prevent clickjacking
+  response.headers.set("X-Frame-Options", "DENY");
+
+  // XSS Protection (legacy, but doesn't hurt)
+  response.headers.set("X-XSS-Protection", "1; mode=block");
+
+  // Referrer Policy: Only send origin on cross-origin requests
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+
+  // Permissions Policy: Disable unnecessary browser features
+  response.headers.set(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(), interest-cohort=()"
   );
 }
 
@@ -52,31 +91,43 @@ export function proxy(req: NextRequest) {
       });
 
       if (!rateLimitResult.success) {
-        return createRateLimitExceededResponse(rateLimitResult);
+        const response = createRateLimitExceededResponse(rateLimitResult);
+        applySecurityHeaders(response);
+        return response;
       }
     }
   }
 
   const isAuthenticated = hasSessionCookie(req);
   if (isAdminApi && !isAuthenticated) {
-    return NextResponse.json(
+    const response = NextResponse.json(
       { error: "Authentication required", code: "UNAUTHORIZED" },
       { status: 401 },
     );
+    applySecurityHeaders(response);
+    return response;
   }
 
   if (isProtectedRoute && !isAuthenticated) {
-    return NextResponse.redirect(
+    const response = NextResponse.redirect(
       new URL(`/login?from=${encodeURIComponent(requestedPath)}`, req.url),
     );
+    applySecurityHeaders(response);
+    return response;
   }
 
   const response = NextResponse.next();
+
+  // Apply security headers to all responses
+  applySecurityHeaders(response);
+
+  // Add rate limit headers
   if (rateLimitResult) {
     response.headers.set("X-RateLimit-Limit", String(rateLimitResult.limit));
     response.headers.set("X-RateLimit-Remaining", String(rateLimitResult.remaining));
     response.headers.set("X-RateLimit-Reset", String(Math.ceil(rateLimitResult.reset / 1000)));
   }
+
   return response;
 }
 
