@@ -17,6 +17,8 @@ export interface PaystackPlanConfiguration {
   currency: string;
 }
 
+export type PaystackPaymentChannel = "card" | "bank" | "ussd" | "qr";
+
 export interface PaystackInitializedTransaction {
   authorizationUrl: string;
   accessCode: string;
@@ -269,6 +271,7 @@ export async function initializePaystackTransaction(input: {
   currency: string;
   callbackUrl: string;
   metadata: Record<string, string>;
+  channels?: PaystackPaymentChannel[];
 }): Promise<PaystackInitializedTransaction> {
   const payload = await paystackRequest("/transaction/initialize", {
     method: "POST",
@@ -280,6 +283,7 @@ export async function initializePaystackTransaction(input: {
       currency: input.currency,
       callback_url: input.callbackUrl,
       metadata: JSON.stringify(input.metadata),
+      ...(input.channels && input.channels.length > 0 ? { channels: input.channels } : {}),
     }),
   });
 

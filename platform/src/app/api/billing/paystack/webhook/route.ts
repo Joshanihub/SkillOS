@@ -3,6 +3,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { sendUpgradeReceiptEmail } from "@/lib/email";
 import { getPaystackWebhookSigningSecret, PaystackApiError, PaystackConfigurationError } from "@/lib/paystack";
 import { PaystackPaymentVerificationError, settlePaystackPayment } from "@/lib/paystack-billing";
+import { createInvoice, markInvoiceEmailSent } from "@/lib/invoicing";
+import {
+  handleRefundCreated,
+  handleChargeFailed,
+  handleChargeSuccess,
+  handleSubscriptionCreate,
+  schedulePaymentRetry,
+} from "@/lib/paystack-webhook-handlers";
 import { prisma } from "@/lib/prisma";
 import { redisSetNx } from "@/lib/redis-client";
 
@@ -135,6 +143,78 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  if (event === "charge.failed" || event === "charge.reversed") {
+    const reference = getReference(payload);
+    if (!reference) {
+      return NextResponse.json({ error: "Missing transaction reference", code: "INVALID_PAYLOAD" }, { status: 400 });
+    }
+
+    try {
+      const handled = await handleChargeFailed(reference);
+      if (handled) {
+        await schedulePaymentRetry(getReference(payload) as string);
+      }
+      return NextResponse.json({ received: true, processed: handled, event }, { status: 200 });
+    } catch (error) {
+      console.error("[Paystack webhook] Payment failure reconciliation failed.\n");
+      return NextResponse.json({ error: "Payment failure processing failed", code: "PROCESSING_FAILED" }, { status: 500 });
+    }
+  }
+
+  if (event === "subscription.create") {
+    const code = subscriptionCode(payload);
+    if (!code) {
+      return NextResponse.json({ error: "Missing subscription code", code: "INVALID_PAYLOAD" }, { status: 400 });
+    }
+
+    try {
+      await handleSubscriptionCreate(code, payload as any);
+      return NextResponse.json({ received: true, processed: true, event, subscriptionCode: code }, { status: 200 });
+    } catch (error) {
+      console.error("[Paystack webhook] Subscription creation logging failed.\n");
+      return NextResponse.json({ error: "Subscription logging failed", code: "PROCESSING_FAILED" }, { status: 500 });
+    }
+  }
+
+  if (event === "refund.created") {
+    try {
+      await handleRefundCreated(payload as any);
+      return NextResponse.json({ received: true, processed: true, event }, { status: 200 });
+    } catch (error) {
+      console.error("[Paystack webhook] Refund processing failed.\n");
+      return NextResponse.json({ error: "Refund processing failed", code: "PROCESSING_FAILED" }, { status: 500 });
+    }
+  }
+
+  if (event === "invoice.payment_failed" || event === "invoice.payment_pending") {
+    const reference = getReference(payload);
+    if (!reference) {
+      return NextResponse.json({ error: "Missing transaction reference", code: "INVALID_PAYLOAD" }, { status: 400 });
+    }
+
+    try {
+      const status = event === "invoice.payment_failed" ? "payment_failed" : "pending";
+
+      // Update invoice if it exists
+      const invoice = await prisma.invoice.findUnique({
+        where: { reference },
+        select: { id: true, userId: true },
+      });
+
+      if (invoice) {
+        await prisma.invoice.update({
+          where: { id: invoice.id },
+          data: { status },
+        });
+      }
+
+      return NextResponse.json({ received: true, processed: true, event }, { status: 200 });
+    } catch (error) {
+      console.error("[Paystack webhook] Invoice status update failed.\n");
+      return NextResponse.json({ error: "Invoice update failed", code: "PROCESSING_FAILED" }, { status: 500 });
+    }
+  }
+
   if (event !== "charge.success") {
     return NextResponse.json({ received: true, ignored: true, event }, { status: 200 });
   }
@@ -147,6 +227,28 @@ export async function POST(request: NextRequest) {
   try {
     const settlement = await settlePaystackPayment(reference);
     if (!settlement.alreadyVerified) {
+      // Create invoice record
+      try {
+        const now = new Date();
+        const periodEnd = new Date(now);
+        periodEnd.setMonth(periodEnd.getMonth() + (settlement.interval === "annual" ? 12 : 1));
+
+        await createInvoice({
+          userId: settlement.userId,
+          reference,
+          plan: settlement.plan as "pro" | "team",
+          interval: settlement.interval as "monthly" | "annual",
+          amount: settlement.amount,
+          currency: settlement.currency,
+          periodStart: now,
+          periodEnd,
+          taxRate: undefined, // Tax calculation can be added later
+        });
+      } catch (invoiceError) {
+        console.error("[Paystack webhook] Invoice creation failed.\n");
+        // Don't fail the webhook on invoice error; payment is already settled
+      }
+
       const recipient = await prisma.user.findUnique({
         where: { id: settlement.userId },
         select: { email: true, name: true },

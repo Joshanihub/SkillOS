@@ -15,7 +15,7 @@ import { NextRequest } from "next/server";
 import { isBillingEnabled } from "../lib/billing-availability";
 import { isPaystackBillingEnabled } from "../lib/paystack";
 import { POST as checkoutHandler } from "../app/api/billing/checkout/route";
-import { POST as portalHandler } from "../app/api/billing/portal/route";
+import { GET as portalHandler } from "../app/api/billing/portal/route";
 import { POST as webhookHandler } from "../app/api/billing/webhook/route";
 import { POST as paystackWebhookHandler } from "../app/api/billing/paystack/webhook/route";
 import { effectivePlanAfterOneOffPaystackExpiry } from "../lib/subscription-lifecycle";
@@ -89,7 +89,7 @@ describe("Checkout Route (/api/billing/checkout) Error Contract", () => {
 describe("Portal Route (/api/billing/portal) Error Contract", () => {
   test("returns 401 UNAUTHORIZED when no authenticated session is present", async () => {
     const req = new NextRequest("http://localhost:3000/api/billing/portal", {
-      method: "POST",
+      method: "GET",
     });
 
     const res = await portalHandler(req);

@@ -977,7 +977,7 @@ export async function POST(req: NextRequest) {
           });
         }
 
-          const artifact = await loadVerifiedSkillArtifact(skillName);
+        const artifact = await loadVerifiedSkillArtifact(skillName);
         if (!artifact) {
           return toolError(id, "SKILL_ARTIFACT_UNAVAILABLE", `Skill '${skillName}' has no readable canonical registry artifact.`, 503, requestId);
         }
@@ -1557,10 +1557,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
 
-      const writeTools = new Set(["test_connector", "workflow_trigger", "knowledge_add", "knowledge_crawl", "knowledge_share", "research_share", "skill_contribute", "skill_publish"]);
-      if (caller.scope === "read_only" && writeTools.has(toolName)) {
-        return toolError(id, "FORBIDDEN", "This API key is read-only.", 403);
-      }
+
 
       if (toolName === "activate_skill") {
         const skillName = args.skill_name || args.skillName;
@@ -2199,37 +2196,983 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      // ── skill_version_history ────────────────────────────────────────────────
+      if (toolName === "skill_version_history") {
+        const skillName = args.skill_name || args.skillName;
+        if (!skillName) return toolError(id, "INVALID_PARAMS", "skill_name is required.");
+
+        const skill = await prisma.skill.findFirst({
+          where: {
+            OR: [
+              { skillName },
+              { skillName: skillName.replace(/-/g, "_") },
+              { skillName: skillName.replace(/_/g, "-") },
+            ],
+          },
+        });
+
+        if (!skill) {
+          return toolError(id, "NOT_FOUND", `Skill '${skillName}' not found in registry.`);
+        }
+
+        const contributions = await prisma.contribution.findMany({
+          where: { skillName: skill.skillName },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          include: {
+            user: { select: { githubHandle: true, name: true } },
+          },
+        });
+
+        const normalizedPath = (skill.filePath || "")
+          .replace(/^(?:\.\.[/\\])+/, "")
+          .replace(/\\/g, "/");
+
+        const historyLines = [
+          `# Version History & Provenance: ${skill.displayName}`,
+          `- **Current Version:** v${skill.version}`,
+          `- **Status:** ${skill.status}`,
+          `- **Tier:** Tier ${skill.tier}`,
+          `- **Access Level:** ${skill.accessLevel}`,
+          `- **Registry Path:** \`${normalizedPath}\``,
+          `- **Last Synchronized:** ${skill.updatedAt.toISOString()}`,
+          "",
+          "## Contribution & Review Ledger",
+        ];
+
+        if (contributions.length === 0) {
+          historyLines.push("No external community contributions recorded. Maintained via canonical genesis registry.");
+        } else {
+          for (const c of contributions) {
+            const author = c.user?.githubHandle ? `@${c.user.githubHandle}` : c.user?.name || "Anonymous";
+            const date = new Date(c.createdAt).toLocaleDateString("en-GB");
+            historyLines.push(`- **${date}** [${c.type.toUpperCase()}] status: \`${c.status}\` by ${author}${c.reviewNotes ? ` — "${c.reviewNotes}"` : ""}`);
+          }
+        }
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: historyLines.join("\n") }],
+          },
+        });
+      }
+
+      // ── memory_search ────────────────────────────────────────────────────────
+      if (toolName === "memory_search") {
+        // Memory is owner-scoped. Even seeded records can include internal
+        // operational context, so discovery callers must not enumerate it.
+        if (!caller) {
+          return toolError(id, "AUTH_REQUIRED", "Authentication is required to search caller-scoped memory.", 401);
+        }
+        const query = typeof args.query === "string" ? args.query.trim() : "";
+        if (!query) return toolError(id, "INVALID_PARAMS", "query is required.");
+        const category = typeof args.category === "string" ? args.category.trim() : undefined;
+        const limit = Math.min(50, Math.max(1, Number(args.limit) || 10));
+
+        const records = await prisma.memoryRecord.findMany({
+          where: {
+            AND: [
+              { OR: [{ userId: caller.userId }, { userId: null }, { isSeeded: true }] },
+              ...(category ? [{ category }] : []),
+              {
+                OR: [
+                  { title: { contains: query, mode: "insensitive" } },
+                  { content: { contains: query, mode: "insensitive" } },
+                  { authorSkill: { contains: query, mode: "insensitive" } },
+                ],
+              },
+            ],
+          },
+          orderBy: { timestamp: "desc" },
+          take: limit,
+        });
+
+        const output = [
+          `# Memory Records matching "${query}" (${records.length} found)`,
+          ...records.map((r, i) =>
+            `### ${i + 1}. ${r.title} [${r.category.toUpperCase()}]\n` +
+            `- **Author:** ${r.authorSkill || "System"}\n` +
+            `- **Tags:** ${r.tags.join(", ") || "none"}\n` +
+            `- **Recorded:** ${r.timestamp.toISOString()}\n\n` +
+            `${r.content.slice(0, 400)}${r.content.length > 400 ? "…" : ""}`
+          ),
+        ].join("\n\n");
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: output }],
+          },
+        });
+      }
+
+      // ── deployment_validate ──────────────────────────────────────────────────
+      if (toolName === "deployment_validate") {
+        const constitution = args.constitution as unknown as DeploymentConstitution;
+        if (!constitution || typeof constitution !== "object") {
+          return toolError(id, "INVALID_PARAMS", "constitution object is required.");
+        }
+
+        const report = validateDeploymentConstitution(constitution);
+
+        const summary = [
+          `# Deployment Constitution Validation (DCS v1.1)`,
+          `- **Verdict:** ${report.verdict}`,
+          `- **Certifiable:** ${report.certifiable ? "YES" : "NO"}`,
+          "",
+          "## Gate Check Results",
+          ...report.gates.map((g) => `- [${g.result}] **${g.gateId}** (${g.name})${g.reason ? `: ${g.reason}` : ""}`),
+        ];
+
+        if (report.failedGates.length > 0) {
+          summary.push("", `## Failed Gates: ${report.failedGates.join(", ")}`);
+        }
+        if (report.inconclusiveGates.length > 0) {
+          summary.push("", `## Inconclusive Gates: ${report.inconclusiveGates.join(", ")}`);
+        }
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: summary.join("\n") }],
+          },
+        });
+      }
+
+      // ── system_health ────────────────────────────────────────────────────────
+      // P1-FIX: system_health must reflect actual tool reachability, not just DB connectivity.
+      // A health check that passes while activate_skill returns 401 is a false positive.
+      // This now reports: authentication status, effective tool access tier, and DB state.
+      if (toolName === "system_health") {
+        try {
+          await prisma.$queryRaw`SELECT 1`;
+          const isAdmin = caller?.role === "admin";
+          const isAuthenticated = !!caller;
+
+          const [skillsCount, memoryCount] = await Promise.all([
+            prisma.skill.count().catch(() => 0),
+            prisma.memoryRecord.count().catch(() => 0),
+          ]);
+
+          // Activation uses immutable registry artifacts for content and database rows
+          // only for policy metadata. Probe both dependencies, not a mutable content
+          // column that can make health green while every activation serves stale text.
+          const [registrySkills, policyRows, activationCanary, connectorCatalog] = await Promise.all([
+            getAllSkills(),
+            prisma.skill.findMany({
+              where: { featureFlag: true, status: { not: "deprecated" } },
+              select: { skillName: true },
+            }),
+            checkActivationCanary(),
+            prisma.connector.count().then(() => "ok" as const).catch(() => "down" as const),
+          ]);
+          const policyNames = new Set(policyRows.flatMap((row) => [
+            row.skillName,
+            row.skillName.replace(/-/g, "_"),
+            row.skillName.replace(/_/g, "-"),
+          ]));
+          const unloadableSkills = registrySkills.filter((skill) => skill.content.trim().length < 100);
+          const skillsWithoutPolicy = registrySkills.filter((skill) => !policyNames.has(skill.skillName) && !policyNames.has(skill.slug));
+          const registryReady = registrySkills.length > 0 && unloadableSkills.length === 0;
+          const activationReady = registryReady && activationCanary.status === "ok" && skillsWithoutPolicy.length === 0;
+          const capabilityStatus = (ok: boolean): "ok" | "degraded" | "down" => ok ? "ok" : "down";
+          const researchStatus = process.env.TAVILY_API_KEY ? "ok" : "degraded";
+          const validationStatus = registryReady ? "ok" : "down";
+
+          // Derive real platform status
+          const platformStatus = activationReady && isAuthenticated
+            ? "Operational"
+            : !activationReady
+              ? "Degraded — registry artifact or entitlement metadata probe failed; some activate_skill calls cannot be trusted"
+              : "Partial — activate_skill requires authentication";
+
+          const toolsAvailable = isAuthenticated
+            ? `${MCP_TOOLS.length} active runtime tools (all tools accessible)`
+            : `${MCP_TOOLS.length} active runtime tools; discovery tools are public while activate_skill and write tools require authentication`;
+
+          const healthReport = [
+            "# SkillOS Labs Inc Platform Health",
+            `- **Status:** ${platformStatus}`,
+            `- **Database:** Connected (Neon PostgreSQL)`,
+            `- **Entitlement Metadata Probe:** ${skillsWithoutPolicy.length === 0 ? `✅ PASS (${registrySkills.length} registry artifacts have entitlement metadata)` : `❌ FAIL — ${skillsWithoutPolicy.length} artifact(s) lack entitlement metadata`}`,
+            `- **Activation Canary:** ${activationCanary.status === "ok" ? "✅ PASS" : "❌ FAIL"} — ${activationCanary.message}`,
+            `- **Capabilities:** ${JSON.stringify({
+              registry_read: { status: capabilityStatus(registryReady), lastChecked: new Date().toISOString() },
+              activation: { status: capabilityStatus(activationReady), lastChecked: activationCanary.checkedAt },
+              research: { status: researchStatus, lastChecked: new Date().toISOString() },
+              validation: { status: validationStatus, lastChecked: new Date().toISOString() },
+              connectors: { status: connectorCatalog, lastChecked: new Date().toISOString(), evidence: "catalog_read_only" },
+            })}`,
+            `- **Authentication:** ${isAuthenticated ? `✅ Authenticated (role: ${caller.role}, plan: ${caller.plan})` : "🔒 Unauthenticated — activate_skill and all write tools are unavailable"}`,
+            `- **Timestamp:** ${new Date().toISOString()}`,
+            `- **Runtime Tools:** ${toolsAvailable}`,
+            ...(isAdmin
+              ? [
+                `- **Registered Skills:** ${skillsCount}`,
+                `- **Stored Memories:** ${memoryCount}`,
+              ]
+              : []),
+            ...(!isAuthenticated
+              ? [
+                "",
+                "## How to Authenticate",
+                "1. Go to https://founderskillos.xyz/dashboard/keys to generate an API key",
+                "2. Add it to your MCP client config: `Authorization: Bearer <your-api-key>`",
+                "3. Or download the pre-configured MCP config at: https://founderskillos.xyz/api/mcp/config?client=claude",
+              ]
+              : []),
+          ].join("\n");
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{ type: "text", text: healthReport }],
+            },
+          });
+        } catch {
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [
+                {
+                  type: "text",
+                  text: "# SkillOS Labs Inc Platform Health\n- **Status:** Degraded\n- **Database:** Disconnected or unreachable\n- **Timestamp:** " + new Date().toISOString(),
+                },
+              ],
+              isError: true,
+            },
+          });
+        }
+      }
+
+      // ── get_skill_routing (PUBLIC DISCOVERY) ─────────────────────────────────
+      // F3-FIX: Dynamic keyword & domain routing with verified database slugs,
+      // explicit AMBIGUOUS handling, and NO_MATCH state (no manufactured software_architect fallback).
+      if (toolName === "get_skill_routing") {
+        const query = typeof args.query === "string" ? args.query.trim() : "";
+        if (!query) {
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: "# SkillOS Labs Inc Skill Routing\n- **Status:** `INVALID_INPUT`\n- **Message:** Please provide a `query` string describing your task or domain.",
+              }],
+            },
+          });
+        }
+
+        const qLower = query.toLowerCase();
+
+        // 1. Generic / ambiguous queries detection
+        const genericPatterns = [
+          /^help(\s+me)?(\s+with\s+(my\s+)?project)?$/i,
+          /^build\s+(an?\s+)?(app|project|website|system)$/i,
+          /^(i\s+need\s+)?help(\s+please)?$/i,
+          /^(what\s+can\s+you\s+do|how\s+to\s+use|where\s+to\s+start|hello|hi)$/i,
+        ];
+        const isAmbiguous = genericPatterns.some((p) => p.test(qLower));
+
+        if (isAmbiguous) {
+          const text = [
+            "# SkillOS Labs Inc Skill Routing",
+            "- **Status:** `AMBIGUOUS`",
+            "- **Guidance:** Your query is too general to route to a single specialist.",
+            "- **Clarification Question:** What specific domain, framework, or compliance standard are you working with?",
+            "",
+            "### Recommended Entrypoints for Architecture & Scoping:",
+            "- `software_architect` (Tier 0) — System architecture, distributed boundaries, and component design",
+            "- `systems_thinking` (Tier 0) — Socio-technical complexity, leverage points, and tradeoff analysis",
+            "- `codebase_audit_before_build` (Tier 0) — Pre-build inspection protocol and security sanity check",
+            "",
+            "Include your vertical or tech stack (e.g. Next.js, Postgres, Kenya DPA compliance, Paystack payments, Docker) to route directly to a specialist.",
+          ].join("\n");
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text }] },
+          });
+        }
+
+        // 2. Fetch active skills from registry to guarantee recommended slugs exist
+        const allSkills = await prisma.skill.findMany({
+          where: { featureFlag: true, status: { not: "deprecated" } },
+          select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
+        });
+        const activeSkills = allSkills.filter((s) => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
+
+        // Domain synonym & keyword mapping
+        const domainSynonyms: Record<string, string[]> = {
+          "legal_specialist": ["kenya dpa", "dpa", "gdpr", "cookie", "consent", "privacy", "compliance", "regulation", "statute", "contract", "legal", "terms of service", "lease agreement", "lease", "agreement", "tenant", "landlord", "nda"],
+          // Routing fix R1: added "injection", "sql injection", "xss", "csrf", "rce" so security-framed SQL queries
+          // (e.g. "SQL injection prevention") score higher here than in postgresql_specialist.
+          "cybersecurity-specialist": ["security", "vulnerability", "cve", "threat", "auth", "oauth", "penetration", "exfiltration", "exploit", "attack", "firewall", "audit", "injection", "sql injection", "xss", "csrf", "rce", "insecure", "owasp", "zero-day", "threat model"],
+          "security_principles": ["security principles", "threat modeling", "least privilege", "defense in depth", "crypto", "secure coding"],
+          "fintech-specialist": ["paystack", "stripe", "m-pesa", "mpesa", "payment", "banking", "transaction", "fintech", "daraja", "pci", "settlement", "sacco", "cbk", "covenant", "lending", "microfinance", "credit union"],
+          "financial-due-diligence": ["due diligence", "valuation", "balance sheet", "ebitda", "cap table", "financial audit", "irr"],
+          "nextjs_expert": ["nextjs", "next.js", "middleware", "app router", "pages router", "ssr", "server components", "rsc", "vercel"],
+          "react_expert": ["react", "jsx", "hooks", "usestate", "useeffect", "frontend component"],
+          "mobile_specialist": ["mobile", "react native", "flutter", "ios", "android", "expo", "swift", "kotlin", "app store", "play store", "mobile app", "learning app"],
+          // Routing fix R1: removed bare "sql" — it was too greedy and hijacked security queries like
+          // "SQL injection prevention". Replaced with more specific postgres-context terms.
+          "postgresql_specialist": ["postgres", "postgresql", "psql", "pg_", "migration", "indexing", "acid", "query optimization", "explain analyze", "vacuum", "pg_stat"],
+          "database_specialist": ["database", "schema", "nosql", "prisma", "orm", "relational", "sql schema"],
+          "frontend_specialist": ["frontend", "ui", "css", "html", "tailwind", "styling", "layout", "web design"],
+          "backend_specialist": ["backend", "api", "rest", "rpc", "graphql", "server", "microservice"],
+          "docker_specialist": ["docker", "container", "dockerfile", "docker-compose", "image build"],
+          "devops_specialist": ["devops", "kubernetes", "k8s", "ci/cd", "pipeline", "infrastructure", "terraform", "sre", "ci cd", "continuous integration", "deployment"],
+          "hallucination_guard": ["hallucination", "ai safety", "grounding", "fact check", "verifiable", "claim verification", "eval suite", "evals", "eval", "hallucination eval"],
+          "healthcare-specialist": ["healthcare", "clinical", "medical", "hipaa", "patient", "ehr", "telemedicine", "patient discharge", "discharge"],
+          "agriculture_specialist": ["agriculture", "farming", "crop", "irrigation", "soil", "agritech", "maize", "harvest", "nakuru", "agronomy"],
+          "real_estate_specialist": ["real estate", "property", "tenancy", "mortgage", "housing", "land", "lease agreement", "rent", "landlord"],
+          // Routing fix R2: added last-mile/delivery/fleet/dispatch keywords missing from logistics
+          "logistics_specialist": ["logistics", "supply chain", "inventory", "freight", "warehouse", "shipping", "last mile", "last-mile", "delivery", "fleet", "dispatch", "fulfillment", "fulfilment", "courier", "tracking", "3pl", "cargo", "transport", "mombasa-kampala", "mombasa port", "freight corridor", "northern corridor", "haulage"],
+          "retail_specialist": ["retail", "ecommerce", "e-commerce", "checkout", "cart", "inventory"],
+          "media_specialist": ["media", "entertainment", "copyright", "streaming", "drm", "digital rights"],
+          "energy_specialist": ["energy", "power", "grid", "solar", "utilities", "electricity", "mini-grid", "minigrid", "renewable", "photovoltaic", "forecasting"],
+          "education_specialist": ["education", "edtech", "learning", "curriculum", "student", "pedagogy"],
+          "government_specialist": ["government", "civic", "public sector", "procurement", "municipality", "portal compliance", "county government", "county"],
+          "manufacturing_specialist": ["manufacturing", "industrial", "iot", "factory", "assembly"],
+          "data_science_specialist": ["data science", "analytics", "pandas", "data pipeline", "statistics"],
+          "ml_ai_specialist": ["machine learning", "deep learning", "neural network", "fine-tuning", "rag", "embedding"],
+          "agentic_workflow_specialist": ["agentic", "agent workflow", "multi-agent", "autonomous agent"],
+          "software_architect": ["software architect", "system architecture", "scalability", "distributed system", "clean architecture"],
+          "systems_thinking": ["systems thinking", "feedback loop", "complex system", "tradeoff"],
+        };
+
+        const scoredCandidates: Array<{ skillName: string; displayName: string; tier: number; domain: string; score: number; terms: string[] }> = [];
+
+        for (const skill of activeSkills) {
+          let score = 0;
+          const matchedTerms: string[] = [];
+          const sName = skill.skillName.toLowerCase();
+          const sDom = skill.domain.toLowerCase();
+
+          if (qLower.includes(sName) || qLower.includes(sName.replace(/[-_]/g, " "))) {
+            score += 40;
+            matchedTerms.push(skill.skillName);
+          }
+          if (qLower.includes(sDom)) {
+            score += 25;
+            matchedTerms.push(skill.domain);
+          }
+
+          const keywords = domainSynonyms[skill.skillName] || [];
+          for (const kw of keywords) {
+            // Use word-boundary matching for single-word keywords to avoid cross-domain
+            // partial matches (e.g. "arch" inside "search" matching software_architect).
+            const kwRegex = kw.includes(" ")
+              ? new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")
+              : new RegExp(`(?<![a-z0-9_-])${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9_-])`, "i");
+            if (kwRegex.test(qLower)) {
+              // Longer, multi-word matches carry higher weight than short single words
+              const weight = kw.includes(" ") ? 30 : 20;
+              score += weight;
+              matchedTerms.push(kw);
+            }
+          }
+
+          if (skill.verticalTags) {
+            const tags = skill.verticalTags.toLowerCase().split(",").map((t) => t.trim());
+            for (const tag of tags) {
+              if (tag && qLower.includes(tag)) {
+                score += 15;
+                matchedTerms.push(tag);
+              }
+            }
+          }
+
+          if (score > 0) {
+            scoredCandidates.push({
+              skillName: skill.skillName,
+              displayName: skill.displayName,
+              tier: skill.tier,
+              domain: skill.domain,
+              score: Math.min(100, score),
+              terms: [...new Set(matchedTerms)],
+            });
+          }
+        }
+
+        scoredCandidates.sort((a, b) => b.score - a.score);
+
+        // 3. Out of domain check (NO_MATCH)
+        if (scoredCandidates.length === 0) {
+          const text = [
+            "# SkillOS Labs Inc Skill Routing",
+            "- **Status:** `NO_MATCH`",
+            "- **Verdict:** No matching governed skill found in registry.",
+            "- **Explanation:** The SkillOS Labs Inc registry specializes in software architecture, security, compliance, financial technology, AI governance, and mission-critical engineering verticals.",
+            "- **Next Steps:** Call `list_skills` to view all 50 active governed skills, or rephrase with technical/domain terms.",
+          ].join("\n");
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text }] },
+          });
+        }
+
+        const top = scoredCandidates[0];
+        const alternates = scoredCandidates.slice(1, 4);
+
+        const text = [
+          "# SkillOS Labs Inc Routing Recommendation",
+          `- **Recommended Skill:** \`${top.skillName}\` (${top.displayName})`,
+          `- **Tier:** Tier ${top.tier} [${top.domain}]`,
+          `- **Match Confidence Score:** ${top.score}`,
+          `- **Rationale:** Matched domain indicators: ${top.terms.join(", ")}.`,
+          "",
+          ...(alternates.length > 0
+            ? [
+              "### Alternate Specialists:",
+              ...alternates.map((a) => `- \`${a.skillName}\` (${a.displayName}, Tier ${a.tier}) — Score: ${a.score}`),
+              "",
+            ]
+            : []),
+          `To inspect this skill's SDS specification and failure modes, call: \`get_skill_info(skill_name: "${top.skillName}")\`.`,
+        ].join("\n");
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: { content: [{ type: "text", text }] },
+        });
+      }
+
+      // P0-FIX / P3-FIX: Actionable auth gate with resolution path.
+      if (!caller) {
+        const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
+        const resolution = [
+          `AUTH_REQUIRED: Authentication required for tool '${toolName}'. A valid API key or authenticated session is required.`,
+          "",
+          "### How to Authenticate:",
+          `1. Generate an API key at: ${base}/dashboard/keys`,
+          "2. Configure your MCP client header: `Authorization: Bearer <your-api-key>`",
+          `3. Or download a pre-configured MCP config at: ${base}/api/mcp/config?client=claude`,
+          `4. For OAuth token issuance: use ${base}/api/oauth/token`,
+          "",
+          "### Available Public Discovery Tools (No Auth Required):",
+          "- `list_skills`: Browse all 50 governed skills in the registry",
+          "- `get_skill_routing`: Route a task or question to the best specialist skill",
+          "- `get_skill_info`: View complete skill SDS specification, failure modes, and SHA-256 fingerprint",
+          "- `skill_version_history`: View provenance and contribution audit ledger",
+          "- `deployment_validate`: Validate deployment constitutions against DCS v1.1 gates",
+          "- `system_health`: Gateway operational status and connection health",
+        ].join("\n");
+
+        return NextResponse.json(
+          {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{ type: "text", text: resolution }],
+              isError: true,
+            },
+          },
+          { status: 401 },
+        );
+      }
+
+      // ── skill_validate (AUTHENTICATED) ───────────────────────────────────────
+      // F4-FIX: Validates both structural presence and content substance / placeholders.
+      if (toolName === "skill_validate") {
+        const validation = validateSdsArtifact(args.content);
+        const text = JSON.stringify(
+          {
+            structuralVerdict: validation.structuralValid ? "PASS" : "FAIL",
+            structuralScore: `${validation.present.length}/13`,
+            qualityVerdict: validation.valid ? "PASS" : validation.structuralValid ? "NEEDS_REVISION" : "FAIL",
+            qualityScore: `${validation.qualityScore}%`,
+            substancePassed: validation.substancePassed,
+            substanceIssues: validation.issues,
+            results: SDS_COMPONENTS.map((component) => ({
+              component,
+              status: !validation.present.includes(component)
+                ? "MISSING"
+                : validation.issues.some((issue) => issue.includes(`Component '${component}'`))
+                  ? "REJECTED"
+                  : "PRESENT",
+            })),
+            nextStep: validation.valid
+              ? "Run skill_contribute to submit this validated artifact for human review."
+              : validation.issues.length > 0 && !validation.valid
+                ? "Resolve all substance issues flagged above before submitting. This artifact will be rejected on contribution."
+                : validation.structuralValid
+                  ? "Resolve the substance and placeholder notices above before submitting."
+                  : "Add all missing SDS components and validate again.",
+          },
+          null,
+          2
+        );
+        return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+      }
+
+
+
+      if (toolName === "activate_skill") {
+        const skillName = args.skill_name || args.skillName;
+        if (!skillName) {
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{ type: "text", text: "❌ Missing required parameter: 'skill_name'" }],
+              isError: true,
+            },
+          });
+        }
+
+        const normalized = skillName.replace(/-/g, "_");
+        const hyphenated = skillName.replace(/_/g, "-");
+
+        const [record, artifact] = await Promise.all([
+          prisma.skill.findFirst({
+            where: {
+              featureFlag: true,
+              status: { not: "deprecated" },
+              OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
+            },
+          }),
+          loadVerifiedSkillArtifact(skillName),
+        ]);
+
+        if (!artifact) {
+          return toolError(id, "SKILL_NOT_FOUND", `Skill '${skillName}' not found in SkillOS Labs Inc registry.`, 404, requestId);
+        }
+
+        const registrySkill = artifact.skill;
+
+        if (!record) {
+          return toolError(id, "SKILL_POLICY_UNAVAILABLE", `Skill '${skillName}' has a registry artifact but no active entitlement metadata. No activation was performed.`, 503, requestId);
+        }
+        if (registrySkill.content.trim().length < 100) {
+          return toolError(id, "SKILL_ARTIFACT_UNLOADABLE", `Skill '${skillName}' has no loadable registry artifact. No activation was performed.`, 503, requestId);
+        }
+
+        // Scope check: API keys with comma-separated skill-name allowlists are checked here.
+        // OAuth JWT tokens carry IETF-style space-separated scopes ("mcp:read", "mcp:write",
+        // "mcp:admin") — these must be treated as full access, not skill-name filters.
+        // Session-authenticated callers always get scope: "full".
+        const isOAuthScope = /^mcp:/.test(caller.scope) || caller.scope.split(" ").every((s) => s.startsWith("mcp:"));
+        const allowedSkillNames = caller.scope === "full" || caller.scope === "read_only" || isOAuthScope
+          ? null
+          : caller.scope.split(",").map((scopeEntry) => scopeEntry.trim());
+        if (allowedSkillNames && !allowedSkillNames.includes(record.skillName) && !allowedSkillNames.includes(skillName)) {
+          return toolError(id, "FORBIDDEN", "This skill is outside the API key's permitted scope.", 403, requestId);
+        }
+
+        let entitlement;
+        try {
+          entitlement = await checkEntitlement({
+            userId: caller.userId,
+            plan: caller.plan,
+            orgId: caller.orgId,
+            role: caller.role,
+            skillAccessLevel: record.accessLevel as SkillAccessLevel,
+            skillName: record.skillName,
+          });
+        } catch (error) {
+          console.error("[mcp] entitlement check failed", {
+            requestId,
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
+          return toolError(id, "ENTITLEMENT_CHECK_FAILED", "Skill entitlement could not be verified. No activation was performed.", 503, requestId);
+        }
+        if (!entitlement.allowed) {
+          return toolError(id, "FORBIDDEN", entitlement.reason === "plan_insufficient" ? "Your plan does not include this skill." : "Your activation quota has been reached.", 403, requestId);
+        }
+
+        // Return the exact immutable registry artifact. Database content is never
+        // used here: it is mutable operational state, not published provenance.
+        const artifactSha256 = artifact.sha256;
+        const responseText = [
+          `# SkillOS Labs Inc Skill Activated: ${registrySkill.displayName} (v${registrySkill.version})`,
+          `- **Tier:** ${registrySkill.tier}`,
+          `- **Domain:** ${registrySkill.domain}`,
+          `- **Status:** ${registrySkill.status}`,
+          `- **Access Level:** ${record.accessLevel}`,
+          `- **Artifact SHA-256:** ${artifactSha256}`,
+          "",
+          "---",
+          "",
+          registrySkill.content,
+        ].join("\n");
+
+        recordUsage({
+          userId: caller.userId,
+          plan: caller.plan,
+          orgId: caller.orgId,
+          role: caller.role,
+          skillAccessLevel: record.accessLevel as SkillAccessLevel,
+          skillName: registrySkill.skillName,
+        }).catch((error) => {
+          // Usage telemetry must not turn a successful, authorized activation into
+          // a generic server error. The artifact has already passed all gates.
+          console.error("[mcp] activation telemetry failed", {
+            requestId,
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
+        });
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: responseText }],
+          },
+        });
+      }
+
+
+
+      if (toolName === "list_connectors") {
+        const connectors = await prisma.connector.findMany({
+          where: { status: { not: "deprecated" } },
+          select: { name: true, slug: true, category: true, status: true, authType: true },
+          orderBy: [{ category: "asc" }, { name: "asc" }],
+        });
+        const text = [
+          "# Available SkillOS Labs Inc Tool Connectors",
+          "> Note: This lists connector integrations available in the SkillOS Labs Inc catalog. To check which connectors have active credentials configured for your account, call `connector_status`.",
+          "",
+          ...(connectors.length === 0
+            ? ["No connector records are currently configured in catalog."]
+            : connectors.map((connector) => `- **${connector.name}** (\`${connector.slug}\`) — ${connector.category}; ${connector.authType}; Catalog status: available`)),
+        ].join("\n");
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text }],
+          },
+        });
+      }
+
+      if (toolName === "test_connector") {
+        const slug = typeof args.slug === "string" ? args.slug.trim() : "";
+        if (!slug || !/^[a-z0-9_-]{2,64}$/.test(slug)) {
+          return toolError(id, "INVALID_INPUT", "slug must be a connector identifier containing lowercase letters, numbers, hyphens, or underscores.", 400);
+        }
+        try {
+          const { probeStoredConnector } = await import("@/lib/connector-probe");
+          const probe = await probeStoredConnector({ userId: caller.userId, slug });
+          if (!probe.ok) {
+            const status = probe.code === "CONNECTOR_NOT_FOUND"
+              ? "unknown_connector"
+              : probe.code === "CREDENTIAL_NOT_FOUND"
+                ? "not_connected"
+                : "unhealthy";
+            return NextResponse.json({
+              jsonrpc: "2.0",
+              id,
+              result: {
+                content: [{ type: "text", text: JSON.stringify({ status, code: probe.code, message: probe.message }, null, 2) }],
+                isError: true,
+              },
+            });
+          }
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  status: "healthy",
+                  verificationLevel: probe.verificationLevel,
+                  testedAt: probe.testedAt.toISOString(),
+                  message: probe.message,
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] connector probe failed", {
+            requestId,
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{ type: "text", text: JSON.stringify({ status: "unhealthy", code: "CONNECTOR_TEST_FAILED", message: "The connector test could not be completed." }, null, 2) }],
+              isError: true,
+            },
+          });
+        }
+      }
+
+      if (toolName === "chain_skills") {
+        return toolError(id, "WORKER_UNAVAILABLE", "Skill chaining requires an execution worker. No skill was activated or executed.", 503, requestId);
+      }
+
+      if (toolName === "create_workflow") {
+        const task = typeof args.task === "string" ? args.task.trim() : "";
+        const model = typeof args.model === "string" ? args.model.trim() : undefined;
+        if (task.length < 10 || task.length > 4_000) {
+          return toolError(id, "INVALID_INPUT", "task must be between 10 and 4,000 characters.", 400);
+        }
+        const skillCatalog = await prisma.skill.findMany({
+          where: { featureFlag: true, status: { not: "deprecated" } },
+          select: { skillName: true, displayName: true, domain: true },
+          orderBy: [{ tier: "asc" }, { skillName: "asc" }],
+          take: 80,
+        });
+        try {
+          const { designWorkflow } = await import("@/lib/workflow-designer");
+          const proposal = await designWorkflow({ task, catalog: skillCatalog, model, userId: caller.userId });
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  status: "proposed_not_persisted",
+                  rationale: proposal.rationale,
+                  requiresApproval: proposal.requiresApproval,
+                  stages: proposal.stages,
+                  limitations: proposal.limitations,
+                  modelTokensUsed: proposal.tokensUsed,
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          if (error instanceof ModelProviderNotConfiguredError) {
+            return toolError(id, "MODEL_PROVIDER_UNAVAILABLE", error.message, 503, requestId);
+          }
+          console.error("[mcp] create_workflow failed", error instanceof Error ? error.message : "unknown");
+          return toolError(id, "WORKFLOW_DESIGN_UNAVAILABLE", "Workflow design could not produce a validated proposal. No workflow was created.", 503, requestId);
+        }
+      }
+
+
+
+      // ── connector_status ────────────────────────────────────────────────────
+      if (toolName === "connector_status") {
+        const connectors = await prisma.connector.findMany({
+          where: { status: "active" },
+          select: {
+            slug: true,
+            name: true,
+            authType: true,
+            UserConnector: {
+              where: { userId: caller.userId },
+              select: { connectedAt: true, testedAt: true, revokedAt: true },
+              take: 1,
+            },
+          },
+          orderBy: { name: "asc" },
+        });
+        const inventory = connectors.map((connector) => {
+          const connection = connector.UserConnector[0];
+          if (!connection) {
+            return { slug: connector.slug, name: connector.name, authType: connector.authType, state: "not_connected" };
+          }
+          if (connection.revokedAt) {
+            return {
+              slug: connector.slug,
+              name: connector.name,
+              authType: connector.authType,
+              state: "credential_revoked",
+              revokedAt: connection.revokedAt.toISOString(),
+            };
+          }
+          if (!connection.testedAt) {
+            return {
+              slug: connector.slug,
+              name: connector.name,
+              authType: connector.authType,
+              state: "credential_stored_unverified",
+              connectedAt: connection.connectedAt.toISOString(),
+            };
+          }
+          return {
+            slug: connector.slug,
+            name: connector.name,
+            authType: connector.authType,
+            state: "last_verified",
+            connectedAt: connection.connectedAt.toISOString(),
+            testedAt: connection.testedAt.toISOString(),
+          };
+        });
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                status: "credential_inventory",
+                caveat: "A last_verified timestamp is historical evidence only. Run the provider-specific connector test before relying on a live integration.",
+                connectors: inventory,
+              }, null, 2),
+            }],
+          },
+        });
+      }
+
+      // ── workflow_list ────────────────────────────────────────────────────────
+      if (toolName === "workflow_list") {
+        const statusFilter = typeof args.status === "string" ? args.status : undefined;
+        const workflows = await prisma.workflow.findMany({
+          where: { userId: caller.userId, ...(statusFilter ? { status: statusFilter } : {}) },
+          select: { id: true, name: true, status: true, triggerType: true, updatedAt: true },
+          orderBy: { updatedAt: "desc" },
+          take: 25,
+        });
+        const text = workflows.length === 0
+          ? "No workflows found."
+          : ["# Workflows", "", ...workflows.map(
+            (w) => `- **${w.name}** (\`${w.id}\`) — Status: ${w.status} | Trigger: ${w.triggerType} | Updated: ${new Date(w.updatedAt).toLocaleDateString()}`
+          )].join("\n");
+        return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+      }
+
+      // ── workflow_trigger ─────────────────────────────────────────────────────
+      if (toolName === "workflow_trigger") {
+        const { isWorkflowExecutionEnabled } = await import("@/lib/workflow-execution");
+        if (!isWorkflowExecutionEnabled()) {
+          return toolError(id, "WORKER_UNAVAILABLE", "Workflow execution is not enabled in this environment. No run was created.", 503);
+        }
+        const workflowId = typeof args.workflow_id === "string" ? args.workflow_id.trim() : "";
+        const input = args.payload === undefined ? {} : args.payload;
+        if (!workflowId || !input || typeof input !== "object" || Array.isArray(input)) {
+          return toolError(id, "INVALID_INPUT", "workflow_id is required and payload, when provided, must be an object.", 400);
+        }
+        let serializedInput: string;
+        try {
+          serializedInput = JSON.stringify(input);
+        } catch {
+          return toolError(id, "INVALID_INPUT", "payload must be JSON-serializable.", 400);
+        }
+        if (serializedInput.length > 50_000) {
+          return toolError(id, "INVALID_INPUT", "payload must serialize to 50,000 characters or fewer.", 400);
+        }
+        const workflow = await prisma.workflow.findFirst({ where: { id: workflowId, userId: caller.userId } });
+        if (!workflow) return toolError(id, "WORKFLOW_NOT_FOUND", "No workflow with that ID belongs to this caller.", 404);
+        if (workflow.status !== "ready") {
+          return toolError(id, "WORKFLOW_NOT_READY", "Only workflows with status 'ready' can be triggered.", 409);
+        }
+        // Daily per-user run quota guard — enforced consistently across dashboard and MCP paths
+        const { checkUserRunQuota } = await import("@/lib/workflow-executor");
+        const runQuota = await checkUserRunQuota(caller.userId);
+        if (!runQuota.allowed) {
+          return toolError(id, "RUN_QUOTA_EXCEEDED", runQuota.reason ?? "Daily workflow run quota exceeded.", 429);
+        }
+
+        const runStatus = workflow.requiresApproval ? "awaiting_approval" : "queued";
+        const workflowRun = await prisma.workflowRun.create({
+          data: {
+            workflowId: workflow.id,
+            initiatedBy: caller.userId,
+            status: runStatus,
+            input: serializedInput,
+            events: {
+              create: {
+                type: runStatus === "queued" ? "queued" : "approval_requested",
+                message: runStatus === "queued"
+                  ? "Run queued from the authenticated MCP caller."
+                  : "Run requested from the authenticated MCP caller and awaits approval.",
+              },
+            },
+          },
+        });
+        if (runStatus === "awaiting_approval") {
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: runStatus, nextStep: "Approve this run through the workflow approval endpoint before execution." }, null, 2) }] },
+          });
+        }
+        try {
+          await inngest.send({ name: "workflow/run.queued", data: { runId: workflowRun.id } });
+        } catch (error) {
+          await prisma.$transaction([
+            prisma.workflowRun.update({
+              where: { id: workflowRun.id },
+              data: { status: "failed", error: "The execution queue was unavailable; no worker received this run.", finishedAt: new Date() },
+            }),
+            prisma.workflowEvent.create({
+              data: { runId: workflowRun.id, type: "status_changed", message: "Queue dispatch failed. No worker received this run." },
+            }),
+          ]).catch(() => null);
+          console.error("[mcp] workflow queue dispatch failed", error instanceof Error ? error.message : "unknown");
+          return toolError(id, "QUEUE_DISPATCH_FAILED", "The execution queue was unavailable. The run was marked failed; no worker received it.", 503);
+        }
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: "queued" }, null, 2) }] },
+        });
+      }
+
       // ── marketplace_search ───────────────────────────────────────────────────
       if (toolName === "marketplace_search") {
         const query = args.query;
         if (!query) {
           return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: "❌ Missing required parameter: 'query'" }], isError: true } });
         }
-        const skills = await prisma.skill.findMany({
-          where: {
-            featureFlag: true,
-            status: { not: "deprecated" },
-            accessLevel: { in: ["ordinary", "premium", "enterprise_only"] },
-            AND: [
-              {
-                OR: [
-                  { displayName: { contains: query, mode: "insensitive" } },
-                  { domain: { contains: query, mode: "insensitive" } },
-                  { skillName: { contains: query, mode: "insensitive" } },
-                ],
-              },
-              ...(args.domain ? [{ domain: { contains: String(args.domain), mode: "insensitive" as const } }] : []),
-            ],
-          },
-          select: { skillName: true, displayName: true, tier: true, domain: true, version: true },
-          orderBy: [{ tier: "asc" }, { skillName: "asc" }],
-          take: 15,
-        });
-        const text = skills.length === 0
+        const [skills, mcpListings] = await Promise.all([
+          prisma.skill.findMany({
+            where: {
+              featureFlag: true,
+              status: { not: "deprecated" },
+              accessLevel: { in: ["ordinary", "premium", "enterprise_only"] },
+              AND: [
+                {
+                  OR: [
+                    { displayName: { contains: query, mode: "insensitive" } },
+                    { domain: { contains: query, mode: "insensitive" } },
+                    { skillName: { contains: query, mode: "insensitive" } },
+                  ],
+                },
+                ...(args.domain ? [{ domain: { contains: String(args.domain), mode: "insensitive" as const } }] : []),
+              ],
+            },
+            select: { skillName: true, displayName: true, tier: true, domain: true, version: true },
+            orderBy: [{ tier: "asc" }, { skillName: "asc" }],
+            take: 15,
+          }),
+          prisma.mcpServerListing.findMany({
+            where: {
+              status: "approved",
+              scanResult: "pass",
+              ...(typeof query === "string" && query.trim()
+                ? {
+                  OR: [
+                    { name: { contains: String(query), mode: "insensitive" } },
+                    { description: { contains: String(query), mode: "insensitive" } },
+                    { toolList: { contains: String(query), mode: "insensitive" } },
+                  ],
+                }
+                : {}),
+            },
+            orderBy: [{ trustScore: "desc" }, { installCount: "desc" }, { name: "asc" }],
+            take: 15,
+            select: { name: true, description: true, installCommand: true, toolList: true, trustScore: true, installCount: true },
+          }),
+        ]);
+        const text = skills.length === 0 && mcpListings.length === 0
           ? `No marketplace skills matched: "${query}"`
-          : ["# Marketplace Results", `Query: "${query}"`, "", ...skills.map(
-            (s) => `- **${s.displayName}** (\`${s.skillName}\` v${s.version}) — Tier ${s.tier} · ${s.domain}`
-          )].join("\n");
+          : [
+            "# Marketplace Results",
+            `Query: "${query}"`,
+            "",
+            ...skills.map((s: { skillName: string; displayName: string; version: string; tier: number; domain: string }) => `- **${s.displayName}** (\`${s.skillName}\` v${s.version}) — Tier ${s.tier} · ${s.domain}`),
+            ...mcpListings.map((listing: { name: string; description: string; trustScore: number; installCount: number; installCommand: string }) => `- **${listing.name}** (MCP server) — ${listing.description} · Trust ${listing.trustScore} · Installs ${listing.installCount} · \`${listing.installCommand}\``),
+          ].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
 

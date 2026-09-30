@@ -19,6 +19,9 @@ export class PaystackPaymentVerificationError extends Error {
 export interface PaystackSettlement {
   userId: string;
   plan: string;
+  interval: string;
+  amount: number;
+  currency: string;
   alreadyVerified: boolean;
 }
 
@@ -76,7 +79,7 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
   }
 
   if (paymentAttempt.status === "verified") {
-    return { userId: paymentAttempt.userId, plan: paymentAttempt.plan, alreadyVerified: true };
+    return { userId: paymentAttempt.userId, plan: paymentAttempt.plan, interval: paymentAttempt.interval, amount: paymentAttempt.expectedAmount, currency: paymentAttempt.currency, alreadyVerified: true };
   }
 
   const transaction = await verifyPaystackTransaction(reference);
@@ -132,7 +135,7 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
     if (claimedAttempt.count === 0) {
       const latestAttempt = await transactionClient.paymentAttempt.findUniqueOrThrow({ where: { id: paymentAttempt.id } });
       if (latestAttempt.status === "verified") {
-        return { userId: latestAttempt.userId, plan: latestAttempt.plan, alreadyVerified: true };
+        return { userId: latestAttempt.userId, plan: latestAttempt.plan, interval: latestAttempt.interval, amount: latestAttempt.expectedAmount, currency: latestAttempt.currency, alreadyVerified: true };
       }
       throw new PaystackPaymentVerificationError("Payment attempt is no longer eligible for settlement.", "ATTEMPT_NOT_SETTLEABLE");
     }
@@ -162,7 +165,7 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
       },
     });
 
-    return { userId: paymentAttempt.userId, plan: paymentAttempt.plan, alreadyVerified: false };
+    return { userId: paymentAttempt.userId, plan: paymentAttempt.plan, interval: paymentAttempt.interval, amount: paymentAttempt.expectedAmount, currency: paymentAttempt.currency, alreadyVerified: false };
   });
 
   return settlement;

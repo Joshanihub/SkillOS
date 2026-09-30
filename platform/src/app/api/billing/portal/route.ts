@@ -1,71 +1,122 @@
-/**
- * POST /api/billing/portal
- *
- * Creates a Stripe Customer Portal session so users can:
- *   - Update payment method
- *   - View invoice history
- *   - Cancel subscription
- *   - Change plan
- *
- * Returns { url } — the client redirects to the Stripe-hosted portal.
- * After actions, Stripe redirects back to /dashboard/billing.
- *
- * Prerequisite: Customer Portal must be enabled and configured in the
- * Stripe Dashboard → Settings → Billing → Customer Portal.
- */
-
 import { NextRequest, NextResponse } from "next/server";
-import Stripe from "stripe";
 import { auth } from "@/lib/auth";
-import { isBillingEnabled } from "@/lib/billing-availability";
 import { prisma } from "@/lib/prisma";
+import { calculateAddonCost, getActiveAddons } from "@/lib/usage-addons";
 
-function getStripe(): Stripe {
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) throw new Error("STRIPE_SECRET_KEY is not set.");
-  return new Stripe(key, { apiVersion: "2026-08-26.dahlia" });
-}
+export const dynamic = "force-dynamic";
 
-export async function POST(req: NextRequest) {
-  let session;
-  try {
-    session = await auth();
-  } catch {
-    session = null;
-  }
-
+/**
+ * GET /api/billing/portal
+ * Returns comprehensive billing dashboard data for authenticated user.
+ * Includes subscription, invoices, add-ons, usage, and payment methods.
+ */
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const session = await auth().catch(() => null);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
   }
-  if (!isBillingEnabled()) {
-    return NextResponse.json({ error: "Billing is not enabled in this environment", code: "BILLING_DISABLED" }, { status: 503 });
-  }
-
-  const subscription = await prisma.subscription.findUnique({
-    where:  { userId: session.user.id },
-    select: { paymentCustomerId: true, plan: true },
-  });
-
-  if (!subscription?.paymentCustomerId) {
-    return NextResponse.json(
-      { error: "No billing account found. Please upgrade to a paid plan first.", code: "NO_BILLING_ACCOUNT" },
-      { status: 404 },
-    );
-  }
 
   try {
-    const baseUrl = process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000";
-    const stripe  = getStripe();
-
-    const portalSession = await stripe.billingPortal.sessions.create({
-      customer:   subscription.paymentCustomerId,
-      return_url: `${baseUrl}/dashboard/subscription`,
+    const subscription = await prisma.subscription.findUnique({
+      where: { userId: session.user.id },
+      select: {
+        id: true,
+        plan: true,
+        status: true,
+        paymentProvider: true,
+        billingInterval: true,
+        currentPeriodStart: true,
+        currentPeriodEnd: true,
+        cancelAtPeriodEnd: true,
+        pausedAt: true,
+        createdAt: true,
+      },
     });
 
-    return NextResponse.json({ url: portalSession.url });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to create customer portal session";
-    console.error(`[Portal] Error for user=${session.user.id}: ${message}\n`);
-    return NextResponse.json({ error: message, code: "STRIPE_PORTAL_ERROR" }, { status: 500 });
+    const [invoices, activeAddons] = await Promise.all([
+      prisma.invoice.findMany({
+        where: { userId: session.user.id },
+        orderBy: { issuedAt: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          reference: true,
+          plan: true,
+          interval: true,
+          total: true,
+          currency: true,
+          status: true,
+          issuedAt: true,
+          periodStart: true,
+          periodEnd: true,
+        },
+      }),
+      subscription ? getActiveAddons(subscription.id) : Promise.resolve([]),
+    ]);
+
+    const addonCost = subscription ? await calculateAddonCost(subscription.id) : 0;
+
+    // Define plan pricing (in USD)
+    const planPricing: Record<string, Record<string, number>> = {
+      pro: { monthly: 19, annual: 190 },
+      team: { monthly: 79, annual: 790 },
+    };
+
+    const basePriceMonthly = subscription && subscription.plan !== "free"
+      ? (planPricing[subscription.plan]?.[subscription.billingInterval as "monthly" | "annual"] || 0) / 12
+      : 0;
+
+    return NextResponse.json({
+      subscription: subscription ? {
+        plan: subscription.plan,
+        status: subscription.status,
+        billingInterval: subscription.billingInterval,
+        paymentProvider: subscription.paymentProvider,
+        currentPeriodStart: subscription.currentPeriodStart?.toISOString(),
+        currentPeriodEnd: subscription.currentPeriodEnd?.toISOString(),
+        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+        isPaused: subscription.pausedAt !== null,
+        pausedAt: subscription.pausedAt?.toISOString(),
+        createdAt: subscription.createdAt.toISOString(),
+      } : null,
+      pricing: {
+        basePriceMonthly: basePriceMonthly.toFixed(2),
+        addonsCostMonthly: addonCost.toFixed(2),
+        totalMonthly: (basePriceMonthly + addonCost).toFixed(2),
+        currency: "USD",
+      },
+      recentInvoices: invoices.map((invoice) => ({
+        id: invoice.id,
+        reference: invoice.reference,
+        plan: invoice.plan,
+        interval: invoice.interval,
+        amount: (invoice.total / 100).toFixed(2),
+        currency: invoice.currency,
+        status: invoice.status,
+        issuedAt: invoice.issuedAt.toISOString(),
+        periodStart: invoice.periodStart.toISOString(),
+        periodEnd: invoice.periodEnd.toISOString(),
+        downloadUrl: `/api/billing/invoices/${invoice.id}?format=text`,
+      })),
+      activeAddons: activeAddons.map((addon) => ({
+        id: addon.id,
+        type: addon.addonType,
+        quantity: addon.quantity,
+        monthlyPrice: addon.monthlyPriceUsd.toString(),
+      })),
+      actions: {
+        manageSubscription: subscription?.paymentProvider === "paystack" && subscription.status === "active"
+          ? "/api/billing/paystack/manage"
+          : null,
+        upgradeUrl: subscription?.plan === "free" ? "/billing/upgrade" : null,
+        managePaymentMethod: subscription?.paymentProvider === "paystack" ? "/api/billing/portal/payment-methods" : null,
+      },
+    });
+  } catch (error) {
+    console.error(`[Billing Portal] Dashboard fetch failed userId=${session.user.id}\n`);
+    return NextResponse.json(
+      { error: "Failed to fetch billing dashboard.", code: "DASHBOARD_FETCH_FAILED" },
+      { status: 500 }
+    );
   }
 }

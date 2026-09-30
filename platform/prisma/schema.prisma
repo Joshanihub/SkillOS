@@ -68,6 +68,7 @@ model User {
   projectIntelligenceRecords ProjectIntelligenceRecord[]
   founderKnowledgeItems FounderKnowledgeItem[]
   paymentAttempts PaymentAttempt[]
+  invoices        Invoice[]
   aiCallRecords AiCallRecord[]
   onboardingProgress OnboardingProgress?
   approvalRequests ApprovalRequest[]
@@ -77,6 +78,10 @@ model User {
   // OAuth (MCP client authorization)
   oauthAuthCodes    OAuthAuthorizationCode[]
   oauthRefreshTokens OAuthRefreshToken[]
+
+  // Agent layer
+  agentSeats           AgentSeat[]
+  mcpServerListings    McpServerListing[]
 }
 
 
@@ -122,20 +127,24 @@ model Subscription {
   id                   String    @id @default(cuid())
   userId               String    @unique
   plan                 String    @default("free") // "free" | "pro" | "team" | "enterprise"
-  status               String    @default("active") // "active" | "past_due" | "cancelled" | "trialing"
+  status               String    @default("active") // "active" | "past_due" | "cancelled" | "trialing" | "paused"
   // Vertical add-ons (stored as comma-separated string for SQLite; JSON array in Postgres)
   verticalAddons       String    @default("") // "healthcare,fintech,legal"
   paymentProvider      String?   // "stripe" | "paystack" | "lemon_squeezy" | "paddle"
   paymentCustomerId    String?
   paymentSubscriptionId String?
+  billingInterval      String    @default("monthly") // "monthly" | "annual"
   currentPeriodStart   DateTime?
   currentPeriodEnd     DateTime?
+  pausedAt             DateTime? // Timestamp when subscription was paused
   cancelAtPeriodEnd    Boolean   @default(false)
   trialEndsAt          DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  addons UsageAddon[]
 
   @@index([plan])
   @@index([status])
@@ -169,6 +178,60 @@ model PaymentAttempt {
 
   @@index([userId, createdAt])
   @@index([provider, status])
+}
+
+// ─── Invoices ───────────────────────────────────────────────────────────────
+model Invoice {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  reference        String   @unique // Paystack transaction reference or internal invoice #
+  amount           Int      // minor currency unit
+  currency         String   // "USD"
+  
+  plan             String   // "pro" | "team"
+  interval         String   // "monthly" | "annual"
+  
+  issuedAt         DateTime @default(now())
+  periodStart      DateTime
+  periodEnd        DateTime
+  
+  taxRate          Decimal? // For future: 16% VAT in Nigeria
+  subtotal         Int      // minor currency unit
+  tax              Int?     // minor currency unit
+  total            Int      // minor currency unit
+  
+  status           String   @default("issued") // "draft" | "issued" | "paid" | "cancelled" | "refunded"
+  pdfUrl           String?  // CDN URL for downloaded PDF
+  emailSentAt      DateTime?
+  
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  @@index([userId, createdAt])
+  @@index([reference])
+  @@index([status])
+}
+
+// ─── Usage-Based Add-ons ────────────────────────────────────────────────────
+model UsageAddon {
+  id               String   @id @default(cuid())
+  subscriptionId   String
+  subscription     Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  
+  addonType        String   // "extra_mcp_slots" | "priority_support" | "custom_skills"
+  quantity         Int      // Number of additional units
+  monthlyPriceUsd  Decimal  // Price in USD
+  
+  activatedAt      DateTime @default(now())
+  deactivatedAt    DateTime?
+  
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  @@index([subscriptionId])
+  @@index([addonType])
 }
 
 // ─── AI Cost Attribution ────────────────────────────────────────────────────
@@ -405,6 +468,31 @@ model Connector {
 
   @@index([category])
   @@index([status])
+}
+
+// Community MCP servers remain hidden until security scanning and admin review pass.
+model McpServerListing {
+  id             String   @id @default(cuid())
+  authorId       String
+  name           String   @unique
+  description    String
+  repositoryUrl  String?
+  installCommand String
+  toolList       String   @default("[]") // JSON string array of tool names
+  scanResult     String   @default("pending") // pending | pass | fail
+  trustScore     Float    @default(0)
+  status         String   @default("pending") // pending | approved | quarantined
+  installCount   Int      @default(0)
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  quarantineReason String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([status, trustScore])
+  @@index([authorId])
 }
 
 model UserConnector {
@@ -1144,4 +1232,77 @@ model OAuthRefreshToken {
 
   @@index([token, expiresAt])
   @@index([userId])
+}
+
+// ─── Evidence-Based Verification System (Phase 5.1) ─────────────────────────
+//
+// Every evaluation of a skill or deployment produces a structured evidence
+// record. Status is always PASS / FAIL / INCONCLUSIVE — never fabricated.
+// Records are immutable once written (evidenceHash ensures tamper-evidence).
+//
+model EvaluationEvidence {
+  id             String   @id @default(cuid())
+  skillName      String
+  evaluationType String   // sds_validation | execution_test | canary_check | security_scan
+  status         String   // PASS | FAIL | INCONCLUSIVE
+  evidence       String   // JSON — structured evidence payload
+  qualityScore   Int?     // 0-100 when applicable
+  collectedAt    DateTime @default(now())
+  verifiedBy     String   @default("system") // "system" | userId
+  evidenceHash   String   // SHA-256 of (skillName + evaluationType + status + evidence)
+  modelUsed      String?  // model that ran the evaluation, if applicable
+
+  @@index([skillName, evaluationType])
+  @@index([status, collectedAt])
+  @@index([evidenceHash])
+}
+
+// ─── Agent Layer (Phase 4.1) ─────────────────────────────────────────────────
+//
+// Represents a named agent seat in the 24-seat organizational model.
+// Agents are scoped to a user and optionally to an org; they hold a set of
+// skill assignments and configuration.
+//
+model AgentSeat {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  seatCode    String   // e.g. "A01", "A10", "A14"
+  type        String   // architect | security | backend | frontend | qa | devops | evaluation | research | docs | release | data | product | industry | adversarial | reliability | analytics | runtime | knowledge | models
+  description String
+  skills      String   @default("[]") // JSON array of canonical skill names assigned
+  config      String   @default("{}") // JSON — agent-specific configuration
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  executions AgentExecution[]
+
+  @@unique([userId, seatCode])
+  @@index([userId, isActive])
+}
+
+// ─── Agent Execution Records (Phase 4.1) ─────────────────────────────────────
+//
+// Immutable execution record per agent run. Tied to an optional workflow run.
+// Status mirrors WorkflowRun lifecycle for consistency.
+//
+model AgentExecution {
+  id          String    @id @default(cuid())
+  agentId     String
+  workflowId  String?
+  runId       String?   // WorkflowRun.id if this execution was part of a workflow run
+  status      String    @default("running") // running | completed | failed | cancelled
+  context     String    @default("{}") // JSON — task context passed to agent
+  result      String?   // JSON — structured result, null until completion
+  errorDetail String?
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  agent AgentSeat @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, status])
+  @@index([workflowId])
+  @@index([startedAt])
 }

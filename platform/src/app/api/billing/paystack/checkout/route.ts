@@ -9,19 +9,26 @@ import {
   PaystackApiError,
   PaystackConfigurationError,
   type PaystackInterval,
+  type PaystackPaymentChannel,
   type PaystackPlan,
 } from "@/lib/paystack";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-function parseCheckoutRequest(body: unknown): { plan: PaystackPlan; interval: PaystackInterval } | null {
+function parseCheckoutRequest(body: unknown): { plan: PaystackPlan; interval: PaystackInterval; paymentChannel?: PaystackPaymentChannel } | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const candidate = body as Record<string, unknown>;
   const plan = candidate.plan;
   const interval = candidate.interval;
+  const paymentChannel = candidate.paymentChannel;
+
   if ((plan !== "pro" && plan !== "team") || (interval !== "monthly" && interval !== "annual")) return null;
-  return { plan, interval };
+
+  const validChannels: PaystackPaymentChannel[] = ["card", "bank", "ussd", "qr"];
+  if (paymentChannel && !validChannels.includes(paymentChannel as PaystackPaymentChannel)) return null;
+
+  return { plan, interval, paymentChannel: paymentChannel as PaystackPaymentChannel | undefined };
 }
 
 export async function POST(request: NextRequest) {
@@ -33,14 +40,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Paystack billing is not enabled in this environment.", code: "PAYSTACK_BILLING_DISABLED" }, { status: 503 });
   }
 
-  let parsedRequest: { plan: PaystackPlan; interval: PaystackInterval } | null;
+  let parsedRequest: { plan: PaystackPlan; interval: PaystackInterval; paymentChannel?: PaystackPaymentChannel } | null;
   try {
     parsedRequest = parseCheckoutRequest(await request.json());
   } catch {
     return NextResponse.json({ error: "Invalid JSON body", code: "INVALID_REQUEST" }, { status: 400 });
   }
   if (!parsedRequest) {
-    return NextResponse.json({ error: "plan must be pro or team and interval must be monthly or annual.", code: "INVALID_REQUEST" }, { status: 400 });
+    return NextResponse.json({ error: "plan must be pro or team, interval must be monthly or annual, and paymentChannel (if provided) must be card, bank, ussd, or qr.", code: "INVALID_REQUEST" }, { status: 400 });
   }
 
   const user = await prisma.user.findUnique({
@@ -108,11 +115,14 @@ export async function POST(request: NextRequest) {
         planCode: configuration.planCode,
         currency: configuration.currency,
         callbackUrl: getPaystackCallbackUrl(reference),
-        metadata: { skillos_user_id: session.user.id,
+        metadata: {
+          skillos_user_id: session.user.id,
           payment_attempt_id: paymentAttempt.id,
           plan: parsedRequest.plan,
           interval: parsedRequest.interval,
+          paymentChannel: parsedRequest.paymentChannel || "card",
         },
+        channels: parsedRequest.paymentChannel ? [parsedRequest.paymentChannel] : ["card", "bank", "ussd", "qr"],
       });
       await prisma.paymentAttempt.update({ where: { id: paymentAttempt.id }, data: { status: "pending" } });
       return NextResponse.json({ url: transaction.authorizationUrl, reference: transaction.reference });

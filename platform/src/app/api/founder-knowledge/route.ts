@@ -57,3 +57,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Knowledge share could not be queued", code: "KNOWLEDGE_SHARE_FAILED" }, { status: 503 });
   }
 }
+
+export async function DELETE(request: NextRequest): Promise<NextResponse> {
+  const ownerId = await resolveFounderKnowledgeOwnerId(request);
+  if (!ownerId) return NextResponse.json({ error: "Authentication required", code: "AUTH_REQUIRED" }, { status: 401 });
+
+  const itemId = request.nextUrl.searchParams.get("itemId")?.trim();
+  if (!itemId) return NextResponse.json({ error: "itemId is required", code: "INVALID_INPUT" }, { status: 400 });
+
+  const item = await prisma.founderKnowledgeItem.findFirst({ where: { id: itemId, ownerId } });
+  if (!item) return NextResponse.json({ error: "Knowledge item not found", code: "NOT_FOUND" }, { status: 404 });
+
+  await prisma.founderKnowledgeItem.delete({ where: { id: item.id } });
+  return NextResponse.json({ deleted: true, itemId: item.id });
+}
