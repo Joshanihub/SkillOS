@@ -10,12 +10,38 @@ import { validateCommand } from "./commands/validate";
 import { connectorsCommand } from "./commands/connectors";
 import { validateDeploymentCommand } from "./commands/validate-deployment";
 import { activateCommand } from "./commands/activate";
+import { initCommand } from "./commands/init";
+import { displayEnhancedHelp, displayCommandExamples } from "./commands/help";
 
 const program = new Command();
 program
   .name("skillos")
   .description("SkillOS Labs Inc Command Line Interface & Automated MCP Connector")
-  .version("1.3.3");
+  .version("1.3.3")
+  .configureHelp({
+    subcommandTerm: (cmd) => chalk.cyan(cmd.name()),
+  })
+  .addHelpText("after", `\n${chalk.gray("Run")} ${chalk.cyan("skillos help")} ${chalk.gray("for detailed documentation and examples")}\n`);
+
+/* ── init ── */
+program
+  .command("init")
+  .description("Interactive guided setup wizard for first-time users")
+  .action(async () => {
+    await initCommand();
+  });
+
+/* ── help ── */
+program
+  .command("help [command]")
+  .description("Display detailed help with examples")
+  .action(async (command?: string) => {
+    if (command) {
+      displayCommandExamples(command);
+    } else {
+      displayEnhancedHelp();
+    }
+  });
 
 /* ── install / connect ── */
 program
@@ -223,6 +249,41 @@ program
   });
 
 export { createMcpSession, executeMcpTool, McpSession } from "./mcp-client";
+
+// Global error handler for better error messages
+program.exitOverride((err) => {
+  if (err.code === "commander.unknownCommand") {
+    const suggested = program.commands
+      .map((cmd) => cmd.name())
+      .filter((name) => name.includes(err.message.split("'")[1]?.slice(0, 3) || ""));
+
+    console.error(chalk.red(`\n❌ Unknown command: ${err.message.split("'")[1]}\n`));
+
+    if (suggested.length > 0) {
+      console.error(chalk.yellow(`Did you mean one of these?`));
+      suggested.forEach((cmd) => console.error(chalk.cyan(`  skillos ${cmd}`)));
+    }
+
+    console.error(chalk.gray(`\nRun ${chalk.cyan("skillos --help")} to see all available commands\n`));
+    process.exit(1);
+  }
+  throw err;
+});
+
+// Handle uncaught errors gracefully
+process.on("uncaughtException", (error) => {
+  console.error(chalk.red("\n❌ Unexpected error:"), error.message);
+  console.error(chalk.gray("\nPlease report this issue at:"));
+  console.error(chalk.cyan("  https://github.com/Joshanihub/SkillOS/issues\n"));
+  process.exit(1);
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error(chalk.red("\n❌ Unhandled promise rejection:"), reason);
+  console.error(chalk.gray("\nPlease report this issue at:"));
+  console.error(chalk.cyan("  https://github.com/Joshanihub/SkillOS/issues\n"));
+  process.exit(1);
+});
 
 program.parse();
 

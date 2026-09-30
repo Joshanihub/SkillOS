@@ -2,6 +2,12 @@ import chalk from "chalk";
 import fs from "fs";
 import path from "path";
 
+// Dynamic import for ESM module
+async function getOra() {
+  const ora = await import("ora");
+  return ora.default;
+}
+
 export interface ListOptions {
   tier?: string;
   vertical?: string;
@@ -80,8 +86,11 @@ function loadLocalSkills(registryDir: string): SkillListItem[] {
 }
 
 export async function listSkillsCommand(opts: ListOptions): Promise<void> {
+  const ora = await getOra();
   const registryUrl = opts.remote || DEFAULT_REGISTRY_URL;
   let skills: SkillListItem[] = [];
+
+  const spinner = ora("Fetching skills from registry...").start();
 
   try {
     const res = await fetch(`${registryUrl}/api/skills`, {
@@ -92,6 +101,7 @@ export async function listSkillsCommand(opts: ListOptions): Promise<void> {
     if (res.ok) {
       const data = await res.json();
       skills = Array.isArray(data) ? data : data.skills || [];
+      spinner.succeed(`Loaded ${skills.length} skills from ${registryUrl}`);
     } else {
       throw new Error(`HTTP ${res.status}`);
     }
@@ -100,6 +110,12 @@ export async function listSkillsCommand(opts: ListOptions): Promise<void> {
     const localDir = findLocalRegistryDir();
     if (localDir) {
       skills = loadLocalSkills(localDir);
+      spinner.succeed(`Loaded ${skills.length} skills from local registry`);
+    } else {
+      spinner.fail("Could not fetch skills from remote or local registry");
+      console.error(chalk.red("\n❌ Unable to load skills"));
+      console.error(chalk.gray("Make sure you're connected to the internet or have a local registry\n"));
+      process.exit(1);
     }
   }
 
@@ -121,11 +137,12 @@ export async function listSkillsCommand(opts: ListOptions): Promise<void> {
   }
 
   if (skills.length === 0) {
-    console.log(chalk.yellow("No skills found matching filter criteria."));
+    console.log(chalk.yellow("\n⚠️  No skills found matching filter criteria."));
+    console.log(chalk.gray("Try removing filters or check your spelling\n"));
     return;
   }
 
-  console.log(chalk.gray(`Fetching registry from ${registryUrl} …\n`));
+  console.log();
 
   for (const s of skills) {
     const slugStr = chalk.cyan((s.slug || s.name).padEnd(26));
@@ -135,4 +152,5 @@ export async function listSkillsCommand(opts: ListOptions): Promise<void> {
   }
 
   console.log(chalk.bold.green(`\n✓ ${skills.length} skills available`));
+  console.log(chalk.gray(`\nTip: Run ${chalk.cyan(`skillos inspect <skill-name>`)} for details\n`));
 }
