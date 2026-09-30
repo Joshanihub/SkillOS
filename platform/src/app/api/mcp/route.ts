@@ -296,6 +296,62 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: "boardroom_submit",
+    description: "Submit a consequential decision to the Decision Accountability Ledger. Records AI recommendation, human verdict, reasoning, and evidence for alignment calibration.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        context: { type: "string", description: "Decision context (min 10 chars)" },
+        ai_recommendation: { type: "string", enum: ["APPROVE", "REJECT", "DEFER"], description: "AI's recommendation" },
+        ai_reasoning: { type: "string", description: "AI reasoning (min 20 chars)" },
+        ai_confidence: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"], description: "AI confidence level (default MEDIUM)" },
+        evidence_cited: { type: "array", items: { type: "string" }, description: "Evidence sources" },
+        warnings_issued: { type: "array", items: { type: "string" }, description: "Warnings or caveats" },
+        type: { type: "string", description: "Decision type: ROADMAP_CHANGE, BOARDROOM_VERDICT, CONSTITUTIONAL_AMENDMENT, etc." },
+        human_decision: { type: "string", enum: ["APPROVED", "REJECTED", "DEFERRED"], description: "Human verdict (optional)" },
+        human_reason: { type: "string", description: "Human reasoning (required if human_decision provided, min 50 chars)" },
+        human_confidence: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"], description: "Human confidence" },
+        outcome_prediction: { type: "string", description: "Predicted outcome for future calibration" },
+      },
+      required: ["context", "ai_recommendation", "ai_reasoning"],
+    },
+  },
+  {
+    name: "decision_outcome",
+    description: "Record the actual outcome of a decision for alignment calibration. Updates whether AI and human were correct, enabling accountability tracking.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        decision_id: { type: "string", description: "Decision ID from boardroom_submit" },
+        ai_was_correct: { type: "boolean", description: "Was the AI recommendation correct?" },
+        human_was_correct: { type: "boolean", description: "Was the human decision correct?" },
+        outcome_description: { type: "string", description: "What actually happened (min 10 chars)" },
+        lessons_learned: { type: "string", description: "Learnings for future decisions" },
+      },
+      required: ["decision_id", "ai_was_correct", "human_was_correct", "outcome_description"],
+    },
+  },
+  {
+    name: "alignment_calibration",
+    description: "Get alignment statistics between AI recommendations and human decisions across all accountability ledger entries. Shows AI accuracy, human accuracy, and alignment rate.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+    },
+  },
+  {
+    name: "provenance_verify",
+    description: "Verify cryptographic SHA-256 provenance of a skill artifact. Returns fingerprint and optionally validates against expected hash.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        skill_name: { type: "string", description: "Skill to verify" },
+        expected_sha256: { type: "string", description: "Expected SHA-256 hash (optional, for validation)" },
+      },
+      required: ["skill_name"],
+    },
+  },
+  {
     name: "audit_log",
     description: "Read the admin audit trail — who did what, when, and to which resource.",
     inputSchema: {
@@ -2259,6 +2315,234 @@ export async function POST(req: NextRequest) {
             (d) => `## [${d.type}] Recommendation: ${d.aiRecommendation} | Verdict: ${d.humanDecision ?? "Pending"}\n${d.context ? d.context.slice(0, 200) + (d.context.length > 200 ? "…" : "") : "_No context_"}\n_Recorded: ${new Date(d.createdAt).toLocaleDateString()}_`
           )].join("\n\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+      }
+
+      // ── Advanced Decision Accountability Tools ────────────────────────────────
+
+      // ── boardroom_submit ──────────────────────────────────────────────────────
+      if (toolName === "boardroom_submit") {
+        const context = args.context;
+        const aiRecommendation = args.ai_recommendation;
+        const aiReasoning = args.ai_reasoning;
+        const aiConfidence = args.ai_confidence || "MEDIUM";
+        const evidenceCited = Array.isArray(args.evidence_cited) ? args.evidence_cited : [];
+        const warningsIssued = Array.isArray(args.warnings_issued) ? args.warnings_issued : [];
+        const decisionType = args.type || "ROADMAP_CHANGE";
+
+        if (!context || context.length < 10) {
+          return toolError(id, "INVALID_PARAMS", "Decision context must be at least 10 characters.");
+        }
+        if (!aiRecommendation || !["APPROVE", "REJECT", "DEFER"].includes(aiRecommendation)) {
+          return toolError(id, "INVALID_PARAMS", "ai_recommendation must be APPROVE, REJECT, or DEFER.");
+        }
+        if (!aiReasoning || aiReasoning.length < 20) {
+          return toolError(id, "INVALID_PARAMS", "ai_reasoning must be at least 20 characters.");
+        }
+
+        try {
+          const { createDecisionRecordSchema, deriveAccountabilityTriggers, isHumanDecisionAligned } = await import("@/lib/decision-accountability");
+
+          const idempotencyKey = `mcp-decision-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+          const decisionData = {
+            idempotencyKey,
+            type: decisionType,
+            context,
+            aiModel: "mcp-agent-submitted",
+            aiRecommendation,
+            aiReasoning,
+            aiConfidence,
+            aiEvidenceCited: JSON.stringify(evidenceCited),
+            aiWarningsIssued: JSON.stringify(warningsIssued),
+            humanDecision: args.human_decision || "PENDING",
+            humanStatedReason: args.human_reason || undefined,
+            humanDecisionConfidence: args.human_confidence || "MEDIUM",
+            humanOutcomePrediction: args.outcome_prediction || undefined,
+            humanDecidedById: caller.userId,
+            alignedWithAi: args.human_decision ? isHumanDecisionAligned(aiRecommendation, args.human_decision) : false,
+          };
+
+          const decision = await prisma.decisionRecord.create({
+            data: decisionData,
+          });
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  decision_id: decision.id,
+                  idempotency_key: idempotencyKey,
+                  type: decisionType,
+                  ai_recommendation: aiRecommendation,
+                  human_decision: decision.humanDecision,
+                  aligned: decision.alignedWithAi,
+                  recorded_at: decision.createdAt.toISOString(),
+                  message: "Decision recorded in Accountability Ledger. Submit outcome after resolution using decision_outcome.",
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] boardroom_submit failed", error);
+          return toolError(id, "DECISION_SUBMISSION_FAILED", "Failed to submit decision to accountability ledger.", 500, requestId);
+        }
+      }
+
+      // ── decision_outcome ──────────────────────────────────────────────────────
+      if (toolName === "decision_outcome") {
+        const decisionId = args.decision_id;
+        const aiCorrect = args.ai_was_correct;
+        const humanCorrect = args.human_was_correct;
+        const outcomeDescription = args.outcome_description;
+        const learned = args.lessons_learned || "";
+
+        if (!decisionId) {
+          return toolError(id, "INVALID_PARAMS", "decision_id is required.");
+        }
+        if (typeof aiCorrect !== "boolean" || typeof humanCorrect !== "boolean") {
+          return toolError(id, "INVALID_PARAMS", "ai_was_correct and human_was_correct must be boolean.");
+        }
+        if (!outcomeDescription || outcomeDescription.length < 10) {
+          return toolError(id, "INVALID_PARAMS", "outcome_description must be at least 10 characters.");
+        }
+
+        try {
+          const outcomeRecordedAt = new Date();
+          const updated = await prisma.$transaction(async (tx) => {
+            return await tx.decisionRecord.updateMany({
+              where: { id: decisionId, outcomeRecordedAt: null, humanDecidedById: caller.userId },
+              data: {
+                outcomeRecordedAt,
+                outcomeAiWasCorrect: aiCorrect,
+                outcomeHumanWasCorrect: humanCorrect,
+                outcomeDescription,
+                outcomeLearned: learned,
+              },
+            });
+          });
+
+          if (updated.count === 0) {
+            return toolError(id, "OUTCOME_ALREADY_RECORDED", "Outcome already recorded for this decision or decision not found.", 409);
+          }
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  decision_id: decisionId,
+                  outcome_recorded: true,
+                  ai_was_correct: aiCorrect,
+                  human_was_correct: humanCorrect,
+                  recorded_at: outcomeRecordedAt.toISOString(),
+                  message: "Outcome recorded. Alignment calibration updated.",
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] decision_outcome failed", error);
+          return toolError(id, "OUTCOME_RECORDING_FAILED", "Failed to record decision outcome.", 500, requestId);
+        }
+      }
+
+      // ── alignment_calibration ─────────────────────────────────────────────────
+      if (toolName === "alignment_calibration") {
+        try {
+          const [total, aligned, withOutcome, aiCorrect, humanCorrect] = await Promise.all([
+            prisma.decisionRecord.count({
+              where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } },
+            }),
+            prisma.decisionRecord.count({
+              where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, alignedWithAi: true },
+            }),
+            prisma.decisionRecord.count({
+              where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, outcomeRecordedAt: { not: null } },
+            }),
+            prisma.decisionRecord.count({
+              where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, outcomeAiWasCorrect: true },
+            }),
+            prisma.decisionRecord.count({
+              where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, outcomeHumanWasCorrect: true },
+            }),
+          ]);
+
+          const alignmentRate = total > 0 ? ((aligned / total) * 100).toFixed(1) : "N/A";
+          const aiAccuracy = withOutcome > 0 ? ((aiCorrect / withOutcome) * 100).toFixed(1) : "N/A";
+          const humanAccuracy = withOutcome > 0 ? ((humanCorrect / withOutcome) * 100).toFixed(1) : "N/A";
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  total_decisions: total,
+                  aligned_decisions: aligned,
+                  alignment_rate: `${alignmentRate}%`,
+                  decisions_with_outcome: withOutcome,
+                  ai_accuracy: `${aiAccuracy}%`,
+                  human_accuracy: `${humanAccuracy}%`,
+                  ai_correct_count: aiCorrect,
+                  human_correct_count: humanCorrect,
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] alignment_calibration failed", error);
+          return toolError(id, "CALIBRATION_FAILED", "Failed to compute alignment calibration.", 500, requestId);
+        }
+      }
+
+      // ── provenance_verify ─────────────────────────────────────────────────────
+      if (toolName === "provenance_verify") {
+        const skillName = args.skill_name;
+        const expectedSha256 = args.expected_sha256;
+
+        if (!skillName) {
+          return toolError(id, "INVALID_PARAMS", "skill_name is required.");
+        }
+
+        try {
+          const { loadVerifiedSkillArtifact } = await import("@/lib/skill-reader");
+          const artifact = await loadVerifiedSkillArtifact(skillName);
+
+          if (!artifact) {
+            return toolError(id, "SKILL_NOT_FOUND", `Skill '${skillName}' not found or failed provenance check.`, 404);
+          }
+
+          const match = expectedSha256 ? artifact.sha256 === expectedSha256 : null;
+
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  skill_name: skillName,
+                  sha256_fingerprint: artifact.sha256,
+                  content_length: artifact.skill.content?.length || 0,
+                  verification: expectedSha256 ? (match ? "MATCH" : "MISMATCH") : "NOT_VERIFIED",
+                  expected: expectedSha256 || null,
+                  message: match === false
+                    ? "⚠️ PROVENANCE MISMATCH: Artifact content differs from expected fingerprint."
+                    : "✅ Cryptographic provenance verified.",
+                }, null, 2),
+              }],
+            },
+          });
+        } catch (error) {
+          console.error("[mcp] provenance_verify failed", error);
+          return toolError(id, "PROVENANCE_VERIFICATION_FAILED", "Failed to verify cryptographic provenance.", 500, requestId);
+        }
       }
 
       // ── audit_log ────────────────────────────────────────────────────────────
