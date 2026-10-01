@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { CheckCircle, CircleNotch, Circle, X } from "@phosphor-icons/react";
+import { useState, useEffect } from "react";
+import { CheckCircle, CircleNotch, Circle, X, Confetti, Sparkle } from "@phosphor-icons/react";
 import styles from "./Dashboard.module.css";
 
 interface OnboardingChecklistProps {
@@ -11,12 +11,30 @@ interface OnboardingChecklistProps {
   skillActivated: boolean;
 }
 
-export function OnboardingChecklist({ apiKeyCreated, registryOpened, skillActivated }: OnboardingChecklistProps): React.JSX.Element | null {
+export function OnboardingChecklist({
+  apiKeyCreated,
+  registryOpened,
+  skillActivated
+}: OnboardingChecklistProps): React.JSX.Element | null {
   const [dismissed, setDismissed] = useState(false);
   const [recordingRegistry, setRecordingRegistry] = useState(false);
   const [dismissing, setDismissing] = useState(false);
+  const [showCelebration, setShowCelebration] = useState(false);
+
   const completedCount = [apiKeyCreated, registryOpened, skillActivated].filter(Boolean).length;
-  if (dismissed || completedCount === 3) return null;
+  const wasJustCompleted = completedCount === 3 && !dismissed;
+
+  useEffect(() => {
+    if (wasJustCompleted) {
+      setShowCelebration(true);
+      const timer = setTimeout(() => {
+        setDismissed(true);
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [wasJustCompleted]);
+
+  if (dismissed && !showCelebration) return null;
 
   async function recordRegistryOpen(): Promise<void> {
     setRecordingRegistry(true);
@@ -47,29 +65,204 @@ export function OnboardingChecklist({ apiKeyCreated, registryOpened, skillActiva
   }
 
   return (
-    <section className={styles.onboarding} aria-labelledby="onboarding-title">
+    <section
+      className={`${styles.onboarding} ${showCelebration ? styles.onboardingComplete : ""}`}
+      aria-labelledby="onboarding-title"
+      style={{
+        animation: "slideDown 0.5s cubic-bezier(0.16, 1, 0.3, 1)",
+      }}
+    >
+      {showCelebration && (
+        <div className={styles.celebrationOverlay}>
+          <Confetti size={32} weight="fill" style={{ color: "#4ade80" }} />
+          <h3>🎉 Setup Complete!</h3>
+          <p>You're ready to use SkillOS Labs Inc</p>
+        </div>
+      )}
+
       <div className={styles.onboardingHeader}>
-        <div><h2 id="onboarding-title">Get started</h2><p>{completedCount} of 3 independently tracked steps complete. Do them in any order; your plan does not affect this checklist.</p></div>
-        <button type="button" className={styles.onboardingDismiss} onClick={dismissChecklist} disabled={dismissing} aria-busy={dismissing} aria-label="Dismiss onboarding checklist">{dismissing ? <CircleNotch size={18} className="animate-spin" /> : <X size={18} />}</button>
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+            <Sparkle size={20} weight="fill" style={{ color: "var(--accent)" }} />
+            <h2 id="onboarding-title">Get Started</h2>
+          </div>
+          <p>
+            {completedCount} of 3 steps complete • Do them in any order
+          </p>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+          {/* Progress indicator */}
+          <div style={{ display: "flex", gap: 4 }}>
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: "50%",
+                  background: i < completedCount ? "var(--accent)" : "var(--border-subtle)",
+                  transition: "all 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
+                  transform: i < completedCount ? "scale(1.2)" : "scale(1)",
+                }}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className={styles.onboardingDismiss}
+            onClick={dismissChecklist}
+            disabled={dismissing}
+            aria-busy={dismissing}
+            aria-label="Dismiss onboarding checklist"
+            style={{
+              transition: "all 0.2s",
+            }}
+          >
+            {dismissing ? (
+              <CircleNotch size={18} className="animate-spin" />
+            ) : (
+              <X size={18} />
+            )}
+          </button>
+        </div>
       </div>
+
       <ol className={styles.onboardingList}>
-        <ChecklistItem complete={apiKeyCreated} title="Create an API key" description="Create a key before connecting the SkillOS Labs Inc MCP server to your AI tool." href="/dashboard/api-keys" linkLabel="Open API keys" />
+        <ChecklistItem
+          complete={apiKeyCreated}
+          title="Create an API key"
+          description="Connect the SkillOS Labs Inc MCP server to your AI tool"
+          href="/dashboard/api-keys"
+          linkLabel="Open API keys"
+          icon="🔑"
+        />
+
         <li className={styles.onboardingItem}>
           <StepIcon complete={registryOpened} />
-          <div><strong>Browse the registry</strong><p>Review the available skills and their access tiers.</p>
-            {registryOpened ? <span className={styles.onboardingDone}>Opened</span> : <button type="button" className="btn btn--secondary btn--sm" onClick={recordRegistryOpen} disabled={recordingRegistry}>{recordingRegistry ? <><CircleNotch size={14} className="animate-spin" /> Opening…</> : "Browse skills"}</button>}
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+              <span style={{ fontSize: "1.25rem" }}>📚</span>
+              <strong>Browse the registry</strong>
+            </div>
+            <p>Review 53 available skills across 5 tiers</p>
+            {registryOpened ? (
+              <span className={styles.onboardingDone}>
+                <CheckCircle size={14} weight="fill" />
+                Completed
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={recordRegistryOpen}
+                disabled={recordingRegistry}
+                style={{
+                  transition: "all 0.2s",
+                }}
+              >
+                {recordingRegistry ? (
+                  <>
+                    <CircleNotch size={14} className="animate-spin" />
+                    Opening…
+                  </>
+                ) : (
+                  "Browse skills"
+                )}
+              </button>
+            )}
           </div>
         </li>
-        <ChecklistItem complete={skillActivated} title="Activate a skill" description="Marks complete whenever SkillOS Labs Inc records a real activation — it does not need to be done last." href="/marketplace" linkLabel="Choose a skill" />
+
+        <ChecklistItem
+          complete={skillActivated}
+          title="Activate a skill"
+          description="Try activating any skill to see it in action"
+          href="/marketplace"
+          linkLabel="Choose a skill"
+          icon="⚡"
+        />
       </ol>
+
+      <style jsx>{`
+        @keyframes slideDown {
+          from {
+            opacity: 0;
+            transform: translateY(-20px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+      `}</style>
     </section>
   );
 }
 
-function ChecklistItem({ complete, title, description, href, linkLabel }: { complete: boolean; title: string; description: string; href: string; linkLabel: string }): React.JSX.Element {
-  return <li className={styles.onboardingItem}><StepIcon complete={complete} /><div><strong>{title}</strong><p>{description}</p>{complete ? <span className={styles.onboardingDone}>Completed</span> : <Link href={href} className="btn btn--secondary btn--sm">{linkLabel}</Link>}</div></li>;
+function ChecklistItem({
+  complete,
+  title,
+  description,
+  href,
+  linkLabel,
+  icon
+}: {
+  complete: boolean;
+  title: string;
+  description: string;
+  href: string;
+  linkLabel: string;
+  icon: string;
+}): React.JSX.Element {
+  return (
+    <li className={styles.onboardingItem}>
+      <StepIcon complete={complete} />
+      <div>
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+          <span style={{ fontSize: "1.25rem" }}>{icon}</span>
+          <strong>{title}</strong>
+        </div>
+        <p>{description}</p>
+        {complete ? (
+          <span className={styles.onboardingDone}>
+            <CheckCircle size={14} weight="fill" />
+            Completed
+          </span>
+        ) : (
+          <Link
+            href={href}
+            className="btn btn--secondary btn--sm"
+            style={{
+              transition: "all 0.2s",
+            }}
+          >
+            {linkLabel}
+          </Link>
+        )}
+      </div>
+    </li>
+  );
 }
 
 function StepIcon({ complete }: { complete: boolean }): React.JSX.Element {
-  return complete ? <CheckCircle size={24} weight="fill" className={styles.onboardingComplete} aria-label="Completed" /> : <Circle size={24} className={styles.onboardingPending} aria-label="Not completed" />;
+  return complete ? (
+    <CheckCircle
+      size={24}
+      weight="fill"
+      className={styles.onboardingComplete}
+      aria-label="Completed"
+      style={{
+        animation: complete ? "scaleIn 0.3s cubic-bezier(0.16, 1, 0.3, 1)" : "none",
+      }}
+    />
+  ) : (
+    <Circle
+      size={24}
+      className={styles.onboardingPending}
+      aria-label="Not completed"
+    />
+  );
 }
+

@@ -13,7 +13,7 @@ Production status, capability counts, and deployment claims in this file are his
 
 | Layer | Status | Notes |
 |-------|--------|-------|
-| Registry | ✅ 50 skills across 5 tiers | Tier 0–4, SDS v1.1 |
+| Registry | ✅ 53 skills across 5 tiers | Tier 0–4, SDS v1.1 (added Finance, Tourism, Hospitality specialists) |
 | CLI | `skillos-cli` v1.3.3 in the local manifest; npm publication not re-verified | `npx -y skillos-cli@latest` |
 | MCP Runtime | ✅ Live at `/api/mcp` | stdio + HTTP/SSE transport |
 | Web Platform | ✅ Next.js 16.3.3, deployed on Vercel | v6.0 |
@@ -53,7 +53,7 @@ On September 30, 2026, the production database was accidentally reset due to acc
 
 ```
 SkillOS Labs Inc/
-├── registry/          50 skills (tier-0 to tier-4), SDS v1.1 YAML+Markdown
+├── registry/          53 skills (tier-0 to tier-4), SDS v1.1 YAML+Markdown
 ├── runtime/           MCP stdio server (Node.js)
 ├── cli/               CLI v1.3.2 — activate, list, inspect, validate, connectors
 │   └── src/commands/  activate.ts, list.ts, inspect.ts, validate.ts,

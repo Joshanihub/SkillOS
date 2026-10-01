@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Industry Verticals — SkillOS Labs Inc",
     description:
-      "50 specialist AI skills across healthcare, fintech, legal, cybersecurity, education, government, manufacturing, agriculture, logistics, energy, real estate, and media.",
+      "53+ specialist AI skills across healthcare, fintech, legal, cybersecurity, education, government, manufacturing, agriculture, logistics, energy, real estate, tourism, hospitality, and media.",
   },
 };
 
@@ -202,7 +202,7 @@ export default async function VerticalsPage() {
               marginBottom: "var(--space-4)",
             }}
           >
-            50 Skills · 12+ Industry Verticals
+            53+ Skills · 12+ Industry Verticals
           </p>
           <h1
             style={{

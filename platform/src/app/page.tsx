@@ -134,7 +134,7 @@ export default async function HomePage() {
 
             <p className="hero__subtitle">
               SkillOS Labs Inc turns expert practice into a structured operating system for agents.
-              Research with receipts, route work safely, and keep you in control at the moment that matters.
+              Research with receipts, route work safely, and keep a human in control at the moment that matters.
             </p>
 
             <div className="hero__cta">

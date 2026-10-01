@@ -2531,3 +2531,414 @@ hr {
 .quota-bar__fill--danger {
   background: var(--red);
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Enhanced Mobile Responsiveness & Cross-Browser Compatibility
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ─── Tablet and Below (≤768px) ───────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .container {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+
+  .hero__frame {
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .hero__content {
+    text-align: center;
+  }
+
+  .hero__cta {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .hero__cta .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .hero__visual {
+    order: -1;
+    height: 300px;
+  }
+
+  .stats-bar {
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-3);
+  }
+
+  .feature-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Navigation mobile */
+  .nav__menu {
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  /* Dashboard mobile fixes */
+  .dashboardHeader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .headerActions {
+    flex-direction: column;
+  }
+
+  .headerActions .btn {
+    width: 100%;
+  }
+
+  .quotaGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .activityLayout {
+    flex-direction: column;
+  }
+
+  .appGrid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Marketplace filters */
+  .marketplace__filters {
+    flex-direction: column;
+  }
+
+  .marketplace__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ─── Mobile Phones (≤480px) ──────────────────────────────────────────────── */
+@media (max-width: 480px) {
+  :root {
+    --text-xs: 0.6875rem;
+    /* 11px */
+    --text-sm: 0.8125rem;
+    /* 13px */
+    --text-base: 0.9375rem;
+    /* 15px */
+    --space-1: 0.125rem;
+    --space-2: 0.25rem;
+    --space-3: 0.5rem;
+    --space-4: 0.75rem;
+  }
+
+  body {
+    font-size: var(--text-base);
+  }
+
+  .hero__title {
+    font-size: clamp(1.75rem, 8vw, 2.5rem);
+    line-height: 1.2;
+  }
+
+  .hero__subtitle {
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+
+  .stats-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .stat-item {
+    padding: var(--space-3);
+  }
+
+  .stat-item__value {
+    font-size: var(--text-xl);
+  }
+
+  .skill-card {
+    padding: var(--space-4);
+  }
+
+  .vertical-card {
+    padding: var(--space-4);
+  }
+
+  /* Button sizing */
+  .btn {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+  }
+
+  .btn--lg {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  /* Code blocks */
+  .code-block {
+    font-size: 0.75rem;
+  }
+
+  /* Tables - make scrollable */
+  .table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Forms - prevent iOS zoom */
+  input,
+  select,
+  textarea,
+  button {
+    font-size: 16px !important;
+  }
+}
+
+/* ─── Touch Device Optimizations ──────────────────────────────────────────── */
+@media (hover: none) and (pointer: coarse) {
+
+  /* Larger tap targets */
+  .btn,
+  button,
+  a[role="button"] {
+    min-height: 44px;
+    min-width: 44px;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  /* Active states instead of hover */
+  .btn:active {
+    transform: scale(0.98);
+    transition: transform 0.1s ease;
+  }
+
+  .btn:hover {
+    transform: none;
+  }
+
+  .skill-card:active {
+    transform: translateY(2px);
+  }
+
+  /* Remove hover states that don't work on touch */
+  .nav__link:hover {
+    background: transparent;
+  }
+}
+
+/* ─── Safe Area Insets (Notched Devices) ──────────────────────────────────── */
+@supports (padding: max(0px)) {
+  body {
+    padding-left: max(0px, env(safe-area-inset-left));
+    padding-right: max(0px, env(safe-area-inset-right));
+    padding-bottom: max(0px, env(safe-area-inset-bottom));
+  }
+
+  .nav {
+    padding-left: max(var(--space-6), calc(var(--space-6) + env(safe-area-inset-left)));
+    padding-right: max(var(--space-6), calc(var(--space-6) + env(safe-area-inset-right)));
+  }
+}
+
+/* ─── Reduced Motion ──────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .hero__visual canvas {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* ─── Browser-Specific Fixes ──────────────────────────────────────────────── */
+
+/* Safari backdrop-filter support */
+@supports (-webkit-backdrop-filter: blur(10px)) {
+
+  .hero__visual::before,
+  .modal__backdrop {
+    -webkit-backdrop-filter: blur(100px);
+    backdrop-filter: blur(100px);
+  }
+}
+
+/* Firefox scrollbar styling */
+@supports (scrollbar-width: thin) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-subtle) transparent;
+  }
+}
+
+/* Prevent text size adjustment on iOS */
+html {
+  -webkit-text-size-adjust: 100%;
+  -moz-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Fix iOS input zoom */
+@media screen and (max-width: 768px) {
+
+  select,
+  textarea,
+  input[type="text"],
+  input[type="password"],
+  input[type="datetime"],
+  input[type="datetime-local"],
+  input[type="date"],
+  input[type="month"],
+  input[type="time"],
+  input[type="week"],
+  input[type="number"],
+  input[type="email"],
+  input[type="url"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="color"] {
+    font-size: 16px;
+  }
+}
+
+/* ─── High Contrast Mode ──────────────────────────────────────────────────── */
+@media (prefers-contrast: high) {
+  :root {
+    --border-subtle: #666;
+    --border-default: #444;
+    --text-tertiary: #999;
+    --text-secondary: #ccc;
+  }
+
+  .btn {
+    border-width: 2px;
+  }
+
+  .skill-card,
+  .feature-card {
+    border-width: 2px;
+  }
+}
+
+/* ─── Dark Mode Improvements ──────────────────────────────────────────────── */
+@media (prefers-color-scheme: dark) {
+  html {
+    color-scheme: dark;
+  }
+
+  /* Ensure proper contrast in dark mode */
+  img:not([src*=".svg"]) {
+    opacity: 0.9;
+  }
+}
+
+/* ─── Print Styles ────────────────────────────────────────────────────────── */
+@media print {
+
+  .nav,
+  .footer,
+  .btn,
+  .cookie-consent,
+  .skip-link {
+    display: none !important;
+  }
+
+  body {
+    background: white;
+    color: black;
+  }
+
+  a {
+    text-decoration: underline;
+  }
+
+  a[href]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
+    color: #666;
+  }
+}
+
+/* ─── Landscape Phone Optimization ────────────────────────────────────────── */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hero {
+    min-height: auto;
+    padding: var(--space-8) 0;
+  }
+
+  .hero__visual {
+    height: 250px;
+  }
+
+  .modal {
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+}
+
+/* ─── Focus Visible (Accessibility) ───────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* ─── Overflow Handling ───────────────────────────────────────────────────── */
+.container,
+.main {
+  min-width: 0;
+  /* Prevent flex items from overflowing */
+}
+
+pre,
+code {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  word-break: break-word;
+}
+
+table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+/* ─── Loading States ──────────────────────────────────────────────────────── */
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg,
+      var(--surface-1) 0%,
+      var(--surface-2) 50%,
+      var(--surface-1) 100%);
+  background-size: 1000px 100%;
+  animation: shimmer 2s infinite;
+}

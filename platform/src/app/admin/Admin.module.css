@@ -10,8 +10,10 @@
   .adminLayout {
     grid-template-columns: 1fr;
   }
+
   .adminSidebar {
-    display: none; /* Add mobile drawer in future */
+    display: none;
+    /* Add mobile drawer in future */
   }
 }
 
@@ -508,4 +510,68 @@
   font-size: var(--text-sm);
   color: var(--text-secondary);
   margin: 0;
+}
+
+/* Mobile responsiveness for admin dashboard */
+@media (max-width: 1024px) {
+  .layout {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .sidebarHeader {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .navItem {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+  }
+
+  .main {
+    padding: var(--space-6) var(--space-4);
+  }
+
+  .pageHeader {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .main {
+    padding: var(--space-4) var(--space-3);
+  }
+
+  .pageTitle {
+    font-size: var(--text-xl);
+  }
+
+  .pageSubtitle {
+    font-size: var(--text-xs);
+  }
+
+  /* Make table scrollable horizontally */
+  table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  thead,
+  tbody,
+  tr,
+  th,
+  td {
+    display: table;
+    width: 100%;
+  }
 }
