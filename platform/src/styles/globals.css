@@ -1453,7 +1453,7 @@ pre,
 .marquee__track {
   display: inline-flex;
   gap: var(--space-4);
-  animation: marqueeScroll 30s linear infinite;
+  animation: marqueeScroll 60s linear infinite;
 }
 
 .marquee__track:hover {
@@ -1481,6 +1481,16 @@ pre,
   font-size: var(--text-sm);
   color: var(--text-secondary);
   white-space: nowrap;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.marquee__item:hover {
+  background: var(--surface-2);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+  transform: translateY(-2px);
+}
 }
 
 /* ─── Prose / Skill Detail ───────────────────────────────────────────────────── */

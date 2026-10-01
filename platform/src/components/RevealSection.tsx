@@ -58,51 +58,38 @@ export function RevealSection({
     };
 
     switch (variant) {
-      case "up":    fromVars.y = 48; break;
-      case "left":  fromVars.x = -48; break;
+      case "up": fromVars.y = 48; break;
+      case "left": fromVars.x = -48; break;
       case "right": fromVars.x = 48; break;
       case "scale": fromVars.scale = 0.9; break;
     }
 
     const targets: HTMLElement[] = stagger ? Array.from(el.children) as HTMLElement[] : [el];
-    // GSAP writes these properties inline while a reveal is running. Preserve
-    // the caller's original styles so React Strict Mode cleanup cannot strand
-    // a section at the animation's invisible starting state.
-    const originalInlineStyles = targets.map((target) => ({
-      target,
-      opacity: target.style.opacity,
-      transform: target.style.transform,
-    }));
 
-    let anim: gsap.core.Tween | undefined;
     const trigger = ScrollTrigger.create({
       trigger: el,
       start: "top 85%",
       once: true,
       onEnter: () => {
-        anim = gsap.from(targets, {
+        gsap.from(targets, {
           ...fromVars,
           stagger: stagger ? 0.1 : 0,
+          clearProps: "all", // Clear inline styles after animation completes
         });
       },
     });
 
     return () => {
       trigger.kill();
-      anim?.kill();
-      originalInlineStyles.forEach(({ target, opacity, transform }) => {
-        target.style.opacity = opacity;
-        target.style.transform = transform;
-      });
+      // Let GSAP clearProps handle cleanup
     };
   }, [variant, delay, duration, stagger]);
 
   // CSS class for prefers-reduced-motion fallback
-  const cssClass = `reveal${
-    variant === "left"  ? " reveal--left"  :
-    variant === "right" ? " reveal--right" :
-    variant === "scale" ? " reveal--scale" : ""
-  }`;
+  const cssClass = `reveal${variant === "left" ? " reveal--left" :
+      variant === "right" ? " reveal--right" :
+        variant === "scale" ? " reveal--scale" : ""
+    }`;
 
   return (
     <div

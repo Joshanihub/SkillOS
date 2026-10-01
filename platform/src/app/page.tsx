@@ -201,13 +201,18 @@ export default async function HomePage() {
       {/* ── MARQUEE — skill names scrolling ──────────────────────────────────── */}
       {allSkills.length > 0 && (
         <div style={{ borderBottom: "1px solid var(--border-subtle)", padding: "var(--space-4) 0" }}>
-          <div className="marquee" aria-hidden="true">
+          <div className="marquee" aria-label="All available skills">
             <div className="marquee__track">
               {[...allSkills, ...allSkills].map((s, i) => (
-                <span key={i} className="marquee__item">
+                <Link
+                  key={`${s.slug}-${i}`}
+                  href={`/skills/${s.slug}`}
+                  className="marquee__item"
+                  style={{ textDecoration: 'none' }}
+                >
                   <span className={`marquee__dot marquee__dot--tier-${s.tier}`} />
                   {s.displayName}
-                </span>
+                </Link>
               ))}
             </div>
           </div>
