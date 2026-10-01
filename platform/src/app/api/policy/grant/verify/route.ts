@@ -7,7 +7,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/db';
+import { prisma } from '@/lib/prisma';
 import { sha256 } from '@/lib/agent-passport/crypto';
 import { z } from 'zod';
 
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
     // Parse request
     const body = await request.json();
     const validationResult = VerifyGrantSchema.safeParse(body);
-    
+
     if (!validationResult.success) {
       return NextResponse.json(
         {

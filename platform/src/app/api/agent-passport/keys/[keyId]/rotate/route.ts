@@ -7,18 +7,17 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
-import { prisma } from '@/lib/db';
+import { auth } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
 import { generateKeyPair } from '@/lib/agent-passport/crypto';
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { keyId: string } }
+  { params }: { params: Promise<{ keyId: string }> }
 ) {
   try {
     // Authenticate
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json(
         { error: 'Authentication required', code: 'UNAUTHORIZED' },
@@ -34,7 +33,7 @@ export async function POST(
       );
     }
 
-    const { keyId } = params;
+    const { keyId } = await params;
 
     // Find existing key
     const oldKey = await prisma.ed25519KeyPair.findUnique({
@@ -89,17 +88,16 @@ export async function POST(
     // Log rotation
     await prisma.adminAuditLog.create({
       data: {
-        userId: session.user.id,
+        adminId: session.user.id,
         action: 'key_rotated',
-        resourceType: 'ed25519_keypair',
-        resourceId: oldKey.id,
-        details: {
-          oldKeyId: keyId,
+        targetType: 'ed25519_keypair',
+        targetId: oldKey.id,
+        before: JSON.stringify({ oldKeyId: keyId }),
+        after: JSON.stringify({
           newKeyId,
           purpose: oldKey.purpose,
-        },
+        }),
         ipAddress: request.headers.get('x-forwarded-for') || undefined,
-        userAgent: request.headers.get('user-agent') || undefined,
       },
     });
 

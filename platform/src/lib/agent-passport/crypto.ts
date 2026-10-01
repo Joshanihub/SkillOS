@@ -24,18 +24,18 @@ import { webcrypto } from 'node:crypto';
 export interface Ed25519KeyPair {
   /** Private key (32 bytes) - MUST be kept secret */
   privateKey: Uint8Array;
-  
+
   /** Public key (32 bytes) - can be shared */
   publicKey: Uint8Array;
-  
+
   /** Key identifier for rotation tracking */
   keyId: string;
-  
+
   /** Creation timestamp */
   createdAt: Date;
-  
+
   /** Expiration timestamp (for rotation) */
-  expiresAt?: Date;
+  expiresAt?: Date | null;
 }
 
 /**
@@ -44,10 +44,10 @@ export interface Ed25519KeyPair {
 interface JWTHeader {
   /** Algorithm identifier */
   alg: 'EdDSA';
-  
+
   /** Token type */
   typ: 'JWT';
-  
+
   /** Key ID (for key rotation) */
   kid: string;
 }
@@ -65,7 +65,7 @@ export async function generateKeyPair(keyId: string): Promise<Ed25519KeyPair> {
     },
     true, // extractable
     ['sign', 'verify']
-  );
+  ) as CryptoKeyPair; // Ed25519 always returns a keypair
 
   // Export as raw bytes for storage
   const privateKeyBytes = await webcrypto.subtle.exportKey('pkcs8', keypair.privateKey);
@@ -94,7 +94,7 @@ async function importPrivateKey(privateKeyBytes: Uint8Array): Promise<CryptoKey>
     0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
     0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
   ]);
-  
+
   const pkcs8 = new Uint8Array(pkcs8Header.length + privateKeyBytes.length);
   pkcs8.set(pkcs8Header, 0);
   pkcs8.set(privateKeyBytes, pkcs8Header.length);
@@ -119,7 +119,7 @@ async function importPublicKey(publicKeyBytes: Uint8Array): Promise<CryptoKey> {
     0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65,
     0x70, 0x03, 0x21, 0x00,
   ]);
-  
+
   const spki = new Uint8Array(spkiHeader.length + publicKeyBytes.length);
   spki.set(spkiHeader, 0);
   spki.set(publicKeyBytes, spkiHeader.length);
@@ -144,12 +144,12 @@ async function importPublicKey(publicKeyBytes: Uint8Array): Promise<CryptoKey> {
  * - Remove padding =
  */
 function base64urlEncode(data: Uint8Array | string): string {
-  const bytes = typeof data === 'string' 
+  const bytes = typeof data === 'string'
     ? new TextEncoder().encode(data)
     : data;
-  
+
   const base64 = Buffer.from(bytes).toString('base64');
-  
+
   return base64
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
@@ -162,12 +162,12 @@ function base64urlEncode(data: Uint8Array | string): string {
 function base64urlDecode(encoded: string): Uint8Array {
   // Convert back to standard base64
   let base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
-  
+
   // Add padding if needed
   while (base64.length % 4 !== 0) {
     base64 += '=';
   }
-  
+
   return new Uint8Array(Buffer.from(base64, 'base64'));
 }
 
@@ -191,20 +191,20 @@ export async function signJWT<T extends Record<string, unknown>>(
   // Encode header and payload
   const encodedHeader = base64urlEncode(JSON.stringify(header));
   const encodedPayload = base64urlEncode(JSON.stringify(payload));
-  
+
   // Sign: header.payload
   const signingInput = `${encodedHeader}.${encodedPayload}`;
   const signingInputBytes = new TextEncoder().encode(signingInput);
-  
+
   const privateKey = await importPrivateKey(keypair.privateKey);
   const signatureBytes = await webcrypto.subtle.sign(
     'Ed25519',
     privateKey,
     signingInputBytes
   );
-  
+
   const encodedSignature = base64urlEncode(new Uint8Array(signatureBytes));
-  
+
   return `${signingInput}.${encodedSignature}`;
 }
 
@@ -226,24 +226,24 @@ export async function verifyJWT<T extends Record<string, unknown>>(
     }
 
     const [encodedHeader, encodedPayload, encodedSignature] = parts;
-    
+
     // Decode header and payload
     const headerJson = new TextDecoder().decode(base64urlDecode(encodedHeader));
     const payloadJson = new TextDecoder().decode(base64urlDecode(encodedPayload));
-    
+
     const header = JSON.parse(headerJson) as JWTHeader;
     const payload = JSON.parse(payloadJson) as T;
-    
+
     // Verify algorithm
     if (header.alg !== 'EdDSA') {
       return null;
     }
-    
+
     // Verify signature
     const signingInput = `${encodedHeader}.${encodedPayload}`;
     const signingInputBytes = new TextEncoder().encode(signingInput);
     const signatureBytes = base64urlDecode(encodedSignature);
-    
+
     const cryptoPublicKey = await importPublicKey(publicKey);
     const valid = await webcrypto.subtle.verify(
       'Ed25519',
@@ -251,11 +251,11 @@ export async function verifyJWT<T extends Record<string, unknown>>(
       signatureBytes,
       signingInputBytes
     );
-    
+
     if (!valid) {
       return null;
     }
-    
+
     return { header, payload };
   } catch {
     return null;
@@ -276,7 +276,7 @@ export function extractKeyId(token: string): string | null {
 
     const headerJson = new TextDecoder().decode(base64urlDecode(parts[0]));
     const header = JSON.parse(headerJson) as JWTHeader;
-    
+
     return header.kid || null;
   } catch {
     return null;
@@ -295,10 +295,10 @@ export async function sha256(data: string | Uint8Array): Promise<string> {
   const bytes = typeof data === 'string'
     ? new TextEncoder().encode(data)
     : data;
-  
+
   const hashBuffer = await webcrypto.subtle.digest('SHA-256', bytes);
   const hashArray = new Uint8Array(hashBuffer);
-  
+
   // Convert to hex string
   return Array.from(hashArray)
     .map(b => b.toString(16).padStart(2, '0'))
@@ -326,11 +326,11 @@ export function constantTimeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) {
     return false;
   }
-  
+
   let result = 0;
   for (let i = 0; i < a.length; i++) {
     result |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
-  
+
   return result === 0;
 }

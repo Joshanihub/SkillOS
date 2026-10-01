@@ -8,8 +8,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { auth } from '@/lib/auth';
 import { collectEvidence } from '@/lib/agent-passport/evidence';
 import type { CollectEvidenceRequest } from '@/lib/agent-passport/evidence';
 import { z } from 'zod';
@@ -49,7 +48,7 @@ const CollectEvidenceSchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     // Authenticate
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json(
         { error: 'Authentication required', code: 'UNAUTHORIZED' },
@@ -60,7 +59,7 @@ export async function POST(request: NextRequest) {
     // Parse request
     const body = await request.json();
     const validationResult = CollectEvidenceSchema.safeParse(body);
-    
+
     if (!validationResult.success) {
       return NextResponse.json(
         {
@@ -96,7 +95,7 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('[evidence-collect] Collection error:', error);
-    
+
     // Check for specific errors
     if (error instanceof Error) {
       if (error.message.includes('not found')) {
@@ -112,7 +111,7 @@ export async function POST(request: NextRequest) {
         );
       }
     }
-    
+
     return NextResponse.json(
       { error: 'Internal server error', code: 'INTERNAL_ERROR' },
       { status: 500 }

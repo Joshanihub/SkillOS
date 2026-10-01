@@ -7,9 +7,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
-import { prisma } from '@/lib/db';
+import { auth } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
 import { generateKeyPair } from '@/lib/agent-passport/crypto';
 import { z } from 'zod';
 
@@ -24,7 +23,7 @@ const GenerateKeySchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     // Authenticate
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json(
         { error: 'Authentication required', code: 'UNAUTHORIZED' },
@@ -43,7 +42,7 @@ export async function POST(request: NextRequest) {
     // Parse request
     const body = await request.json();
     const validationResult = GenerateKeySchema.safeParse(body);
-    
+
     if (!validationResult.success) {
       return NextResponse.json(
         {
@@ -83,17 +82,16 @@ export async function POST(request: NextRequest) {
     // Log key generation
     await prisma.adminAuditLog.create({
       data: {
-        userId: session.user.id,
+        adminId: session.user.id,
         action: 'key_generated',
-        resourceType: 'ed25519_keypair',
-        resourceId: keyRecord.id,
-        details: {
+        targetType: 'ed25519_keypair',
+        targetId: keyRecord.id,
+        after: JSON.stringify({
           keyId,
           purpose,
           expiresAt: expiresAt?.toISOString(),
-        },
+        }),
         ipAddress: request.headers.get('x-forwarded-for') || undefined,
-        userAgent: request.headers.get('user-agent') || undefined,
       },
     });
 
@@ -122,7 +120,7 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     // Authenticate
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json(
         { error: 'Authentication required', code: 'UNAUTHORIZED' },

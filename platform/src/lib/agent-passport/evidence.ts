@@ -10,14 +10,14 @@
  * - Portable: can be exported and verified externally
  */
 
-import { prisma } from '@/lib/db';
+import { prisma } from '@/lib/prisma';
 import { sha256, signJWT, generateSecureId } from './crypto';
 import type {
   EvidenceReceipt,
   ExecutionOutcome,
   MoneyAmount,
-  Ed25519KeyPair,
 } from './types';
+import type { Ed25519KeyPair } from '@prisma/client';
 
 /**
  * Evidence collection request
@@ -25,16 +25,16 @@ import type {
 export interface CollectEvidenceRequest {
   /** Decision ID that authorized this action */
   decisionId: string;
-  
+
   /** Passport JTI used */
   passportJti: string;
-  
+
   /** Capability executed */
   capability: string;
-  
+
   /** Resource accessed */
   resource: string;
-  
+
   /** Request details (will be hashed, not stored) */
   request: {
     method: string;
@@ -42,7 +42,7 @@ export interface CollectEvidenceRequest {
     body?: unknown;
     headers?: Record<string, string>;
   };
-  
+
   /** Model involvement (if applicable) */
   model?: {
     id: string;
@@ -54,24 +54,24 @@ export interface CollectEvidenceRequest {
       [key: string]: unknown;
     };
   };
-  
+
   /** Result details (will be hashed, not stored) */
   result?: {
     artifact?: unknown;
     size?: number;
   };
-  
+
   /** Approval reference (if required) */
   approvalId?: string;
-  
+
   /** Outcome */
   outcome: ExecutionOutcome;
   outcomeReason?: string;
   errorCode?: string;
-  
+
   /** Cost */
   cost?: MoneyAmount;
-  
+
   /** Timing */
   startedAt: Date;
   completedAt: Date;
@@ -264,7 +264,7 @@ async function generateRequestFingerprint(request: {
   if (request.headers) {
     for (const [key, value] of Object.entries(request.headers)) {
       const lowerKey = key.toLowerCase();
-      
+
       // Skip sensitive headers
       if (
         lowerKey.includes('authorization') ||
@@ -275,7 +275,7 @@ async function generateRequestFingerprint(request: {
       ) {
         continue;
       }
-      
+
       safeHeaders[key] = value;
     }
   }
@@ -286,7 +286,7 @@ async function generateRequestFingerprint(request: {
     path: request.path,
     headers: safeHeaders,
     bodyType: request.body ? typeof request.body : 'none',
-    bodySize: request.body 
+    bodySize: request.body
       ? (typeof request.body === 'string' ? request.body.length : JSON.stringify(request.body).length)
       : 0,
   };
@@ -319,11 +319,11 @@ export async function verifyReceiptSignature(
     };
 
     const receiptString = JSON.stringify(receiptData, Object.keys(receiptData).sort());
-    
+
     // Note: Full verification would require the signing key ID
     // This is a simplified check
     const expectedHash = await sha256(receiptString);
-    
+
     return receipt.signature.length === 64; // Basic sanity check
   } catch {
     return false;

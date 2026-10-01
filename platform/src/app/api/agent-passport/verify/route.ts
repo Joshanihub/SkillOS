@@ -8,7 +8,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/db';
+import { prisma } from '@/lib/prisma';
 import { verifyPassport } from '@/lib/agent-passport/verify';
 import { z } from 'zod';
 
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     // Parse request
     const body = await request.json();
     const validationResult = VerifyPassportSchema.safeParse(body);
-    
+
     if (!validationResult.success) {
       return NextResponse.json(
         {
@@ -44,10 +44,10 @@ export async function POST(request: NextRequest) {
         where: { keyId },
         select: { publicKey: true, isActive: true, expiresAt: true },
       });
-      
+
       if (!key?.isActive) return null;
       if (key.expiresAt && key.expiresAt < new Date()) return null;
-      
+
       return key.publicKey;
     };
 
@@ -57,11 +57,11 @@ export async function POST(request: NextRequest) {
         where: { jti },
         select: { isRevoked: true, revocationEpoch: true },
       });
-      
+
       if (!passportRecord) return false;
       if (passportRecord.isRevoked) return true;
       if (passportRecord.revocationEpoch && issuedAt < passportRecord.revocationEpoch) return true;
-      
+
       return false;
     };
 

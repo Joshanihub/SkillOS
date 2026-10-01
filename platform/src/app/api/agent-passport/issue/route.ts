@@ -8,9 +8,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
-import { prisma } from '@/lib/db';
+import { auth } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
 import { issuePassport } from '@/lib/agent-passport/issue';
 import { verifyPassport } from '@/lib/agent-passport/verify';
 import { sha256 } from '@/lib/agent-passport/crypto';
@@ -60,7 +59,7 @@ const IssuePassportSchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     // Authenticate
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json(
         { error: 'Authentication required', code: 'UNAUTHORIZED' },
@@ -71,7 +70,7 @@ export async function POST(request: NextRequest) {
     // Parse and validate request
     const body = await request.json();
     const validationResult = IssuePassportSchema.safeParse(body);
-    
+
     if (!validationResult.success) {
       return NextResponse.json(
         {
@@ -113,7 +112,7 @@ export async function POST(request: NextRequest) {
     // Get policy bundle if specified
     let policyHash = 'default';
     let policyName = 'Default Policy';
-    
+
     if (issueRequest.policyBundleId) {
       const policyBundle = await prisma.policyBundle.findUnique({
         where: { id: issueRequest.policyBundleId },
@@ -212,11 +211,11 @@ export async function POST(request: NextRequest) {
         where: { jti },
         select: { isRevoked: true, revocationEpoch: true },
       });
-      
+
       if (!passport) return false;
       if (passport.isRevoked) return true;
       if (passport.revocationEpoch && issuedAt < passport.revocationEpoch) return true;
-      
+
       return false;
     };
 
@@ -230,7 +229,7 @@ export async function POST(request: NextRequest) {
         publicKey: signingKey.publicKey,
         keyId: signingKey.keyId,
         createdAt: signingKey.createdAt,
-        expiresAt: signingKey.expiresAt || undefined,
+        expiresAt: signingKey.expiresAt ?? null,
       },
       'skillos-platform', // audience
       policyHash,

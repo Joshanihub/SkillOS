@@ -8,9 +8,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
-import { prisma } from '@/lib/db';
+import { auth } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
 import type { RevokePassportRequest } from '@/lib/agent-passport/types';
 import { z } from 'zod';
 
@@ -23,7 +22,7 @@ const RevokePassportSchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     // Authenticate
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json(
         { error: 'Authentication required', code: 'UNAUTHORIZED' },
@@ -34,7 +33,7 @@ export async function POST(request: NextRequest) {
     // Parse request
     const body = await request.json();
     const validationResult = RevokePassportSchema.safeParse(body);
-    
+
     if (!validationResult.success) {
       return NextResponse.json(
         {
@@ -107,18 +106,17 @@ export async function POST(request: NextRequest) {
     // Log revocation in audit trail
     await prisma.adminAuditLog.create({
       data: {
-        userId: session.user.id,
+        adminId: session.user.id,
         action: 'passport_revoked',
-        resourceType: 'agent_passport',
-        resourceId: passport.id,
-        details: {
+        targetType: 'agent_passport',
+        targetId: passport.id,
+        after: JSON.stringify({
           jti,
           reason,
           revokeChain,
           revokedCount,
-        },
+        }),
         ipAddress: request.headers.get('x-forwarded-for') || undefined,
-        userAgent: request.headers.get('user-agent') || undefined,
       },
     });
 

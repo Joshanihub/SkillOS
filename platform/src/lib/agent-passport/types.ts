@@ -23,19 +23,19 @@
  * 
  * Never use boolean authorization - explicit states enable audit clarity
  */
-export type AuthorizationDecision = 
-  | 'ALLOW' 
-  | 'DENY' 
-  | 'REQUIRE_APPROVAL' 
+export type AuthorizationDecision =
+  | 'ALLOW'
+  | 'DENY'
+  | 'REQUIRE_APPROVAL'
   | 'INCONCLUSIVE';
 
 /**
  * Execution outcome states for evidence receipts
  */
-export type ExecutionOutcome = 
-  | 'COMPLETED' 
-  | 'FAILED' 
-  | 'NOT_EXECUTED' 
+export type ExecutionOutcome =
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'NOT_EXECUTED'
   | 'INCONCLUSIVE';
 
 /**
@@ -81,25 +81,25 @@ export interface MoneyAmount {
 export interface PassportConstraints {
   /** RFC 3339 timestamp - hard expiry, no grace period */
   expiresAt: string;
-  
+
   /** Maximum spend across all actions using this passport */
   maxSpend?: MoneyAmount;
-  
+
   /** Maximum number of actions (decremented per execution) */
   maxActions?: number;
-  
+
   /** Actions that require explicit human approval */
   humanApprovalRequired?: Capability[];
-  
+
   /** Rate limit: max actions per time window */
   rateLimit?: {
     actions: number;
     windowSeconds: number;
   };
-  
+
   /** IP address constraints (CIDR notation) */
   allowedIpRanges?: string[];
-  
+
   /** Time-of-day restrictions (ISO 8601 duration format) */
   allowedTimeWindows?: Array<{
     startTime: string; // HH:MM
@@ -114,16 +114,16 @@ export interface PassportConstraints {
 export interface AgentIdentity {
   /** Unique agent identifier (UUID) */
   id: string;
-  
+
   /** Agent display name */
   name: string;
-  
+
   /** MCP client ID or SDK client identifier */
   clientId: string;
-  
+
   /** Agent version (semantic versioning) */
   version: string;
-  
+
   /** Platform identifier (e.g., "cursor", "claude-desktop", "skillos-sdk") */
   platform: string;
 }
@@ -134,10 +134,10 @@ export interface AgentIdentity {
 export interface DelegationReference {
   /** Parent passport JTI (JWT ID) */
   jti: string;
-  
+
   /** Parent passport signature (for verification) */
   signature: string;
-  
+
   /** Parent issuer (for chain validation) */
   issuer: string;
 }
@@ -148,22 +148,22 @@ export interface DelegationReference {
 export interface JWTStandardClaims {
   /** Issuer - SkillOS organization ID */
   iss: string;
-  
+
   /** Subject - human or service principal ID */
   sub: string;
-  
+
   /** Audience - target service or resource */
   aud: string;
-  
+
   /** Issued at (Unix timestamp) */
   iat: number;
-  
+
   /** Expiration time (Unix timestamp) */
   exp: number;
-  
+
   /** Not before (Unix timestamp) */
   nbf?: number;
-  
+
   /** JWT ID - unique identifier for this passport */
   jti: string;
 }
@@ -176,39 +176,39 @@ export interface JWTStandardClaims {
 export interface PassportCustomClaims {
   /** Agent identification */
   agent: AgentIdentity;
-  
+
   /** Human-readable task or purpose */
   purpose: string;
-  
+
   /** Granted capabilities (domain.action format) */
   capabilities: Capability[];
-  
+
   /** Authorized resource scopes */
   resources: ResourceScope[];
-  
+
   /** Execution constraints */
   constraints: PassportConstraints;
-  
+
   /** Immutable policy hash (SHA-256 of policy document) */
   policyVersion: string;
-  
+
   /** Chain of parent delegations (empty for root) */
   delegationChain: DelegationReference[];
-  
+
   /** Revocation epoch - passports issued before this are invalid */
   revocationEpoch?: number;
-  
+
   /** Optional metadata for audit context */
   metadata?: {
     /** Issuer context (e.g., "web-ui", "api", "cli") */
     issuerContext?: string;
-    
+
     /** IP address of delegation request */
     requestIp?: string;
-    
+
     /** User agent string */
     userAgent?: string;
-    
+
     /** Tags for filtering/search */
     tags?: string[];
   };
@@ -217,7 +217,7 @@ export interface PassportCustomClaims {
 /**
  * Complete Agent Passport token claims
  */
-export type PassportClaims = JWTStandardClaims & PassportCustomClaims;
+export type PassportClaims = JWTStandardClaims & PassportCustomClaims & Record<string, unknown>;
 
 /**
  * Signed Agent Passport (compact JWT string)
@@ -236,21 +236,21 @@ export type SignedPassport = string;
 export interface PassportVerificationResult {
   /** Verification succeeded */
   valid: boolean;
-  
+
   /** Decoded claims (only present if valid) */
   claims?: PassportClaims;
-  
+
   /** Verification failure reason */
   error?: PassportVerificationError;
-  
+
   /** Additional context */
   metadata?: {
     /** Time taken for verification (ms) */
     verificationTimeMs: number;
-    
+
     /** Revocation check performed */
     revocationChecked: boolean;
-    
+
     /** Policy hash matched */
     policyVerified: boolean;
   };
@@ -278,16 +278,16 @@ export type PassportVerificationError =
 export interface AuthorizationRequest {
   /** Signed passport token */
   passport: SignedPassport;
-  
+
   /** Capability being requested */
   capability: Capability;
-  
+
   /** Target resource */
   resource: ResourceScope;
-  
+
   /** Human-readable intent description */
   intent: string;
-  
+
   /** Optional context data (not used for authorization decision) */
   context?: Record<string, unknown>;
 }
@@ -298,26 +298,26 @@ export interface AuthorizationRequest {
 export interface AuthorizationResponse {
   /** Decision outcome */
   decision: AuthorizationDecision;
-  
+
   /** Unique decision ID (for evidence linking) */
   decisionId: string;
-  
+
   /** Reason for decision */
   reason: string;
-  
+
   /** Grant token (only for ALLOW decision) */
   grant?: ExecutionGrant;
-  
+
   /** Approval request ID (only for REQUIRE_APPROVAL) */
   approvalRequestId?: string;
-  
+
   /** Policy that governed this decision */
   policyReference: {
     hash: string;
     version: string;
     name: string;
   };
-  
+
   /** Timestamp of decision */
   timestamp: string;
 }
@@ -331,16 +331,16 @@ export interface AuthorizationResponse {
 export interface ExecutionGrant {
   /** Unique grant identifier */
   id: string;
-  
+
   /** Grant type */
   type: 'SINGLE_USE' | 'TIME_LIMITED' | 'COUNT_LIMITED';
-  
+
   /** Expiration timestamp (RFC 3339) */
   expiresAt: string;
-  
+
   /** Remaining uses (for COUNT_LIMITED) */
   remainingUses?: number;
-  
+
   /** Signature to prevent tampering */
   signature: string;
 }
@@ -351,57 +351,78 @@ export interface ExecutionGrant {
  * Append-only, immutable audit record linking authorization to execution
  */
 export interface EvidenceReceipt {
-  /** Unique receipt identifier */
+  /** Database primary key */
   id: string;
-  
+
+  /** Unique receipt identifier (human-readable) */
+  receiptId: string;
+
   /** Link to authorization decision */
   decisionId: string;
-  
+
   /** Passport JTI used for authorization */
   passportJti: string;
-  
+
   /** Policy hash at time of execution */
   policyHash: string;
-  
+
   /** Capability executed */
   capability: Capability;
-  
+
   /** Resource accessed */
   resource: ResourceScope;
-  
+
   /** Provider/tool request fingerprint (SHA-256, no secrets) */
   requestFingerprint: string;
-  
+
+  /** HTTP method or action type */
+  requestMethod?: string;
+
+  /** Request path or endpoint */
+  requestPath?: string;
+
   /** Model identifier (if AI model was involved) */
   modelId?: string;
-  
+
+  /** Model provider (if applicable) */
+  modelProvider?: string;
+
   /** Model configuration hash (temperature, tokens, etc.) */
   modelConfigHash?: string;
-  
+
   /** Result artifact reference (content hash, not content) */
   resultArtifactHash?: string;
-  
+
+  /** Size of result (bytes) */
+  resultSize?: number;
+
   /** Human approval reference (if required) */
   approvalId?: string;
-  
+
   /** Execution outcome */
   outcome: ExecutionOutcome;
-  
+
   /** Outcome reason/description */
   outcomeReason?: string;
-  
+
+  /** Error code (if failed) */
+  errorCode?: string;
+
   /** Cost incurred (if applicable) */
   cost?: MoneyAmount;
-  
+
   /** Execution start timestamp */
   startedAt: string;
-  
+
   /** Execution completion timestamp */
   completedAt: string;
-  
+
+  /** Duration in milliseconds */
+  durationMs?: number;
+
   /** Receipt signature (Ed25519) */
   signature: string;
-  
+
   /** Receipt creation timestamp */
   createdAt: string;
 }
@@ -412,25 +433,28 @@ export interface EvidenceReceipt {
 export interface IssuePassportRequest {
   /** Agent receiving the delegation */
   agent: Omit<AgentIdentity, 'id'>; // ID assigned by server
-  
+
   /** Purpose of delegation */
   purpose: string;
-  
+
   /** Capabilities to grant */
   capabilities: Capability[];
-  
+
   /** Resource scopes */
   resources: ResourceScope[];
-  
+
   /** Constraints */
   constraints: Omit<PassportConstraints, 'expiresAt'> & {
     /** Duration in seconds (server calculates expiresAt) */
     durationSeconds: number;
   };
-  
+
+  /** Optional policy bundle ID */
+  policyBundleId?: string;
+
   /** Parent passport (if delegating) */
   parentPassport?: SignedPassport;
-  
+
   /** Optional metadata */
   metadata?: PassportCustomClaims['metadata'];
 }
@@ -441,10 +465,10 @@ export interface IssuePassportRequest {
 export interface RevokePassportRequest {
   /** Passport JTI to revoke */
   jti: string;
-  
+
   /** Reason for revocation */
   reason: string;
-  
+
   /** Also revoke all child delegations */
   revokeChain?: boolean;
 }

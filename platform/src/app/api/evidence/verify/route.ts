@@ -8,7 +8,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/db';
+import { prisma } from '@/lib/prisma';
 import { verifyReceiptSignature } from '@/lib/agent-passport/evidence';
 import type { EvidenceReceipt } from '@/lib/agent-passport/types';
 import { z } from 'zod';
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     // Parse request
     const body = await request.json();
     const validationResult = VerifyReceiptSchema.safeParse(body);
-    
+
     if (!validationResult.success) {
       return NextResponse.json(
         {
@@ -106,18 +106,18 @@ export async function POST(request: NextRequest) {
       {
         ...providedReceipt,
         id: '',
-        requestMethod: null,
-        requestPath: null,
-        modelId: null,
-        modelProvider: null,
-        modelConfigHash: null,
-        resultArtifactHash: null,
-        resultSize: null,
-        approvalId: null,
-        outcomeReason: null,
-        errorCode: null,
-        cost: null,
-        durationMs: null,
+        requestMethod: undefined,
+        requestPath: undefined,
+        modelId: undefined,
+        modelProvider: undefined,
+        modelConfigHash: undefined,
+        resultArtifactHash: undefined,
+        resultSize: undefined,
+        approvalId: undefined,
+        outcomeReason: undefined,
+        errorCode: undefined,
+        cost: undefined,
+        durationMs: undefined,
         signature,
         createdAt: new Date().toISOString(),
       },

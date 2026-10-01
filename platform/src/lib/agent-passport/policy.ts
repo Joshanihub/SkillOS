@@ -5,7 +5,7 @@
  * Returns explicit typed decisions: ALLOW | DENY | REQUIRE_APPROVAL | INCONCLUSIVE
  */
 
-import { prisma } from '@/lib/db';
+import { prisma } from '@/lib/prisma';
 import { verifyPassport, hasCapability, isResourceInScope, requiresApproval } from './verify';
 import { generateSecureId, sha256, signJWT } from './crypto';
 import type {
@@ -15,8 +15,8 @@ import type {
   ExecutionGrant,
   PassportClaims,
   SignedPassport,
-  Ed25519KeyPair,
 } from './types';
+import type { Ed25519KeyPair } from '@prisma/client';
 
 /**
  * Policy evaluation context
@@ -24,13 +24,13 @@ import type {
 interface PolicyContext {
   /** IP address of the request */
   requestIp?: string;
-  
+
   /** User agent string */
   userAgent?: string;
-  
+
   /** Current time (for rate limit checks) */
   timestamp?: Date;
-  
+
   /** Additional context data */
   metadata?: Record<string, unknown>;
 }
@@ -56,7 +56,7 @@ export async function authorize(
 ): Promise<AuthorizationResponse> {
   const startTime = Date.now();
   const now = context.timestamp || new Date();
-  
+
   try {
     // Step 1: Verify passport
     const lookupPublicKey = async (keyId: string) => {
@@ -64,10 +64,10 @@ export async function authorize(
         where: { keyId },
         select: { publicKey: true, isActive: true, expiresAt: true },
       });
-      
+
       if (!key?.isActive) return null;
       if (key.expiresAt && key.expiresAt < now) return null;
-      
+
       return key.publicKey;
     };
 
@@ -76,11 +76,11 @@ export async function authorize(
         where: { jti },
         select: { isRevoked: true, revocationEpoch: true },
       });
-      
+
       if (!passport) return false;
       if (passport.isRevoked) return true;
       if (passport.revocationEpoch && issuedAt < passport.revocationEpoch) return true;
-      
+
       return false;
     };
 
@@ -155,7 +155,7 @@ export async function authorize(
 
     // Step 6: Check if human approval required
     const needsApproval = requiresApproval(claims, request.capability) ||
-                          policyBundle?.requiresApproval.includes(request.capability);
+      policyBundle?.requiresApproval.includes(request.capability);
 
     if (needsApproval) {
       return await createApprovalRequiredResponse(
@@ -174,7 +174,7 @@ export async function authorize(
 
   } catch (error) {
     console.error('[policy-authorize] Unexpected error:', error);
-    
+
     // Return INCONCLUSIVE on unexpected errors (never fail open)
     return {
       decision: 'INCONCLUSIVE',
@@ -560,7 +560,7 @@ async function storePolicyDecision(data: {
       capability: data.capability,
       resource: data.resource,
       intent: data.intent,
-      context: data.context,
+      context: (data.context || {}) as any, // Prisma InputJsonValue compatibility
       decision: data.decision,
       reason: data.reason,
       policyBundleId: data.policyBundleId,
