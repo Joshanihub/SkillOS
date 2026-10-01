@@ -24,7 +24,7 @@ import type {
   EvidenceReceipt,
   MoneyAmount,
 } from '@/lib/agent-passport/types';
-import { authorizeRequest } from '@/lib/agent-passport/policy';
+import { authorize } from '@/lib/agent-passport/policy';
 import { collectEvidence } from '@/lib/agent-passport/evidence';
 import { sha256 } from '@/lib/agent-passport/crypto';
 
@@ -56,22 +56,22 @@ export type GitHubCapability =
 export interface GitHubOperation {
   /** Capability being exercised */
   capability: GitHubCapability;
-  
+
   /** Target resource (e.g., "repository:owner/repo") */
   resource: string;
-  
+
   /** Human-readable intent */
   intent: string;
-  
+
   /** GitHub API method */
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
-  
+
   /** GitHub API endpoint */
   endpoint: string;
-  
+
   /** Request payload */
   payload?: Record<string, unknown>;
-  
+
   /** GitHub authentication token */
   githubToken: string;
 }
@@ -82,20 +82,20 @@ export interface GitHubOperation {
 export interface GitHubOperationResult<T = unknown> {
   /** Success flag */
   success: boolean;
-  
+
   /** Response data */
   data?: T;
-  
+
   /** Error details */
   error?: {
     code: string;
     message: string;
     statusCode?: number;
   };
-  
+
   /** Evidence receipt */
   evidence: EvidenceReceipt;
-  
+
   /** Rate limit information */
   rateLimit?: {
     limit: number;
@@ -163,7 +163,7 @@ export class GitHubProviderAdapter {
         },
       };
 
-      const authResponse = await authorizeRequest(authRequest);
+      const authResponse = await authorize(authRequest, this.policyContext);
 
       // Step 2: Handle authorization decision
       if (authResponse.decision === 'DENY') {
@@ -373,9 +373,6 @@ export class GitHubProviderAdapter {
       })
     );
 
-    // Compute result artifact hash
-    const resultArtifactHash = await sha256(JSON.stringify(responseData));
-
     // Estimate cost (GitHub doesn't charge per API call, but rate limits matter)
     const cost: MoneyAmount = {
       currency: 'RATE_LIMIT_UNITS',
@@ -397,7 +394,7 @@ export class GitHubProviderAdapter {
       },
       model: undefined, // No AI model involved
       result: {
-        hash: resultArtifactHash,
+        artifact: responseData,
         size: JSON.stringify(responseData).length,
       },
       approvalId: undefined,
