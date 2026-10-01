@@ -560,18 +560,11 @@
   }
 
   /* Make table scrollable horizontally */
-  table {
-    display: block;
+  .tableContainer {
     overflow-x: auto;
-    white-space: nowrap;
   }
 
-  thead,
-  tbody,
-  tr,
-  th,
-  td {
-    display: table;
-    width: 100%;
+  .dataTable {
+    min-width: 600px;
   }
 }
