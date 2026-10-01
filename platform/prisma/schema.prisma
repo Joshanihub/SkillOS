@@ -82,6 +82,9 @@ model User {
   // Agent layer
   agentSeats           AgentSeat[]
   mcpServerListings    McpServerListing[]
+  
+  // Agent Passport (VISION-001)
+  registeredAgents     AgentRegistration[] @relation("AgentOwner")
 }
 
 
@@ -1116,6 +1119,11 @@ model ApprovalRequest {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // Agent Passport relations
+  policyDecisions PolicyDecision[] @relation("PolicyApprovalRequest")
+  evidenceReceipts EvidenceReceipt[] @relation("ReceiptApprovalRequest")
+  policyApprovalRequests PolicyApprovalRequest[] @relation("PolicyApprovalParent")
+
   @@index([sessionId, status])
   @@index([userId, status])
   @@index([deploymentId, action, status])
@@ -1303,3 +1311,287 @@ model AgentExecution {
   @@index([status, startedAt])
   @@index([workflowId])
 }
+
+// ─── Agent Passport Models ───────────────────────────────────────────────────
+// VISION-001: Model Certification Authority
+// Evidence-native authorization plane for agents
+
+model Ed25519KeyPair {
+  id           String    @id @default(cuid())
+  keyId        String    @unique // Key identifier for JWT kid claim
+  privateKey   Bytes     // 32-byte Ed25519 private key (encrypted at rest)
+  publicKey    Bytes     // 32-byte Ed25519 public key
+  purpose      String    // "passport_signing" | "receipt_signing" | "delegation"
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime? // For key rotation
+  rotatedAt    DateTime?
+  rotatedToKeyId String?
+  
+  // Relations
+  issuedPassports AgentPassport[] @relation("PassportSigningKey")
+  evidenceReceipts EvidenceReceipt[] @relation("ReceiptSigningKey")
+  
+  @@index([keyId, isActive])
+  @@index([purpose, isActive])
+}
+
+model AgentRegistration {
+  id           String   @id @default(cuid())
+  agentId      String   @unique // Unique agent identifier
+  name         String   // Agent display name
+  platform     String   // "cursor" | "claude-desktop" | "skillos-sdk" | "custom"
+  version      String   // Semantic version
+  ownerId      String?  // User who registered the agent
+  owner        User?    @relation("AgentOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  description  String?  // Human-readable description
+  capabilities String[] // Default capabilities this agent type can request
+  isApproved   Boolean  @default(false) // Admin approval required
+  isSuspended  Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  // Relations
+  passports    AgentPassport[]
+  
+  @@index([platform, isApproved])
+  @@index([ownerId])
+}
+
+model AgentPassport {
+  id               String    @id @default(cuid())
+  jti              String    @unique // JWT ID (unique token identifier)
+  
+  // Standard JWT claims
+  issuer           String    // Organization ID
+  subject          String    // User ID or service principal ID
+  audience         String    // Target service
+  issuedAt         DateTime
+  expiresAt        DateTime
+  notBefore        DateTime?
+  
+  // Agent identity
+  agentId          String
+  agent            AgentRegistration @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  clientId         String    // MCP client ID or SDK identifier
+  
+  // Authorization
+  purpose          String    // Human-readable delegation task
+  capabilities     String[]  // ["repository.read", "creative.generate"]
+  resources        String[]  // ["project:campaign-42", "org:acme-corp"]
+  
+  // Constraints (JSON)
+  constraints      Json      // PassportConstraints type
+  
+  // Policy
+  policyVersion    String    // SHA-256 hash of policy document
+  policyName       String?   // Human-readable policy name
+  
+  // Delegation chain
+  parentPassportId String?
+  parentPassport   AgentPassport? @relation("PassportDelegation", fields: [parentPassportId], references: [id], onDelete: Restrict)
+  childPassports   AgentPassport[] @relation("PassportDelegation")
+  delegationDepth  Int       @default(0) // 0 = root, 1+ = delegated
+  
+  // Revocation
+  isRevoked        Boolean   @default(false)
+  revokedAt        DateTime?
+  revocationReason String?
+  revocationEpoch  Int?      // Passports before this epoch are invalid
+  
+  // Metadata
+  issuerContext    String?   // "web-ui" | "api" | "cli"
+  requestIp        String?   // IP of delegation request
+  userAgent        String?
+  tags             String[]  // For filtering/search
+  
+  // Signing
+  signingKeyId     String
+  signingKey       Ed25519KeyPair @relation("PassportSigningKey", fields: [signingKeyId], references: [id], onDelete: Restrict)
+  signature        String    // Ed25519 signature (hex)
+  
+  // Tracking
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  lastUsedAt       DateTime?
+  usageCount       Int       @default(0)
+  
+  // Relations
+  authorizationDecisions PolicyDecision[]
+  evidenceReceipts EvidenceReceipt[]
+  
+  @@index([jti])
+  @@index([issuer, subject])
+  @@index([agentId])
+  @@index([expiresAt, isRevoked])
+  @@index([parentPassportId])
+  @@index([isRevoked, expiresAt])
+}
+
+model PolicyBundle {
+  id          String   @id @default(cuid())
+  name        String   // "code_review" | "creative_generation" | "deployment"
+  version     String   // Semantic version
+  description String
+  
+  // Policy content (JSON)
+  allowedCapabilities String[] // Capabilities this bundle grants
+  deniedCapabilities  String[] // Explicitly prohibited capabilities
+  requiresApproval    String[] // Capabilities requiring human approval
+  constraints         Json     // Default PassportConstraints
+  
+  // Policy hash (for verification)
+  policyHash  String   @unique // SHA-256 of normalized policy
+  
+  // Scope
+  isPublic    Boolean  @default(false) // Available to all orgs
+  orgId       String?  // If org-specific
+  
+  // Metadata
+  category    String   // "code" | "creative" | "research" | "deployment" | "financial"
+  tags        String[]
+  
+  // Status
+  isActive    Boolean  @default(true)
+  isDeprecated Boolean @default(false)
+  deprecationReason String?
+  
+  // Versioning
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdBy   String?  // User ID
+  
+  // Relations
+  decisions   PolicyDecision[]
+  
+  @@index([name, version])
+  @@index([policyHash])
+  @@index([orgId, isActive])
+  @@index([category, isPublic])
+}
+
+model PolicyDecision {
+  id           String   @id @default(cuid())
+  decisionId   String   @unique // Unique decision identifier
+  
+  // Authorization request
+  passportId   String
+  passport     AgentPassport @relation(fields: [passportId], references: [id], onDelete: Cascade)
+  capability   String   // "repository.read"
+  resource     String   // "repository:owner/repo"
+  intent       String   // Human-readable intent
+  context      Json?    // Optional context data
+  
+  // Decision
+  decision     String   // "ALLOW" | "DENY" | "REQUIRE_APPROVAL" | "INCONCLUSIVE"
+  reason       String   // Explanation of decision
+  
+  // Policy applied
+  policyBundleId String?
+  policyBundle PolicyBundle? @relation(fields: [policyBundleId], references: [id], onDelete: SetNull)
+  policyHash   String   // SHA-256 of policy at decision time
+  policyVersion String  // Policy version string
+  
+  // Grant (for ALLOW decisions)
+  grantId      String?  @unique // Execution grant identifier
+  grantType    String?  // "SINGLE_USE" | "TIME_LIMITED" | "COUNT_LIMITED"
+  grantExpiresAt DateTime?
+  grantRemainingUses Int?
+  grantSignature String? // Grant signature
+  
+  // Approval (for REQUIRE_APPROVAL decisions)
+  approvalRequestId String? @unique
+  approvalRequest ApprovalRequest? @relation("PolicyApprovalRequest", fields: [approvalRequestId], references: [id], onDelete: SetNull)
+  
+  // Timing
+  decidedAt    DateTime @default(now())
+  
+  // Relations
+  evidenceReceipts EvidenceReceipt[]
+  
+  @@index([passportId])
+  @@index([capability, resource])
+  @@index([decision, decidedAt])
+  @@index([grantId])
+}
+
+model EvidenceReceipt {
+  id           String   @id @default(cuid())
+  receiptId    String   @unique // Unique receipt identifier
+  
+  // Links to authorization
+  decisionId   String
+  decision     PolicyDecision @relation(fields: [decisionId], references: [id], onDelete: Restrict)
+  passportId   String
+  passport     AgentPassport @relation(fields: [passportId], references: [id], onDelete: Restrict)
+  policyHash   String   // Policy at execution time
+  
+  // Execution details
+  capability   String   // "repository.write"
+  resource     String   // "repository:owner/repo"
+  
+  // Request fingerprint (SHA-256, no secrets)
+  requestFingerprint String
+  requestMethod String? // HTTP method or tool name
+  requestPath   String? // API path or tool operation
+  
+  // Model involvement (if applicable)
+  modelId      String?  // "claude-3-7-sonnet-20250219"
+  modelProvider String? // "anthropic" | "openai" | "google"
+  modelConfigHash String? // SHA-256 of model parameters
+  
+  // Result
+  resultArtifactHash String? // SHA-256 of output
+  resultSize         Int?    // Bytes or tokens
+  
+  // Approval (if required)
+  approvalId   String?
+  approvalRequest ApprovalRequest? @relation("ReceiptApprovalRequest", fields: [approvalId], references: [id], onDelete: SetNull)
+  
+  // Outcome
+  outcome      String   // "COMPLETED" | "FAILED" | "NOT_EXECUTED" | "INCONCLUSIVE"
+  outcomeReason String?
+  errorCode    String?  // If failed
+  
+  // Cost tracking
+  costCurrency String?  // ISO 4217 currency code
+  costAmount   String?  // Decimal string
+  
+  // Timing
+  startedAt    DateTime
+  completedAt  DateTime
+  durationMs   Int?     // Milliseconds
+  
+  // Signature
+  signingKeyId String
+  signingKey   Ed25519KeyPair @relation("ReceiptSigningKey", fields: [signingKeyId], references: [id], onDelete: Restrict)
+  signature    String   // Ed25519 signature (hex)
+  
+  // Metadata
+  createdAt    DateTime @default(now())
+  
+  @@index([decisionId])
+  @@index([passportId])
+  @@index([capability, resource])
+  @@index([outcome, startedAt])
+  @@index([modelProvider])
+  @@index([costCurrency, startedAt]) // For cost reporting
+}
+
+// Extend ApprovalRequest to support policy approvals
+model PolicyApprovalRequest {
+  id          String   @id @default(cuid())
+  
+  approvalRequest ApprovalRequest @relation("PolicyApprovalParent", fields: [id], references: [id], onDelete: Cascade)
+  
+  // Policy-specific data
+  capability  String   // Capability requiring approval
+  resource    String   // Resource being accessed
+  intent      String   // Human-readable intent
+  passportJti String   // For audit trail
+  
+  @@unique([id])
+}
+
+// Add relation to User for agent ownership
+// This requires modifying the existing User model above
