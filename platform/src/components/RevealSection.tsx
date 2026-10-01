@@ -74,14 +74,12 @@ export function RevealSection({
         gsap.from(targets, {
           ...fromVars,
           stagger: stagger ? 0.1 : 0,
-          clearProps: "all", // Clear inline styles after animation completes
         });
       },
     });
 
     return () => {
       trigger.kill();
-      // Let GSAP clearProps handle cleanup
     };
   }, [variant, delay, duration, stagger]);
 
