@@ -117,7 +117,7 @@ export default async function AdminSkillsPage(props: { searchParams?: Promise<{ 
             <thead>
               <tr style={{ background: "var(--surface-1)", borderBottom: "1px solid var(--surface-2)" }}>
                 {["Skill", "Tier", "Domain", "Access Level", "Status", "Activations", "Visible", "Actions"].map((h) => (
-                  <th key={h} style={{ padding: "var(--space-3) var(--space-4)", textAlign: "left", fontWeight: 600, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{h}</th>
+                  <th key={h} scope="col" style={{ padding: "var(--space-3) var(--space-4)", textAlign: "left", fontWeight: 600, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -185,3 +185,4 @@ export default async function AdminSkillsPage(props: { searchParams?: Promise<{ 
     </div>
   );
 }
+

@@ -131,7 +131,7 @@ export function EvaluationDashboard({
         <h2 id="evaluation-runs-heading">Recent evaluation runs</h2>
         {evaluationEvidenceUnavailable ? <p role="alert">Evaluation evidence storage is unavailable. This screen cannot confirm whether prior evaluation runs exist.</p> : runs.length === 0 ? <p>No durable evaluation runs are recorded.</p> : (
           <table className="dataTable">
-            <thead><tr><th>Skill</th><th>Verdict</th><th>pass^k</th><th>pass@k</th><th>Cases</th><th>Completed</th></tr></thead>
+            <thead><tr><th scope="col">Skill</th><th scope="col">Verdict</th><th scope="col">pass^k</th><th scope="col">pass@k</th><th scope="col">Cases</th><th scope="col">Completed</th></tr></thead>
             <tbody>{runs.map((run) => <tr key={run.id}>
               <td>{run.skillId} v{run.skillVersion}</td><td>{run.finalVerdict.toUpperCase()}</td>
               <td>{(run.passToTheK * 100).toFixed(1)}% (k={run.kValue})</td><td>{(run.passAtK * 100).toFixed(1)}%</td>
@@ -145,7 +145,7 @@ export function EvaluationDashboard({
         <h2 id="validation-history-heading">Validation history</h2>
         {validationHistoryUnavailable ? <p role="alert">Validation history storage is unavailable. This screen cannot confirm whether prior validation records exist.</p> : validationHistory.length === 0 ? <p>No persisted validation history is available.</p> : (
           <table className="dataTable">
-            <thead><tr><th>Skill</th><th>Result</th><th>Model</th><th>Tier</th><th>Validated</th></tr></thead>
+            <thead><tr><th scope="col">Skill</th><th scope="col">Result</th><th scope="col">Model</th><th scope="col">Tier</th><th scope="col">Validated</th></tr></thead>
             <tbody>{validationHistory.map((entry) => <tr key={entry.id}>
               <td>{entry.displayName}</td><td>{entry.overallResult}</td><td>{entry.modelUsed}</td><td>{entry.modelTier}</td><td>{new Date(entry.validatedAt).toLocaleString()}</td>
             </tr>)}</tbody>
@@ -155,3 +155,4 @@ export function EvaluationDashboard({
     </section>
   );
 }
+

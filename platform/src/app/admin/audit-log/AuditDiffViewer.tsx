@@ -134,10 +134,10 @@ export function AuditDiffViewer({ id, before, after }: AuditDiffViewerProps) {
               <table className={styles.diffTable}>
                 <thead>
                   <tr>
-                    <th>Field</th>
-                    <th>Status</th>
-                    <th>Previous State</th>
-                    <th>New State</th>
+                    <th scope="col">Field</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Previous State</th>
+                    <th scope="col">New State</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -179,3 +179,4 @@ export function AuditDiffViewer({ id, before, after }: AuditDiffViewerProps) {
     </div>
   );
 }
+

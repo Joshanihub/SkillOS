@@ -19,6 +19,8 @@ export const metadata: Metadata = {
  * data, but this guard ensures no child page is ever rendered without
  * a valid session — even if a new page is added without its own check.
  */
+import { DashboardShell } from "@/components/DashboardShell";
+
 export default async function DashboardLayout({
   children,
 }: {
@@ -30,5 +32,14 @@ export default async function DashboardLayout({
     redirect("/login?from=/dashboard");
   }
 
-  return <>{children}</>;
+  const user = {
+    id: session.user.id,
+    name: session.user.name,
+    email: session.user.email,
+    image: session.user.image,
+    role: session.user.role,
+    plan: session.user.plan ?? "free",
+  };
+
+  return <DashboardShell user={user}>{children}</DashboardShell>;
 }

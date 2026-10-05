@@ -1,59 +1,115 @@
 export const dynamic = "force-dynamic";
+
 import { SkillCard } from "@/components/SkillCard";
 import { SkillSearch } from "@/components/SkillSearch";
 import { Metadata } from "next";
+import Link from "next/link";
 import { getAllSkills } from "@/lib/skill-reader";
+import styles from "./Skills.module.css";
+import { Sparkle, MagnifyingGlass, BookOpen } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = {
-  title: "Skill Registry",
-  description: "Browse and discover AI skills for SkillOS Labs Inc.",
+  title: "Skill Registry — Official Model-Agnostic AI Skills",
+  description:
+    "Browse, discover, and inspect the official registry of model-agnostic, tier-graded AI skills for SkillOS Labs Inc.",
 };
 
-export default async function SkillsPage(
-  props: {
-    searchParams?: Promise<{ q?: string; tier?: string }>;
-  }
-) {
+export default async function SkillsPage(props: {
+  searchParams?: Promise<{ q?: string; tier?: string }>;
+}) {
   const searchParams = await props.searchParams;
   const q = searchParams?.q?.trim().toLowerCase() || "";
   const tier = searchParams?.tier ? parseInt(searchParams.tier, 10) : undefined;
 
-  const skills = (await getAllSkills()).filter((skill) => {
+  const allSkills = await getAllSkills();
+
+  const domains = new Set(allSkills.map((s) => s.domain).filter(Boolean));
+  const tierCounts: Record<number, number> = {};
+  allSkills.forEach((s) => {
+    tierCounts[s.tier] = (tierCounts[s.tier] || 0) + 1;
+  });
+
+  const filteredSkills = allSkills.filter((skill) => {
     if (tier !== undefined && skill.tier !== tier) return false;
     if (!q) return true;
 
-    return [skill.skillName, skill.displayName, skill.domain]
+    return [skill.skillName, skill.displayName, skill.domain, ...(skill.tags || [])]
+      .filter(Boolean)
       .some((field) => field.toLowerCase().includes(q));
   });
 
   return (
-    <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "4rem 2rem" }}>
-      <header style={{ marginBottom: "3rem" }}>
-        <h1 style={{ fontFamily: "var(--font-display)", fontSize: "3rem", fontWeight: 400, margin: "0 0 1rem 0", color: "var(--text-primary)" }}>
-          Skill Registry
-        </h1>
-        <p style={{ fontSize: "1.25rem", color: "var(--text-secondary)", margin: 0, maxWidth: "600px" }}>
-          Discover and browse the official registry of model-agnostic, tier-graded AI skills for SkillOS Labs Inc.
-        </p>
-      </header>
+    <div className={styles.page}>
+      {/* Hero Section */}
+      <section className={styles.hero}>
+        <div className="container">
+          <div className={styles.eyebrow}>
+            <Sparkle size={14} weight="fill" />
+            Official Skill Registry
+          </div>
+          <h1 className={styles.title}>
+            Engineered skills for <em>autonomous</em> workflows.
+          </h1>
+          <p className={styles.subtitle}>
+            Explore our curated, model-agnostic capability directory. Built on the Skill Definition
+            Standard (SDS), rigorously tested with deterministic validation.
+          </p>
 
-      <SkillSearch />
+          <div className={styles.statsBar}>
+            <div className={styles.statItem}>
+              <span className={styles.statValue}>{allSkills.length}</span>
+              <span className={styles.statLabel}>Total Skills</span>
+            </div>
+            <div className={styles.statItem}>
+              <span className={styles.statValue}>{domains.size}</span>
+              <span className={styles.statLabel}>Domains</span>
+            </div>
+            <div className={styles.statItem}>
+              <span className={styles.statValue}>{tierCounts[1] || 0}</span>
+              <span className={styles.statLabel}>Tier 1 Basic</span>
+            </div>
+            <div className={styles.statItem}>
+              <span className={styles.statValue}>{tierCounts[2] || 0}</span>
+              <span className={styles.statLabel}>Tier 2 Standard</span>
+            </div>
+            <div className={styles.statItem}>
+              <span className={styles.statValue}>
+                {(tierCounts[3] || 0) + (tierCounts[4] || 0)}
+              </span>
+              <span className={styles.statLabel}>Tier 3+ Advanced</span>
+            </div>
+          </div>
+        </div>
+      </section>
 
-      {skills.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "4rem 0", color: "var(--text-tertiary)" }}>
-          <p style={{ fontSize: "1.25rem" }}>No skills found matching your criteria.</p>
+      {/* Main Content */}
+      <main className="container">
+        <div className={styles.content}>
+          <SkillSearch />
+
+          {filteredSkills.length === 0 ? (
+            <div className={styles.emptyState}>
+              <div className={styles.emptyIcon}>
+                <MagnifyingGlass size={48} weight="duotone" />
+              </div>
+              <h3 className={styles.emptyTitle}>No matching skills found</h3>
+              <p className={styles.emptyText}>
+                We couldn&apos;t find any skills matching your search parameters. Try adjusting your query
+                or resetting filters.
+              </p>
+              <Link href="/skills" className="btn btn--secondary btn--sm">
+                Clear all filters
+              </Link>
+            </div>
+          ) : (
+            <div className={styles.grid}>
+              {filteredSkills.map((skill) => (
+                <SkillCard key={skill.skillName} skill={skill} />
+              ))}
+            </div>
+          )}
         </div>
-      ) : (
-        <div style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
-          gap: "1.5rem",
-        }}>
-          {skills.map((skill) => (
-            <SkillCard key={skill.skillName} skill={skill} />
-          ))}
-        </div>
-      )}
+      </main>
     </div>
   );
 }

@@ -1,106 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { CheckCircle, Clock, MinusCircle } from "@phosphor-icons/react/dist/ssr";
+import { CheckCircle } from "@phosphor-icons/react/dist/ssr";
 import { getBillingProvider } from "@/lib/billing-availability";
-import { PLAN_PRICING } from "@/lib/plan-pricing";
 import { WaitlistForm } from "@/components/WaitlistForm";
-import PricingCTA from "@/components/PricingCTA";
+import { PricingClient } from "./PricingClient";
 import styles from "./Pricing.module.css";
 
 export const metadata: Metadata = {
   title: "Pricing — SkillOS Labs Inc",
   description: "Free to start, scale with your needs. Plans for individuals, teams, and enterprise — with vertical add-ons for Healthcare, Fintech, and Legal.",
 };
-
-const PLANS = [
-  {
-    id: "free",
-    name: "Free",
-    price: "$0",
-    period: "forever",
-    description: "Open registry access. No credit card required.",
-    cta: "Get Started Free",
-    ctaHref: "/login",
-    highlight: false,
-    features: [
-      "+ Full registry browse",
-      "+ 10 ordinary-skill activations / day",
-      "+ GitHub or Google sign-in",
-      "+ 1 API key",
-      "+ Community support",
-      "- Premium skills",
-      "- Connectors",
-      "- Skill Studio",
-      "- Analytics dashboard",
-    ],
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    price: `$${PLAN_PRICING.pro.monthlyUsd}`,
-    period: "per month",
-    description: "For professionals who need premium skills and connectors.",
-    cta: "Start Pro",
-    ctaHref: "/login?plan=pro",
-    highlight: true,
-    features: [
-      "+ Everything in Free",
-      "+ 200 ordinary activations / day",
-      "+ 20 premium activations / day",
-      "+ All connectors (15+)",
-      "+ Skill Studio — record & publish",
-      "+ 5 API keys",
-      "+ Usage dashboard",
-      "+ Priority support",
-      "- Team pooling",
-      "- Enterprise-only skills",
-    ],
-  },
-  {
-    id: "team",
-    name: "Team",
-    price: `$${PLAN_PRICING.team.monthlyUsd}`,
-    period: "per month · up to 10 seats",
-    description: "Shared quota across your whole team. Admin controls included.",
-    cta: "Start Team",
-    ctaHref: "/login?plan=team",
-    highlight: false,
-    features: [
-      "+ Everything in Pro",
-      "+ 500 ordinary activations / day (pooled)",
-      "+ 100 premium activations / day (pooled)",
-      "+ Org shared connectors",
-      "+ Seat management + roles",
-      "+ Usage visibility per member",
-      "+ 25 API keys",
-      "+ Dedicated support",
-      "- Enterprise-only skills",
-      "- SSO / SAML",
-    ],
-  },
-  {
-    id: "enterprise",
-    name: "Enterprise",
-    price: "Custom",
-    period: "contact us",
-    description: "Unlimited usage, enterprise-only skills, SSO, on-prem, and SLA.",
-    cta: "Contact Sales",
-    ctaHref: "/contact?topic=enterprise",
-    highlight: false,
-    features: [
-      "+ Everything in Team",
-      "+ Unlimited activations",
-      "+ Enterprise-only skills (HIPAA, etc.)",
-      "+ SSO / SAML",
-      "+ On-premises deployment",
-      "+ Custom SLA",
-      "+ Dedicated success manager",
-      "+ Audit logs & compliance exports",
-      "+ Vertical add-ons included",
-      "+ Custom connector development",
-    ],
-  },
-];
 
 const VERTICAL_ADDONS = [
   { name: "Healthcare Pack", price: "Not for sale yet", features: ["HIPAA Compliance Specialist", "HL7 FHIR Specialist", "Clinical Documentation Specialist", "Patient Safety Auditor"] },
@@ -117,6 +25,7 @@ const FAQS = [
   { q: "Do vertical add-ons require a base plan?", a: "Vertical add-ons are planned and are not available for purchase yet." },
 ];
 
+
 export default async function PricingPage() {
   const billingProvider = getBillingProvider();
   const billingConfigured = billingProvider !== null;
@@ -129,77 +38,13 @@ export default async function PricingPage() {
           <h1>{billingConfigured ? "Simple, honest pricing" : "Paid plans are not open yet"}</h1>
           <p>
             {billingConfigured
-              ? <>Start free. Upgrade when it makes sense. No dark patterns — we show you everything each plan <em>doesn't</em> include.</>
+              ? <>Start free. Upgrade when it makes sense. No dark patterns — we show you everything each plan <em>doesn&apos;t</em> include.</>
               : <>The public registry remains available. Paid plans and vertical add-ons are a roadmap until payment configuration and their corresponding capabilities are production-ready.</>}
           </p>
         </div>
 
-        {/* Plan cards */}
-        <div className={styles.pricingGrid}>
-          {PLANS.map((plan) => (
-            <div
-              key={plan.id}
-              className={`${styles.card} ${plan.highlight ? styles.cardHighlight : ""}`}
-              id={`plan-${plan.id}`}
-            >
-              {plan.highlight && (
-                <div className={styles.popularBadge}>
-                  Most Popular
-                </div>
-              )}
-              <div className={styles.planBadgeWrapper}>
-                <span className={`badge badge--${plan.id === "free" ? "free" : plan.id === "pro" ? "pro" : plan.id === "team" ? "team" : "enterprise"}`}>
-                  {plan.name}
-                </span>
-              </div>
-              <div className={styles.priceWrapper}>
-                <span className={styles.price}>
-                  {billingConfigured || plan.id === "free" ? plan.price : "Planned"}
-                </span>
-                <span className={styles.period}>
-                  {billingConfigured || plan.id === "free" ? plan.period : "not available for purchase"}
-                </span>
-              </div>
-              <p className={styles.description}>
-                {plan.description}
-              </p>
-              {/* Billing active + paid plan: use PricingCTA to initiate the selected provider checkout.
-                  Billing inactive, or free/enterprise: static link / disabled button. */}
-              {billingConfigured && (plan.id === "pro" || plan.id === "team") ? (
-                <PricingCTA
-                  plan={plan.id as "pro" | "team"}
-                  label={plan.cta}
-                  highlight={plan.highlight}
-                  billingProvider={billingProvider}
-                />
-              ) : billingConfigured || plan.id === "free" ? (
-                <Link
-                  href={plan.ctaHref}
-                  className={`btn ${plan.highlight ? "btn--primary" : "btn--secondary"} ${styles.cta}`}
-                  id={`plan-cta-${plan.id}`}
-                >
-                  {plan.cta}
-                </Link>
-              ) : (
-                <span className={`btn btn--secondary ${styles.cta}`} aria-disabled="true">
-                  <Clock size={16} aria-hidden="true" /> Not available yet
-                </span>
-              )}
-              <ul className={styles.featureList}>
-                {plan.features.map((f) => {
-                  const isExcluded = f.startsWith("-");
-                  const featureText = f.slice(2);
-                  return (
-                    <li key={f} className={`${styles.featureItem} ${isExcluded ? styles["featureItem--excluded"] : styles["featureItem--included"]}`}>
-                      {isExcluded ? <MinusCircle size={16} weight="fill" aria-hidden="true" /> : <CheckCircle size={16} weight="fill" aria-hidden="true" />}
-                      {featureText}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
+        {/* Plan cards with billing toggle — interactive, client-rendered */}
+        <PricingClient billingConfigured={billingConfigured} />
 
         {/* Vertical Add-ons */}
         <div className={styles.addonsSection}>

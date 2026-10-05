@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import { auth } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { AdminSupportClient } from "./AdminSupportClient";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Support Triage — Admin — SkillOS Labs Inc",
+};
+
+export default async function AdminSupportPage() {
+  const session = await auth();
+  if (!session || session.user.role !== "admin") {
+    redirect("/dashboard");
+  }
+
+  const dbTickets = await prisma.supportTicket.findMany({
+    include: {
+      responses: {
+        orderBy: { createdAt: "asc" },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+
+  const serializedTickets = dbTickets.map((t) => ({
+    id: t.id,
+    ticketNumber: t.ticketNumber,
+    name: t.name,
+    email: t.email,
+    category: t.category,
+    subject: t.subject,
+    message: t.message,
+    priority: t.priority,
+    status: t.status,
+    adminNotes: t.adminNotes,
+    createdAt: t.createdAt.toISOString(),
+    updatedAt: t.updatedAt.toISOString(),
+    responses: t.responses.map((r) => ({
+      id: r.id,
+      authorRole: r.authorRole,
+      authorName: r.authorName,
+      message: r.message,
+      createdAt: r.createdAt.toISOString(),
+    })),
+  }));
+
+  return <AdminSupportClient initialTickets={serializedTickets} />;
+}

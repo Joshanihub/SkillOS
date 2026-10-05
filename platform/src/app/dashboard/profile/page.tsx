@@ -1,0 +1,82 @@
+import type { Metadata } from "next";
+import { auth } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { ProfileClient } from "./ProfileClient";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Profile — Dashboard — SkillOS Labs Inc",
+  description: "View and manage your SkillOS developer profile and settings.",
+};
+
+export default async function DashboardProfilePage() {
+  const session = await auth();
+  if (!session?.user?.id) {
+    redirect("/login?from=/dashboard/profile");
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      image: true,
+      bio: true,
+      role: true,
+      githubHandle: true,
+      createdAt: true,
+      subscription: {
+        select: {
+          plan: true,
+          status: true,
+          currentPeriodEnd: true,
+        },
+      },
+      _count: {
+        select: {
+          apiKeys: true,
+          connectors: true,
+          workflows: true,
+          memoryRecords: true,
+          supportTickets: true,
+        },
+      },
+    },
+  });
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const serializedUser = {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    image: user.image,
+    bio: user.bio,
+    role: user.role,
+    githubHandle: user.githubHandle,
+    createdAt: user.createdAt.toISOString(),
+    subscription: user.subscription
+      ? {
+          plan: user.subscription.plan,
+          status: user.subscription.status,
+          currentPeriodEnd: user.subscription.currentPeriodEnd
+            ? user.subscription.currentPeriodEnd.toISOString()
+            : null,
+        }
+      : null,
+    counts: {
+      apiKeys: user._count.apiKeys,
+      connectors: user._count.connectors,
+      workflows: user._count.workflows,
+      memoryRecords: user._count.memoryRecords,
+      supportTickets: user._count.supportTickets,
+    },
+  };
+
+  return <ProfileClient initialUser={serializedUser} />;
+}

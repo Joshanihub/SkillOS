@@ -37,6 +37,7 @@ import {
   Storefront,
   Terminal,
   BookOpen,
+  Lifebuoy,
 } from "@phosphor-icons/react";
 
 const NAV_LINKS = [
@@ -44,9 +45,14 @@ const NAV_LINKS = [
   { href: "/answers", label: "Answers", icon: <Brain size={15} weight="duotone" /> },
   { href: "/skills", label: "Registry", section: "skills", icon: <Stack size={15} weight="duotone" /> },
   { href: "/connectors", label: "Connectors", section: "connectors", icon: <Lightning size={15} weight="duotone" /> },
-  { href: "/studio", label: "Skill Studio", section: "studio", icon: <Brain size={15} weight="duotone" /> },
+  { href: "/studio", label: "Studio", section: "studio", icon: <Brain size={15} weight="duotone" /> },
   { href: "/docs", label: "Docs", icon: <BookOpen size={15} weight="duotone" /> },
   { href: "/pricing", label: "Pricing", icon: <Tag size={15} weight="duotone" /> },
+];
+
+// Links only shown in mobile drawer (space-constrained on desktop)
+const MOBILE_ONLY_LINKS = [
+  { href: "/support", label: "Support", icon: <Lifebuoy size={15} weight="duotone" /> },
 ];
 
 export function Nav() {
@@ -113,17 +119,18 @@ export function Nav() {
                   href={href}
                   id={`nav-link-${label.toLowerCase().replace(/\s/g, "-")}`}
                   aria-current={active ? "page" : undefined}
-                  style={{
+            style={{
                     display: "inline-flex",
                     alignItems: "center",
-                    gap: 6,
-                    fontSize: "var(--text-sm)",
+                    gap: 5,
+                    fontSize: "0.8125rem",
                     fontWeight: 500,
                     color: active ? "var(--text-primary)" : "var(--text-secondary)",
-                    padding: "6px 12px",
+                    padding: "5px 9px",
                     borderRadius: "var(--radius-sm)",
                     background: active ? "var(--surface-2)" : "transparent",
                     transition: "color 150ms, background 150ms",
+                    whiteSpace: "nowrap",
                   }}
                   onMouseEnter={e => {
                     if (!active) {
@@ -180,6 +187,28 @@ export function Nav() {
               <div className="skeleton" style={{ width: 80, height: 34, borderRadius: "var(--radius-md)" }} />
             ) : session ? (
               <>
+                <Link
+                  href="/dashboard/profile"
+                  className="btn btn--ghost btn--sm"
+                  id="nav-profile-btn"
+                  title="Your Developer Profile"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 8px" }}
+                >
+                  {session.user?.image ? (
+                    <Image
+                      src={session.user.image}
+                      alt={session.user.name || "User"}
+                      width={18}
+                      height={18}
+                      style={{ borderRadius: "50%" }}
+                    />
+                  ) : (
+                    <UserCircle size={16} weight="duotone" />
+                  )}
+                  <span style={{ maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {session.user?.name?.split(" ")[0] || "Profile"}
+                  </span>
+                </Link>
                 <Link href="/dashboard" className="btn btn--secondary btn--sm" id="nav-dashboard-btn">
                   <UserCircle size={15} weight="duotone" />
                   Dashboard
@@ -258,6 +287,26 @@ export function Nav() {
               {section && <ChangelogNavBadge section={section} />}
             </Link>
           ))}
+          {MOBILE_ONLY_LINKS.map(({ href, label, icon }) => (
+            <Link
+              key={href}
+              href={href}
+              className="btn btn--secondary"
+              onClick={() => setMobileOpen(false)}
+              style={{ justifyContent: "flex-start", gap: 8, height: 48 }}
+            >
+              {icon}
+              {label}
+            </Link>
+          ))}
+          <Link
+            href="/connect-ide"
+            className="btn btn--secondary"
+            onClick={() => setMobileOpen(false)}
+            style={{ justifyContent: "flex-start", gap: 8, height: 48 }}
+          >
+            <Terminal size={16} weight="duotone" /> Connect IDE
+          </Link>
           <hr style={{ borderColor: "var(--border-subtle)", margin: "var(--space-2) 0" }} />
           {session ? (
             <>
@@ -278,6 +327,14 @@ export function Nav() {
                 style={{ justifyContent: "flex-start", height: 48 }}
               >
                 <UserCircle size={16} weight="duotone" /> Dashboard
+              </Link>
+              <Link
+                href="/dashboard/profile"
+                className="btn btn--secondary"
+                onClick={() => setMobileOpen(false)}
+                style={{ justifyContent: "flex-start", height: 48 }}
+              >
+                <UserCircle size={16} weight="duotone" /> Profile & Settings
               </Link>
               <button
                 className="btn btn--ghost"

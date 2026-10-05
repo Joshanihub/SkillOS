@@ -85,6 +85,9 @@ model User {
   
   // Agent Passport (VISION-001)
   registeredAgents     AgentRegistration[] @relation("AgentOwner")
+
+  // Support
+  supportTickets       SupportTicket[]
 }
 
 
@@ -1593,5 +1596,44 @@ model PolicyApprovalRequest {
   @@unique([id])
 }
 
-// Add relation to User for agent ownership
-// This requires modifying the existing User model above
+// ─── Support System ──────────────────────────────────────────────────────────
+
+model SupportTicket {
+  id           String   @id @default(cuid())
+  ticketNumber String   @unique // e.g. "TCK-1001"
+  userId       String?
+  name         String
+  email        String
+  category     String   // "general" | "bug" | "billing" | "enterprise" | "feature" | "security"
+  subject      String
+  message      String
+  priority     String   @default("medium") // "low" | "medium" | "high" | "urgent"
+  status       String   @default("open")   // "open" | "in_progress" | "resolved" | "closed"
+  adminNotes   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  responses    SupportTicketResponse[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([email])
+}
+
+model SupportTicketResponse {
+  id         String   @id @default(cuid())
+  ticketId   String
+  authorId   String?
+  authorRole String   // "user" | "admin" | "agent"
+  authorName String
+  message    String
+  createdAt  DateTime @default(now())
+
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@index([createdAt])
+}
+

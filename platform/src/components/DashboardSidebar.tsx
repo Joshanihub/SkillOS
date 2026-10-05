@@ -1,0 +1,140 @@
+"use client";
+
+import Link from "next/link";
+import Image from "next/image";
+import { usePathname } from "next/navigation";
+import {
+  SquaresFour,
+  UserCircle,
+  Gear,
+  CreditCard,
+  GitFork,
+  UsersThree,
+  RocketLaunch,
+  Scales,
+  BookOpen,
+  Brain,
+  Broadcast,
+  PlugsConnected,
+  Key,
+  Cpu,
+  ShieldCheck,
+  BuildingApartment,
+  Terminal,
+  Sparkle,
+  Lifebuoy,
+} from "@phosphor-icons/react";
+import styles from "./DashboardSidebar.module.css";
+
+interface DashboardSidebarProps {
+  user: {
+    id?: string;
+    name?: string | null;
+    email?: string | null;
+    image?: string | null;
+    role?: string;
+    plan?: string;
+  };
+  onNavigate?: () => void;
+}
+
+const NAV_SECTIONS = [
+  {
+    title: "Workspace",
+    links: [
+      { href: "/dashboard", label: "Overview", icon: SquaresFour, exact: true },
+      { href: "/dashboard/profile", label: "Profile", icon: UserCircle },
+      { href: "/dashboard/settings", label: "Settings", icon: Gear },
+      { href: "/dashboard/subscription", label: "Billing & Plans", icon: CreditCard },
+    ],
+  },
+  {
+    title: "Agentic Engine",
+    links: [
+      { href: "/dashboard/workflows", label: "Workflows", icon: GitFork },
+      { href: "/dashboard/workforce", label: "Workforce", icon: UsersThree },
+      { href: "/dashboard/deployments", label: "Deployments", icon: RocketLaunch },
+      { href: "/dashboard/judgment", label: "Judgment Board", icon: Scales },
+    ],
+  },
+  {
+    title: "Knowledge & Memory",
+    links: [
+      { href: "/dashboard/knowledge", label: "Knowledge Base", icon: BookOpen },
+      { href: "/dashboard/memory", label: "Memory Graph", icon: Brain },
+      { href: "/dashboard/knowledge/feed", label: "Founder Feed", icon: Broadcast },
+    ],
+  },
+  {
+    title: "Infrastructure",
+    links: [
+      { href: "/dashboard/connectors", label: "Connectors", icon: PlugsConnected },
+      { href: "/dashboard/api-keys", label: "API Keys", icon: Key },
+      { href: "/dashboard/models", label: "Model Routing", icon: Cpu },
+      { href: "/dashboard/rules", label: "Rules & Policy", icon: ShieldCheck },
+      { href: "/dashboard/enterprise", label: "Enterprise Tenant", icon: BuildingApartment },
+    ],
+  },
+  {
+    title: "Developer Tools",
+    links: [
+      { href: "/connect-ide", label: "Connect IDE", icon: Terminal },
+      { href: "/studio", label: "Skill Studio", icon: Sparkle },
+      { href: "/support", label: "Support & Help", icon: Lifebuoy },
+    ],
+  },
+];
+
+export function DashboardSidebar({ user, onNavigate }: DashboardSidebarProps) {
+  const pathname = usePathname();
+
+  const isLinkActive = (href: string, exact?: boolean) => {
+    if (exact) return pathname === href;
+    return pathname.startsWith(href);
+  };
+
+  const initials = (user.name || user.email || "U").slice(0, 2).toUpperCase();
+
+  return (
+    <aside className={styles.sidebar}>
+      <div className={styles.sidebarContent}>
+        {NAV_SECTIONS.map((section) => (
+          <div key={section.title} className={styles.navGroup}>
+            <div className={styles.groupTitle}>{section.title}</div>
+            {section.links.map(({ href, label, icon: Icon, exact }) => {
+              const active = isLinkActive(href, exact);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  className={`${styles.navLink} ${active ? styles.navLinkActive : ""}`}
+                  onClick={onNavigate}
+                >
+                  <Icon size={18} weight={active ? "duotone" : "regular"} />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
+      {/* User Card Footer */}
+      <div className={styles.sidebarFooter}>
+        <Link href="/dashboard/profile" className={styles.userCard} onClick={onNavigate}>
+          <div className={styles.userAvatar}>
+            {user.image ? (
+              <Image src={user.image} alt={user.name || "User"} width={32} height={32} />
+            ) : (
+              <span>{initials}</span>
+            )}
+          </div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className={styles.userName}>{user.name || "Developer"}</div>
+            <div className={styles.userPlan}>{user.plan || "free"} tier</div>
+          </div>
+        </Link>
+      </div>
+    </aside>
+  );
+}

@@ -436,7 +436,11 @@ pre,
   align-items: center;
   justify-content: space-between;
   height: 100%;
-  gap: var(--space-8);
+  max-width: 1440px;
+  gap: var(--space-4);
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--space-6);
 }
 
 .nav__logo {
@@ -458,9 +462,10 @@ pre,
 .nav__links {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 0;
   flex: 1;
   justify-content: center;
+  overflow: hidden;
 }
 
 .nav__link {

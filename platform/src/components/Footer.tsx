@@ -10,6 +10,7 @@ const FOOTER_LINKS = {
     ["Answer Studio", "/answers"],
     ["Connectors", "/connectors"],
     ["Skill Studio", "/studio"],
+    ["Connect IDE", "/connect-ide"],
   ],
   Docs: [
     ["Getting Started", "/docs/getting-started"],
@@ -30,6 +31,7 @@ const FOOTER_LINKS = {
     ["Changelog", "/changelog"],
     ["Community", "/community"],
     ["Contributing", "/contribute"],
+    ["Support & Help", "/support"],
     ["Pricing", "/pricing"],
     ["Governance", "/governance"],
   ],

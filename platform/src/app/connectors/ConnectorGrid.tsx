@@ -37,12 +37,19 @@ interface ConnectorProps {
 
 export function ConnectorGrid({ connectors, userPlan, catalogAvailable, credentialStorageAvailable }: { connectors: ConnectorProps[]; userPlan: string; catalogAvailable: boolean; credentialStorageAvailable: boolean }) {
   const [activeCategory, setActiveCategory] = useState("All");
+  const [search, setSearch] = useState("");
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [selectedPremium, setSelectedPremium] = useState("");
 
-  const filtered = activeCategory === "All"
-    ? connectors
-    : connectors.filter(c => c.category === activeCategory);
+  const query = search.toLowerCase().trim();
+  const filtered = connectors.filter((c) => {
+    const matchesCategory = activeCategory === "All" || c.category === activeCategory;
+    const matchesSearch = !query ||
+      c.name.toLowerCase().includes(query) ||
+      c.description.toLowerCase().includes(query) ||
+      c.category.toLowerCase().includes(query);
+    return matchesCategory && matchesSearch;
+  });
 
   const handleConnect = (e: React.MouseEvent, c: ConnectorProps) => {
     if (c.isPremium && userPlan === "free") {
@@ -108,6 +115,32 @@ export function ConnectorGrid({ connectors, userPlan, catalogAvailable, credenti
           </div>
         </div>
       )}
+
+      {/* Search */}
+      <div style={{ marginBottom: "var(--space-4)" }}>
+        <input
+          id="connector-search"
+          type="search"
+          placeholder="Search connectors…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search connectors"
+          style={{
+            width: "100%",
+            maxWidth: 420,
+            display: "block",
+            padding: "8px 14px",
+            borderRadius: "var(--radius-md)",
+            border: "1px solid var(--border-default)",
+            background: "var(--bg-surface)",
+            color: "var(--text-primary)",
+            fontSize: "var(--text-sm)",
+            outline: "none",
+          }}
+          onFocus={(e) => { e.currentTarget.style.borderColor = "var(--accent)"; e.currentTarget.style.boxShadow = "0 0 0 3px var(--accent-muted)"; }}
+          onBlur={(e) => { e.currentTarget.style.borderColor = "var(--border-default)"; e.currentTarget.style.boxShadow = "none"; }}
+        />
+      </div>
 
       {/* Filters */}
       <div className={styles.filterList}>

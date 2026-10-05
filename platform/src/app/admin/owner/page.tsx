@@ -332,9 +332,9 @@ export default async function OwnerCockpitPage() {
             <table className={styles.checklistTable}>
               <thead>
                 <tr>
-                  <th>Target / Partner</th>
-                  <th>Value Proposition</th>
-                  <th>Status</th>
+                  <th scope="col">Target / Partner</th>
+                  <th scope="col">Value Proposition</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -369,9 +369,9 @@ export default async function OwnerCockpitPage() {
             <table className={styles.checklistTable}>
               <thead>
                 <tr>
-                  <th>Milestone / Requirement</th>
-                  <th>Implementation Detail</th>
-                  <th>Status</th>
+                  <th scope="col">Milestone / Requirement</th>
+                  <th scope="col">Implementation Detail</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -445,11 +445,11 @@ export default async function OwnerCockpitPage() {
               <table className={styles.checklistTable}>
                 <thead>
                   <tr>
-                    <th>Decision Type</th>
-                    <th>AI Rec / Human</th>
-                    <th>Confidence</th>
-                    <th>Alignment</th>
-                    <th>Date</th>
+                    <th scope="col">Decision Type</th>
+                    <th scope="col">AI Rec / Human</th>
+                    <th scope="col">Confidence</th>
+                    <th scope="col">Alignment</th>
+                    <th scope="col">Date</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -481,3 +481,4 @@ export default async function OwnerCockpitPage() {
     </div>
   );
 }
+
