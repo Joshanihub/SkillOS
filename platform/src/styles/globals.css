@@ -133,9 +133,11 @@ ol {
 
   /* Borders */
   --border-subtle: rgba(23, 21, 18, 0.08);
-  --border-default: rgba(23, 21, 18, 0.15);
-  --border-strong: rgba(23, 21, 18, 0.25);
+  --border-default: rgba(23, 21, 18, 0.18);
+  --border-strong: rgba(23, 21, 18, 0.30);
   --border: var(--border-default);
+  /* form controls — same as default in light mode, stronger in dark */
+  --border-control: rgba(23, 21, 18, 0.22);
   /* alias — prefer semantic variant */
 
   /* Surfaces */
@@ -284,22 +286,27 @@ ol {
 
   --text-primary: #F5F0E8;
   --text-secondary: #A8A49A;
-  --text-tertiary: #6B6860;
+  --text-tertiary: #848076;
   --text-inverse: #0A0A08;
 
-  --border-subtle: rgba(245, 240, 232, 0.06);
-  --border-default: rgba(245, 240, 232, 0.12);
-  --border-strong: rgba(245, 240, 232, 0.24);
+  --border-subtle: rgba(245, 240, 232, 0.12);
+  --border-default: rgba(245, 240, 232, 0.24);
+  --border-strong: rgba(245, 240, 232, 0.40);
   --border: var(--border-default);
+  /* form controls need a stronger border in dark mode to be visible */
+  --border-control: rgba(245, 240, 232, 0.32);
 
-  --surface-0: rgba(255, 255, 255, 0.015);
-  --surface-1: rgba(255, 255, 255, 0.03);
-  --surface-2: rgba(255, 255, 255, 0.06);
-  --surface-3: rgba(255, 255, 255, 0.09);
+  --surface-0: rgba(255, 255, 255, 0.02);
+  --surface-1: rgba(255, 255, 255, 0.04);
+  --surface-2: rgba(255, 255, 255, 0.08);
+  --surface-3: rgba(255, 255, 255, 0.12);
+
+  --surface-modal: #181815;
+  --surface-modal-border: rgba(245, 240, 232, 0.28);
 
   --glass-bg: rgba(16, 16, 14, 0.85);
   --glass-bg-strong: rgba(10, 10, 8, 0.96);
-  --glass-border: rgba(245, 240, 232, 0.08);
+  --glass-border: rgba(245, 240, 232, 0.12);
 
   --warning-text: #FDE68A;
   --warning-subtle: rgba(245, 158, 11, 0.15);
@@ -307,10 +314,10 @@ ol {
   --error-subtle: rgba(239, 68, 68, 0.15);
   --error-border: rgba(239, 68, 68, 0.35);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 12px 48px rgba(0, 0, 0, 0.6);
-  --shadow-xl: 0 24px 80px rgba(0, 0, 0, 0.7);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 12px 48px rgba(0, 0, 0, 0.7);
+  --shadow-xl: 0 24px 80px rgba(0, 0, 0, 0.85);
   --shadow-accent: 0 0 40px rgba(232, 96, 31, 0.25);
 }
 
@@ -790,27 +797,81 @@ pre,
 
 /* ─── Form Elements ──────────────────────────────────────────────────────────── */
 
-.input {
+/*
+ * Base form-control mixin — applied to both the .input utility class and bare
+ * HTML input/select/textarea elements inside .card and .form contexts so that
+ * components which omit the utility class are still styled correctly.
+ */
+:is(.card, .form, [data-form]) :is(input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=reset]),
+  textarea,
+  select),
+.input,
+.textarea,
+.select {
   width: 100%;
-  height: 44px;
-  padding-inline: var(--space-4);
   background: var(--bg-surface);
-  border: 1px solid var(--border-default);
+  border: 1.5px solid var(--border-control);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font: inherit;
   font-size: var(--text-sm);
-  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast), background var(--duration-fast);
 }
 
-.input::placeholder {
+:is(.card, .form, [data-form]) :is(input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=reset])),
+.input {
+  height: 44px;
+  padding-inline: var(--space-4);
+}
+
+:is(.card, .form, [data-form]) textarea,
+.textarea {
+  padding: var(--space-3) var(--space-4);
+  resize: vertical;
+  min-height: 120px;
+  line-height: 1.6;
+}
+
+:is(.card, .form, [data-form]) select,
+.select {
+  height: 44px;
+  padding-inline: var(--space-4) var(--space-8);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23A8A49A' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  appearance: none;
+  cursor: pointer;
+}
+
+:is(.card, .form, [data-form]) :is(input, textarea, select)::placeholder,
+.input::placeholder,
+.textarea::placeholder {
   color: var(--text-tertiary);
 }
 
-.input:focus {
+:is(.card, .form, [data-form]) :is(input, textarea, select):focus,
+.input:focus,
+.textarea:focus,
+.select:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-muted);
+}
+
+:is(.card, .form, [data-form]) :is(input, textarea, select):hover:not(:focus),
+.input:hover:not(:focus),
+.textarea:hover:not(:focus),
+.select:hover:not(:focus) {
+  border-color: var(--border-strong);
+}
+
+:is(.card, .form, [data-form]) :is(input, textarea, select):disabled,
+.input:disabled,
+.textarea:disabled,
+.select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: var(--surface-1);
 }
 
 .input--sm {
@@ -819,51 +880,76 @@ pre,
   font-size: var(--text-xs);
 }
 
-.textarea {
-  width: 100%;
-  padding: var(--space-3) var(--space-4);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font: var(--font-mono);
-  font-size: var(--text-sm);
-  resize: vertical;
-  min-height: 160px;
-  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
-}
+/* ─── Label + Form Layout ─────────────────────────────────────────────────────── */
 
-.textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-muted);
-}
-
-.select {
-  height: 44px;
-  padding-inline: var(--space-4) var(--space-8);
-  background: var(--bg-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23A8A49A' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-  appearance: none;
-  cursor: pointer;
-}
-
-.select:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-muted);
-}
-
-.label {
-  display: block;
+.label,
+:is(.card, .form) label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--text-secondary);
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+/* Inline label text above the control */
+:is(.card, .form) label > :is(input, textarea, select) {
+  margin-top: var(--space-1);
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-4);
+}
+
+.checkbox-label {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: var(--space-3) !important;
+  margin-bottom: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px;
+  min-height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.form-error {
+  color: var(--error);
+  background: var(--error-subtle);
+  border: 1px solid var(--error-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  margin-top: var(--space-2);
+}
+
+.form-success {
+  color: var(--green);
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  margin-top: var(--space-2);
+}
+
+.text-muted {
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
 }
 
 /* ─── Skill Card ──────────────────────────────────────────────────────────────── */

@@ -57,7 +57,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.equal(data.jsonrpc, "2.0");
     assert.equal(data.id, 2);
     assert.ok(Array.isArray(data.result.tools));
-    assert.equal(data.result.tools.length, 33);
+    assert.equal(data.result.tools.length, 45);
     const names = data.result.tools.map((t: any) => t.name);
     assert.ok(names.includes("activate_skill"));
     assert.ok(names.includes("list_skills"));

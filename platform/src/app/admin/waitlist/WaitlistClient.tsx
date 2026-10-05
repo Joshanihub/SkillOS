@@ -151,45 +151,70 @@ export function WaitlistClient() {
         </div>
 
         {/* Stat cards */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: "var(--space-4)", marginBottom: "var(--space-8)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: "var(--space-4)", marginBottom: "var(--space-8)" }}>
           {statCards.map(({ label, value, icon: Icon, color, trend }, i) => (
-            <div key={label} style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-xl)", padding: "var(--space-5)", display: "flex", flexDirection: "column", gap: "var(--space-3)", animation: loading ? "none" : `slideUp 0.5s cubic-bezier(.16,1,.3,1) ${i * 0.1}s both` }}>
+            <div
+              key={label}
+              style={{
+                background: "var(--bg-surface)",
+                border: "1px solid var(--border-default)",
+                borderRadius: "var(--radius-xl)",
+                padding: "var(--space-5)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "var(--space-3)",
+                boxShadow: "var(--shadow-sm)",
+                animation: loading ? "none" : `slideUp 0.5s cubic-bezier(.16,1,.3,1) ${i * 0.1}s both`
+              }}
+            >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <Icon size={20} weight="duotone" style={{ color }} aria-hidden />
-                {trend && <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>{trend}</span>}
+                <div style={{ width: 36, height: 36, borderRadius: "var(--radius-md)", background: `${color}18`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <Icon size={20} weight="duotone" style={{ color }} aria-hidden />
+                </div>
+                {trend && (
+                  <span style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", fontWeight: 600, background: "var(--surface-1)", padding: "2px 8px", borderRadius: "var(--radius-full)", border: "1px solid var(--border-subtle)" }}>
+                    {trend}
+                  </span>
+                )}
               </div>
-              <span style={{ fontFamily: "var(--font-display)", fontSize: "var(--text-3xl)", fontWeight: 400 }}>{value}</span>
-              <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>{label}</span>
+              <span style={{ fontFamily: "var(--font-display)", fontSize: "var(--text-3xl)", fontWeight: 700, color: "var(--text-primary)", letterSpacing: "-0.02em" }}>
+                {value}
+              </span>
+              <span style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                {label}
+              </span>
             </div>
           ))}
         </div>
 
         {/* Filters */}
-        <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-xl)", padding: "var(--space-4)", marginBottom: "var(--space-4)", display: "flex", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center" }}>
-          <div style={{ flex: "1 1 260px", position: "relative" }}>
-            <MagnifyingGlass size={16} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--text-tertiary)", pointerEvents: "none" }} />
+        <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)", borderRadius: "var(--radius-xl)", padding: "var(--space-4)", marginBottom: "var(--space-6)", display: "flex", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center", boxShadow: "var(--shadow-sm)" }}>
+          <div style={{ flex: "1 1 260px", minWidth: 0, position: "relative" }}>
+            <MagnifyingGlass size={16} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--text-secondary)", pointerEvents: "none" }} />
             <input
               type="search"
               placeholder="Search email, name, or use case…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="input"
-              style={{ paddingLeft: "var(--space-8)" }}
+              style={{ paddingLeft: "var(--space-9)", width: "100%" }}
               aria-label="Search waitlist"
             />
           </div>
-          <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap", flex: "1 1 240px" }}>
-            <Funnel size={16} weight="duotone" style={{ color: "var(--text-tertiary)", flexShrink: 0 }} aria-hidden />
-            <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="input" style={{ flex: "1 1 110px", minWidth: 0 }} aria-label="Filter by source">
+          <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap", flex: "1 1 260px", minWidth: 0 }}>
+            <Funnel size={16} weight="duotone" style={{ color: "var(--text-secondary)", flexShrink: 0 }} aria-hidden />
+            <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="input" style={{ flex: "1 1 120px", minWidth: "120px" }} aria-label="Filter by source">
               <option value="all">All Sources</option>
               {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <select value={planFilter} onChange={(e) => setPlanFilter(e.target.value)} className="input" style={{ flex: "1 1 110px", minWidth: 0 }} aria-label="Filter by plan">
+            <select value={planFilter} onChange={(e) => setPlanFilter(e.target.value)} className="input" style={{ flex: "1 1 120px", minWidth: "120px" }} aria-label="Filter by plan">
               <option value="all">All Plans</option>
               {Object.entries(PLAN_BADGE).map(([k, { label }]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </div>
-          <span style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>{filteredEntries.length} of {entries.length} shown</span>
+          <span style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", fontWeight: 500, whiteSpace: "nowrap", marginLeft: "auto" }}>
+            <strong>{filteredEntries.length}</strong> of {entries.length} shown
+          </span>
         </div>
 
         {/* Table */}
@@ -200,36 +225,36 @@ export function WaitlistClient() {
         ) : filteredEntries.length === 0 ? (
           <div className="card" style={{ textAlign: "center", padding: "var(--space-10)", color: "var(--text-secondary)" }}>
             <UserList size={40} weight="duotone" style={{ color: "var(--text-tertiary)", marginBottom: "var(--space-4)" }} aria-hidden />
-            <p style={{ margin: 0 }}>{searchQuery || sourceFilter !== "all" || planFilter !== "all" ? "No entries match your filters." : "No waitlist entries yet."}</p>
+            <p style={{ margin: 0, fontWeight: 500 }}>{searchQuery || sourceFilter !== "all" || planFilter !== "all" ? "No entries match your filters." : "No waitlist entries yet."}</p>
           </div>
         ) : (
-          <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-xl)", overflow: "hidden" }}>
-            <div style={{ overflowX: "auto" }}>
+          <div style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)", borderRadius: "var(--radius-xl)", overflow: "hidden", boxShadow: "var(--shadow-sm)" }}>
+            <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-sm)" }}>
                 <thead>
-                  <tr style={{ background: "var(--surface-1)", borderBottom: "1px solid var(--border-subtle)" }}>
+                  <tr style={{ background: "var(--surface-1)", borderBottom: "1px solid var(--border-default)" }}>
                     {["Email", "Name", "Use Case", "Source", "Plan", "Signed Up"].map((col) => (
-                      <th key={col} scope="col" style={{ padding: "var(--space-3) var(--space-4)", textAlign: "left", fontWeight: 700, color: "var(--text-secondary)", fontSize: "var(--text-xs)", letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{col}</th>
+                      <th key={col} scope="col" style={{ padding: "var(--space-3) var(--space-4)", textAlign: "left", fontWeight: 700, color: "var(--text-primary)", fontSize: "var(--text-xs)", letterSpacing: "0.06em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{col}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredEntries.map((entry, i) => (
-                    <tr key={entry.id} style={{ borderBottom: i < filteredEntries.length - 1 ? "1px solid var(--border-subtle)" : "none" }}>
-                      <td style={{ padding: "var(--space-3) var(--space-4)", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)" }}>{entry.email}</td>
-                      <td style={{ padding: "var(--space-3) var(--space-4)", color: entry.name ? "var(--text-primary)" : "var(--text-tertiary)" }}>{entry.name ?? <em>—</em>}</td>
+                    <tr key={entry.id} style={{ borderBottom: i < filteredEntries.length - 1 ? "1px solid var(--border-subtle)" : "none", transition: "background var(--duration-fast)" }}>
+                      <td style={{ padding: "var(--space-3) var(--space-4)", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--text-primary)" }}>{entry.email}</td>
+                      <td style={{ padding: "var(--space-3) var(--space-4)", color: entry.name ? "var(--text-primary)" : "var(--text-tertiary)", fontWeight: entry.name ? 500 : 400 }}>{entry.name ?? <em>—</em>}</td>
                       <td style={{ padding: "var(--space-3) var(--space-4)", color: "var(--text-secondary)", maxWidth: 260 }} title={entry.useCase ?? undefined}>{entry.useCase ?? <em style={{ color: "var(--text-tertiary)" }}>—</em>}</td>
                       <td style={{ padding: "var(--space-3) var(--space-4)", whiteSpace: "nowrap" }}>
-                        <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", background: "var(--surface-1)", padding: "4px 8px", borderRadius: 6, color: "var(--text-secondary)" }}>{SOURCE_LABEL[entry.source] ?? entry.source}</span>
+                        <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", background: "var(--surface-2)", border: "1px solid var(--border-subtle)", padding: "4px 8px", borderRadius: 6, color: "var(--text-primary)", fontWeight: 600 }}>{SOURCE_LABEL[entry.source] ?? entry.source}</span>
                       </td>
                       <td style={{ padding: "var(--space-3) var(--space-4)", whiteSpace: "nowrap" }}>
                         {entry.plan && PLAN_BADGE[entry.plan] ? (
-                          <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: PLAN_BADGE[entry.plan].color, background: `${PLAN_BADGE[entry.plan].color}18`, padding: "4px 10px", borderRadius: 6, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                          <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: PLAN_BADGE[entry.plan].color, background: `${PLAN_BADGE[entry.plan].color}18`, border: `1px solid ${PLAN_BADGE[entry.plan].color}40`, padding: "4px 10px", borderRadius: 6, display: "inline-flex", alignItems: "center", gap: 4 }}>
                             <CheckCircle size={12} weight="fill" />{PLAN_BADGE[entry.plan].label}
                           </span>
                         ) : <em style={{ color: "var(--text-tertiary)" }}>—</em>}
                       </td>
-                      <td style={{ padding: "var(--space-3) var(--space-4)", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>
+                      <td style={{ padding: "var(--space-3) var(--space-4)", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
                         {new Date(entry.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                       </td>
                     </tr>

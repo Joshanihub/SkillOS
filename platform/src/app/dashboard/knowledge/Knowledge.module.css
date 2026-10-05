@@ -69,7 +69,7 @@
 /* Stats Row */
 .statsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: var(--space-4);
   margin-bottom: var(--space-8);
 }
@@ -122,12 +122,18 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  background: var(--surface-2);
-  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-control);
   border-radius: var(--radius-sm);
   padding: var(--space-2) var(--space-3);
   flex: 1;
-  min-width: 280px;
+  min-width: 0;
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+}
+
+.searchBox:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-muted);
 }
 
 .searchBox input {
@@ -146,13 +152,19 @@
 }
 
 .selectInput {
-  background: var(--surface-2);
-  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-control);
   color: var(--text-primary);
   border-radius: var(--radius-sm);
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-sm);
   outline: none;
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+}
+
+.selectInput:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-muted);
 }
 
 /* Document Grid / Table */
@@ -309,8 +321,9 @@
 .modalOverlay {
   position: fixed;
   inset: 0;
-  background: rgba(10, 10, 8, 0.82);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -319,10 +332,11 @@
 }
 
 .modalContent {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
+  /* High-contrast solid surface floating clearly above the backdrop */
+  background: var(--surface-modal, #181815);
+  border: 1.5px solid var(--surface-modal-border, rgba(245, 240, 232, 0.28));
   border-radius: var(--radius-xl);
-  box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--border-subtle);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85), 0 0 0 1px var(--border-default);
   max-width: 680px;
   width: 100%;
   max-height: 90vh;
@@ -339,38 +353,46 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-default);
   padding-bottom: var(--space-3);
 }
 
 .modalHeader h2 {
   font-size: var(--text-xl);
   font-weight: 700;
+  color: var(--text-primary);
   margin: 0;
 }
 
 .tabs {
   display: flex;
   gap: var(--space-2);
-  border-bottom: 1px solid var(--border-default);
+  border-bottom: 2px solid var(--border-subtle);
   padding-bottom: var(--space-2);
 }
 
 .tab {
-  background: none;
-  border: none;
+  background: transparent;
+  border: 1px solid transparent;
   color: var(--text-secondary);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
   cursor: pointer;
   font-size: var(--text-sm);
-  font-weight: 500;
-  border-radius: var(--radius-sm);
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  transition: all var(--duration-fast);
+}
+
+.tab:hover {
+  color: var(--text-primary);
+  background: var(--surface-1);
 }
 
 .tabActive {
-  background: var(--surface-2);
-  color: var(--text-primary);
-  font-weight: 600;
+  background: var(--accent-muted);
+  color: var(--accent);
+  border-color: var(--accent-border);
+  font-weight: 700;
 }
 
 .formGroup {
@@ -381,19 +403,22 @@
 
 .formGroup label {
   font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--text-secondary);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
 }
 
 .formInput {
-  background: var(--bg-base);
-  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-control);
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
   color: var(--text-primary);
   font-size: var(--text-sm);
+  font: inherit;
   outline: none;
-  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+  width: 100%;
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast), background var(--duration-fast);
 }
 
 .formInput:focus {
@@ -412,7 +437,7 @@
   justify-content: flex-end;
   gap: var(--space-3);
   margin-top: var(--space-2);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-default);
   padding-top: var(--space-4);
 }
 
@@ -546,11 +571,12 @@
 }
 
 .feedAddBox {
-  background: var(--surface-1);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  padding: var(--space-4);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
   margin-top: var(--space-4);
+  box-shadow: var(--shadow-sm);
 }
 
 .feedAddBoxTitle {

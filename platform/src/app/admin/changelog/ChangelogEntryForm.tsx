@@ -61,11 +61,11 @@ export function ChangelogEntryForm(): React.JSX.Element {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
       {/* Automated Sync Card */}
-      <div className="card" style={{ background: "var(--surface-1)", border: "1px solid var(--border-subtle)" }}>
+      <div className="card" style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)", boxShadow: "var(--shadow-sm)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-3)" }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: "var(--text-base)" }}>Automated Changelog Sync</h3>
-            <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "var(--text-xs)" }}>
+            <h3 style={{ margin: 0, fontSize: "var(--text-base)", fontWeight: 700, color: "var(--text-primary)" }}>Automated Changelog Sync</h3>
+            <p style={{ margin: "4px 0 0", fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
               Automatically scans recent git commits, parses Conventional Commits (feat, fix, perf, docs, sec), and publishes unrecorded updates.
             </p>
           </div>
@@ -79,29 +79,156 @@ export function ChangelogEntryForm(): React.JSX.Element {
           </button>
         </div>
         {autoSyncMsg && (
-          <p style={{ margin: "var(--space-3) 0 0", color: "#4ade80", fontSize: "var(--text-xs)" }}>
+          <p style={{ margin: "var(--space-3) 0 0", color: "#22c55e", fontSize: "var(--text-xs)", fontWeight: 600 }}>
             ✓ {autoSyncMsg}
           </p>
         )}
       </div>
 
-      <form className="card" onSubmit={(event) => {
-        event.preventDefault();
-        if (submitting) return;
-        setSubmitting(true); setError(null);
-        void submitEntry(event.currentTarget).then(() => { event.currentTarget.reset(); router.refresh(); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "The entry could not be published.")).finally(() => setSubmitting(false));
-      }}>
-        <h2>Manual Release Note</h2>
-        <p className="text-muted">Publish custom reviewed, user-impacting changes with granular metadata.</p>
-        <div className="form-row"><label>Version<input name="version" required pattern="v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?" placeholder="1.4.0" maxLength={32} /></label><label>Type<select name="type" defaultValue="FEATURE">{CHANGE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}</select></label></div>
-    <label>Title<input name="title" required maxLength={180} /></label>
-    <label>Public description<textarea name="description" required rows={4} maxLength={8000} /></label>
-    <label>Technical details <span className="text-muted">(optional)</span><textarea name="technicalDetails" rows={4} maxLength={20000} /></label>
-    <div className="form-row"><label>Affected sections <span className="text-muted">(comma-separated)</span><input name="affectedSections" placeholder="skills, mcp, billing" maxLength={1300} /></label><label>Commit hash <span className="text-muted">(optional)</span><input name="commitHash" placeholder="7+ hexadecimal characters" maxLength={64} /></label></div>
-    <div className="form-row"><label>Repair reference <span className="text-muted">(optional)</span><input name="repairRef" placeholder="REPAIR-9" maxLength={80} /></label><label>Build reference <span className="text-muted">(optional)</span><input name="buildRef" placeholder="BQ-22" maxLength={80} /></label></div>
-    <label className="checkbox-label"><input type="checkbox" name="isBreaking" /> This is a breaking change</label>
-    {error && <p role="alert" className="form-error">{error}</p>}
-    <button className="btn btn--primary" type="submit" disabled={submitting}>{submitting ? "Publishing…" : "Publish release note"}</button>
+      <form
+        className="card"
+        style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)", boxShadow: "var(--shadow-sm)" }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (submitting) return;
+          setSubmitting(true);
+          setError(null);
+          void submitEntry(event.currentTarget)
+            .then(() => {
+              event.currentTarget.reset();
+              router.refresh();
+            })
+            .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "The entry could not be published."))
+            .finally(() => setSubmitting(false));
+        }}
+      >
+        <h2 style={{ fontSize: "var(--text-xl)", fontWeight: 700, margin: "0 0 var(--space-1)", color: "var(--text-primary)" }}>Manual Release Note</h2>
+        <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)", margin: "0 0 var(--space-6)" }}>
+          Publish custom reviewed, user-impacting changes with granular metadata.
+        </p>
+
+        <div className="form-row">
+          <label>
+            <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.04em" }}>Version *</span>
+            <input
+              name="version"
+              required
+              pattern="v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?"
+              placeholder="e.g. 1.4.0"
+              maxLength={32}
+              className="input"
+            />
+          </label>
+          <label>
+            <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.04em" }}>Change Type *</span>
+            <select name="type" defaultValue="FEATURE" className="input">
+              {CHANGE_TYPES.map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <label>
+          <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.04em" }}>Title *</span>
+          <input
+            name="title"
+            required
+            maxLength={180}
+            placeholder="Brief summary of what changed..."
+            className="input"
+          />
+        </label>
+
+        <label>
+          <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.04em" }}>Public Description *</span>
+          <textarea
+            name="description"
+            required
+            rows={4}
+            maxLength={8000}
+            placeholder="User-facing release notes detailing improvements, fixes, or new features..."
+            className="input"
+            style={{ height: "auto" }}
+          />
+        </label>
+
+        <label>
+          <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+            Technical Details <span style={{ color: "var(--text-secondary)", fontWeight: 400 }}>(optional)</span>
+          </span>
+          <textarea
+            name="technicalDetails"
+            rows={4}
+            maxLength={20000}
+            placeholder="Internal architectural notes, affected models, or migration notes..."
+            className="input"
+            style={{ height: "auto" }}
+          />
+        </label>
+
+        <div className="form-row">
+          <label>
+            <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              Affected Sections <span style={{ color: "var(--text-secondary)", fontWeight: 400 }}>(comma-separated)</span>
+            </span>
+            <input
+              name="affectedSections"
+              placeholder="skills, mcp, billing"
+              maxLength={1300}
+              className="input"
+            />
+          </label>
+          <label>
+            <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              Commit Hash <span style={{ color: "var(--text-secondary)", fontWeight: 400 }}>(optional)</span>
+            </span>
+            <input
+              name="commitHash"
+              placeholder="7+ hexadecimal characters"
+              maxLength={64}
+              className="input"
+            />
+          </label>
+        </div>
+
+        <div className="form-row">
+          <label>
+            <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              Repair Reference <span style={{ color: "var(--text-secondary)", fontWeight: 400 }}>(optional)</span>
+            </span>
+            <input
+              name="repairRef"
+              placeholder="e.g. REPAIR-9"
+              maxLength={80}
+              className="input"
+            />
+          </label>
+          <label>
+            <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              Build Reference <span style={{ color: "var(--text-secondary)", fontWeight: 400 }}>(optional)</span>
+            </span>
+            <input
+              name="buildRef"
+              placeholder="e.g. BQ-22"
+              maxLength={80}
+              className="input"
+            />
+          </label>
+        </div>
+
+        <label className="checkbox-label" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", margin: "var(--space-2) 0 var(--space-4)" }}>
+          <input type="checkbox" name="isBreaking" />
+          <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-sm)" }}>This is a breaking change</span>
+        </label>
+
+        {error && <p role="alert" className="form-error" style={{ color: "var(--error)", fontSize: "var(--text-sm)", margin: "0 0 var(--space-4)" }}>{error}</p>}
+
+        <div>
+          <button className="btn btn--primary" type="submit" disabled={submitting}>
+            {submitting ? "Publishing…" : "Publish release note"}
+          </button>
+        </div>
       </form>
     </div>
   );
