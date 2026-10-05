@@ -23,6 +23,8 @@ import {
   Terminal,
   Sparkle,
   Lifebuoy,
+  Storefront,
+  Stack,
 } from "@phosphor-icons/react";
 import styles from "./DashboardSidebar.module.css";
 
@@ -83,6 +85,15 @@ const NAV_SECTIONS = [
       { href: "/support", label: "Support & Help", icon: Lifebuoy },
     ],
   },
+  {
+    title: "Explore Platform",
+    links: [
+      { href: "/marketplace", label: "Marketplace", icon: Storefront },
+      { href: "/answers", label: "Answers Engine", icon: Brain },
+      { href: "/skills", label: "Skill Registry", icon: Stack },
+      { href: "/docs", label: "Documentation", icon: BookOpen },
+    ],
+  },
 ];
 
 export function DashboardSidebar({ user, onNavigate }: DashboardSidebarProps) {
@@ -96,7 +107,7 @@ export function DashboardSidebar({ user, onNavigate }: DashboardSidebarProps) {
   const initials = (user.name || user.email || "U").slice(0, 2).toUpperCase();
 
   return (
-    <aside className={styles.sidebar}>
+    <aside className={styles.sidebar} data-lenis-prevent="true" aria-label="Dashboard navigation">
       <div className={styles.sidebarContent}>
         {NAV_SECTIONS.map((section) => (
           <div key={section.title} className={styles.navGroup}>

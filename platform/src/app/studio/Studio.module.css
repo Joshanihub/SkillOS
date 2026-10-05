@@ -139,6 +139,8 @@
   border-right: 1px solid var(--surface-2);
   padding: var(--space-5);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   position: sticky;
   top: var(--header-height, 64px);
   height: calc(100vh - var(--header-height, 64px));
@@ -245,6 +247,8 @@
 .reviewContent {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: var(--space-6);
   background: var(--surface-0);
 }
@@ -330,7 +334,8 @@
 }
 
 .message--assistant {
-  /* alignment is default left */
+  align-self: flex-start;
+  flex-direction: row;
 }
 
 .message--user {
@@ -455,6 +460,8 @@
   color: var(--text-primary);
   resize: none;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
@@ -590,6 +597,8 @@
   padding: var(--space-5);
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .sidebarTitle {

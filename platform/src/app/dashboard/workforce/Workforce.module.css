@@ -214,6 +214,8 @@
 /* Table */
 .tableWrap {
   overflow-x: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .table {

@@ -29,6 +29,105 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
     }
   }, [pathname]);
 
+  // 1. Mark body on application / dashboard / admin routes so Lenis passes through 100% natively
+  useEffect(() => {
+    const isAppRoute = pathname.startsWith("/dashboard") || pathname.startsWith("/admin");
+    if (isAppRoute) {
+      document.body.setAttribute("data-lenis-prevent", "true");
+    } else {
+      document.body.removeAttribute("data-lenis-prevent");
+    }
+  }, [pathname]);
+
+  // 2. Global capture-phase detection: ensure ANY inner scrollable container (sidebar, modal, pre, table)
+  // scrolls naturally on mouse-wheel hover without requiring manual clicking to focus or drag.
+  useEffect(() => {
+    function markScrollable(el: HTMLElement): boolean {
+      if (!el || el === document.body || el === document.documentElement) return false;
+      if (el.hasAttribute("data-lenis-prevent")) return true;
+
+      const style = window.getComputedStyle(el);
+      const ovY = style.overflowY;
+      const ovX = style.overflowX;
+
+      const isScrollY = (ovY === "auto" || ovY === "scroll") && el.scrollHeight > el.clientHeight;
+      const isScrollX = (ovX === "auto" || ovX === "scroll") && el.scrollWidth > el.clientWidth;
+
+      if (
+        isScrollY ||
+        isScrollX ||
+        el.tagName === "PRE" ||
+        el.tagName === "TEXTAREA" ||
+        el.getAttribute("role") === "dialog"
+      ) {
+        el.setAttribute("data-lenis-prevent", "true");
+        return true;
+      }
+      return false;
+    }
+
+    const onCaptureWheel = (e: WheelEvent) => {
+      const path = (e.composedPath ? e.composedPath() : []) as HTMLElement[];
+      for (const node of path) {
+        if (!(node instanceof HTMLElement)) continue;
+        if (node === document.body || node === document.documentElement) break;
+        if (markScrollable(node)) break;
+      }
+    };
+
+    const onCaptureTouch = (e: TouchEvent) => {
+      const path = (e.composedPath ? e.composedPath() : []) as HTMLElement[];
+      for (const node of path) {
+        if (!(node instanceof HTMLElement)) continue;
+        if (node === document.body || node === document.documentElement) break;
+        if (markScrollable(node)) break;
+      }
+    };
+
+    window.addEventListener("wheel", onCaptureWheel, { capture: true, passive: true });
+    window.addEventListener("touchstart", onCaptureTouch, { capture: true, passive: true });
+
+    // Proactively stamp common scrollable containers
+    const scanDom = () => {
+      const scrollContainers = document.querySelectorAll<HTMLElement>(
+        'aside, pre, textarea, [role="dialog"], [class*="sidebar"], [class*="Sidebar"], [class*="tableWrap"], [class*="TableWrap"], [class*="chatMessages"], [class*="reviewSidebar"], [class*="scrollContainer"], [class*="scrollable"]'
+      );
+      scrollContainers.forEach((el) => {
+        el.setAttribute("data-lenis-prevent", "true");
+      });
+    };
+
+    scanDom();
+    const timer = setTimeout(scanDom, 400);
+
+    // Observe dynamic modal mounts
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        m.addedNodes.forEach((node) => {
+          if (node instanceof HTMLElement) {
+            if (
+              node.getAttribute?.("role") === "dialog" ||
+              node.classList?.value?.includes("modal") ||
+              node.classList?.value?.includes("sidebar") ||
+              node.tagName === "PRE"
+            ) {
+              node.setAttribute("data-lenis-prevent", "true");
+            }
+          }
+        });
+      }
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      window.removeEventListener("wheel", onCaptureWheel, { capture: true });
+      window.removeEventListener("touchstart", onCaptureTouch, { capture: true });
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [pathname]);
+
   useEffect(() => {
     const lenis = new Lenis({
       duration: 1.2,

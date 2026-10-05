@@ -204,6 +204,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
       }}
     >
       <div
+        data-lenis-prevent="true"
         style={{
           width: "100%",
           maxWidth: 680,
@@ -271,6 +272,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
 
         {/* Tabs */}
         <div
+          data-lenis-prevent="true"
           style={{
             display: "flex",
             gap: "var(--space-1)",
@@ -278,6 +280,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
             borderBottom: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
             background: "var(--surface-1, #0a0a0c)",
             overflowX: "auto",
+            overscrollBehavior: "contain",
           }}
         >
           {[
@@ -318,7 +321,15 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         </div>
 
         {/* Tab Content */}
-        <div style={{ padding: "var(--space-6)" }}>
+        <div
+          data-lenis-prevent="true"
+          style={{
+            padding: "var(--space-6)",
+            maxHeight: "calc(85vh - 140px)",
+            overflowY: "auto",
+            overscrollBehavior: "contain",
+          }}
+        >
           {activeTab === "auto" ? (
             <div>
               <div

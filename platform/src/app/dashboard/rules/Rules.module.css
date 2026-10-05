@@ -224,6 +224,8 @@
   flex: 1;
   min-height: 480px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   font-family: "JetBrains Mono", "Fira Code", Consolas, Menlo, Monaco, monospace;
   font-size: var(--text-sm);
   line-height: 1.6;

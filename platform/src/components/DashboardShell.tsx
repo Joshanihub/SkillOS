@@ -25,6 +25,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
       className={`${styles.dashboardShell} ${
         mobileOpen ? styles.mobileSidebarOpen : ""
       }`}
+      data-lenis-prevent="true"
     >
       {/* Mobile Backdrop */}
       <div
@@ -37,7 +38,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
       <DashboardSidebar user={user} onNavigate={() => setMobileOpen(false)} />
 
       {/* Main Content Area */}
-      <div className={styles.mainContent}>
+      <div className={styles.mainContent} data-lenis-prevent="true">
         {/* Mobile Header Bar */}
         <div className={styles.mobileHeader}>
           <span style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "var(--text-primary)" }}>
@@ -49,7 +50,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
           >
-            {mobileOpen ? <X size={20} /> : <List size={20} />}
+            {mobileOpen ? <X size={20} weight="bold" /> : <List size={20} weight="bold" />}
           </button>
         </div>
 

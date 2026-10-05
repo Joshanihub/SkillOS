@@ -25,6 +25,8 @@
   top: var(--header-height, 64px);
   height: calc(100vh - var(--header-height, 64px));
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .sidebarHeader {
@@ -83,6 +85,8 @@
 .adminMain {
   padding: var(--space-8);
   overflow-x: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .pageTitle {

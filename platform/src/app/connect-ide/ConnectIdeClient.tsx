@@ -266,20 +266,22 @@ export function ConnectIdeClient() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: "var(--space-3)",
                 background: "#0d0d0d",
                 borderRadius: "var(--radius-md)",
                 padding: "var(--space-3) var(--space-4)",
                 border: "1px solid var(--border-subtle)",
               }}
             >
-              <code style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#22c55e" }}>
+              <code style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#22c55e", wordBreak: "break-all" }}>
                 npx -y skillos-cli@latest connect
               </code>
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
                 onClick={handleCopyCli}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}
               >
                 {copiedCli ? <Check size={16} color="#22c55e" /> : <Copy size={16} />}
                 {copiedCli ? "Copied!" : "Copy"}
@@ -310,7 +312,7 @@ export function ConnectIdeClient() {
             </div>
 
             {/* Tabs */}
-            <div className={styles.tabsBar}>
+            <div className={styles.tabsBar} data-lenis-prevent="true">
               {(Object.keys(IDE_CONFIGS) as IdeTab[]).map((tab) => (
                 <button
                   key={tab}
@@ -345,7 +347,7 @@ export function ConnectIdeClient() {
                   {copiedJson ? "Copied" : "Copy JSON"}
                 </button>
               </div>
-              <pre className={styles.codeBlock}>
+              <pre className={styles.codeBlock} data-lenis-prevent="true">
                 <code>{jsonCode}</code>
               </pre>
             </div>
@@ -369,7 +371,7 @@ export function ConnectIdeClient() {
               <div style={{ fontWeight: 600, color: "var(--text-primary)", marginBottom: 4 }}>
                 Default Configuration Paths:
               </div>
-              <div style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", display: "flex", flexDirection: "column", gap: 2 }}>
+              <div style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", display: "flex", flexDirection: "column", gap: 4, wordBreak: "break-all" }}>
                 <div><strong>macOS:</strong> {current.paths.mac}</div>
                 <div><strong>Windows:</strong> {current.paths.win}</div>
                 <div><strong>Linux:</strong> {current.paths.linux}</div>

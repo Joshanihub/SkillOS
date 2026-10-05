@@ -61,6 +61,8 @@ export function Nav() {
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
+  const isDashboardRoute = pathname.startsWith("/dashboard");
+
   // GSAP scroll-driven nav backdrop
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -89,6 +91,11 @@ export function Nav() {
     document.body.style.overflow = mobileOpen ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
   }, [mobileOpen]);
+
+  // Close mobile nav on route change
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   const isAdmin = session?.user?.role === "admin";
 
@@ -237,28 +244,44 @@ export function Nav() {
               </>
             )}
 
-            {/* Mobile hamburger */}
-            <button
-              className="btn btn--ghost btn--sm"
-              aria-label={mobileOpen ? "Close menu" : "Open menu"}
-              aria-expanded={mobileOpen}
-              aria-controls="mobile-menu"
-              onClick={() => setMobileOpen(o => !o)}
-              id="nav-mobile-toggle"
-              style={{ display: "none" }}
-              data-mobile-toggle
-            >
-              {mobileOpen ? <X size={20} /> : <List size={20} />}
-            </button>
+            {/* Mobile hamburger — styled with theme background for high visibility.
+                Hidden on /dashboard where DashboardShell provides the workspace drawer toggle */}
+            {!isDashboardRoute && (
+              <button
+                className="nav__mobile-toggle"
+                aria-label={mobileOpen ? "Close menu" : "Open menu"}
+                aria-expanded={mobileOpen}
+                aria-controls="mobile-menu"
+                onClick={() => setMobileOpen(o => !o)}
+                id="nav-mobile-toggle"
+                data-mobile-toggle
+                style={{
+                  display: "none",
+                  background: "var(--surface-2)",
+                  border: "1px solid var(--border-subtle)",
+                  borderRadius: "var(--radius-md)",
+                  padding: "6px 10px",
+                  color: "var(--text-primary)",
+                  cursor: "pointer",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  boxShadow: "var(--shadow-xs)",
+                  transition: "background 150ms ease, border-color 150ms ease",
+                }}
+              >
+                {mobileOpen ? <X size={20} weight="bold" /> : <List size={20} weight="bold" />}
+              </button>
+            )}
           </div>
         </div>
       </header>
 
       {/* ── Mobile Drawer ────────────────────────────────────────── */}
-      {mobileOpen && (
+      {mobileOpen && !isDashboardRoute && (
         <nav
           id="mobile-menu"
           aria-label="Mobile navigation"
+          data-lenis-prevent="true"
           style={{
             position: "fixed",
             top: 64,
@@ -271,6 +294,7 @@ export function Nav() {
             flexDirection: "column",
             gap: "var(--space-2)",
             overflowY: "auto",
+            overscrollBehavior: "contain",
           }}
         >
           {NAV_LINKS.map(({ href, label, icon, section }) => (
@@ -359,10 +383,14 @@ export function Nav() {
       {/* Responsive: show hamburger on mobile, collapse mid-range, hide desktop actions on mobile */}
       <style>{`
         @media (max-width: 1024px) {
-          [data-mobile-toggle] { display: flex !important; }
+          [data-mobile-toggle] { display: inline-flex !important; }
           .nav__links { display: none !important; }
           #nav-connect-ide-btn span,
           #nav-dashboard-btn span { display: none; }
+        }
+        [data-mobile-toggle]:hover {
+          background: var(--surface-3) !important;
+          border-color: var(--border-default) !important;
         }
         @media (max-width: 768px) {
           #nav-connect-ide-btn { display: none !important; }
