@@ -258,14 +258,14 @@ export function Nav() {
                 style={{
                   display: "none",
                   background: "var(--surface-2)",
-                  border: "1px solid var(--border-subtle)",
+                  border: "1px solid var(--border-default)",
                   borderRadius: "var(--radius-md)",
                   padding: "6px 10px",
                   color: "var(--text-primary)",
                   cursor: "pointer",
                   alignItems: "center",
                   justifyContent: "center",
-                  boxShadow: "var(--shadow-xs)",
+                  boxShadow: "var(--shadow-sm)",
                   transition: "background 150ms ease, border-color 150ms ease",
                 }}
               >
@@ -286,9 +286,8 @@ export function Nav() {
             position: "fixed",
             top: 64,
             inset: "64px 0 0",
-            zIndex: "var(--z-overlay)",
-            background: "var(--glass-bg-strong)",
-            backdropFilter: "var(--glass-blur)",
+            zIndex: "var(--z-overlay, 500)",
+            background: "var(--bg-surface)",
             padding: "var(--space-6)",
             display: "flex",
             flexDirection: "column",
@@ -399,6 +398,9 @@ export function Nav() {
           #nav-dashboard-btn { display: none !important; }
           #nav-profile-btn span { display: none !important; }
           .nav__actions { gap: var(--space-2) !important; }
+        }
+        @media (max-width: 640px) {
+          #nav-signin-btn { display: none !important; }
         }
         @media (min-width: 1025px) and (max-width: 1200px) {
           #nav-connect-ide-btn { padding-inline: 8px !important; }

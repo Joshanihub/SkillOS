@@ -182,6 +182,19 @@ ol {
   --header-height: 64px;
   /* matches Nav height; update if Nav changes */
 
+  /* Z-Index Scale */
+  --z-base: 0;
+  --z-card: 1;
+  --z-dropdown: 50;
+  --z-sticky: 100;
+  --z-header: 200;
+  --z-nav: 200;
+  --z-drawer: 300;
+  --z-overlay: 500;
+  --z-modal: 1000;
+  --z-toast: 2000;
+  --z-tooltip: 3000;
+
   /* Spacing scale */
   --space-1: 4px;
   --space-2: 8px;
@@ -2068,7 +2081,7 @@ pre,
   background: var(--border-strong);
 }
 
-/* Ensure all nested scrollable containers scroll smoothly on hover */
+/* Ensure all nested scrollable containers scroll smoothly on hover without requiring initial click */
 [data-lenis-prevent],
 aside,
 pre,
@@ -2077,16 +2090,25 @@ textarea,
 [role="dialog"],
 .sidebar,
 .tableWrap,
+.tableContainer,
 [class*="tableWrap"],
 [class*="TableWrap"],
+[class*="tableContainer"],
+[class*="TableContainer"],
 [class*="sidebarContent"],
 [class*="scrollContainer"],
 [class*="scrollable"],
 [class*="chatMessages"],
 [class*="reviewSidebar"],
-[class*="panelContent"] {
+[class*="panelContent"],
+[class*="sdsContent"],
+[class*="previewContent"] {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  pointer-events: auto;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) transparent;
 }
 
 /* ─── Focus Ring ─────────────────────────────────────────────────────────────── */

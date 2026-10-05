@@ -3,10 +3,16 @@
 /**
  * LenisProvider.tsx
  *
- * Initialises @studio-freight/lenis for buttery smooth scroll.
- * Also registers GSAP's ScrollTrigger plugin and syncs it to Lenis's RAF loop.
+ * Boundary Strategy (Smooth-Scroll Isolation):
+ * - Marketing/public pages: Lenis + GSAP ScrollTrigger are active for premium
+ *   scroll-driven animations.
+ * - /dashboard and /admin routes: Lenis instance is NEVER created. Native scroll
+ *   behaviour is preserved in full — no data-lenis-prevent hacks on document.body,
+ *   no RAF loops running in the background.
  *
- * Usage: wrap <LenisProvider> around your page content in Providers.tsx.
+ * Decision to Revisit: When migrating to a Tauri/Electron wrapper, remove the
+ * global LenisProvider from Providers.tsx entirely and add it only inside the
+ * (marketing) route group layout so isolation is guaranteed at the routing layer.
  */
 
 import { useEffect, useRef } from "react";
@@ -17,31 +23,34 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 gsap.registerPlugin(ScrollTrigger);
 
+/** Routes where Lenis should be completely silent to preserve native app/IDE scrolling. */
+function isAppRoute(pathname: string): boolean {
+  return (
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/studio") ||
+    pathname.startsWith("/connect-ide")
+  );
+}
+
 export function LenisProvider({ children }: { children: React.ReactNode }) {
   const lenisRef = useRef<Lenis | null>(null);
   const pathname = usePathname();
+  const appRoute = isAppRoute(pathname);
 
+  // Reset scroll position on route change
   useEffect(() => {
-    // Whenever route changes, reset scroll to top to prevent landing at previous scroll offset or footer
     window.scrollTo(0, 0);
     if (lenisRef.current) {
       lenisRef.current.scrollTo(0, { immediate: true });
     }
   }, [pathname]);
 
-  // 1. Mark body on application / dashboard / admin routes so Lenis passes through 100% natively
+  // Capture-phase wheel/touch tagging: auto-mark scrollable sub-containers so
+  // they don't fight Lenis on marketing pages. Not needed on app routes.
   useEffect(() => {
-    const isAppRoute = pathname.startsWith("/dashboard") || pathname.startsWith("/admin");
-    if (isAppRoute) {
-      document.body.setAttribute("data-lenis-prevent", "true");
-    } else {
-      document.body.removeAttribute("data-lenis-prevent");
-    }
-  }, [pathname]);
+    if (appRoute) return;
 
-  // 2. Global capture-phase detection: ensure ANY inner scrollable container (sidebar, modal, pre, table)
-  // scrolls naturally on mouse-wheel hover without requiring manual clicking to focus or drag.
-  useEffect(() => {
     function markScrollable(el: HTMLElement): boolean {
       if (!el || el === document.body || el === document.documentElement) return false;
       if (el.hasAttribute("data-lenis-prevent")) return true;
@@ -53,13 +62,7 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
       const isScrollY = (ovY === "auto" || ovY === "scroll") && el.scrollHeight > el.clientHeight;
       const isScrollX = (ovX === "auto" || ovX === "scroll") && el.scrollWidth > el.clientWidth;
 
-      if (
-        isScrollY ||
-        isScrollX ||
-        el.tagName === "PRE" ||
-        el.tagName === "TEXTAREA" ||
-        el.getAttribute("role") === "dialog"
-      ) {
+      if (isScrollY || isScrollX || el.tagName === "PRE" || el.tagName === "TEXTAREA" || el.getAttribute("role") === "dialog") {
         el.setAttribute("data-lenis-prevent", "true");
         return true;
       }
@@ -86,21 +89,17 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
 
     window.addEventListener("wheel", onCaptureWheel, { capture: true, passive: true });
     window.addEventListener("touchstart", onCaptureTouch, { capture: true, passive: true });
+    window.addEventListener("mouseover", onCaptureWheel as unknown as EventListener, { capture: true, passive: true });
 
-    // Proactively stamp common scrollable containers
     const scanDom = () => {
-      const scrollContainers = document.querySelectorAll<HTMLElement>(
-        'aside, pre, textarea, [role="dialog"], [class*="sidebar"], [class*="Sidebar"], [class*="tableWrap"], [class*="TableWrap"], [class*="chatMessages"], [class*="reviewSidebar"], [class*="scrollContainer"], [class*="scrollable"]'
-      );
-      scrollContainers.forEach((el) => {
-        el.setAttribute("data-lenis-prevent", "true");
-      });
+      document.querySelectorAll<HTMLElement>(
+        'aside, pre, textarea, [role="dialog"], [class*="sidebar"], [class*="Sidebar"], [class*="tableWrap"], [class*="TableWrap"], [class*="tableContainer"], [class*="TableContainer"], [class*="chatMessages"], [class*="reviewSidebar"], [class*="scrollContainer"], [class*="scrollable"], [class*="panelContent"], [class*="sdsContent"]'
+      ).forEach((el) => el.setAttribute("data-lenis-prevent", "true"));
     };
 
     scanDom();
-    const timer = setTimeout(scanDom, 400);
+    const timer = setTimeout(scanDom, 300);
 
-    // Observe dynamic modal mounts
     const observer = new MutationObserver((mutations) => {
       for (const m of mutations) {
         m.addedNodes.forEach((node) => {
@@ -109,6 +108,7 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
               node.getAttribute?.("role") === "dialog" ||
               node.classList?.value?.includes("modal") ||
               node.classList?.value?.includes("sidebar") ||
+              node.classList?.value?.includes("table") ||
               node.tagName === "PRE"
             ) {
               node.setAttribute("data-lenis-prevent", "true");
@@ -123,12 +123,23 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener("wheel", onCaptureWheel, { capture: true });
       window.removeEventListener("touchstart", onCaptureTouch, { capture: true });
+      window.removeEventListener("mouseover", onCaptureWheel as unknown as EventListener, { capture: true });
       clearTimeout(timer);
       observer.disconnect();
     };
-  }, [pathname]);
+  }, [pathname, appRoute]);
 
+  // Lenis + GSAP RAF loop — only on marketing routes
   useEffect(() => {
+    // On app routes (dashboard, admin, studio, connect-ide) skip Lenis entirely — native scroll is preferable.
+    if (appRoute) {
+      if (lenisRef.current) {
+        lenisRef.current.destroy();
+        lenisRef.current = null;
+      }
+      return;
+    }
+
     const lenis = new Lenis({
       duration: 1.2,
       easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
@@ -138,7 +149,6 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
 
     lenisRef.current = lenis;
 
-    // Sync GSAP ScrollTrigger with Lenis
     lenis.on("scroll", ScrollTrigger.update);
 
     const gsapTick = gsap.ticker.add((time) => {
@@ -150,8 +160,9 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
     return () => {
       gsap.ticker.remove(gsapTick);
       lenis.destroy();
+      lenisRef.current = null;
     };
-  }, []);
+  }, [appRoute]);
 
   return <>{children}</>;
 }

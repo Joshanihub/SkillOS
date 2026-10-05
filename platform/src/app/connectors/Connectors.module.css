@@ -225,3 +225,43 @@
   align-items: center;
   gap: 4px;
 }
+
+/* ── Mobile Responsive ── */
+@media (max-width: 768px) {
+  .heroSection {
+    padding-top: var(--space-12);
+  }
+
+  .heroTitle {
+    font-size: clamp(2.2rem, 8vw, 3.5rem);
+  }
+
+  .heroActions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .featureGrid {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+
+  .connectorGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .filterList {
+    flex-wrap: nowrap;
+    /* Keep horizontal scroll but hide bar */
+  }
+}
+
+@media (max-width: 480px) {
+  .heroTitle {
+    font-size: clamp(1.8rem, 9vw, 2.6rem);
+  }
+
+  .connectorCard {
+    padding: var(--space-4);
+  }
+}

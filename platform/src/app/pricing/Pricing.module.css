@@ -201,3 +201,42 @@
   flex-direction: column;
   gap: var(--space-3);
 }
+
+/* ── Mobile Responsive ── */
+@media (max-width: 768px) {
+  .header h1 {
+    font-size: var(--text-2xl);
+  }
+
+  .header p {
+    font-size: var(--text-base);
+  }
+
+  .pricingGrid {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+
+  .addonsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .addonHeader {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+}
+
+@media (max-width: 480px) {
+  .header {
+    margin-bottom: var(--space-8);
+  }
+
+  .card {
+    padding: var(--space-4);
+  }
+
+  .faqSection {
+    max-width: 100%;
+  }
+}

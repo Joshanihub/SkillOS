@@ -444,3 +444,73 @@
 .btnSecondary:hover {
   background: var(--bg-elevated);
 }
+
+/* ── Mobile Responsive ── */
+@media (max-width: 768px) {
+  .heroSection {
+    padding: var(--space-12) var(--space-4) var(--space-8);
+  }
+
+  .heroActions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .heroActions a,
+  .heroActions button,
+  .btnPrimary,
+  .btnSecondary {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .metricsGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .section {
+    padding: var(--space-10) var(--space-4);
+  }
+
+  .licenseGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .ladderGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .partnerCards {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .investorActions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .investorMetricsRow {
+    grid-template-columns: repeat(2, 1fr);
+    padding: var(--space-4);
+  }
+}
+
+@media (max-width: 480px) {
+  .metricsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .partnerCards {
+    grid-template-columns: 1fr;
+  }
+
+  .investorMetricsRow {
+    grid-template-columns: 1fr;
+  }
+
+  .heroTitle {
+    font-size: clamp(1.8rem, 9vw, 2.8rem);
+  }
+}

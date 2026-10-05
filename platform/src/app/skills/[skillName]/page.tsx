@@ -96,7 +96,7 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
   }
 
   return (
-    <div style={{ maxWidth: "800px", margin: "0 auto", padding: "3rem 2rem 6rem 2rem" }}>
+    <div style={{ maxWidth: "800px", margin: "0 auto", padding: "2.5rem 1.25rem 6rem 1.25rem" }}>
       <div style={{ marginBottom: "2rem" }}>
         <Link href="/skills" style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", color: "var(--text-tertiary)", textDecoration: "none", fontSize: "0.875rem", transition: "color 0.2s" }}>
           <ArrowLeft size={16} />
@@ -105,8 +105,8 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
       </div>
 
       <header style={{ marginBottom: "3rem", paddingBottom: "2rem", borderBottom: "1px solid var(--border-default)" }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "2rem", flexWrap: "wrap", marginBottom: "1.5rem" }}>
-          <h1 style={{ fontFamily: "var(--font-display)", fontSize: "3.5rem", fontWeight: 400, margin: 0, color: "var(--text-primary)", lineHeight: 1.1 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "1.5rem", flexWrap: "wrap", marginBottom: "1.5rem" }}>
+          <h1 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(2rem, 6vw, 3.5rem)", fontWeight: 400, margin: 0, color: "var(--text-primary)", lineHeight: 1.1, wordBreak: "break-word" }}>
             {skill.displayName}
           </h1>
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
@@ -184,11 +184,11 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
         </div>
       )}
 
-      <div style={{ marginTop: "4rem", paddingTop: "2rem", borderTop: "1px solid var(--border-default)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <p style={{ color: "var(--text-tertiary)", fontSize: "0.875rem", margin: 0 }}>
+      <div style={{ marginTop: "4rem", paddingTop: "2rem", borderTop: "1px solid var(--border-default)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
+        <p style={{ color: "var(--text-tertiary)", fontSize: "0.875rem", margin: 0, wordBreak: "break-all" }}>
           Registry source: <code>{skill.filePath}</code>
         </p>
-        <p style={{ color: "var(--text-tertiary)", fontSize: "0.875rem", margin: 0, textAlign: "right" }}>
+        <p style={{ color: "var(--text-tertiary)", fontSize: "0.875rem", margin: 0 }}>
           SkillOS Labs Inc skills run through the web API or MCP connection; they are not local downloads.
         </p>
       </div>
