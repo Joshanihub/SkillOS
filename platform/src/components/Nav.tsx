@@ -17,7 +17,6 @@ import Image from "next/image";
 import { useState, useEffect, useRef } from "react";
 import { ThemeToggle } from "./ThemeProvider";
 import { useSession, signIn, signOut } from "next-auth/react";
-import gsap from "gsap";
 import { ConnectMcpModal } from "./ConnectMcpModal";
 import { ChangelogNavBadge } from "./ChangelogNavBadge";
 
@@ -357,11 +356,24 @@ export function Nav() {
         </nav>
       )}
 
-      {/* Responsive: show hamburger on mobile */}
+      {/* Responsive: show hamburger on mobile, collapse mid-range, hide desktop actions on mobile */}
       <style>{`
-        @media (max-width: 768px) {
+        @media (max-width: 1024px) {
           [data-mobile-toggle] { display: flex !important; }
           .nav__links { display: none !important; }
+          #nav-connect-ide-btn span,
+          #nav-dashboard-btn span { display: none; }
+        }
+        @media (max-width: 768px) {
+          #nav-connect-ide-btn { display: none !important; }
+          #nav-upgrade-btn { display: none !important; }
+          #nav-signout-btn { display: none !important; }
+          #nav-dashboard-btn { display: none !important; }
+          #nav-profile-btn span { display: none !important; }
+          .nav__actions { gap: var(--space-2) !important; }
+        }
+        @media (min-width: 1025px) and (max-width: 1200px) {
+          #nav-connect-ide-btn { padding-inline: 8px !important; }
         }
       `}</style>
 

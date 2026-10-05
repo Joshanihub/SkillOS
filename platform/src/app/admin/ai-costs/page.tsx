@@ -103,7 +103,7 @@ export default async function AiCostsPage(): Promise<React.JSX.Element> {
             <section className="card">
               <h2 className={styles.cardTitle}>Recent Ledger Entries</h2>
               {recentCalls.length === 0 ? <p className={styles.emptyState}>No model calls have been recorded yet.</p> : (
-                <div className={styles.tableContainer}><table className={styles.dataTable}><thead><tr><th>When</th><th>Feature</th><th>Model</th><th>Tokens</th><th>Status</th><th>Cost</th></tr></thead><tbody>
+                <div className={styles.tableContainer}><table className={styles.dataTable}><thead><tr><th scope="col">When</th><th scope="col">Feature</th><th scope="col">Model</th><th scope="col">Tokens</th><th scope="col">Status</th><th scope="col">Cost</th></tr></thead><tbody>
                   {recentCalls.map((record) => <tr key={record.id}><td>{record.createdAt.toLocaleString()}</td><td>{record.feature.replace(/_/g, " ")}</td><td>{record.provider} / {record.model}</td><td>{record.inputTokens.toLocaleString()} in · {record.outputTokens.toLocaleString()} out</td><td>{record.status === "completed" ? "Completed" : "Maximum reserved"}</td><td>{record.status === "completed" && record.pricingStatus === "priced" && record.costMicrousd !== null ? usdFromMicrousd(record.costMicrousd) : record.status === "completed" ? "Unpriced" : "Not counted"}</td></tr>)}
                 </tbody></table></div>
               )}

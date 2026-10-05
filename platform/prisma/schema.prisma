@@ -88,6 +88,9 @@ model User {
 
   // Support
   supportTickets       SupportTicket[]
+
+  // Settings
+  settings             UserSettings?
 }
 
 
@@ -1637,3 +1640,29 @@ model SupportTicketResponse {
   @@index([createdAt])
 }
 
+// ── User Workspace Settings ───────────────────────────────────────────────────
+
+model UserSettings {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+
+  // Runtime model routing
+  defaultProvider  String   @default("anthropic")   // anthropic | openai | google | mistral | local
+  temperatureMode  String   @default("balanced")    // precise | balanced | creative
+  recursionDepth   String   @default("5")           // max autonomous delegation depth
+  fallbackMode     String   @default("auto_degrade")// auto_degrade | fail_fast
+
+  // Governance toggles
+  enforcePassport  Boolean  @default(true)
+  piiSanitization  Boolean  @default(true)
+  auditStreaming   Boolean  @default(true)
+
+  // Notification preferences
+  alertFailures    Boolean  @default(true)
+  alertQuotas      Boolean  @default(true)
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

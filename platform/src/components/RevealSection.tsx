@@ -1,28 +1,19 @@
 "use client";
 
 /**
- * RevealSection.tsx — GSAP scroll-triggered reveal wrapper
+ * RevealSection.tsx — Robust IntersectionObserver-based reveal wrapper
  *
- * Wraps children and animates them into view as they enter the viewport.
- * Supports four animation variants:
- *   - "up"    (default) — fade + translateY
- *   - "left"  — fade + translateX from left
- *   - "right" — fade + translateX from right
- *   - "scale" — fade + scale from 0.92
+ * Wraps content and smoothly reveals it as it scrolls into viewport.
+ * Uses native IntersectionObserver with hardware-accelerated CSS transitions,
+ * eliminating GSAP ScrollTrigger / Lenis desync where content disappeared when scrolling.
  *
- * Uses GSAP ScrollTrigger (registered globally in LenisProvider).
- * Automatically applies correct CSS class for motion-reduction fallback.
- *
- * Usage:
- *   <RevealSection> <YourContent /> </RevealSection>
- *   <RevealSection variant="left" delay={0.2}> ... </RevealSection>
+ * Guarantees:
+ * - Content is permanently visible once revealed (never disappears on scroll).
+ * - 1.5s safety fallback timer guarantees no content stays hidden.
+ * - Respects prefers-reduced-motion instantly.
  */
 
-import { useEffect, useRef } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-
-gsap.registerPlugin(ScrollTrigger);
+import { useEffect, useRef, useState } from "react";
 
 interface RevealSectionProps {
   children: React.ReactNode;
@@ -38,62 +29,75 @@ export function RevealSection({
   children,
   variant = "up",
   delay = 0,
-  duration = 0.9,
+  duration = 0.7,
   className = "",
   style,
-  stagger = false,
 }: RevealSectionProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
+    // If user prefers reduced motion, show immediately
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setIsVisible(true);
+      return;
+    }
+
     const el = ref.current;
     if (!el) return;
 
-    // Determine initial transform based on variant
-    const fromVars: gsap.TweenVars = {
-      opacity: 0,
-      duration,
-      delay,
-      ease: "power4.out",
-    };
+    // Safety fallback: ensure content is revealed after 1.5s regardless of scroll events
+    const safetyTimer = setTimeout(() => {
+      setIsVisible(true);
+    }, 1500);
 
-    switch (variant) {
-      case "up": fromVars.y = 48; break;
-      case "left": fromVars.x = -48; break;
-      case "right": fromVars.x = 48; break;
-      case "scale": fromVars.scale = 0.9; break;
-    }
-
-    const targets: HTMLElement[] = stagger ? Array.from(el.children) as HTMLElement[] : [el];
-
-    const trigger = ScrollTrigger.create({
-      trigger: el,
-      start: "top 85%",
-      once: true,
-      onEnter: () => {
-        gsap.from(targets, {
-          ...fromVars,
-          stagger: stagger ? 0.1 : 0,
-        });
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          clearTimeout(safetyTimer);
+          observer.disconnect();
+        }
       },
-    });
+      {
+        rootMargin: "0px 0px 80px 0px", // Trigger 80px before entering viewport for seamless reveal
+        threshold: 0.05,
+      }
+    );
+
+    observer.observe(el);
 
     return () => {
-      trigger.kill();
+      clearTimeout(safetyTimer);
+      observer.disconnect();
     };
-  }, [variant, delay, duration, stagger]);
+  }, []);
 
-  // CSS class for prefers-reduced-motion fallback
-  const cssClass = `reveal${variant === "left" ? " reveal--left" :
-      variant === "right" ? " reveal--right" :
-        variant === "scale" ? " reveal--scale" : ""
-    }`;
+  // Compute transform based on variant
+  const getTransform = () => {
+    if (isVisible) return "none";
+    switch (variant) {
+      case "up": return "translate3d(0, 24px, 0)";
+      case "left": return "translate3d(-24px, 0, 0)";
+      case "right": return "translate3d(24px, 0, 0)";
+      case "scale": return "scale(0.96)";
+      default: return "translate3d(0, 24px, 0)";
+    }
+  };
+
+  const transitionStyle: React.CSSProperties = {
+    opacity: isVisible ? 1 : 0,
+    transform: getTransform(),
+    transition: `opacity ${duration}s cubic-bezier(0.16, 1, 0.3, 1) ${delay}s, transform ${duration}s cubic-bezier(0.16, 1, 0.3, 1) ${delay}s`,
+    willChange: isVisible ? "auto" : "opacity, transform",
+    ...style,
+  };
 
   return (
     <div
       ref={ref}
-      className={`${cssClass} ${className}`.trim()}
-      style={style}
+      className={`reveal ${isVisible ? "reveal--visible" : ""} ${className}`.trim()}
+      style={transitionStyle}
     >
       {children}
     </div>

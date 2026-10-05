@@ -6,11 +6,11 @@
   margin-bottom: var(--space-16);
 }
 
-@media (min-width: 768px) {
+@media (min-width: 840px) {
   .problemIntro {
-    grid-template-columns: minmax(0, 1fr) minmax(340px, 0.78fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.78fr);
     align-items: end;
-    gap: clamp(var(--space-8), 8vw, var(--space-20));
+    gap: clamp(var(--space-6), 6vw, var(--space-16));
   }
 }
 

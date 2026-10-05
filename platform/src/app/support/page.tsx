@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { prisma, SupportTicketRecord, SupportTicketResponseRecord } from "@/lib/prisma";
 import { SupportClient } from "./SupportClient";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +44,7 @@ export default async function SupportPage() {
       take: 20,
     });
 
-    initialTickets = dbTickets.map((t) => ({
+    initialTickets = dbTickets.map((t: SupportTicketRecord) => ({
       id: t.id,
       ticketNumber: t.ticketNumber,
       subject: t.subject,
@@ -53,7 +53,7 @@ export default async function SupportPage() {
       priority: t.priority,
       status: t.status,
       createdAt: t.createdAt.toISOString(),
-      responses: t.responses.map((r) => ({
+      responses: (t.responses || []).map((r: SupportTicketResponseRecord) => ({
         id: r.id,
         authorRole: r.authorRole,
         authorName: r.authorName,

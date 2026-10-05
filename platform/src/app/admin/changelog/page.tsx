@@ -32,7 +32,7 @@ export default async function AdminChangelogPage(): Promise<React.JSX.Element> {
       <section className="card" style={{ marginTop: "var(--space-6)" }}><h2 className={styles.cardTitle}>Recent entries</h2>
         {!dataAvailable ? <p className={styles.emptyState} role="status"><WarningCircle size={16} aria-hidden="true" /> Changelog data is temporarily unavailable.</p>
           : entries.length === 0 ? <p className={styles.emptyState}>No entries published yet.</p>
-            : <div className={styles.tableContainer}><table className={styles.dataTable}><thead><tr><th>Date</th><th>Version</th><th>Type</th><th>Title</th></tr></thead><tbody>{entries.map((entry) => <tr key={entry.id}><td>{entry.releaseDate.toLocaleDateString()}</td><td>v{entry.version}</td><td>{entry.type}{entry.isBreaking ? " · breaking" : ""}</td><td>{entry.title}</td></tr>)}</tbody></table></div>}
+            : <div className={styles.tableContainer}><table className={styles.dataTable}><thead><tr><th scope="col">Date</th><th scope="col">Version</th><th scope="col">Type</th><th scope="col">Title</th></tr></thead><tbody>{entries.map((entry) => <tr key={entry.id}><td>{entry.releaseDate.toLocaleDateString()}</td><td>v{entry.version}</td><td>{entry.type}{entry.isBreaking ? " · breaking" : ""}</td><td>{entry.title}</td></tr>)}</tbody></table></div>}
       </section>
     </div>
   </div>;

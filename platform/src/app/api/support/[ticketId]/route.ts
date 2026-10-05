@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sendTicketResponseNotificationEmail } from "@/lib/email";
 
 const updateTicketSchema = z.object({
   status: z.enum(["open", "in_progress", "resolved", "closed"]).optional(),
@@ -130,6 +131,19 @@ export async function POST(
         authorName: session.user.name || (isAdmin ? "SkillOS Support" : "User"),
         message: parseResult.data.message,
       },
+    });
+
+    // Async transactional notification dispatch (non-blocking)
+    const targetEmail = isAdmin ? ticket.email : (process.env.SUPPORT_ADMIN_EMAIL || "support@founderskillos.xyz");
+    const recipientName = isAdmin ? ticket.name : "SkillOS Support Team";
+    void sendTicketResponseNotificationEmail({
+      toEmail: targetEmail,
+      recipientName,
+      ticketId,
+      ticketSubject: ticket.subject,
+      responderName: session.user.name || (isAdmin ? "SkillOS Support" : "Customer"),
+      responderRole: isAdmin ? "Support Staff" : "Customer",
+      messageSnippet: parseResult.data.message.slice(0, 300),
     });
 
     // If user replies and ticket was resolved, mark it in_progress again

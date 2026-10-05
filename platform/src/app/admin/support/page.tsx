@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { prisma, SupportTicketRecord, SupportTicketResponseRecord } from "@/lib/prisma";
 import { AdminSupportClient } from "./AdminSupportClient";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +26,7 @@ export default async function AdminSupportPage() {
     take: 200,
   });
 
-  const serializedTickets = dbTickets.map((t) => ({
+  const serializedTickets = dbTickets.map((t: SupportTicketRecord) => ({
     id: t.id,
     ticketNumber: t.ticketNumber,
     name: t.name,
@@ -39,7 +39,7 @@ export default async function AdminSupportPage() {
     adminNotes: t.adminNotes,
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
-    responses: t.responses.map((r) => ({
+    responses: (t.responses || []).map((r: SupportTicketResponseRecord) => ({
       id: r.id,
       authorRole: r.authorRole,
       authorName: r.authorName,

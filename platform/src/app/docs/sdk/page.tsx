@@ -239,8 +239,8 @@ export default function SdkGuidePage() {
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-sm)" }}>
               <thead>
                 <tr style={{ borderBottom: "2px solid var(--border-default)" }}>
-                  <th style={{ textAlign: "left" as const, padding: "var(--space-2) var(--space-4) var(--space-2) 0", fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, color: "var(--text-tertiary)" }}>Code</th>
-                  <th style={{ textAlign: "left" as const, padding: "var(--space-2) 0", fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, color: "var(--text-tertiary)" }}>Description</th>
+                  <th scope="col" style={{ textAlign: "left" as const, padding: "var(--space-2) var(--space-4) var(--space-2) 0", fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, color: "var(--text-tertiary)" }}>Code</th>
+                  <th scope="col" style={{ textAlign: "left" as const, padding: "var(--space-2) 0", fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, color: "var(--text-tertiary)" }}>Description</th>
                 </tr>
               </thead>
               <tbody>

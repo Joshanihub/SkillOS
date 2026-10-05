@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Gear,
@@ -30,18 +30,61 @@ export function SettingsClient() {
 
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  const handleSave = (e: React.FormEvent) => {
+  // Load persisted settings on mount
+  useEffect(() => {
+    fetch("/api/user/settings")
+      .then((r) => r.json())
+      .then((payload: { settings?: Record<string, unknown> }) => {
+        const s = payload.settings ?? {};
+        if (s.defaultProvider) setDefaultProvider(s.defaultProvider as string);
+        if (s.temperatureMode) setTemperatureMode(s.temperatureMode as string);
+        if (s.recursionDepth) setRecursionDepth(s.recursionDepth as string);
+        if (s.fallbackMode) setFallbackMode(s.fallbackMode as string);
+        if (typeof s.enforcePassport === "boolean") setEnforcePassport(s.enforcePassport);
+        if (typeof s.piiSanitization === "boolean") setPiiSanitization(s.piiSanitization);
+        if (typeof s.auditStreaming === "boolean") setAuditStreaming(s.auditStreaming);
+        if (typeof s.alertFailures === "boolean") setAlertFailures(s.alertFailures);
+        if (typeof s.alertQuotas === "boolean") setAlertQuotas(s.alertQuotas);
+      })
+      .catch(() => {/* settings unavailable — use defaults */});
+  }, []);
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
     setSavedSuccess(false);
+    setSaveError(null);
 
-    // Save to localStorage or preferences
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/user/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          defaultProvider,
+          temperatureMode,
+          recursionDepth,
+          fallbackMode,
+          enforcePassport,
+          piiSanitization,
+          auditStreaming,
+          alertFailures,
+          alertQuotas,
+        }),
+      });
+      const payload = await res.json() as { ok?: boolean; error?: string };
+      if (!res.ok || !payload.ok) {
+        setSaveError(payload.error ?? "Could not save settings.");
+      } else {
+        setSavedSuccess(true);
+        setTimeout(() => setSavedSuccess(false), 3000);
+      }
+    } catch {
+      setSaveError("Network error. Check your connection and try again.");
+    } finally {
       setIsSaving(false);
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 3000);
-    }, 600);
+    }
   };
 
   const handleClearCache = () => {
@@ -49,6 +92,7 @@ export function SettingsClient() {
       alert("Local session cache cleared successfully.");
     }
   };
+
 
   return (
     <div className={styles.container}>
@@ -84,6 +128,26 @@ export function SettingsClient() {
         >
           <CheckCircle size={20} weight="bold" />
           <span>Workspace configuration saved successfully.</span>
+        </div>
+      )}
+
+      {saveError && (
+        <div
+          style={{
+            padding: "var(--space-4)",
+            borderRadius: "var(--radius-md)",
+            background: "var(--error-subtle)",
+            border: "1px solid var(--error-border)",
+            color: "var(--error)",
+            display: "flex",
+            alignItems: "center",
+            gap: "var(--space-2)",
+            marginBottom: "var(--space-6)",
+          }}
+          role="alert"
+        >
+          <Warning size={20} weight="bold" />
+          <span>{saveError}</span>
         </div>
       )}
 

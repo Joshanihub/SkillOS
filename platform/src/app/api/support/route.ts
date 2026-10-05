@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sendNewTicketNotificationEmail } from "@/lib/email";
 
 const createTicketSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
@@ -45,6 +46,18 @@ export async function POST(req: NextRequest) {
         status: "open",
         userId: session?.user?.id ?? null,
       },
+    });
+
+    // Async transactional notification dispatch (non-blocking)
+    const adminEmail = process.env.SUPPORT_ADMIN_EMAIL || "support@founderskillos.xyz";
+    void sendNewTicketNotificationEmail({
+      toEmail: adminEmail,
+      ticketId: ticket.id,
+      ticketSubject: ticket.subject,
+      userName: ticket.name,
+      priority: ticket.priority,
+      category: ticket.category,
+      messageSnippet: ticket.message.slice(0, 300),
     });
 
     return NextResponse.json({ success: true, ticket }, { status: 201 });

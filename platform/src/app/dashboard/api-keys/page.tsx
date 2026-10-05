@@ -104,7 +104,7 @@ export default async function ApiKeysPage() {
               <thead>
                 <tr style={{ background: "var(--surface-1)" }}>
                   {["Name", "Key", "Scope", "Last Used", "Expires", ""].map(h => (
-                    <th key={h} style={{ padding: "var(--space-3) var(--space-4)", textAlign: "left", fontWeight: 700, fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>{h}</th>
+                    <th key={h} scope="col" style={{ padding: "var(--space-3) var(--space-4)", textAlign: "left", fontWeight: 700, fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>{h}</th>
                   ))}
                 </tr>
               </thead>

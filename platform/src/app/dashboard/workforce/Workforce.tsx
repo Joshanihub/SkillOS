@@ -892,10 +892,10 @@ export function Workforce({
               <table className={styles.table}>
                 <thead>
                   <tr>
-                    <th>Member</th>
-                    <th>Role</th>
-                    <th>Joined</th>
-                    {isOwnerOrAdmin && <th style={{ textAlign: "right" }}>Actions</th>}
+                    <th scope="col">Member</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Joined</th>
+                    {isOwnerOrAdmin && <th scope="col" style={{ textAlign: "right" }}>Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -974,9 +974,9 @@ export function Workforce({
                 <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th>Workflow</th>
-                      <th>Trigger</th>
-                      <th>Status</th>
+                      <th scope="col">Workflow</th>
+                      <th scope="col">Trigger</th>
+                      <th scope="col">Status</th>
                     </tr>
                   </thead>
                   <tbody>

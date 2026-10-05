@@ -379,3 +379,88 @@ export async function sendPaymentFailedEmail(
     console.error(`[Email] sendPaymentFailedEmail unexpected error: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
+
+// ── Support Ticket Notifications ──────────────────────────────────────────────
+
+export interface TicketResponseEmailInput {
+  toEmail: string;
+  recipientName: string;
+  ticketId: string;
+  ticketSubject: string;
+  responderName: string;
+  responderRole: string;
+  messageSnippet: string;
+}
+
+export async function sendTicketResponseNotificationEmail(input: TicketResponseEmailInput): Promise<void> {
+  const resend = getResend();
+  if (!resend) return;
+
+  const subject = `[Support #${input.ticketId.slice(0, 8)}] New reply: ${input.ticketSubject}`;
+  const html = htmlShell(subject, `
+    <p>Hi ${escapeHtml(input.recipientName)},</p>
+    <p><strong>${escapeHtml(input.responderName)}</strong> (${escapeHtml(input.responderRole)}) has replied to your support ticket:</p>
+    <blockquote style="border-left: 3px solid #E8601F; padding-left: 12px; margin: 16px 0; color: #615B53; font-style: italic;">
+      ${escapeHtml(input.messageSnippet)}
+    </blockquote>
+    <p>You can view and reply to the full thread in your dashboard:</p>
+    <p><a href="https://founderskillos.xyz/support?ticket=${encodeURIComponent(input.ticketId)}" style="color:#E8601F; font-weight: 600;">View Ticket Thread →</a></p>
+  `);
+
+  try {
+    const { error } = await resend.emails.send({
+      from: FROM,
+      to: input.toEmail,
+      subject,
+      html,
+    });
+    if (error) {
+      console.error(`[Email] sendTicketResponseNotificationEmail failed: ${JSON.stringify(error)}`);
+    }
+  } catch (err) {
+    console.error(`[Email] sendTicketResponseNotificationEmail error: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+export interface NewTicketEmailInput {
+  toEmail: string;
+  ticketId: string;
+  ticketSubject: string;
+  userName: string;
+  priority: string;
+  category: string;
+  messageSnippet: string;
+}
+
+export async function sendNewTicketNotificationEmail(input: NewTicketEmailInput): Promise<void> {
+  const resend = getResend();
+  if (!resend) return;
+
+  const subject = `[Support #${input.ticketId.slice(0, 8)}] New ticket (${input.priority}): ${input.ticketSubject}`;
+  const html = htmlShell(subject, `
+    <p>A new support ticket has been submitted on SkillOS Labs Inc:</p>
+    <ul style="list-style: none; padding: 0;">
+      <li><strong>User:</strong> ${escapeHtml(input.userName)}</li>
+      <li><strong>Category:</strong> ${escapeHtml(input.category)}</li>
+      <li><strong>Priority:</strong> <span class="badge">${escapeHtml(input.priority)}</span></li>
+    </ul>
+    <blockquote style="border-left: 3px solid #E8601F; padding-left: 12px; margin: 16px 0; color: #615B53;">
+      ${escapeHtml(input.messageSnippet)}
+    </blockquote>
+    <p><a href="https://founderskillos.xyz/admin/support" style="color:#E8601F; font-weight: 600;">Triage in Admin Dashboard →</a></p>
+  `);
+
+  try {
+    const { error } = await resend.emails.send({
+      from: FROM,
+      to: input.toEmail,
+      subject,
+      html,
+    });
+    if (error) {
+      console.error(`[Email] sendNewTicketNotificationEmail failed: ${JSON.stringify(error)}`);
+    }
+  } catch (err) {
+    console.error(`[Email] sendNewTicketNotificationEmail error: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}

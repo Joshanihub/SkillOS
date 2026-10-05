@@ -357,7 +357,7 @@ function RecentTable({ rows }: { rows: ReviewContribution[] }) {
       <div className={`card ${styles.tableContainer}`}>
         <table className={styles.dataTable}>
           <thead>
-            <tr>{["Skill", "Type", "By", "Status", "Updated"].map((h) => <th key={h}>{h}</th>)}</tr>
+            <tr>{["Skill", "Type", "By", "Status", "Updated"].map((h) => <th key={h} scope="col">{h}</th>)}</tr>
           </thead>
           <tbody>
             {rows.map((c) => {
