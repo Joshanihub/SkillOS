@@ -3,6 +3,11 @@
  *
  * Serves the Inngest API endpoint for Next.js App Router.
  * Handles incoming Inngest webhooks and runs durable background functions.
+ *
+ * NOTIFICATION BUS (BQ-02):
+ *   notificationDispatcher listens to "notification/send.email" events and
+ *   handles transactional delivery with 3 retries + dead-letter capture.
+ *   See: src/lib/inngest/functions/notification-dispatcher.ts
  */
 
 import { serve } from "inngest/next";
@@ -15,6 +20,7 @@ import { connectorHealthCheck } from "@/lib/inngest/functions/connector-health-c
 import { knowledgeTtlCleanup } from "@/lib/inngest/functions/knowledge-ttl-cleanup";
 import { apikeyExpiryCleanup } from "@/lib/inngest/functions/apikey-expiry-cleanup";
 import { agentExecutionJob } from "@/lib/inngest/functions/agent-execution";
+import { notificationDispatcher } from "@/lib/inngest/functions/notification-dispatcher";
 
 export const { GET, POST, PUT } = serve({
   client: inngest,
@@ -27,5 +33,7 @@ export const { GET, POST, PUT } = serve({
     knowledgeTtlCleanup,
     apikeyExpiryCleanup,
     agentExecutionJob,
+    // BQ-02: Async transactional email bus — decouples email I/O from HTTP handlers
+    notificationDispatcher,
   ],
 });
