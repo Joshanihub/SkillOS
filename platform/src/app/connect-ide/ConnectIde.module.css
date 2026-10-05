@@ -149,6 +149,43 @@
 
 @media (max-width: 640px) {
   .hero {
-    padding: var(--space-10) 0 var(--space-8);
+    padding: var(--space-10) 0 var(--space-6);
+  }
+
+  .subtitle {
+    font-size: var(--text-base);
+  }
+
+  .quickInstallCard {
+    padding: var(--space-5);
+    margin-bottom: var(--space-6);
+  }
+
+  .configCard {
+    padding: var(--space-5);
+  }
+
+  .content {
+    margin-top: var(--space-6);
+  }
+}
+
+@media (max-width: 480px) {
+  .quickInstallCard {
+    padding: var(--space-4);
+  }
+
+  .configCard {
+    padding: var(--space-4);
+  }
+
+  .tabBtn {
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-xs);
+  }
+
+  .notesCard {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-xs);
   }
 }

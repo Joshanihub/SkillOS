@@ -16,3 +16,5 @@
 .gates { display: grid; gap: var(--space-3); margin: var(--space-5) 0 0; padding: 0; list-style: none; }.gates li { display: flex; gap: var(--space-3); align-items: flex-start; }.gates p { margin: var(--space-1) 0 0; color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.45; }.pass { color: var(--green); }.fail { color: #dc2626; }.inconclusive { color: var(--amber); }
 .tableWrap { overflow-x: auto; } .tableWrap table { width: 100%; margin-top: var(--space-4); border-collapse: collapse; font-size: var(--text-sm); } .tableWrap th, .tableWrap td { padding: var(--space-3); border-bottom: 1px solid var(--surface-2); text-align: left; vertical-align: top; } .tableWrap th { color: var(--text-secondary); font-size: var(--text-xs); text-transform: uppercase; }
 @media (max-width: 800px) { .header { flex-direction: column; }.grid { grid-template-columns: 1fr; }.editor { min-height: 420px; } }
+@media (max-width: 480px) { .editor { min-height: 300px; font-size: 11px; padding: var(--space-3); } .actions { flex-direction: column; width: 100%; } .actions button { width: 100%; } }
+

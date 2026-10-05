@@ -423,7 +423,7 @@
 /* Agent Roster Styles */
 .agentsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: var(--space-4);
 }
 
@@ -511,4 +511,17 @@
   flex-direction: column;
   gap: var(--space-5);
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+}
+
+@media (max-width: 640px) {
+  .agentsGrid {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+  }
+  .agentCard {
+    padding: var(--space-4);
+  }
+  .modalCard {
+    padding: var(--space-4);
+  }
 }

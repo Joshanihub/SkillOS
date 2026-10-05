@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ThreeHero } from "@/components/ThreeHero";
 import { RevealSection } from "@/components/RevealSection";
 import { WaitlistForm } from "@/components/WaitlistForm";
+import { MarketingScrollProvider } from "@/components/MarketingScrollProvider";
 import styles from "./page.module.css";
 import { getFeaturedSkills, getAllSkills } from "@/lib/skill-reader";
 import { prisma } from "@/lib/prisma";
@@ -112,7 +113,7 @@ export default async function HomePage() {
   });
 
   return (
-    <>
+    <MarketingScrollProvider>
       {/* ── HERO ─────────────────────────────────────────────────────────────── */}
       <section
         className="hero noise-overlay"
@@ -354,7 +355,7 @@ export default async function HomePage() {
 
           <RevealSection stagger>
             {featuredSkills.length > 0 ? (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "var(--space-4)" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))", gap: "var(--space-4)" }}>
                 {featuredSkills.map((skill) => (
                   <Link key={skill.slug} href={`/skills/${skill.slug}`} style={{ display: "block" }}>
                     <article className="skill-card">
@@ -542,6 +543,6 @@ export default async function HomePage() {
           </RevealSection>
         </div>
       </section>
-    </>
+    </MarketingScrollProvider>
   );
 }

@@ -1,0 +1,275 @@
+import { execSync } from "node:child_process";
+import { prisma } from "./prisma";
+
+export type ChangeType = "FEATURE" | "FIX" | "SECURITY" | "BREAKING" | "IMPROVEMENT" | "GOVERNANCE" | "DOCS";
+
+export interface ParsedCommit {
+  hash: string;
+  type: ChangeType;
+  title: string;
+  description: string;
+  affectedSections: string[];
+  repairRef?: string;
+  buildRef?: string;
+  isBreaking: boolean;
+  date: Date;
+}
+
+export interface AutoChangelogResult {
+  dryRun: boolean;
+  totalFound: number;
+  newEntriesCount: number;
+  skippedCount: number;
+  entries: {
+    version: string;
+    type: ChangeType;
+    title: string;
+    isBreaking: boolean;
+    commitHash?: string;
+    affectedSections: string[];
+  }[];
+}
+
+/** Map conventional commit prefixes to ChangeType */
+function mapPrefixToChangeType(prefix: string): ChangeType {
+  const p = prefix.toLowerCase();
+  if (p === "feat") return "FEATURE";
+  if (p === "fix" || p === "bugfix") return "FIX";
+  if (p === "sec" || p === "security") return "SECURITY";
+  if (p === "perf" || p === "refactor" || p === "optimize") return "IMPROVEMENT";
+  if (p === "docs") return "DOCS";
+  if (p === "chore" || p === "gov" || p === "governance") return "GOVERNANCE";
+  return "IMPROVEMENT";
+}
+
+/** Extract build reference like [BQ-01], [BUILD T], etc. */
+function extractBuildRef(text: string): string | undefined {
+  const match = text.match(/\[(BQ-\d+|BUILD\s+[A-Z0-9]+|PHASE-[\d.]+)\]/i);
+  return match ? match[1] : undefined;
+}
+
+/** Extract repair reference like [REPAIR-X], MID v12, etc. */
+function extractRepairRef(text: string): string | undefined {
+  const match = text.match(/\[(REPAIR[-\s]\w+|MID\s+v\d+)\]/i);
+  return match ? match[1] : undefined;
+}
+
+/** Parse a raw commit message into a structured changelog candidate */
+export function parseCommitMessage(hash: string, rawSubject: string, rawBody: string = "", date: Date = new Date()): ParsedCommit | null {
+  const subject = rawSubject.trim();
+  if (!subject) return null;
+
+  // Ignore internal merge commits, bump commits, or initial setup
+  if (/^merge\b/i.test(subject) || /^chore\(release\):/i.test(subject)) {
+    return null;
+  }
+
+  // Regex matching: feat(platform): description or fix!: description
+  const match = subject.match(/^([a-zA-Z0-9_-]+)(?:\(([^)]+)\))?(!)?:\s*(.+)$/);
+
+  let type: ChangeType = "IMPROVEMENT";
+  let affectedSections: string[] = [];
+  let isBreaking = false;
+  let title = subject;
+
+  if (match) {
+    const rawType = match[1];
+    const rawScope = match[2];
+    const rawExclamation = match[3];
+    const rawDesc = match[4];
+
+    type = mapPrefixToChangeType(rawType);
+    if (rawExclamation === "!" || rawBody.includes("BREAKING CHANGE:")) {
+      isBreaking = true;
+      type = "BREAKING";
+    }
+
+    if (rawScope) {
+      affectedSections = rawScope
+        .split(",")
+        .map((s) => s.trim().toLowerCase().replace(/[^a-z0-9_-]/g, ""))
+        .filter(Boolean);
+    }
+
+    title = rawDesc.trim();
+    // Capitalize first letter of title
+    if (title.length > 0) {
+      title = title.charAt(0).toUpperCase() + title.slice(1);
+    }
+  } else {
+    // Fallback: heuristic detection if no conventional prefix
+    if (/fix\b/i.test(subject)) type = "FIX";
+    else if (/feat|add\b/i.test(subject)) type = "FEATURE";
+    else if (/security|vuln/i.test(subject)) type = "SECURITY";
+  }
+
+  const combined = `${rawSubject}\n${rawBody}`;
+  const buildRef = extractBuildRef(combined);
+  const repairRef = extractRepairRef(combined);
+
+  // Default section if none found
+  if (affectedSections.length === 0) {
+    if (/connector/i.test(title)) affectedSections.push("connectors");
+    else if (/dashboard/i.test(title)) affectedSections.push("dashboard");
+    else if (/workflow/i.test(title)) affectedSections.push("workflows");
+    else if (/skill/i.test(title)) affectedSections.push("skills");
+    else if (/ide|mcp/i.test(title)) affectedSections.push("ide");
+    else affectedSections.push("platform");
+  }
+
+  const description = rawBody.trim() ? `${title}\n\n${rawBody.trim()}` : title;
+
+  return {
+    hash: hash.trim(),
+    type,
+    title: title.slice(0, 180),
+    description: description.slice(0, 8000),
+    affectedSections,
+    repairRef,
+    buildRef,
+    isBreaking,
+    date,
+  };
+}
+
+/** Read recent commits from local git repository */
+export function getRecentGitCommits(maxCount: number = 20): ParsedCommit[] {
+  try {
+    // Format: hash%x1fsubject%x1fbody%x1fdate%x1e
+    const output = execSync(
+      `git log -n ${Math.max(1, Math.min(maxCount, 100))} --pretty=format:"%H%x1f%s%x1f%b%x1f%aI%x1e"`,
+      { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }
+    );
+
+    const records = output.split("\x1e").map((r) => r.trim()).filter(Boolean);
+    const parsed: ParsedCommit[] = [];
+
+    for (const record of records) {
+      const parts = record.split("\x1f");
+      if (parts.length >= 2) {
+        const hash = parts[0]?.trim();
+        const subject = parts[1]?.trim();
+        const body = parts[2]?.trim() || "";
+        const dateStr = parts[3]?.trim();
+        const date = dateStr ? new Date(dateStr) : new Date();
+
+        if (hash && subject) {
+          const item = parseCommitMessage(hash, subject, body, date);
+          if (item) parsed.push(item);
+        }
+      }
+    }
+
+    return parsed;
+  } catch (error) {
+    console.warn("[changelog-auto] Git execution failed or git not available:", error instanceof Error ? error.message : "unknown");
+    return [];
+  }
+}
+
+/** Automatically sync recent git commits into database as changelog entries */
+export async function syncChangelogFromGit(options: {
+  maxCommits?: number;
+  releaseVersion?: string;
+  dryRun?: boolean;
+} = {}): Promise<AutoChangelogResult> {
+  const { maxCommits = 20, dryRun = false } = options;
+
+  let version: string = "1.4.0";
+  if (options.releaseVersion && /^v?\d+\.\d+\.\d+/.test(options.releaseVersion)) {
+    version = options.releaseVersion;
+  } else {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const pkg = require("../../package.json");
+      if (typeof pkg.version === "string" && /^v?\d+\.\d+\.\d+/.test(pkg.version)) {
+        version = pkg.version;
+      }
+    } catch {
+      version = "1.4.0";
+    }
+  }
+
+  const effectiveVersion: string = version;
+
+  const commits = getRecentGitCommits(maxCommits);
+
+  if (commits.length === 0) {
+    return {
+      dryRun,
+      totalFound: 0,
+      newEntriesCount: 0,
+      skippedCount: 0,
+      entries: [],
+    };
+  }
+
+  // Find existing hashes in database to prevent duplication
+  const existingEntries = await prisma.changelogEntry.findMany({
+    where: {
+      commitHash: { in: commits.map((c) => c.hash) },
+    },
+    select: { commitHash: true },
+  });
+
+  const existingHashSet = new Set(existingEntries.map((e) => e.commitHash).filter(Boolean));
+
+  const newCommits = commits.filter((c) => !existingHashSet.has(c.hash));
+  const skippedCount = commits.length - newCommits.length;
+
+  if (dryRun || newCommits.length === 0) {
+    return {
+      dryRun,
+      totalFound: commits.length,
+      newEntriesCount: newCommits.length,
+      skippedCount,
+      entries: newCommits.map((c) => ({
+        version: effectiveVersion,
+        type: c.type,
+        title: c.title,
+        isBreaking: c.isBreaking,
+        commitHash: c.hash,
+        affectedSections: c.affectedSections,
+      })),
+    };
+  }
+
+  // Write new entries to database
+  const created = [];
+  for (const c of newCommits) {
+    try {
+      const entry = await prisma.changelogEntry.create({
+        data: {
+          version: effectiveVersion,
+          releaseDate: c.date,
+          type: c.type,
+          title: c.title,
+          description: c.description,
+          affectedSections: c.affectedSections,
+          repairRef: c.repairRef,
+          buildRef: c.buildRef,
+          isBreaking: c.isBreaking,
+          commitHash: c.hash,
+        },
+      });
+      created.push({
+        version: entry.version,
+        type: entry.type,
+        title: entry.title,
+        isBreaking: entry.isBreaking,
+        commitHash: entry.commitHash || undefined,
+        affectedSections: entry.affectedSections,
+      });
+    } catch (err) {
+      console.error(`[changelog-auto] Failed to write entry for commit ${c.hash.slice(0, 7)}:`, err);
+    }
+  }
+
+  return {
+    dryRun: false,
+    totalFound: commits.length,
+    newEntriesCount: created.length,
+    skippedCount,
+    entries: created,
+  };
+}

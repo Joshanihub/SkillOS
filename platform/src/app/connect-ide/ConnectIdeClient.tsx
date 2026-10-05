@@ -264,9 +264,7 @@ export function ConnectIdeClient() {
             <div
               style={{
                 display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
+                flexDirection: "column",
                 gap: "var(--space-3)",
                 background: "#0d0d0d",
                 borderRadius: "var(--radius-md)",
@@ -274,17 +272,17 @@ export function ConnectIdeClient() {
                 border: "1px solid var(--border-subtle)",
               }}
             >
-              <code style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#22c55e", wordBreak: "break-all" }}>
+              <code style={{ fontFamily: "var(--font-mono)", fontSize: "clamp(0.75rem, 2.5vw, 0.875rem)", color: "#22c55e", wordBreak: "break-all", overflowWrap: "anywhere" }}>
                 npx -y skillos-cli@latest connect
               </code>
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
                 onClick={handleCopyCli}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}
+                style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, width: "100%" }}
               >
                 {copiedCli ? <Check size={16} color="#22c55e" /> : <Copy size={16} />}
-                {copiedCli ? "Copied!" : "Copy"}
+                {copiedCli ? "Copied!" : "Copy Command"}
               </button>
             </div>
           </div>
@@ -293,7 +291,7 @@ export function ConnectIdeClient() {
           <div className={styles.configCard}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-4)", flexWrap: "wrap", gap: "var(--space-2)" }}>
               <div>
-                <h2 style={{ fontFamily: "var(--font-display)", fontSize: "var(--text-2xl)", color: "var(--text-primary)", margin: 0 }}>
+                <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.25rem, 4vw, 1.5rem)", color: "var(--text-primary)", margin: 0 }}>
                   Manual Configuration
                 </h2>
                 <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)", margin: "4px 0 0 0" }}>

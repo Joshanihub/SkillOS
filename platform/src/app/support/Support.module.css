@@ -262,3 +262,36 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .hero {
+    padding: var(--space-10) 0 var(--space-8);
+  }
+
+  .subtitle {
+    font-size: var(--text-base);
+  }
+
+  .card {
+    padding: var(--space-5);
+  }
+
+  .ticketMeta {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero {
+    padding: var(--space-8) 0 var(--space-6);
+  }
+
+  .card {
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  .quickGrid {
+    grid-template-columns: 1fr;
+  }
+}

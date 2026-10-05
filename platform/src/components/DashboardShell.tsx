@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { List, X } from "@phosphor-icons/react";
+import { useState, useEffect } from "react";
+import { List, X, SquaresFour } from "@phosphor-icons/react";
 import { DashboardSidebar } from "./DashboardSidebar";
 import styles from "./DashboardSidebar.module.css";
 
@@ -20,6 +20,24 @@ interface DashboardShellProps {
 export function DashboardShell({ user, children }: DashboardShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // Lock body scrolling when mobile drawer is open, and handle Escape key
+  useEffect(() => {
+    if (mobileOpen) {
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") setMobileOpen(false);
+      };
+      window.addEventListener("keydown", handleKeyDown);
+
+      return () => {
+        document.body.style.overflow = originalOverflow;
+        window.removeEventListener("keydown", handleKeyDown);
+      };
+    }
+  }, [mobileOpen]);
+
   return (
     <div
       className={`${styles.dashboardShell} ${
@@ -35,15 +53,33 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
       />
 
       {/* Dashboard Sidebar */}
-      <DashboardSidebar user={user} onNavigate={() => setMobileOpen(false)} />
+      <DashboardSidebar
+        user={user}
+        onNavigate={() => setMobileOpen(false)}
+        onClose={() => setMobileOpen(false)}
+      />
 
       {/* Main Content Area */}
       <div className={styles.mainContent} data-lenis-prevent="true">
         {/* Mobile Header Bar */}
         <div className={styles.mobileHeader}>
-          <span style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "var(--text-primary)" }}>
-            Workspace Dashboard
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+            <div style={{
+              width: 24,
+              height: 24,
+              borderRadius: "var(--radius-sm)",
+              background: "linear-gradient(135deg, var(--accent) 0%, #c04a10 100%)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#fff",
+            }}>
+              <SquaresFour size={14} weight="bold" />
+            </div>
+            <span style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "var(--text-primary)" }}>
+              Workspace
+            </span>
+          </div>
           <button
             type="button"
             className={styles.mobileToggleBtn}

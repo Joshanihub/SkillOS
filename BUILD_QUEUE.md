@@ -801,5 +801,14 @@ npx tsx --test src/__tests__/skill-graph.test.ts
   - `platform/src/app/admin/owner/page.tsx`: Updated multi-vendor adapter list and simulated autonomous agent workforce references.
   - `platform/src/app/dashboard/models/page.tsx`: Updated `SUPPORTED_PROVIDERS` default models and BYOK configuration metadata.
 
+---
 
+## ARCHITECTURAL DECISIONS & ROADMAP REVISITS
 
+### Decision: Smooth-Scroll Route Isolation via Layout Groups
+- **Status:** Documented / Slated for Desktop Architecture Transition
+- **Context:** Currently, Lenis isolation relies on runtime pathname checks in `LenisProvider.tsx`. When transitioning to a desktop wrapper (Tauri or Electron), move `LenisProvider` out of the root `Providers.tsx` and place it strictly inside a public `(marketing)` route group layout, guaranteeing that the dashboard and admin shells never load Lenis code at all.
+
+### Decision: Asynchronous Event Bus for Notifications
+- **Status:** Implemented (Inngest BQ-02) / Slated for Dedicated High-Volume Queue Separation
+- **Context:** Currently, email notifications are dispatched asynchronously via Inngest events with direct Resend fallback. When support volume scales past ~500 tickets/day, decouple notification dispatch into a dedicated Inngest worker or AWS SQS event stream to provide persistent retry budgets, dead-letter indexing, and tenant rate isolation.

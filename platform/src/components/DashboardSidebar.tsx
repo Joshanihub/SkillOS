@@ -25,6 +25,8 @@ import {
   Lifebuoy,
   Storefront,
   Stack,
+  X,
+  Cube,
 } from "@phosphor-icons/react";
 import styles from "./DashboardSidebar.module.css";
 
@@ -38,6 +40,7 @@ interface DashboardSidebarProps {
     plan?: string;
   };
   onNavigate?: () => void;
+  onClose?: () => void;
 }
 
 const NAV_SECTIONS = [
@@ -96,7 +99,7 @@ const NAV_SECTIONS = [
   },
 ];
 
-export function DashboardSidebar({ user, onNavigate }: DashboardSidebarProps) {
+export function DashboardSidebar({ user, onNavigate, onClose }: DashboardSidebarProps) {
   const pathname = usePathname();
 
   const isLinkActive = (href: string, exact?: boolean) => {
@@ -106,8 +109,31 @@ export function DashboardSidebar({ user, onNavigate }: DashboardSidebarProps) {
 
   const initials = (user.name || user.email || "U").slice(0, 2).toUpperCase();
 
+  const handleClose = onClose || onNavigate;
+
   return (
     <aside className={styles.sidebar} data-lenis-prevent="true" aria-label="Dashboard navigation">
+      {/* Mobile-only drawer header */}
+      <div className={styles.drawerHeader}>
+        <div className={styles.drawerBrand}>
+          <div className={styles.drawerLogo}>
+            <Cube size={16} weight="duotone" />
+          </div>
+          <div>
+            <div className={styles.drawerTitle}>SkillOS Labs</div>
+            <div className={styles.drawerSubtitle}>{user.plan || "Workspace"} Tier</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className={styles.drawerCloseBtn}
+          onClick={handleClose}
+          aria-label="Close navigation"
+        >
+          <X size={18} weight="bold" />
+        </button>
+      </div>
+
       <div className={styles.sidebarContent}>
         {NAV_SECTIONS.map((section) => (
           <div key={section.title} className={styles.navGroup}>

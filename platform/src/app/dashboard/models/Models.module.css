@@ -219,7 +219,7 @@
 /* Provider Cards Grid */
 .cardsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: var(--space-6);
   margin-bottom: var(--space-8);
 }
@@ -414,4 +414,17 @@
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 640px) {
+  .cardsGrid {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+  .providerCard {
+    padding: var(--space-4);
+  }
+  .formButtons {
+    flex-wrap: wrap;
+  }
 }

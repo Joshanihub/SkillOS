@@ -1,23 +1,14 @@
 /* ─── Admin Page Styles ─────────────────────────────────────────────────── */
 
-.adminLayout {
+.adminLayout,
+.layout {
   display: grid;
   grid-template-columns: 220px 1fr;
   min-height: calc(100vh - var(--header-height, 64px));
 }
 
-@media (max-width: 768px) {
-  .adminLayout {
-    grid-template-columns: 1fr;
-  }
-
-  .adminSidebar {
-    display: none;
-    /* Add mobile drawer in future */
-  }
-}
-
-.adminSidebar {
+.adminSidebar,
+.sidebar {
   background: var(--surface-1);
   border-right: 1px solid var(--surface-2);
   padding: var(--space-6);
@@ -29,7 +20,66 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.sidebarHeader {
+@media (max-width: 768px) {
+  .adminLayout,
+  .layout {
+    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .adminSidebar,
+  .sidebar {
+    position: static;
+    height: auto;
+    width: 100%;
+    padding: var(--space-3) var(--space-4);
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-1);
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    z-index: 10;
+  }
+
+  .sidebarHeader {
+    display: none;
+  }
+
+  .navMenu,
+  .adminSidebar nav,
+  .sidebar nav {
+    display: flex;
+    flex-direction: row;
+    gap: var(--space-2);
+    white-space: nowrap;
+    width: max-content;
+    padding-bottom: 2px;
+  }
+
+  .navLink,
+  .navItem {
+    padding: 6px 12px;
+    font-size: var(--text-xs);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-full);
+    background: var(--surface-2);
+    white-space: nowrap;
+  }
+
+  .navLinkActive,
+  .navLink--active,
+  .navItemActive {
+    background: rgba(232, 96, 31, 0.15) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+    font-weight: 600;
+  }
+}
+
+.sidebarHeader,
+.sidebarTitle {
   font-weight: 700;
   font-size: var(--text-xs);
   color: var(--text-tertiary);
@@ -82,11 +132,37 @@
   border-radius: var(--radius-full);
 }
 
-.adminMain {
+.adminMain,
+.main {
   padding: var(--space-8);
   overflow-x: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  min-width: 0;
+  flex: 1;
+}
+
+@media (max-width: 768px) {
+  .adminMain,
+  .main {
+    padding: var(--space-5);
+  }
+}
+
+@media (max-width: 480px) {
+  .adminMain,
+  .main {
+    padding: var(--space-4) var(--space-3);
+  }
+}
+
+.pageHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-8);
 }
 
 .pageTitle {

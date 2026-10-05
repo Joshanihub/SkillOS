@@ -178,18 +178,18 @@ export function WaitlistClient() {
               aria-label="Search waitlist"
             />
           </div>
-          <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
-            <Funnel size={16} weight="duotone" style={{ color: "var(--text-tertiary)" }} aria-hidden />
-            <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="input" aria-label="Filter by source">
+          <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap", flex: "1 1 240px" }}>
+            <Funnel size={16} weight="duotone" style={{ color: "var(--text-tertiary)", flexShrink: 0 }} aria-hidden />
+            <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="input" style={{ flex: "1 1 110px", minWidth: 0 }} aria-label="Filter by source">
               <option value="all">All Sources</option>
               {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <select value={planFilter} onChange={(e) => setPlanFilter(e.target.value)} className="input" aria-label="Filter by plan">
+            <select value={planFilter} onChange={(e) => setPlanFilter(e.target.value)} className="input" style={{ flex: "1 1 110px", minWidth: 0 }} aria-label="Filter by plan">
               <option value="all">All Plans</option>
               {Object.entries(PLAN_BADGE).map(([k, { label }]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </div>
-          <span style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)" }}>{filteredEntries.length} of {entries.length} shown</span>
+          <span style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>{filteredEntries.length} of {entries.length} shown</span>
         </div>
 
         {/* Table */}

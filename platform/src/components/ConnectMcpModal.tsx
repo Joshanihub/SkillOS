@@ -193,9 +193,9 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         inset: 0,
         zIndex: "var(--z-modal, 1000)",
         display: "flex",
-        alignItems: "center",
+        alignItems: "flex-end",
         justifyContent: "center",
-        padding: "var(--space-4)",
+        padding: 0,
         background: "rgba(0, 0, 0, 0.75)",
         backdropFilter: "blur(6px)",
       }}
@@ -203,24 +203,41 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
+      <style>{`
+        @media (min-width: 600px) {
+          .connect-mcp-outer { align-items: center !important; padding: var(--space-4) !important; }
+          .connect-mcp-modal { border-radius: var(--radius-2xl, 16px) !important; max-height: 92vh !important; }
+        }
+        @media (max-width: 599px) {
+          .connect-mcp-modal { border-radius: 20px 20px 0 0 !important; max-height: 92dvh !important; }
+        }
+        .connect-mcp-cmd { word-break: break-all; overflow-wrap: anywhere; }
+      `}</style>
       <div
+        className="connect-mcp-modal"
         data-lenis-prevent="true"
         style={{
           width: "100%",
           maxWidth: 680,
           background: "var(--bg-surface, #121214)",
           border: "1px solid var(--border-default, rgba(255,255,255,0.12))",
-          borderRadius: "var(--radius-2xl, 16px)",
-          boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)",
+          borderRadius: "20px 20px 0 0",
+          boxShadow: "0 -8px 40px rgba(0,0,0,0.5)",
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
+          maxHeight: "92dvh",
         }}
       >
+        {/* Drag handle for mobile bottom sheet feel */}
+        <div style={{ display: "flex", justifyContent: "center", paddingTop: 10, paddingBottom: 4 }}>
+          <div style={{ width: 40, height: 4, borderRadius: 9999, background: "rgba(255,255,255,0.2)" }} />
+        </div>
+
         {/* Header */}
         <div
           style={{
-            padding: "var(--space-5) var(--space-6)",
+            padding: "var(--space-4) var(--space-5)",
             borderBottom: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
             display: "flex",
             alignItems: "center",
@@ -243,11 +260,11 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
               <Terminal size={20} weight="bold" />
             </div>
             <div>
-              <h2 style={{ fontSize: "var(--text-lg, 1.125rem)", fontWeight: 700, margin: 0, color: "var(--text-primary, #fff)" }}>
-                Connect SkillOS Labs Inc to your Agent
+              <h2 style={{ fontSize: "clamp(0.9rem, 3vw, 1.125rem)", fontWeight: 700, margin: 0, color: "var(--text-primary, #fff)" }}>
+                Connect SkillOS to your Agent
               </h2>
               <p style={{ fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)", margin: 0 }}>
-                Instant Model Context Protocol (MCP) plug-and-play integration for 14+ AI tools
+                MCP plug-and-play for 14+ AI tools
               </p>
             </div>
           </div>
@@ -324,10 +341,11 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         <div
           data-lenis-prevent="true"
           style={{
-            padding: "var(--space-6)",
-            maxHeight: "calc(85vh - 140px)",
+            padding: "var(--space-4) var(--space-5)",
+            flex: 1,
             overflowY: "auto",
             overscrollBehavior: "contain",
+            WebkitOverflowScrolling: "touch",
           }}
         >
           {activeTab === "auto" ? (
@@ -357,16 +375,15 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   style={{
                     marginTop: "var(--space-4)",
                     display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
+                    flexDirection: "column",
+                    gap: "var(--space-2)",
                     background: "#000",
                     border: "1px solid var(--border-default, rgba(255,255,255,0.1))",
                     borderRadius: "var(--radius-md, 8px)",
                     padding: "var(--space-3) var(--space-4)",
-                    gap: "var(--space-3)",
                   }}
                 >
-                  <code style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--accent, #e8601f)", fontWeight: 600, fontFamily: "monospace" }}>
+                  <code className="connect-mcp-cmd" style={{ fontSize: "clamp(0.7rem, 2.5vw, 0.875rem)", color: "var(--accent, #e8601f)", fontWeight: 600, fontFamily: "monospace", wordBreak: "break-all" }}>
                     npx skillos-cli@latest install --with-connectors
                   </code>
                   <button
@@ -375,17 +392,18 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                     style={{
                       display: "inline-flex",
                       alignItems: "center",
+                      justifyContent: "center",
                       gap: 6,
                       background: copiedCommand ? "#22c55e" : "var(--accent, #e8601f)",
                       color: "#fff",
                       border: "none",
                       borderRadius: "var(--radius-sm, 6px)",
-                      padding: "6px 14px",
+                      padding: "8px 14px",
                       fontSize: "var(--text-xs, 0.75rem)",
                       fontWeight: 700,
                       cursor: "pointer",
                       transition: "all 150ms",
-                      flexShrink: 0,
+                      width: "100%",
                     }}
                   >
                     {copiedCommand ? <Check size={14} weight="bold" /> : <Copy size={14} />}

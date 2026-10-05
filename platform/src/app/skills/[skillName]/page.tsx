@@ -96,17 +96,17 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
   }
 
   return (
-    <div style={{ maxWidth: "800px", margin: "0 auto", padding: "2.5rem 1.25rem 6rem 1.25rem" }}>
-      <div style={{ marginBottom: "2rem" }}>
+    <div style={{ maxWidth: "800px", margin: "0 auto", padding: "clamp(1.5rem, 5vw, 2.5rem) clamp(1rem, 3vw, 1.25rem) 6rem" }}>
+      <div style={{ marginBottom: "1.5rem" }}>
         <Link href="/skills" style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", color: "var(--text-tertiary)", textDecoration: "none", fontSize: "0.875rem", transition: "color 0.2s" }}>
           <ArrowLeft size={16} />
           Back to Registry
         </Link>
       </div>
 
-      <header style={{ marginBottom: "3rem", paddingBottom: "2rem", borderBottom: "1px solid var(--border-default)" }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "1.5rem", flexWrap: "wrap", marginBottom: "1.5rem" }}>
-          <h1 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(2rem, 6vw, 3.5rem)", fontWeight: 400, margin: 0, color: "var(--text-primary)", lineHeight: 1.1, wordBreak: "break-word" }}>
+      <header style={{ marginBottom: "2.5rem", paddingBottom: "2rem", borderBottom: "1px solid var(--border-default)" }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "1.25rem", flexWrap: "wrap", marginBottom: "1.5rem" }}>
+          <h1 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.85rem, 6vw, 3.25rem)", fontWeight: 400, margin: 0, color: "var(--text-primary)", lineHeight: 1.1, wordBreak: "break-word" }}>
             {skill.displayName}
           </h1>
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
@@ -114,12 +114,12 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
               display: "flex",
               alignItems: "center",
               gap: "0.5rem",
-              padding: "0.5rem 1rem",
+              padding: "0.45rem 0.85rem",
               borderRadius: "9999px",
               backgroundColor: tierBg,
               color: tierColor,
               fontWeight: 600,
-              fontSize: "0.875rem",
+              fontSize: "0.825rem",
             }}>
               {skill.tier >= 3 ? <ShieldWarning size={18} weight="bold" /> : <ShieldCheck size={18} weight="bold" />}
               Tier {skill.tier} (Risk: {skill.tier === 1 ? "Low" : skill.tier === 2 ? "Moderate" : skill.tier === 3 ? "High" : "Critical"})
@@ -133,10 +133,10 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
           />
         </div>
 
-        <div style={{ display: "flex", gap: "2rem", flexWrap: "wrap", color: "var(--text-secondary)" }}>
+        <div style={{ display: "flex", gap: "clamp(1rem, 3.5vw, 2rem)", flexWrap: "wrap", color: "var(--text-secondary)" }}>
           <div>
             <div style={{ fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-tertiary)", marginBottom: "0.25rem" }}>ID</div>
-            <div style={{ fontFamily: "var(--font-mono)", fontSize: "0.875rem" }}>{skill.skillName}</div>
+            <div style={{ fontFamily: "var(--font-mono)", fontSize: "0.875rem", wordBreak: "break-all" }}>{skill.skillName}</div>
           </div>
           <div>
             <div style={{ fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--text-tertiary)", marginBottom: "0.25rem" }}>Domain</div>

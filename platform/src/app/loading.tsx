@@ -4,7 +4,7 @@ export default function GlobalLoading() {
       style={{
         minHeight: "calc(100dvh - 5rem)",
         width: "100%",
-        padding: "var(--space-12) var(--space-6)",
+        padding: "clamp(var(--space-6), 4vw, var(--space-12)) clamp(var(--space-4), 3vw, var(--space-6))",
         maxWidth: "1440px",
         margin: "0 auto",
         display: "flex",
@@ -51,7 +51,7 @@ export default function GlobalLoading() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))",
           gap: "var(--space-5)",
           flex: 1,
           marginTop: "var(--space-4)",

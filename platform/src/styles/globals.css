@@ -323,6 +323,18 @@ ol {
   padding-inline: var(--space-6);
 }
 
+@media (max-width: 640px) {
+  .container {
+    padding-inline: var(--space-4);
+  }
+}
+
+@media (max-width: 360px) {
+  .container {
+    padding-inline: var(--space-3);
+  }
+}
+
 .container--wide {
   max-width: 1400px;
 }
@@ -333,6 +345,24 @@ ol {
 
 .section {
   padding-block: var(--space-16);
+}
+
+@media (max-width: 768px) {
+  .section {
+    padding-block: var(--space-12);
+  }
+  .section--lg {
+    padding-block: var(--space-16);
+  }
+  .section--sm {
+    padding-block: var(--space-8);
+  }
+}
+
+@media (max-width: 480px) {
+  .section {
+    padding-block: var(--space-10);
+  }
 }
 
 .section--lg {
@@ -368,30 +398,30 @@ ol {
   letter-spacing: -0.015em;
 }
 
-/* Headings — Inter */
+/* Headings — fluid scale so they never overflow on phones */
 h1 {
-  font-size: var(--text-4xl);
+  font-size: clamp(1.75rem, 5vw, var(--text-4xl));
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.1;
 }
 
 h2 {
-  font-size: var(--text-3xl);
+  font-size: clamp(1.375rem, 4vw, var(--text-3xl));
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
 
 h3 {
-  font-size: var(--text-2xl);
+  font-size: clamp(1.125rem, 3vw, var(--text-2xl));
   font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 1.3;
 }
 
 h4 {
-  font-size: var(--text-xl);
+  font-size: clamp(1rem, 2.5vw, var(--text-xl));
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -1155,6 +1185,20 @@ pre,
   grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
   align-items: center;
   gap: clamp(var(--space-6), 5vw, var(--space-20));
+}
+
+@media (max-width: 767px) {
+  .hero__frame {
+    grid-template-columns: 1fr;
+  }
+
+  .hero__visual {
+    min-height: 240px;
+  }
+
+  .nav__inner {
+    padding-inline: var(--space-4);
+  }
 }
 
 .hero__visual {
@@ -2967,6 +3011,19 @@ code {
 table {
   table-layout: fixed;
   width: 100%;
+}
+
+/* Horizontally-scrollable table wrapper for all admin/data tables */
+.tableContainer {
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--radius-md);
+}
+
+.tableContainer table {
+  min-width: 600px; /* Prevent columns from becoming illegibly narrow */
 }
 
 /* ─── Loading States ──────────────────────────────────────────────────────── */

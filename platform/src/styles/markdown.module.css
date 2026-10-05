@@ -71,15 +71,19 @@
   background: var(--bg-elevated);
   padding: 0.2em 0.4em;
   border-radius: 3px;
+  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .markdown pre {
   background: var(--bg-elevated);
   padding: 1em;
-  overflow: auto;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border-radius: var(--radius-md);
   margin-bottom: 1.2em;
   border: 1px solid var(--border-subtle);
+  max-width: 100%;
 }
 
 .markdown pre code {
@@ -87,6 +91,9 @@
   padding: 0;
   font-size: 0.9em;
   color: inherit;
+  word-break: normal;
+  overflow-wrap: normal;
+  white-space: pre;
 }
 
 .markdown a {
@@ -102,14 +109,19 @@
 
 .markdown img {
   max-width: 100%;
+  height: auto;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
 }
 
 .markdown table {
   width: 100%;
+  max-width: 100%;
   border-collapse: collapse;
   margin-bottom: 1.2em;
+  display: block;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .markdown th,
@@ -122,4 +134,25 @@
 .markdown th {
   background: var(--bg-surface);
   font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .markdown h1 {
+    font-size: 1.75rem;
+  }
+  .markdown h2 {
+    font-size: 1.35rem;
+  }
+  .markdown h3 {
+    font-size: 1.15rem;
+  }
+  .markdown pre {
+    padding: 0.75em;
+    font-size: 0.85em;
+  }
+  .markdown th,
+  .markdown td {
+    padding: 0.35em 0.6em;
+    font-size: 0.8em;
+  }
 }

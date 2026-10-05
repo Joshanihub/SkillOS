@@ -6,13 +6,15 @@
  * Boundary Strategy (Smooth-Scroll Isolation):
  * - Marketing/public pages: Lenis + GSAP ScrollTrigger are active for premium
  *   scroll-driven animations.
- * - /dashboard and /admin routes: Lenis instance is NEVER created. Native scroll
- *   behaviour is preserved in full — no data-lenis-prevent hacks on document.body,
- *   no RAF loops running in the background.
+ * - /dashboard, /admin, /studio, and /connect-ide: Lenis instance is NEVER created.
+ *   Native scroll behaviour is preserved in full — no RAF loops running in the background.
  *
- * Decision to Revisit: When migrating to a Tauri/Electron wrapper, remove the
- * global LenisProvider from Providers.tsx entirely and add it only inside the
- * (marketing) route group layout so isolation is guaranteed at the routing layer.
+ * Decision to Revisit as the System Grows:
+ * Smooth-Scroll Route Isolation via Layout Groups: Currently, Lenis isolation
+ * relies on runtime pathname checks in LenisProvider.tsx. When transitioning to a
+ * desktop wrapper (Tauri or Electron), move LenisProvider out of the root Providers.tsx
+ * and place it strictly inside a public (marketing) route group layout, guaranteeing
+ * that the dashboard and admin shells never load Lenis code at all.
  */
 
 import { useEffect, useRef } from "react";

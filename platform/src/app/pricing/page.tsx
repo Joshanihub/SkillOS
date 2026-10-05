@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CheckCircle } from "@phosphor-icons/react/dist/ssr";
 import { getBillingProvider } from "@/lib/billing-availability";
 import { WaitlistForm } from "@/components/WaitlistForm";
+import { MarketingScrollProvider } from "@/components/MarketingScrollProvider";
 import { PricingClient } from "./PricingClient";
 import styles from "./Pricing.module.css";
 
@@ -31,8 +32,9 @@ export default async function PricingPage() {
   const billingConfigured = billingProvider !== null;
 
   return (
-    <div className="section">
-      <div className="container">
+    <MarketingScrollProvider>
+      <div className="section">
+        <div className="container">
         {/* Header */}
         <div className={styles.header}>
           <h1>{billingConfigured ? "Simple, honest pricing" : "Paid plans are not open yet"}</h1>
@@ -112,5 +114,6 @@ export default async function PricingPage() {
         )}
       </div>
     </div>
+    </MarketingScrollProvider>
   );
 }

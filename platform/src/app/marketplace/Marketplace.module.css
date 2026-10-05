@@ -496,3 +496,46 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .hero {
+    padding: var(--space-12) 0 var(--space-8);
+  }
+
+  .heroSub {
+    font-size: var(--text-base);
+  }
+
+  .heroStats {
+    gap: var(--space-5);
+  }
+
+  .filterSection {
+    padding: var(--space-4) 0;
+  }
+
+  .ctaBanner {
+    padding: var(--space-8) var(--space-5);
+  }
+}
+
+@media (max-width: 480px) {
+  .hero {
+    padding: var(--space-10) 0 var(--space-6);
+  }
+
+  .heroStats {
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .ctaBannerActions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .ctaBannerActions > * {
+    width: 100%;
+    justify-content: center;
+  }
+}
