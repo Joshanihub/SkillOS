@@ -594,7 +594,7 @@ export default function StudioPage() {
               <Robot size={40} weight="duotone" style={{ margin: "0 auto var(--space-4)", color: "var(--accent)" }} aria-hidden="true" />
               <h3 style={{ fontSize: "var(--text-lg)", marginBottom: "var(--space-2)", color: "var(--text-primary)" }}>Welcome to Skill Studio</h3>
               <p style={{ maxWidth: 540, margin: "0 auto", fontSize: "var(--text-sm)", lineHeight: 1.6 }}>
-                Describe your area of expertise and the specific task you want an AI agent to execute. Your guided answers will automatically be structured into a complete 13-component Skill Definition Specification (SDS).
+                Describe your area of expertise and the specific task you want an AI agent to execute. Your guided answers will automatically be structured into a complete 13-component Skill Definition Standard (SDS).
               </p>
             </div>
           ) : (
