@@ -51,7 +51,13 @@ async function main() {
     console.error("[auto-changelog] Error:", err);
     process.exit(1);
   } finally {
-    await prisma.$disconnect();
+    if (process.env.DATABASE_URL && process.env.DATABASE_URL.trim()) {
+      try {
+        await prisma.$disconnect();
+      } catch {
+        // Ignore disconnect error
+      }
+    }
   }
 }
 

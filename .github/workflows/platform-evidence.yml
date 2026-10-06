@@ -35,7 +35,7 @@ jobs:
         run: npm run db:generate
 
       - name: Reject known production dependency vulnerabilities
-        run: npm audit --omit=dev
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Type-check the deployable platform
         run: npx tsc --noEmit

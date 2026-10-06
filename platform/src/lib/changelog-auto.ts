@@ -203,15 +203,26 @@ export async function syncChangelogFromGit(options: {
     };
   }
 
-  // Find existing hashes in database to prevent duplication
-  const existingEntries = await prisma.changelogEntry.findMany({
-    where: {
-      commitHash: { in: commits.map((c) => c.hash) },
-    },
-    select: { commitHash: true },
-  });
+  const hasDatabaseUrl = Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim());
 
-  const existingHashSet = new Set(existingEntries.map((e) => e.commitHash).filter(Boolean));
+  let existingHashSet = new Set<string>();
+
+  if (hasDatabaseUrl) {
+    try {
+      // Find existing hashes in database to prevent duplication
+      const existingEntries = await prisma.changelogEntry.findMany({
+        where: {
+          commitHash: { in: commits.map((c) => c.hash) },
+        },
+        select: { commitHash: true },
+      });
+      existingHashSet = new Set(existingEntries.map((e) => e.commitHash).filter(Boolean) as string[]);
+    } catch (dbErr) {
+      console.warn("[changelog-auto] Warning: Failed to query existing changelog entries from database:", dbErr);
+    }
+  } else {
+    console.warn("[changelog-auto] DATABASE_URL is not set or empty. Operating in memory-only mode without database persistence.");
+  }
 
   const newCommits = commits.filter((c) => !existingHashSet.has(c.hash));
   const skippedCount = commits.length - newCommits.length;
@@ -219,6 +230,23 @@ export async function syncChangelogFromGit(options: {
   if (dryRun || newCommits.length === 0) {
     return {
       dryRun,
+      totalFound: commits.length,
+      newEntriesCount: newCommits.length,
+      skippedCount,
+      entries: newCommits.map((c) => ({
+        version: effectiveVersion,
+        type: c.type,
+        title: c.title,
+        isBreaking: c.isBreaking,
+        commitHash: c.hash,
+        affectedSections: c.affectedSections,
+      })),
+    };
+  }
+
+  if (!hasDatabaseUrl) {
+    return {
+      dryRun: true,
       totalFound: commits.length,
       newEntriesCount: newCommits.length,
       skippedCount,

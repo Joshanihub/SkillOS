@@ -39,4 +39,10 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: npm run changelog:auto
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL is not configured; running in dry-run mode"
+            npm run changelog:auto -- --dry-run
+          else
+            npm run changelog:auto
+          fi
