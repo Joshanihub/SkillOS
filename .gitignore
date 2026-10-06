@@ -77,6 +77,7 @@ SkillOsUpdates/
 *.session
 .tmp/
 temp/
+scratch/
 .copilot/
 .copilot-session/
 

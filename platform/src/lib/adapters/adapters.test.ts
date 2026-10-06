@@ -139,6 +139,7 @@ test("ResilientFallbackAdapter fails over on transient 503 capacity error", asyn
 
   const res = await resilient.execute({
     messages: [{ role: "user", content: "Test prompt under capacity spike" }],
+    metadata: { classification: "public" },
   });
 
   assert.ok(res.content.length > 0);
@@ -167,6 +168,7 @@ test("ResilientFallbackAdapter does NOT fail over on non-transient 400 error", a
     async () => {
       await resilient.execute({
         messages: [{ role: "user", content: "Test prompt with schema error" }],
+        metadata: { classification: "public" },
       });
     },
     {

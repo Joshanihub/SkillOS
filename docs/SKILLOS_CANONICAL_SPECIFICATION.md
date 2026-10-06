@@ -61,16 +61,23 @@
 
 ---
 
-## 5. AI Providers & Resilience Architecture
+## 5. AI Providers, Resilience Architecture & Inference Portability
 
 - **Provider Abstraction:** `ModelAdapter` interface implemented across Google Gemini, Anthropic, OpenAI, Mistral, and OpenRouter.
 - **Failover & Resilience:** `ResilientFallbackAdapter` automatically detects transient upstream 503 capacity limits or 429 rate limit spikes, performing exponential backoff and transparent failover.
-- **Inference Portability & Execution Autonomy (Four Execution Modes):**
-  1. *Mode 1 — Deterministic Execution:* Pure static schema, manifest, and contract validation. Zero LLM, zero network, 100% reproducible trust baseline.
-  2. *Mode 2 — Local WebGPU Execution:* In-browser quantized execution (e.g. Gemma 2B via `web-llm-engine.ts`) for lightweight classification, offline assistance, and zero-egress processing of sensitive documents.
-  3. *Mode 3 — Hosted Execution:* Resilient frontier model cloud inference across Gemini, Claude, and GPT with automatic capacity failover.
-  4. *Mode 4 — Enterprise Private Execution:* Direct routing to customer-controlled VPC endpoints where data never leaves the client's corporate perimeter.
-- **Dynamic Inference Router:** Evaluates task requirements, device WebGPU hardware capabilities, document sensitivity, and enterprise egress policies to select the optimal execution mode.
+- **Inference Portability & Execution Autonomy (Five Execution Modes):**
+  1. *Mode 0 — Native Execution:* Direct code execution, calculations, database lookups, or authorized API connector invocations where no LLM is required. 0 tokens, instant execution.
+  2. *Mode 1 — Deterministic Intelligence:* Pure static schema, manifest, AST parsing, and contract validation. Zero LLM, zero network, 100% reproducible trust baseline.
+  3. *Mode 2 — Local Inference:* Quantized, on-device language models (e.g., Gemma 2B via `web-llm-engine.ts`) executing inside browser WebGPU, WebAssembly, or native device runtimes for sensitive document processing and offline-capable assistance.
+  4. *Mode 3 — Hosted Inference:* Resilient frontier model cloud inference across Gemini, Claude, and GPT with automatic capacity failover.
+  5. *Mode 4 — Enterprise-Private Inference:* Customer-controlled sovereign infrastructure (AWS Bedrock PrivateLink, Azure OpenAI inside private VPCs, sovereign vLLM clusters) with zero public egress.
+- **Permanent Inviolable Security Rules:**
+  - *Rule 1:* Inference selection is a performance/capability decision. Data egress is a security decision. The former must never override the latter.
+  - *Rule 2:* Restricted data MUST NOT cross an unapproved trust boundary, regardless of which execution path, adapter, fallback mechanism, error handler, telemetry system, or future provider is invoked.
+  - *Fail-Closed Invariant:* If local inference fails or is unavailable on confidential/restricted data, execution is unavailable (fail closed). Public cloud fallback is strictly forbidden.
+- **Decoupled Egress Policy Boundary:**
+  - The router decides where something *should* go; the egress boundary guarantees where something *cannot* go.
+  - Independent security enforcement wraps all adapters and routes, validating data classification (`public`, `internal`, `confidential`, `restricted`) against trust boundaries (`local_device`, `enterprise_vpc`, `public_hosted_cloud`, `telemetry_logging`).
 - **SkillOS Guide Assistant:**
   - Backed by Google Gemini on the server side via `SKILLOSUSERGUIDE_API_KEY`.
   - Candidate model failover: `gemini-flash-latest` and `gemini-3.8-flash`.

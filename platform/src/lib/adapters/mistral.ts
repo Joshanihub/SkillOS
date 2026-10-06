@@ -1,4 +1,8 @@
 import type { ModelAdapter, ModelRequest, ModelResponse } from "./index";
+import {
+  EgressPolicyBoundary,
+  type DataClassification,
+} from "../security/egress-policy-boundary";
 
 export class MistralAdapter implements ModelAdapter {
   readonly id = "mistral";
@@ -17,7 +21,12 @@ export class MistralAdapter implements ModelAdapter {
   }
 
   async execute(request: ModelRequest): Promise<ModelResponse> {
+    // Authoritative defense-in-depth egress assertion: fail closed if unclassified
+    const classification = request.metadata?.classification as DataClassification | undefined;
+    EgressPolicyBoundary.assertEgressAllowed(classification, "public_hosted_cloud");
+
     const apiKey = this.apiKey || process.env.MISTRAL_API_KEY;
+
     if (!apiKey) {
       throw new Error("Mistral API key is not configured. Set MISTRAL_API_KEY in environment or provide BYOK key.");
     }

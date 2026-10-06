@@ -10,7 +10,7 @@
  */
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { Moon, Sun } from "@phosphor-icons/react";
+import { Moon, Sun } from "lucide-react";
 
 type Theme = "dark" | "light";
 
@@ -40,6 +40,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   function applyTheme(t: Theme) {
     const html = document.documentElement;
     html.setAttribute("data-theme", t);
+    html.style.colorScheme = t;
   }
 
   function toggle() {

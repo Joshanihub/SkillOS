@@ -1,7 +1,14 @@
 import type { ModelAdapter, ModelRequest, ModelResponse } from "./index";
+import {
+  EgressPolicyBoundary,
+  type DataClassification,
+} from "../security/egress-policy-boundary";
 
 function isTransientError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
+  // Security violations must NEVER be treated as transient errors
+  if (err.name === "SecurityEgressViolationError") return false;
+
   const msg = err.message.toLowerCase();
   // HTTP status codes indicating capacity or transient overload
   if (/\b(503|429|502|504)\b/.test(msg)) return true;
@@ -37,6 +44,10 @@ export class ResilientFallbackAdapter implements ModelAdapter {
   }
 
   async execute(request: ModelRequest): Promise<ModelResponse> {
+    // 1. Authoritative egress check before ANY candidate adapter execution: fail closed if unclassified
+    const classification = request.metadata?.classification as DataClassification | undefined;
+    EgressPolicyBoundary.assertEgressAllowed(classification, "public_hosted_cloud");
+
     const candidates = this.configuredAdapters;
     if (candidates.length === 0) {
       throw new Error("No configured model adapters available for execution.");
@@ -50,6 +61,12 @@ export class ResilientFallbackAdapter implements ModelAdapter {
         return await adapter.execute(request);
       } catch (err) {
         lastError = err;
+
+        // Security violations must NEVER fail over to subsequent providers
+        if (err instanceof Error && err.name === "SecurityEgressViolationError") {
+          throw err;
+        }
+
         const transient = isTransientError(err);
         const hasNext = i < candidates.length - 1;
 
@@ -71,3 +88,4 @@ export class ResilientFallbackAdapter implements ModelAdapter {
     throw lastError;
   }
 }
+

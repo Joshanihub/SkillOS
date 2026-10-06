@@ -17,13 +17,14 @@
 | Changelog | ✅ Governed UI & Spec | Only latest 5 updates visible by default, commit IDs hidden, full archive expandable; enforced via `.agents/rules/CHANGELOG_AND_UPDATES.md` |
 | CLI | `skillos-cli` v1.3.3 in local manifest | `npx -y skillos-cli@latest` |
 | MCP Runtime | ✅ Live at `/api/mcp` + stdio | stdio server + HTTP gateway with 45 verified tools across 8 categories |
-| Web Platform | ✅ Next.js 16.3.8, deployed on Vercel | v6.3 (Provider-Neutral AI Architecture, Server-Side Gemini Guide, Ed25519 Attestations) |
+| Web Platform | ✅ Next.js 16.3.8, deployed on Vercel | v6.4 (Inference Portability & Execution Autonomy, Decoupled Egress Boundary, Server-Side Gemini Guide, Ed25519 Attestations) |
 | Database | ✅ Neon PostgreSQL via Prisma | Pooled + direct URLs (Internal DB is exclusively Neon PostgreSQL) |
 | Auth | ✅ NextAuth v5 — GitHub + Google OAuth | Admin via `ADMIN_GITHUB_HANDLES` |
 | Payments | ✅ Paystack (LIVE mode) | USD, 4 live plans configured |
 | Ingestion | ✅ Inngest pipeline — URL crawl + PDF + text | OpenAI text-embedding-3-small |
 | Email | ✅ Resend — welcome + skill-review emails | Edge-safe (no process.stderr) |
 | AI Assistant | ✅ Server-Side Gemini Guide | Server-side `SKILLOSUSERGUIDE_API_KEY` with multi-model capacity failover and offline mode |
+| Inference Portability | ✅ 5 Execution Modes + Egress Guard | Mode 0 (Native), Mode 1 (Deterministic), Mode 2 (Local WebGPU), Mode 3 (Hosted), Mode 4 (Enterprise Private); fail-closed egress boundary |
 
 ---
 
@@ -80,6 +81,7 @@ SkillOS Labs Inc/
 4. **Licensing:** Standard (registry, runtime, SDS) = Apache 2.0. Platform = BSL 1.1.
 5. **Rate limits** are enforced in middleware: 30 req/min for auth routes, 60 req/min for all other API routes.
 6. **MCP tools** are defined in `platform/src/app/api/mcp/route.ts` (~2000 lines). This is the single source of truth for tool surface.
+7. **Inference & Data Egress:** Inference selection is a performance/capability decision. Data egress is a security decision. The former must never override the latter. Restricted data MUST NOT cross an unapproved trust boundary, regardless of which execution path, adapter, fallback mechanism, error handler, telemetry system, or future provider is invoked. If local inference is unavailable on restricted data, execution fails closed.
 
 ---
 

@@ -109,8 +109,8 @@ REVIEW CHECKLIST:
   {
     id: "specialist",
     icon: "🤖",
-    title: "Turn ChatGPT into a Domain Specialist",
-    description: "Equip your ChatGPT with verified professional operating procedures from 53 fields.",
+    title: "Turn Your AI into a Domain Specialist",
+    description: "Equip your AI assistant with verified professional operating procedures from 53 fields.",
     recommendedSkill: "53 Canonical Registry Skills (Healthcare, Legal, Engineering, Finance)",
     sampleTask: "Activate full Senior Specialist mode for your current project.",
     promptTemplate: `You are operating as a SkillOS Governed Specialist.
@@ -124,7 +124,7 @@ OPERATING PRINCIPLES:
 4. Verify your own output against quality gates before finishing.
 
 Ready. What task shall we tackle?`,
-    whatHappened: "ChatGPT adopted the 13 required components of the Skill Definition Standard (SDS), behaving like an experienced senior colleague rather than a generic chatbot.",
+    whatHappened: "Your AI assistant adopted the 13 required components of the Skill Definition Standard (SDS), behaving like an experienced senior colleague rather than a generic chatbot.",
   },
 ];
 
@@ -171,13 +171,13 @@ Platform Status: Operational`;
       <section className={styles.hero}>
         <div className="container">
           <div className={styles.eyebrow}>
-            <Sparkle size={14} weight="fill" /> For Everyday ChatGPT & AI Users
+            <Sparkle size={14} weight="fill" /> For Any AI Assistant (ChatGPT, Claude, Cursor, Local)
           </div>
           <h1 className={styles.title}>
             Get useful work done with AI — <em>without the guesswork.</em>
           </h1>
           <p className={styles.subtitle}>
-            SkillOS turns ChatGPT into a senior specialist. No technical setup, no APIs, and no coding required.
+            SkillOS turns any AI assistant into a senior domain specialist. No technical setup, no APIs, and no coding required.
             Pick what you want to do below, copy the expert instructions, and get immediate results.
           </p>
 
@@ -364,7 +364,7 @@ Platform Status: Operational`;
               Your Ready-to-Use Blueprint: {selectedGoal.title}
             </h2>
             <p className={styles.subtitle}>
-              Follow these 3 simple steps to get your first result in ChatGPT right now:
+              Follow these simple steps to get your first result in your AI assistant right now:
             </p>
 
             <div className={styles.actionPanel}>
@@ -473,16 +473,16 @@ Platform Status: Operational`;
               </div>
 
               <div className={styles.faqItem}>
-                <div className={styles.faqQuestion}>What if ChatGPT gives an answer that is too brief?</div>
+                <div className={styles.faqQuestion}>What if my AI gives an answer that is too brief?</div>
                 <p className={styles.faqAnswer}>
-                  Simply reply: <em>&ldquo;Please expand on step 2 and walk me through the specific decisions I need to make.&rdquo;</em> Because the SkillOS blueprint is already active, ChatGPT will automatically provide structured depth.
+                  Simply reply: <em>&ldquo;Please expand on step 2 and walk me through the specific decisions I need to make.&rdquo;</em> Because the SkillOS blueprint is already active, your AI will automatically provide structured professional depth.
                 </p>
               </div>
 
               <div className={styles.faqItem}>
                 <div className={styles.faqQuestion}>Can I save my favorite blueprints?</div>
                 <p className={styles.faqAnswer}>
-                  Yes! You can bookmark any skill from our <Link href="/marketplace" style={{ color: "var(--accent)" }}>Marketplace</Link> or add it to your ChatGPT Custom Instructions.
+                  Yes! You can bookmark any skill from our <Link href="/marketplace" style={{ color: "var(--accent)" }}>Marketplace</Link> or add it to your AI&apos;s custom instructions / system prompt.
                 </p>
               </div>
 

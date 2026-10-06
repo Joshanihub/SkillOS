@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "./Marketplace.module.css";
+import { WhatsNewHighlightBanner } from "@/components/WhatsNewHighlightBanner";
 import {
   Gear,
   FirstAid,
@@ -405,6 +406,7 @@ export function MarketplaceBrowser({ skills, domains, initialFilters }: Marketpl
 
       <section className={styles.gridSection}>
         <div className="container">
+          <WhatsNewHighlightBanner section="marketplace" />
           <div className={styles.gridHeader}>
             <p className={styles.gridCount} aria-live="polite">
               Showing <strong>{filteredSkills.length}</strong> of {skills.length} skills

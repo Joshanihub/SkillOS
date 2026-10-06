@@ -93,16 +93,21 @@ This audit executed the permanent SkillOS project-wide truth synchronization pro
 
 ## 6. The One Decision Requiring Revisit as the System Grows
 
-### Inference Portability & Execution Autonomy (Not a Binary WebGPU Switch)
-Rather than framing this as an inevitable binary migration from hosted APIs to client-side WebGPU, SkillOS treats inference portability as a dynamic capability tier:
+### Inference Portability & Execution Autonomy (Five Execution Modes & Decoupled Egress Boundary)
+Rather than framing this as an inevitable binary migration from hosted APIs to client-side WebGPU, SkillOS treats inference portability as a dynamic capability tier governed by independent security boundaries:
 - **Decision Principle:** *SkillOS is inference-provider agnostic and execution-environment portable.* Write a skill once, execute it wherever requirements dictate.
-- **The Four Execution Modes:**
-  1. *Mode 1 (Deterministic):* Pure rule, schema, and manifest validation with zero LLM and zero network calls. The primary foundation of trust.
-  2. *Mode 2 (Local WebGPU):* Quantized in-browser inference (via `web-llm-engine.ts`) for lightweight classification, offline assistance, and zero-egress processing of sensitive documents.
-  3. *Mode 3 (Hosted):* Resilient multi-model cloud streaming (Gemini, Claude, GPT) with automated failover for deep synthesis and frontier reasoning.
-  4. *Mode 4 (Enterprise Private):* Customer-controlled VPC endpoints ensuring sensitive enterprise documents never touch third-party cloud models.
-- **Dynamic Inference Router (`inference-router.ts`):** Evaluates device hardware (WebGPU availability, thermal/memory limits), document confidentiality, and enterprise data policies in real-time.
-- **The Revisit Trigger:** As local small models (Gemma 2B, SmolLM), unified device memory, and WebGPU standardized runtime implementations mature across consumer laptops and mobile hardware, empirically measure when Mode 2 reaches enterprise reliability baselines before promoting it beyond lightweight assistance.
+- **Inviolable Security Rule:** *Inference selection is a performance/capability decision. Data egress is a security decision. The former must never override the latter.*
+- **Decoupled Architecture:** The router decides where something *should* go. The egress boundary guarantees where something *cannot* go.
+- **The Five Execution Modes:**
+  1. *Mode 0 (Native Execution):* Direct programmatic and code execution with zero LLM and zero network calls.
+  2. *Mode 1 (Deterministic Intelligence):* Pure rule, schema, manifest, and contract validation with zero LLM and zero network calls. The primary foundation of trust.
+  3. *Mode 2 (Local Inference):* Quantized in-browser inference (via `web-llm-engine.ts`) for lightweight classification, offline assistance, and zero-egress processing of sensitive documents. Fails closed if unavailable on restricted data.
+  4. *Mode 3 (Hosted Cloud):* Resilient multi-model cloud streaming (Gemini, Claude, GPT) with automated failover for deep synthesis and frontier reasoning.
+  5. *Mode 4 (Enterprise Private):* Customer-controlled VPC endpoints ensuring sensitive enterprise documents never touch third-party cloud models.
+- **Authoritative Egress Enforcement:** `EgressPolicyBoundary` independently wraps all adapters and routes, preventing restricted documents from ever crossing to unapproved public cloud boundaries.
+- **Multidimensional Promotion Gate:** Workloads graduate to Local execution based on multidimensional SLOs (hardware presence, available memory, cold-start latency, sustained throughput, thermal stability, structured JSON adherence, task quality parity, and failure rate), rather than binary WebGPU availability.
+- **The Revisit Trigger:**
+  > *For which workloads has local execution demonstrated sufficient reliability, quality, latency, resource efficiency, and security to graduate from experimental → optional → default?*
 
 ---
 

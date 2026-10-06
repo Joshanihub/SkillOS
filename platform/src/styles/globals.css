@@ -517,10 +517,11 @@ pre,
 .nav__links {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 4px;
   flex: 1;
-  justify-content: center;
-  overflow: hidden;
+  justify-content: flex-start;
+  margin-left: 1.5rem;
+  overflow: visible;
 }
 
 .nav__link {
@@ -539,6 +540,44 @@ pre,
 
 .nav__link--active {
   color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.nav__dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 180px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 1000;
+  backdrop-filter: blur(16px);
+}
+
+.nav__dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: background var(--duration-fast), color var(--duration-fast);
+}
+
+.nav__dropdown-item:hover,
+.nav__dropdown-item:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  outline: none;
 }
 
 .nav__actions {
@@ -3042,8 +3081,25 @@ html {
 }
 
 /* ─── Dark Mode Improvements ──────────────────────────────────────────────── */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+select, input, textarea {
+  color-scheme: inherit;
+}
+
+select option {
+  background-color: var(--bg-surface, #18181b);
+  color: var(--text-primary, #ededed);
+}
+
 @media (prefers-color-scheme: dark) {
-  html {
+  html:not([data-theme="light"]) {
     color-scheme: dark;
   }
 

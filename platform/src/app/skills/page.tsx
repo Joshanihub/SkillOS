@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { SkillCard } from "@/components/SkillCard";
 import { SkillSearch } from "@/components/SkillSearch";
+import { WhatsNewHighlightBanner } from "@/components/WhatsNewHighlightBanner";
 import { Metadata } from "next";
 import Link from "next/link";
 import { getAllSkills } from "@/lib/skill-reader";
@@ -84,6 +85,7 @@ export default async function SkillsPage(props: {
 
       {/* Main Content */}
       <main className="container">
+        <WhatsNewHighlightBanner section="skills" />
         <div className={styles.content}>
           <SkillSearch />
 

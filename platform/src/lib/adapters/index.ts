@@ -84,7 +84,9 @@ export class ModelProviderNotConfiguredError extends Error {
   }
 }
 
-export function getModelAdapter(
+import { EgressPolicyBoundary } from "../security/egress-policy-boundary";
+
+function resolveRawModelAdapter(
   preferredProvider?: ProviderType | string,
   modelOverride?: string,
   apiKeyOverride?: string
@@ -150,3 +152,14 @@ export function getModelAdapter(
 
   throw new ModelProviderNotConfiguredError(provider);
 }
+
+export function getModelAdapter(
+  preferredProvider?: ProviderType | string,
+  modelOverride?: string,
+  apiKeyOverride?: string
+): ModelAdapter {
+  const raw = resolveRawModelAdapter(preferredProvider, modelOverride, apiKeyOverride);
+  // Independent egress enforcement: guarantees restricted data cannot exit via getModelAdapter
+  return EgressPolicyBoundary.wrapWithEgressGuard(raw, "public_hosted_cloud");
+}
+

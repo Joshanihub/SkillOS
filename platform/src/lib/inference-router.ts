@@ -1,23 +1,34 @@
 /**
  * SkillOS Labs Inc — Inference Router & Execution Autonomy Engine
  *
- * Implements the four canonical Skill Execution Modes:
- * 1. Deterministic Execution: Zero-LLM static contract & schema verification.
- * 2. Local WebGPU Execution: In-browser / device-level inference for privacy-sensitive documents.
- * 3. Hosted Execution: Multi-model resilient cloud inference via frontier adapters.
- * 4. Enterprise Private Execution: Customer-controlled private endpoints with strict zero-egress.
+ * Implements the Five Canonical Skill Execution Modes:
+ * Mode 0 — Native Execution: Pure deterministic code, tools, or local connectors (zero LLM).
+ * Mode 1 — Deterministic Intelligence: Static schema, manifest, and contract verification.
+ * Mode 2 — Local WebGPU Execution: In-browser / device-level inference for privacy-sensitive documents.
+ * Mode 3 — Hosted Execution: Multi-model resilient cloud inference via frontier adapters.
+ * Mode 4 — Enterprise Private Execution: Customer-controlled private endpoints with strict zero-egress.
+ *
+ * Architectural Invariant:
+ * "Inference selection is a performance/capability decision. Data egress is a security decision.
+ * The former must never override the latter."
  */
 
 import { executeClientSideSkillVerification, isWebGPUSupported } from "./web-llm-engine";
 import { getModelAdapter, type ModelResponse } from "./adapters";
+import {
+  EgressPolicyBoundary,
+  type DataClassification,
+  type TrustBoundary,
+} from "./security/egress-policy-boundary";
 
 export type ExecutionMode =
+  | "MODE_0_NATIVE"
   | "DETERMINISTIC"
   | "LOCAL_WEBGPU"
   | "HOSTED"
   | "ENTERPRISE_PRIVATE";
 
-export type DocumentSensitivity = "public" | "internal" | "confidential" | "restricted";
+export type DocumentSensitivity = DataClassification;
 
 export interface ClientDeviceCapabilities {
   hasWebGPU: boolean;
@@ -39,6 +50,7 @@ export interface InferenceRoutingContext {
   clientCapabilities?: ClientDeviceCapabilities;
   enterprisePolicy?: EnterpriseExecutionPolicy;
   requiresDeepReasoning?: boolean;
+  isNativeCodeExecution?: boolean;
 }
 
 export interface InferenceExecutionResult {
@@ -60,7 +72,12 @@ export class InferenceRouter {
    * Evaluates routing constraints and selects the optimal Execution Mode
    */
   static selectExecutionMode(ctx: InferenceRoutingContext): ExecutionMode {
-    // 1. If enterprise policy forbids external data transmission
+    // Mode 0: Native deterministic execution (e.g. static calculator or direct API tool)
+    if (ctx.isNativeCodeExecution) {
+      return "MODE_0_NATIVE";
+    }
+
+    // Mode 4: Enterprise private boundary
     if (ctx.enterprisePolicy?.forbidExternalEgress) {
       if (ctx.enterprisePolicy.privateEndpointUrl) {
         return "ENTERPRISE_PRIVATE";
@@ -68,7 +85,7 @@ export class InferenceRouter {
       return "DETERMINISTIC";
     }
 
-    // 2. If task requires only structural schema verification, use Deterministic mode
+    // Mode 1: Deterministic structural schema validation
     const isPurelyStructural =
       ctx.task.toLowerCase().includes("validate schema") ||
       ctx.task.toLowerCase().includes("check structure") ||
@@ -77,7 +94,7 @@ export class InferenceRouter {
       return "DETERMINISTIC";
     }
 
-    // 3. If offline or document is confidential/restricted
+    // Mode 2: Confidential document or offline context
     const isConfidential =
       ctx.documentSensitivity === "confidential" ||
       ctx.documentSensitivity === "restricted";
@@ -90,12 +107,12 @@ export class InferenceRouter {
       return "DETERMINISTIC";
     }
 
-    // 4. Default to resilient hosted inference for standard workloads
+    // Mode 3: Standard hosted cloud inference
     return "HOSTED";
   }
 
   /**
-   * Executes inference through the selected execution mode with zero-leak privacy controls
+   * Executes inference through the selected execution mode with authoritative egress enforcement
    */
   static async routeAndExecute(
     ctx: InferenceRoutingContext,
@@ -103,21 +120,25 @@ export class InferenceRouter {
   ): Promise<InferenceExecutionResult> {
     const startTime = Date.now();
     const mode = this.selectExecutionMode(ctx);
-    let privacyEgressBlocked = false;
+    const sensitivity = ctx.documentSensitivity || "public";
 
-    // Verify privacy safety invariant: Restricted documents must never hit external hosted models
-    if (
-      (ctx.documentSensitivity === "restricted" || ctx.documentSensitivity === "confidential") &&
-      mode === "HOSTED"
-    ) {
-      privacyEgressBlocked = true;
-      // Force divert to deterministic validation
-      return this.executeDeterministic(ctx, input, startTime, true);
+    // 1. Map mode to target trust boundary
+    let targetBoundary: TrustBoundary = "public_hosted_cloud";
+    if (mode === "MODE_0_NATIVE" || mode === "DETERMINISTIC" || mode === "LOCAL_WEBGPU") {
+      targetBoundary = "local_device";
+    } else if (mode === "ENTERPRISE_PRIVATE") {
+      targetBoundary = "enterprise_vpc";
     }
 
+    // 2. Authoritative Egress Policy Check before ANY execution path
+    EgressPolicyBoundary.assertEgressAllowed(sensitivity, targetBoundary);
+
     switch (mode) {
+      case "MODE_0_NATIVE":
+        return this.executeNative(ctx, input, startTime);
+
       case "DETERMINISTIC":
-        return this.executeDeterministic(ctx, input, startTime, false);
+        return this.executeDeterministic(ctx, input, startTime);
 
       case "LOCAL_WEBGPU":
         return this.executeLocalWebGPU(ctx, input, startTime);
@@ -131,11 +152,30 @@ export class InferenceRouter {
     }
   }
 
+  private static async executeNative(
+    _ctx: InferenceRoutingContext,
+    input: string,
+    startTime: number
+  ): Promise<InferenceExecutionResult> {
+    return {
+      mode: "MODE_0_NATIVE",
+      content: `[Mode 0: Native Execution] Executed without inference via deterministic platform code: ${input}`,
+      confidenceScore: 100,
+      tokensUsed: 0,
+      latencyMs: Date.now() - startTime,
+      privacyEgressBlocked: false,
+      attestation: {
+        engine: "SkillOS-Native-Executor",
+        deterministicProof: true,
+        timestamp: new Date().toISOString(),
+      },
+    };
+  }
+
   private static async executeDeterministic(
     ctx: InferenceRoutingContext,
     input: string,
-    startTime: number,
-    divertedForPrivacy: boolean
+    startTime: number
   ): Promise<InferenceExecutionResult> {
     const blueprint = ctx.skillBlueprint || input;
     const clientResult = await executeClientSideSkillVerification(blueprint, ctx.task);
@@ -148,7 +188,7 @@ export class InferenceRouter {
       confidenceScore: clientResult.score,
       tokensUsed: 0,
       latencyMs: Date.now() - startTime,
-      privacyEgressBlocked: divertedForPrivacy,
+      privacyEgressBlocked: false,
       attestation: {
         engine: "SkillOS-SDS-Deterministic-Engine-1.0",
         deterministicProof: true,
@@ -163,21 +203,29 @@ export class InferenceRouter {
     startTime: number
   ): Promise<InferenceExecutionResult> {
     const blueprint = ctx.skillBlueprint || input;
-    const localResult = await executeClientSideSkillVerification(blueprint, ctx.task);
+    try {
+      const localResult = await executeClientSideSkillVerification(blueprint, ctx.task);
+      return {
+        mode: "LOCAL_WEBGPU",
+        content: `[Local WebGPU Inference] Executed on-device via quantized model. Documents processed locally with zero external network transmission. Findings: ${localResult.findings.join("; ")}`,
+        confidenceScore: localResult.score,
+        tokensUsed: localResult.localTokensUsed,
+        latencyMs: Date.now() - startTime,
+        privacyEgressBlocked: false,
+        attestation: {
+          engine: `WebGPU-${localResult.engineMode}`,
+          deterministicProof: false,
+          timestamp: new Date().toISOString(),
+        },
+      };
+    } catch {
+      // Security invariant: If local model fails for confidential/restricted data,
+      // FAIL CLOSED. Never fall back to hosted cloud.
+      EgressPolicyBoundary.handleLocalUnavailable(ctx.documentSensitivity);
 
-    return {
-      mode: "LOCAL_WEBGPU",
-      content: `[Local WebGPU Inference] Executed on-device via quantized model. Documents processed locally with zero external network transmission. Findings: ${localResult.findings.join("; ")}`,
-      confidenceScore: localResult.score,
-      tokensUsed: localResult.localTokensUsed,
-      latencyMs: Date.now() - startTime,
-      privacyEgressBlocked: false,
-      attestation: {
-        engine: `WebGPU-${localResult.engineMode}`,
-        deterministicProof: false,
-        timestamp: new Date().toISOString(),
-      },
-    };
+      // Only unclassified/public data may fall back to deterministic validation
+      return this.executeDeterministic(ctx, input, startTime);
+    }
   }
 
   private static async executeEnterprisePrivate(
@@ -207,11 +255,13 @@ export class InferenceRouter {
     input: string,
     startTime: number
   ): Promise<InferenceExecutionResult> {
-    const adapter = getModelAdapter();
-    let response: ModelResponse;
+    // Wrap adapter with egress guard to guarantee boundary enforcement even if called directly
+    const rawAdapter = getModelAdapter();
+    const guardedAdapter = EgressPolicyBoundary.wrapWithEgressGuard(rawAdapter, "public_hosted_cloud");
 
+    let response: ModelResponse;
     try {
-      response = await adapter.execute({
+      response = await guardedAdapter.execute({
         messages: [
           {
             role: "system",
@@ -219,11 +269,17 @@ export class InferenceRouter {
           },
           { role: "user", content: input },
         ],
+        metadata: {
+          classification: ctx.documentSensitivity || "public",
+        },
         temperature: 0.2,
       });
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.name === "SecurityEgressViolationError") {
+        throw err; // Always bubble up security egress violations
+      }
       // Graceful fallback to deterministic analysis if hosted network fails
-      return this.executeDeterministic(ctx, input, startTime, false);
+      return this.executeDeterministic(ctx, input, startTime);
     }
 
     return {

@@ -4,23 +4,23 @@ import { useState, useRef, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import {
-  Sparkle,
-  PaperPlaneRight,
+  Sparkles,
+  Send,
   X,
-  CircleNotch,
-  ArrowSquareOut,
+  Loader2,
+  ExternalLink,
   Copy,
-  CheckCircle,
+  CheckCircle2,
   ThumbsUp,
   ThumbsDown,
-  Lifebuoy,
-  WarningCircle,
-  ArrowCounterClockwise,
-  Envelope,
-  WhatsappLogo,
-  InstagramLogo,
-  RedditLogo,
-} from "@phosphor-icons/react";
+  LifeBuoy,
+  AlertCircle,
+  RotateCcw,
+  Mail,
+  MessageCircle,
+  Camera,
+  Share2,
+} from "lucide-react";
 import styles from "./UserGuideAssistant.module.css";
 
 interface AssistantActionCard {
@@ -118,12 +118,49 @@ export function UserGuideAssistant() {
   const [handoffCopied, setHandoffCopied] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const triggerButtonRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-focus input when opened
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => {
+        inputRef.current?.focus();
+      }, 80);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen]);
+
+  // Escape key handler with hierarchical closing and focus restoration
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (showSupportModal) {
+          setShowSupportModal(false);
+        } else {
+          setIsOpen(false);
+          setTimeout(() => triggerButtonRef.current?.focus(), 50);
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, showSupportModal]);
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, isLoading, activeFeedbackMsgId]);
+
+  const handleClose = () => {
+    setIsOpen(false);
+    setTimeout(() => triggerButtonRef.current?.focus(), 50);
+  };
 
   const handleSend = async (queryText?: string) => {
     const textToSend = (queryText || input).trim();
@@ -290,32 +327,37 @@ export function UserGuideAssistant() {
   return (
     <>
       {/* Floating Trigger Button */}
-      {!isOpen && (
-        <button
-          type="button"
-          className={styles.triggerButton}
-          onClick={() => setIsOpen(true)}
-          aria-label="Open SkillOS Guide Assistant"
-        >
-          <Sparkle size={18} weight="fill" />
-          <span>Ask Guide</span>
-        </button>
-      )}
+      <button
+        ref={triggerButtonRef}
+        id="user-guide-trigger-btn"
+        type="button"
+        className={styles.triggerButton}
+        onClick={() => setIsOpen(true)}
+        aria-label="Open SkillOS Guide Assistant"
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
+        aria-controls="user-guide-dialog"
+        style={{ display: isOpen ? "none" : undefined }}
+      >
+        <Sparkles size={18} />
+        <span>Ask Guide</span>
+      </button>
 
       {/* Floating Assistant Drawer */}
       {isOpen && (
         <div
+          id="user-guide-dialog"
           className={styles.drawer}
           role="dialog"
           aria-modal="true"
-          aria-label="SkillOS Guide Assistant"
+          aria-labelledby="user-guide-header-title"
         >
           {/* Header */}
           <div className={styles.header}>
             <div className={styles.headerLeft}>
               <div className={styles.headerTitleRow}>
-                <Sparkle size={17} weight="fill" style={{ color: "var(--accent)" }} />
-                <span className={styles.headerTitle}>SkillOS Assistant</span>
+                <Sparkles size={17} style={{ color: "var(--accent)" }} />
+                <span id="user-guide-header-title" className={styles.headerTitle}>SkillOS Assistant</span>
                 <span
                   className={`${styles.statusBadge} ${
                     statusState === "working"
@@ -340,7 +382,7 @@ export function UserGuideAssistant() {
                 onClick={handleImStuck}
                 title="Click if you are stuck and need recovery help"
               >
-                <Lifebuoy size={14} weight="bold" />
+                <LifeBuoy size={14} />
                 <span>I'm Stuck</span>
               </button>
 
@@ -350,13 +392,13 @@ export function UserGuideAssistant() {
                 onClick={handleNewChat}
                 title="Reset conversation"
               >
-                <ArrowCounterClockwise size={14} />
+                <RotateCcw size={14} />
               </button>
 
               <button
                 type="button"
                 className={styles.controlButton}
-                onClick={() => setIsOpen(false)}
+                onClick={handleClose}
                 aria-label="Close Assistant"
               >
                 <X size={16} />
@@ -402,7 +444,7 @@ export function UserGuideAssistant() {
                           onClick={() => setShowSupportModal(true)}
                         >
                           <span>{act.label}</span>
-                          <Lifebuoy size={16} weight="fill" style={{ color: "var(--accent)" }} />
+                          <LifeBuoy size={16} style={{ color: "var(--accent)" }} />
                         </button>
                       ) : (
                         <Link
@@ -412,7 +454,7 @@ export function UserGuideAssistant() {
                           onClick={() => setIsOpen(false)}
                         >
                           <span>{act.label}</span>
-                          <ArrowSquareOut size={16} />
+                          <ExternalLink size={16} />
                         </Link>
                       )
                     )}
@@ -429,7 +471,7 @@ export function UserGuideAssistant() {
                     >
                       {copiedId === m.id ? (
                         <>
-                          <CheckCircle size={13} weight="fill" /> Copied
+                          <CheckCircle2 size={13} /> Copied
                         </>
                       ) : (
                         <>
@@ -511,7 +553,7 @@ export function UserGuideAssistant() {
                   className={`${styles.messageBubble} ${styles.assistantBubble}`}
                   style={{ display: "flex", alignItems: "center", gap: 8 }}
                 >
-                  <CircleNotch size={16} className="animate-spin" />
+                  <Loader2 size={16} className="animate-spin" />
                   <span>Checking SkillOS knowledge…</span>
                 </div>
               </div>
@@ -547,6 +589,7 @@ export function UserGuideAssistant() {
               className={styles.inputRow}
             >
               <input
+                ref={inputRef}
                 type="text"
                 className={styles.inputField}
                 placeholder="Ask about tasks, skills, or get help…"
@@ -560,7 +603,7 @@ export function UserGuideAssistant() {
                 disabled={!input.trim() || isLoading}
                 aria-label="Send message"
               >
-                <PaperPlaneRight size={18} weight="bold" />
+                <Send size={18} />
               </button>
             </form>
 
@@ -589,7 +632,7 @@ export function UserGuideAssistant() {
               <div className={styles.supportModalContent}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 650 }}>
-                    <Lifebuoy size={20} weight="fill" style={{ color: "var(--accent)" }} />
+                    <LifeBuoy size={20} style={{ color: "var(--accent)" }} />
                     <span>SkillOS Team Support</span>
                   </div>
                   <button
@@ -620,7 +663,7 @@ export function UserGuideAssistant() {
                           {ch.description} ({ch.handleOrValue})
                         </div>
                       </div>
-                      <ArrowSquareOut size={16} />
+                      <ExternalLink size={16} />
                     </a>
                   ))}
                 </div>

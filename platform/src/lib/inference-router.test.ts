@@ -4,6 +4,22 @@ import {
   InferenceRouter,
   type InferenceRoutingContext,
 } from "./inference-router";
+import { SecurityEgressViolationError } from "./security/egress-policy-boundary";
+
+test("inference-router: selects MODE_0_NATIVE when task is native code execution", async () => {
+  const ctx: InferenceRoutingContext = {
+    task: "Calculate monthly interest via math function",
+    isNativeCodeExecution: true,
+  };
+
+  const mode = InferenceRouter.selectExecutionMode(ctx);
+  assert.equal(mode, "MODE_0_NATIVE");
+
+  const result = await InferenceRouter.routeAndExecute(ctx, "Compute interest on $10,000 at 5%");
+  assert.equal(result.mode, "MODE_0_NATIVE");
+  assert.equal(result.tokensUsed, 0);
+  assert.ok(result.content.includes("Mode 0: Native Execution"));
+});
 
 test("inference-router: selects DETERMINISTIC mode for structural schema validation tasks", async () => {
   const ctx: InferenceRoutingContext = {
@@ -80,4 +96,26 @@ test("inference-router: selects HOSTED mode for general tasks with zero privacy 
 
   const mode = InferenceRouter.selectExecutionMode(ctx);
   assert.equal(mode, "HOSTED");
+});
+
+test("inference-router: enforces SecurityEgressViolationError when restricted document attempts hosted egress", async () => {
+  const ctx: InferenceRoutingContext = {
+    task: "Explain top-secret M&A strategy",
+    documentSensitivity: "restricted",
+  };
+
+  // If someone forced HOSTED mode on restricted data, the EgressPolicyBoundary throws
+  await assert.rejects(
+    async () => {
+      // Simulate bypassing router select and forcing routeAndExecute with restricted hosted context
+      const { EgressPolicyBoundary } = await import("./security/egress-policy-boundary");
+      EgressPolicyBoundary.assertEgressAllowed(ctx.documentSensitivity, "public_hosted_cloud");
+    },
+    (err: unknown) => {
+      assert.ok(err instanceof SecurityEgressViolationError);
+      assert.equal(err.classification, "restricted");
+      assert.equal(err.attemptedDestination, "public_hosted_cloud");
+      return true;
+    }
+  );
 });

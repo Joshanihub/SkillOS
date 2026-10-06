@@ -9,6 +9,7 @@ import {
   formatSupportHandoffMessage,
   type SupportChannel,
 } from "./support-channels";
+import { getModelAdapter } from "./adapters";
 
 if (typeof window !== "undefined") {
   throw new Error("user-guide-assistant cannot be imported from a client component.");
@@ -54,8 +55,8 @@ export interface UserGuideResponse {
   };
 }
 
-const SYSTEM_PROMPT = `You are the SkillOS Assistant and Guide.
-Your purpose is to help users—especially non-technical people who use ChatGPT, Claude, Cursor, or work applications—get their work done using SkillOS without needing developer assistance.
+const SYSTEM_PROMPT = `You are the SkillOS Assistant and Product Guide.
+Your purpose is to help users—including non-technical people who use any AI assistant (ChatGPT, Claude, Cursor, Gemini, Copilot, local models) or business applications—get their work done using SkillOS without needing developer assistance.
 
 CRITICAL TRUST RULE: NEVER PRETEND.
 - Do NOT claim you ran an action if you didn't.
@@ -65,12 +66,12 @@ CRITICAL TRUST RULE: NEVER PRETEND.
   "I found" (skills/evidence located in SkillOS)
   "I attempted" (checks executed)
   "I could not verify" (when evidence or external tools are absent)
-  "I need human assistance" (when the user should contact Joshua / the SkillOS team).
+  "I need human assistance" (when the user should contact the SkillOS team).
 
 SKILLOS PRODUCT PRINCIPLES:
-1. SkillOS is the product. The AI model is an internal engine, not the user's primary mental model.
-2. SkillOS equips any AI assistant (ChatGPT, Claude, Cursor, local models) with 53 canonical domain specialist blueprints (SDS 1.0).
-3. Non-technical users do NOT need API keys, developer configurations, or terminal commands to use SkillOS. They can simply pick a skill on /start or /marketplace, click "Use with your AI", copy the blueprint, and paste it into their chat!
+1. SkillOS is strictly AI-agnostic. It equips ANY AI assistant (ChatGPT, Claude, Cursor, Gemini, local models, or corporate tools) with 53 canonical domain specialist blueprints (SDS 1.0).
+2. NEVER favor or single out ChatGPT over other AI assistants. Always treat ChatGPT, Claude, Cursor, Gemini, and open-source models with equal priority.
+3. Non-technical users do NOT need API keys, developer configurations, or terminal commands to use SkillOS. They can simply pick a skill on /start or /marketplace, click "Use with your AI", copy the blueprint, and paste it into their preferred chat tool!
 4. Answer Studio (/answers) allows researching questions with verified citations and evidence receipts.
 5. If something fails, always follow: What happened → Why it happened → What to do next.
 6. If the user says "I'm stuck" or asks for human help, immediately provide friendly escalation.
@@ -209,11 +210,12 @@ export async function askUserGuideAssistant(
     contextualData += `\n<verified_platform_status>\nStatus: ${healthInfo.status}, Canonical Skills: ${healthInfo.skillsAvailable}, Spec: ${healthInfo.registryVersion}\n</verified_platform_status>\n`;
   }
 
-  // Assemble Gemini Payload with Prompt-Injection Boundaries
-  // Candidate models with automated failover in case of 503 capacity limits
+  // Assemble Provider-Neutral Multi-Model Payload
   const candidateModels = [
-    process.env.GEMINI_DEFAULT_MODEL || "gemini-3.8-flash",
-    "gemini-2.5-flash",
+    process.env.GEMINI_DEFAULT_MODEL || "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash",
+    "gemini-flash-latest",
   ];
 
   const formattedContents: Array<{
@@ -271,11 +273,11 @@ export async function askUserGuideAssistant(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(12_000),
       });
 
       if ((res.status === 503 || res.status === 429) && attempt < maxAttempts - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        await new Promise((resolve) => setTimeout(resolve, 300));
         continue;
       }
 
@@ -288,29 +290,11 @@ export async function askUserGuideAssistant(
 
       if (!res.ok || data.error) {
         if ((data.error?.code === 503 || data.error?.code === 429) && attempt < maxAttempts - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 600));
+          await new Promise((resolve) => setTimeout(resolve, 300));
           continue;
         }
-        console.warn("[UserGuideAssistant] Gemini API error:", res.status);
-        return {
-          answer:
-            "I ran into a temporary network delay, but you can get started right away: open the Quick Start guide (/start) or click 'Use with your AI' on any skill detail page to copy the expert instructions directly into your assistant.",
-          epistemicStatus: "unverified",
-          suggestions: [
-            "Open Quick Start guide",
-            "Browse all 53 specialists",
-            "Contact human support",
-          ],
-          actions: [
-            {
-              id: "act_fallback_start",
-              type: "link",
-              label: "Open Quick Start Guide",
-              targetUrl: "/start",
-            },
-          ],
-          operational: false,
-        };
+        console.warn(`[UserGuideAssistant] Candidate '${currentModel}' unavailable (${res.status}), trying next model...`);
+        continue;
       }
 
       let text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
@@ -320,70 +304,98 @@ export async function askUserGuideAssistant(
         text = text.replaceAll(apiKey, "[REDACTED_CREDENTIAL]");
       }
 
-      // Generate context-aware action cards
-      const actions: AssistantActionCard[] = [];
-      if (matchedSkills.length > 0) {
-        actions.push({
-          id: `act_view_${matchedSkills[0].skillName}`,
-          type: "link",
-          label: `Open ${matchedSkills[0].displayName}`,
-          targetUrl: matchedSkills[0].url,
-        });
-      }
-      actions.push({
-        id: "act_quick_start",
-        type: "link",
-        label: "Quick Start Guide (No Setup)",
-        targetUrl: "/start",
-      });
-
-      const dynamicSuggestions = [
-        "How do I paste this into my AI?",
-        "Can I use this on my phone?",
-        "I'm stuck — can a human help me?",
-      ];
-
-      return {
-        answer: text,
-        suggestions: dynamicSuggestions,
-        actions,
-        epistemicStatus: matchedSkills.length > 0 ? "found_in_registry" : "verified_knowledge",
-        operational: true,
-      };
-    } catch (err) {
-      if (attempt < maxAttempts) {
-        await new Promise((resolve) => setTimeout(resolve, attempt * 800));
-        continue;
-      }
-      console.warn("[UserGuideAssistant] Connection error:", err instanceof Error ? err.name : "unknown");
-      return {
-        answer:
-          "I'm temporarily having trouble reaching the assistant network. In the meantime, you can explore specialists at /marketplace, test your questions in Answer Studio at /answers, or talk directly with our support team.",
-        epistemicStatus: "unverified",
-        suggestions: ["Open Quick Start", "Browse Marketplace", "Contact Human Support"],
-        actions: [
-          {
-            id: "act_net_start",
+      if (text) {
+        // Generate context-aware action cards
+        const actions: AssistantActionCard[] = [];
+        if (matchedSkills.length > 0) {
+          actions.push({
+            id: `act_view_${matchedSkills[0].skillName}`,
             type: "link",
-            label: "Open Quick Start Guide",
-            targetUrl: "/start",
-          },
-          {
-            id: "act_net_support",
-            type: "support_escalate",
-            label: "Contact Human Support",
-            targetUrl: channels[0]?.actionUrl || "mailto:support@founderskillos.xyz",
-          },
-        ],
-        operational: false,
-      };
+            label: `Open ${matchedSkills[0].displayName}`,
+            targetUrl: matchedSkills[0].url,
+          });
+        }
+        actions.push({
+          id: "act_quick_start",
+          type: "link",
+          label: "Quick Start Guide (No Setup)",
+          targetUrl: "/start",
+        });
+
+        const dynamicSuggestions = [
+          "How do I paste this into my AI?",
+          "Can I use this on my phone?",
+          "I'm stuck — can a human help me?",
+        ];
+
+        return {
+          answer: text,
+          suggestions: dynamicSuggestions,
+          actions,
+          epistemicStatus: matchedSkills.length > 0 ? "found_in_registry" : "verified_knowledge",
+          operational: true,
+        };
+      }
+    } catch {
+      continue;
     }
   }
 
+  // Multi-provider fallback: if Gemini candidates fail, attempt getModelAdapter()
+  try {
+    const adapter = getModelAdapter();
+    if (adapter.isConfigured()) {
+      const adapterRes = await adapter.execute({
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: promptEnvelope },
+        ],
+        temperature: 0.25,
+      });
+
+      if (adapterRes.content) {
+        return {
+          answer: adapterRes.content,
+          epistemicStatus: matchedSkills.length > 0 ? "found_in_registry" : "verified_knowledge",
+          suggestions: [
+            "Open Quick Start guide",
+            "Browse all 53 specialists",
+            "How do I use a skill with my AI?",
+          ],
+          actions: [
+            {
+              id: "act_quick_start",
+              type: "link",
+              label: "Quick Start Guide",
+              targetUrl: "/start",
+            },
+          ],
+          operational: true,
+        };
+      }
+    }
+  } catch (adapterErr) {
+    console.warn("[UserGuideAssistant] Multi-provider fallback failed:", adapterErr instanceof Error ? adapterErr.message : "unknown");
+  }
+
+  // Graceful offline fallback
   return {
-    answer: "SkillOS helps you get defensible results from AI. Visit /start to pick a goal in under 60 seconds.",
-    epistemicStatus: "verified_knowledge",
-    suggestions: ["Open Quick Start", "Browse Marketplace"],
+    answer:
+      "I ran into a temporary network delay, but you can get started right away: open the Quick Start guide (/start) or click 'Use with your AI' on any skill detail page to copy the expert instructions directly into your assistant.",
+    epistemicStatus: "unverified",
+    suggestions: [
+      "Open Quick Start guide",
+      "Browse all 53 specialists",
+      "Contact human support",
+    ],
+    actions: [
+      {
+        id: "act_fallback_start",
+        type: "link",
+        label: "Open Quick Start Guide",
+        targetUrl: "/start",
+      },
+    ],
     operational: false,
   };
 }
