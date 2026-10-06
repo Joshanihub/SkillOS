@@ -1,5 +1,5 @@
 # SkillOS Labs Inc — Agent State & Ground Truth
-*Last updated: October 2026 — Platform v6.1 / Runtime v3.0.2 / SDS 1.0*
+*Last updated: October 2026 — Platform v6.3 / Runtime v3.0.2 / SDS 1.0*
 
 > **Rule for all agents:** Read this file at the start of every task. It is the authoritative
 > source of current platform state. Do not rely on your training data for version numbers,
@@ -16,13 +16,14 @@
 | SDS Sandbox | ✅ Auto-Scaling & Distributed Mesh | `WarmSandboxPool` (scale-to-zero, reaper) + `DistributedSandboxClient` (microVM/isolate mesh, multi-region routing, fail-closed boundaries) in `runtime/src/sds-sandbox.ts` |
 | Changelog | ✅ Governed UI & Spec | Only latest 5 updates visible by default, commit IDs hidden, full archive expandable; enforced via `.agents/rules/CHANGELOG_AND_UPDATES.md` |
 | CLI | `skillos-cli` v1.3.3 in local manifest | `npx -y skillos-cli@latest` |
-| MCP Runtime | ✅ Live at `/api/mcp` + stdio | stdio server + HTTP gateway with authenticated tools |
-| Web Platform | ✅ Next.js 16.3.8, deployed on Vercel | v6.1 |
-| Database | ✅ Neon PostgreSQL via Prisma | Pooled + direct URLs |
+| MCP Runtime | ✅ Live at `/api/mcp` + stdio | stdio server + HTTP gateway with 45 verified tools across 8 categories |
+| Web Platform | ✅ Next.js 16.3.8, deployed on Vercel | v6.3 (Provider-Neutral AI Architecture, Server-Side Gemini Guide, Ed25519 Attestations) |
+| Database | ✅ Neon PostgreSQL via Prisma | Pooled + direct URLs (Internal DB is exclusively Neon PostgreSQL) |
 | Auth | ✅ NextAuth v5 — GitHub + Google OAuth | Admin via `ADMIN_GITHUB_HANDLES` |
 | Payments | ✅ Paystack (LIVE mode) | USD, 4 live plans configured |
 | Ingestion | ✅ Inngest pipeline — URL crawl + PDF + text | OpenAI text-embedding-3-small |
 | Email | ✅ Resend — welcome + skill-review emails | Edge-safe (no process.stderr) |
+| AI Assistant | ✅ Server-Side Gemini Guide | Server-side `SKILLOSUSERGUIDE_API_KEY` with multi-model capacity failover and offline mode |
 
 ---
 
@@ -143,6 +144,8 @@ RESEND_API_KEY          For transactional email
 PAYSTACK_API_KEY / PAYSTACK_PUBLIC_KEY
 CONNECTOR_ENCRYPTION_KEY  32-byte hex
 NEXT_PUBLIC_URL         https://founderskillos.xyz
+SKILLOSUSERGUIDE_API_KEY Server-side Google Gemini key for User Guide Assistant
 ```
 
 > ⚠️ Missing `ADMIN_GITHUB_HANDLES` in Vercel = all admin login attempts silently fail.
+

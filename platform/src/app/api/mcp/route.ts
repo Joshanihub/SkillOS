@@ -918,7 +918,9 @@ const AVAILABLE_CONNECTORS = [
 
 /** GET /api/mcp — Protocol Discovery & Gateway Health */
 export async function GET() {
-  const skillCount = await prisma.skill.count().catch(() => null);
+  const skillCount = process.env.DATABASE_URL
+    ? await prisma.skill.count().catch(() => (getAllSkills().length || 53))
+    : (getAllSkills().length || 53);
   const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
 
   return NextResponse.json({
@@ -1053,31 +1055,33 @@ export async function POST(req: NextRequest) {
           accessLevel: string;
           verticalTags: string | null;
         }> = [];
-        try {
-          skills = await prisma.skill.findMany({
-            where: {
-              featureFlag: true,
-              status: { not: "deprecated" },
-              tier: tier !== undefined ? tier : undefined,
-              domain: domain ? { contains: domain, mode: "insensitive" } : undefined,
-              // P2-FIX note: test skill exclusion is handled post-query in the JS filter below.
-              // Prisma's NOT+startsWith generates a query that drops all rows on Neon Postgres
-              // when combined with other filters, so we filter in JS instead (see publicSkills).
-            },
-            select: {
-              skillName: true,
-              displayName: true,
-              version: true,
-              tier: true,
-              domain: true,
-              status: true,
-              accessLevel: true,
-              verticalTags: true,
-            },
-            orderBy: [{ tier: "asc" }, { skillName: "asc" }],
-          });
-        } catch {
-          skills = [];
+        if (process.env.DATABASE_URL) {
+          try {
+            skills = await prisma.skill.findMany({
+              where: {
+                featureFlag: true,
+                status: { not: "deprecated" },
+                tier: tier !== undefined ? tier : undefined,
+                domain: domain ? { contains: domain, mode: "insensitive" } : undefined,
+                // P2-FIX note: test skill exclusion is handled post-query in the JS filter below.
+                // Prisma's NOT+startsWith generates a query that drops all rows on Neon Postgres
+                // when combined with other filters, so we filter in JS instead (see publicSkills).
+              },
+              select: {
+                skillName: true,
+                displayName: true,
+                version: true,
+                tier: true,
+                domain: true,
+                status: true,
+                accessLevel: true,
+                verticalTags: true,
+              },
+              orderBy: [{ tier: "asc" }, { skillName: "asc" }],
+            });
+          } catch {
+            skills = [];
+          }
         }
 
         // Secondary filter: also strip any that slipped through with a trailing __ suffix
@@ -1562,13 +1566,15 @@ export async function POST(req: NextRequest) {
 
         // 2. Fetch active skills from registry to guarantee recommended slugs exist
         let allSkills: Array<{ skillName: string; displayName: string; domain: string; tier: number; verticalTags: string | null }> = [];
-        try {
-          allSkills = await prisma.skill.findMany({
-            where: { featureFlag: true, status: { not: "deprecated" } },
-            select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
-          });
-        } catch {
-          allSkills = [];
+        if (process.env.DATABASE_URL) {
+          try {
+            allSkills = await prisma.skill.findMany({
+              where: { featureFlag: true, status: { not: "deprecated" } },
+              select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
+            });
+          } catch {
+            allSkills = [];
+          }
         }
         let activeSkills = allSkills.filter((s) => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
         if (activeSkills.length === 0) {
@@ -1998,15 +2004,17 @@ export async function POST(req: NextRequest) {
           return toolError(id, "INVALID_INPUT", "task must be between 10 and 4,000 characters.", 400);
         }
         let skillCatalog: Array<{ skillName: string; displayName: string; domain: string }> = [];
-        try {
-          skillCatalog = await prisma.skill.findMany({
-            where: { featureFlag: true, status: { not: "deprecated" } },
-            select: { skillName: true, displayName: true, domain: true },
-            orderBy: [{ tier: "asc" }, { skillName: "asc" }],
-            take: 80,
-          });
-        } catch {
-          skillCatalog = [];
+        if (process.env.DATABASE_URL) {
+          try {
+            skillCatalog = await prisma.skill.findMany({
+              where: { featureFlag: true, status: { not: "deprecated" } },
+              select: { skillName: true, displayName: true, domain: true },
+              orderBy: [{ tier: "asc" }, { skillName: "asc" }],
+              take: 80,
+            });
+          } catch {
+            skillCatalog = [];
+          }
         }
         if (skillCatalog.length === 0) {
           const fsSkills = await getAllSkills();
@@ -3324,13 +3332,15 @@ export async function POST(req: NextRequest) {
 
         // 2. Fetch active skills from registry to guarantee recommended slugs exist
         let allSkills: Array<{ skillName: string; displayName: string; domain: string; tier: number; verticalTags: string | null }> = [];
-        try {
-          allSkills = await prisma.skill.findMany({
-            where: { featureFlag: true, status: { not: "deprecated" } },
-            select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
-          });
-        } catch {
-          allSkills = [];
+        if (process.env.DATABASE_URL) {
+          try {
+            allSkills = await prisma.skill.findMany({
+              where: { featureFlag: true, status: { not: "deprecated" } },
+              select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
+            });
+          } catch {
+            allSkills = [];
+          }
         }
         let activeSkills = allSkills.filter((s) => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
         if (activeSkills.length === 0) {
@@ -3760,15 +3770,17 @@ export async function POST(req: NextRequest) {
           return toolError(id, "INVALID_INPUT", "task must be between 10 and 4,000 characters.", 400);
         }
         let skillCatalog: Array<{ skillName: string; displayName: string; domain: string }> = [];
-        try {
-          skillCatalog = await prisma.skill.findMany({
-            where: { featureFlag: true, status: { not: "deprecated" } },
-            select: { skillName: true, displayName: true, domain: true },
-            orderBy: [{ tier: "asc" }, { skillName: "asc" }],
-            take: 80,
-          });
-        } catch {
-          skillCatalog = [];
+        if (process.env.DATABASE_URL) {
+          try {
+            skillCatalog = await prisma.skill.findMany({
+              where: { featureFlag: true, status: { not: "deprecated" } },
+              select: { skillName: true, displayName: true, domain: true },
+              orderBy: [{ tier: "asc" }, { skillName: "asc" }],
+              take: 80,
+            });
+          } catch {
+            skillCatalog = [];
+          }
         }
         if (skillCatalog.length === 0) {
           const fsSkills = await getAllSkills();

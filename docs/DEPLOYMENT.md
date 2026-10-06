@@ -6,7 +6,7 @@ This guide covers deploying the SkillOS Labs Inc Platform to production.
 
 1. A GitHub account
 2. A [Vercel](https://vercel.com) account (for hosting)
-3. A [Neon](https://neon.tech) or [Supabase](https://supabase.com) account (for Serverless PostgreSQL)
+3. A [Neon](https://neon.tech) account (for Serverless PostgreSQL)
 4. A [Stripe](https://stripe.com) and/or [Paystack](https://paystack.com) account (for billing)
 5. A [Resend](https://resend.com) account (for emails)
 
@@ -14,9 +14,9 @@ Use [`platform/.env.example`](../platform/.env.example) as the complete environm
 
 ## 1. Database Setup
 
-SkillOS Labs Inc uses SQLite in development but requires PostgreSQL in production (Vercel serverless functions cannot write to a local SQLite file).
+SkillOS Labs Inc uses SQLite in development but requires PostgreSQL in production (Vercel serverless functions cannot write to a local SQLite file). SkillOS platform database is exclusively **Neon Serverless PostgreSQL**. (Supabase is supported strictly as a customer tool connector, not the platform database).
 
-1. Create a new PostgreSQL database in Neon or Supabase.
+1. Create a new PostgreSQL database in [Neon](https://neon.tech).
 2. Configure both connection strings: `DATABASE_URL` for pooled application queries and `DIRECT_URL` for migrations. The Prisma schema already targets PostgreSQL; do not change the provider during deployment.
 3. Apply reviewed migrations to production:
    ```bash

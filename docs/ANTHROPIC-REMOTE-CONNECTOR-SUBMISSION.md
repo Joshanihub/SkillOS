@@ -80,9 +80,9 @@ SkillOS Labs Inc implements RFC 6749, RFC 7591 (DCR), RFC 8414 (OAuth Server Met
 
 ---
 
-## 6. Complete Tool Surface Exposed to Claude (33 Canonical Tools)
+## 6. Complete Tool Surface Exposed to Claude (45 Canonical Tools)
 
-SkillOS Labs Inc exposes 33 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`), grouped by capability tier and operational domain:
+SkillOS Labs Inc exposes 45 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`), grouped by capability tier and operational domain:
 
 ### A. Skill Discovery & Execution
 - `list_skills`: Discover and filter skills across Tier 0 (Foundational), Tier 1 (Domain), Tier 2 (Integration), Tier 3 (Quality), and Tier 4 (Meta).
@@ -113,7 +113,17 @@ SkillOS Labs Inc exposes 33 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`),
 - `test_connector`: Validate connectivity, authentication, and endpoint health for any connector.
 - `connector_status`: Inspect live operational status, latency metrics, and error rates of configured connectors.
 
-### E. Quality, Evaluation & Governance
+### E. Autonomous Agents
+- `create_agent`: Provision a persistent autonomous agent with role, system prompt, tool permissions, and model parameters.
+- `list_agents`: Enumerate configured agents, active states, and execution metrics.
+- `execute_agent`: Run an autonomous agent execution cycle with an input objective.
+- `get_agent_status`: Inspect live execution telemetry, health, and heartbeat status.
+- `pause_agent`: Pause a running agent lifecycle loop.
+- `resume_agent`: Resume a suspended agent execution context.
+- `terminate_agent`: Safely terminate an active agent instance and flush memory buffers.
+- `get_agent_logs`: Retrieve tamper-evident execution logs and reasoning traces.
+
+### F. Quality, Evaluation & Governance
 - `skill_validate`: Run rigorous 13-point SDS v1.1 structural validation against skill source definitions.
 - `skill_evaluate`: Execute automated multi-model benchmark evaluation test suites.
 - `skill_publish`: Submit a validated skill definition to the marketplace registry.
@@ -121,13 +131,19 @@ SkillOS Labs Inc exposes 33 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`),
 - `deployment_validate`: Validate deployment environment against the Deployment Constitution Standard (DCS).
 - `system_health`: Query real-time platform layer status, database pools, and 7-layer health scan scores.
 
-### F. Decision Accountability & Organization
+### G. Decision Accountability & Organization
 - `decision_log`: Record an immutable, structured decision record with evidence hash and rationale.
 - `decision_history`: Audit past architectural, operational, or business decisions.
 - `audit_log`: Query tamper-evident administrative and operator audit trails.
 - `org_members`: List and manage organizational team members and role entitlements.
 - `user_context`: Inspect current session identity, active subscription tier, and quota allowances.
 - `marketplace_search`: Search public and community skills by rating, downloads, and industry vertical.
+
+### H. Boardroom Governance & Cryptographic Provenance
+- `boardroom_submit`: Submit an architectural or strategic decision proposal to the automated multi-agent governance board.
+- `decision_outcome`: Retrieve voting consensus, dissenting opinions, and final policy resolutions.
+- `alignment_calibration`: Measure alignment confidence score against the SkillOS Constitution and SDS specifications.
+- `provenance_verify`: Cryptographically verify artifact execution receipts, content SHA-256 hashes, and author attestations.
 
 ---
 
@@ -165,7 +181,7 @@ curl -X POST https://founderskillos.xyz/api/mcp \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}'
 ```
-*Expected: JSON-RPC 2.0 response with 33 tools and complete input schemas.*
+*Expected: JSON-RPC 2.0 response with 45 tools and complete input schemas.*
 
 ### C. Execute Public Capability (list_skills)
 ```bash

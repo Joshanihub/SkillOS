@@ -55,6 +55,9 @@ export async function POST(req: NextRequest) {
       ok: true,
       answer: result.answer,
       suggestions: result.suggestions,
+      actions: result.actions,
+      epistemicStatus: result.epistemicStatus,
+      supportHandoff: result.supportHandoff,
       operational: result.operational,
     });
   } catch (error) {

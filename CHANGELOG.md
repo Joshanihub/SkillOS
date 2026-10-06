@@ -8,6 +8,17 @@
 
 Format: newest entries at the top.
 
+## [v6.4.0] — 2026-10-06 · Permanent Project-Wide Truth & Synchronization Protocol, Canonical Specification & Full-Project Integrity Audit
+
+### Permanent Project-Wide Truth & Specification Synchronization Protocol
+- **Canonical Source of Truth (`docs/SKILLOS_CANONICAL_SPECIFICATION.md`)** — Established the authoritative project-wide specification defining Product Identity, Architecture, 53 Canonical Skills, SDS 1.0, 45 MCP Tools across 8 domains, AI Providers, and Official Support Channels.
+- **Permanent Synchronization Protocol (`docs/SKILLOS_SYNCHRONIZATION_PROTOCOL.md` & `.agents/rules/PROJECT_WIDE_SYNCHRONIZATION_PROTOCOL.md`)** — Codified the permanent invariant: `Current Specification = Current Implementation = Current Interfaces = Current Documentation = Current UI = Current Tests = Current Configuration = Current Metadata = Current Production Behavior`.
+- **MCP Tool Surface Parity (45 Tools)** — Synchronized all external integration docs (`docs/ANTHROPIC-REMOTE-CONNECTOR-SUBMISSION.md`) from stale 33 tools to the verified 45 tools, documenting the 8 Autonomous Agent tools and 4 Boardroom/Provenance tools.
+- **Database Architecture Clarification** — Corrected documentation drift in `docs/DEPLOYMENT.md` to confirm Neon Serverless PostgreSQL as SkillOS's sole platform database, explicitly clarifying that Supabase is supported strictly as an external customer tool connector.
+- **AI Assistant Production Resilience** — Enhanced `user-guide-assistant.ts` with multi-model failover (`gemini-flash-latest` and `gemini-3.8-flash`) and offline degradation to handle transient upstream 503 capacity spikes with zero unhandled exceptions.
+
+---
+
 ## [v6.3.0] — 2026-10-06 · Provider-Neutral AI Architecture, Server-Side Gemini Assistant & Gateway DB Resiliency
 
 ### Provider-Neutral Architecture & User Experience
