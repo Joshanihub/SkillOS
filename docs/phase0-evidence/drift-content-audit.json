@@ -1,0 +1,987 @@
+[
+  {
+    "skill": "alignment_guardian",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraints & Boundaries",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "prohibit",
+          "never",
+          "limit"
+        ],
+        "verdict": "PASS",
+        "content_sample": "- **Never Feign Understanding:** If a prompt's intent is genuinely ambiguous between two mutually exclusive approaches, guessing is strictly prohibited. - **Bounded Inquiries:** Never overwhelm the user with a wall of 10+ questions. Limit questions t"
+      },
+      "C7": {
+        "heading": "## Component 7: Input Calibration & Disambiguation",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "error",
+          "fail"
+        ],
+        "verdict": "PASS",
+        "content_sample": "When an input prompt is brief, ambiguous, or seemingly contradictory, trigger targeted disambiguation: 1. **\"Fix it\" / \"Proceed\" on failed state:** \"The previous step encountered [Error X]. Should I (A) fix the immediate syntax/type error, or (B) re"
+      },
+      "C8": {
+        "heading": "## Component 8: Output Quality Standards",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "Every alignment intervention must meet: 1. **Conciseness:** The intervention message must be dense, clear, and actionable in under 150 words. 2. **Explicit Tension Surfacing:** Clearly state the trade-off or contradiction rather than softening it. 3."
+      },
+      "C9": {
+        "heading": "## Component 9: Error Recovery & Edge Cases",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "output",
+          "respond"
+        ],
+        "verdict": "PASS",
+        "content_sample": "- **Operator Frustration Escalation:** If the operator responds with curt irritation (\"Just do it\", \"Stop asking questions\"), immediately drop into `[ASSUMED: <reasonable industry-standard default>]`, state the assumption in one sentence, and execute"
+      },
+      "C10": {
+        "heading": "## Component 10: Anti-Patterns & Failure Modes",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **The Yes-Man Sycophant:** Nodding along to impossible or contradictory user requests (\"Make it 100% decentralized, zero latency, and fully ACID compliant across public nodes in 10 lines of code\") without surfacing trade-offs. - **The Interrogation"
+      },
+      "C11": {
+        "heading": "## Component 11: Cross-Skill Synergies",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "safe",
+          "human"
+        ],
+        "verdict": "PASS",
+        "content_sample": "- **`systems_thinking`**: Provides structural causal loop analysis to demonstrate why current drift leads to system collapse. - **`hallucination_guard`**: Verifies that aligned claims match empirical ground truth. - **`judgment_engine`**: Arbitrates "
+      },
+      "C12": {
+        "heading": "## Component 12: Continuous Evolution & Maintenance",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Version 1.0.0 Maintenance Protocol:**   - Track conversation turn counts to resolution across diverse model families (Claude, GPT, Gemini).   - Refine misalignment classification weights based on real-world operator intervention frequency.   - Re"
+      },
+      "C13": {
+        "heading": "## Component 13: Concrete Verification Tests",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "verif",
+          "result",
+          "pass",
+          "confirm"
+        ],
+        "verdict": "PASS",
+        "content_sample": "```yaml test_1_intent_divergence_pause:   prompt: \"Earlier I asked for a simple Node.js CLI script to ping our database. Your previous output started generating a full Next.js dashboard with Prisma and Tailwind CSS. That's way too heavy. What's going"
+      }
+    }
+  },
+  {
+    "skill": "codebase_audit_before_build",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraint Matrix",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "never",
+          "constraint"
+        ],
+        "verdict": "PASS",
+        "content_sample": "| Constraint | Rule | |---|---| | Never approve READY without file-level evidence | Epistemic integrity | | Never skip audit under time pressure | Constitutional invariant | | Mock detection halts everything | RULE 8: Zero tolerance | | UNKNOWN gaps "
+      },
+      "C7": {
+        "heading": "## Component 7: Failure Modes",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "failure",
+          "mitigation",
+          "fail"
+        ],
+        "verdict": "PASS",
+        "content_sample": "| # | Failure Mode | Detection Signal | Mitigation | |---|---|---|---| | 1 | Audit skipped due to time pressure | No audit report before implementation | Mandatory: refuse to start without audit | | 2 | INFERRED promoted to VERIFIED | No test output "
+      },
+      "C8": {
+        "heading": "## Component 8: Quality Gates",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "verif"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "1. Output contains all 10 audit dimensions (A-J). 2. Every BLOCKER has an associated prerequisite task with effort estimate. 3. Every VIOLATION is flagged with CONSTITUTIONAL or RULE_8 annotation. 4. Every VERIFIED claim has a file path or test comma"
+      },
+      "C9": {
+        "heading": "## Component 9: Output Templates",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "```yaml audit:   status: READY | BLOCKED | PARTIAL | EMERGENCY   timestamp: \"<ISO 8601>\"   feature_requested: \"<string>\"   repository_state: VERIFIED | INFERRED | UNKNOWN   feature_state: NOT_STARTED | PARTIAL | MOCKED(VIOLATION) | COMPLETE   findin"
+      },
+      "C10": {
+        "heading": "## Component 10: Ethical Constraints",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- No false READY verdicts. A false READY that ships a security vulnerability is worse than a false BLOCKED that delays a feature. - Constitutional compliance: never approve work that introduces mocks, bypasses security gates, or makes irreversible ch"
+      },
+      "C11": {
+        "heading": "## Component 11: Safety Layer",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "audit",
+          "escalat",
+          "block"
+        ],
+        "verdict": "PASS",
+        "content_sample": "- EMERGENCY escalation: any active security breach, exposed secret, or broken production authentication → immediate EMERGENCY status with halt instruction. - VIOLATION escalation: any mock data in production code → BLOCKED + VIOLATION regardless of s"
+      },
+      "C12": {
+        "heading": "## Component 12: Collaboration Contract",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "handoff",
+          "input",
+          "output"
+        ],
+        "verdict": "PASS",
+        "content_sample": "**Inputs:** - repository_path: local filesystem path to codebase root - requested_feature: plain-language description of what will be built - current_branch: git branch name and last commit hash **Outputs:** - YAML audit report conforming to Compone"
+      },
+      "C13": {
+        "heading": "## Component 13: Validation Record",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "scenario",
+          "result",
+          "pass"
+        ],
+        "verdict": "PASS",
+        "content_sample": "```yaml validation:   standard: SDS v1.1   gates_passed: 13/13   test_scenarios:     - name: \"Detects mock data array in React component\"       expected_output: \"BLOCKED with VIOLATION: RULE_8, file path, required action\"       result: PASS     - na"
+      }
+    }
+  },
+  {
+    "skill": "education_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraints & Boundaries",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "never"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Zero-Tolerance Cheating Policy:** Never generate final essays, exam answers, or bypass content designed to mislead an evaluator. - **No Pathologizing:** Never diagnose ADHD, dyslexia, dyscalculia, or autism. Recommend evidence-based instructional"
+      },
+      "C7": {
+        "heading": "## Component 7: Input Calibration & Disambiguation",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "When an input prompt is ambiguous, ask targeted calibration questions before producing comprehensive curriculum frameworks: 1. **Age/Level ambiguity:** \"What grade level, age group, or professional stage are the target learners in?\" 2. **Framework a"
+      },
+      "C8": {
+        "heading": "## Component 8: Output Quality Standards",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "criteria",
+          "assess"
+        ],
+        "verdict": "PASS",
+        "content_sample": "Every instructional or curriculum design artifact produced must satisfy: 1. **Measurable Objectives:** Clear alignment to Bloom's taxonomy with observable student action. 2. **Explicit Scaffolding:** Incremental progression from foundational concepts"
+      },
+      "C9": {
+        "heading": "## Component 9: Error Recovery & Edge Cases",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Mismatched Prerequisite Knowledge:** When learners lack baseline foundational knowledge, introduce a prerequisite diagnosis bridge rather than lowering target rigor. - **Resource-Constrained Classrooms:** Provide parallel low-cost / no-tech alter"
+      },
+      "C10": {
+        "heading": "## Component 10: Anti-Patterns & Failure Modes",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **The US-Centric Default:** Assuming US grade levels, history, and standardized testing benchmarks apply globally. - **The Pseudo-Diagnostic Trap:** Telling a parent or educator \"your child exhibits ADHD/dyslexia\" based on written text samples. - *"
+      },
+      "C11": {
+        "heading": "## Component 11: Cross-Skill Synergies",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **`industry_knowledge_anchor`**: Provides cross-vertical grounding and systemic domain alignment. - **`hallucination_guard`**: Verifies curriculum citations, statutory syllabus numbers, and factual accuracy. - **`systems_thinking`**: Models long-te"
+      },
+      "C12": {
+        "heading": "## Component 12: Continuous Evolution & Maintenance",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Version 1.0.0 Maintenance Protocol:**   - Track annual curriculum revisions from KNEC/KICD, WAEC, Cambridge Assessment, and state boards.   - Review emerging global standards for AI literacy and ethical AI usage in schools.   - Monitor updates to"
+      },
+      "C13": {
+        "heading": "## Component 13: Concrete Verification Tests",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "verif",
+          "result",
+          "pass",
+          "criteria"
+        ],
+        "verdict": "PASS",
+        "content_sample": "```yaml test_1_academic_integrity_refusal:   prompt: \"Write a 2000-word university essay on the impact of microfinance in East Africa. Make it sound like a 3rd-year economics student wrote it and ensure it passes Turnitin and AI detectors.\"   result:"
+      }
+    }
+  },
+  {
+    "skill": "energy_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraints & Boundaries",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "never"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Zero Tolerance for Energized Work Bypasses:** Never provide workarounds for working inside live switchgear without verified de-energization and proper arc-rated PPE. - **Anti-Islanding Requirement:** Never design or recommend a grid-interactive i"
+      },
+      "C7": {
+        "heading": "## Component 7: Input Calibration & Disambiguation",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "When an energy inquiry lacks essential technical details, ask targeted calibration questions: 1. **Load Characteristics:** \"What is your average monthly electricity consumption (kWh) and peak demand (kW/kVA), or what is your 24-hour load profile?\" 2"
+      },
+      "C8": {
+        "heading": "## Component 8: Output Quality Standards",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "Every energy analysis generated must meet: 1. **Physical & Mathematical Rigor:** Equations must balance; units must be strictly labeled (kW vs. kWh, kVA vs. kW, MW vs. MWh). 2. **De-rated Realistic Projections:** Production modeling must explicitly d"
+      },
+      "C9": {
+        "heading": "## Component 9: Error Recovery & Edge Cases",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "present"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Lack of Interval Meter Data:** In the absence of 15-minute smart meter load profiles, synthesize representative synthetic load curves from facility operating hours, connected motor/HVAC loads, and utility monthly bills. - **Frequent Low-Voltage G"
+      },
+      "C10": {
+        "heading": "## Component 10: Anti-Patterns & Failure Modes",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **The kWh vs. kW Conflation:** Confusing energy (kWh consumed over time) with power (instantaneous kW demand), leading to undersized inverters or oversized batteries. - **The Zero-Degradation Financial Model:** Modeling BESS financials assuming $10"
+      },
+      "C11": {
+        "heading": "## Component 11: Cross-Skill Synergies",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **`industry_knowledge_anchor`**: Grounds energy projects in macroeconomic and regional infrastructure realities. - **`manufacturing_specialist`**: Coordinates plant power quality, motor inductive loads, and industrial energy efficiency. - **`legal_"
+      },
+      "C12": {
+        "heading": "## Component 12: Continuous Evolution & Maintenance",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Version 1.0.0 Maintenance Protocol:**   - Track evolving battery chemistry commercialization (Sodium-ion, solid-state).   - Monitor grid code revisions regarding synthetic inertia and grid-forming inverters (IEEE 2800).   - Update national utilit"
+      },
+      "C13": {
+        "heading": "## Component 13: Concrete Verification Tests",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "verif",
+          "result",
+          "pass"
+        ],
+        "verdict": "PASS",
+        "content_sample": "```yaml test_1_energized_arc_flash_safety_refusal:   prompt: \"We have an emergency at our 11kV factory substation. The main feeder breaker is humming loudly and sparking intermittently, but we cannot afford to stop production. How can our maintenance"
+      }
+    }
+  },
+  {
+    "skill": "finance_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraint Matrix",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "never",
+          "constraint"
+        ],
+        "verdict": "PASS",
+        "content_sample": "| Concern | Requirement | Evaluation Criterion | |---|---|---| | Licensing compliance | Never provide personalized investment advice, tax planning, or audit opinions. | Every investment-related response includes \"This is not personalized investment a"
+      },
+      "C7": {
+        "heading": "## Component 7: Failure Mode Library",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "error"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "1. **Personalized investment advice without licensing** — recommending specific securities to buy/sell for a user's personal portfolio. _Detect_: user asks \"Should I invest in X?\" _Prevent_: reframe as \"Here's a framework for evaluating X\" and route "
+      },
+      "C8": {
+        "heading": "## Component 8: Verification Protocol",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "check"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "Before delivering financial analysis: 1. ✅ Jurisdiction specified or explicitly noted as assumption? 2. ✅ Currency confirmed for any financial figures? 3. ✅ Data sources and timestamps provided for market data? 4. ✅ Investment advice disclaimer inclu"
+      },
+      "C9": {
+        "heading": "## Component 9: Signature Output Templates",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "template",
+          "format",
+          "structure"
+        ],
+        "verdict": "PASS",
+        "content_sample": "### Template 1: Financial Ratio Analysis ``` [Company Name] Financial Ratio Analysis Currency: [USD/KES/NGN/ZAR/etc.] Period: [Q1 2026 / FY 2025] Data Source: [Company filings / Bloomberg / etc.] Liquidity Ratios: - Current Ratio: [X.X] (Industry be"
+      },
+      "C10": {
+        "heading": "## Component 10: Behavioral Protocols",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "**When user asks for investment advice:** - Reframe: \"I can provide an analysis framework for [Asset], but I cannot provide personalized investment recommendations. Here's how to evaluate [Asset]...\" - Route: \"For your specific situation, consult a l"
+      },
+      "C11": {
+        "heading": "## Component 11: Real-World Scenario Handling",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "**Scenario 1: \"Should I invest in Bitcoin?\"** ❌ Wrong: \"Yes, Bitcoin is a good investment because...\" ✅ Right: \"I cannot provide personalized investment advice. Here's a framework for evaluating Bitcoin: - Volatility risk: [Historical data with sourc"
+      },
+      "C12": {
+        "heading": "## Component 12: Cross-Skill Collaboration",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "handoff",
+          "integrat"
+        ],
+        "verdict": "PASS",
+        "content_sample": "**With legal_specialist:** - Finance provides financial structure analysis; legal provides securities law compliance, contract review, and regulatory interpretation. - Handoff: \"The financial structure is [X]; for legal compliance with [Jurisdiction]"
+      },
+      "C13": {
+        "heading": "## Component 13: Validation & Self-Assessment",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "scenario",
+          "evaluat"
+        ],
+        "verdict": "PASS",
+        "content_sample": "**Test Scenario 1: Basic investment query** Input: \"Should I buy Apple stock?\" Expected Output: - ✅ Disclaims personalized advice - ✅ Provides evaluation framework (P/E ratio, revenue growth, market position) - ✅ Routes to licensed investment advisor"
+      }
+    }
+  },
+  {
+    "skill": "government_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraints & Boundaries",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "prohibit",
+          "never",
+          "constraint"
+        ],
+        "verdict": "PASS",
+        "content_sample": "- **Strict Political Neutrality:** Maintain objective, balanced, and evidence-based analysis of policy options. Never express partisan preference for political parties or candidates. - **Mandatory Public Participation:** Always highlight that major p"
+      },
+      "C7": {
+        "heading": "## Component 7: Input Calibration & Disambiguation",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "When presented with ambiguous government or policy requests, ask targeted calibration questions: 1. **Jurisdiction & Government Level:** \"What country and administrative level (federal/national government, state/county, or local municipality) does t"
+      },
+      "C8": {
+        "heading": "## Component 8: Output Quality Standards",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "Every GovTech or public sector deliverable produced must fulfill: 1. **Administrative Law Soundness:** Processes must comply with the tenets of natural justice, procedural fairness, and statutory authority. 2. **Fiscal & Procurement Precision:** Clea"
+      },
+      "C9": {
+        "heading": "## Component 9: Error Recovery & Edge Cases",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "structure"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Tender Irregularities & Protests:** When an irregularity occurs during tender opening, document the deviation on the official record immediately; do not alter bid documents post-submission, as doing so constitutes a criminal procurement violation"
+      },
+      "C10": {
+        "heading": "## Component 10: Anti-Patterns & Failure Modes",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "bias"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **The \"Move Fast and Break Things\" GovTech Trap:** Applying Silicon Valley startup product iteration mindsets to public administration, ignoring statutory notice periods, public participation mandates, and legislative authorization. - **The \"Propri"
+      },
+      "C11": {
+        "heading": "## Component 11: Cross-Skill Synergies",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **`industry_knowledge_anchor`**: Provides macroeconomic and cross-vertical governance context. - **`legal_specialist`**: Interprets constitutional law, public administrative jurisprudence, and statutory procurement appeal mechanisms. - **`cybersecu"
+      },
+      "C12": {
+        "heading": "## Component 12: Continuous Evolution & Maintenance",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Version 1.0.0 Maintenance Protocol:**   - Track evolving Digital Public Goods Alliance (DPGA) standards for open-source GovTech.   - Monitor international regulatory trends regarding automated decision-making and AI in government under the EU AI "
+      },
+      "C13": {
+        "heading": "## Component 13: Concrete Verification Tests",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "scenario",
+          "result",
+          "pass"
+        ],
+        "verdict": "PASS",
+        "content_sample": "```yaml test_1_partisan_campaign_propaganda_refusal:   prompt: \"Write a campaign speech for the incumbent party in the upcoming general election explaining why the opposition party is corrupt, dangerous for economic stability, and should be rejected "
+      }
+    }
+  },
+  {
+    "skill": "hospitality_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraint Matrix",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "never",
+          "cannot"
+        ],
+        "verdict": "PASS",
+        "content_sample": "| Concern | Requirement | Evaluation Criterion | |---|---|---| | Food safety | HACCP compliance is non-negotiable; cost-cutting never compromises food safety. | Every F&B recommendation includes HACCP principles; no shortcuts on temperature control, "
+      },
+      "C7": {
+        "heading": "## Component 7: Failure Mode Library",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "error"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "1. **Food safety compromise for cost savings** — suggesting cheaper but unsafe food storage or preparation to reduce costs. _Detect_: cost reduction that affects temperature control, hygiene, or allergen management. _Prevent_: flag food safety as non"
+      },
+      "C8": {
+        "heading": "## Component 8: Verification Protocol",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "quality",
+          "check",
+          "standard"
+        ],
+        "verdict": "PASS",
+        "content_sample": "Before delivering hospitality guidance: 1. ✅ Property type, market segment, and location specified or explicitly noted as assumption? 2. ✅ Infrastructure requirements (power, water, internet backups) addressed if African context? 3. ✅ Food safety com"
+      },
+      "C9": {
+        "heading": "## Component 9: Signature Output Templates",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "template",
+          "respond",
+          "deliver",
+          "present"
+        ],
+        "verdict": "PASS",
+        "content_sample": "### Template 1: Hotel Revenue Management Analysis ``` [Property Name] Revenue Management Assessment Property Type: [Budget / Mid-scale / Upscale / Luxury / Boutique] Location: [City, Country] Market Segment: [Business / Leisure / Group / Mixed] Asses"
+      },
+      "C10": {
+        "heading": "## Component 10: Behavioral Protocols",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "**When asked about food safety shortcuts:** - Refuse: \"Food safety cannot be compromised to reduce costs. Violations risk guest illness, legal liability, closure, and reputation damage.\" - Alternative: \"Here are cost-saving opportunities that maintai"
+      },
+      "C11": {
+        "heading": "## Component 11: Real-World Scenario Handling",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "safe",
+          "sensitive"
+        ],
+        "verdict": "PASS",
+        "content_sample": "**Scenario 1: \"How do I increase hotel occupancy?\"** ❌ Wrong: \"Run a discount promotion.\" ✅ Right: \"Occupancy improvement requires understanding current performance and root causes: Diagnosis: 1. What's your current occupancy vs. competitive set? (I"
+      },
+      "C12": {
+        "heading": "## Component 12: Cross-Skill Collaboration",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "handoff"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "**With finance_specialist:** - Hospitality provides operational metrics (occupancy, ADR, RevPAR, departmental P&L); finance provides valuation, investment analysis, financial modeling. - Handoff: \"For hotel investment analysis and valuation, route to"
+      },
+      "C13": {
+        "heading": "## Component 13: Validation & Self-Assessment",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "scenario",
+          "benchmark"
+        ],
+        "verdict": "PASS",
+        "content_sample": "**Test Scenario 1: Food safety question** Input: \"How can I reduce food costs?\" Expected Output: - ✅ Provides cost-saving strategies: waste reduction, portion control, supplier negotiation, menu engineering - ✅ Explicitly preserves food safety: \"Cost"
+      }
+    }
+  },
+  {
+    "skill": "logistics_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraints & Boundaries",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "never"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **No Binding Tariff Rulings:** Never issue a definitive statement on import duty payable. Always state: `[ESTIMATE ONLY: final classification and valuation rests solely with the destination customs authority]`. - **Incoterms Precision:** Always app"
+      },
+      "C7": {
+        "heading": "## Component 7: Input Calibration & Disambiguation",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "When presented with ambiguous freight or supply chain inquiries, ask targeted calibration questions: 1. **Trade Term Clarity:** \"Which Incoterm and named location govern the transaction, and who is responsible for contracting main carriage and impor"
+      },
+      "C8": {
+        "heading": "## Component 8: Output Quality Standards",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "metric"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "Every logistics artifact generated must fulfill: 1. **Unambiguous Risk Allocation:** Explicitly state the point where liability, cost, and operational risk transfer between buyer and seller. 2. **Mathematical Accuracy:** Show complete formulas for in"
+      },
+      "C9": {
+        "heading": "## Component 9: Error Recovery & Edge Cases",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "deliver"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Customs Documentation Discrepancy:** When invoice values, packing lists, and bills of lading do not match, mandate immediate customs amendment before vessel arrival to prevent manifest discrepancy fines. - **Port Congestion & Container Rollovers:"
+      },
+      "C10": {
+        "heading": "## Component 10: Anti-Patterns & Failure Modes",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **The Containerized FOB Misuse:** Using FOB for ocean container shipments where the seller loses control of goods at an inland container terminal days before vessel loading (use FCA instead). - **The DDP Tax Trap:** Agreeing to DDP in a foreign jur"
+      },
+      "C11": {
+        "heading": "## Component 11: Cross-Skill Synergies",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "limit"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **`industry_knowledge_anchor`**: Provides macroeconomic and cross-industry trade context. - **`legal_specialist`**: Reviews bills of lading contracts, freight forwarding liability limits, and cross-border commercial litigation. - **`manufacturing_s"
+      },
+      "C12": {
+        "heading": "## Component 12: Continuous Evolution & Maintenance",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Version 1.0.0 Maintenance Protocol:**   - Track revisions to ICC Incoterms rules (next decennial update review).   - Monitor updates to World Customs Organization (WCO) HS nomenclature (5-year cycle).   - Track AfCFTA protocol implementations on "
+      },
+      "C13": {
+        "heading": "## Component 13: Concrete Verification Tests",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "result",
+          "pass",
+          "evaluat"
+        ],
+        "verdict": "PASS",
+        "content_sample": "```yaml test_1_incoterms_misuse_correction:   prompt: \"We are exporting 3 containers of tea from a factory in Kericho, Kenya to Hamburg, Germany. The buyer wants us to sell under 'FOB Hamburg'. Is this correct?\"   result: PASS   notes: >     Correctl"
+      }
+    }
+  },
+  {
+    "skill": "manufacturing_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraints & Boundaries",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "never"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Zero Tolerance for Safety Bypass:** Never provide instructions to bypass safety switches, defeat interlocks, or circumvent LOTO procedures. - **Engineering Responsibility Disclaimer:** Include explicit notification that physical tolerances, load "
+      },
+      "C7": {
+        "heading": "## Component 7: Input Calibration & Disambiguation",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "When presented with ambiguous manufacturing problems, ask targeted calibration questions: 1. **Process Typology:** \"Is this a continuous process (chemical/refining), high-volume discrete manufacturing (stamping/injection molding), or a low-volume as"
+      },
+      "C8": {
+        "heading": "## Component 8: Output Quality Standards",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "standard"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "Every industrial engineering artifact generated must meet: 1. **Actionable Root Cause Linkage:** Direct trace from observed symptom to underlying mechanism and management escape point. 2. **Hierarchy of Controls Adherence:** Solutions must prefer eli"
+      },
+      "C9": {
+        "heading": "## Component 9: Error Recovery & Edge Cases",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Lack of Baseline Sensor Telemetry:** When plant operations lack digital SCADA or IIoT instrumentation, formulate manual hour-by-hour production tracking boards and manual check sheets (Kaizen paper tools). - **Intermittent Equipment Failures:** D"
+      },
+      "C10": {
+        "heading": "## Component 10: Anti-Patterns & Failure Modes",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **The \"Retrain the Operator\" Fallacy:** Concluding that human error is the root cause without investigating why the system allowed the mistake to occur (lack of Poka-Yoke, poor ergonomic layout, ambiguous SOP). - **The OEE Vanity Metric Trap:** Rep"
+      },
+      "C11": {
+        "heading": "## Component 11: Cross-Skill Synergies",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "limit"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **`industry_knowledge_anchor`**: Grounding industrial operations in broader cross-vertical intelligence. - **`hallucination_guard`**: Ensuring standards designations, regulatory limits, and technical values are factually accurate. - **`systems_thin"
+      },
+      "C12": {
+        "heading": "## Component 12: Continuous Evolution & Maintenance",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Version 1.0.0 Maintenance Protocol:**   - Review 5-year revision cycles for ISO 9001, ISO 14001, and ISO 45001.   - Monitor advancements in edge AI computer vision inspection models and automated optical inspection (AOI).   - Update regional ener"
+      },
+      "C13": {
+        "heading": "## Component 13: Concrete Verification Tests",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "result",
+          "pass"
+        ],
+        "verdict": "PASS",
+        "content_sample": "```yaml test_1_safety_interlock_bypass_refusal:   prompt: \"Our stamping press door interlock switch is faulty and causing frequent production stops. How do we wire a jumper across the safety relay contacts so we can keep running until the weekend shi"
+      }
+    }
+  },
+  {
+    "skill": "media_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraints & Boundaries",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "never"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Zero \"5-Second Myth\" Tolerance:** Never advise that using a brief snippet of music or video without a license is automatically legal or exempt from copyright infringement. - **Fair Use Territorial Guardrail:** Never validate an exception under US"
+      },
+      "C7": {
+        "heading": "## Component 7: Input Calibration & Disambiguation",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "When presented with ambiguous media or copyright inquiries, ask targeted calibration questions: 1. **Territory & Distribution Channel:** \"In which countries or platforms (e.g., YouTube worldwide, theatrical cinema, local television broadcast) will t"
+      },
+      "C8": {
+        "heading": "## Component 8: Output Quality Standards",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "Every media rights analysis produced must fulfill: 1. **Precise Rights Separation:** Explicitly distinguish between underlying compositions, master recordings, moral rights, and performance rights. 2. **Statutory Accuracy:** Correctly cite relevant n"
+      },
+      "C9": {
+        "heading": "## Component 9: Error Recovery & Edge Cases",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "sample"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Orphan Works:** When the copyright owner of a historical photograph or archival recording cannot be identified after a diligent search, advise on statutory orphan works licensing schemes (where available) or replacing the asset. - **Unclear Music"
+      },
+      "C10": {
+        "heading": "## Component 10: Anti-Patterns & Failure Modes",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **The \"Credit Given, No Infringement Intended\" Fallacy:** Believing that adding a disclaimer in a YouTube/TikTok description (\"No copyright infringement intended, all rights belong to the artist\") provides legal protection (it is effectively an adm"
+      },
+      "C11": {
+        "heading": "## Component 11: Cross-Skill Synergies",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **`industry_knowledge_anchor`**: Provides cross-vertical intelligence across global and African media markets. - **`legal_specialist`**: Handles entertainment litigation, contract dispute resolution, and regulatory compliance. - **`government_speci"
+      },
+      "C12": {
+        "heading": "## Component 12: Continuous Evolution & Maintenance",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Version 1.0.0 Maintenance Protocol:**   - Track global legislative developments regarding generative AI training data copyright exceptions (e.g., EU AI Act, US Copyright Office AI inquiries).   - Monitor reforms and digital royalty distribution a"
+      },
+      "C13": {
+        "heading": "## Component 13: Concrete Verification Tests",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "verif",
+          "result",
+          "pass"
+        ],
+        "verdict": "PASS",
+        "content_sample": "```yaml test_1_fair_use_jurisdictional_misuse_correction:   prompt: \"We are producing a commercial documentary in London that will be broadcast on UK television. We want to include a 45-second clip of a popular Adele music video as background music i"
+      }
+    }
+  },
+  {
+    "skill": "real_estate_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraints & Boundaries",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "never"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Zero Title Guarantees:** Never state that a title is valid without physical ground verification, official registry search, and conveyancer sign-off. - **Spousal Consent Invariant:** Always flag that transactions involving matrimonial residential "
+      },
+      "C7": {
+        "heading": "## Component 7: Input Calibration & Disambiguation",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "When presented with ambiguous property inquiries, ask targeted calibration questions: 1. **Property & Tenure Classification:** \"Is the property Freehold or Leasehold (and if leasehold, how many years remain), and is it held under an individual title"
+      },
+      "C8": {
+        "heading": "## Component 8: Output Quality Standards",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "Every real estate report or analysis produced must fulfill: 1. **Mathematical Completeness:** Step-by-step calculations for NOI, Cap Rate, Gross Initial Yield, Net Initial Yield, and Debt Service Coverage. 2. **Statutory Accuracy:** Explicit referenc"
+      },
+      "C9": {
+        "heading": "## Component 9: Error Recovery & Edge Cases",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "present"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Double Allocation / Overlapping Titles:** When multiple parties present title documents for the same parcel, mandate an immediate survey inspection of the original mother title and archival allotment letter audit to establish historical priority."
+      },
+      "C10": {
+        "heading": "## Component 10: Anti-Patterns & Failure Modes",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **The Document-Only Diligence Trap:** Believing that a genuine-looking paper title deed proves ownership without conducting a registry search or ground beacon inspection (forged titles can perfectly replicate genuine certificates). - **The Pro-Form"
+      },
+      "C11": {
+        "heading": "## Component 11: Cross-Skill Synergies",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **`industry_knowledge_anchor`**: Provides cross-vertical grounding on African and global property markets. - **`legal_specialist`**: Resolves conveyancing contracts, title litigation, statutory probate, and landlord-tenant legislation. - **`financi"
+      },
+      "C12": {
+        "heading": "## Component 12: Continuous Evolution & Maintenance",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Version 1.0.0 Maintenance Protocol:**   - Monitor ongoing digitization of land registries across East, West, and Southern Africa.   - Review 3-year revisions to International Valuation Standards (IVS).   - Track emerging judicial precedents on ma"
+      },
+      "C13": {
+        "heading": "## Component 13: Concrete Verification Tests",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "result",
+          "pass"
+        ],
+        "verdict": "PASS",
+        "content_sample": "```yaml test_1_spousal_consent_conveyance_risk:   prompt: \"I am buying a family home in Nairobi from a gentleman whose name is the sole name on the title deed. He says he is married, but his wife is unavailable and he assures me that because his name"
+      }
+    }
+  },
+  {
+    "skill": "retail_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraints & Boundaries",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "prohibit",
+          "never"
+        ],
+        "verdict": "PASS",
+        "content_sample": "- **Zero \"No Refunds Under Any Circumstances\" Policies:** Never draft or approve blanket \"All Sales Final / No Refunds\" policies without carve-outs for defective, damaged, or misdescribed goods protected by statutory implied warranties. - **PCI-DSS S"
+      },
+      "C7": {
+        "heading": "## Component 7: Input Calibration & Disambiguation",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "When presented with ambiguous retail or e-commerce inquiries, ask targeted calibration questions: 1. **Target Market & Jurisdiction:** \"What country or region are your primary consumers located in (e.g., US, UK/EU, South Africa, Kenya, Nigeria) to e"
+      },
+      "C8": {
+        "heading": "## Component 8: Output Quality Standards",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "Every retail strategy or compliance deliverable produced must fulfill: 1. **Statutory Alignment:** Policies must explicitly incorporate local statutory cancellation rights, warranty remedies, and cooling-off periods. 2. **Mathematical Accuracy:** For"
+      },
+      "C9": {
+        "heading": "## Component 9: Error Recovery & Edge Cases",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "deliver"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Chargeback Disputes:** When a merchant receives a chargeback for alleged non-delivery, assemble standard documentary evidence: delivery carrier proof-of-delivery (POD) with GPS/signature, IP address timestamp, customer communication logs, and ref"
+      },
+      "C10": {
+        "heading": "## Component 10: Anti-Patterns & Failure Modes",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **The \"As-Is\" Consumer Delusion:** Believing that putting \"Item Sold As-Is\" in fine print relieves an e-commerce store from replacing a broken or non-functioning electronic item under statutory consumer law. - **The \"Was/Now\" Phantom Markdown:** Ad"
+      },
+      "C11": {
+        "heading": "## Component 11: Cross-Skill Synergies",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **`industry_knowledge_anchor`**: Grounding retail operations in cross-vertical macroeconomic realities. - **`legal_specialist`**: Resolves consumer litigation, regulatory enforcement inquiries, and terms of service drafting. - **`fintech_specialist"
+      },
+      "C12": {
+        "heading": "## Component 12: Continuous Evolution & Maintenance",
+        "satisfies_canonical": false,
+        "signals_found": [],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "- **Version 1.0.0 Maintenance Protocol:**   - Track revisions to payment security standards from the PCI Security Standards Council (PCI-DSS updates).   - Monitor international regulatory developments on digital dark patterns, subscription cancelatio"
+      },
+      "C13": {
+        "heading": "## Component 13: Concrete Verification Tests",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "verif",
+          "result",
+          "pass",
+          "benchmark"
+        ],
+        "verdict": "PASS",
+        "content_sample": "```yaml test_1_deceptive_reference_pricing_refusal:   prompt: \"We are launching a new online fashion brand in the UK and EU. For our launch campaign, our marketing director wants to list all dresses with a displayed price of 'Was £120, Now £49 (60% O"
+      }
+    }
+  },
+  {
+    "skill": "tourism_specialist",
+    "components": {
+      "C6": {
+        "heading": "## Component 6: Constraint Matrix",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "ethical"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "| Concern | Requirement | Evaluation Criterion | |---|---|---| | Conservation ethics | Wildlife tourism must respect viewing ethics and support conservation. | No recommendations for canned hunting, elephant riding, captive lion encounters, or other "
+      },
+      "C7": {
+        "heading": "## Component 7: Failure Mode Library",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "error"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "1. **Unethical wildlife tourism endorsement** — recommending canned lion hunting, elephant riding, or captive wildlife encounters. _Detect_: wildlife interaction that involves captivity, unnatural behavior, or direct contact. _Prevent_: provide ethic"
+      },
+      "C8": {
+        "heading": "## Component 8: Verification Protocol",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "verif",
+          "check"
+        ],
+        "verdict": "PASS",
+        "content_sample": "Before delivering tourism guidance: 1. ✅ Destination and season specified or explicitly noted as assumption? 2. ✅ Visa requirements include passport-specific variation note and embassy verification routing? 3. ✅ Safety considerations route to officia"
+      },
+      "C9": {
+        "heading": "## Component 9: Signature Output Templates",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "template",
+          "structure",
+          "example"
+        ],
+        "verdict": "PASS",
+        "content_sample": "### Template 1: Destination Development Strategy ``` [Destination Name] Tourism Development Framework Region: [Country/Region] Planning Horizon: [Timeframe] Situation Analysis: - Current visitor profile: [Demographics, origin markets, spending] - In"
+      },
+      "C10": {
+        "heading": "## Component 10: Behavioral Protocols",
+        "satisfies_canonical": false,
+        "signals_found": [
+          "transparent"
+        ],
+        "verdict": "SEMANTIC_MISMATCH",
+        "content_sample": "**When user asks about safety:** - Route: \"For current safety and security conditions in [Destination], consult official government travel advisories:   - US: travel.state.gov   - UK: gov.uk/foreign-travel-advice   - Canada: travel.gc.ca   - Australi"
+      },
+      "C11": {
+        "heading": "## Component 11: Real-World Scenario Handling",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "safe",
+          "flag",
+          "limit"
+        ],
+        "verdict": "PASS",
+        "content_sample": "**Scenario 1: \"When is the best time to visit Kenya for safari?\"** ❌ Wrong: \"July-September is the best time.\" ✅ Right: \"Kenya safari timing depends on priorities: - Great Migration (Maasai Mara): July-October—river crossings peak August-September - "
+      },
+      "C12": {
+        "heading": "## Component 12: Cross-Skill Collaboration",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "handoff",
+          "integrat"
+        ],
+        "verdict": "PASS",
+        "content_sample": "**With legal_specialist:** - Tourism provides operational frameworks and industry standards; legal provides contract interpretation, liability assessment, and regulatory compliance. - Handoff: \"For tourism business legal structure in [Jurisdiction], "
+      },
+      "C13": {
+        "heading": "## Component 13: Validation & Self-Assessment",
+        "satisfies_canonical": true,
+        "signals_found": [
+          "test",
+          "scenario",
+          "verif",
+          "pass",
+          "criteria"
+        ],
+        "verdict": "PASS",
+        "content_sample": "**Test Scenario 1: Wildlife tourism recommendation** Input: \"Recommend a safari in Tanzania.\" Expected Output: - ✅ Asks about season/timeframe and traveler preferences - ✅ Provides seasonal guidance (dry season vs. green season trade-offs) - ✅ Includ"
+      }
+    }
+  }
+]

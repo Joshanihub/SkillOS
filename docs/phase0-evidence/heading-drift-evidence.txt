@@ -1,0 +1,67 @@
+﻿=== A5 RAW: Heading variants found across all 53 registry skills ===
+COMMAND: Get-ChildItem registry -Recurse -Filter *.md | Where {.FullName -notmatch 'README|archive'} | ForEach { Select-String -Path .FullName -Pattern '^## Component' | ForEach { .Line } } | Sort-Object -Unique
+
+## Component 1: Skill Metadata
+## Component 10 - Ethical Constraint Layer      [em-dash family: ml-ai, mobile, typescript]
+## Component 10: Anti-Patterns & Failure Modes  [old-name family]
+## Component 10: Behavioral Protocols           [old-name family: finance, hospitality, tourism]
+## Component 10: Ethical Constraint Layer       [canonical]
+## Component 10: Ethical Constraints            [near-canonical]
+## Component 11 - Safety Layer                  [em-dash family]
+## Component 11: Cross-Skill Synergies          [old-name family]
+## Component 11: Real-World Scenario Handling   [old-name family]
+## Component 11: Safety Layer                   [canonical]
+## Component 12 - Collaboration Contract        [em-dash family]
+## Component 12: Collaboration Contract         [canonical]
+## Component 12: Continuous Evolution & Maintenance [old-name family]
+## Component 12: Cross-Skill Collaboration      [old-name family: finance, hospitality, tourism]
+## Component 13 - Validation Record             [em-dash family]
+## Component 13: Concrete Verification Tests    [old-name family]
+## Component 13: Validation & Self-Assessment   [old-name family: finance, hospitality, tourism]
+## Component 13: Validation Record              [canonical]
+## Component 2 - Professional Identity          [em-dash family]
+## Component 2: Professional Identity           [canonical]
+## Component 3 - Knowledge Taxonomy             [em-dash family]
+## Component 3: Knowledge Taxonomy              [canonical]
+## Component 4 - Capability Boundaries          [em-dash family]
+## Component 4: Capability Boundaries           [canonical]
+## Component 5 - Decision Engine                [em-dash family]
+## Component 5: Decision Engine                 [canonical]
+## Component 6 - Constraint Matrix              [em-dash family]
+## Component 6: Constraint Matrix               [canonical]
+## Component 6: Constraints & Boundaries        [old-name family]
+## Component 7 - Failure Mode Library           [em-dash family]
+## Component 7: Failure Mode Library            [canonical]
+## Component 7: Failure Modes                   [near-canonical: codebase-audit]
+## Component 7: Input Calibration & Disambiguation [old-name family]
+## Component 8 - Quality Gate Checklist         [em-dash family]
+## Component 8: Output Quality Standards        [old-name family]
+## Component 8: Quality Gate Checklist          [near-canonical: react-expert, frontend]
+## Component 8: Quality Gates                   [canonical]
+## Component 8: Verification Protocol           [old-name family: finance, hospitality, tourism]
+## Component 9 - Output Template Library        [em-dash family]
+## Component 9: Error Recovery & Edge Cases     [old-name family]
+## Component 9: Output Template Library         [near-canonical: react-expert, frontend]
+## Component 9: Output Templates                [canonical]
+## Component 9: Signature Output Templates      [old-name family: finance, hospitality, tourism]
+
+SEPARATOR FAMILIES:
+  Family A - em-dash (—): ml-ai-specialist, mobile-specialist, typescript-specialist
+    (NOTE: em-dash U+2014, not hyphen-minus U+002D)
+  Family B - old-name (pre-v1.1 canonical names): alignment-guardian, codebase-audit,
+    education, energy, government, logistics, manufacturing, media, real-estate, retail
+    (10 skills with C6-C13 as old names)
+  Family C - mixed/near-canonical: finance, hospitality, tourism (C6=canonical, C7-C13=old style)
+    Also: react-expert, frontend-specialist (C8=Checklist, C9=Library)
+  Family D - canonical (## Component N: Canonical-Name): 37 skills
+
+IMPORTANT CORRECTION TO PHASE 0 REPORT:
+  Earlier report said "16 drifted skills" and listed codebase-audit in BOTH dash and old-name.
+  Actual breakdown:
+    em-dash family: ml-ai-specialist, mobile-specialist, typescript-specialist (3 skills)
+    old-name family: alignment-guardian, codebase-audit-before-build, education, energy,
+      government, logistics, manufacturing, media, real-estate, retail (10 skills with full C6-C13 drift)
+    mixed (C6 canonical + C7-C13 old-name): finance, hospitality, tourism (3 skills)
+    near-canonical (Checklist/Library suffix): react-expert, frontend-specialist (2 skills)
+    Total with ANY drift: 18 skills
+    Total with no drift: 35 skills

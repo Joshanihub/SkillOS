@@ -1,0 +1,36 @@
+﻿=== A3 RAW GREP OUTPUT: Component names in platform/src (2026-10-06) ===
+COMMAND: Get-ChildItem platform/src -Recurse -Include *.ts,*.tsx | Select-String -Pattern "Professional Identity" -List | Select-Object Path
+
+Skill Metadata:           app\api\skills\route.ts, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx
+Professional Identity:    app\api\mcp\route.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx, lib\diff-viewer.test.ts, lib\diff-viewer.ts
+Knowledge Taxonomy:       app\api\mcp\route.test.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx, lib\diff-viewer.test.ts
+Capability Boundaries:    app\api\mcp\route.test.ts, app\api\mcp\route.ts, app\api\mcp\skill-info.test.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx
+Failure Mode Library:     app\api\mcp\route.test.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.ts, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx, app\verticals\page.tsx, components\skill\ValidationProgress.tsx
+Collaboration Contract:   app\api\mcp\route.test.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\contribute\page.tsx, app\docs\mcp\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx, lib\benchmark-evidence.ts, lib\skill-graph.ts
+Validation Record:        app\admin\evaluations\EvaluationDashboard.tsx, app\api\deployments\route.ts, app\api\mcp\route.test.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\contribute\page.tsx, app\docs\sds\page.tsx, app\docs\page.tsx, app\studio\page.tsx, app\verticals\page.tsx, components\skill\ValidationProgress.tsx
+Decision Engine:          app\api\mcp\route.test.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx, lib\agent-passport\policy.ts
+Constraint Matrix:        app\api\mcp\route.test.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx, lib\resend\automations.ts
+Quality Gates:            app\api\mcp\route.test.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx, app\verticals\page.tsx, components\skill\ValidationProgress.tsx, lib\promotion\criteria-evaluator.ts
+Output Templates:         app\api\mcp\route.test.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx
+Ethical Constraint:       app\api\mcp\route.test.ts, app\api\mcp\route.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\community\page.tsx, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx, app\verticals\page.tsx
+Safety Layer:             app\api\mcp\route.test.ts, app\api\mcp\validator.test.ts, app\api\skills\submit\route.test.ts, app\api\skills\submit\route.ts, app\community\page.tsx, app\contribute\page.tsx, app\docs\sds\page.tsx, app\studio\page.tsx
+
+=== A4 RAW GREP: Skill count claims ===
+COMMAND: Get-ChildItem platform/src -Recurse -Include *.ts,*.tsx | Select-String -Pattern "(53|50)\s*(skill|active|governed|registry)"
+
+app\api\mcp\route.ts:1607: "- **Next Steps:** Call list_skills to view all 53 active governed skills, or rephrase with technical/domain terms.",
+app\api\mcp\route.ts:1657: "- list_skills: Browse all 53 governed skills in the registry",
+app\api\mcp\route.ts:3343: "- **Next Steps:** Call list_skills to view all 53 active governed skills, or rephrase with technical/domain terms.",
+app\api\mcp\route.ts:3393: "- list_skills: Browse all 53 governed skills in the registry",
+app\dashboard\page.tsx:167: { href: "/marketplace", icon: MagnifyingGlass, title: "Search Skills", description: "Search and filter 53 registry definitions across 5 tiers.", status: "available" },
+app\docs\getting-started\page.tsx:412: { type: "success", text: "53 skills available" },
+components\ConnectMcpModal.tsx:571: <strong>53 Governed Skills + Automated Connectors</strong> verified and ready.
+lib\skill-reader.test.ts:23: assert.equal(publishedSkills.length, 53, "The published filesystem registry currently contains 53 active skills.");
+app\api\admin\health-scan\route.ts:167: [FIXED] detail: ${total} skills loaded (canonical: 50), => canonical: 53
+
+=== A7 TERMINOLOGY COUNT ===
+COMMAND: Count-Occurrences "Skill Definition Standard" vs "Skill Definition Specification"
+Standard (platform/src):      14 occurrences
+Specification (platform/src):  1 occurrence  [app\studio\page.tsx:597]
+Standard (entire repo):       101 occurrences
+Specification (entire repo):    1 occurrence

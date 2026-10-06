@@ -1,0 +1,4045 @@
+{
+  "_meta": {
+    "generated_at": "2026-10-06T06:55:10.062Z",
+    "generator": "scripts/generate-sds-golden.mjs",
+    "sds_version": "1.0",
+    "registry_root": "registry/",
+    "note": "Phase 0 golden baseline. validateSDS output and message strings must be byte-identical to this file after Phase 1."
+  },
+  "summary": {
+    "total_skills": 53,
+    "valid": 53,
+    "invalid": 0,
+    "with_warnings": 0
+  },
+  "skills": [
+    {
+      "skill_name": "alignment_guardian",
+      "display_name": "Alignment Guardian & Drift Detector",
+      "file": "tier-0/alignment-guardian-v1.0.0.md",
+      "tier": "tier-0",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "alignment_guardian",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Output Quality Standards",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "codebase_audit_before_build",
+      "display_name": "Codebase Audit Before Build",
+      "file": "tier-0/codebase-audit-before-build-v1.0.0.md",
+      "tier": "tier-0",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "codebase_audit_before_build",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Modes",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraints",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "hallucination_guard",
+      "display_name": "Hallucination Guard",
+      "file": "tier-0/hallucination-guard-v1.0.0.md",
+      "tier": "tier-0",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "hallucination_guard",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "security_principles",
+      "display_name": "Security Principles",
+      "file": "tier-0/security-principles-v1.0.0.md",
+      "tier": "tier-0",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "security_principles",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2 — Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3 — Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4 — Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5 — Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6 — Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7 — Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8 — Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9 — Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10 — Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11 — Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12 — Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13 — Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "software_architect",
+      "display_name": "Software Architect",
+      "file": "tier-0/software-architect-v1.0.3.md",
+      "tier": "tier-0",
+      "version": "1.0.3",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "software_architect",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "systems_thinking",
+      "display_name": "Systems Thinking",
+      "file": "tier-0/systems-thinking-v1.0.0.md",
+      "tier": "tier-0",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "systems_thinking",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2 — Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3 — Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4 — Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5 — Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6 — Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7 — Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8 — Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9 — Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10 — Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11 — Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12 — Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13 — Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "agentic_workflow_specialist",
+      "display_name": "Agentic Workflow Specialist",
+      "file": "tier-1/agentic-workflow-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "agentic_workflow_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "agriculture_specialist",
+      "display_name": "Agriculture Specialist",
+      "file": "tier-1/agriculture-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "agriculture_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "backend_specialist",
+      "display_name": "Backend Specialist",
+      "file": "tier-1/backend-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "backend_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2 — Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3 — Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4 — Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5 — Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6 — Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7 — Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8 — Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9 — Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10 — Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11 — Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12 — Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13 — Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "cybersecurity-specialist",
+      "display_name": "Cybersecurity Specialist",
+      "file": "tier-1/cybersecurity-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.1",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "cybersecurity-specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "data_science_specialist",
+      "display_name": "Data Science Specialist",
+      "file": "tier-1/data-science-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "data_science_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2 — Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3 — Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4 — Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5 — Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6 — Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7 — Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8 — Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9 — Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10 — Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11 — Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12 — Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13 — Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "database_specialist",
+      "display_name": "Database Specialist",
+      "file": "tier-1/database-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "database_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2 — Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3 — Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4 — Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5 — Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6 — Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7 — Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8 — Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9 — Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10 — Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11 — Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12 — Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13 — Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "devops_specialist",
+      "display_name": "DevOps Specialist",
+      "file": "tier-1/devops-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "devops_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2 — Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3 — Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4 — Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5 — Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6 — Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7 — Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8 — Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9 — Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10 — Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11 — Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12 — Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13 — Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "education_specialist",
+      "display_name": "Education & EdTech Specialist",
+      "file": "tier-1/education-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "education_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Output Quality Standards",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "energy_specialist",
+      "display_name": "Energy & Power Systems Specialist",
+      "file": "tier-1/energy-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "energy_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Output Quality Standards",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "finance_specialist",
+      "display_name": "Finance Specialist",
+      "file": "tier-1/finance-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "finance_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Verification Protocol",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Signature Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Behavioral Protocols",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Real-World Scenario Handling",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Cross-Skill Collaboration",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation & Self-Assessment",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "financial-due-diligence",
+      "display_name": "Financial Due Diligence",
+      "file": "tier-1/financial-due-diligence-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.1",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "financial-due-diligence",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "fintech-specialist",
+      "display_name": "Fintech Specialist",
+      "file": "tier-1/fintech-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.1",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "fintech-specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "frontend_specialist",
+      "display_name": "Frontend Specialist",
+      "file": "tier-1/frontend-specialist-v1.0.1.md",
+      "tier": "tier-1",
+      "version": "1.0.1",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "frontend_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "government_specialist",
+      "display_name": "Government & Civic Technology Specialist",
+      "file": "tier-1/government-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "government_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Output Quality Standards",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "healthcare-specialist",
+      "display_name": "Healthcare Specialist",
+      "file": "tier-1/healthcare-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.1",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "healthcare-specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "hospitality_specialist",
+      "display_name": "Hospitality Specialist",
+      "file": "tier-1/hospitality-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "hospitality_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Verification Protocol",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Signature Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Behavioral Protocols",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Real-World Scenario Handling",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Cross-Skill Collaboration",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation & Self-Assessment",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "industry-analyst",
+      "display_name": "Industry Analyst",
+      "file": "tier-1/industry-analyst-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.1",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "industry-analyst",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "industry_knowledge_anchor",
+      "display_name": "Industry Knowledge Anchor",
+      "file": "tier-1/industry-knowledge-anchor-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "industry_knowledge_anchor",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "legal_specialist",
+      "display_name": "Legal Specialist",
+      "file": "tier-1/legal-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "legal_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "logistics_specialist",
+      "display_name": "Logistics & Supply Chain Specialist",
+      "file": "tier-1/logistics-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "logistics_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Output Quality Standards",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "manufacturing_specialist",
+      "display_name": "Manufacturing & Industrial Specialist",
+      "file": "tier-1/manufacturing-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "manufacturing_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Output Quality Standards",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "media_specialist",
+      "display_name": "Media, Entertainment & Digital Rights Specialist",
+      "file": "tier-1/media-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "media_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Output Quality Standards",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "ml_ai_specialist",
+      "display_name": "ML/AI Specialist",
+      "file": "tier-1/ml-ai-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "ml_ai_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2 — Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3 — Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4 — Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5 — Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6 — Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7 — Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8 — Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9 — Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10 — Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11 — Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12 — Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13 — Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "mobile_specialist",
+      "display_name": "Mobile Specialist",
+      "file": "tier-1/mobile-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "mobile_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2 — Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3 — Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4 — Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5 — Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6 — Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7 — Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8 — Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9 — Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10 — Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11 — Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12 — Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13 — Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "real_estate_specialist",
+      "display_name": "Real Estate & Property Systems Specialist",
+      "file": "tier-1/real-estate-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "real_estate_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Output Quality Standards",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "retail_specialist",
+      "display_name": "Retail, E-Commerce & Consumer Protection Specialist",
+      "file": "tier-1/retail-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "retail_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Output Quality Standards",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "tourism_specialist",
+      "display_name": "Tourism Specialist",
+      "file": "tier-1/tourism-specialist-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "tourism_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Verification Protocol",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Signature Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Behavioral Protocols",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Real-World Scenario Handling",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Cross-Skill Collaboration",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation & Self-Assessment",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "docker_specialist",
+      "display_name": "Docker Specialist",
+      "file": "tier-2/docker-specialist-v1.0.0.md",
+      "tier": "tier-2",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "docker_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "industry_intelligence",
+      "display_name": "Industry Intelligence",
+      "file": "tier-2/industry-intelligence-v1.0.0.md",
+      "tier": "tier-2",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "industry_intelligence",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "nextjs_expert",
+      "display_name": "Next.js Expert",
+      "file": "tier-2/nextjs-expert-v1.0.0.md",
+      "tier": "tier-2",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "nextjs_expert",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "nodejs_expert",
+      "display_name": "Node.js Expert",
+      "file": "tier-2/nodejs-expert-v1.0.0.md",
+      "tier": "tier-2",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "nodejs_expert",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "postgresql_specialist",
+      "display_name": "PostgreSQL Specialist",
+      "file": "tier-2/postgresql-specialist-v1.0.0.md",
+      "tier": "tier-2",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "postgresql_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "python_specialist",
+      "display_name": "Python Specialist",
+      "file": "tier-2/python-specialist-v1.0.0.md",
+      "tier": "tier-2",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "python_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "react_expert",
+      "display_name": "React Expert",
+      "file": "tier-2/react-expert-v1.0.1.md",
+      "tier": "tier-2",
+      "version": "1.0.1",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "react_expert",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "typescript_specialist",
+      "display_name": "TypeScript Specialist",
+      "file": "tier-2/typescript-specialist-v1.0.0.md",
+      "tier": "tier-2",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "typescript_specialist",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2 — Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3 — Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4 — Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5 — Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6 — Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7 — Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8 — Quality Gate Checklist",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9 — Output Template Library",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10 — Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11 — Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12 — Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13 — Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "accessible_interaction_patterns",
+      "display_name": "Accessible Interaction Patterns",
+      "file": "tier-3/accessible-interaction-patterns-v1.0.0.md",
+      "tier": "tier-3",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "accessible_interaction_patterns",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "auth_patterns",
+      "display_name": "Auth & Authorization Patterns",
+      "file": "tier-3/auth-patterns-v1.0.0.md",
+      "tier": "tier-3",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "auth_patterns",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "cicd_patterns",
+      "display_name": "CI/CD Patterns",
+      "file": "tier-3/cicd-patterns-v1.0.0.md",
+      "tier": "tier-3",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "cicd_patterns",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "design_token_architecture",
+      "display_name": "Design Token Architecture",
+      "file": "tier-3/design-token-architecture-v1.0.0.md",
+      "tier": "tier-3",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "design_token_architecture",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "fact-checker",
+      "display_name": "Fact-Checker",
+      "file": "tier-3/fact-checker-v1.0.0.md",
+      "tier": "tier-3",
+      "version": "1.0.1",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "fact-checker",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "motion_and_reduced_motion",
+      "display_name": "Motion and Reduced Motion",
+      "file": "tier-3/motion-and-reduced-motion-v1.0.0.md",
+      "tier": "tier-3",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "motion_and_reduced_motion",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "prompt_quality_evaluator",
+      "display_name": "Prompt Quality Evaluator",
+      "file": "tier-3/prompt-quality-evaluator-v1.0.0.md",
+      "tier": "tier-3",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "prompt_quality_evaluator",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "responsive_composition_patterns",
+      "display_name": "Responsive Composition Patterns",
+      "file": "tier-3/responsive-composition-patterns-v1.0.0.md",
+      "tier": "tier-3",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "responsive_composition_patterns",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "testing_patterns",
+      "display_name": "Testing Patterns",
+      "file": "tier-3/testing-patterns-v1.0.0.md",
+      "tier": "tier-3",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "testing_patterns",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "visual_system_governance",
+      "display_name": "Visual System Governance",
+      "file": "tier-3/visual-system-governance-v1.0.0.md",
+      "tier": "tier-3",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "visual_system_governance",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "agentic-orchestrator",
+      "display_name": "Agentic Orchestrator",
+      "file": "tier-4/agentic-orchestrator-v1.0.0.md",
+      "tier": "tier-4",
+      "version": "1.0.1",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "agentic-orchestrator",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
+      "skill_name": "judgment-engine",
+      "display_name": "Judgment Engine",
+      "file": "tier-4/judgment-engine-v1.0.0.md",
+      "tier": "tier-4",
+      "version": "1.0.1",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "judgment-engine",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    }
+  ]
+}
