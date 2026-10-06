@@ -844,3 +844,385 @@ export function createPooledSandboxEvaluator(
     return activePool.execute(rule, context, options.script, options);
   };
 }
+
+// ─── Distributed Sandboxing & Multi-Tenant Isolate Mesh ───────────────────────
+
+export interface DistributedSandboxOptions extends SandboxResourceLimits {
+  /** The HTTP/gRPC URL of the remote sandbox endpoint (e.g. "http://localhost:8080/eval" or microVM sidecar) */
+  endpointUrl: string;
+  /** Secret bearer token or API key for authenticating with the isolate mesh */
+  authToken?: string;
+  /** Unique tenant identifier passed via 'X-Tenant-Id' header for multi-tenant isolation */
+  tenantId?: string;
+  /** Sandbox execution tier passed via 'X-Sandbox-Tier' (e.g. 'standard', 'isolated-microvm', 'v8-isolate') */
+  sandboxTier?: "standard" | "isolated-microvm" | "v8-isolate";
+  /** Region routing preference passed via 'X-Region-Routing' */
+  region?: string;
+  /** Timeout in ms for HTTP request (default: 1500ms) */
+  requestTimeoutMs?: number;
+  /** If true and remote is unreachable/fails, fallback to local WarmSandboxPool. If false (zero-trust), fail closed. Default: false */
+  allowFallbackToLocal?: boolean;
+  /** Custom fetch implementation (useful for tests or custom agent dispatchers) */
+  customFetch?: typeof fetch;
+}
+
+export interface DistributedSandboxStats {
+  totalRemoteRequests: number;
+  successfulRequests: number;
+  timeoutFailures: number;
+  oomFailures: number;
+  remoteErrors: number;
+  fallbackExecutions: number;
+}
+
+export interface RemoteHealthResult {
+  status: "healthy" | "degraded" | "unreachable";
+  latencyMs?: number;
+  region?: string;
+  error?: string;
+}
+
+/**
+ * Distributed sandbox client that delegates rule evaluation to external
+ * microVMs (e.g. Firecracker), Cloudflare Workers / V8 isolate mesh, or
+ * containerized sandbox sidecars across multiple cloud regions.
+ */
+export class DistributedSandboxClient {
+  private readonly endpointUrl: string;
+  private readonly authToken?: string;
+  private readonly tenantId?: string;
+  private readonly sandboxTier: "standard" | "isolated-microvm" | "v8-isolate";
+  private readonly region?: string;
+  private readonly requestTimeoutMs: number;
+  private readonly allowFallbackToLocal: boolean;
+  private readonly fetchImpl: typeof fetch;
+  private readonly localFallbackPool?: WarmSandboxPool;
+
+  private stats: DistributedSandboxStats = {
+    totalRemoteRequests: 0,
+    successfulRequests: 0,
+    timeoutFailures: 0,
+    oomFailures: 0,
+    remoteErrors: 0,
+    fallbackExecutions: 0,
+  };
+
+  constructor(options: DistributedSandboxOptions, fallbackPool?: WarmSandboxPool) {
+    this.endpointUrl = options.endpointUrl;
+    this.authToken = options.authToken;
+    this.tenantId = options.tenantId;
+    this.sandboxTier = options.sandboxTier ?? "standard";
+    this.region = options.region;
+    this.requestTimeoutMs = options.requestTimeoutMs ?? (options.timeoutMs ? options.timeoutMs + 500 : 1500);
+    this.allowFallbackToLocal = options.allowFallbackToLocal ?? false;
+    this.fetchImpl = options.customFetch ?? globalThis.fetch;
+    if (this.allowFallbackToLocal) {
+      this.localFallbackPool = fallbackPool ?? getDefaultSandboxPool();
+    }
+  }
+
+  public getStats(): DistributedSandboxStats {
+    return { ...this.stats };
+  }
+
+  public async checkHealth(): Promise<RemoteHealthResult> {
+    const healthUrl = this.endpointUrl.replace(/\/eval\/?$/, "") + "/health";
+    const start = Date.now();
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 1000);
+      const res = await this.fetchImpl(healthUrl, {
+        method: "GET",
+        signal: controller.signal,
+        headers: this.authToken ? { Authorization: `Bearer ${this.authToken}` } : {},
+      });
+      clearTimeout(timer);
+      const latencyMs = Date.now() - start;
+      if (res.ok) {
+        return { status: "healthy", latencyMs };
+      }
+      return { status: "degraded", latencyMs, error: `HTTP ${res.status}` };
+    } catch (err: unknown) {
+      return {
+        status: "unreachable",
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
+  public async execute(
+    rule: RuleDefinition,
+    context: RuleEvaluationContext,
+    script: string,
+    limits: SandboxResourceLimits = {}
+  ): Promise<SDSRuleFinding[]> {
+    this.stats.totalRemoteRequests++;
+    const timeoutMs = limits.timeoutMs ?? 500;
+    const maxMemoryMb = limits.maxMemoryMb ?? 32;
+
+    const serializableContext = {
+      rawContent: context.rawContent,
+      sections: Object.fromEntries(context.sections.entries()),
+      parsedSkill: context.parsedSkill,
+    };
+
+    const payload = {
+      rule,
+      serializableContext,
+      script,
+      limits: {
+        timeoutMs,
+        maxMemoryMb,
+      },
+    };
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "X-Sandbox-Tier": this.sandboxTier,
+    };
+    if (this.authToken) headers["Authorization"] = `Bearer ${this.authToken}`;
+    if (this.tenantId) headers["X-Tenant-Id"] = this.tenantId;
+    if (this.region) headers["X-Region-Routing"] = this.region;
+
+    const controller = new AbortController();
+    const abortTimer = setTimeout(() => controller.abort(), this.requestTimeoutMs);
+
+    try {
+      const response = await this.fetchImpl(this.endpointUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      clearTimeout(abortTimer);
+
+      if (response.status === 504) {
+        this.stats.timeoutFailures++;
+        return [
+          {
+            ruleId: rule.id,
+            componentKey: rule.componentKey,
+            componentLabel: rule.componentLabel,
+            severity: "error",
+            message: `RULE_TIMEOUT: Remote sandbox isolate exceeded execution timeout limit of ${timeoutMs}ms (HTTP 504 Gateway Timeout).`,
+          },
+        ];
+      }
+
+      if (response.status === 507) {
+        this.stats.oomFailures++;
+        return [
+          {
+            ruleId: rule.id,
+            componentKey: rule.componentKey,
+            componentLabel: rule.componentLabel,
+            severity: "error",
+            message: `RULE_OOM: Remote sandbox isolate exceeded memory threshold limit of ${maxMemoryMb}MB (HTTP 507 Insufficient Storage).`,
+          },
+        ];
+      }
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => "");
+        this.stats.remoteErrors++;
+        return [
+          {
+            ruleId: rule.id,
+            componentKey: rule.componentKey,
+            componentLabel: rule.componentLabel,
+            severity: "error",
+            message: `RULE_CRASH: Remote sandbox execution failed with HTTP ${response.status}: ${errorText}`,
+          },
+        ];
+      }
+
+      const body = (await response.json()) as { status: string; findings?: SDSRuleFinding[]; message?: string };
+      if (body.status === "ok") {
+        this.stats.successfulRequests++;
+        return Array.isArray(body.findings) ? body.findings : [];
+      } else {
+        const message = body.message || "Unknown remote execution error";
+        if (message.includes("RULE_TIMEOUT") || message.includes("timeout")) {
+          this.stats.timeoutFailures++;
+          return [
+            {
+              ruleId: rule.id,
+              componentKey: rule.componentKey,
+              componentLabel: rule.componentLabel,
+              severity: "error",
+              message: `RULE_TIMEOUT: ${message}`,
+            },
+          ];
+        }
+        if (message.includes("RULE_OOM") || message.includes("memory") || message.includes("heap")) {
+          this.stats.oomFailures++;
+          return [
+            {
+              ruleId: rule.id,
+              componentKey: rule.componentKey,
+              componentLabel: rule.componentLabel,
+              severity: "error",
+              message: `RULE_OOM: ${message}`,
+            },
+          ];
+        }
+        this.stats.remoteErrors++;
+        return [
+          {
+            ruleId: rule.id,
+            componentKey: rule.componentKey,
+            componentLabel: rule.componentLabel,
+            severity: "error",
+            message: `RULE_CRASH: ${message}`,
+          },
+        ];
+      }
+    } catch (err: unknown) {
+      clearTimeout(abortTimer);
+      const isAbort = (err instanceof Error && err.name === "AbortError") || String(err).includes("aborted");
+      if (isAbort) {
+        this.stats.timeoutFailures++;
+        return [
+          {
+            ruleId: rule.id,
+            componentKey: rule.componentKey,
+            componentLabel: rule.componentLabel,
+            severity: "error",
+            message: `RULE_TIMEOUT: Remote sandbox request timed out after ${this.requestTimeoutMs}ms.`,
+          },
+        ];
+      }
+
+      // If network unreachable and fallback is enabled:
+      if (this.allowFallbackToLocal && this.localFallbackPool) {
+        this.stats.fallbackExecutions++;
+        return this.localFallbackPool.execute(rule, context, script, limits);
+      }
+
+      this.stats.remoteErrors++;
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      return [
+        {
+          ruleId: rule.id,
+          componentKey: rule.componentKey,
+          componentLabel: rule.componentLabel,
+          severity: "error",
+          message: `RULE_REMOTE_UNAVAILABLE: Distributed sandbox endpoint unreachable: ${errorMessage}`,
+        },
+      ];
+    }
+  }
+
+  public async drain(): Promise<void> {
+    if (this.localFallbackPool) {
+      await this.localFallbackPool.drain();
+    }
+  }
+
+  public async terminate(): Promise<void> {
+    if (this.localFallbackPool) {
+      await this.localFallbackPool.terminate();
+    }
+  }
+}
+
+// ─── Unified Sandbox Dispatcher ───────────────────────────────────────────────
+
+export interface UnifiedSandboxOptions extends Omit<SandboxResourceLimits, "mode"> {
+  /** Execution mode: 'local' (worker pool), 'distributed' (remote isolate/microVM), or 'hybrid' (distributed with local fallback) */
+  mode?: "local" | "distributed" | "hybrid";
+  /** Local worker pool options */
+  localOptions?: SandboxPoolOptions;
+  /** Remote sandbox cluster options */
+  distributedOptions?: DistributedSandboxOptions;
+}
+
+/**
+ * Unified sandbox dispatcher managing both local scale-to-zero isolate pools
+ * and distributed remote sandbox clusters with policy-based routing.
+ */
+export class UnifiedSandboxDispatcher {
+  private readonly mode: "local" | "distributed" | "hybrid";
+  private readonly localPool: WarmSandboxPool;
+  private readonly remoteClient?: DistributedSandboxClient;
+
+  constructor(options: UnifiedSandboxOptions = {}) {
+    const envMode = process.env.SKILLOS_SANDBOX_MODE as "local" | "distributed" | "hybrid" | undefined;
+    const remoteUrl = options.distributedOptions?.endpointUrl || process.env.SKILLOS_SANDBOX_ENDPOINT;
+
+    this.mode = options.mode ?? envMode ?? (remoteUrl ? "distributed" : "local");
+    this.localPool = new WarmSandboxPool(options.localOptions);
+
+    if (remoteUrl) {
+      this.remoteClient = new DistributedSandboxClient(
+        {
+          endpointUrl: remoteUrl,
+          authToken: options.distributedOptions?.authToken || process.env.SKILLOS_SANDBOX_TOKEN,
+          allowFallbackToLocal: this.mode === "hybrid" || options.distributedOptions?.allowFallbackToLocal === true,
+          ...options.distributedOptions,
+        },
+        this.localPool
+      );
+    }
+  }
+
+  public getMode(): "local" | "distributed" | "hybrid" {
+    return this.mode;
+  }
+
+  public async execute(
+    rule: RuleDefinition,
+    context: RuleEvaluationContext,
+    script: string,
+    limits: SandboxResourceLimits = {}
+  ): Promise<SDSRuleFinding[]> {
+    if (this.mode === "local" || !this.remoteClient) {
+      return this.localPool.execute(rule, context, script, limits);
+    }
+    return this.remoteClient.execute(rule, context, script, limits);
+  }
+
+  public getStats(): { local: PoolStats; remote?: DistributedSandboxStats } {
+    return {
+      local: this.localPool.getStats(),
+      remote: this.remoteClient?.getStats(),
+    };
+  }
+
+  public async drain(): Promise<void> {
+    await this.localPool.drain();
+    if (this.remoteClient) await this.remoteClient.drain();
+  }
+
+  public async terminate(): Promise<void> {
+    await this.localPool.terminate();
+    if (this.remoteClient) await this.remoteClient.terminate();
+  }
+}
+
+/**
+ * Creates an asynchronous RuleEvaluatorFn backed by a remote distributed sandbox isolate.
+ */
+export function createDistributedSandboxEvaluator(
+  options: SandboxedScriptOptions & DistributedSandboxOptions,
+  client?: DistributedSandboxClient
+): RuleEvaluatorFn {
+  const activeClient = client ?? new DistributedSandboxClient(options);
+  return async (rule: RuleDefinition, context: RuleEvaluationContext) => {
+    return activeClient.execute(rule, context, options.script, options);
+  };
+}
+
+/**
+ * Creates an asynchronous RuleEvaluatorFn backed by a unified sandbox dispatcher.
+ */
+export function createUnifiedSandboxEvaluator(
+  options: SandboxedScriptOptions & UnifiedSandboxOptions,
+  dispatcher?: UnifiedSandboxDispatcher
+): RuleEvaluatorFn {
+  const activeDispatcher = dispatcher ?? new UnifiedSandboxDispatcher(options);
+  return async (rule: RuleDefinition, context: RuleEvaluationContext) => {
+    return activeDispatcher.execute(rule, context, options.script, options);
+  };
+}
+

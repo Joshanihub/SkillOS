@@ -13,7 +13,7 @@
 |-------|--------|-------|
 | Registry | ✅ 53 skills across 5 tiers | Tier 0–4 canonical inventory in both root and runtime registries; 0 diffs against SDS 1.0 golden baseline |
 | SDS Standard | ✅ SDS 1.0 Specification | Canonical JSON spec (`sds/spec/1.0/sds-1.0.json`), 13 required components, 2 structural rules, automated code-gen (`npm run sds:generate`) |
-| SDS Sandbox | ✅ Dynamic Auto-Scaling Pool | `WarmSandboxPool` in `runtime/src/sds-sandbox.ts` with scale-to-zero, idle reaper (`idleTimeoutMs`), fail-closed CPU/memory limits, worker recycling |
+| SDS Sandbox | ✅ Auto-Scaling & Distributed Mesh | `WarmSandboxPool` (scale-to-zero, reaper) + `DistributedSandboxClient` (microVM/isolate mesh, multi-region routing, fail-closed boundaries) in `runtime/src/sds-sandbox.ts` |
 | Changelog | ✅ Governed UI & Spec | Only latest 5 updates visible by default, commit IDs hidden, full archive expandable; enforced via `.agents/rules/CHANGELOG_AND_UPDATES.md` |
 | CLI | `skillos-cli` v1.3.3 in local manifest | `npx -y skillos-cli@latest` |
 | MCP Runtime | ✅ Live at `/api/mcp` + stdio | stdio server + HTTP gateway with authenticated tools |

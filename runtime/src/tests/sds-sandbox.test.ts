@@ -16,6 +16,10 @@ import {
   executeInVmContext,
   WarmSandboxPool,
   createPooledSandboxEvaluator,
+  DistributedSandboxClient,
+  UnifiedSandboxDispatcher,
+  createDistributedSandboxEvaluator,
+  createUnifiedSandboxEvaluator,
 } from "../sds-sandbox.js";
 import {
   SDSRuleEngine,
@@ -554,4 +558,277 @@ test("sandbox pool: adaptive reaper scales down idle workers after idleTimeoutMs
   } finally {
     await pool.drain();
   }
+});
+
+test("distributed sandbox: successfully evaluates rule via remote microVM/isolate endpoint", async () => {
+  const mockFetch: typeof fetch = async () => {
+    return new Response(
+      JSON.stringify({
+        status: "ok",
+        findings: [
+          {
+            ruleId: "remote_rule_1",
+            severity: "warn",
+            message: "Remote isolate evaluation passed with warning.",
+          },
+        ],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+
+  const client = new DistributedSandboxClient({
+    endpointUrl: "https://sandbox-mesh.internal/eval",
+    authToken: "secret-token-xyz",
+    customFetch: mockFetch,
+  });
+
+  const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+  const rule: RuleDefinition = {
+    id: "remote_rule_1",
+    type: "distributed_script",
+    severity: "warn",
+    description: "Distributed isolate test",
+  };
+
+  const findings = await client.execute(rule, context, `function() { return []; }`);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].message, "Remote isolate evaluation passed with warning.");
+  const stats = client.getStats();
+  assert.equal(stats.totalRemoteRequests, 1);
+  assert.equal(stats.successfulRequests, 1);
+});
+
+test("distributed sandbox: forwards tenant headers (X-Tenant-Id, X-Sandbox-Tier, X-Region-Routing)", async () => {
+  let capturedHeaders: HeadersInit | undefined;
+  const mockFetch: typeof fetch = async (_url, init) => {
+    capturedHeaders = init?.headers;
+    return new Response(JSON.stringify({ status: "ok", findings: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  const client = new DistributedSandboxClient({
+    endpointUrl: "https://sandbox-mesh.internal/eval",
+    authToken: "bearer-token-123",
+    tenantId: "tenant-enterprise-42",
+    sandboxTier: "isolated-microvm",
+    region: "eu-west-1",
+    customFetch: mockFetch,
+  });
+
+  const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+  const rule: RuleDefinition = {
+    id: "header_test",
+    type: "distributed_script",
+    severity: "info",
+    description: "Header check",
+  };
+
+  await client.execute(rule, context, `function() { return []; }`);
+  assert.ok(capturedHeaders);
+  const headers = capturedHeaders as Record<string, string>;
+  assert.equal(headers["X-Tenant-Id"], "tenant-enterprise-42");
+  assert.equal(headers["X-Sandbox-Tier"], "isolated-microvm");
+  assert.equal(headers["X-Region-Routing"], "eu-west-1");
+  assert.equal(headers["Authorization"], "Bearer bearer-token-123");
+});
+
+test("distributed sandbox: maps remote HTTP 504 to RULE_TIMEOUT", async () => {
+  const mockFetch: typeof fetch = async () => {
+    return new Response("Gateway Timeout", { status: 504 });
+  };
+
+  const client = new DistributedSandboxClient({
+    endpointUrl: "https://sandbox-mesh.internal/eval",
+    customFetch: mockFetch,
+  });
+
+  const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+  const rule: RuleDefinition = {
+    id: "rule_timeout_test",
+    type: "distributed_script",
+    severity: "error",
+    description: "Timeout check",
+  };
+
+  const findings = await client.execute(rule, context, `function() {}`);
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("RULE_TIMEOUT"));
+  assert.ok(findings[0].message.includes("504"));
+  const stats = client.getStats();
+  assert.equal(stats.timeoutFailures, 1);
+});
+
+test("distributed sandbox: maps remote HTTP 507 to RULE_OOM", async () => {
+  const mockFetch: typeof fetch = async () => {
+    return new Response("Insufficient Storage / Memory Exhaustion", { status: 507 });
+  };
+
+  const client = new DistributedSandboxClient({
+    endpointUrl: "https://sandbox-mesh.internal/eval",
+    customFetch: mockFetch,
+  });
+
+  const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+  const rule: RuleDefinition = {
+    id: "rule_oom_test",
+    type: "distributed_script",
+    severity: "error",
+    description: "OOM check",
+  };
+
+  const findings = await client.execute(rule, context, `function() {}`);
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("RULE_OOM"));
+  assert.ok(findings[0].message.includes("507"));
+  const stats = client.getStats();
+  assert.equal(stats.oomFailures, 1);
+});
+
+test("distributed sandbox: fail-closed blocks unreachable endpoint when allowFallbackToLocal is false", async () => {
+  const mockFetch: typeof fetch = async () => {
+    throw new Error("Connection refused (ECONNREFUSED)");
+  };
+
+  const client = new DistributedSandboxClient({
+    endpointUrl: "https://sandbox-mesh.internal/eval",
+    allowFallbackToLocal: false,
+    customFetch: mockFetch,
+  });
+
+  const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+  const rule: RuleDefinition = {
+    id: "rule_unreachable",
+    type: "distributed_script",
+    severity: "error",
+    description: "Unreachable check",
+  };
+
+  const findings = await client.execute(rule, context, `function() {}`);
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].message.includes("RULE_REMOTE_UNAVAILABLE"));
+  assert.ok(findings[0].message.includes("ECONNREFUSED"));
+});
+
+test("distributed sandbox: falls back to local WarmSandboxPool when allowFallbackToLocal is true", async () => {
+  const localPool = new WarmSandboxPool({ minWorkers: 1, maxWorkers: 2 });
+  try {
+    const mockFetch: typeof fetch = async () => {
+      throw new Error("Remote isolate unavailable");
+    };
+
+    const client = new DistributedSandboxClient(
+      {
+        endpointUrl: "https://sandbox-mesh.internal/eval",
+        allowFallbackToLocal: true,
+        customFetch: mockFetch,
+      },
+      localPool
+    );
+
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_fallback",
+      type: "distributed_script",
+      severity: "info",
+      description: "Fallback check",
+    };
+
+    const findings = await client.execute(rule, context, `function() { return []; }`);
+    assert.equal(findings.length, 0);
+    const stats = client.getStats();
+    assert.equal(stats.fallbackExecutions, 1);
+  } finally {
+    await localPool.drain();
+  }
+});
+
+test("distributed sandbox: checkHealth returns healthy on successful ping", async () => {
+  const mockFetch: typeof fetch = async (url) => {
+    if (String(url).endsWith("/health")) {
+      return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+    }
+    return new Response("Not found", { status: 404 });
+  };
+
+  const client = new DistributedSandboxClient({
+    endpointUrl: "https://sandbox-mesh.internal/eval",
+    customFetch: mockFetch,
+  });
+
+  const health = await client.checkHealth();
+  assert.equal(health.status, "healthy");
+  assert.ok(typeof health.latencyMs === "number");
+});
+
+test("unified dispatcher: routes to distributed client or local pool according to mode", async () => {
+  let remoteCalled = false;
+  const mockFetch: typeof fetch = async () => {
+    remoteCalled = true;
+    return new Response(JSON.stringify({ status: "ok", findings: [] }), { status: 200 });
+  };
+
+  const dispatcher = new UnifiedSandboxDispatcher({
+    mode: "distributed",
+    distributedOptions: {
+      endpointUrl: "https://sandbox-mesh.internal/eval",
+      customFetch: mockFetch,
+    },
+  });
+
+  try {
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_dispatcher",
+      type: "unified_script",
+      severity: "info",
+      description: "Dispatcher check",
+    };
+
+    await dispatcher.execute(rule, context, `function() { return []; }`);
+    assert.equal(remoteCalled, true, "Should have routed to remote distributed sandbox");
+  } finally {
+    await dispatcher.drain();
+  }
+});
+
+test("SDSRuleEngine: registerDistributedScript integration", async () => {
+  const mockFetch: typeof fetch = async () => {
+    return new Response(
+      JSON.stringify({
+        status: "ok",
+        findings: [
+          {
+            ruleId: "engine_remote_rule",
+            severity: "warn",
+            message: "Engine distributed rule executed successfully.",
+          },
+        ],
+      }),
+      { status: 200 }
+    );
+  };
+
+  const engine = new SDSRuleEngine();
+  engine.registerDistributedScript("remote_evaluator", {
+    endpointUrl: "https://sandbox-mesh.internal/eval",
+    script: `function() {}`,
+    customFetch: mockFetch,
+  });
+
+  const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+  const rules: RuleDefinition[] = [
+    {
+      id: "engine_remote_rule",
+      type: "remote_evaluator",
+      severity: "warn",
+      description: "Distributed engine check",
+    },
+  ];
+
+  const findings = await engine.evaluateRulesAsync(rules, context);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].message, "Engine distributed rule executed successfully.");
 });

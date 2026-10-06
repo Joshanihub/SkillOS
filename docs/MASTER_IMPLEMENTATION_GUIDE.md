@@ -28,7 +28,7 @@
 
 | Component | Verified Specification | Notes |
 | :--- | :--- | :--- |
-| **Framework** | Next.js `16.3.3` (App Router) | Turbopack default bundler |
+| **Framework** | Next.js `16.3.8` (App Router) | Turbopack default bundler |
 | **Runtime** | Node.js `22.x` (LTS) | ESM native |
 | **Language** | TypeScript `5.9.3` | Strict mode enabled, `^5.6.3` declared |
 | **UI Core** | React `19.0.0` + Tailwind CSS v4 | CSS variables design system, Parchment (#FAF7F2) & Saffron (#E8601F) |

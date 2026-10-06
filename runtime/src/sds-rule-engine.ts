@@ -22,13 +22,21 @@ import {
   executeInWorkerThread,
   createSandboxedEvaluator,
   createPooledSandboxEvaluator,
+  createDistributedSandboxEvaluator,
+  createUnifiedSandboxEvaluator,
   WarmSandboxPool,
+  DistributedSandboxClient,
+  UnifiedSandboxDispatcher,
   getDefaultSandboxPool,
   shutdownDefaultSandboxPool,
   SandboxResourceLimits,
   SandboxedScriptOptions,
   SandboxPoolOptions,
   PoolStats,
+  DistributedSandboxOptions,
+  DistributedSandboxStats,
+  RemoteHealthResult,
+  UnifiedSandboxOptions,
 } from "./sds-sandbox.js";
 
 // Re-export sandbox types and runners
@@ -36,13 +44,21 @@ export {
   executeInWorkerThread,
   createSandboxedEvaluator,
   createPooledSandboxEvaluator,
+  createDistributedSandboxEvaluator,
+  createUnifiedSandboxEvaluator,
   WarmSandboxPool,
+  DistributedSandboxClient,
+  UnifiedSandboxDispatcher,
   getDefaultSandboxPool,
   shutdownDefaultSandboxPool,
   SandboxResourceLimits,
   SandboxedScriptOptions,
   SandboxPoolOptions,
   PoolStats,
+  DistributedSandboxOptions,
+  DistributedSandboxStats,
+  RemoteHealthResult,
+  UnifiedSandboxOptions,
 };
 
 // ─── Interfaces & Types ───────────────────────────────────────────────────────
@@ -290,6 +306,28 @@ export class SDSRuleEngine {
     pool?: WarmSandboxPool
   ): void {
     this.registerEvaluator(type, createPooledSandboxEvaluator(options, pool));
+  }
+
+  /**
+   * Registers an isolated sandboxed script backed by a distributed remote microVM or isolate mesh.
+   */
+  public registerDistributedScript(
+    type: string,
+    options: SandboxedScriptOptions & DistributedSandboxOptions,
+    client?: DistributedSandboxClient
+  ): void {
+    this.registerEvaluator(type, createDistributedSandboxEvaluator(options, client));
+  }
+
+  /**
+   * Registers a sandboxed script backed by a unified dispatcher (local pool, distributed mesh, or hybrid).
+   */
+  public registerUnifiedSandboxedScript(
+    type: string,
+    options: SandboxedScriptOptions & UnifiedSandboxOptions,
+    dispatcher?: UnifiedSandboxDispatcher
+  ): void {
+    this.registerEvaluator(type, createUnifiedSandboxEvaluator(options, dispatcher));
   }
 
   /**

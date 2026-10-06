@@ -18,6 +18,13 @@ Format: newest entries at the top.
 - **Node.js Process Lifecycle Optimization** — Added `worker.unref()` when idle and `worker.ref()` when active to allow graceful Node.js event-loop exits without hanging background processes.
 - **Fail-Closed Isolation & Worker Recycling** — Worker recycling after N executions guarantees memory leak prevention. Fail-closed error handling safely traps CPU timeouts (`RULE_TIMEOUT`), V8 heap exhaustion (`RULE_OOM`), and script exceptions (`RULE_CRASH`) without crashing the host process heap.
 
+### Distributed Sandboxing & Multi-Tenant Isolate Mesh (sds-sandbox.ts)
+
+- **Distributed MicroVM & Isolate Driver** — Implemented `DistributedSandboxClient` enabling rule evaluation delegation to external microVMs (Firecracker), Cloudflare Workers / V8 isolate mesh, or containerized sidecars across cloud regions.
+- **Tenant Isolation & Zero-Trust Headers** — Propagates `X-Tenant-Id`, `X-Sandbox-Tier` (`standard`, `isolated-microvm`, `v8-isolate`), and `X-Region-Routing` headers with bearer token authentication.
+- **Fail-Closed Diagnostics & Circuit Breaking** — Maps HTTP 504 gateway timeouts to `RULE_TIMEOUT`, HTTP 507 to `RULE_OOM`, and network failures to `RULE_REMOTE_UNAVAILABLE`. Provides configurable `allowFallbackToLocal` for hybrid resiliency or strict zero-trust isolation.
+- **Unified Dispatcher** — Introduced `UnifiedSandboxDispatcher` supporting `local`, `distributed`, and `hybrid` dispatch policies with centralized health probing (`checkHealth()`).
+
 ### Registry Synchronization & 53 Canonical Skills
 
 - **Runtime & Root Registry Parity** — Synchronized `runtime/registry/tier-1/` with root `registry/tier-1/`, adding `finance-specialist-v1.0.0.md`, `hospitality-specialist-v1.0.0.md`, and `tourism-specialist-v1.0.0.md`.
