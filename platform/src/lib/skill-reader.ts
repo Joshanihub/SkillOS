@@ -44,6 +44,8 @@ export interface SkillMeta {
 export interface SkillArtifact {
   skill: SkillMeta;
   sha256: string;
+  /** Full raw file content including YAML frontmatter — used by SDS validator */
+  rawContent: string;
 }
 
 // Resolve the registry from an explicit deployment path first, then common local
@@ -144,7 +146,14 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
       status,
       accessLevel,
       temperatureMode,
-      vertical: data.vertical ? String(data.vertical) : null,
+      vertical: (() => {
+        // Prefer explicit vertical_tags key (comma-separated string), fall back to legacy single `vertical:` key
+        const rawVT = data.vertical_tags;
+        if (rawVT) {
+          return typeof rawVT === "string" ? rawVT.trim() : String(rawVT).trim();
+        }
+        return data.vertical ? String(data.vertical) : null;
+      })(),
       tags,
       platforms,
       license: String(data.license ?? "Apache-2.0"),
@@ -325,10 +334,13 @@ export async function loadSkillArtifact(skillName: string): Promise<SkillArtifac
   const skill = await parseSkillFile(registryFile);
   if (!skill || skill.skillName !== metadata.skillName || skill.content.trim().length < 100) return null;
 
+  // Read the raw file (includes YAML frontmatter) for SDS validation
+  const rawContent = await fs.readFile(registryFile, "utf-8");
   const sha256 = createHash("sha256").update(skill.content, "utf8").digest("hex");
   return {
     skill,
     sha256,
+    rawContent,
   };
 }
 

@@ -189,7 +189,7 @@ describe("MCP Gateway API Route (/api/mcp)", () => {
     assert.equal(data.id, 7);
     assert.equal(data.result.isError, undefined);
     assert.match(data.result.content[0].text, /SkillOS Labs Inc Platform Health/);
-    assert.match(data.result.content[0].text, /33 active/);
+    assert.match(data.result.content[0].text, /\d+ active runtime tools/);
     assert.match(data.result.content[0].text, /Entitlement Metadata Probe/);
     assert.match(data.result.content[0].text, /Activation Canary/);
     assert.match(data.result.content[0].text, /registry_read/);

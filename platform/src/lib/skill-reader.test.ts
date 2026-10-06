@@ -20,7 +20,7 @@ test("every published registry skill has a canonical, non-empty activation artif
     /^\.\.\/registry\/tier-[0-4]\/.+\.md$/.test(skill.filePath.replace(/\\/g, "/")),
   );
 
-  assert.equal(publishedSkills.length, 50, "The published filesystem registry currently contains 50 active skills.");
+  assert.equal(publishedSkills.length, 53, "The published filesystem registry currently contains 53 active skills.");
 
   for (const skill of publishedSkills) {
     assert.ok(skill.content.trim().length >= 100, `${skill.skillName} must have a substantive activation artifact.`);
