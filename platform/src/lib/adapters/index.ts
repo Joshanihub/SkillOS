@@ -129,7 +129,7 @@ function resolveRawModelAdapter(
   if (process.env.ANTHROPIC_API_KEY) {
     chain.push(new AnthropicAdapter(modelOverride));
   }
-  if (process.env.GEMINI_API_KEY || process.env.SKILLOSUSERGUIDE_API_KEY) {
+  if (process.env.GEMINI_API_KEY) {
     chain.push(new GeminiAdapter());
   }
   if (process.env.OPENAI_API_KEY) {

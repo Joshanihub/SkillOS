@@ -33,9 +33,43 @@ export interface AssistantActionCard {
   id: string;
   type: "copy_blueprint" | "link" | "support_escalate" | "stuck_recovery";
   label: string;
+  category?: string;
+  description?: string;
   targetUrl?: string;
   payload?: string;
 }
+
+export type AssistantStatus =
+  | "idle"
+  | "submitting"
+  | "retrieving"
+  | "generating"
+  | "streaming"
+  | "complete"
+  | "error";
+
+export type GuideStreamEvent =
+  | { type: "status"; status: "retrieving" | "generating" | "complete"; message: string }
+  | { type: "chunk"; text: string }
+  | {
+      type: "complete";
+      answer: string;
+      suggestions: string[];
+      actions: AssistantActionCard[];
+      epistemicStatus:
+        | "verified_knowledge"
+        | "found_in_registry"
+        | "attempted_action"
+        | "unverified"
+        | "needs_human_support";
+      operational: boolean;
+      supportHandoff?: {
+        summary: string;
+        channels: SupportChannel[];
+        handoffText: string;
+      };
+    }
+  | { type: "error"; message: string };
 
 export interface UserGuideResponse {
   answer: string;
@@ -76,11 +110,15 @@ SKILLOS PRODUCT PRINCIPLES:
 5. If something fails, always follow: What happened → Why it happened → What to do next.
 6. If the user says "I'm stuck" or asks for human help, immediately provide friendly escalation.
 
-OUTPUT STYLE:
-- Clear, concise, structured, warm, and practical.
-- Keep responses within 2 to 4 concise paragraphs or clean numbered lists.
-- Avoid developer jargon (e.g., no "AST", "gRPC", "Ed25519", "worker threads", "Prisma") unless specifically asked.
-- Provide actionable next steps.`;
+OUTPUT STYLE & CONVERSATIONAL STRUCTURE:
+- Direct, conversational, warm, and concise. Be a personal guide, not a documentation index.
+- STRUCTURE:
+  1. Lead with the direct answer in the very first 1–2 sentences.
+  2. Follow with a brief, friendly clarification or context (1 short paragraph).
+  3. Offer a clear, actionable next step or clarifying question.
+- Do NOT dump full lists of 53 blueprints or comprehensive architecture specifications unless explicitly asked.
+- Avoid developer jargon (no "AST", "gRPC", "Ed25519", "worker threads", "Prisma") unless specifically asked.
+- Maximum 2 short paragraphs or 3 tight bullet points. Keep it punchy and approachable.`;
 
 function getGeminiApiKey(): string | null {
   const key = process.env.SKILLOSUSERGUIDE_API_KEY || process.env.GEMINI_API_KEY;
@@ -111,15 +149,82 @@ function isHumanSupportOrStuckIntent(query: string): boolean {
   );
 }
 
-export async function askUserGuideAssistant(
+function buildDynamicSuggestions(query: string, matchedSkills: SkillSummaryResult[]): string[] {
+  const q = query.toLowerCase();
+  if (q.includes("contract") || q.includes("legal") || q.includes("nda") || q.includes("agreement")) {
+    return [
+      "What type of contract is it?",
+      "Show me legal specialists",
+      "How do I use this with Claude?",
+    ];
+  }
+  if (q.includes("financial") || q.includes("tax") || q.includes("accounting") || q.includes("invoice")) {
+    return [
+      "Show me financial specialists",
+      "How do I analyze financial statements?",
+      "Open Quick Start guide",
+    ];
+  }
+  if (q.includes("how do i") || q.includes("how to use") || q.includes("start")) {
+    return [
+      "Show me the Quick Start",
+      "How does SkillOS work with Claude?",
+      "Can I use this on my phone?",
+    ];
+  }
+  if (matchedSkills.length > 0) {
+    return [
+      `Show me ${matchedSkills[0].displayName}`,
+      "How do I use this with my AI?",
+      "Open Quick Start guide",
+    ];
+  }
+  return [
+    "How do I use a skill with my AI?",
+    "Which specialist is best for contract review?",
+    "How do I research with verified sources?",
+  ];
+}
+
+function buildActionCards(matchedSkills: SkillSummaryResult[]): AssistantActionCard[] {
+  const actions: AssistantActionCard[] = [];
+  if (matchedSkills.length > 0) {
+    const topSkill = matchedSkills[0];
+    actions.push({
+      id: `act_view_${topSkill.skillName}`,
+      type: "link",
+      category: "Recommended Specialist",
+      label: topSkill.displayName,
+      description: topSkill.description ? `${topSkill.description.slice(0, 75)}…` : "Canonical domain blueprint",
+      targetUrl: topSkill.url,
+    });
+  }
+  actions.push({
+    id: "act_quick_start",
+    type: "link",
+    category: "Getting Started",
+    label: "Quick Start Guide",
+    description: "Learn how to use any SkillOS skill with your AI in seconds (no setup).",
+    targetUrl: "/start",
+  });
+  return actions;
+}
+
+export async function* streamUserGuideAssistant(
   req: UserGuideRequest
-): Promise<UserGuideResponse> {
+): AsyncGenerator<GuideStreamEvent> {
   const apiKey = getGeminiApiKey();
   const trimmedQuery = req.query.trim().slice(0, 1500);
   const channels = getSupportChannels().filter((c) => c.isAvailable);
 
   // 1. Direct "I'm stuck" / Human Support Escalation Handler
   if (isHumanSupportOrStuckIntent(trimmedQuery)) {
+    yield {
+      type: "status",
+      status: "generating",
+      message: "Preparing support recovery…",
+    };
+
     const handoffText = formatSupportHandoffMessage({
       summary: "User requested human assistance or recovery support",
       affectedPage: req.pageContext?.path,
@@ -127,9 +232,14 @@ export async function askUserGuideAssistant(
       timestamp: new Date().toISOString(),
     });
 
-    return {
-      answer:
-        "I'm here to help you get unstuck! If we can't solve it immediately from here, our team is directly available on WhatsApp, Email, Instagram, and Reddit.",
+    const stuckAnswer =
+      "I'm here to help you get unstuck! If we can't solve it immediately from here, our team is directly available on WhatsApp, Email, Instagram, and Reddit.";
+
+    yield { type: "chunk", text: stuckAnswer };
+
+    yield {
+      type: "complete",
+      answer: stuckAnswer,
       epistemicStatus: "needs_human_support",
       operational: true,
       suggestions: [
@@ -141,13 +251,17 @@ export async function askUserGuideAssistant(
         {
           id: "act_stuck_guide",
           type: "link",
-          label: "Open Quick Start Guide (Zero Setup)",
+          category: "Getting Started",
+          label: "Open Quick Start Guide",
+          description: "Learn how to use SkillOS blueprints with your AI.",
           targetUrl: "/start",
         },
         {
           id: "act_contact_human",
           type: "support_escalate",
+          category: "Human Support",
           label: "Contact Human Support Team",
+          description: "Reach Joshua and the SkillOS team directly on WhatsApp or Email.",
           targetUrl: channels[0]?.actionUrl || "mailto:support@founderskillos.xyz",
         },
       ],
@@ -157,13 +271,25 @@ export async function askUserGuideAssistant(
         handoffText,
       },
     };
+    return;
   }
 
   // 2. Offline Mode (when API key is not configured)
   if (!apiKey) {
-    return {
-      answer:
-        "The SkillOS Guide is currently operating in offline help mode. You can use any of our 53 domain specialists immediately without any setup: open the Quick Start guide (/start), pick your goal, copy the expert blueprint, and paste it directly into your AI assistant.",
+    yield {
+      type: "status",
+      status: "generating",
+      message: "Preparing offline guidance…",
+    };
+
+    const offlineAnswer =
+      "The SkillOS Guide is currently operating in offline help mode. You can use any of our 53 domain specialists immediately without any setup: open the Quick Start guide (/start), pick your goal, copy the expert blueprint, and paste it directly into your AI assistant.";
+
+    yield { type: "chunk", text: offlineAnswer };
+
+    yield {
+      type: "complete",
+      answer: offlineAnswer,
       epistemicStatus: "verified_knowledge",
       operational: false,
       suggestions: [
@@ -175,24 +301,43 @@ export async function askUserGuideAssistant(
         {
           id: "act_offline_start",
           type: "link",
+          category: "Getting Started",
           label: "Open Quick Start Guide",
+          description: "Step-by-step instructions to paste blueprints into ChatGPT or Claude.",
           targetUrl: "/start",
         },
         {
           id: "act_offline_marketplace",
           type: "link",
+          category: "Browse Catalog",
           label: "Browse 53 Specialists",
+          description: "Explore all canonical domain specialists.",
           targetUrl: "/marketplace",
         },
       ],
     };
+    return;
   }
 
   // 3. Grounding & Safe Knowledge Retrieval
+  yield {
+    type: "status",
+    status: "retrieving",
+    message: "Finding the right SkillOS guidance…",
+  };
+
   const [matchedSkills, healthInfo] = await Promise.all([
     findMatchingSkills(trimmedQuery, 3).catch(() => [] as SkillSummaryResult[]),
     getPlatformHealthOverview().catch(() => null),
   ]);
+
+  if (matchedSkills.length > 0) {
+    yield {
+      type: "status",
+      status: "retrieving",
+      message: "Checking the SkillOS registry…",
+    };
+  }
 
   let contextualData = "";
   if (matchedSkills.length > 0) {
@@ -263,17 +408,25 @@ export async function askUserGuideAssistant(
     },
   };
 
+  yield {
+    type: "status",
+    status: "generating",
+    message: "Putting the answer together…",
+  };
+
   const maxAttempts = candidateModels.length * 2;
+  let fullStreamedText = "";
+
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const currentModel = candidateModels[attempt % candidateModels.length];
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:streamGenerateContent?key=${apiKey}&alt=sse`;
 
     try {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(12_000),
+        signal: AbortSignal.timeout(15_000),
       });
 
       if ((res.status === 503 || res.status === 429) && attempt < maxAttempts - 1) {
@@ -281,67 +434,72 @@ export async function askUserGuideAssistant(
         continue;
       }
 
-      const data = (await res.json()) as {
-        error?: { code?: number; message?: string };
-        candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
-        }>;
-      };
-
-      if (!res.ok || data.error) {
-        if ((data.error?.code === 503 || data.error?.code === 429) && attempt < maxAttempts - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 300));
-          continue;
-        }
-        console.warn(`[UserGuideAssistant] Candidate '${currentModel}' unavailable (${res.status}), trying next model...`);
+      if (!res.ok || !res.body) {
         continue;
       }
 
-      let text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let receivedAnyChunk = false;
 
-      // Secret containment guarantee: scrub any accidental credential exposure
-      if (apiKey && text.includes(apiKey)) {
-        text = text.replaceAll(apiKey, "[REDACTED_CREDENTIAL]");
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("data:")) continue;
+          const jsonStr = trimmed.slice(5).trim();
+          if (!jsonStr || jsonStr === "[DONE]") continue;
+
+          try {
+            const parsed = JSON.parse(jsonStr) as {
+              candidates?: Array<{
+                content?: { parts?: Array<{ text?: string }> };
+              }>;
+              error?: { message?: string };
+            };
+            if (parsed.error) break;
+            let chunk = parsed.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (chunk) {
+              if (apiKey && chunk.includes(apiKey)) {
+                chunk = chunk.replaceAll(apiKey, "[REDACTED_CREDENTIAL]");
+              }
+              fullStreamedText += chunk;
+              receivedAnyChunk = true;
+              yield { type: "chunk", text: chunk };
+            }
+          } catch {
+            // ignore JSON parse chunk error
+          }
+        }
       }
 
-      if (text) {
-        // Generate context-aware action cards
-        const actions: AssistantActionCard[] = [];
-        if (matchedSkills.length > 0) {
-          actions.push({
-            id: `act_view_${matchedSkills[0].skillName}`,
-            type: "link",
-            label: `Open ${matchedSkills[0].displayName}`,
-            targetUrl: matchedSkills[0].url,
-          });
-        }
-        actions.push({
-          id: "act_quick_start",
-          type: "link",
-          label: "Quick Start Guide (No Setup)",
-          targetUrl: "/start",
-        });
+      if (receivedAnyChunk && fullStreamedText.trim().length > 0) {
+        const actions = buildActionCards(matchedSkills);
+        const dynamicSuggestions = buildDynamicSuggestions(trimmedQuery, matchedSkills);
 
-        const dynamicSuggestions = [
-          "How do I paste this into my AI?",
-          "Can I use this on my phone?",
-          "I'm stuck — can a human help me?",
-        ];
-
-        return {
-          answer: text,
+        yield {
+          type: "complete",
+          answer: fullStreamedText.trim(),
           suggestions: dynamicSuggestions,
           actions,
           epistemicStatus: matchedSkills.length > 0 ? "found_in_registry" : "verified_knowledge",
           operational: true,
         };
+        return;
       }
     } catch {
+      // try next candidate
       continue;
     }
   }
 
-  // Multi-provider fallback: if Gemini candidates fail, attempt getModelAdapter()
+  // Multi-provider fallback: if Gemini candidate streaming fails, attempt getModelAdapter()
   try {
     const adapter = getModelAdapter();
     if (adapter.isConfigured()) {
@@ -354,24 +512,23 @@ export async function askUserGuideAssistant(
       });
 
       if (adapterRes.content) {
-        return {
-          answer: adapterRes.content,
+        let content = adapterRes.content.trim();
+        if (apiKey && content.includes(apiKey)) {
+          content = content.replaceAll(apiKey, "[REDACTED_CREDENTIAL]");
+        }
+        yield { type: "chunk", text: content };
+        const actions = buildActionCards(matchedSkills);
+        const dynamicSuggestions = buildDynamicSuggestions(trimmedQuery, matchedSkills);
+
+        yield {
+          type: "complete",
+          answer: content,
+          suggestions: dynamicSuggestions,
+          actions,
           epistemicStatus: matchedSkills.length > 0 ? "found_in_registry" : "verified_knowledge",
-          suggestions: [
-            "Open Quick Start guide",
-            "Browse all 53 specialists",
-            "How do I use a skill with my AI?",
-          ],
-          actions: [
-            {
-              id: "act_quick_start",
-              type: "link",
-              label: "Quick Start Guide",
-              targetUrl: "/start",
-            },
-          ],
           operational: true,
         };
+        return;
       }
     }
   } catch (adapterErr) {
@@ -379,6 +536,55 @@ export async function askUserGuideAssistant(
   }
 
   // Graceful offline fallback
+  const fallbackAnswer =
+    "I ran into a temporary network delay, but you can get started right away: open the Quick Start guide (/start) or click 'Use with your AI' on any skill detail page to copy the expert instructions directly into your assistant.";
+
+  yield { type: "chunk", text: fallbackAnswer };
+  yield {
+    type: "complete",
+    answer: fallbackAnswer,
+    epistemicStatus: "unverified",
+    suggestions: [
+      "Open Quick Start guide",
+      "Browse all 53 specialists",
+      "Contact human support",
+    ],
+    actions: [
+      {
+        id: "act_fallback_start",
+        type: "link",
+        category: "Getting Started",
+        label: "Open Quick Start Guide",
+        description: "Copy expert blueprints to any AI assistant immediately.",
+        targetUrl: "/start",
+      },
+    ],
+    operational: false,
+  };
+}
+
+export async function askUserGuideAssistant(
+  req: UserGuideRequest
+): Promise<UserGuideResponse> {
+  let finalResponse: UserGuideResponse | null = null;
+
+  for await (const event of streamUserGuideAssistant(req)) {
+    if (event.type === "complete") {
+      finalResponse = {
+        answer: event.answer,
+        suggestions: event.suggestions,
+        actions: event.actions,
+        epistemicStatus: event.epistemicStatus,
+        operational: event.operational,
+        supportHandoff: event.supportHandoff,
+      };
+    }
+  }
+
+  if (finalResponse) {
+    return finalResponse;
+  }
+
   return {
     answer:
       "I ran into a temporary network delay, but you can get started right away: open the Quick Start guide (/start) or click 'Use with your AI' on any skill detail page to copy the expert instructions directly into your assistant.",
@@ -392,7 +598,9 @@ export async function askUserGuideAssistant(
       {
         id: "act_fallback_start",
         type: "link",
+        category: "Getting Started",
         label: "Open Quick Start Guide",
+        description: "Copy expert blueprints to any AI assistant immediately.",
         targetUrl: "/start",
       },
     ],

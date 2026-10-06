@@ -88,14 +88,19 @@ test("GeminiAdapter instantiates with gemini-3.8-flash default", () => {
   assert.equal(typeof adapter.isConfigured(), "boolean");
 });
 
-test("GeminiAdapter recognizes SKILLOSUSERGUIDE_API_KEY as configured credential", () => {
+test("GeminiAdapter recognizes GEMINI_API_KEY and enforces isolation from SKILLOSUSERGUIDE_API_KEY", () => {
   const origGuide = process.env.SKILLOSUSERGUIDE_API_KEY;
   const origGemini = process.env.GEMINI_API_KEY;
   try {
     delete process.env.GEMINI_API_KEY;
     process.env.SKILLOSUSERGUIDE_API_KEY = "test-sk-guide-valid-format-key";
-    const adapter = new GeminiAdapter();
-    assert.equal(adapter.isConfigured(), true);
+    const isolatedAdapter = new GeminiAdapter();
+    // Must NOT be configured with guide assistant key alone
+    assert.equal(isolatedAdapter.isConfigured(), false);
+
+    process.env.GEMINI_API_KEY = "test-gemini-platform-key";
+    const configuredAdapter = new GeminiAdapter();
+    assert.equal(configuredAdapter.isConfigured(), true);
   } finally {
     if (origGuide !== undefined) process.env.SKILLOSUSERGUIDE_API_KEY = origGuide;
     else delete process.env.SKILLOSUSERGUIDE_API_KEY;

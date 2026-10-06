@@ -7,7 +7,6 @@ import {
   Sparkles,
   Send,
   X,
-  Loader2,
   ExternalLink,
   Copy,
   CheckCircle2,
@@ -16,17 +15,25 @@ import {
   LifeBuoy,
   AlertCircle,
   RotateCcw,
-  Mail,
-  MessageCircle,
-  Camera,
-  Share2,
+  ArrowRight,
 } from "lucide-react";
 import styles from "./UserGuideAssistant.module.css";
+
+export type AssistantStatus =
+  | "idle"
+  | "submitting"
+  | "retrieving"
+  | "generating"
+  | "streaming"
+  | "complete"
+  | "error";
 
 interface AssistantActionCard {
   id: string;
   type: "copy_blueprint" | "link" | "support_escalate" | "stuck_recovery";
   label: string;
+  category?: string;
+  description?: string;
   targetUrl?: string;
   payload?: string;
 }
@@ -95,6 +102,11 @@ export function UserGuideAssistant() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [statusState, setStatusState] = useState<"ready" | "working" | "human">("ready");
+  const [status, setStatus] = useState<AssistantStatus>("idle");
+  const [statusMessage, setStatusMessage] = useState<string>("Ready");
+  const [activeStreamingId, setActiveStreamingId] = useState<string | null>(null);
+  const [showScrollPill, setShowScrollPill] = useState(false);
+
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "msg_init",
@@ -121,6 +133,7 @@ export function UserGuideAssistant() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const triggerButtonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const isUserNearBottomRef = useRef(true);
 
   // Auto-focus input when opened
   useEffect(() => {
@@ -152,11 +165,27 @@ export function UserGuideAssistant() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, showSupportModal]);
 
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  const handleScroll = () => {
+    if (!scrollRef.current) return;
+    const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
+    const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+    const isNearBottom = distanceFromBottom < 60;
+    isUserNearBottomRef.current = isNearBottom;
+    if (isNearBottom) {
+      setShowScrollPill(false);
     }
-  }, [messages, isLoading, activeFeedbackMsgId]);
+  };
+
+  const handleScrollToBottom = () => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo({
+        top: scrollRef.current.scrollHeight,
+        behavior: "smooth",
+      });
+      setShowScrollPill(false);
+      isUserNearBottomRef.current = true;
+    }
+  };
 
   const handleClose = () => {
     setIsOpen(false);
@@ -169,14 +198,18 @@ export function UserGuideAssistant() {
 
     setInput("");
     const userMsgId = `usr_${Date.now()}`;
+    const assistantMsgId = `asst_${Date.now()}`;
     const newMessages: ChatMessage[] = [
       ...messages,
       { id: userMsgId, role: "user", content: textToSend },
     ];
     setMessages(newMessages);
     setIsLoading(true);
+    setStatus("submitting");
+    setStatusMessage("Sending your question…");
     setStatusState("working");
-    setSrAnnouncement("Sending query to SkillOS Assistant...");
+    setActiveStreamingId(assistantMsgId);
+    setSrAnnouncement("Sending question to SkillOS Assistant…");
 
     try {
       const res = await fetch("/api/user-guide", {
@@ -186,79 +219,165 @@ export function UserGuideAssistant() {
           query: textToSend,
           history: newMessages.map((m) => ({ role: m.role, content: m.content })),
           pageContext: { path: pathname },
+          stream: true,
         }),
       });
 
-      const data = await res.json();
-      if (data.ok && data.answer) {
-        const assistantMsgId = `asst_${Date.now()}`;
-        const newStatus = data.epistemicStatus === "needs_human_support" ? "human" : "ready";
-        setStatusState(newStatus);
+      if (!res.ok || !res.body) {
+        throw new Error("Assistant response error");
+      }
 
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: assistantMsgId,
-            role: "assistant",
-            content: data.answer,
-            epistemicStatus: data.epistemicStatus,
-            actions: data.actions,
-          },
-        ]);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let hasCreatedBubble = false;
+      let accumulatedText = "";
 
-        const actionCount = Array.isArray(data.actions) ? data.actions.length : 0;
-        const epistemicSummary =
-          data.epistemicStatus === "found_in_registry"
-            ? "Verified in SkillOS Registry"
-            : "Grounded guidance";
-        setSrAnnouncement(
-          `SkillOS Assistant replied (${epistemicSummary}): ${data.answer.slice(0, 160)}... ${actionCount} actionable suggestions available.`
-        );
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
 
-        if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
-          setSuggestions(data.suggestions);
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("data:")) continue;
+          const jsonStr = trimmed.slice(5).trim();
+          if (!jsonStr) continue;
+
+          try {
+            const event = JSON.parse(jsonStr);
+            if (event.type === "status") {
+              setStatus(event.status);
+              setStatusMessage(event.message);
+              setSrAnnouncement(event.message);
+            } else if (event.type === "chunk") {
+              setStatus("streaming");
+              setStatusMessage("Writing the response…");
+              accumulatedText += event.text;
+
+              if (!hasCreatedBubble) {
+                hasCreatedBubble = true;
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    id: assistantMsgId,
+                    role: "assistant",
+                    content: accumulatedText,
+                    epistemicStatus: "verified_knowledge",
+                  },
+                ]);
+              } else {
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantMsgId ? { ...m, content: accumulatedText } : m
+                  )
+                );
+              }
+
+              if (isUserNearBottomRef.current && scrollRef.current) {
+                scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+              } else {
+                setShowScrollPill(true);
+              }
+            } else if (event.type === "complete") {
+              setStatus("complete");
+              setStatusState(event.epistemicStatus === "needs_human_support" ? "human" : "ready");
+
+              if (!hasCreatedBubble) {
+                hasCreatedBubble = true;
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    id: assistantMsgId,
+                    role: "assistant",
+                    content: event.answer || accumulatedText,
+                    epistemicStatus: event.epistemicStatus,
+                    actions: event.actions,
+                  },
+                ]);
+              } else {
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantMsgId
+                      ? {
+                          ...m,
+                          content: event.answer || accumulatedText,
+                          epistemicStatus: event.epistemicStatus,
+                          actions: event.actions,
+                        }
+                      : m
+                  )
+                );
+              }
+
+              if (Array.isArray(event.suggestions) && event.suggestions.length > 0) {
+                setSuggestions(event.suggestions);
+              }
+
+              if (event.epistemicStatus === "needs_human_support") {
+                setShowSupportModal(true);
+              }
+
+              setSrAnnouncement("Response ready.");
+            } else if (event.type === "error") {
+              setStatus("error");
+              const safeMsg =
+                "The assistant is taking longer than usual to respond. Please try again in a moment.";
+              if (!hasCreatedBubble) {
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    id: assistantMsgId,
+                    role: "assistant",
+                    content: safeMsg,
+                    epistemicStatus: "unverified",
+                  },
+                ]);
+              } else {
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantMsgId
+                      ? { ...m, content: safeMsg, epistemicStatus: "unverified" }
+                      : m
+                  )
+                );
+              }
+              setSrAnnouncement("Response delayed. Please try again.");
+            }
+          } catch {
+            // ignore malformed SSE line
+          }
         }
-
-        if (data.epistemicStatus === "needs_human_support") {
-          setShowSupportModal(true);
-        }
-      } else {
-        setStatusState("ready");
-        setSrAnnouncement("SkillOS Assistant connection failed. Offline quick start guidance displayed.");
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `err_${Date.now()}`,
-            role: "assistant",
-            content:
-              "I had trouble connecting to the assistant network. You can use any skill immediately by opening the Quick Start guide (/start) or clicking 'Use with your AI' on any skill detail page.",
-            epistemicStatus: "unverified",
-            actions: [
-              {
-                id: "act_err_start",
-                type: "link",
-                label: "Open Quick Start Guide",
-                targetUrl: "/start",
-              },
-            ],
-          },
-        ]);
       }
     } catch {
-      setStatusState("ready");
-      setSrAnnouncement("Network connection interrupted. Offline status displayed.");
+      setStatus("error");
+      const safeFallback =
+        "The assistant is taking longer than usual to respond. Please try again in a moment.";
       setMessages((prev) => [
         ...prev,
         {
-          id: `net_err_${Date.now()}`,
+          id: assistantMsgId,
           role: "assistant",
-          content:
-            "Your network connection was interrupted. Please check your connection or contact our team if this persists.",
+          content: safeFallback,
           epistemicStatus: "unverified",
+          actions: [
+            {
+              id: "act_err_start",
+              type: "link",
+              category: "Getting Started",
+              label: "Open Quick Start Guide",
+              description: "Copy expert blueprints to any AI assistant immediately.",
+              targetUrl: "/start",
+            },
+          ],
         },
       ]);
+      setSrAnnouncement("Response delayed. Please try again.");
     } finally {
       setIsLoading(false);
+      setActiveStreamingId(null);
     }
   };
 
@@ -440,7 +559,7 @@ export function UserGuideAssistant() {
           </div>
 
           {/* Conversation Body */}
-          <div className={styles.chatBody} ref={scrollRef}>
+          <div className={styles.chatBody} ref={scrollRef} onScroll={handleScroll}>
             {messages.map((m) => (
               <div
                 key={m.id}
@@ -449,11 +568,31 @@ export function UserGuideAssistant() {
                 }`}
               >
                 {m.role === "assistant" && m.epistemicStatus && (
-                  <div className={styles.epistemicTag}>
-                    {m.epistemicStatus === "found_in_registry" && "✓ Found in Registry"}
-                    {m.epistemicStatus === "verified_knowledge" && "✓ Verified SkillOS Knowledge"}
-                    {m.epistemicStatus === "needs_human_support" && "⚠ Human Support Recommended"}
-                    {m.epistemicStatus === "unverified" && "ℹ Offline Guidance"}
+                  <div className={styles.provenanceChip}>
+                    {m.epistemicStatus === "found_in_registry" && (
+                      <>
+                        <CheckCircle2 size={11} style={{ color: "var(--accent)" }} />
+                        <span>Verified in SkillOS Registry</span>
+                      </>
+                    )}
+                    {m.epistemicStatus === "verified_knowledge" && (
+                      <>
+                        <CheckCircle2 size={11} style={{ color: "var(--accent)" }} />
+                        <span>Verified SkillOS guidance</span>
+                      </>
+                    )}
+                    {m.epistemicStatus === "needs_human_support" && (
+                      <>
+                        <LifeBuoy size={11} style={{ color: "#ef4444" }} />
+                        <span>Human support available</span>
+                      </>
+                    )}
+                    {m.epistemicStatus === "unverified" && (
+                      <>
+                        <AlertCircle size={11} style={{ color: "var(--text-tertiary)" }} />
+                        <span>Offline guidance</span>
+                      </>
+                    )}
                   </div>
                 )}
 
@@ -463,6 +602,9 @@ export function UserGuideAssistant() {
                   }`}
                 >
                   {m.content}
+                  {status === "streaming" && m.id === activeStreamingId && (
+                    <span className={styles.streamingCursor} aria-hidden="true" />
+                  )}
                 </div>
 
                 {/* Action Cards */}
@@ -473,21 +615,37 @@ export function UserGuideAssistant() {
                         <button
                           key={act.id}
                           type="button"
-                          className={styles.actionCardButton}
+                          className={styles.actionCardStructured}
                           onClick={() => setShowSupportModal(true)}
                         >
-                          <span>{act.label}</span>
-                          <LifeBuoy size={16} style={{ color: "var(--accent)" }} />
+                          <span className={styles.actionCardCategory}>
+                            {act.category || "Human Support"}
+                          </span>
+                          <div className={styles.actionCardHeader}>
+                            <span>{act.label}</span>
+                            <LifeBuoy size={15} style={{ color: "var(--accent)" }} />
+                          </div>
+                          {act.description && (
+                            <p className={styles.actionCardDesc}>{act.description}</p>
+                          )}
                         </button>
                       ) : (
                         <Link
                           key={act.id}
                           href={act.targetUrl || "/start"}
-                          className={styles.actionCardButton}
+                          className={styles.actionCardStructured}
                           onClick={() => setIsOpen(false)}
                         >
-                          <span>{act.label}</span>
-                          <ExternalLink size={16} />
+                          <span className={styles.actionCardCategory}>
+                            {act.category || "Recommended Step"}
+                          </span>
+                          <div className={styles.actionCardHeader}>
+                            <span>{act.label}</span>
+                            <ArrowRight size={14} style={{ color: "var(--accent)" }} />
+                          </div>
+                          {act.description && (
+                            <p className={styles.actionCardDesc}>{act.description}</p>
+                          )}
                         </Link>
                       )
                     )}
@@ -578,19 +736,25 @@ export function UserGuideAssistant() {
               </div>
             ))}
 
-            {isLoading && (
-              <div
-                className={`${styles.messageContainer} ${styles.assistantContainer}`}
-              >
+            {/* Polished Activity Indicator */}
+            {isLoading &&
+              (status === "submitting" ||
+                status === "retrieving" ||
+                status === "generating") && (
                 <div
-                  className={`${styles.messageBubble} ${styles.assistantBubble}`}
-                  style={{ display: "flex", alignItems: "center", gap: 8 }}
+                  className={`${styles.messageContainer} ${styles.assistantContainer}`}
                 >
-                  <Loader2 size={16} className="animate-spin" />
-                  <span>Checking SkillOS knowledge…</span>
+                  <div className={styles.activityIndicator} role="status">
+                    <div className={styles.activityOrb} />
+                    <div className={styles.activityDots}>
+                      <span className={styles.statusDot} />
+                      <span className={styles.statusDot} />
+                      <span className={styles.statusDot} />
+                    </div>
+                    <span className={styles.activityText}>{statusMessage}</span>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
             {/* Suggestions Chips */}
             {!isLoading && suggestions.length > 0 && (
@@ -611,6 +775,18 @@ export function UserGuideAssistant() {
               </div>
             )}
           </div>
+
+          {/* Floating Scroll Down Pill */}
+          {showScrollPill && (
+            <button
+              type="button"
+              className={styles.scrollDownButton}
+              onClick={handleScrollToBottom}
+              aria-label="Scroll down to new response"
+            >
+              <span>↓ New response</span>
+            </button>
+          )}
 
           {/* Footer Input */}
           <div className={styles.inputFooter}>
