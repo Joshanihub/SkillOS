@@ -918,9 +918,18 @@ const AVAILABLE_CONNECTORS = [
 
 /** GET /api/mcp — Protocol Discovery & Gateway Health */
 export async function GET() {
-  const skillCount = process.env.DATABASE_URL
-    ? await prisma.skill.count().catch(() => (getAllSkills().length || 53))
-    : (getAllSkills().length || 53);
+  let skillCount: number | null = null;
+  if (process.env.DATABASE_URL) {
+    try {
+      skillCount = await prisma.skill.count();
+    } catch {
+      const fsSkills = await getAllSkills();
+      skillCount = fsSkills.length || 53;
+    }
+  } else {
+    const fsSkills = await getAllSkills();
+    skillCount = fsSkills.length || 53;
+  }
   const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
 
   return NextResponse.json({
