@@ -7,8 +7,9 @@ domain: Tourism & Hospitality
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: tourism,travel,hospitality,destination-management,sustainable-tourism,africa,cultural-heritage,ecotourism,travel-tech,aviation,visa-regulations,tourism-policy
+tags: tourism,travel,hospitality,destination-management,sustainable-tourism,cultural-heritage,ecotourism,travel-tech,aviation,visa-regulations,tourism-policy,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: tourism,travel,hospitality,ecotourism
 ---
 
 # Tourism Specialist — Skill Definition Standard v1.1
@@ -645,6 +646,7 @@ Expected Output:
 **Component 13 Metadata:**
 - Skill Author: SkillOS Labs Inc
 - License: Apache-2.0
+vertical_tags: tourism,travel,hospitality,ecotourism
 - SDS Version: 1.1
 - Last Updated: September 2026
 - Review Cycle: Quarterly (regulations and certifications change frequently)

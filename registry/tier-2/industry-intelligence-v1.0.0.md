@@ -7,7 +7,7 @@ domain: Cross-Industry
 status: stable
 temperature_mode: balanced
 access_level: ordinary
-tags: industry-intelligence,market-analysis,cross-vertical,regulatory-radar,competitive-intelligence,knowledge-synthesis,trend-analysis,africa,global
+tags: industry-intelligence,market-analysis,cross-vertical,regulatory-radar,competitive-intelligence,knowledge-synthesis,trend-analysis,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
 ---
 

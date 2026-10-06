@@ -7,8 +7,9 @@ domain: Energy, Power Systems & Utilities
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: energy,utilities,power-systems,renewable-energy,solar,microgrids,grid-codes,tariffs,battery-storage,substations,africa,decarbonization
+tags: energy,utilities,power-systems,renewable-energy,solar,microgrids,grid-codes,tariffs,battery-storage,substations,decarbonization,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: energy,renewables,utilities,power-systems
 ---
 
 # Energy & Power Systems Specialist — Skill Definition Standard v1.1

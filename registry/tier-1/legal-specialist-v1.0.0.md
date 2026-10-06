@@ -7,7 +7,8 @@ domain: Legal & Compliance
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: legal,contracts,compliance,regulatory,gdpr,jurisdiction,common-law,civil-law,corporate-law,ai-act,data-protection,africa,global
+tags: legal,contracts,compliance,regulatory,gdpr,jurisdiction,common-law,civil-law,corporate-law,ai-act,data-protection,global,africa,americas,europe,asia-pacific,mena
+vertical_tags: legal,compliance,data-protection,regulatory
 license: Apache-2.0
 ---
 

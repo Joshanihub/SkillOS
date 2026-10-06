@@ -7,8 +7,9 @@ domain: Hospitality & Guest Services
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: hospitality,hotels,restaurants,guest-services,food-service,accommodation,revenue-management,housekeeping,operations,customer-experience,africa,boutique-hotels,resorts
+tags: hospitality,hotels,restaurants,guest-services,food-service,accommodation,revenue-management,housekeeping,operations,customer-experience,boutique-hotels,resorts,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: hospitality,hotels,tourism,food-service
 ---
 
 # Hospitality Specialist — Skill Definition Standard v1.1
@@ -823,6 +824,7 @@ Expected Output:
 **Component 13 Metadata:**
 - Skill Author: SkillOS Labs Inc
 - License: Apache-2.0
+vertical_tags: hospitality,hotels,tourism,food-service
 - SDS Version: 1.1
 - Last Updated: September 2026
 - Review Cycle: Quarterly (regulations, brand standards, technology evolve rapidly)

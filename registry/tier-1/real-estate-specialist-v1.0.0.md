@@ -7,8 +7,9 @@ domain: Real Estate & Property Systems
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: real-estate,property,land-tenure,conveyancing,valuation,zoning,leases,cadastral,proptech,africa,title-deed,mortgage
+tags: real-estate,property,land-tenure,conveyancing,valuation,zoning,leases,cadastral,proptech,title-deed,mortgage,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: real-estate,property,proptech,valuation
 ---
 
 # Real Estate & Property Systems Specialist — Skill Definition Standard v1.1

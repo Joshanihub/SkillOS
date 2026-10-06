@@ -16,6 +16,7 @@ temperature_mode: precise
 confidence_threshold: 0.95
 dependencies: [security_principles]
 compatible_with: [software_architect, database_specialist, cybersecurity_specialist, judgment_engine]
+vertical_tags: fintech,payments,mobile-money,banking,compliance
 maintainer: community
 contributors: []
 ---

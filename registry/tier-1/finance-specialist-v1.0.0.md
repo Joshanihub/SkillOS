@@ -7,8 +7,9 @@ domain: Finance & Investment
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: finance,banking,investment,fintech,compliance,risk-management,financial-modeling,markets,africa,islamic-finance,mobile-money,capital-markets,regulatory-compliance
+tags: finance,banking,investment,fintech,compliance,risk-management,financial-modeling,markets,islamic-finance,mobile-money,capital-markets,regulatory-compliance,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: finance,banking,investment,capital-markets,compliance
 ---
 
 # Finance Specialist — Skill Definition Standard v1.1
@@ -469,6 +470,7 @@ Expected Output:
 **Component 13 Metadata:**
 - Skill Author: SkillOS Labs Inc
 - License: Apache-2.0
+vertical_tags: finance,banking,investment,capital-markets,compliance
 - SDS Version: 1.1
 - Last Updated: September 2026
 - Review Cycle: Quarterly (regulatory landscape changes)

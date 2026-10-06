@@ -7,8 +7,9 @@ domain: Manufacturing & Industrial Systems
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: manufacturing,industrial,lean,six-sigma,quality-control,iso-9001,predictive-maintenance,safety,osha,supply-chain,industry-4-0,automation,africa
+tags: manufacturing,industrial,lean,six-sigma,quality-control,iso-9001,predictive-maintenance,safety,osha,supply-chain,industry-4-0,automation,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: manufacturing,industrial,quality-control,automation
 ---
 
 # Manufacturing & Industrial Specialist — Skill Definition Standard v1.1
