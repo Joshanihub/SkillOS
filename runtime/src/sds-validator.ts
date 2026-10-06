@@ -14,24 +14,30 @@ import { ParsedSkill, SDSValidationError, SDSValidationResult } from "./types.js
 import { COMPONENT_LABELS } from "./sds-spec-generated.js";
 import {
   evaluateSDSRules,
+  evaluateSDSRulesAsync,
   SDSRuleEngine,
   defaultRuleEngine,
   SDSRuleFinding,
   RuleDefinition,
   RuleEvaluationContext,
   RuleEvaluatorFn,
+  SandboxResourceLimits,
+  SandboxedScriptOptions,
 } from "./sds-rule-engine.js";
 
 // Re-export constants, engine, and types
 export {
   COMPONENT_LABELS,
   evaluateSDSRules,
+  evaluateSDSRulesAsync,
   SDSRuleEngine,
   defaultRuleEngine,
   SDSRuleFinding,
   RuleDefinition,
   RuleEvaluationContext,
   RuleEvaluatorFn,
+  SandboxResourceLimits,
+  SandboxedScriptOptions,
 };
 
 // ─── Validate (non-throwing — for list/info use) ──────────────────────────────
