@@ -1,0 +1,143 @@
+﻿=== PHASE 0 CLOSE-OUT: ITEM 3 (health-scan) ===
+
+Commit: 4c9e16f  fix(health-scan): update canonical skill count from 50 to 53
+Status: Its own standalone commit. No other files changed.
+
+Were threshold changes intentional?
+  YES. The old thresholds (ok>=50, warn>=40) were meaningless relative to
+  the actual registry size. New thresholds reflect operational reality:
+    ok:   >= 53  (all 53 skills loaded - fully operational)
+    warn: >= 50  (3 skills missing - registry degraded but operable)
+    error: < 50  (registry critically incomplete)
+  Phase 4 will derive this dynamically from filesystem; this bridging fix
+  eliminates the false-ok that was being reported.
+
+
+=== PHASE 0 CLOSE-OUT: ITEM 5a — EXACT DRIFT LEDGER ===
+
+CORRECTION to earlier "16" and "codebase-audit in both families" claim.
+Evidence: direct heading inspection + content-audit.mjs output.
+
+ACTUAL DRIFT BREAKDOWN (18 skills with any non-canonical heading):
+
+Family A — em-dash separator (## Component N — Name):
+  3 skills: ml-ai-specialist, mobile-specialist, typescript-specialist
+  NOTE: Em-dash U+2014, NOT hyphen-minus. Earlier report called these
+  "dash-separator" but they use a different Unicode character.
+  Detection: All match via number_anchor (loader regex handles this).
+
+Family B — Old-name v1.0 (C6-C13 all renamed):
+  10 skills: alignment-guardian, codebase-audit-before-build, education,
+  energy, government, logistics, manufacturing, media, real-estate, retail
+  NOTE: codebase-audit is in tier-0, NOT tier-2 (earlier phase0 report
+  listed it as tier-2 — that was wrong).
+
+Family C — Mixed (C6 canonical, C7-C13 old-style names):
+  3 skills: finance-specialist, hospitality-specialist, tourism-specialist
+  These were listed in the earlier "12 old-name" count but are a distinct
+  sub-family (they adopted canonical C6 early but not C7-C13).
+
+Family D — Near-canonical (Checklist/Library suffix instead of Gates/Templates):
+  2 skills: react-expert-v1.0.1, frontend-specialist-v1.0.1
+  e.g. "Quality Gate Checklist" vs "Quality Gates"
+  These match via number_anchor AND name_anchor (Quality Gate prefix matches).
+
+TOTAL: 3 + 10 + 3 + 2 = 18 skills with any drift
+FULLY CANONICAL: 35 skills
+
+
+=== PHASE 0 CLOSE-OUT: ITEM 5b — COMPONENT COLUMNS MODEL ===
+
+component1-component13 are on model SkillDraft ONLY (schema.prisma lines 725-737).
+model Skill (lines 402-442) has NO component columns.
+
+Implication: the DB columns store in-progress drafts, not published skills.
+Published skills are stored as full markdown in Skill.content (line 416).
+Phase 1 DB migration scope is therefore: SkillDraft only.
+
+
+=== PHASE 0 CLOSE-OUT: ITEM 5c — SUBMIT/ROUTE.TS VS SDS-VALIDATOR.TS ===
+
+submit/route.ts runs its OWN validation — it does NOT call sds-validator.ts.
+Both use identical regex patterns. Rules differ in 3 ways:
+
+DIFF 1 — Label format (IMPORTANT for Phase 1 parity):
+  sds-validator.ts:  "Component 7 - Failure Mode Library"  (hyphen separator)
+  submit/route.ts:   "Component 7: Failure Mode Library"   (colon separator)
+  These are returned in different response fields (missing_components vs
+  missingComponents) to different audiences (MCP runtime vs HTTP API),
+  so they are intentionally different. Phase 1 spec must track BOTH label
+  formats per context.
+
+DIFF 2 — Component 1 handling:
+  submit/route.ts adds "Component 1: Frontmatter & Metadata" to componentsFound
+  if the submission has parseable frontmatter. sds-validator.ts does NOT
+  validate Component 1 at all (frontmatter is parsed separately by skill-loader).
+
+DIFF 3 — Soft warnings:
+  sds-validator.ts: checks skill.metadata.status (deprecated/experimental)
+    and validation_record_raw for "result: pending"
+  submit/route.ts: NO soft warnings — pure pass/fail structural gate only.
+
+BLOCKING BEHAVIOR: IDENTICAL. Both block on any missing component from C2-C13.
+REGEXES: IDENTICAL. Both use the same dual-OR pattern.
+
+
+=== PHASE 0 CLOSE-OUT: ITEM 4 — CONTENT AUDIT SUMMARY ===
+
+Canonical definition question: when the loader reports "Component 7 present"
+for a section titled "Input Calibration & Disambiguation", does the CONTENT
+actually satisfy the canonical C7 purpose (failure modes with remedies)?
+
+Signal-based audit results (2+ semantic signals = PASS):
+
+skill                     | C6 | C7 | C8 | C9 | C10| C11| C12| C13
+--------------------------|----|----|----|----|----|----|----|----|
+alignment_guardian        | OK | OK | !! | OK | !! | OK | !! | OK
+codebase_audit_before_build| OK | OK | !! | !! | !! | OK | OK | OK
+education_specialist      | !! | !! | OK | !! | !! | !! | !! | OK
+energy_specialist         | !! | !! | !! | !! | !! | !! | !! | OK
+finance_specialist        | OK | OK | OK | OK | !! | OK | OK | OK
+government_specialist     | !! | !! | !! | !! | !! | !! | !! | OK
+hospitality_specialist    | OK | OK | OK | OK | !! | OK | OK | OK
+logistics_specialist      | !! | !! | !! | !! | !! | !! | !! | OK
+manufacturing_specialist  | !! | !! | !! | !! | !! | !! | !! | OK
+media_specialist          | !! | !! | !! | !! | !! | !! | !! | OK
+real_estate_specialist    | !! | !! | !! | !! | !! | !! | !! | OK
+retail_specialist         | OK | !! | !! | !! | !! | !! | !! | OK
+tourism_specialist        | !! | !! | OK | OK | !! | OK | OK | OK
+
+KEY: OK = content satisfies canonical purpose (>=2 signals found)
+     !! = content DOES NOT satisfy canonical purpose (<2 signals)
+
+NOTABLE FINDINGS:
+1. C13 (Validation Record / Concrete Verification Tests):
+   ALL 13 skills PASS. The old name "Concrete Verification Tests" accurately
+   describes test scenarios. Content is semantically equivalent.
+
+2. C12 (Collaboration Contract / Continuous Evolution & Maintenance):
+   9 of 13 skills FAIL. "Continuous Evolution" content covers versioning
+   protocols and maintenance schedules — NOT handoff contracts, upstream/
+   downstream expectations, or chain integration. This is the most significant
+   semantic mismatch. The content is genuinely different from canonical C12.
+
+3. C11 (Safety Layer / Cross-Skill Synergies):
+   8 of 13 skills FAIL. "Cross-Skill Synergies" lists related skills but
+   does not address guardrails, escalation paths, or override procedures.
+   Significant semantic gap from canonical C11.
+
+4. C6 (Constraint Matrix / Constraints & Boundaries):
+   7 of 13 skills FAIL. Most old-name sections contain prohibition statements
+   ("Never...") but lack the structured matrix format. The content is partially
+   satisfying but sparse on structured constraint enumeration.
+
+5. C7 (Failure Mode Library / Input Calibration & Disambiguation):
+   8 of 13 skills FAIL. Input calibration questions are NOT failure modes with
+   remedies. This is the most semantically-mismatched component name.
+   The content is functionally useful but does not serve the canonical purpose.
+
+RECOMMENDATION (report only — no action until Joshua reviews):
+  The number-anchor detection is silently passing skills that are missing
+  critical safety and collaboration content. C11 and C12 semantic gaps are
+  the highest-risk findings. C7 gap (8 skills) means ~15% of the registry
+  lacks failure mode coverage where the loader reports it present.
