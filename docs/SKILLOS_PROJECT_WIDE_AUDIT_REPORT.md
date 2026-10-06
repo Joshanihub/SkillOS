@@ -93,8 +93,16 @@ This audit executed the permanent SkillOS project-wide truth synchronization pro
 
 ## 6. The One Decision Requiring Revisit as the System Grows
 
-### Direct Browser Web-LLM Execution vs. Hosted Inference Streaming
-As in-browser WebGPU and local small language models (e.g., Gemma 2B / WebLLM) mature, running initial skill validations directly inside the client's browser without external API calls will eliminate network latency and privacy concerns for non-technical users processing sensitive enterprise documents. Transitioning from server-hosted API inference to a client-side WebGPU execution engine with zero configuration will allow SkillOS to run completely offline on laptops and mobile devices.
+### Inference Portability & Execution Autonomy (Not a Binary WebGPU Switch)
+Rather than framing this as an inevitable binary migration from hosted APIs to client-side WebGPU, SkillOS treats inference portability as a dynamic capability tier:
+- **Decision Principle:** *SkillOS is inference-provider agnostic and execution-environment portable.* Write a skill once, execute it wherever requirements dictate.
+- **The Four Execution Modes:**
+  1. *Mode 1 (Deterministic):* Pure rule, schema, and manifest validation with zero LLM and zero network calls. The primary foundation of trust.
+  2. *Mode 2 (Local WebGPU):* Quantized in-browser inference (via `web-llm-engine.ts`) for lightweight classification, offline assistance, and zero-egress processing of sensitive documents.
+  3. *Mode 3 (Hosted):* Resilient multi-model cloud streaming (Gemini, Claude, GPT) with automated failover for deep synthesis and frontier reasoning.
+  4. *Mode 4 (Enterprise Private):* Customer-controlled VPC endpoints ensuring sensitive enterprise documents never touch third-party cloud models.
+- **Dynamic Inference Router (`inference-router.ts`):** Evaluates device hardware (WebGPU availability, thermal/memory limits), document confidentiality, and enterprise data policies in real-time.
+- **The Revisit Trigger:** As local small models (Gemma 2B, SmolLM), unified device memory, and WebGPU standardized runtime implementations mature across consumer laptops and mobile hardware, empirically measure when Mode 2 reaches enterprise reliability baselines before promoting it beyond lightweight assistance.
 
 ---
 

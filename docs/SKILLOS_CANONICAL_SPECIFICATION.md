@@ -65,6 +65,12 @@
 
 - **Provider Abstraction:** `ModelAdapter` interface implemented across Google Gemini, Anthropic, OpenAI, Mistral, and OpenRouter.
 - **Failover & Resilience:** `ResilientFallbackAdapter` automatically detects transient upstream 503 capacity limits or 429 rate limit spikes, performing exponential backoff and transparent failover.
+- **Inference Portability & Execution Autonomy (Four Execution Modes):**
+  1. *Mode 1 — Deterministic Execution:* Pure static schema, manifest, and contract validation. Zero LLM, zero network, 100% reproducible trust baseline.
+  2. *Mode 2 — Local WebGPU Execution:* In-browser quantized execution (e.g. Gemma 2B via `web-llm-engine.ts`) for lightweight classification, offline assistance, and zero-egress processing of sensitive documents.
+  3. *Mode 3 — Hosted Execution:* Resilient frontier model cloud inference across Gemini, Claude, and GPT with automatic capacity failover.
+  4. *Mode 4 — Enterprise Private Execution:* Direct routing to customer-controlled VPC endpoints where data never leaves the client's corporate perimeter.
+- **Dynamic Inference Router:** Evaluates task requirements, device WebGPU hardware capabilities, document sensitivity, and enterprise egress policies to select the optimal execution mode.
 - **SkillOS Guide Assistant:**
   - Backed by Google Gemini on the server side via `SKILLOSUSERGUIDE_API_KEY`.
   - Candidate model failover: `gemini-flash-latest` and `gemini-3.8-flash`.
