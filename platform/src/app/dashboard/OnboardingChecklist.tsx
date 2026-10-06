@@ -132,8 +132,8 @@ export function OnboardingChecklist({
       <ol className={styles.onboardingList}>
         <ChecklistItem
           complete={skillActivated}
-          title="Try your first skill with ChatGPT"
-          description="No setup or code needed. Pick a task and paste expert guidance into ChatGPT."
+          title="Try your first skill with AI"
+          description="No setup or code needed. Pick a task and paste expert guidance into your AI assistant."
           href="/start"
           linkLabel="Open quick guide"
           icon="✨"

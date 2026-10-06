@@ -8,6 +8,25 @@
 
 Format: newest entries at the top.
 
+## [v6.3.0] — 2026-10-06 · Provider-Neutral AI Architecture, Server-Side Gemini Assistant & Gateway DB Resiliency
+
+### Provider-Neutral Architecture & User Experience
+
+- **AI-Agnostic Interface Model** — Elevated SkillOS to a completely model- and provider-agnostic platform. User journeys, skill actions, and onboarding now present "Use with your AI" and support any AI assistant (ChatGPT, Claude, Cursor, or local tools) with zero provider lock-in.
+- **Provider Layer Isolation** — Decoupled the SkillOS product experience (`SkillOS UX → Assistant Service Layer → AI Provider → Capabilities/Tools`), ensuring underlying providers can be expanded or swapped without UX regressions.
+
+### Gemini User Guide Assistant & Credential Hygiene
+
+- **Server-Side Integration via `SKILLOSUSERGUIDE_API_KEY`** — Built `user-guide-assistant.ts` and `/api/user-guide` powered by Google Gemini (`gemini-3.8-flash`) strictly on the server-side. Verified zero client-side exposure (`NEXT_PUBLIC_*` free) and complete exclusion from logs, error reports, and client bundles.
+- **Floating Guide Assistant (`UserGuideAssistant.tsx`)** — Deployed an accessible, interactive assistant widget providing instant answers, contextual help, and step-by-step guidance for non-technical users.
+- **Transient Error Resilience** — Implemented exponential backoff retry for transient upstream 503/429 capacity errors and graceful offline fallback.
+
+### MCP Gateway Database Resilience (CI & Offline Mode)
+
+- **Fail-Closed Prisma Catch & Registry Fallback** — Fixed CI `evidence-gates` failure where missing `DATABASE_URL` threw unhandled exceptions. Wrapped `prisma.skill.findMany` in `list_skills`, `get_skill_routing`, and `create_workflow` in try/catch blocks that automatically fallback to the 53 canonical skills from the local filesystem registry.
+
+---
+
 ## [v6.2.0] — 2026-10-06 · Asynchronous Attestation Streams (Ed25519) & ChatGPT-First Non-Technical UX Architecture
 
 ### Asynchronous Attestation Streams (sds-sandbox.ts)

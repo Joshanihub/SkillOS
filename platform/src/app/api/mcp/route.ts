@@ -1043,28 +1043,42 @@ export async function POST(req: NextRequest) {
         const domain = typeof args.domain === "string" ? args.domain.toLowerCase() : undefined;
         const search = typeof args.search === "string" ? args.search.toLowerCase() : undefined;
 
-        const skills = await prisma.skill.findMany({
-          where: {
-            featureFlag: true,
-            status: { not: "deprecated" },
-            tier: tier !== undefined ? tier : undefined,
-            domain: domain ? { contains: domain, mode: "insensitive" } : undefined,
-            // P2-FIX note: test skill exclusion is handled post-query in the JS filter below.
-            // Prisma's NOT+startsWith generates a query that drops all rows on Neon Postgres
-            // when combined with other filters, so we filter in JS instead (see publicSkills).
-          },
-          select: {
-            skillName: true,
-            displayName: true,
-            version: true,
-            tier: true,
-            domain: true,
-            status: true,
-            accessLevel: true,
-            verticalTags: true,
-          },
-          orderBy: [{ tier: "asc" }, { skillName: "asc" }],
-        });
+        let skills: Array<{
+          skillName: string;
+          displayName: string;
+          version: string;
+          tier: number;
+          domain: string;
+          status: string;
+          accessLevel: string;
+          verticalTags: string | null;
+        }> = [];
+        try {
+          skills = await prisma.skill.findMany({
+            where: {
+              featureFlag: true,
+              status: { not: "deprecated" },
+              tier: tier !== undefined ? tier : undefined,
+              domain: domain ? { contains: domain, mode: "insensitive" } : undefined,
+              // P2-FIX note: test skill exclusion is handled post-query in the JS filter below.
+              // Prisma's NOT+startsWith generates a query that drops all rows on Neon Postgres
+              // when combined with other filters, so we filter in JS instead (see publicSkills).
+            },
+            select: {
+              skillName: true,
+              displayName: true,
+              version: true,
+              tier: true,
+              domain: true,
+              status: true,
+              accessLevel: true,
+              verticalTags: true,
+            },
+            orderBy: [{ tier: "asc" }, { skillName: "asc" }],
+          });
+        } catch {
+          skills = [];
+        }
 
         // Secondary filter: also strip any that slipped through with a trailing __ suffix
         let publicSkills = skills.filter(s => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
@@ -1547,11 +1561,28 @@ export async function POST(req: NextRequest) {
         }
 
         // 2. Fetch active skills from registry to guarantee recommended slugs exist
-        const allSkills = await prisma.skill.findMany({
-          where: { featureFlag: true, status: { not: "deprecated" } },
-          select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
-        });
-        const activeSkills = allSkills.filter((s) => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
+        let allSkills: Array<{ skillName: string; displayName: string; domain: string; tier: number; verticalTags: string | null }> = [];
+        try {
+          allSkills = await prisma.skill.findMany({
+            where: { featureFlag: true, status: { not: "deprecated" } },
+            select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
+          });
+        } catch {
+          allSkills = [];
+        }
+        let activeSkills = allSkills.filter((s) => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
+        if (activeSkills.length === 0) {
+          const fsSkills = await getAllSkills();
+          activeSkills = fsSkills
+            .filter((s) => s.status !== "deprecated" && !s.skillName.startsWith("__") && !s.skillName.endsWith("__"))
+            .map((s) => ({
+              skillName: s.skillName,
+              displayName: s.displayName,
+              domain: s.domain,
+              tier: s.tier,
+              verticalTags: [s.vertical, ...(s.tags || [])].filter(Boolean).join(", "),
+            }));
+        }
 
         // Domain synonym & keyword mapping
         const domainSynonyms: Record<string, string[]> = {
@@ -1966,12 +1997,21 @@ export async function POST(req: NextRequest) {
         if (task.length < 10 || task.length > 4_000) {
           return toolError(id, "INVALID_INPUT", "task must be between 10 and 4,000 characters.", 400);
         }
-        const skillCatalog = await prisma.skill.findMany({
-          where: { featureFlag: true, status: { not: "deprecated" } },
-          select: { skillName: true, displayName: true, domain: true },
-          orderBy: [{ tier: "asc" }, { skillName: "asc" }],
-          take: 80,
-        });
+        let skillCatalog: Array<{ skillName: string; displayName: string; domain: string }> = [];
+        try {
+          skillCatalog = await prisma.skill.findMany({
+            where: { featureFlag: true, status: { not: "deprecated" } },
+            select: { skillName: true, displayName: true, domain: true },
+            orderBy: [{ tier: "asc" }, { skillName: "asc" }],
+            take: 80,
+          });
+        } catch {
+          skillCatalog = [];
+        }
+        if (skillCatalog.length === 0) {
+          const fsSkills = await getAllSkills();
+          skillCatalog = fsSkills.map((s) => ({ skillName: s.skillName, displayName: s.displayName, domain: s.domain }));
+        }
         try {
           const { designWorkflow } = await import("@/lib/workflow-designer");
           const proposal = await designWorkflow({ task, catalog: skillCatalog, model, userId: caller.userId });
@@ -3283,11 +3323,28 @@ export async function POST(req: NextRequest) {
         }
 
         // 2. Fetch active skills from registry to guarantee recommended slugs exist
-        const allSkills = await prisma.skill.findMany({
-          where: { featureFlag: true, status: { not: "deprecated" } },
-          select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
-        });
-        const activeSkills = allSkills.filter((s) => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
+        let allSkills: Array<{ skillName: string; displayName: string; domain: string; tier: number; verticalTags: string | null }> = [];
+        try {
+          allSkills = await prisma.skill.findMany({
+            where: { featureFlag: true, status: { not: "deprecated" } },
+            select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
+          });
+        } catch {
+          allSkills = [];
+        }
+        let activeSkills = allSkills.filter((s) => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
+        if (activeSkills.length === 0) {
+          const fsSkills = await getAllSkills();
+          activeSkills = fsSkills
+            .filter((s) => s.status !== "deprecated" && !s.skillName.startsWith("__") && !s.skillName.endsWith("__"))
+            .map((s) => ({
+              skillName: s.skillName,
+              displayName: s.displayName,
+              domain: s.domain,
+              tier: s.tier,
+              verticalTags: [s.vertical, ...(s.tags || [])].filter(Boolean).join(", "),
+            }));
+        }
 
         // Domain synonym & keyword mapping
         const domainSynonyms: Record<string, string[]> = {
@@ -3702,12 +3759,21 @@ export async function POST(req: NextRequest) {
         if (task.length < 10 || task.length > 4_000) {
           return toolError(id, "INVALID_INPUT", "task must be between 10 and 4,000 characters.", 400);
         }
-        const skillCatalog = await prisma.skill.findMany({
-          where: { featureFlag: true, status: { not: "deprecated" } },
-          select: { skillName: true, displayName: true, domain: true },
-          orderBy: [{ tier: "asc" }, { skillName: "asc" }],
-          take: 80,
-        });
+        let skillCatalog: Array<{ skillName: string; displayName: string; domain: string }> = [];
+        try {
+          skillCatalog = await prisma.skill.findMany({
+            where: { featureFlag: true, status: { not: "deprecated" } },
+            select: { skillName: true, displayName: true, domain: true },
+            orderBy: [{ tier: "asc" }, { skillName: "asc" }],
+            take: 80,
+          });
+        } catch {
+          skillCatalog = [];
+        }
+        if (skillCatalog.length === 0) {
+          const fsSkills = await getAllSkills();
+          skillCatalog = fsSkills.map((s) => ({ skillName: s.skillName, displayName: s.displayName, domain: s.domain }));
+        }
         try {
           const { designWorkflow } = await import("@/lib/workflow-designer");
           const proposal = await designWorkflow({ task, catalog: skillCatalog, model, userId: caller.userId });

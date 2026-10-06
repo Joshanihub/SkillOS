@@ -88,6 +88,22 @@ test("GeminiAdapter instantiates with gemini-3.8-flash default", () => {
   assert.equal(typeof adapter.isConfigured(), "boolean");
 });
 
+test("GeminiAdapter recognizes SKILLOSUSERGUIDE_API_KEY as configured credential", () => {
+  const origGuide = process.env.SKILLOSUSERGUIDE_API_KEY;
+  const origGemini = process.env.GEMINI_API_KEY;
+  try {
+    delete process.env.GEMINI_API_KEY;
+    process.env.SKILLOSUSERGUIDE_API_KEY = "test-sk-guide-valid-format-key";
+    const adapter = new GeminiAdapter();
+    assert.equal(adapter.isConfigured(), true);
+  } finally {
+    if (origGuide !== undefined) process.env.SKILLOSUSERGUIDE_API_KEY = origGuide;
+    else delete process.env.SKILLOSUSERGUIDE_API_KEY;
+    if (origGemini !== undefined) process.env.GEMINI_API_KEY = origGemini;
+    else delete process.env.GEMINI_API_KEY;
+  }
+});
+
 test("MistralAdapter instantiates with mistral-large default", () => {
   const adapter = new MistralAdapter();
   assert.equal(adapter.provider, "mistral");

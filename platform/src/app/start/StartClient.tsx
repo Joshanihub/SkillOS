@@ -317,9 +317,9 @@ Platform Status: Operational`;
             <div className={styles.cardGrid}>
               <div className={`${styles.goalCard} ${styles.goalCardSelected}`}>
                 <div className={styles.goalIcon}>⚡</div>
-                <div className={styles.goalTitle}>Option 1: Paste into ChatGPT or Claude</div>
+                <div className={styles.goalTitle}>Option 1: Use in your AI Assistant</div>
                 <p className={styles.goalDesc}>
-                  <strong>Fastest (10 seconds):</strong> We format the expert blueprint for you. Just click Copy, paste it into ChatGPT, and start chatting.
+                  <strong>Fastest (10 seconds):</strong> We format the expert blueprint for you. Just click Copy, paste it into ChatGPT, Claude, or your preferred AI, and start working.
                 </p>
                 <div style={{ marginTop: "auto", paddingTop: "var(--space-4)" }}>
                   <button
@@ -327,7 +327,7 @@ Platform Status: Operational`;
                     className={styles.copyButton}
                     onClick={() => setCurrentStep(4)}
                   >
-                    Continue with ChatGPT <ArrowRight size={14} />
+                    Continue with AI Assistant <ArrowRight size={14} />
                   </button>
                 </div>
               </div>
@@ -401,6 +401,15 @@ Platform Status: Operational`;
                   className={styles.secondaryButton}
                 >
                   2. Open ChatGPT <ArrowSquareOut size={16} />
+                </a>
+
+                <a
+                  href="https://claude.ai"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.secondaryButton}
+                >
+                  Open Claude <ArrowSquareOut size={16} />
                 </a>
 
                 <button

@@ -152,7 +152,7 @@ export default async function HomePage() {
             </div>
 
             <div className="hero__proof">
-              <span>Works with ChatGPT & Claude</span>
+              <span>Works with any AI tool</span>
               <span>·</span>
               <span>No setup required</span>
               <span>·</span>

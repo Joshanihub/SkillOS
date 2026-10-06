@@ -155,9 +155,9 @@ OPERATING PRINCIPLES:
           color: "#fff",
           fontWeight: 650,
         }}
-        id="btn-use-with-chatgpt"
+        id="btn-use-with-ai"
       >
-        <Sparkle size={16} weight="fill" /> Use with ChatGPT
+        <Sparkle size={16} weight="fill" /> Use with your AI
       </button>
 
       <button type="button" onClick={readSpecification} className="btn btn--secondary">
@@ -275,9 +275,9 @@ OPERATING PRINCIPLES:
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Robot size={22} weight="duotone" style={{ color: "var(--accent)" }} />
+                <Sparkle size={22} weight="duotone" style={{ color: "var(--accent)" }} />
                 <h2 id="chatgpt-modal-title" style={{ fontSize: "1.25rem", margin: 0, color: "var(--text-primary)" }}>
-                  Use with ChatGPT in 3 Steps
+                  Use with your AI in 3 Steps
                 </h2>
               </div>
               <button
@@ -297,7 +297,7 @@ OPERATING PRINCIPLES:
             </div>
 
             <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", lineHeight: 1.5, marginBottom: "1.25rem" }}>
-              This gives ChatGPT the exact knowledge, quality checks, and professional rules of a senior{" "}
+              This equips your AI (ChatGPT, Claude, Cursor, or any assistant) with the exact guidelines, checks, and expertise of a senior{" "}
               <strong>{readableName}</strong>.
             </p>
 
@@ -327,17 +327,28 @@ OPERATING PRINCIPLES:
             {/* Step 2 */}
             <div style={{ marginBottom: "1rem", padding: "12px", background: "var(--surface-1)", borderRadius: "var(--radius-md)" }}>
               <div style={{ fontWeight: 650, fontSize: "0.875rem", marginBottom: "0.5rem", color: "var(--text-primary)" }}>
-                Step 2: Open ChatGPT or Claude
+                Step 2: Open your AI Assistant
               </div>
-              <a
-                href="https://chatgpt.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn--secondary"
-                style={{ width: "100%", justifyContent: "center", textDecoration: "none" }}
-              >
-                Open ChatGPT in new tab <ArrowSquareOut size={16} />
-              </a>
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                <a
+                  href="https://chatgpt.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn--secondary"
+                  style={{ flex: 1, justifyContent: "center", textDecoration: "none", minWidth: "140px" }}
+                >
+                  Open ChatGPT <ArrowSquareOut size={16} />
+                </a>
+                <a
+                  href="https://claude.ai"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn--secondary"
+                  style={{ flex: 1, justifyContent: "center", textDecoration: "none", minWidth: "140px" }}
+                >
+                  Open Claude <ArrowSquareOut size={16} />
+                </a>
+              </div>
             </div>
 
             {/* Step 3 */}
