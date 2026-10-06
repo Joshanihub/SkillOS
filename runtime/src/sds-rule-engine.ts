@@ -21,16 +21,28 @@ import { WARN_RULES, SDS_COMPONENT_HEADERS, COMPONENT_LABELS } from "./sds-spec-
 import {
   executeInWorkerThread,
   createSandboxedEvaluator,
+  createPooledSandboxEvaluator,
+  WarmSandboxPool,
+  getDefaultSandboxPool,
+  shutdownDefaultSandboxPool,
   SandboxResourceLimits,
   SandboxedScriptOptions,
+  SandboxPoolOptions,
+  PoolStats,
 } from "./sds-sandbox.js";
 
 // Re-export sandbox types and runners
 export {
   executeInWorkerThread,
   createSandboxedEvaluator,
+  createPooledSandboxEvaluator,
+  WarmSandboxPool,
+  getDefaultSandboxPool,
+  shutdownDefaultSandboxPool,
   SandboxResourceLimits,
   SandboxedScriptOptions,
+  SandboxPoolOptions,
+  PoolStats,
 };
 
 // ─── Interfaces & Types ───────────────────────────────────────────────────────
@@ -266,6 +278,18 @@ export class SDSRuleEngine {
    */
   public registerSandboxedScript(type: string, options: SandboxedScriptOptions): void {
     this.registerEvaluator(type, createSandboxedEvaluator(options));
+  }
+
+  /**
+   * Registers an isolated sandboxed script backed by a warm persistent worker pool.
+   * Workers are automatically recycled after N executions to prevent memory drift.
+   */
+  public registerPooledSandboxedScript(
+    type: string,
+    options: SandboxedScriptOptions & SandboxPoolOptions,
+    pool?: WarmSandboxPool
+  ): void {
+    this.registerEvaluator(type, createPooledSandboxEvaluator(options, pool));
   }
 
   /**

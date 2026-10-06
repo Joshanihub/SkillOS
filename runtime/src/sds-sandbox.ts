@@ -288,3 +288,505 @@ export function createSandboxedEvaluator(options: SandboxedScriptOptions): RuleE
     }
   };
 }
+
+// ─── Warm Persistent Sandbox Pool & Worker Recycling ─────────────────────────
+
+export interface SandboxPoolOptions extends SandboxResourceLimits {
+  /** Minimum number of warm persistent workers to maintain ready (default: 2) */
+  minWorkers?: number;
+  /** Maximum number of concurrent workers allowed in the pool (default: 4) */
+  maxWorkers?: number;
+  /** Number of task executions before a worker is recycled and replaced (default: 25) */
+  maxExecutionsBeforeRecycle?: number;
+}
+
+export interface PoolStats {
+  totalWorkers: number;
+  idleWorkers: number;
+  activeWorkers: number;
+  queuedTasks: number;
+  totalExecutions: number;
+  recycledWorkers: number;
+}
+
+interface QueuedTask {
+  taskId: string;
+  rule: RuleDefinition;
+  context: RuleEvaluationContext;
+  script: string;
+  timeoutMs: number;
+  resolve: (findings: SDSRuleFinding[]) => void;
+}
+
+interface PooledWorkerEntry {
+  id: number;
+  worker: Worker;
+  executionCount: number;
+  isBusy: boolean;
+  currentTask: {
+    taskId: string;
+    rule: RuleDefinition;
+    timer: NodeJS.Timeout;
+    resolve: (findings: SDSRuleFinding[]) => void;
+  } | null;
+}
+
+function createPoolWorkerCode(): string {
+  return `
+    import { parentPort } from "node:worker_threads";
+
+    // Cleanse environment - remove dangerous primitives from global scope
+    delete globalThis.process;
+    delete globalThis.fetch;
+    delete globalThis.WebSocket;
+
+    parentPort.on("message", (msg) => {
+      if (!msg || typeof msg !== "object") return;
+      if (msg.type === "SHUTDOWN") {
+        return;
+      }
+      if (msg.type === "EXECUTE") {
+        const { taskId, rule, serializableContext, script } = msg;
+        try {
+          const context = {
+            rawContent: serializableContext.rawContent,
+            sections: new Map(Object.entries(serializableContext.sections)),
+            parsedSkill: serializableContext.parsedSkill,
+          };
+
+          const evaluator = (0, eval)("(" + script + ")");
+          if (typeof evaluator !== "function") {
+            throw new Error("Sandboxed script must evaluate to a function: (rule, context) => findings");
+          }
+
+          const findings = evaluator(rule, context);
+
+          Promise.resolve(findings).then((resolved) => {
+            parentPort.postMessage({
+              taskId,
+              status: "ok",
+              findings: Array.isArray(resolved) ? resolved : []
+            });
+          }).catch((err) => {
+            parentPort.postMessage({
+              taskId,
+              status: "error",
+              message: err?.message || String(err)
+            });
+          });
+        } catch (err) {
+          parentPort.postMessage({
+            taskId,
+            status: "error",
+            message: err?.message || String(err)
+          });
+        }
+      }
+    });
+  `;
+}
+
+/**
+ * Warm persistent sandbox pool managing worker threads with automatic recycling
+ * after N executions, hard CPU timeout watchdogs, and memory exhaustion boundaries.
+ */
+export class WarmSandboxPool {
+  private readonly minWorkers: number;
+  private readonly maxWorkers: number;
+  private readonly maxExecutionsBeforeRecycle: number;
+  private readonly defaultTimeoutMs: number;
+  private readonly maxMemoryMb: number;
+
+  private workers: PooledWorkerEntry[] = [];
+  private pendingQueue: QueuedTask[] = [];
+  private workerSeq = 0;
+  private taskSeq = 0;
+  private isTerminated = false;
+  private stats: { totalExecutions: number; recycledWorkers: number } = {
+    totalExecutions: 0,
+    recycledWorkers: 0,
+  };
+
+  constructor(options: SandboxPoolOptions = {}) {
+    this.minWorkers = Math.max(1, options.minWorkers ?? 2);
+    this.maxWorkers = Math.max(this.minWorkers, options.maxWorkers ?? 4);
+    this.maxExecutionsBeforeRecycle = Math.max(1, options.maxExecutionsBeforeRecycle ?? 25);
+    this.defaultTimeoutMs = options.timeoutMs ?? 500;
+    this.maxMemoryMb = options.maxMemoryMb ?? 32;
+
+    this.ensureWarmWorkers();
+  }
+
+  private ensureWarmWorkers(): void {
+    while (!this.isTerminated && this.workers.length < this.minWorkers) {
+      this.spawnWorker();
+    }
+  }
+
+  private spawnWorker(): PooledWorkerEntry {
+    const id = ++this.workerSeq;
+    const workerCode = createPoolWorkerCode();
+    const worker = new Worker(workerCode, {
+      eval: true,
+      resourceLimits: {
+        maxOldGenerationSizeMb: this.maxMemoryMb,
+      },
+    });
+
+    const entry: PooledWorkerEntry = {
+      id,
+      worker,
+      executionCount: 0,
+      isBusy: false,
+      currentTask: null,
+    };
+
+    worker.on("message", (msg: { taskId: string; status: string; findings?: SDSRuleFinding[]; message?: string }) => {
+      if (!entry.currentTask || msg.taskId !== entry.currentTask.taskId) return;
+      const task = entry.currentTask;
+      clearTimeout(task.timer);
+      entry.currentTask = null;
+      this.stats.totalExecutions++;
+      entry.executionCount++;
+
+      if (msg.status === "ok") {
+        task.resolve(msg.findings || []);
+      } else {
+        task.resolve([
+          {
+            ruleId: task.rule.id,
+            componentKey: task.rule.componentKey,
+            componentLabel: task.rule.componentLabel,
+            severity: "error",
+            message: `RULE_CRASH: Sandboxed rule '${task.rule.id}' failed in pooled worker: ${msg.message || "Unknown error"}`,
+          },
+        ]);
+      }
+
+      this.onWorkerTaskComplete(entry);
+    });
+
+    worker.on("error", (err: Error) => {
+      if (!entry.currentTask) return;
+      const task = entry.currentTask;
+      clearTimeout(task.timer);
+      entry.currentTask = null;
+      this.stats.totalExecutions++;
+
+      const isOOM = err.message.includes("JS heap out of memory") || err.message.includes("memory limit");
+      task.resolve([
+        {
+          ruleId: task.rule.id,
+          componentKey: task.rule.componentKey,
+          componentLabel: task.rule.componentLabel,
+          severity: "error",
+          message: isOOM
+            ? `RULE_OOM: Sandboxed rule '${task.rule.id}' exceeded memory ceiling of ${this.maxMemoryMb}MB. Worker terminated.`
+            : `RULE_CRASH: Sandboxed pooled worker error on rule '${task.rule.id}': ${err.message}`,
+        },
+      ]);
+
+      this.retireAndReplaceWorker(entry);
+    });
+
+    worker.on("exit", (code: number) => {
+      if (entry.currentTask) {
+        const task = entry.currentTask;
+        clearTimeout(task.timer);
+        entry.currentTask = null;
+        task.resolve([
+          {
+            ruleId: task.rule.id,
+            componentKey: task.rule.componentKey,
+            componentLabel: task.rule.componentLabel,
+            severity: "error",
+            message: `RULE_CRASH: Sandboxed pooled worker exited unexpectedly with code ${code}.`,
+          },
+        ]);
+      }
+      this.removeWorker(entry);
+    });
+
+    this.workers.push(entry);
+    worker.unref();
+    return entry;
+  }
+
+  private onWorkerTaskComplete(entry: PooledWorkerEntry): void {
+    if (this.isTerminated) {
+      this.retireWorker(entry);
+      return;
+    }
+
+    if (entry.executionCount >= this.maxExecutionsBeforeRecycle) {
+      // Recycle: terminate worker and spawn a fresh replacement to ensure pristine isolate heap
+      this.retireAndReplaceWorker(entry);
+    } else {
+      entry.isBusy = false;
+      entry.worker.unref();
+      this.dispatchNext();
+    }
+  }
+
+  private retireAndReplaceWorker(entry: PooledWorkerEntry): void {
+    this.removeWorker(entry);
+    this.stats.recycledWorkers++;
+    entry.worker.unref();
+    entry.worker.terminate().catch(() => {});
+
+    if (!this.isTerminated && this.workers.length < this.minWorkers) {
+      this.spawnWorker();
+    }
+    this.dispatchNext();
+  }
+
+  private retireWorker(entry: PooledWorkerEntry): void {
+    this.removeWorker(entry);
+    this.stats.recycledWorkers++;
+    entry.worker.unref();
+    entry.worker.terminate().catch(() => {});
+  }
+
+  private removeWorker(entry: PooledWorkerEntry): void {
+    const idx = this.workers.indexOf(entry);
+    if (idx !== -1) {
+      this.workers.splice(idx, 1);
+    }
+  }
+
+  private dispatchNext(): void {
+    if (this.isTerminated || this.pendingQueue.length === 0) return;
+
+    // Find first idle worker
+    let idleWorker = this.workers.find((w) => !w.isBusy);
+
+    // If no idle worker and capacity allows, spawn a new worker up to maxWorkers
+    if (!idleWorker && this.workers.length < this.maxWorkers) {
+      idleWorker = this.spawnWorker();
+    }
+
+    if (!idleWorker) return;
+
+    const task = this.pendingQueue.shift();
+    if (!task) return;
+
+    this.assignTaskToWorker(idleWorker, task);
+  }
+
+  private assignTaskToWorker(entry: PooledWorkerEntry, task: QueuedTask): void {
+    entry.isBusy = true;
+    entry.worker.ref();
+
+    const timer = setTimeout(() => {
+      if (entry.currentTask && entry.currentTask.taskId === task.taskId) {
+        const runningTask = entry.currentTask;
+        entry.currentTask = null;
+        this.stats.totalExecutions++;
+        runningTask.resolve([
+          {
+            ruleId: runningTask.rule.id,
+            componentKey: runningTask.rule.componentKey,
+            componentLabel: runningTask.rule.componentLabel,
+            severity: "error",
+            message: `RULE_TIMEOUT: Sandboxed rule '${runningTask.rule.id}' exceeded maximum CPU runtime of ${task.timeoutMs}ms in pooled worker. Worker terminated and recycled.`,
+          },
+        ]);
+        this.retireAndReplaceWorker(entry);
+      }
+    }, task.timeoutMs);
+
+    entry.currentTask = {
+      taskId: task.taskId,
+      rule: task.rule,
+      timer,
+      resolve: task.resolve,
+    };
+
+    const serializableContext = {
+      rawContent: task.context.rawContent,
+      sections: Object.fromEntries(task.context.sections.entries()),
+      parsedSkill: task.context.parsedSkill,
+    };
+
+    entry.worker.postMessage({
+      type: "EXECUTE",
+      taskId: task.taskId,
+      rule: task.rule,
+      serializableContext,
+      script: task.script,
+    });
+  }
+
+  /**
+   * Executes a sandboxed rule script inside an isolated pooled worker thread.
+   */
+  public execute(
+    rule: RuleDefinition,
+    context: RuleEvaluationContext,
+    script: string,
+    limits: SandboxResourceLimits = {}
+  ): Promise<SDSRuleFinding[]> {
+    if (this.isTerminated) {
+      return Promise.resolve([
+        {
+          ruleId: rule.id,
+          componentKey: rule.componentKey,
+          componentLabel: rule.componentLabel,
+          severity: "error",
+          message: `RULE_CRASH: Sandbox pool has been terminated. Cannot execute rule '${rule.id}'.`,
+        },
+      ]);
+    }
+
+    const timeoutMs = limits.timeoutMs ?? this.defaultTimeoutMs;
+    const taskId = `task_${++this.taskSeq}_${Date.now()}`;
+
+    return new Promise((resolve) => {
+      const task: QueuedTask = {
+        taskId,
+        rule,
+        context,
+        script,
+        timeoutMs,
+        resolve,
+      };
+
+      // Check if an idle worker is immediately available
+      let idleWorker = this.workers.find((w) => !w.isBusy);
+      if (!idleWorker && this.workers.length < this.maxWorkers) {
+        idleWorker = this.spawnWorker();
+      }
+
+      if (idleWorker) {
+        this.assignTaskToWorker(idleWorker, task);
+      } else {
+        this.pendingQueue.push(task);
+      }
+    });
+  }
+
+  /**
+   * Returns runtime statistics of the sandbox pool.
+   */
+  public getStats(): PoolStats {
+    const activeWorkers = this.workers.filter((w) => w.isBusy).length;
+    return {
+      totalWorkers: this.workers.length,
+      idleWorkers: this.workers.length - activeWorkers,
+      activeWorkers,
+      queuedTasks: this.pendingQueue.length,
+      totalExecutions: this.stats.totalExecutions,
+      recycledWorkers: this.stats.recycledWorkers,
+    };
+  }
+
+  /**
+   * Waits for all pending tasks and currently active workers to complete,
+   * then terminates all workers gracefully.
+   */
+  public async drain(): Promise<void> {
+    this.isTerminated = true;
+
+    // Reject queued tasks
+    while (this.pendingQueue.length > 0) {
+      const t = this.pendingQueue.shift();
+      if (t) {
+        t.resolve([
+          {
+            ruleId: t.rule.id,
+            componentKey: t.rule.componentKey,
+            componentLabel: t.rule.componentLabel,
+            severity: "error",
+            message: `RULE_CRASH: Sandbox pool drained before task could be executed.`,
+          },
+        ]);
+      }
+    }
+
+    // Wait until all workers finish active tasks
+    while (this.workers.some((w) => w.isBusy)) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+
+    // Terminate all workers
+    const terminations = this.workers.map((w) => w.worker.terminate().catch(() => {}));
+    await Promise.all(terminations);
+    this.workers = [];
+  }
+
+  /**
+   * Immediately terminates all workers and aborts pending tasks.
+   */
+  public async terminate(): Promise<void> {
+    this.isTerminated = true;
+
+    // Reject queued tasks
+    while (this.pendingQueue.length > 0) {
+      const t = this.pendingQueue.shift();
+      if (t) {
+        t.resolve([
+          {
+            ruleId: t.rule.id,
+            componentKey: t.rule.componentKey,
+            componentLabel: t.rule.componentLabel,
+            severity: "error",
+            message: `RULE_CRASH: Sandbox pool forcefully terminated.`,
+          },
+        ]);
+      }
+    }
+
+    // Terminate all workers
+    const terminations = this.workers.map((w) => {
+      if (w.currentTask) {
+        clearTimeout(w.currentTask.timer);
+        w.currentTask.resolve([
+          {
+            ruleId: w.currentTask.rule.id,
+            componentKey: w.currentTask.rule.componentKey,
+            componentLabel: w.currentTask.rule.componentLabel,
+            severity: "error",
+            message: `RULE_CRASH: Sandboxed worker terminated during pool shutdown.`,
+          },
+        ]);
+      }
+      return w.worker.terminate().catch(() => {});
+    });
+
+    await Promise.all(terminations);
+    this.workers = [];
+  }
+}
+
+// ─── Default Shared Sandbox Pool Singleton ───────────────────────────────────
+
+let defaultSharedPool: WarmSandboxPool | null = null;
+
+export function getDefaultSandboxPool(options?: SandboxPoolOptions): WarmSandboxPool {
+  if (!defaultSharedPool) {
+    defaultSharedPool = new WarmSandboxPool(options);
+  }
+  return defaultSharedPool;
+}
+
+export async function shutdownDefaultSandboxPool(): Promise<void> {
+  if (defaultSharedPool) {
+    const pool = defaultSharedPool;
+    defaultSharedPool = null;
+    await pool.drain();
+  }
+}
+
+/**
+ * Creates an asynchronous RuleEvaluatorFn backed by a warm persistent worker pool.
+ */
+export function createPooledSandboxEvaluator(
+  options: SandboxedScriptOptions & SandboxPoolOptions,
+  pool?: WarmSandboxPool
+): RuleEvaluatorFn {
+  const activePool = pool ?? getDefaultSandboxPool(options);
+
+  return async (rule: RuleDefinition, context: RuleEvaluationContext) => {
+    return activePool.execute(rule, context, options.script, options);
+  };
+}

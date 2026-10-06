@@ -14,6 +14,8 @@ import test from "node:test";
 import {
   executeInWorkerThread,
   executeInVmContext,
+  WarmSandboxPool,
+  createPooledSandboxEvaluator,
 } from "../sds-sandbox.js";
 import {
   SDSRuleEngine,
@@ -252,4 +254,243 @@ test("sandbox: engine integration with registerSandboxedScript and evaluateRules
   assert.equal(findings.length, 1);
   assert.equal(findings[0].ruleId, "rule_strict_lag");
   assert.ok(findings[0].message.includes("exceeds allowed limit of 100ms"));
+});
+
+test("sandbox pool: evaluates multiple tasks across warm persistent workers with high throughput", async () => {
+  const pool = new WarmSandboxPool({
+    minWorkers: 2,
+    maxWorkers: 3,
+    maxExecutionsBeforeRecycle: 10,
+    timeoutMs: 1000,
+  });
+
+  try {
+    const validScript = `
+      function evaluate(rule, context) {
+        const identity = context.sections.get("identity") || "";
+        if (!identity.includes("consensus")) {
+          return [{ ruleId: rule.id, severity: "error", message: "Missing consensus keyword" }];
+        }
+        return [];
+      }
+    `;
+
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_pool_consensus",
+      type: "sandboxed_script",
+      severity: "error",
+      description: "Check consensus keyword.",
+    };
+
+    // Run 6 concurrent evaluations through the warm pool
+    const tasks = Array.from({ length: 6 }, () =>
+      pool.execute(rule, context, validScript)
+    );
+
+    const results = await Promise.all(tasks);
+
+    for (const findings of results) {
+      assert.equal(findings.length, 0);
+    }
+
+    const stats = pool.getStats();
+    assert.equal(stats.totalExecutions, 6);
+    assert.ok(stats.totalWorkers >= 2);
+  } finally {
+    await pool.drain();
+  }
+});
+
+test("sandbox pool: automatically recycles workers after N executions to prevent memory accumulation", async () => {
+  const pool = new WarmSandboxPool({
+    minWorkers: 1,
+    maxWorkers: 2,
+    maxExecutionsBeforeRecycle: 3, // Low threshold to force recycling
+    timeoutMs: 1000,
+  });
+
+  try {
+    const simpleScript = `
+      function evaluate(rule, context) {
+        return [];
+      }
+    `;
+
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_recycle_test",
+      type: "sandboxed_script",
+      severity: "info",
+      description: "Recycle test rule.",
+    };
+
+    // Run 7 sequential executions: should trigger at least 2 worker recycles
+    for (let i = 0; i < 7; i++) {
+      const findings = await pool.execute(rule, context, simpleScript);
+      assert.equal(findings.length, 0);
+    }
+
+    const stats = pool.getStats();
+    assert.equal(stats.totalExecutions, 7);
+    assert.ok(
+      stats.recycledWorkers >= 2,
+      `Expected at least 2 recycles for 7 jobs with threshold 3, got: ${stats.recycledWorkers}`
+    );
+  } finally {
+    await pool.drain();
+  }
+});
+
+test("sandbox pool: terminates infinite loop with RULE_TIMEOUT and recovers pool for next tasks", async () => {
+  const pool = new WarmSandboxPool({
+    minWorkers: 1,
+    maxWorkers: 2,
+    maxExecutionsBeforeRecycle: 10,
+    timeoutMs: 150,
+  });
+
+  try {
+    const runawayScript = `
+      function evaluate(rule, context) {
+        while (true) {}
+        return [];
+      }
+    `;
+
+    const healthyScript = `
+      function evaluate(rule, context) {
+        return [];
+      }
+    `;
+
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const timeoutRule: RuleDefinition = {
+      id: "rule_pool_loop",
+      type: "sandboxed_script",
+      severity: "error",
+      description: "Runaway pool rule.",
+    };
+
+    // Run infinite loop task: worker should be killed by timeout watchdog
+    const timeoutFindings = await pool.execute(timeoutRule, context, runawayScript, {
+      timeoutMs: 150,
+    });
+
+    assert.equal(timeoutFindings.length, 1);
+    assert.equal(timeoutFindings[0].ruleId, "rule_pool_loop");
+    assert.ok(timeoutFindings[0].message.includes("RULE_TIMEOUT"));
+
+    // Verify the pool automatically recovered a healthy worker and can execute subsequent tasks
+    const healthyRule: RuleDefinition = {
+      id: "rule_pool_healthy",
+      type: "sandboxed_script",
+      severity: "info",
+      description: "Healthy rule after timeout recovery.",
+    };
+
+    const healthyFindings = await pool.execute(healthyRule, context, healthyScript);
+    assert.equal(healthyFindings.length, 0);
+
+    const stats = pool.getStats();
+    assert.ok(stats.recycledWorkers >= 1, "Guilty worker should have been recycled after timeout");
+  } finally {
+    await pool.drain();
+  }
+});
+
+test("sandbox pool: terminates OOM memory bomb with RULE_OOM and recovers pool", async () => {
+  const pool = new WarmSandboxPool({
+    minWorkers: 1,
+    maxWorkers: 2,
+    maxExecutionsBeforeRecycle: 10,
+    timeoutMs: 2000,
+    maxMemoryMb: 16,
+  });
+
+  try {
+    const memoryBombScript = `
+      function evaluate(rule, context) {
+        const leak = [];
+        while (true) {
+          leak.push(new Array(1000000).fill("POOL_HEAP_EXPANSION"));
+        }
+        return [];
+      }
+    `;
+
+    const healthyScript = `
+      function evaluate(rule, context) {
+        return [];
+      }
+    `;
+
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const oomRule: RuleDefinition = {
+      id: "rule_pool_oom",
+      type: "sandboxed_script",
+      severity: "error",
+      description: "Pool memory bomb.",
+    };
+
+    const oomFindings = await pool.execute(oomRule, context, memoryBombScript);
+    assert.equal(oomFindings.length, 1);
+    assert.ok(
+      oomFindings[0].message.includes("RULE_OOM") || oomFindings[0].message.includes("RULE_CRASH")
+    );
+
+    // Pool must recover and process the next task cleanly
+    const healthyRule: RuleDefinition = {
+      id: "rule_pool_healthy_post_oom",
+      type: "sandboxed_script",
+      severity: "info",
+      description: "Healthy rule after OOM recovery.",
+    };
+
+    const healthyFindings = await pool.execute(healthyRule, context, healthyScript);
+    assert.equal(healthyFindings.length, 0);
+  } finally {
+    await pool.drain();
+  }
+});
+
+test("sandbox pool: SDSRuleEngine registerPooledSandboxedScript integration", async () => {
+  const engine = new SDSRuleEngine();
+  const pool = new WarmSandboxPool({ minWorkers: 1, maxWorkers: 2, maxExecutionsBeforeRecycle: 5 });
+
+  try {
+    engine.registerPooledSandboxedScript("pooled_wal_check", {
+      timeoutMs: 1000,
+      script: `
+        function evaluate(rule, context) {
+          const c6 = context.sections.get("constraint_matrix") || "";
+          if (!c6.includes("WAL")) {
+            return [{
+              ruleId: rule.id,
+              componentKey: "constraint_matrix",
+              severity: "error",
+              message: "Missing WAL"
+            }];
+          }
+          return [];
+        }
+      `,
+    }, pool);
+
+    assert.equal(engine.hasEvaluator("pooled_wal_check"), true);
+
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_pooled_wal",
+      type: "pooled_wal_check",
+      componentKey: "constraint_matrix",
+      severity: "error",
+      description: "Pooled WAL check.",
+    };
+
+    const findings = await engine.evaluateRulesAsync([rule], context);
+    assert.equal(findings.length, 0);
+  } finally {
+    await pool.drain();
+  }
 });
