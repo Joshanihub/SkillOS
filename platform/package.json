@@ -48,7 +48,9 @@
     "test:cross-model": "tsx --test scripts/cross-model-eval.test.ts",
     "connect:claude": "npm run --prefix ../cli build && node ../cli/dist/index.js install --claude --with-connectors",
     "doctor:mcp": "node ../cli/dist/index.js doctor",
-    "verify:anthropic": "tsx scripts/verify-anthropic-readiness.ts"
+    "verify:anthropic": "tsx scripts/verify-anthropic-readiness.ts",
+    "sds:generate": "node ../scripts/sds-generate.mjs",
+    "sds:check": "node ../scripts/sds-check.mjs"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
