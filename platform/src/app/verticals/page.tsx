@@ -56,7 +56,7 @@ const VERTICALS = [
     label: "Fintech & Payments",
     icon: CreditCard,
     description:
-      "Financial compliance, PCI-DSS review, M-Pesa, Paystack, Flutterwave, Stripe, and open banking — global-first with African market depth.",
+      "Financial compliance, PCI-DSS review, Stripe, Paystack, M-Pesa, Open Banking, and ISO 20022 — payment rails across every major market.",
     tierRange: "Tier 1",
     accentColor: "#22c55e",
   },
@@ -65,7 +65,7 @@ const VERTICALS = [
     label: "Legal",
     icon: Scales,
     description:
-      "Contract review, legal research, GDPR/data protection, AI Act compliance, and African legal framework specialists.",
+      "Contract review, legal research, GDPR/NDPR/PDPA data protection, AI Act compliance, and multi-jurisdiction legal framework analysis.",
     tierRange: "Tier 1",
     accentColor: "#f59e0b",
   },
@@ -83,7 +83,7 @@ const VERTICALS = [
     label: "Education",
     icon: GraduationCap,
     description:
-      "Curriculum design, learning assessment, adaptive instruction, Kenya CBC, WAEC, IB, and low-bandwidth EdTech architectures.",
+      "Curriculum design, learning assessment, adaptive instruction, IB/WAEC/CBC/Common Core, and low-bandwidth EdTech architectures for emerging markets.",
     tierRange: "Tier 1",
     accentColor: "#0ea5e9",
   },
@@ -110,7 +110,7 @@ const VERTICALS = [
     label: "Agriculture",
     icon: Sun,
     description:
-      "Crop science, soil nutrition, Integrated Pest Management, smallholder economics, and African agricultural value chains.",
+      "Crop science, soil nutrition, Integrated Pest Management, smallholder economics, and global agricultural value chains.",
     tierRange: "Tier 1",
     accentColor: "#84cc16",
   },
@@ -128,7 +128,7 @@ const VERTICALS = [
     label: "Energy",
     icon: Briefcase,
     description:
-      "Solar PV yield modelling, BESS/LFP chemistry, C&I microgrids, utility tariffs, and African energy transition strategies.",
+      "Solar PV yield modelling, BESS/LFP chemistry, C&I microgrids, utility tariffs, and global energy transition strategies.",
     tierRange: "Tier 1",
     accentColor: "#eab308",
   },

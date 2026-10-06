@@ -42,7 +42,7 @@ export class SkillOSError extends Error {
 export interface SkillOSClientOptions {
   apiKey ?: string;
   baseUrl ?: string;
-  region ?: "eu-west-1" | "africa-nairobi" | "us-east-1" | "global";
+  region ?: "us-east-1" | "eu-west-1" | "ap-southeast-1" | "me-central-1" | "sa-east-1" | "africa-nairobi" | "global";
 }
 
 export interface ActivateSkillOptions {

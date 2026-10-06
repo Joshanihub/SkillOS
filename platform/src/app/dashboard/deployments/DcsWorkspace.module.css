@@ -7,7 +7,7 @@
 .warning, .error { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-3); border-radius: var(--radius-md); }
 .warning { background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--text-primary); }
 .error { background: color-mix(in srgb, #dc2626 14%, transparent); color: #b91c1c; }
-.grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, .85fr); gap: var(--space-6); }
+.grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(min(100%, 300px), .85fr); gap: var(--space-6); }
 .sectionHeader h2, .grid h2, .workspace > section h2 { margin: 0 0 var(--space-2); font-size: var(--text-lg); }
 .editor { width: 100%; min-height: 630px; margin-top: var(--space-4); padding: var(--space-4); resize: vertical; border: 1px solid var(--surface-3); border-radius: var(--radius-md); background: var(--surface-1); color: var(--text-primary); font-family: var(--font-mono); font-size: 12px; line-height: 1.55; }
 .actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-4); }

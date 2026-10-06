@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 const VERTICAL_ADDONS = [
   { name: "Healthcare Pack", price: "Not for sale yet", features: ["HIPAA Compliance Specialist", "HL7 FHIR Specialist", "Clinical Documentation Specialist", "Patient Safety Auditor"] },
-  { name: "Fintech Pack", price: "Not for sale yet", features: ["Financial Compliance Specialist", "Payment Integration Specialist (M-Pesa, Paystack, Stripe)", "Risk & Fraud Detection", "Open Banking Specialist"] },
+  { name: "Fintech Pack", price: "Not for sale yet", features: ["Financial Compliance Specialist", "Payment Integration Specialist (Stripe, Razorpay, M-Pesa, Paystack, PIX)", "Risk & Fraud Detection", "Open Banking Specialist"] },
   { name: "Legal Pack", price: "Not for sale yet", features: ["Contract Review Specialist", "Legal Research Specialist", "Legal Document Drafter", "Compliance Monitoring Specialist"] },
 ];
 

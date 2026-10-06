@@ -9,19 +9,19 @@ export const metadata: Metadata = {
 };
 
 const COMPONENTS = [
-  { num: 1, name: "Identity & Classification", desc: "skill_name (slug), version (semver), tier (0–4), vertical, status (draft|provisional|stable), license." },
-  { num: 2, name: "Epistemic Scope", desc: "Exact boundaries of what the skill knows and does not know. What queries it should decline." },
-  { num: 3, name: "Conceptual Framework", desc: "The mental model and first-principle axioms the skill uses to reason within its domain." },
-  { num: 4, name: "Knowledge Taxonomy", desc: "Structured breakdown of sub-domains, concepts, and methodologies the skill covers." },
-  { num: 5, name: "Cross-Tier Dependencies", desc: "Explicit list of lower-tier skills this skill depends on. Must be present in registry at activation." },
-  { num: 6, name: "Tool Surface", desc: "All MCP tools the skill may invoke. Scoped permissions per tool (read | write | execute)." },
-  { num: 7, name: "Failure Mode Library", desc: "Exactly 15 named failure modes: trigger conditions, detection signals, and correct recovery behavior." },
-  { num: 8, name: "Output Templates", desc: "Exactly 4 structured output formats with field names, types, and example values." },
-  { num: 9, name: "Prompt Template", desc: "The canonical system prompt. Must reference Epistemic Scope and at least one Failure Mode." },
-  { num: 10, name: "Ethics Layer", desc: "Hard invariants: absolute refusals, mandatory disclaimers, and regulatory compliance anchors." },
-  { num: 11, name: "Evolution Protocol", desc: "Versioning rules, deprecation timeline (90-day grace for minor additions), and migration notes." },
-  { num: 12, name: "Contributor Attribution", desc: "Author identity, review history, and source references for all domain claims." },
-  { num: 13, name: "Validation Record", desc: "3 test scenarios (simple, ambiguous, edge-case) with PASS | FAIL | INCONCLUSIVE verdicts per scenario." },
+  { num: 1, name: "Skill Metadata", desc: "YAML frontmatter: skill_name, version (semver), tier (0–4), domain, status, access_level, vertical_tags, platforms, license." },
+  { num: 2, name: "Professional Identity", desc: "First-person professional declaration. Persona, core competencies, and confidence calibration thresholds." },
+  { num: 3, name: "Knowledge Taxonomy", desc: "Structured ontology: core concepts, modern best practices, deprecated anti-patterns, and ecosystem landscape." },
+  { num: 4, name: "Capability Boundaries", desc: "Explicit in-scope and out-of-scope definitions with deterministic routing table to other specialist skills." },
+  { num: 5, name: "Decision Engine", desc: "Multi-phase cognitive reasoning process: Ethics check → Classification → Assessment → Deterministic generation." },
+  { num: 6, name: "Constraint Matrix", desc: "Non-negotiable operational boundaries across performance, security, data sovereignty, reversibility, and accessibility." },
+  { num: 7, name: "Failure Mode Library", desc: "Exactly 15 named production failure modes: trigger conditions, symptoms, and concrete recovery procedures." },
+  { num: 8, name: "Quality Gates", desc: "Verifiable pre-delivery verification checklist ensuring zero unresolved syntax, security, or domain hallucinations." },
+  { num: 9, name: "Output Templates", desc: "3+ deterministic, structured output modes with typed fields and reusable execution schemas." },
+  { num: 10, name: "Ethical Constraint Layer", desc: "Hard invariants: absolute refusals, anti-manipulation, transparency, and regulatory compliance anchors." },
+  { num: 11, name: "Safety Layer", desc: "Reversibility classification (LOW/MEDIUM/HIGH/CRITICAL), blast radius containment, and data minimalism." },
+  { num: 12, name: "Collaboration Contract", desc: "Typed I/O specification: upstream inputs (receives_from) and downstream outputs (outputs_to) with other skills." },
+  { num: 13, name: "Validation Record", desc: "3 empirical test scenarios (simple, ambiguous, edge-case) run against frontier LLMs with explicit verdicts." },
 ];
 
 const TIERS = [

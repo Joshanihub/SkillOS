@@ -150,9 +150,10 @@ const SUBMISSION_STEPS = [
   },
   {
     step: 5,
-    title: "Submit a GitHub Pull Request",
-    description: "Add your skill .md file to the correct registry/tier-N/ directory. The PR template will guide you through the checklist.",
-    action: { label: "Open GitHub", href: "https://github.com/Joshanihub/SkillOS", external: true },
+    title: "Choose your submission pathway",
+    description: "Submit online via Skill Studio for immediate browser-based SDS validation and admin review queue entry, or open a manual GitHub PR to Joshanihub/SkillOS.",
+    action: { label: "Launch Skill Studio", href: "/studio", external: false },
+    secondaryAction: { label: "Open GitHub ↗", href: "https://github.com/Joshanihub/SkillOS", external: true },
   },
 ];
 
@@ -190,6 +191,19 @@ export default function ContributePage() {
               <span className="contribute-stat__value">Dual</span>
               <span className="contribute-stat__label">Apache 2.0 (standard) · BSL 1.1 (platform)</span>
             </div>
+          </div>
+          <div style={{ display: "flex", gap: "var(--space-3)", marginTop: "var(--space-6)", flexWrap: "wrap" }}>
+            <Link href="/studio" className="btn btn--primary">
+              Launch Skill Studio
+            </Link>
+            <a
+              href="https://github.com/Joshanihub/SkillOS"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn--secondary"
+            >
+              Manual GitHub PR ↗
+            </a>
           </div>
         </div>
       </section>
@@ -234,7 +248,7 @@ export default function ContributePage() {
                   </div>
                 </div>
                 <p className="sds-item__description">{c.description}</p>
-                <div className="code-block sds-item__example">
+                <div className="sds-item__example">
                   <pre>{c.example}</pre>
                 </div>
               </div>
@@ -254,22 +268,34 @@ export default function ContributePage() {
                 <div className="submission-step__body">
                   <h3 className="submission-step__title">{s.title}</h3>
                   <p className="submission-step__description">{s.description}</p>
-                  {s.action && (
-                    s.action.external ? (
+                  <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap", marginTop: "var(--space-2)" }}>
+                    {s.action && (
+                      s.action.external ? (
+                        <a
+                          href={s.action.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn--secondary btn--sm"
+                        >
+                          {s.action.label}
+                        </a>
+                      ) : (
+                        <Link href={s.action.href} className="btn btn--primary btn--sm">
+                          {s.action.label}
+                        </Link>
+                      )
+                    )}
+                    {"secondaryAction" in s && s.secondaryAction && (
                       <a
-                        href={s.action.href}
+                        href={(s.secondaryAction as { href: string }).href}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="btn btn--secondary btn--sm"
                       >
-                        {s.action.label} ↗
+                        {(s.secondaryAction as { label: string }).label}
                       </a>
-                    ) : (
-                      <Link href={s.action.href} className="btn btn--secondary btn--sm">
-                        {s.action.label}
-                      </Link>
-                    )
-                  )}
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -316,8 +342,8 @@ export default function ContributePage() {
           <h2>Ready to contribute?</h2>
           <p>Read an existing Tier 1 skill to calibrate your expectations, then open a GitHub PR.</p>
           <div className="contribute-cta__actions">
-            <Link href="/skills" className="btn btn--primary">
-              Browse Existing Skills
+            <Link href="/studio" className="btn btn--primary">
+              Launch Skill Studio
             </Link>
             <a
               href="https://github.com/Joshanihub/SkillOS"
@@ -327,6 +353,9 @@ export default function ContributePage() {
             >
               Open GitHub ↗
             </a>
+            <Link href="/skills" className="btn btn--secondary">
+              Browse Existing Skills
+            </Link>
           </div>
         </div>
       </section>

@@ -36,7 +36,6 @@ export async function dispatchDirectEmail(
   payload: Record<string, unknown>,
   antiPhishingCode?: string
 ): Promise<boolean> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const base = { recipient, antiPhishingCode, ...payload } as any;
 
   let rendered: { subject: string; html: string } | null = null;

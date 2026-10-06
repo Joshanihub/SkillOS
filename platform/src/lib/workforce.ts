@@ -112,8 +112,8 @@ export const TEAM_TEMPLATES: AgentTeamTemplate[] = [
   {
     id: "fintech-payments-team",
     name: "Global Payments Team",
-    tagline: "Pan-African & global payment pipelines",
-    description: "Engineered for financial integration handling M-Pesa, Paystack, Stripe, and PCI-DSS compliance.",
+    tagline: "Multi-rail payment pipelines across every market",
+    description: "Engineered for financial integration across Stripe, Razorpay, M-Pesa, Paystack, and PCI-DSS compliance.",
     badge: "Fintech",
     roles: [
       AGENT_ROLES.backend,
@@ -121,9 +121,9 @@ export const TEAM_TEMPLATES: AgentTeamTemplate[] = [
       AGENT_ROLES.security
     ],
     sampleOutput: [
-      { agent: "Backend Engineer", action: "Configured Safaricom Daraja STK Push & Webhook listener", status: "COMPLETE", timestamp: "20m ago" },
-      { agent: "Database Architect", action: "Created idempotent transactions table with audit logging", status: "COMPLETE", timestamp: "14m ago" },
-      { agent: "Security & Audit Lead", action: "Validated AES-256 key storage & webhook signature checks", status: "COMPLETE", timestamp: "5m ago" }
+      { agent: "Backend Engineer", action: "Configured idempotent webhook ingestion for Stripe, Razorpay & M-Pesa Daraja", status: "COMPLETE", timestamp: "20m ago" },
+      { agent: "Database Architect", action: "Created idempotent transactions table with per-currency audit logging", status: "COMPLETE", timestamp: "14m ago" },
+      { agent: "Security & Audit Lead", action: "Validated AES-256 key storage & provider HMAC signature checks", status: "COMPLETE", timestamp: "5m ago" }
     ]
   }
 ];

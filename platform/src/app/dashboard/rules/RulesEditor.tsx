@@ -88,27 +88,29 @@ rules:
   - "Human approval required for any IAM, role elevation, or database mutation operations."
 `,
   },
-  africanFintech: {
-    name: "African Infrastructure & M-Pesa",
+  mobilePayments: {
+    name: "Mobile & Emerging Market Payments",
     icon: DeviceMobile,
-    description: "Daraja idempotency, telecom timeout handling, 3G bundle limits, and offline queuing.",
-    content: `# SkillOS Labs Inc African Infrastructure & Mobile Money Rules
+    description: "Idempotency, timeout resilience, offline queuing, and low-bandwidth design — for any mobile payment rail globally.",
+    content: `# SkillOS Labs Inc Mobile & Emerging Market Payments Rules
 version: "1.0"
-region: "sub_saharan_africa"
+scope: "global"  # Applies to M-Pesa, UPI, PIX, GCash, GoPay, Paystack, Flutterwave, Stripe, and equivalent rails
 
 telecom_and_payments:
-  primary_rails: ["mpesa_daraja", "airtel_money", "flutterwave"]
   idempotency:
     requirement: "mandatory"
-    key_field: "checkoutRequestID"
+    key_field: "provider_transaction_id"  # e.g. checkoutRequestID (M-Pesa), txnId (UPI), endToEndId (PIX)
     duplicate_handling: "return_cached_receipt_without_retriggering_credits"
   network_resilience:
     timeout_ms: 30000
     retry_strategy: "exponential_backoff_with_jitter"
     offline_behavior: "queue_locally_and_sync_on_reconnect"
+  webhook_trust:
+    validate: "cryptographic_hmac_or_provider_signature"
+    treat_as: "hostile_until_verified"
 
 mobile_first_design:
-  target_bandwidth: "3G_and_edge_networks"
+  target_bandwidth: "3G_and_edge_networks"  # Default for emerging markets globally
   bundle_budget_kb: 150
   font_display: "swap"
   ussd_sms_limits:

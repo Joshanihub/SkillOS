@@ -72,7 +72,6 @@ export async function dispatchBroadcast(
         html,
       }));
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const response = await (resend as any).batch.send(batchPayload);
       if (response.error) {
         console.error(`[Broadcast] Chunk failed:`, response.error);

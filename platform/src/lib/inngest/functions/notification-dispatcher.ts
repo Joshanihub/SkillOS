@@ -53,7 +53,6 @@ export interface NotificationEmailEvent {
     name?: string | null;
   };
   /** Template-specific data payload — spread-merged with recipient/antiPhishingCode */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   payload: Record<string, any>;
   /**
    * Anti-phishing code shown in the email footer.
@@ -143,11 +142,9 @@ export const notificationDispatcher = inngest.createFunction(
 function dispatchEmail(
   templateKey: string,
   recipient: { email: string; name?: string | null },
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   payload: Record<string, any>,
   antiPhishingCode?: string
 ): { subject: string; html: string; previewText: string } | null {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const base = {
     recipient: { email: recipient.email, name: recipient.name },
     antiPhishingCode,

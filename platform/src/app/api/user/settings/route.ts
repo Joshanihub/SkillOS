@@ -54,7 +54,6 @@ export async function GET(): Promise<NextResponse> {
   }
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const record = await (prisma as any).userSettings?.findUnique?.({
       where: { userId: session.user.id },
     });
@@ -83,7 +82,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const model = (prisma as any).userSettings;
     if (model?.upsert) {
       const settings = await model.upsert({

@@ -42,10 +42,10 @@ export const INITIAL_MEMORIES: MemoryRecordData[] = [
   },
   {
     id: "mem_03",
-    title: "Execution Pattern: M-Pesa Daraja STK Push Idempotency",
+    title: "Execution Pattern: Payment Webhook Idempotency (M-Pesa, Stripe, Razorpay)",
     category: "execution_pattern",
-    content: "Pattern: M-Pesa webhooks must check checkoutRequestID against database transactions table before triggering credit updates to prevent double-crediting.",
-    tags: ["fintech", "payments", "mpesa", "security"],
+    content: "Pattern: All payment webhooks must validate provider signatures then check provider_transaction_id against the transactions table before triggering credit updates. M-Pesa: check checkoutRequestID. Stripe: check event.id. Razorpay: check razorpay_payment_id. Prevents double-crediting across all rails.",
+    tags: ["fintech", "payments", "idempotency", "security", "global"],
     authorSkill: "backend-specialist",
     timestamp: "2026-08-05T09:15:00Z"
   },

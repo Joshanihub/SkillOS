@@ -180,7 +180,6 @@ export async function syncChangelogFromGit(options: {
     version = options.releaseVersion;
   } else {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const pkg = require("../../package.json");
       if (typeof pkg.version === "string" && /^v?\d+\.\d+\.\d+/.test(pkg.version)) {
         version = pkg.version;

@@ -568,7 +568,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
             }}
           >
             <span style={{ fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)" }}>
-              <strong>50 Standard Skills + Automated Connectors</strong> verified and ready.
+              <strong>53 Governed Skills + Automated Connectors</strong> verified and ready.
             </span>
             <Link
               href="/skills"
