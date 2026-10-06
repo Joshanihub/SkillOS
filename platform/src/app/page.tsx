@@ -139,9 +139,12 @@ export default async function HomePage() {
             </p>
 
             <div className="hero__cta">
-              <Link href="/marketplace" className="btn btn--primary btn--lg" id="hero-browse-btn">
-                Browse Marketplace
+              <Link href="/start" className="btn btn--primary btn--lg" id="hero-start-btn">
+                Get Started (No Setup)
                 <ArrowRight size={18} weight="bold" />
+              </Link>
+              <Link href="/marketplace" className="btn btn--secondary btn--lg" id="hero-browse-btn">
+                Browse Marketplace
               </Link>
               <Link href="/answers" className="btn btn--outline btn--lg" id="hero-contribute-btn">
                 Try Answer Studio
@@ -149,13 +152,13 @@ export default async function HomePage() {
             </div>
 
             <div className="hero__proof">
-              <span>Apache 2.0 (standard) · BSL 1.1 (platform)</span>
+              <span>Works with ChatGPT & Claude</span>
               <span>·</span>
-              <span>Model-agnostic</span>
+              <span>No setup required</span>
+              <span>·</span>
+              <span>53 Expert Skills</span>
               <span>·</span>
               <span>MCP-native</span>
-              <span>·</span>
-              <span>No vendor lock-in</span>
             </div>
           </div>
 

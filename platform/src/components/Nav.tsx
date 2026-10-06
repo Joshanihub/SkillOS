@@ -40,6 +40,7 @@ import {
 } from "@phosphor-icons/react";
 
 const NAV_LINKS = [
+  { href: "/start", label: "Quick Start", icon: <Lightning size={15} weight="duotone" /> },
   { href: "/marketplace", label: "Marketplace", section: "marketplace", icon: <Storefront size={15} weight="duotone" /> },
   { href: "/answers", label: "Answers", icon: <Brain size={15} weight="duotone" /> },
   { href: "/skills", label: "Registry", section: "skills", icon: <Stack size={15} weight="duotone" /> },

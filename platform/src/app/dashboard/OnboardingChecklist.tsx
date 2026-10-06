@@ -131,12 +131,12 @@ export function OnboardingChecklist({
 
       <ol className={styles.onboardingList}>
         <ChecklistItem
-          complete={apiKeyCreated}
-          title="Create an API key"
-          description="Connect the SkillOS Labs Inc MCP server to your AI tool"
-          href="/dashboard/api-keys"
-          linkLabel="Open API keys"
-          icon="🔑"
+          complete={skillActivated}
+          title="Try your first skill with ChatGPT"
+          description="No setup or code needed. Pick a task and paste expert guidance into ChatGPT."
+          href="/start"
+          linkLabel="Open quick guide"
+          icon="✨"
         />
 
         <li className={styles.onboardingItem}>
@@ -144,9 +144,9 @@ export function OnboardingChecklist({
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
               <span style={{ fontSize: "1.25rem" }}>📚</span>
-              <strong>Browse the registry</strong>
+              <strong>Browse specialists & skills</strong>
             </div>
-            <p>Review 53 available skills across 5 tiers</p>
+            <p>Explore 53 vetted domain specialists ready to assist your everyday work</p>
             {registryOpened ? (
               <span className={styles.onboardingDone}>
                 <CheckCircle size={14} weight="fill" />
@@ -168,7 +168,7 @@ export function OnboardingChecklist({
                     Opening…
                   </>
                 ) : (
-                  "Browse skills"
+                  "Browse specialists"
                 )}
               </button>
             )}
@@ -176,12 +176,12 @@ export function OnboardingChecklist({
         </li>
 
         <ChecklistItem
-          complete={skillActivated}
-          title="Activate a skill"
-          description="Try activating any skill to see it in action"
-          href="/marketplace"
-          linkLabel="Choose a skill"
-          icon="⚡"
+          complete={apiKeyCreated}
+          title="Connect tools & integrations"
+          description="Optional: Connect SkillOS to Claude, Cursor, or custom workflows"
+          href="/connect-ide"
+          linkLabel="View integrations"
+          icon="🔌"
         />
       </ol>
 

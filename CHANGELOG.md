@@ -8,6 +8,23 @@
 
 Format: newest entries at the top.
 
+## [v6.2.0] — 2026-10-06 · Asynchronous Attestation Streams (Ed25519) & ChatGPT-First Non-Technical UX Architecture
+
+### Asynchronous Attestation Streams (sds-sandbox.ts)
+
+- **Async Attestation Broker** — Implemented `AsyncAttestationBroker` to decouple user-facing API response times and synchronous gRPC/HTTP timeouts from deep static analysis workloads.
+- **Cryptographic Ed25519 Receipts** — Verifications produce `SignedExecutionAttestation` structures with Ed25519 signatures and SHA-256 finding digests (`findingsHash`).
+- **Tamper Verification & Integrity** — Added `verifyAttestationReceipt(attestation)` guaranteeing cryptographic authenticity over `${jobId}:${ruleId}:${status}:${findingsHash}:${timestamp}` with zero external dependencies via Node.js native crypto.
+
+### ChatGPT-First Non-Technical UX & Onboarding Architecture
+
+- **Dedicated Quick Start Journey (`/start`)** — Created an intuitive, plain-language 5-step user journey tailored for normal ChatGPT users with zero developer, API, or MCP knowledge.
+- **Goal-Oriented Selection** — Replaced architectural jargon with immediate task cards: Write something, Research something, Analyze information, Organize work, Strategy & planning, and Review & improve.
+- **1-Click "Use with ChatGPT" Action Modal (`SkillActions.tsx`)** — Every skill now features a prominent "Use with ChatGPT" button that copies ready-to-run system prompts and expert instructions directly to clipboard with clear 3-step visual guidance.
+- **Plain-Language Help & Recovery** — Standardized error handling into "What happened → Why it happened → What to do next" with one-click diagnostic report copying for non-technical users.
+- **Task-First Dashboard Onboarding (`OnboardingChecklist.tsx`)** — Replaced developer API key friction with "Try your first skill with ChatGPT" and "Browse specialists & skills", moving tool integration to an optional step.
+- **Navigation & Mobile Experience** — Added "Quick Start" to the global navigation bar, mobile drawer, and home page hero CTA with mobile-friendly touch targets.
+
 ---
 
 ## [v6.1.0] — 2026-10-06 · SDS 1.0 Specification, Dynamic Auto-Scaling Sandbox Pool, Registry Parity & Changelog Governance

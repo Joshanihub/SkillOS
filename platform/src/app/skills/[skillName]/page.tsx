@@ -128,8 +128,10 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
           </div>
           <SkillActions
             skillName={skill.skillName}
+            displayName={skill.displayName}
             canActivate={isActivatable}
             loginRequired={!session?.user}
+            skillContent={canViewBody ? skill.content : undefined}
           />
         </div>
 

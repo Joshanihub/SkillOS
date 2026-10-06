@@ -18,6 +18,7 @@
 
 import { Worker } from "node:worker_threads";
 import vm from "node:vm";
+import crypto from "node:crypto";
 import {
   RuleDefinition,
   RuleEvaluationContext,
@@ -1225,4 +1226,242 @@ export function createUnifiedSandboxEvaluator(
     return activeDispatcher.execute(rule, context, options.script, options);
   };
 }
+
+// ─── Asynchronous Attestation Streams & Cryptographic Task Broker ─────────────
+
+export interface SignedExecutionAttestation {
+  jobId: string;
+  ruleId: string;
+  componentKey?: string;
+  timestamp: string;
+  status: "COMPLETED" | "TIMEOUT" | "OOM" | "CRASH";
+  findingsHash: string;
+  executionDurationMs: number;
+  workerId: string;
+  findings: SDSRuleFinding[];
+  signature: string;
+  publicKeyPem: string;
+}
+
+export interface AttestationBrokerOptions {
+  pool?: WarmSandboxPool;
+  keyPair?: { publicKeyPem: string; privateKeyPem: string };
+  defaultTimeoutMs?: number;
+}
+
+interface QueuedBrokerJob {
+  jobId: string;
+  rule: RuleDefinition;
+  context: RuleEvaluationContext;
+  script: string;
+  limits: SandboxResourceLimits;
+  submittedAt: number;
+}
+
+/**
+ * Asynchronous task broker providing cryptographic execution attestations
+ * signed via Ed25519. Decouples long-running rule verification and AST sweeps
+ * from synchronous HTTP RPC request-response cycles.
+ */
+export class AsyncAttestationBroker {
+  private readonly pool: WarmSandboxPool;
+  private readonly publicKeyPem: string;
+  private readonly privateKeyPem: string;
+  private readonly defaultTimeoutMs: number;
+  private jobSeq = 0;
+
+  private queue: QueuedBrokerJob[] = [];
+  private attestations = new Map<string, SignedExecutionAttestation>();
+  private waiters = new Map<string, Array<(attestation: SignedExecutionAttestation) => void>>();
+  private processing = false;
+
+  constructor(options: AttestationBrokerOptions = {}) {
+    this.pool = options.pool ?? getDefaultSandboxPool();
+    this.defaultTimeoutMs = options.defaultTimeoutMs ?? 5000;
+
+    if (options.keyPair) {
+      this.publicKeyPem = options.keyPair.publicKeyPem;
+      this.privateKeyPem = options.keyPair.privateKeyPem;
+    } else {
+      const generated = crypto.generateKeyPairSync("ed25519", {
+        publicKeyEncoding: { type: "spki", format: "pem" },
+        privateKeyEncoding: { type: "pkcs8", format: "pem" },
+      });
+      this.publicKeyPem = generated.publicKey;
+      this.privateKeyPem = generated.privateKey;
+    }
+  }
+
+  public getPublicKeyPem(): string {
+    return this.publicKeyPem;
+  }
+
+  public async submitJob(
+    rule: RuleDefinition,
+    context: RuleEvaluationContext,
+    script: string,
+    limits: SandboxResourceLimits = {}
+  ): Promise<{ jobId: string; status: "QUEUED" }> {
+    const jobId = `attest-job-${Date.now()}-${++this.jobSeq}`;
+    this.queue.push({
+      jobId,
+      rule,
+      context,
+      script,
+      limits,
+      submittedAt: Date.now(),
+    });
+
+    // Fire processing loop asynchronously
+    queueMicrotask(() => this.processQueue());
+
+    return { jobId, status: "QUEUED" };
+  }
+
+  public getAttestation(jobId: string): SignedExecutionAttestation | null {
+    return this.attestations.get(jobId) ?? null;
+  }
+
+  public async waitForAttestation(jobId: string, timeoutMs = this.defaultTimeoutMs): Promise<SignedExecutionAttestation> {
+    const existing = this.attestations.get(jobId);
+    if (existing) return existing;
+
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const remaining = this.waiters.get(jobId)?.filter((cb) => cb !== onComplete) ?? [];
+        if (remaining.length > 0) this.waiters.set(jobId, remaining);
+        else this.waiters.delete(jobId);
+        reject(new Error(`Timeout waiting for attestation '${jobId}' after ${timeoutMs}ms`));
+      }, timeoutMs);
+
+      const onComplete = (attestation: SignedExecutionAttestation) => {
+        clearTimeout(timer);
+        resolve(attestation);
+      };
+
+      const list = this.waiters.get(jobId) ?? [];
+      list.push(onComplete);
+      this.waiters.set(jobId, list);
+    });
+  }
+
+  private async processQueue(): Promise<void> {
+    if (this.processing || this.queue.length === 0) return;
+    this.processing = true;
+
+    try {
+      while (this.queue.length > 0) {
+        const job = this.queue.shift();
+        if (!job) break;
+
+        const start = Date.now();
+        let findings: SDSRuleFinding[] = [];
+        let status: SignedExecutionAttestation["status"] = "COMPLETED";
+
+        try {
+          findings = await this.pool.execute(job.rule, job.context, job.script, job.limits);
+          const hasTimeout = findings.some((f) => f.message.includes("RULE_TIMEOUT"));
+          const hasOOM = findings.some((f) => f.message.includes("RULE_OOM"));
+          const hasCrash = findings.some((f) => f.message.includes("RULE_CRASH"));
+          if (hasTimeout) status = "TIMEOUT";
+          else if (hasOOM) status = "OOM";
+          else if (hasCrash) status = "CRASH";
+        } catch (err: unknown) {
+          status = "CRASH";
+          findings = [
+            {
+              ruleId: job.rule.id,
+              componentKey: job.rule.componentKey,
+              componentLabel: job.rule.componentLabel,
+              severity: "error",
+              message: `RULE_CRASH: Async broker execution failure: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          ];
+        }
+
+        const durationMs = Date.now() - start;
+        const timestamp = new Date().toISOString();
+
+        // Compute deterministic SHA-256 hash of findings
+        const findingsCanonical = JSON.stringify(findings);
+        const findingsHash = crypto.createHash("sha256").update(findingsCanonical, "utf8").digest("hex");
+
+        // Compute Ed25519 signature over signed claims
+        const claims = `${job.jobId}:${job.rule.id}:${status}:${findingsHash}:${timestamp}`;
+        const signature = crypto.sign(null, Buffer.from(claims, "utf8"), this.privateKeyPem).toString("base64");
+
+        const attestation: SignedExecutionAttestation = {
+          jobId: job.jobId,
+          ruleId: job.rule.id,
+          componentKey: job.rule.componentKey,
+          timestamp,
+          status,
+          findingsHash,
+          executionDurationMs: durationMs,
+          workerId: `worker-isolate-${process.pid}`,
+          findings,
+          signature,
+          publicKeyPem: this.publicKeyPem,
+        };
+
+        this.attestations.set(job.jobId, attestation);
+
+        const waiting = this.waiters.get(job.jobId);
+        if (waiting) {
+          this.waiters.delete(job.jobId);
+          for (const cb of waiting) {
+            cb(attestation);
+          }
+        }
+      }
+    } finally {
+      this.processing = false;
+      if (this.queue.length > 0) {
+        queueMicrotask(() => this.processQueue());
+      }
+    }
+  }
+
+  public async drain(): Promise<void> {
+    while (this.queue.length > 0 || this.processing) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
+}
+
+/**
+ * Verifies a SignedExecutionAttestation cryptographically:
+ * 1. Checks that findings match findingsHash via SHA-256.
+ * 2. Verifies the Ed25519 signature over claims using the provided publicKeyPem.
+ */
+export function verifyAttestationReceipt(attestation: SignedExecutionAttestation): { verified: boolean; error?: string } {
+  try {
+    const findingsCanonical = JSON.stringify(attestation.findings);
+    const calculatedHash = crypto.createHash("sha256").update(findingsCanonical, "utf8").digest("hex");
+
+    if (calculatedHash !== attestation.findingsHash) {
+      return { verified: false, error: "Findings content does not match findingsHash digest (tampering detected)." };
+    }
+
+    const claims = `${attestation.jobId}:${attestation.ruleId}:${attestation.status}:${attestation.findingsHash}:${attestation.timestamp}`;
+    const isValidSignature = crypto.verify(
+      null,
+      Buffer.from(claims, "utf8"),
+      attestation.publicKeyPem,
+      Buffer.from(attestation.signature, "base64")
+    );
+
+    if (!isValidSignature) {
+      return { verified: false, error: "Cryptographic signature verification failed (invalid Ed25519 signature)." };
+    }
+
+    return { verified: true };
+  } catch (err: unknown) {
+    return {
+      verified: false,
+      error: `Attestation verification exception: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
 

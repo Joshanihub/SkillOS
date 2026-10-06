@@ -20,6 +20,9 @@ import {
   UnifiedSandboxDispatcher,
   createDistributedSandboxEvaluator,
   createUnifiedSandboxEvaluator,
+  AsyncAttestationBroker,
+  verifyAttestationReceipt,
+  SignedExecutionAttestation,
 } from "../sds-sandbox.js";
 import {
   SDSRuleEngine,
@@ -832,3 +835,124 @@ test("SDSRuleEngine: registerDistributedScript integration", async () => {
   assert.equal(findings.length, 1);
   assert.equal(findings[0].message, "Engine distributed rule executed successfully.");
 });
+
+test("attestation broker: submits async job and receives Ed25519 signed attestation", async () => {
+  const localPool = new WarmSandboxPool({ minWorkers: 1, maxWorkers: 2 });
+  try {
+    const broker = new AsyncAttestationBroker({ pool: localPool });
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_async_attest",
+      type: "async_script",
+      severity: "warn",
+      description: "Async attestation test",
+    };
+
+    const script = `
+      function evaluate(rule, context) {
+        return [{ ruleId: rule.id, severity: "warn", message: "Attestation finding generated." }];
+      }
+    `;
+
+    const submission = await broker.submitJob(rule, context, script);
+    assert.ok(submission.jobId.startsWith("attest-job-"));
+    assert.equal(submission.status, "QUEUED");
+
+    const attestation = await broker.waitForAttestation(submission.jobId, 3000);
+    assert.equal(attestation.jobId, submission.jobId);
+    assert.equal(attestation.status, "COMPLETED");
+    assert.equal(attestation.findings.length, 1);
+    assert.equal(attestation.findings[0].message, "Attestation finding generated.");
+    assert.ok(attestation.signature.length > 20);
+    assert.ok(attestation.publicKeyPem.includes("BEGIN PUBLIC KEY"));
+  } finally {
+    await localPool.drain();
+  }
+});
+
+test("attestation broker: verifyAttestationReceipt validates authentic signed execution receipt", async () => {
+  const localPool = new WarmSandboxPool({ minWorkers: 1, maxWorkers: 2 });
+  try {
+    const broker = new AsyncAttestationBroker({ pool: localPool });
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_crypto_valid",
+      type: "async_script",
+      severity: "info",
+      description: "Receipt validation test",
+    };
+
+    const script = `function evaluate() { return []; }`;
+    const { jobId } = await broker.submitJob(rule, context, script);
+    const attestation = await broker.waitForAttestation(jobId, 3000);
+
+    const verification = verifyAttestationReceipt(attestation);
+    assert.equal(verification.verified, true);
+    assert.equal(verification.error, undefined);
+  } finally {
+    await localPool.drain();
+  }
+});
+
+test("attestation broker: detects tampered findings in attestation receipt", async () => {
+  const localPool = new WarmSandboxPool({ minWorkers: 1, maxWorkers: 2 });
+  try {
+    const broker = new AsyncAttestationBroker({ pool: localPool });
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_tamper_test",
+      type: "async_script",
+      severity: "info",
+      description: "Tamper detection test",
+    };
+
+    const script = `function evaluate() { return []; }`;
+    const { jobId } = await broker.submitJob(rule, context, script);
+    const attestation = await broker.waitForAttestation(jobId, 3000);
+
+    // Tamper with the findings array without updating the signature
+    const tampered: SignedExecutionAttestation = {
+      ...attestation,
+      findings: [
+        {
+          ruleId: "forged_rule",
+          severity: "error",
+          message: "Forged attacker finding",
+        },
+      ],
+    };
+
+    const verification = verifyAttestationReceipt(tampered);
+    assert.equal(verification.verified, false);
+    assert.ok(verification.error?.includes("tampering detected"));
+  } finally {
+    await localPool.drain();
+  }
+});
+
+test("attestation broker: records TIMEOUT status and valid attestation on runaway rule", async () => {
+  const localPool = new WarmSandboxPool({ minWorkers: 1, maxWorkers: 2, timeoutMs: 150 });
+  try {
+    const broker = new AsyncAttestationBroker({ pool: localPool });
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_broker_loop",
+      type: "async_script",
+      severity: "error",
+      description: "Loop check",
+    };
+
+    const runawayScript = `function evaluate() { while(true){} }`;
+    const { jobId } = await broker.submitJob(rule, context, runawayScript, { timeoutMs: 150 });
+    const attestation = await broker.waitForAttestation(jobId, 3000);
+
+    assert.equal(attestation.status, "TIMEOUT");
+    assert.ok(attestation.findings[0].message.includes("RULE_TIMEOUT"));
+    // Even timeout attestations are authentic and verifiable
+    const verification = verifyAttestationReceipt(attestation);
+    assert.equal(verification.verified, true);
+  } finally {
+    await localPool.drain();
+  }
+});
+
