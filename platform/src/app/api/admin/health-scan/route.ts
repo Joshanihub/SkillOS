@@ -163,8 +163,8 @@ async function checkRegistry(): Promise<LayerResult> {
     // Canonical count
     checks.push({
       name: "Skill count",
-      status: total >= 50 ? "ok" : total >= 40 ? "warn" : "error",
-      detail: `${total} skills loaded (canonical: 50)`,
+      status: total >= 53 ? "ok" : total >= 50 ? "warn" : "error",
+      detail: `${total} skills loaded (canonical: 53)`,
     });
 
     // Tier distribution
