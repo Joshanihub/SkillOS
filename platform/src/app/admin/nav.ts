@@ -31,6 +31,7 @@ export const ADMIN_NAV = [
   { href: "/admin/changelog", label: "Changelog", icon: FileText },
   { href: "/admin/decisions", label: "Decisions", icon: Scales },
   { href: "/admin/audit-log", label: "Audit Log", icon: ShieldCheck },
+  { href: "/admin/security", label: "Security & WebGPU", icon: Flask },
   { href: "/admin/waitlist", label: "Waitlist", icon: UserList },
 ] as const;
 

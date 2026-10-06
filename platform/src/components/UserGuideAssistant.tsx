@@ -116,6 +116,7 @@ export function UserGuideAssistant() {
   // Human support escalation modal
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [handoffCopied, setHandoffCopied] = useState(false);
+  const [srAnnouncement, setSrAnnouncement] = useState("");
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const triggerButtonRef = useRef<HTMLButtonElement>(null);
@@ -175,6 +176,7 @@ export function UserGuideAssistant() {
     setMessages(newMessages);
     setIsLoading(true);
     setStatusState("working");
+    setSrAnnouncement("Sending query to SkillOS Assistant...");
 
     try {
       const res = await fetch("/api/user-guide", {
@@ -204,6 +206,15 @@ export function UserGuideAssistant() {
           },
         ]);
 
+        const actionCount = Array.isArray(data.actions) ? data.actions.length : 0;
+        const epistemicSummary =
+          data.epistemicStatus === "found_in_registry"
+            ? "Verified in SkillOS Registry"
+            : "Grounded guidance";
+        setSrAnnouncement(
+          `SkillOS Assistant replied (${epistemicSummary}): ${data.answer.slice(0, 160)}... ${actionCount} actionable suggestions available.`
+        );
+
         if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
           setSuggestions(data.suggestions);
         }
@@ -213,6 +224,7 @@ export function UserGuideAssistant() {
         }
       } else {
         setStatusState("ready");
+        setSrAnnouncement("SkillOS Assistant connection failed. Offline quick start guidance displayed.");
         setMessages((prev) => [
           ...prev,
           {
@@ -234,6 +246,7 @@ export function UserGuideAssistant() {
       }
     } catch {
       setStatusState("ready");
+      setSrAnnouncement("Network connection interrupted. Offline status displayed.");
       setMessages((prev) => [
         ...prev,
         {
@@ -326,6 +339,26 @@ export function UserGuideAssistant() {
 
   return (
     <>
+      {/* Screen Reader Live Announcement Region */}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        style={{
+          position: "absolute",
+          width: "1px",
+          height: "1px",
+          padding: "0",
+          margin: "-1px",
+          overflow: "hidden",
+          clip: "rect(0, 0, 0, 0)",
+          whiteSpace: "nowrap",
+          border: "0",
+        }}
+      >
+        {srAnnouncement}
+      </div>
+
       {/* Floating Trigger Button */}
       <button
         ref={triggerButtonRef}

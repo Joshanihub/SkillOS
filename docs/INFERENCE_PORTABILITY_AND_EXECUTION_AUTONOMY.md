@@ -210,22 +210,25 @@ $$\text{Total Structural Checks} \longrightarrow \text{Executable Deterministica
 
 1. **🟢 Physical Network Zero-Egress Audit (P0 Completed):**  
    Verified via `e2e-network-egress.test.ts` intercepting `fetch`, `http.request`, `https.request`, and `net.Socket.connect`. Proved 0 outbound connections to frontier endpoints under restricted classification.
-2. **🔴 Accessibility & Navigation Behavioral Audit (P1 Active):**  
-   Audit keyboard focus traps, screen-reader semantics, and `More ▾` dropdown behavior across desktop and touch viewports.
-3. **🟠 Workload-Specific WebGPU Benchmark (P1 Active):**  
-   Benchmark actual SkillOS workload classes (Classification, Extraction, Guide Assistance, Semantic Evaluation) measuring cold start, memory, throughput, and task quality rather than generic model availability.
-4. **🟡 Automated Changelog RSS/JSON Syndication (P2):**  
-   Provide automated syndicate endpoints for external consumers and CLI toolchains.
+2. **🟢 Accessibility & Navigation Behavioral Audit (P1 Completed):**  
+   Audited keyboard focus traps, screen-reader semantics, `aria-live="polite"` real-time announcements, and `More ▾` / mobile drawer focus restoration.
+3. **🟢 Workload-Specific WebGPU Benchmark (P1 Completed):**  
+   Benchmarked actual SkillOS workload classes (`CLASSIFICATION`, `EXTRACTION`, `GUIDE_ASSISTANCE`, `SEMANTIC_EVALUATION`) via `webgpu-workload-benchmark.ts` and surfaced inside `/admin/security`.
+4. **🟢 Automated Changelog RSS/JSON Syndication (P2 Completed):**  
+   Live syndicated endpoint `/api/changelog/feed.xml` with RFC 822 / RSS 2.0 XML schema and canonical fallback guarantees for CLI toolchains.
 
 ---
 
-## 8. The Architectural Decision Requiring Revisit as the System Grows
+## 8. The Architectural Decision: Information-Flow Control (IFC) Implementation
 
 **Multi-Turn Information-Flow Isolation vs. Permanent Session Contamination:**
 > In multi-turn agentic workflows, if an agent processes a `restricted` document in Turn 2, permanent session-level contamination forces all subsequent unrelated queries into restricted local execution, impairing performance and cost. Conversely, naive context resets risk information leakage.
 >
-> As SkillOS matures into multi-agent orchestration, the system must revisit static session-level escalation and transition toward **explicit Information-Flow Isolation**:
+> SkillOS resolves this via **Context Channel Isolation (`InformationFlowController` in `src/lib/security/information-flow-isolation.ts`)**:
 >
-> $$\text{Session} \longrightarrow \{\text{Context}_A: \text{Public}\} \parallel \{\text{Context}_B: \text{Restricted}\} \parallel \{\text{Context}_C: \text{Public}\}$$
+> $$\text{Session} \longrightarrow \{\text{Channel}_A: \text{Public}\} \parallel \{\text{Channel}_B: \text{Restricted}\} \parallel \{\text{Channel}_C: \text{Public}\}$$
 >
-> with deterministic containment boundaries guaranteeing $\text{Context}_B \not\to \text{Context}_C$ unless deliberate, policy-authorized sanitization occurs.
+> - **Monotonicity per Channel**: Within a single channel, data classification strictly escalates ($L_{\text{new}} \ge L_{\text{old}}$).
+> - **Channel Boundary Check**: Cross-channel flow $A \to B$ is permitted iff $\text{Classification}(A) \le \text{Classification}(B)$.
+> - **Policy-Authorized Sanitization**: Restricted channels declassify into public channels only through `flowWithSanitization()` executing verified redaction filters.
+> - **Independent Egress Dispatch**: Turn 1 and Turn 3 safely egress to public frontier clouds while Turn 2 remains quarantined on `local_device` or `enterprise_vpc`.
