@@ -2,7 +2,7 @@
 
 ![License](https://img.shields.io/badge/License-Apache%202.0%20%2B%20BSL%201.1-blue.svg)
 ![Version](https://img.shields.io/badge/Version-v6.0-green.svg)
-![Skills](https://img.shields.io/badge/Skills-50-orange.svg)
+![Skills](https://img.shields.io/badge/Skills-53-orange.svg)
 ![MCP](https://img.shields.io/badge/MCP-Compatible-purple.svg)
 ![Platform](https://img.shields.io/badge/Platform-Next.js%2016-black.svg)
 
@@ -535,7 +535,7 @@ NEVER                       → Block indefinitely waiting for perfect informati
 
 **v2.0 — Registry Expansion** _(complete)_
 
-- [x] 50 skills across all tiers
+- [x] 53 canonical skills across all tiers (Tier 0–4)
 - [x] Community contribution pipeline mature
 - [x] Automated SDS compliance check live in GitHub Actions
 

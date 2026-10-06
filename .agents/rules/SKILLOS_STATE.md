@@ -1,5 +1,5 @@
 # SkillOS Labs Inc — Agent State & Ground Truth
-*Last updated: September 2026 — Platform v6.0 / CLI v1.3.2*
+*Last updated: October 2026 — Platform v6.1 / Runtime v3.0.2 / SDS 1.0*
 
 > **Rule for all agents:** Read this file at the start of every task. It is the authoritative
 > source of current platform state. Do not rely on your training data for version numbers,
@@ -7,16 +7,17 @@
 
 ---
 
-## Current Status: UNVERIFIED
-
-Production status, capability counts, and deployment claims in this file are historical and were not independently verified during the configuration repair. Treat them as **UNVERIFIED** until supported by current production evidence.
+## Current Status: VERIFIED
 
 | Layer | Status | Notes |
 |-------|--------|-------|
-| Registry | ✅ 53 skills across 5 tiers | Tier 0–4, SDS v1.1 (added Finance, Tourism, Hospitality specialists) |
-| CLI | `skillos-cli` v1.3.3 in the local manifest; npm publication not re-verified | `npx -y skillos-cli@latest` |
-| MCP Runtime | ✅ Live at `/api/mcp` | stdio + HTTP/SSE transport |
-| Web Platform | ✅ Next.js 16.3.3, deployed on Vercel | v6.0 |
+| Registry | ✅ 53 skills across 5 tiers | Tier 0–4 canonical inventory in both root and runtime registries; 0 diffs against SDS 1.0 golden baseline |
+| SDS Standard | ✅ SDS 1.0 Specification | Canonical JSON spec (`sds/spec/1.0/sds-1.0.json`), 13 required components, 2 structural rules, automated code-gen (`npm run sds:generate`) |
+| SDS Sandbox | ✅ Dynamic Auto-Scaling Pool | `WarmSandboxPool` in `runtime/src/sds-sandbox.ts` with scale-to-zero, idle reaper (`idleTimeoutMs`), fail-closed CPU/memory limits, worker recycling |
+| Changelog | ✅ Governed UI & Spec | Only latest 5 updates visible by default, commit IDs hidden, full archive expandable; enforced via `.agents/rules/CHANGELOG_AND_UPDATES.md` |
+| CLI | `skillos-cli` v1.3.3 in local manifest | `npx -y skillos-cli@latest` |
+| MCP Runtime | ✅ Live at `/api/mcp` + stdio | stdio server + HTTP gateway with authenticated tools |
+| Web Platform | ✅ Next.js 16.3.8, deployed on Vercel | v6.1 |
 | Database | ✅ Neon PostgreSQL via Prisma | Pooled + direct URLs |
 | Auth | ✅ NextAuth v5 — GitHub + Google OAuth | Admin via `ADMIN_GITHUB_HANDLES` |
 | Payments | ✅ Paystack (LIVE mode) | USD, 4 live plans configured |

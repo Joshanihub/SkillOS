@@ -39,7 +39,7 @@
 | **Licensing** | Dual Licensed | Apache 2.0 (Standard, Registry, Runtime) · BSL 1.1 (Platform) |
 
 ### Verified Codebase Inventory (September 2026 Audit)
-- **Active Skills:** 50 canonical skills across Tiers 0 to 4 in `registry/` (Tier 0: 6, Tier 1: 24, Tier 2: 8, Tier 3: 10, Tier 4: 2)
+- **Active Skills:** 53 canonical skills across Tiers 0 to 4 in `registry/` (Tier 0: 6, Tier 1: 27, Tier 2: 8, Tier 3: 10, Tier 4: 2)
 - **Application Pages:** 51 `page.tsx` routes in `platform/src/app`
 - **API Handlers:** 68 `route.ts` endpoints in `platform/src/app/api`
 

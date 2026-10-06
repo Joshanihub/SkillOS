@@ -292,12 +292,16 @@ export function createSandboxedEvaluator(options: SandboxedScriptOptions): RuleE
 // ─── Warm Persistent Sandbox Pool & Worker Recycling ─────────────────────────
 
 export interface SandboxPoolOptions extends SandboxResourceLimits {
-  /** Minimum number of warm persistent workers to maintain ready (default: 2) */
+  /** Minimum number of warm persistent workers to maintain ready (default: 2). Set to 0 to enable scale-to-zero. */
   minWorkers?: number;
   /** Maximum number of concurrent workers allowed in the pool (default: 4) */
   maxWorkers?: number;
   /** Number of task executions before a worker is recycled and replaced (default: 25) */
   maxExecutionsBeforeRecycle?: number;
+  /** Idle duration in milliseconds before an idle worker is reaped/terminated when above minWorkers (default: 5000ms). */
+  idleTimeoutMs?: number;
+  /** Whether to allow scaling down to zero workers when no traffic is present (default: false, or true if minWorkers === 0) */
+  scaleToZero?: boolean;
 }
 
 export interface PoolStats {
@@ -307,6 +311,7 @@ export interface PoolStats {
   queuedTasks: number;
   totalExecutions: number;
   recycledWorkers: number;
+  reapedWorkers: number;
 }
 
 interface QueuedTask {
@@ -323,6 +328,7 @@ interface PooledWorkerEntry {
   worker: Worker;
   executionCount: number;
   isBusy: boolean;
+  idleTimer: NodeJS.Timeout | null;
   currentTask: {
     taskId: string;
     rule: RuleDefinition;
@@ -396,23 +402,27 @@ export class WarmSandboxPool {
   private readonly maxExecutionsBeforeRecycle: number;
   private readonly defaultTimeoutMs: number;
   private readonly maxMemoryMb: number;
+  private readonly idleTimeoutMs: number;
 
   private workers: PooledWorkerEntry[] = [];
   private pendingQueue: QueuedTask[] = [];
   private workerSeq = 0;
   private taskSeq = 0;
   private isTerminated = false;
-  private stats: { totalExecutions: number; recycledWorkers: number } = {
+  private stats: { totalExecutions: number; recycledWorkers: number; reapedWorkers: number } = {
     totalExecutions: 0,
     recycledWorkers: 0,
+    reapedWorkers: 0,
   };
 
   constructor(options: SandboxPoolOptions = {}) {
-    this.minWorkers = Math.max(1, options.minWorkers ?? 2);
-    this.maxWorkers = Math.max(this.minWorkers, options.maxWorkers ?? 4);
+    const scaleToZero = options.scaleToZero === true || options.minWorkers === 0;
+    this.minWorkers = scaleToZero ? 0 : Math.max(0, options.minWorkers ?? 2);
+    this.maxWorkers = Math.max(Math.max(1, this.minWorkers), options.maxWorkers ?? 4);
     this.maxExecutionsBeforeRecycle = Math.max(1, options.maxExecutionsBeforeRecycle ?? 25);
     this.defaultTimeoutMs = options.timeoutMs ?? 500;
     this.maxMemoryMb = options.maxMemoryMb ?? 32;
+    this.idleTimeoutMs = options.idleTimeoutMs ?? 5000;
 
     this.ensureWarmWorkers();
   }
@@ -438,6 +448,7 @@ export class WarmSandboxPool {
       worker,
       executionCount: 0,
       isBusy: false,
+      idleTimer: null,
       currentTask: null,
     };
 
@@ -524,7 +535,25 @@ export class WarmSandboxPool {
     } else {
       entry.isBusy = false;
       entry.worker.unref();
-      this.dispatchNext();
+
+      if (this.pendingQueue.length > 0) {
+        this.dispatchNext();
+      } else if (this.idleTimeoutMs > 0 && this.workers.length > this.minWorkers) {
+        // Schedule idle timeout reaper for adaptive scale down
+        entry.idleTimer = setTimeout(() => {
+          this.reapIdleWorker(entry);
+        }, this.idleTimeoutMs);
+        entry.idleTimer.unref();
+      }
+    }
+  }
+
+  private reapIdleWorker(entry: PooledWorkerEntry): void {
+    if (this.isTerminated) return;
+    if (!entry.isBusy && this.workers.length > this.minWorkers) {
+      this.removeWorker(entry);
+      this.stats.reapedWorkers++;
+      entry.worker.terminate().catch(() => {});
     }
   }
 
@@ -548,6 +577,10 @@ export class WarmSandboxPool {
   }
 
   private removeWorker(entry: PooledWorkerEntry): void {
+    if (entry.idleTimer) {
+      clearTimeout(entry.idleTimer);
+      entry.idleTimer = null;
+    }
     const idx = this.workers.indexOf(entry);
     if (idx !== -1) {
       this.workers.splice(idx, 1);
@@ -574,6 +607,10 @@ export class WarmSandboxPool {
   }
 
   private assignTaskToWorker(entry: PooledWorkerEntry, task: QueuedTask): void {
+    if (entry.idleTimer) {
+      clearTimeout(entry.idleTimer);
+      entry.idleTimer = null;
+    }
     entry.isBusy = true;
     entry.worker.ref();
 
@@ -677,6 +714,7 @@ export class WarmSandboxPool {
       queuedTasks: this.pendingQueue.length,
       totalExecutions: this.stats.totalExecutions,
       recycledWorkers: this.stats.recycledWorkers,
+      reapedWorkers: this.stats.reapedWorkers,
     };
   }
 
@@ -686,6 +724,14 @@ export class WarmSandboxPool {
    */
   public async drain(): Promise<void> {
     this.isTerminated = true;
+
+    // Clear idle timers
+    for (const w of this.workers) {
+      if (w.idleTimer) {
+        clearTimeout(w.idleTimer);
+        w.idleTimer = null;
+      }
+    }
 
     // Reject queued tasks
     while (this.pendingQueue.length > 0) {
@@ -719,6 +765,14 @@ export class WarmSandboxPool {
    */
   public async terminate(): Promise<void> {
     this.isTerminated = true;
+
+    // Clear idle timers
+    for (const w of this.workers) {
+      if (w.idleTimer) {
+        clearTimeout(w.idleTimer);
+        w.idleTimer = null;
+      }
+    }
 
     // Reject queued tasks
     while (this.pendingQueue.length > 0) {

@@ -127,7 +127,7 @@ It does **not** yet have a portable signed passport format, cross-agent delegate
 ### Phase A — Make current MCP trustworthy (0–6 weeks)
 
 1. Keep the capability-assurance evidence gates mandatory for platform changes.
-2. Build a deployed acceptance suite: authenticated activation of all 50 skills, negative-scope tests, connector unavailable semantics, and health-to-activation path checks.
+2. Build a deployed acceptance suite: authenticated activation of all 53 canonical skills, negative-scope tests, connector unavailable semantics, and health-to-activation path checks.
 3. Replace in-memory evaluation storage with durable, immutable evaluation run storage before presenting historical results to users.
 4. Require each publicly listed MCP tool to declare: auth requirement, side-effect class, provider dependencies, state model, and tests.
 5. Create a live release evidence record after every production deployment.

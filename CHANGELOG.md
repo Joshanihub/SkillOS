@@ -10,6 +10,26 @@ Format: newest entries at the top.
 
 ---
 
+## [v6.1.0] — 2026-10-06 · SDS 1.0 Specification, Dynamic Auto-Scaling Sandbox Pool, Registry Parity & Changelog Governance
+
+### Dynamic Auto-Scaling Sandbox Pool (sds-sandbox.ts)
+
+- **Scale-to-Zero & Adaptive Reaper** — Evolved `WarmSandboxPool` with load-based isolate scale-to-zero (`minWorkers: 0`), on-demand worker allocation upon task arrival, and an idle reaper watchdog (`idleTimeoutMs: 5000ms`) that terminates excess workers during traffic lulls to eliminate background memory footprint.
+- **Node.js Process Lifecycle Optimization** — Added `worker.unref()` when idle and `worker.ref()` when active to allow graceful Node.js event-loop exits without hanging background processes.
+- **Fail-Closed Isolation & Worker Recycling** — Worker recycling after N executions guarantees memory leak prevention. Fail-closed error handling safely traps CPU timeouts (`RULE_TIMEOUT`), V8 heap exhaustion (`RULE_OOM`), and script exceptions (`RULE_CRASH`) without crashing the host process heap.
+
+### Registry Synchronization & 53 Canonical Skills
+
+- **Runtime & Root Registry Parity** — Synchronized `runtime/registry/tier-1/` with root `registry/tier-1/`, adding `finance-specialist-v1.0.0.md`, `hospitality-specialist-v1.0.0.md`, and `tourism-specialist-v1.0.0.md`.
+- **Golden Baseline Parity** — All 53 canonical skills across Tier 0–4 validated against `tests/fixtures/sds-golden-1.0.json` with 0 diffs. Verified across runtime and platform test suites (`chain_skills`, `get_skill_info`, `sds:check`).
+
+### Changelog Presentation & Governance Specification
+
+- **Changelog UX Overhaul** — Updated `/changelog` with `ChangelogClient`: defaults to showing only the last 5 updates, strips git commit hashes/IDs from public display, and provides an accessible toggle control to inspect the complete multi-release archive.
+- **Codified Governance Rule** — Persisted repository-wide specification in `.agents/rules/CHANGELOG_AND_UPDATES.md` and `docs/CHANGELOG_GOVERNANCE.md` mandating immediate repository-wide audit and propagation whenever specifications, standards, or skill counts evolve.
+
+---
+
 ## [Unreleased] — 2026-09-29 · Activation Artifact Packaging and Health Truthfulness
 
 - **Root cause:** Platform activation loaded canonical Markdown from the filesystem, but the serverless build did not include the sibling `registry/` directory and missing roots were silently treated as empty. `get_skill_info` also read mutable database content, allowing inspection and activation to report different artifact states.

@@ -494,3 +494,64 @@ test("sandbox pool: SDSRuleEngine registerPooledSandboxedScript integration", as
     await pool.drain();
   }
 });
+
+test("sandbox pool: scale-to-zero launches with 0 workers and provisions on-demand", async () => {
+  const pool = new WarmSandboxPool({
+    minWorkers: 0,
+    maxWorkers: 2,
+    scaleToZero: true,
+    idleTimeoutMs: 1000,
+  });
+
+  try {
+    const statsInitial = pool.getStats();
+    assert.equal(statsInitial.totalWorkers, 0, "Pool should start with 0 workers when scaleToZero is enabled");
+
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_demand_provision",
+      type: "sandboxed_script",
+      severity: "info",
+      description: "On-demand provision rule.",
+    };
+
+    const findings = await pool.execute(rule, context, `function() { return []; }`);
+    assert.equal(findings.length, 0);
+
+    const statsAfter = pool.getStats();
+    assert.ok(statsAfter.totalWorkers >= 1, "Pool should have scaled up to provision worker on demand");
+    assert.equal(statsAfter.totalExecutions, 1);
+  } finally {
+    await pool.drain();
+  }
+});
+
+test("sandbox pool: adaptive reaper scales down idle workers after idleTimeoutMs", async () => {
+  const pool = new WarmSandboxPool({
+    minWorkers: 0,
+    maxWorkers: 2,
+    idleTimeoutMs: 60, // Rapid reaper timeout for fast test verification
+  });
+
+  try {
+    const context = buildEvaluationContext(FIXTURE_MARKDOWN);
+    const rule: RuleDefinition = {
+      id: "rule_reaper_test",
+      type: "sandboxed_script",
+      severity: "info",
+      description: "Reaper test rule.",
+    };
+
+    const findings = await pool.execute(rule, context, `function() { return []; }`);
+    assert.equal(findings.length, 0);
+
+    // Give the reaper timer time to trigger
+    await new Promise((r) => setTimeout(r, 120));
+
+    const stats = pool.getStats();
+    assert.ok(stats.reapedWorkers >= 1, `Expected at least 1 reaped worker, got: ${stats.reapedWorkers}`);
+    assert.equal(stats.totalWorkers, 0, "Pool should have scaled down to zero idle workers");
+  } finally {
+    await pool.drain();
+  }
+});

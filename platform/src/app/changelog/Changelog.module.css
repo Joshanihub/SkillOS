@@ -20,3 +20,44 @@
 .entry details p { margin-top: var(--space-2); }
 .references, .sections { margin-top: var(--space-3) !important; color: var(--text-tertiary) !important; font-family: var(--font-mono); font-size: var(--text-xs); }
 @media (max-width: 640px) { .entry { grid-template-columns: 1fr; gap: var(--space-3); } .versionHeader { align-items: flex-start; flex-direction: column; } }
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  margin-bottom: var(--space-6);
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface-1);
+  border: 1px solid var(--surface-3);
+  border-radius: var(--radius-md);
+}
+
+.filterStatus {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.toggleButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  border: 1px solid var(--surface-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.toggleButton:hover {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
