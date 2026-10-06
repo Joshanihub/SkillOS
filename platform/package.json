@@ -50,7 +50,8 @@
     "doctor:mcp": "node ../cli/dist/index.js doctor",
     "verify:anthropic": "tsx scripts/verify-anthropic-readiness.ts",
     "sds:generate": "node ../scripts/sds-generate.mjs",
-    "sds:check": "node ../scripts/sds-check.mjs"
+    "sds:check": "node ../scripts/sds-check.mjs",
+    "sds:lint-spec": "node ../scripts/sds-lint-spec.mjs"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",

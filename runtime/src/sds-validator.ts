@@ -4,26 +4,76 @@
  * Validates a parsed skill against the 13-component Skill Definition Standard.
  * The runtime enforces this at activation time — not just at PR review time.
  * A skill with missing components cannot be activated.
+ *
+ * Spec-driven: component labels and warn-only rules are derived from
+ * sds-spec-generated.ts (generated from sds/spec/1.0/sds-1.0.json).
  */
 
 import { ParsedSkill, SDSValidationError, SDSValidationResult } from "./types.js";
+import { COMPONENT_LABELS, WARN_RULES, SDS_COMPONENT_HEADERS } from "./sds-spec-generated.js";
 
-// ─── Component Labels (human-readable names for error messages) ───────────────
+// Re-export for callers who need canonical labels
+export { COMPONENT_LABELS };
 
-const COMPONENT_LABELS: Record<keyof ParsedSkill["components"], string> = {
-  identity: "Component 2 — Professional Identity",
-  knowledge_taxonomy: "Component 3 — Knowledge Taxonomy",
-  capability_boundaries: "Component 4 — Capability Boundaries",
-  decision_engine: "Component 5 — Decision Engine",
-  constraint_matrix: "Component 6 — Constraint Matrix",
-  failure_mode_library: "Component 7 — Failure Mode Library",
-  quality_gates: "Component 8 — Quality Gates",
-  output_templates: "Component 9 — Output Templates",
-  ethical_constraints: "Component 10 — Ethical Constraint Layer",
-  safety_layer: "Component 11 — Safety Layer",
-  collaboration_contract: "Component 12 — Collaboration Contract",
-  validation_record: "Component 13 — Validation Record",
-};
+// ─── Rule Evaluation Finding (D5: report-only warn rules) ───────────────────
+
+export interface SDSRuleFinding {
+  ruleId: string;
+  componentKey: string;
+  componentLabel: string;
+  severity: "error" | "warn" | "info";
+  message: string;
+  actualCount?: number;
+  expectedCount?: number;
+}
+
+// ─── Section Extractor (internal helper for rule evaluation) ────────────────
+
+function extractSection(content: string, rx: RegExp): string {
+  const match = content.match(rx);
+  if (!match || match.index === undefined) return "";
+  const start = match.index;
+  const rest = content.slice(start + match[0].length);
+  const nextHeading = rest.search(/^## /m);
+  if (nextHeading === -1) return content.slice(start);
+  return content.slice(start, start + match[0].length + nextHeading);
+}
+
+/**
+ * Evaluates declared spec rules (e.g. min_items in Component 7 and Component 13).
+ * In SDS 1.0 (D5), these are report-only and never block skill activation.
+ */
+export function evaluateSDSRules(rawContent: string): SDSRuleFinding[] {
+  const findings: SDSRuleFinding[] = [];
+
+  for (const rule of WARN_RULES) {
+    const rx = SDS_COMPONENT_HEADERS[rule.componentKey as keyof typeof SDS_COMPONENT_HEADERS];
+    if (!rx) continue;
+    const section = extractSection(rawContent, rx);
+    if (!section) continue;
+
+    if (rule.type === "min_items" && rule.marker && typeof rule.count === "number") {
+      const escapedMarker = rule.marker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const markerRx = new RegExp(escapedMarker, "g");
+      const matches = section.match(markerRx);
+      const count = matches ? matches.length : 0;
+
+      if (count < rule.count) {
+        findings.push({
+          ruleId: rule.ruleId,
+          componentKey: rule.componentKey,
+          componentLabel: rule.componentLabel,
+          severity: "warn",
+          message: `${rule.description} (found ${count}, expected at least ${rule.count})`,
+          actualCount: count,
+          expectedCount: rule.count,
+        });
+      }
+    }
+  }
+
+  return findings;
+}
 
 // ─── Validate (non-throwing — for list/info use) ──────────────────────────────
 
