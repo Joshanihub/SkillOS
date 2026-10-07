@@ -11,10 +11,12 @@ import {
   Crown,
   DownloadSimple,
   EnvelopeSimple,
+  Eye,
   GithubLogo,
   MagnifyingGlass,
   UsersThree,
 } from "@phosphor-icons/react/dist/ssr";
+import { ViewUserButton } from "./ViewUserButton";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Users — SkillOS Labs Inc Admin" };
@@ -495,17 +497,21 @@ export default async function AdminUsersPage({
 
                       {/* Actions */}
                       <td style={{ padding: "var(--space-3) var(--space-4)" }}>
-                        <a
-                          href={`mailto:${user.email ?? ""}`}
-                          aria-label={`Email ${user.name ?? "user"}`}
-                          style={{
-                            color: "var(--text-tertiary)",
-                            display: "inline-flex",
-                            alignItems: "center",
-                          }}
-                        >
-                          <EnvelopeSimple size={16} weight="duotone" />
-                        </a>
+                        <div style={{ display: "flex", gap: "var(--space-2)" }}>
+                          <ViewUserButton userId={user.id} />
+                          <a
+                            href={`mailto:${user.email ?? ""}`}
+                            aria-label={`Email ${user.name ?? "user"}`}
+                            style={{
+                              color: "var(--text-tertiary)",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              padding: "var(--space-2)",
+                            }}
+                          >
+                            <EnvelopeSimple size={16} weight="duotone" />
+                          </a>
+                        </div>
                       </td>
                     </tr>
                   ))}

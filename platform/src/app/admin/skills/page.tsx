@@ -153,9 +153,22 @@ export default async function AdminSkillsPage(props: { searchParams?: Promise<{ 
                     </form>
                   </td>
                   <td style={{ padding: "var(--space-3) var(--space-4)" }}>
-                    <span className={`badge badge--${skill.status === "stable" ? "success" : "warning"}`}>
-                      {skill.status}
-                    </span>
+                    <form action="/api/admin/skills/status" method="post" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", margin: 0 }}>
+                      <input type="hidden" name="skillName" value={skill.skillName} />
+                      <select
+                        name="status"
+                        defaultValue={skill.status}
+                        className="input"
+                        style={{ width: 130, padding: "4px 8px", fontSize: "var(--text-xs)" }}
+                        aria-label={`Status for ${skill.displayName}`}
+                        disabled={!skill.overrideAvailable}
+                      >
+                        <option value="experimental">Experimental</option>
+                        <option value="stable">Stable</option>
+                        <option value="deprecated">Deprecated</option>
+                      </select>
+                      <button type="submit" className="btn btn--secondary btn--sm" disabled={!skill.overrideAvailable}>Save</button>
+                    </form>
                   </td>
                   <td style={{ padding: "var(--space-3) var(--space-4)", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
                     {skill.activationCount.toLocaleString()}

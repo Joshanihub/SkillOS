@@ -1,0 +1,34 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "Complete Admin section. Admin overview dashboard exists at /admin but several sub-sections need completion or enhancement: /admin/skills (skill management), /admin/users (user management with search/filter and actions), /admin/audit-log (already exists), /admin/analytics (already exists), /admin/changelog (already exists), /admin/support (handled in FEAT-002). Focus on skills and users management.",
+  "status": "completed",
+  "steps": [
+    "Read c:\\Dev\\SkillOS\\platform\\src\\app\\admin\\page.tsx — overview dashboard exists with stats, quick actions, plan breakdown, recent audit log",
+    "Read c:\\Dev\\SkillOS\\platform\\src\\app\\admin\\skills\\page.tsx — verify current implementation",
+    "Enhance /admin/skills page: list all skills from prisma.skill.findMany(), show skill metadata (name, version, tier, status, accessLevel, activationCount), add admin controls to change accessLevel (ordinary→premium→enterprise_only), add ability to toggle featureFlag (hide/show skill from public registry), add ability to change status (experimental→stable→deprecated)",
+    "Create API route c:\\Dev\\SkillOS\\platform\\src\\app\\api\\admin\\skills\\[skillId]\\route.ts if not exists, or verify existing c:\\Dev\\SkillOS\\platform\\src\\app\\api\\admin\\skills\\access-level\\route.ts",
+    "Verify /admin/users page exists — read c:\\Dev\\SkillOS\\platform\\src\\app\\admin\\users\\page.tsx",
+    "Enhance /admin/users: list users with pagination (take 100), search by name/email, filter by plan (free/pro/team/enterprise), filter by role (user/admin), show user stats (joined date, last activity, current plan, API keys count, activations count)",
+    "Add user actions: view user detail (modal or drawer), manually change user plan (admin override for support purposes), change user role (user↔admin), view user's support tickets",
+    "Verify c:\\Dev\\SkillOS\\platform\\src\\app\\api\\admin\\users\\route.ts exists and implements required operations",
+    "Ensure admin auth guard on all admin routes: session.user.role === 'admin' or redirect to /dashboard"
+  ],
+  "acceptance_criteria": [
+    "/admin/skills shows all skills with key metadata and admin controls",
+    "Admin can change skill accessLevel, status, and featureFlag visibility",
+    "/admin/users lists users with search and filter working",
+    "Admin can view user details and change user plan or role",
+    "All admin pages require admin role; non-admin users redirected to /dashboard",
+    "Admin audit log records when admin changes user plan, skill access level, or other administrative actions"
+  ],
+  "verification": [
+    "Run `npm run build` — zero TypeScript errors",
+    "Manual test: log in as admin, navigate to /admin/skills, verify skill list loads",
+    "Manual test: change a skill's accessLevel from ordinary to premium, verify update persists",
+    "Manual test: navigate to /admin/users, search for a user by email, verify results",
+    "Manual test: try accessing /admin as non-admin user, verify redirect to /dashboard"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}
