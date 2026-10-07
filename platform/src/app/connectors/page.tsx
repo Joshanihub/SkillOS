@@ -3,7 +3,9 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { isConnectorEncryptionConfigured } from "@/lib/connector-crypto";
+import { getLastViewedAt } from "@/lib/new-badge";
 import { ConnectorGrid } from "./ConnectorGrid";
+import { ConnectorsClientWrapper } from "./ConnectorsClientWrapper";
 import { ArrowRight, PuzzlePiece, ShieldCheck, Lightning } from "@phosphor-icons/react/dist/ssr";
 import { RevealSection } from "@/components/RevealSection";
 import styles from "./Connectors.module.css";
@@ -49,6 +51,12 @@ async function getConnectors() {
 
 export default async function ConnectorsPage() {
   const session = await auth();
+
+  // Get last viewed timestamp for NEW badge logic
+  let lastViewedAt: Date | null = null;
+  if (session?.user?.id) {
+    lastViewedAt = await getLastViewedAt(session.user.id, "connectors", prisma);
+  }
 
   // Entitlement Check
   let userPlan = "free";
@@ -139,12 +147,15 @@ export default async function ConnectorsPage() {
             </div>
           </RevealSection>
 
-          <ConnectorGrid
-            connectors={connectorCatalog.connectors}
-            userPlan={userPlan}
-            catalogAvailable={connectorCatalog.available}
-            credentialStorageAvailable={credentialStorageAvailable}
-          />
+          <ConnectorsClientWrapper lastViewedAt={lastViewedAt?.toISOString() ?? null}>
+            <ConnectorGrid
+              connectors={connectorCatalog.connectors}
+              userPlan={userPlan}
+              catalogAvailable={connectorCatalog.available}
+              credentialStorageAvailable={credentialStorageAvailable}
+              lastViewedAt={lastViewedAt}
+            />
+          </ConnectorsClientWrapper>
         </div>
       </section>
     </div>

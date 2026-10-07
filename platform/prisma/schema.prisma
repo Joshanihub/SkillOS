@@ -91,6 +91,9 @@ model User {
 
   // Settings
   settings             UserSettings?
+  
+  // Section views for NEW badge system
+  sectionViews         UserSectionView[]
 }
 
 
@@ -1665,4 +1668,19 @@ model UserSettings {
   updatedAt        DateTime @updatedAt
 
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ── User Section Views (NEW Badge System) ──────────────────────────────────
+
+model UserSectionView {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  section      String   // "marketplace" | "skills" | "connectors" | "docs" | "changelog" | "admin"
+  lastViewedAt DateTime @default(now()) @updatedAt
+
+  @@unique([userId, section])
+  @@index([userId])
+  @@index([section])
+  @@map("user_section_views")
 }

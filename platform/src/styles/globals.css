@@ -2302,10 +2302,10 @@ textarea,
 [class*="panelContent"],
 [class*="sdsContent"],
 [class*="previewContent"] {
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
   pointer-events: auto;
-  touch-action: pan-y;
+  touch-action: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border-default) transparent;
 }
@@ -3189,7 +3189,7 @@ table {
 .tableContainer {
   width: 100%;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
   border-radius: var(--radius-md);
 }

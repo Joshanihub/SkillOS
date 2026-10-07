@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 import {
-  CheckCircle2,
+  CheckCircle,
   Copy,
-  Zap,
-  Loader2,
-  Sparkles,
-  ExternalLink,
+  Lightning,
+  CircleNotch,
+  Sparkle,
+  ArrowSquareOut,
   X,
-  HelpCircle,
-  Bot,
-} from "lucide-react";
+  Question,
+  Robot,
+} from "@phosphor-icons/react";
 
 interface SkillActionsProps {
   skillName: string;

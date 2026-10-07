@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ShieldCheck, ShieldWarning } from "@phosphor-icons/react/dist/ssr";
+import { NewBadge } from "./NewBadge";
+import { isItemNew } from "@/lib/new-badge";
 
 type SkillCardProps = {
   skill: {
@@ -10,7 +12,9 @@ type SkillCardProps = {
     status: string;
     accessLevel: string;
     description?: string;
+    createdAt?: Date | string;
   };
+  lastViewedAt?: Date | null;
 };
 
 // Tier colours are defined as CSS variables in globals.css (--tier-0 … --tier-4).
@@ -20,8 +24,12 @@ function tierVar(tier: number): string {
   return "var(--text-secondary)";
 }
 
-export function SkillCard({ skill }: SkillCardProps) {
+export function SkillCard({ skill, lastViewedAt }: SkillCardProps) {
   const color = tierVar(skill.tier);
+
+  // Determine if this skill is "new" for the user
+  const skillCreatedAt = skill.createdAt ? new Date(skill.createdAt) : new Date(0);
+  const showNewBadge = lastViewedAt !== undefined && isItemNew(lastViewedAt, skillCreatedAt);
 
   return (
     <Link
@@ -43,18 +51,21 @@ export function SkillCard({ skill }: SkillCardProps) {
     >
       <div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem", marginBottom: "1rem" }}>
-          <h3 style={{
-            flex: "1 1 auto",
-            minWidth: 0,
-            margin: 0,
-            fontFamily: "var(--font-display)",
-            fontSize: "1.25rem",
-            lineHeight: 1.3,
-            color: "var(--text-primary)",
-            overflowWrap: "anywhere",
-          }}>
-            {skill.displayName}
-          </h3>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flex: "1 1 auto", minWidth: 0 }}>
+            <h3 style={{
+              flex: "1 1 auto",
+              minWidth: 0,
+              margin: 0,
+              fontFamily: "var(--font-display)",
+              fontSize: "1.25rem",
+              lineHeight: 1.3,
+              color: "var(--text-primary)",
+              overflowWrap: "anywhere",
+            }}>
+              {skill.displayName}
+            </h3>
+            <NewBadge isNew={showNewBadge} />
+          </div>
           {/* Tier badge — uses --tier-N CSS variable; works in both light and dark mode */}
           <span
             aria-label={`Tier ${skill.tier}`}

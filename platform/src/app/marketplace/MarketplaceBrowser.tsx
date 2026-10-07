@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "./Marketplace.module.css";
-import { WhatsNewHighlightBanner } from "@/components/WhatsNewHighlightBanner";
+import { NewBadge } from "@/components/NewBadge";
+import { isItemNew } from "@/lib/new-badge";
 import {
   Gear,
   FirstAid,
@@ -32,6 +33,7 @@ export interface MarketplaceSkill {
   domain: string;
   accessLevel: AccessLevel;
   description: string;
+  createdAt?: Date | string;
 }
 
 export interface MarketplaceFilters {
@@ -46,6 +48,7 @@ interface MarketplaceBrowserProps {
   skills: MarketplaceSkill[];
   domains: string[];
   initialFilters: MarketplaceFilters;
+  lastViewedAt?: Date | null;
 }
 
 const DOMAIN_ICONS = {
@@ -122,7 +125,7 @@ function marketplaceUrl(filters: MarketplaceFilters): string {
   return `/marketplace${query ? `?${query}` : ""}`;
 }
 
-export function MarketplaceBrowser({ skills, domains, initialFilters }: MarketplaceBrowserProps) {
+export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewedAt }: MarketplaceBrowserProps) {
   const [filters, setFilters] = useState<MarketplaceFilters>(initialFilters);
 
   useEffect(() => {
@@ -406,7 +409,6 @@ export function MarketplaceBrowser({ skills, domains, initialFilters }: Marketpl
 
       <section className={styles.gridSection}>
         <div className="container">
-          <WhatsNewHighlightBanner section="marketplace" />
           <div className={styles.gridHeader}>
             <p className={styles.gridCount} aria-live="polite">
               Showing <strong>{filteredSkills.length}</strong> of {skills.length} skills
@@ -437,6 +439,9 @@ export function MarketplaceBrowser({ skills, domains, initialFilters }: Marketpl
               filteredSkills.map((skill) => {
                 const isPremium = skill.accessLevel === "premium";
                 const isEnterprise = skill.accessLevel === "enterprise_only";
+                const skillCreatedAt = skill.createdAt ? new Date(skill.createdAt) : new Date(0);
+                const showNewBadge = lastViewedAt !== undefined && isItemNew(lastViewedAt, skillCreatedAt);
+
                 return (
                   <Link
                     key={skill.skillName}
@@ -450,6 +455,7 @@ export function MarketplaceBrowser({ skills, domains, initialFilters }: Marketpl
                         <DomainIcon domain={skill.domain} size={24} />
                       </div>
                       <div className={styles.cardBadges}>
+                        <NewBadge isNew={showNewBadge} />
                         {isPremium && <span className="badge badge--pro">Pro</span>}
                         {isEnterprise && <span className="badge badge--enterprise">Enterprise</span>}
                         {!isPremium && !isEnterprise && <span className="badge badge--free">Free</span>}

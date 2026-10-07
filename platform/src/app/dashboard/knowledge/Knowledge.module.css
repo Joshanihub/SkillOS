@@ -341,7 +341,7 @@
   width: 100%;
   max-height: 90vh;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
   padding: var(--space-6);
   display: flex;
@@ -448,7 +448,7 @@
   gap: var(--space-3);
   max-height: 380px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
   margin-bottom: var(--space-6);
   padding-right: var(--space-1);
@@ -600,5 +600,3 @@
     grid-template-columns: 1fr;
   }
 }
-
-

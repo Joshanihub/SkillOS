@@ -1,0 +1,29 @@
+{
+  "id": "FEAT-002",
+  "type": "fix",
+  "description": "Fix scroll glitch where nested scrollable containers lock focus on inputs and prevent smooth scrolling. Investigation found overscroll-behavior: contain on multiple admin components. Change to overscroll-behavior: auto where it interferes with scroll propagation, remove any event handlers that call preventDefault on wheel/touch events within scroll containers.",
+  "status": "pending",
+  "steps": [
+    "1. Review src/app/admin/Admin.module.css lines 20, 142, 475 where overscroll-behavior: contain is applied to .adminSidebar, .adminMain, and .tableContainer. Change overscroll-behavior from 'contain' to 'auto' on .adminSidebar and .adminMain to allow scroll propagation.",
+    "2. Review src/styles/globals.css line 2305 and 3192 where overscroll-behavior: contain is applied to preview content and table wrappers. Change to 'auto' for main scroll containers, keep 'contain' only on modal overlays.",
+    "3. Search for wheel event handlers or touch event handlers in admin components (grep for 'onWheel', 'onTouchMove', 'preventDefault') that might be interfering with scroll. Remove or modify to not prevent scroll propagation on nested containers.",
+    "4. Check src/app/admin/waitlist/WaitlistClient.tsx and any other admin client components with input fields inside scrollable areas. Ensure no pointer-events or touch-action CSS properties are blocking scroll on parent containers.",
+    "5. Test scroll behavior on admin pages with many items (audit-log, waitlist, users table) to confirm smooth scrolling without glitches or focus locking.",
+    "6. Verify .adminMain input, textarea, select have touch-action: auto (already present in Admin.module.css line 150-155) to prevent scroll lock on form fields."
+  ],
+  "acceptance_criteria": [
+    "overscroll-behavior changed from 'contain' to 'auto' on .adminSidebar and .adminMain in Admin.module.css",
+    "overscroll-behavior remains 'contain' only on modal/overlay elements, not main scroll containers",
+    "No wheel or touch event handlers call preventDefault within admin scroll containers",
+    "Scrolling on admin pages with nested containers works smoothly without focus locking on inputs",
+    "Touch scrolling on mobile works correctly in admin tables and lists"
+  ],
+  "verification": [
+    "npm run build — CSS changes compile correctly",
+    "Manual test: Open /admin/waitlist, scroll down through the list while an input is focused, verify scroll propagates correctly without glitching",
+    "Manual test: Open /admin/audit-log with many entries, scroll through table, verify smooth scrolling",
+    "Manual test on mobile viewport: Scroll through admin tables with touch, verify no scroll lock"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

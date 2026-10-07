@@ -17,7 +17,7 @@
   top: var(--header-height, 64px);
   height: calc(100vh - var(--header-height, 64px));
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
 }
 

@@ -4,19 +4,19 @@ import { useState, useRef, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import {
-  Sparkles,
-  Send,
+  Sparkle,
+  PaperPlaneTilt,
   X,
-  ExternalLink,
+  ArrowSquareOut,
   Copy,
-  CheckCircle2,
+  CheckCircle,
   ThumbsUp,
   ThumbsDown,
-  LifeBuoy,
-  AlertCircle,
-  RotateCcw,
+  Lifebuoy,
+  Warning,
+  ArrowCounterClockwise,
   ArrowRight,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import styles from "./UserGuideAssistant.module.css";
 
 export type AssistantStatus =
@@ -51,11 +51,11 @@ interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   epistemicStatus?:
-    | "verified_knowledge"
-    | "found_in_registry"
-    | "attempted_action"
-    | "unverified"
-    | "needs_human_support";
+  | "verified_knowledge"
+  | "found_in_registry"
+  | "attempted_action"
+  | "unverified"
+  | "needs_human_support";
   actions?: AssistantActionCard[];
   feedbackGiven?: boolean;
 }
@@ -302,11 +302,11 @@ export function UserGuideAssistant() {
                   prev.map((m) =>
                     m.id === assistantMsgId
                       ? {
-                          ...m,
-                          content: event.answer || accumulatedText,
-                          epistemicStatus: event.epistemicStatus,
-                          actions: event.actions,
-                        }
+                        ...m,
+                        content: event.answer || accumulatedText,
+                        epistemicStatus: event.epistemicStatus,
+                        actions: event.actions,
+                      }
                       : m
                   )
                 );
@@ -511,13 +511,12 @@ export function UserGuideAssistant() {
                 <Sparkles size={17} style={{ color: "var(--accent)" }} />
                 <span id="user-guide-header-title" className={styles.headerTitle}>SkillOS Assistant</span>
                 <span
-                  className={`${styles.statusBadge} ${
-                    statusState === "working"
+                  className={`${styles.statusBadge} ${statusState === "working"
                       ? styles.statusWorking
                       : statusState === "human"
-                      ? styles.statusHuman
-                      : styles.statusReady
-                  }`}
+                        ? styles.statusHuman
+                        : styles.statusReady
+                    }`}
                 >
                   ● {statusState === "working" ? "Working" : statusState === "human" ? "Escalated" : "Ready"}
                 </span>
@@ -563,9 +562,8 @@ export function UserGuideAssistant() {
             {messages.map((m) => (
               <div
                 key={m.id}
-                className={`${styles.messageContainer} ${
-                  m.role === "user" ? styles.userContainer : styles.assistantContainer
-                }`}
+                className={`${styles.messageContainer} ${m.role === "user" ? styles.userContainer : styles.assistantContainer
+                  }`}
               >
                 {m.role === "assistant" && m.epistemicStatus && (
                   <div className={styles.provenanceChip}>
@@ -597,9 +595,8 @@ export function UserGuideAssistant() {
                 )}
 
                 <div
-                  className={`${styles.messageBubble} ${
-                    m.role === "user" ? styles.userBubble : styles.assistantBubble
-                  }`}
+                  className={`${styles.messageBubble} ${m.role === "user" ? styles.userBubble : styles.assistantBubble
+                    }`}
                 >
                   {m.content}
                   {status === "streaming" && m.id === activeStreamingId && (

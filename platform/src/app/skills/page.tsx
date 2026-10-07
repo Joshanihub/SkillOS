@@ -2,10 +2,13 @@ export const dynamic = "force-dynamic";
 
 import { SkillCard } from "@/components/SkillCard";
 import { SkillSearch } from "@/components/SkillSearch";
-import { WhatsNewHighlightBanner } from "@/components/WhatsNewHighlightBanner";
 import { Metadata } from "next";
 import Link from "next/link";
 import { getAllSkills } from "@/lib/skill-reader";
+import { auth } from "@/lib/auth";
+import { getLastViewedAt } from "@/lib/new-badge";
+import prisma from "@/lib/prisma";
+import { SkillsClientWrapper } from "./SkillsClientWrapper";
 import styles from "./Skills.module.css";
 import { Sparkle, MagnifyingGlass, BookOpen } from "@phosphor-icons/react/dist/ssr";
 
@@ -22,7 +25,16 @@ export default async function SkillsPage(props: {
   const q = searchParams?.q?.trim().toLowerCase() || "";
   const tier = searchParams?.tier ? parseInt(searchParams.tier, 10) : undefined;
 
-  const allSkills = await getAllSkills();
+  const [allSkills, session] = await Promise.all([
+    getAllSkills(),
+    auth(),
+  ]);
+
+  // Get last viewed timestamp for NEW badge logic
+  let lastViewedAt: Date | null = null;
+  if (session?.user?.id) {
+    lastViewedAt = await getLastViewedAt(session.user.id, "skills", prisma);
+  }
 
   const domains = new Set(allSkills.map((s) => s.domain).filter(Boolean));
   const tierCounts: Record<number, number> = {};
@@ -85,32 +97,37 @@ export default async function SkillsPage(props: {
 
       {/* Main Content */}
       <main className="container">
-        <WhatsNewHighlightBanner section="skills" />
-        <div className={styles.content}>
-          <SkillSearch />
+        <SkillsClientWrapper lastViewedAt={lastViewedAt?.toISOString() ?? null}>
+          <div className={styles.content}>
+            <SkillSearch />
 
-          {filteredSkills.length === 0 ? (
-            <div className={styles.emptyState}>
-              <div className={styles.emptyIcon}>
-                <MagnifyingGlass size={48} weight="duotone" />
+            {filteredSkills.length === 0 ? (
+              <div className={styles.emptyState}>
+                <div className={styles.emptyIcon}>
+                  <MagnifyingGlass size={48} weight="duotone" />
+                </div>
+                <h3 className={styles.emptyTitle}>No matching skills found</h3>
+                <p className={styles.emptyText}>
+                  We couldn&apos;t find any skills matching your search parameters. Try adjusting your query
+                  or resetting filters.
+                </p>
+                <Link href="/skills" className="btn btn--secondary btn--sm">
+                  Clear all filters
+                </Link>
               </div>
-              <h3 className={styles.emptyTitle}>No matching skills found</h3>
-              <p className={styles.emptyText}>
-                We couldn&apos;t find any skills matching your search parameters. Try adjusting your query
-                or resetting filters.
-              </p>
-              <Link href="/skills" className="btn btn--secondary btn--sm">
-                Clear all filters
-              </Link>
-            </div>
-          ) : (
-            <div className={styles.grid}>
-              {filteredSkills.map((skill) => (
-                <SkillCard key={skill.skillName} skill={skill} />
-              ))}
-            </div>
-          )}
-        </div>
+            ) : (
+              <div className={styles.grid}>
+                {filteredSkills.map((skill) => (
+                  <SkillCard
+                    key={skill.skillName}
+                    skill={skill}
+                    lastViewedAt={lastViewedAt}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </SkillsClientWrapper>
       </main>
     </div>
   );

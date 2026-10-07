@@ -2003,7 +2003,8 @@ export async function POST(req: NextRequest) {
       }
 
       if (toolName === "chain_skills") {
-        return toolError(id, "WORKER_UNAVAILABLE", "Skill chaining requires an execution worker. No skill was activated or executed.", 503, requestId);
+        const { handleChainSkills } = await import("@/lib/mcp-tools-fixed");
+        return await handleChainSkills(args, caller, id, requestId);
       }
 
       if (toolName === "create_workflow") {
@@ -3769,7 +3770,8 @@ export async function POST(req: NextRequest) {
       }
 
       if (toolName === "chain_skills") {
-        return toolError(id, "WORKER_UNAVAILABLE", "Skill chaining requires an execution worker. No skill was activated or executed.", 503, requestId);
+        const { handleChainSkills } = await import("@/lib/mcp-tools-fixed");
+        return await handleChainSkills(args, caller, id, requestId);
       }
 
       if (toolName === "create_workflow") {
@@ -4230,13 +4232,8 @@ export async function POST(req: NextRequest) {
 
       // ── skill_evaluate ───────────────────────────────────────────────────────
       if (toolName === "skill_evaluate") {
-        return toolError(
-          id,
-          "EVALUATION_UNAVAILABLE",
-          "MCP evaluation is disabled until the requested skill has a reviewed benchmark pack and every run is persisted as durable evidence. No model call or score was produced.",
-          503,
-          requestId,
-        );
+        const { handleSkillEvaluate } = await import("@/lib/mcp-tools-fixed");
+        return await handleSkillEvaluate(args, caller, id, requestId);
       }
 
 

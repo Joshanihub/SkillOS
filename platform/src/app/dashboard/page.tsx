@@ -41,13 +41,26 @@ export default async function DashboardPage() {
   const orgId = user.orgId ?? null;
   const dashboardData = await loadDashboardData(user.id, plan, orgId);
 
+  // Detect first-time user: account created within last 5 minutes
+  const userRecord = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { createdAt: true }
+  });
+  const isFirstTimeUser = userRecord?.createdAt
+    ? (Date.now() - new Date(userRecord.createdAt).getTime()) < 5 * 60 * 1000
+    : false;
+
+  const greeting = isFirstTimeUser
+    ? `Welcome to SkillOS${user.name ? `, ${user.name.split(" ")[0]}` : ""}!`
+    : `Welcome back${user.name ? `, ${user.name.split(" ")[0]}` : ""}`;
+
   return (
     <div className="container section">
       <WhatsNew />
       <div className={styles.dashboardHeader}>
         <div>
           <h1>
-            Welcome back{user.name ? `, ${user.name.split(" ")[0]}` : ""}
+            {greeting}
           </h1>
           <div className={styles.userBadges}>
             <span className={`badge badge--${plan} ${styles.planBadge}`}>{plan}</span>

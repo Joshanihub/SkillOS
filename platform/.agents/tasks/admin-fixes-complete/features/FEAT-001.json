@@ -1,0 +1,34 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Implement intelligent NEW badge system that tracks user view timestamps and shows badges only for unseen items. Remove existing static WhatsNewHighlightBanner component. Add UserSectionView model to track what users have seen, API routes for GET/POST, and frontend logic to display dynamic badges and auto-clear on view.",
+  "status": "pending",
+  "steps": [
+    "1. Add UserSectionView Prisma model with userId (String), section (String), lastViewedAt (DateTime), and @@unique([userId, section]) constraint. This tracks the last time a user viewed each section (marketplace, skills, studio, connectors).",
+    "2. Run 'npm run db:migrate' to generate the migration for UserSectionView. Name it 'add_user_section_views'.",
+    "3. Create src/lib/new-badge.ts with: getNewItemsForUser(userId: string, section: string) that queries items (skills, marketplace products, etc.) created/updated after user's lastViewedAt for that section, and markSectionViewed(userId: string, section: string) that upserts UserSectionView with current timestamp.",
+    "4. Create API route src/app/api/user/section-views/route.ts with GET handler (returns lastViewedAt for requested section) and POST handler (calls markSectionViewed and returns success).",
+    "5. Locate and remove any static 'NEW' badges or WhatsNewHighlightBanner component references from src/components/Nav.tsx, dashboard, and marketplace pages.",
+    "6. Update ChangelogNavBadge component (src/components/ChangelogNavBadge.tsx) to query /api/user/section-views on mount, fetch item counts from getNewItemsForUser, display count badge if > 0, and call POST /api/user/section-views when user navigates to that section (useEffect with pathname dependency).",
+    "7. Add similar badge logic to marketplace item cards: show 'NEW' badge on individual items if item.createdAt > user's section lastViewedAt. Follow pattern in src/components/ChangelogNavBadge.tsx."
+  ],
+  "acceptance_criteria": [
+    "UserSectionView model exists in prisma/schema.prisma with correct fields and unique constraint",
+    "Migration file generated and schema applied to database",
+    "src/lib/new-badge.ts exports getNewItemsForUser and markSectionViewed functions",
+    "/api/user/section-views GET returns {section, lastViewedAt} for authenticated user",
+    "/api/user/section-views POST updates lastViewedAt for given section",
+    "No static 'NEW' badges remain in Nav or other hardcoded locations",
+    "Navbar shows dynamic badge count for sections with new items",
+    "Badges clear automatically when user views the section",
+    "Marketplace items show 'NEW' badge only if created after user's last view"
+  ],
+  "verification": [
+    "npm run build — TypeScript compilation succeeds",
+    "Manual test: Sign in as new user, add a marketplace item (or skill), verify NEW badge appears in navbar",
+    "Manual test: Click into marketplace, verify badge disappears after view",
+    "Manual test: Sign in as different user, verify they see NEW badge for same item"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

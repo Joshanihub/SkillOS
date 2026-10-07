@@ -214,7 +214,7 @@
 /* Table */
 .tableWrap {
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -416,8 +416,15 @@
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Agent Roster Styles */
@@ -518,9 +525,11 @@
     grid-template-columns: 1fr;
     gap: var(--space-3);
   }
+
   .agentCard {
     padding: var(--space-4);
   }
+
   .modalCard {
     padding: var(--space-4);
   }

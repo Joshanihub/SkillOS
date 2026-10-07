@@ -132,7 +132,7 @@
   align-items: center;
   gap: var(--space-3);
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
   padding: var(--space-2) 0 var(--space-4);
 }
@@ -412,8 +412,15 @@
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (max-width: 640px) {
@@ -421,9 +428,11 @@
     grid-template-columns: 1fr;
     gap: var(--space-4);
   }
+
   .providerCard {
     padding: var(--space-4);
   }
+
   .formButtons {
     flex-wrap: wrap;
   }

@@ -22,29 +22,31 @@ import { ConnectMcpModal } from "./ConnectMcpModal";
 import { ChangelogNavBadge } from "./ChangelogNavBadge";
 import {
   Terminal,
-  ChevronDown,
   User,
-  LogOut,
   Menu,
-  X,
   ExternalLink,
-  Layers,
+  HelpCircle,
+  LifeBuoy,
+} from "@phosphor-icons/react";
+import {
+  CaretDown,
+  SignOut,
+  X,
   BookOpen,
   Tag,
   Cpu,
   Plug,
-  HelpCircle,
   Shield,
-  LifeBuoy,
   Compass,
   ShoppingBag,
-} from "lucide-react";
+  Stack,
+} from "@phosphor-icons/react";
 
 // Top-level primary desktop links (space-optimized)
 const PRIMARY_NAV_LINKS = [
   { href: "/start", label: "Quick Start", icon: <Compass size={16} /> },
   { href: "/marketplace", label: "Marketplace", section: "marketplace", icon: <ShoppingBag size={16} /> },
-  { href: "/skills", label: "Registry", section: "skills", icon: <Layers size={16} /> },
+  { href: "/skills", label: "Registry", section: "skills", icon: <Stack size={16} /> },
   { href: "/answers", label: "Answers", icon: <HelpCircle size={16} /> },
   { href: "/connectors", label: "Connectors", section: "connectors", icon: <Plug size={16} /> },
 ];
@@ -309,7 +311,7 @@ export function Nav() {
                 }}
               >
                 <span>More</span>
-                <ChevronDown
+                <CaretDown
                   size={13}
                   style={{
                     transform: moreDropdownOpen ? "rotate(180deg)" : "rotate(0deg)",
@@ -436,19 +438,19 @@ export function Nav() {
                   id="nav-signout-btn"
                   style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
                 >
-                  <LogOut size={14} />
+                  <SignOut size={14} />
                   <span>Sign out</span>
                 </button>
               </>
             ) : (
               <>
-                <button
+                <Link
+                  href="/login"
                   className="btn btn--ghost btn--sm"
-                  onClick={() => signIn("github")}
                   id="nav-signin-btn"
                 >
                   Sign in
-                </button>
+                </Link>
                 <Link
                   href="/pricing"
                   className="btn btn--primary btn--sm"
@@ -589,13 +591,13 @@ export function Nav() {
                 }}
                 style={{ justifyContent: "flex-start", gap: 10, height: 48 }}
               >
-                <LogOut size={16} />
+                <SignOut size={16} />
                 <span>Sign out</span>
               </button>
             </>
           ) : (
             <Link
-              href="/pricing"
+              href="/login"
               className="btn btn--primary"
               onClick={() => setMobileOpen(false)}
               style={{ height: 48 }}

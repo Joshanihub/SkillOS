@@ -224,7 +224,7 @@
   flex: 1;
   min-height: 480px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
   font-family: "JetBrains Mono", "Fira Code", Consolas, Menlo, Monaco, monospace;
   font-size: var(--text-sm);
@@ -308,6 +308,13 @@
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

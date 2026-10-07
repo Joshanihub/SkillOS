@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import { getAllSkills } from "@/lib/skill-reader";
 import { MarketplaceBrowser } from "./MarketplaceBrowser";
+import { MarketplaceClientWrapper } from "./MarketplaceClientWrapper";
 import styles from "./Marketplace.module.css";
 import { Globe } from "@phosphor-icons/react/dist/ssr";
 import { RegistryOnboardingMarker } from "@/components/RegistryOnboardingMarker";
+import { auth } from "@/lib/auth";
+import { getLastViewedAt } from "@/lib/new-badge";
+import prisma from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +26,18 @@ export default async function MarketplacePage({
 }: {
   searchParams: Promise<{ access?: string; domain?: string; tier?: string; q?: string; sort?: string }>;
 }) {
-  const [params, allSkills] = await Promise.all([searchParams, getAllSkills()]);
+  const [params, allSkills, session] = await Promise.all([
+    searchParams,
+    getAllSkills(),
+    auth(),
+  ]);
+
+  // Get last viewed timestamp for NEW badge logic
+  let lastViewedAt: Date | null = null;
+  if (session?.user?.id) {
+    lastViewedAt = await getLastViewedAt(session.user.id, "marketplace", prisma);
+  }
+
   const domains = [...new Set(allSkills.map((skill) => skill.domain))].sort();
   const marketplaceSkills = allSkills.map((skill) => ({
     skillName: skill.skillName,
@@ -32,6 +47,7 @@ export default async function MarketplacePage({
     domain: skill.domain,
     accessLevel: skill.accessLevel,
     description: skill.description,
+    createdAt: skill.createdAt,
   }));
 
   return (
@@ -71,17 +87,20 @@ export default async function MarketplacePage({
         </div>
       </section>
 
-      <MarketplaceBrowser
-        skills={marketplaceSkills}
-        domains={domains}
-        initialFilters={{
-          access: params.access,
-          domain: params.domain,
-          tier: params.tier,
-          q: params.q,
-          sort: params.sort,
-        }}
-      />
+      <MarketplaceClientWrapper lastViewedAt={lastViewedAt?.toISOString() ?? null}>
+        <MarketplaceBrowser
+          skills={marketplaceSkills}
+          domains={domains}
+          initialFilters={{
+            access: params.access,
+            domain: params.domain,
+            tier: params.tier,
+            q: params.q,
+            sort: params.sort,
+          }}
+          lastViewedAt={lastViewedAt}
+        />
+      </MarketplaceClientWrapper>
     </div>
   );
 }

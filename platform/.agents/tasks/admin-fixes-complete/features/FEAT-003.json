@@ -1,0 +1,27 @@
+{
+  "id": "FEAT-003",
+  "type": "fix",
+  "description": "Fix sign-in redirect where 'Sign In' button in Nav.tsx calls signIn('github') directly instead of redirecting to /login page. Change all sign-in entry points to use /login route which displays both GitHub and Google provider options.",
+  "status": "pending",
+  "steps": [
+    "1. Open src/components/Nav.tsx and locate the 'Sign in' button (line 282-286) that calls onClick={() => signIn('github')}. Change it to a Link component: <Link href='/login' className='btn btn--ghost btn--sm' id='nav-signin-btn'>Sign in</Link>.",
+    "2. Verify the existing /login page (src/app/login/page.tsx) displays both GitHub and Google sign-in options (already implemented on lines 77-94).",
+    "3. Check for any other direct signIn('github') calls in marketing pages or other entry points (grep for \"signIn\\('github'\\)\" in src/**/*.tsx excluding login page itself). Replace with Link to /login.",
+    "4. Verify proxy.ts middleware (src/proxy.ts line 113) already redirects unauthenticated protected routes to /login?from={path} (correct behavior).",
+    "5. Test the sign-in flow: click 'Sign In' from navbar -> should land on /login -> displays both GitHub and Google options -> user can choose provider."
+  ],
+  "acceptance_criteria": [
+    "Nav.tsx 'Sign in' button changed from onClick handler to Link component pointing to /login",
+    "No other direct signIn('github') calls remain outside of /login page",
+    "/login page displays both GitHub and Google provider options (already implemented)",
+    "Clicking 'Sign In' from navbar navigates to /login, not directly to GitHub OAuth"
+  ],
+  "verification": [
+    "npm run build — TypeScript compilation succeeds",
+    "Manual test: Sign out, click 'Sign In' in navbar, verify navigation to /login page",
+    "Manual test: On /login page, verify both GitHub and Google buttons are visible",
+    "Manual test: Complete sign-in with GitHub, verify successful authentication and redirect to dashboard"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}
