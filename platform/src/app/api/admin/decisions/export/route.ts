@@ -12,13 +12,23 @@ export const dynamic = "force-dynamic";
  * Requires admin authentication.
  */
 export async function GET(): Promise<NextResponse> {
-  // Auth check
+  // Auth check (defense-in-depth: check session + DB role)
   const session = await auth();
-  if (!session?.user?.id || session.user.role !== "admin") {
+  if (!session?.user?.email) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const user = await prisma.user.findUnique({
+    where: { email: session.user.email },
+    select: { id: true, role: true },
+  });
+
+  if (!user || user.role !== "admin") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
   try {
+    // WARNING: No pagination - exports all non-demo decisions. Monitor production table size.
     const decisions = await prisma.decisionRecord.findMany({
       where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } },
       orderBy: { createdAt: "desc" },
@@ -86,6 +96,18 @@ export async function GET(): Promise<NextResponse> {
       ...rows.map((row) => row.join(",")),
     ].join("\n");
 
+    // Log audit entry
+    await prisma.adminAuditLog.create({
+      data: {
+        action: "EXPORT_DECISIONS",
+        targetType: "DECISION",
+        targetId: `${decisions.length}_decisions`,
+        adminId: user.id,
+        before: JSON.stringify({}),
+        after: JSON.stringify({ count: decisions.length }),
+      },
+    });
+
     return new NextResponse(csv, {
       headers: {
         "Content-Type": "text/csv",
@@ -102,10 +124,19 @@ export async function GET(): Promise<NextResponse> {
 }
 
 /**
- * Escape CSV field value.
- * Wraps in quotes if it contains comma, newline, or quote.
+ * Escape CSV field value with formula injection prevention.
+ * - Wraps in quotes if it contains comma, newline, or quote
+ * - Prefixes with single-quote to neutralize formula chars (=, +, @, -, tab)
  */
 function escapeCSV(value: string): string {
+  if (!value) return '""';
+
+  // Prevent formula injection by prepending single-quote to formula characters
+  if (/^[=+@\-\t]/.test(value)) {
+    const escaped = value.replace(/"/g, '""');
+    return `"'${escaped}"`;
+  }
+
   if (value.includes(",") || value.includes("\n") || value.includes('"')) {
     return `"${value.replace(/"/g, '""')}"`;
   }

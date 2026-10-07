@@ -111,20 +111,18 @@ export function WaitlistClient() {
   ];
 
   return (
-    <div className={styles.layout}>
+    <div className={styles.adminLayout}>
       {/* Sidebar */}
-      <aside className={styles.sidebar}>
-        <div className={styles.sidebarHeader}>
-          <span className={styles.sidebarTitle}>Admin</span>
-        </div>
-        <nav aria-label="Admin navigation">
+      <aside className={styles.adminSidebar}>
+        <div className={styles.sidebarHeader}>Admin</div>
+        <nav className={styles.navMenu}>
           {ADMIN_NAV.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}
-              className={`${styles.navItem} ${href === "/admin/waitlist" ? styles.navItemActive : ""}`}
+              className={`${styles.navLink} ${href === "/admin/waitlist" ? styles.navLinkActive : ""}`}
             >
-              <Icon size={16} weight="duotone" aria-hidden />
+              <span className={styles.navIcon}><Icon size={17} aria-hidden="true" /></span>
               {label}
             </Link>
           ))}
@@ -132,7 +130,7 @@ export function WaitlistClient() {
       </aside>
 
       {/* Main */}
-      <div className={styles.main} style={{ minWidth: 0 }}>
+      <div className={styles.adminMain} style={{ minWidth: 0 }}>
         <div className={styles.pageHeader}>
           <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
             <div style={{ background: "linear-gradient(135deg,#e8601f,#c04a10)", borderRadius: "var(--radius-lg)", padding: "var(--space-3)", display: "flex" }}>

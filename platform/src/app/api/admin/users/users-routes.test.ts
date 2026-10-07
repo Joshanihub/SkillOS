@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NextRequest } from "next/server";
 import { GET as getUsers } from "./route";
-import { GET as exportUsers } from "./export/route";
+import { GET as exportUsers, escapeCsvField } from "./export/route";
 
 test("GET /api/admin/users rejects unauthenticated access with 401", async () => {
   const req = new NextRequest("http://localhost:3000/api/admin/users");
@@ -20,20 +20,17 @@ test("GET /api/admin/users/export rejects unauthenticated access with 401", asyn
   assert.equal(data.code, "UNAUTHENTICATED");
 });
 
-// TODO: sanitizeCell tests disabled - function was refactored to escapeCsvField (internal)
-// test("sanitizeCell neutralizes Excel formula injection characters", () => {
-//   assert.equal(sanitizeCell("=cmd|' /C calc'!A0"), "'=cmd|' /C calc'!A0");
-//   assert.equal(sanitizeCell("+1234567"), "'+1234567");
-//   assert.equal(sanitizeCell("-20+5"), "'-20+5");
-//   assert.equal(sanitizeCell("@SUM(A1:A10)"), "'@SUM(A1:A10)");
-//   assert.equal(sanitizeCell("\tDDE"), "'\tDDE");
-// });
+test("escapeCsvField neutralizes Excel formula injection characters", () => {
+  assert.equal(escapeCsvField("=cmd|' /C calc'!A0"), "\"'=cmd|' /C calc'!A0\"");
+  assert.equal(escapeCsvField("+1234567"), "\"'+1234567\"");
+  assert.equal(escapeCsvField("-20+5"), "\"'-20+5\"");
+  assert.equal(escapeCsvField("@SUM(A1:A10)"), "\"'@SUM(A1:A10)\"");
+  assert.equal(escapeCsvField("\tDDE"), "\"'\tDDE\"");
+});
 
-// test("sanitizeCell applies RFC 4180 quotes for commas, quotes, and newlines", () => {
-//   assert.equal(sanitizeCell('Hello, "World"'), '"Hello, ""World"""');
-//   assert.equal(sanitizeCell("Line 1\nLine 2"), '"Line 1\nLine 2"');
-//   assert.equal(sanitizeCell(null), "");
-//   assert.equal(sanitizeCell(undefined), "");
-//   assert.equal(sanitizeCell("safe-user"), "safe-user");
-//   assert.equal(sanitizeCell(42), "42");
-// });
+test("escapeCsvField applies RFC 4180 quotes for commas, quotes, and newlines", () => {
+  assert.equal(escapeCsvField('Hello, "World"'), '"Hello, ""World"""');
+  assert.equal(escapeCsvField("Line 1\nLine 2"), '"Line 1\nLine 2"');
+  assert.equal(escapeCsvField(""), '""');
+  assert.equal(escapeCsvField("safe-user"), "safe-user");
+});

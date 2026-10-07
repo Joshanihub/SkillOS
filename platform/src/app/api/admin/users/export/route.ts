@@ -140,9 +140,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
  * Escape CSV field values according to RFC 4180:
  * - Fields containing comma, quote, or newline must be quoted
  * - Quotes within fields must be doubled
+ * - Formula injection prevention: prefix with single-quote for formula chars
  */
-function escapeCsvField(value: string): string {
+export function escapeCsvField(value: string): string {
   if (!value) return '""';
+
+  // Prevent formula injection by prepending single-quote to formula characters
+  if (/^[=+@\-\t]/.test(value)) {
+    const escaped = value.replace(/"/g, '""');
+    return `"'${escaped}"`;
+  }
 
   const needsQuoting = /[",\n\r]/.test(value);
   if (!needsQuoting) return value;

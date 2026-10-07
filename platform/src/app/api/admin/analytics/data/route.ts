@@ -16,10 +16,19 @@ export const dynamic = "force-dynamic";
  *   - format: "json" | "csv" (optional, defaults to json)
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  // Auth check
+  // Auth check (defense-in-depth: check session + DB role)
   const session = await auth();
-  if (!session?.user?.id || session.user.role !== "admin") {
+  if (!session?.user?.email) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email: session.user.email },
+    select: { id: true, role: true },
+  });
+
+  if (!user || user.role !== "admin") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
   const searchParams = request.nextUrl.searchParams;
@@ -34,7 +43,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // Compute startDate based on range
   let startDate: Date;
   const now = new Date();
-  
+
   switch (range) {
     case "7d":
       startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -56,6 +65,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // Fetch data in parallel
     const [skillActivations, aiCallRecords, decisionRecords] = await Promise.all([
       // Skill activations
+      // WARNING: No pagination - queries all records since startDate. For large date ranges, consider chunking.
       prisma.skillActivation.findMany({
         where: { createdAt: { gte: startDate } },
         select: { createdAt: true },
@@ -63,12 +73,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }),
 
       // AI model usage
+      // WARNING: No pagination - queries all records since startDate. For large date ranges, consider chunking.
       prisma.aiCallRecord.findMany({
         where: { createdAt: { gte: startDate } },
         select: { model: true },
       }),
 
       // Decision records for alignment
+      // WARNING: No pagination - queries all records since startDate. For large date ranges, consider chunking.
       prisma.decisionRecord.findMany({
         where: {
           createdAt: { gte: startDate },
@@ -123,6 +135,22 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // Return CSV format if requested
     if (format === "csv") {
       const csv = convertToCSV(data);
+
+      // Log audit entry for CSV export
+      await prisma.adminAuditLog.create({
+        data: {
+          action: "EXPORT_ANALYTICS",
+          targetType: "ANALYTICS",
+          targetId: range,
+          adminId: user.id,
+          before: JSON.stringify({ range, format }),
+          after: JSON.stringify({
+            activations: activationsByDay.length,
+            models: modelUsage.length,
+          }),
+        },
+      });
+
       return new NextResponse(csv, {
         headers: {
           "Content-Type": "text/csv",
@@ -130,6 +158,21 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         },
       });
     }
+
+    // Log audit entry for JSON view
+    await prisma.adminAuditLog.create({
+      data: {
+        action: "VIEW_ANALYTICS",
+        targetType: "ANALYTICS",
+        targetId: range,
+        adminId: user.id,
+        before: JSON.stringify({ range, format }),
+        after: JSON.stringify({
+          activations: activationsByDay.length,
+          models: modelUsage.length,
+        }),
+      },
+    });
 
     // Return JSON by default
     return NextResponse.json(data);

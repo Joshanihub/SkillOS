@@ -52,12 +52,14 @@ export default function AnalyticsCharts({
   const [modelUsage, setModelUsage] = useState(initialModelUsage);
   const [alignmentByDay, setAlignmentByDay] = useState(initialAlignment);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleRangeChange = async (range: "7d" | "30d" | "90d" | "all") => {
     if (range === selectedRange) return;
 
     setIsLoading(true);
     setSelectedRange(range);
+    setError(null);
 
     try {
       const response = await fetch(`/api/admin/analytics/data?range=${range}`);
@@ -67,8 +69,9 @@ export default function AnalyticsCharts({
       setActivationsByDay(data.activationsByDay);
       setModelUsage(data.modelUsage);
       setAlignmentByDay(data.alignmentByDay);
-    } catch (error) {
-      console.error("[AnalyticsCharts] Failed to fetch data:", error);
+    } catch (err) {
+      console.error("[AnalyticsCharts] Failed to fetch data:", err);
+      setError(err instanceof Error ? err.message : "Failed to load chart data");
     } finally {
       setIsLoading(false);
     }
@@ -107,6 +110,23 @@ export default function AnalyticsCharts({
           </button>
         ))}
       </div>
+
+      {/* Error Banner */}
+      {error && (
+        <div
+          style={{
+            padding: "var(--space-4)",
+            background: "rgba(239,68,68,0.12)",
+            border: "1px solid rgba(239,68,68,0.3)",
+            borderRadius: "var(--radius-md)",
+            color: "#ef4444",
+            fontSize: "var(--text-sm)",
+            marginBottom: "var(--space-6)",
+          }}
+        >
+          ⚠ Failed to load analytics data. {error}
+        </div>
+      )}
 
       {/* Charts Grid */}
       <div

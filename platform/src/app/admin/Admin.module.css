@@ -145,6 +145,16 @@
   flex: 1;
 }
 
+/* Prevent scroll lock on inputs inside scrollable admin panels */
+.adminMain input,
+.adminMain textarea,
+.adminMain select,
+.main input,
+.main textarea,
+.main select {
+  touch-action: auto;
+}
+
 @media (max-width: 768px) {
 
   .adminMain,
@@ -650,6 +660,57 @@
   .pageHeader {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 768px) {
+
+  /* Ensure touch targets are at least 44px */
+  .adminNavItem,
+  .navItem,
+  .navLink {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
+  /* Make tables horizontally scrollable with touch support */
+  .adminTable,
+  .tableContainer {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Mobile card layout alternative for tables */
+  .mobileCard {
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    border: 1px solid var(--border-default, #e2e8f0);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    background: var(--surface-0);
+  }
+
+  .mobileCard dt {
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 4px;
+  }
+
+  .mobileCard dd {
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+    margin-bottom: 8px;
+    margin-left: 0;
+  }
+
+  .mobileCard dd:last-child {
+    margin-bottom: 0;
   }
 }
 
