@@ -35,7 +35,19 @@ interface ConnectorProps {
   isPremium: boolean;
 }
 
-export function ConnectorGrid({ connectors, userPlan, catalogAvailable, credentialStorageAvailable }: { connectors: ConnectorProps[]; userPlan: string; catalogAvailable: boolean; credentialStorageAvailable: boolean }) {
+export function ConnectorGrid({
+  connectors,
+  userPlan,
+  catalogAvailable,
+  credentialStorageAvailable,
+  lastViewedAt
+}: {
+  connectors: ConnectorProps[];
+  userPlan: string;
+  catalogAvailable: boolean;
+  credentialStorageAvailable: boolean;
+  lastViewedAt?: Date | null;
+}) {
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [showUpgrade, setShowUpgrade] = useState(false);
@@ -61,12 +73,12 @@ export function ConnectorGrid({ connectors, userPlan, catalogAvailable, credenti
 
   // Icon mapping based on slug
   const getIcon = (slug: string) => {
-    switch(slug) {
+    switch (slug) {
       case "github": return <GitMerge size={32} weight="duotone" />;
       case "slack": return <SlackLogo size={32} weight="duotone" />;
       case "notion": return <NotionLogo size={32} weight="duotone" />;
       case "stripe": return <StripeLogo size={32} weight="duotone" />;
-      case "postgresql": 
+      case "postgresql":
       case "supabase":
       case "planetscale":
       case "neon": return <Database size={32} weight="duotone" />;
@@ -164,38 +176,38 @@ export function ConnectorGrid({ connectors, userPlan, catalogAvailable, credenti
         ) : filtered.map((c, i) => {
           const supportsCredentialStorage = credentialStorageAvailable && c.status === "active" && c.authType !== "oauth2";
           const cardContent = <>
-              <div className={styles.cardHeader}>
-                <div className={styles.cardIcon}>
-                  {getIcon(c.slug)}
-                </div>
-                {c.isPremium && (
-                  <span className={`badge ${styles.premiumBadge}`}>
-                    <LockKey size={12} weight="bold" style={{ marginRight: 4 }} /> Premium
-                  </span>
-                )}
-                {c.status === "coming_soon" && (
-                  <span className="badge badge--stable">Soon</span>
-                )}
+            <div className={styles.cardHeader}>
+              <div className={styles.cardIcon}>
+                {getIcon(c.slug)}
               </div>
-              
-              <h3 className={styles.cardTitle}>{c.name}</h3>
-              <p className={styles.cardDesc}>
-                {c.description}
-              </p>
-
-              <div className={styles.cardFooter}>
-                <span className={styles.cardCategory}>
-                  {c.category}
+              {c.isPremium && (
+                <span className={`badge ${styles.premiumBadge}`}>
+                  <LockKey size={12} weight="bold" style={{ marginRight: 4 }} /> Premium
                 </span>
-                {c.status === "active" && (
-                  <span className={styles.cardAction}>
-                    {supportsCredentialStorage
-                      ? <>Save credential <CaretRight size={12} weight="bold" /></>
-                      : c.authType === "oauth2" ? "OAuth setup required" : "Credential storage setup required"}
-                  </span>
-                )}
-              </div>
-            </>;
+              )}
+              {c.status === "coming_soon" && (
+                <span className="badge badge--stable">Soon</span>
+              )}
+            </div>
+
+            <h3 className={styles.cardTitle}>{c.name}</h3>
+            <p className={styles.cardDesc}>
+              {c.description}
+            </p>
+
+            <div className={styles.cardFooter}>
+              <span className={styles.cardCategory}>
+                {c.category}
+              </span>
+              {c.status === "active" && (
+                <span className={styles.cardAction}>
+                  {supportsCredentialStorage
+                    ? <>Save credential <CaretRight size={12} weight="bold" /></>
+                    : c.authType === "oauth2" ? "OAuth setup required" : "Credential storage setup required"}
+                </span>
+              )}
+            </div>
+          </>;
 
           return <RevealSection key={c.id} delay={i * 0.05} variant="scale">
             {supportsCredentialStorage ? (
@@ -219,9 +231,9 @@ export function ConnectorGrid({ connectors, userPlan, catalogAvailable, credenti
 
       {/* Paywall Modal */}
       {showUpgrade && (
-        <UpgradeModal 
-          featureName={`${selectedPremium} Connector`} 
-          onClose={() => setShowUpgrade(false)} 
+        <UpgradeModal
+          featureName={`${selectedPremium} Connector`}
+          onClose={() => setShowUpgrade(false)}
         />
       )}
     </>

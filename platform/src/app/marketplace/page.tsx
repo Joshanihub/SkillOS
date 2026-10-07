@@ -47,7 +47,6 @@ export default async function MarketplacePage({
     domain: skill.domain,
     accessLevel: skill.accessLevel,
     description: skill.description,
-    createdAt: skill.createdAt,
   }));
 
   return (

@@ -491,7 +491,7 @@ export function UserGuideAssistant() {
         aria-controls="user-guide-dialog"
         style={{ display: isOpen ? "none" : undefined }}
       >
-        <Sparkles size={18} />
+        <Sparkle size={18} />
         <span>Ask Guide</span>
       </button>
 
@@ -508,14 +508,14 @@ export function UserGuideAssistant() {
           <div className={styles.header}>
             <div className={styles.headerLeft}>
               <div className={styles.headerTitleRow}>
-                <Sparkles size={17} style={{ color: "var(--accent)" }} />
+                <Sparkle size={17} style={{ color: "var(--accent)" }} />
                 <span id="user-guide-header-title" className={styles.headerTitle}>SkillOS Assistant</span>
                 <span
                   className={`${styles.statusBadge} ${statusState === "working"
-                      ? styles.statusWorking
-                      : statusState === "human"
-                        ? styles.statusHuman
-                        : styles.statusReady
+                    ? styles.statusWorking
+                    : statusState === "human"
+                      ? styles.statusHuman
+                      : styles.statusReady
                     }`}
                 >
                   ● {statusState === "working" ? "Working" : statusState === "human" ? "Escalated" : "Ready"}
@@ -533,7 +533,7 @@ export function UserGuideAssistant() {
                 onClick={handleImStuck}
                 title="Click if you are stuck and need recovery help"
               >
-                <LifeBuoy size={14} />
+                <Lifebuoy size={14} />
                 <span>I'm Stuck</span>
               </button>
 
@@ -543,7 +543,7 @@ export function UserGuideAssistant() {
                 onClick={handleNewChat}
                 title="Reset conversation"
               >
-                <RotateCcw size={14} />
+                <ArrowCounterClockwise size={14} />
               </button>
 
               <button
@@ -569,25 +569,25 @@ export function UserGuideAssistant() {
                   <div className={styles.provenanceChip}>
                     {m.epistemicStatus === "found_in_registry" && (
                       <>
-                        <CheckCircle2 size={11} style={{ color: "var(--accent)" }} />
+                        <CheckCircle size={11} style={{ color: "var(--accent)" }} />
                         <span>Verified in SkillOS Registry</span>
                       </>
                     )}
                     {m.epistemicStatus === "verified_knowledge" && (
                       <>
-                        <CheckCircle2 size={11} style={{ color: "var(--accent)" }} />
+                        <CheckCircle size={11} style={{ color: "var(--accent)" }} />
                         <span>Verified SkillOS guidance</span>
                       </>
                     )}
                     {m.epistemicStatus === "needs_human_support" && (
                       <>
-                        <LifeBuoy size={11} style={{ color: "#ef4444" }} />
+                        <Lifebuoy size={11} style={{ color: "#ef4444" }} />
                         <span>Human support available</span>
                       </>
                     )}
                     {m.epistemicStatus === "unverified" && (
                       <>
-                        <AlertCircle size={11} style={{ color: "var(--text-tertiary)" }} />
+                        <Warning size={11} style={{ color: "var(--text-tertiary)" }} />
                         <span>Offline guidance</span>
                       </>
                     )}
@@ -620,7 +620,7 @@ export function UserGuideAssistant() {
                           </span>
                           <div className={styles.actionCardHeader}>
                             <span>{act.label}</span>
-                            <LifeBuoy size={15} style={{ color: "var(--accent)" }} />
+                            <Lifebuoy size={15} style={{ color: "var(--accent)" }} />
                           </div>
                           {act.description && (
                             <p className={styles.actionCardDesc}>{act.description}</p>
@@ -659,7 +659,7 @@ export function UserGuideAssistant() {
                     >
                       {copiedId === m.id ? (
                         <>
-                          <CheckCircle2 size={13} /> Copied
+                          <CheckCircle size={13} /> Copied
                         </>
                       ) : (
                         <>
@@ -809,7 +809,7 @@ export function UserGuideAssistant() {
                 disabled={!input.trim() || isLoading}
                 aria-label="Send message"
               >
-                <Send size={18} />
+                <PaperPlaneTilt size={18} />
               </button>
             </form>
 
@@ -838,7 +838,7 @@ export function UserGuideAssistant() {
               <div className={styles.supportModalContent}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 650 }}>
-                    <LifeBuoy size={20} style={{ color: "var(--accent)" }} />
+                    <Lifebuoy size={20} style={{ color: "var(--accent)" }} />
                     <span>SkillOS Team Support</span>
                   </div>
                   <button
@@ -869,7 +869,7 @@ export function UserGuideAssistant() {
                           {ch.description} ({ch.handleOrValue})
                         </div>
                       </div>
-                      <ExternalLink size={16} />
+                      <ArrowSquareOut size={16} />
                     </a>
                   ))}
                 </div>

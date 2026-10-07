@@ -32,7 +32,6 @@ export interface MarketplaceSkill {
   domain: string;
   accessLevel: AccessLevel;
   description: string;
-  createdAt?: Date | string;
 }
 
 export interface MarketplaceFilters {
@@ -444,8 +443,8 @@ export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewed
               filteredSkills.map((skill) => {
                 const isPremium = skill.accessLevel === "premium";
                 const isEnterprise = skill.accessLevel === "enterprise_only";
-                const skillCreatedAt = skill.createdAt ? new Date(skill.createdAt) : new Date(0);
-                const showNewBadge = lastViewedAt !== undefined && isItemNew(lastViewedAt, skillCreatedAt);
+                // Skills from filesystem don't have timestamps, so we can't show NEW badges yet
+                const showNewBadge = false;
 
                 return (
                   <Link

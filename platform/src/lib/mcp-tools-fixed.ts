@@ -67,7 +67,7 @@ export async function handleChainSkills(
   }
 
   // Validate all workflow items are strings
-  const skillNames = workflow.filter((name): name is string => typeof name === "string");
+  const skillNames = workflow.filter((name: any): name is string => typeof name === "string");
   if (skillNames.length !== workflow.length) {
     return toolError(id, "INVALID_INPUT", "All workflow items must be strings.", 400);
   }
@@ -82,10 +82,12 @@ export async function handleChainSkills(
       const skillName = skillNames[i];
 
       const stepResult = await executeWorkflowSkillStep({
+        runId: `run-${Date.now()}`,
         workflowId: `chain-${Date.now()}`,
         workflowName: "MCP Chain Skills",
         userId: caller.userId,
         skillName,
+        stepIndex: i,
         currentContext,
         cumulativeTokens: totalTokens,
       });

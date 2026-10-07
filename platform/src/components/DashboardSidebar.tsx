@@ -4,6 +4,7 @@ import { NavigationNewBadge } from "./NavigationNewBadge";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import type { Icon } from "@phosphor-icons/react";
 import {
   SquaresFour,
   UserCircle,
@@ -44,7 +45,20 @@ interface DashboardSidebarProps {
   onClose?: () => void;
 }
 
-const NAV_SECTIONS = [
+interface NavLink {
+  href: string;
+  label: string;
+  icon: Icon;
+  exact?: boolean;
+  section?: string;
+}
+
+interface NavSection {
+  title: string;
+  links: NavLink[];
+}
+
+const NAV_SECTIONS: NavSection[] = [
   {
     title: "Workspace",
     links: [

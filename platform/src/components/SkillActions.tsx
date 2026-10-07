@@ -157,7 +157,7 @@ OPERATING PRINCIPLES:
         }}
         id="btn-use-with-ai"
       >
-        <Sparkles size={16} /> Use with your AI
+        <Sparkle size={16} /> Use with your AI
       </button>
 
       {/* ── Secondary Developer Buttons ── */}
@@ -175,11 +175,11 @@ OPERATING PRINCIPLES:
       >
         {activating ? (
           <>
-            <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> Activating...
+            <CircleNotch size={15} style={{ animation: "spin 1s linear infinite" }} /> Activating...
           </>
         ) : (
           <>
-            <Zap size={15} /> Activate via MCP
+            <Lightning size={15} /> Activate via MCP
           </>
         )}
       </button>
@@ -197,7 +197,7 @@ OPERATING PRINCIPLES:
       >
         {copiedMcp ? (
           <>
-            <CheckCircle2 size={15} /> Copied!
+            <CheckCircle size={15} /> Copied!
           </>
         ) : (
           <>
@@ -308,7 +308,7 @@ OPERATING PRINCIPLES:
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Sparkles size={20} style={{ color: "var(--accent)" }} />
+                <Sparkle size={20} style={{ color: "var(--accent)" }} />
                 <h2 id="ai-modal-title" style={{ fontSize: "1.25rem", margin: 0, color: "var(--text-primary)" }}>
                   Use with Any AI Assistant
                 </h2>
@@ -347,7 +347,7 @@ OPERATING PRINCIPLES:
               >
                 {copiedAiPrompt ? (
                   <>
-                    <CheckCircle2 size={17} /> Copied to Clipboard!
+                    <CheckCircle size={17} /> Copied to Clipboard!
                   </>
                 ) : (
                   <>
@@ -370,7 +370,7 @@ OPERATING PRINCIPLES:
                   className="btn btn--secondary"
                   style={{ flex: 1, justifyContent: "center", textDecoration: "none", minWidth: "120px" }}
                 >
-                  ChatGPT <ExternalLink size={14} />
+                  ChatGPT <ArrowSquareOut size={14} />
                 </a>
                 <a
                   href="https://claude.ai"
@@ -379,7 +379,7 @@ OPERATING PRINCIPLES:
                   className="btn btn--secondary"
                   style={{ flex: 1, justifyContent: "center", textDecoration: "none", minWidth: "120px" }}
                 >
-                  Claude <ExternalLink size={14} />
+                  Claude <ArrowSquareOut size={14} />
                 </a>
                 <a
                   href="https://gemini.google.com"
@@ -388,7 +388,7 @@ OPERATING PRINCIPLES:
                   className="btn btn--secondary"
                   style={{ flex: 1, justifyContent: "center", textDecoration: "none", minWidth: "120px" }}
                 >
-                  Gemini <ExternalLink size={14} />
+                  Gemini <ArrowSquareOut size={14} />
                 </a>
               </div>
             </div>
@@ -406,7 +406,7 @@ OPERATING PRINCIPLES:
             {/* Help / Explanation */}
             <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "1rem" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.8rem", color: "var(--text-tertiary)" }}>
-                <HelpCircle size={15} />
+                <Question size={15} />
                 <span>
                   <strong>Need deeper reasoning?</strong> If your AI assistant ever gives an answer that is too brief, reply:{" "}
                   <em>&ldquo;Expand on this using your specialist rules step-by-step.&rdquo;</em>
