@@ -184,3 +184,15 @@ test-harness.md
 # Local test scripts and drafts
 drafts/
 validation/
+
+
+### Agent Task Artifacts (never commit) ###
+.agents/tasks/
+*.md
+!README.md
+!LICENSE.md
+!CONTRIBUTING.md
+!CODE_OF_CONDUCT.md
+!CHANGELOG.md
+!docs/**/*.md
+!dcs/**/*.md

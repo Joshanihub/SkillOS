@@ -1,7 +1,0 @@
-{
-  "task_id": "admin-fixes-complete",
-  "task_description": "Complete admin UI fixes: intelligent NEW badge system, scroll glitch fixes, sign-in redirect repair, and onboarding greeting personalization",
-  "status": "pending",
-  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004"],
-  "blocked_reason": null
-}
