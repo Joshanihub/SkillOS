@@ -22,32 +22,8 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
   const [showTooltip, setShowTooltip] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
   const pathname = usePathname();
-  const badgeRef = useRef<HTMLSpanElement>(null);
-  const hoverTimeoutRef = useRef<NodeJS.Timeout>();
-
-  useEffect(() => {
-    fetchNewCount();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, section]);
-
-  useEffect(() => {
-    // Show tooltip after 500ms of hovering
-    if (isHovering) {
-      hoverTimeoutRef.current = setTimeout(() => {
-        setShowTooltip(true);
-      }, 500);
-    } else {
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current);
-      }
-    }
-
-    return () => {
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current);
-      }
-    };
-  }, [isHovering]);
+  const badgeRef = useRef<HTMLElement>(null);
+  const hoverTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
   const fetchNewCount = async () => {
     try {
@@ -80,6 +56,32 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
     }
   };
 
+  useEffect(() => {
+    (async () => {
+      await fetchNewCount();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, section]);
+
+  useEffect(() => {
+    // Show tooltip after 500ms of hovering
+    if (isHovering) {
+      hoverTimeoutRef.current = setTimeout(() => {
+        setShowTooltip(true);
+      }, 500);
+    } else {
+      if (hoverTimeoutRef.current) {
+        clearTimeout(hoverTimeoutRef.current);
+      }
+    }
+
+    return () => {
+      if (hoverTimeoutRef.current) {
+        clearTimeout(hoverTimeoutRef.current);
+      }
+    };
+  }, [isHovering]);
+
   const handleClose = () => {
     setShowTooltip(false);
     setIsHovering(false);
@@ -105,7 +107,7 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
         section={section}
         show={showTooltip}
         onClose={handleClose}
-        anchorRef={badgeRef as React.RefObject<HTMLElement>}
+        anchorRef={badgeRef as unknown as React.RefObject<HTMLElement>}
       />
     </>
   );
