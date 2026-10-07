@@ -13,7 +13,7 @@ import {
   RateLimitResult,
 } from "@/lib/rate-limit";
 
-const PROTECTED_ROUTES = ["/dashboard", "/studio", "/org", "/admin", "/answers"];
+const PROTECTED_ROUTES = ["/dashboard", "/studio", "/admin", "/answers"];
 const ADMIN_API_ROUTES = ["/api/admin"];
 
 function hasSessionCookie(req: NextRequest): boolean {
@@ -30,7 +30,7 @@ function applySecurityHeaders(response: NextResponse) {
   // Allows Next.js, Vercel Analytics, and common CDNs
   const csp = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://vercel.live https://va.vercel-scripts.com",
+    "script-src 'self' 'unsafe-inline' https://vercel.live https://va.vercel-scripts.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https: blob:",
     "font-src 'self' data:",

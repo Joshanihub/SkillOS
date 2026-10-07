@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { WarningCircle, Scales, Cpu, Buildings } from "@phosphor-icons/react/dist/ssr";
+import { WarningCircle, Scales, Cpu, Buildings, DownloadSimple } from "@phosphor-icons/react/dist/ssr";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
@@ -9,6 +9,7 @@ import { getAllSkills } from "@/lib/skill-reader";
 import { ADMIN_NAV } from "../nav";
 import styles from "../Admin.module.css";
 import analyticsStyles from "./Analytics.module.css";
+import AnalyticsCharts from "./AnalyticsCharts";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Analytics — SkillOS Labs Inc Admin" };
@@ -18,6 +19,7 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
   if (!session || session.user.role !== "admin") redirect("/dashboard");
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
   let topSkills: Array<{ skillName: string; _count: { skillName: number } }> = [];
   let totalActivations = 0;
@@ -31,6 +33,11 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
   let decisionsWithOutcome = 0;
   let activeOrgs = 0;
   let byokKeysCount = 0;
+
+  // Chart data (default 30-day range)
+  let activationsByDay: Array<{ date: string; count: number }> = [];
+  let modelUsage: Array<{ model: string; count: number }> = [];
+  let alignmentByDay: Array<{ date: string; alignmentPct: number }> = [];
 
   let dataAvailable = true;
 
@@ -46,6 +53,9 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
       outcomeCount,
       orgsCount,
       byokCount,
+      skillActivations,
+      aiCallRecords,
+      decisionRecords,
     ] = await Promise.all([
       prisma.skillActivation.groupBy({
         by: ["skillName"],
@@ -64,6 +74,24 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
       prisma.userConnector.count({
         where: { connector: { category: "AI Models" }, revokedAt: null },
       }),
+      // Chart data for 30-day range
+      prisma.skillActivation.findMany({
+        where: { createdAt: { gte: thirtyDaysAgo } },
+        select: { createdAt: true },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.aiCallRecord.findMany({
+        where: { createdAt: { gte: thirtyDaysAgo } },
+        select: { model: true },
+      }),
+      prisma.decisionRecord.findMany({
+        where: {
+          createdAt: { gte: thirtyDaysAgo },
+          idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } },
+        },
+        select: { createdAt: true, alignedWithAi: true },
+        orderBy: { createdAt: "asc" },
+      }),
     ]);
 
     topSkills = activatedSkills;
@@ -80,6 +108,36 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
     decisionsWithOutcome = outcomeCount;
     activeOrgs = orgsCount;
     byokKeysCount = byokCount;
+
+    // Process chart data
+    activationsByDay = aggregateByDay(skillActivations.map((a) => a.createdAt));
+
+    const modelUsageMap = new Map<string, number>();
+    for (const record of aiCallRecords) {
+      const count = modelUsageMap.get(record.model) ?? 0;
+      modelUsageMap.set(record.model, count + 1);
+    }
+    modelUsage = Array.from(modelUsageMap.entries())
+      .map(([model, count]) => ({ model, count }))
+      .sort((a, b) => b.count - a.count);
+
+    const alignmentByDate = new Map<string, { aligned: number; total: number }>();
+    for (const record of decisionRecords) {
+      const dateKey = record.createdAt.toISOString().split("T")[0];
+      const existing = alignmentByDate.get(dateKey) ?? { aligned: 0, total: 0 };
+      existing.total += 1;
+      if (record.alignedWithAi) {
+        existing.aligned += 1;
+      }
+      alignmentByDate.set(dateKey, existing);
+    }
+
+    alignmentByDay = Array.from(alignmentByDate.entries())
+      .map(([date, { aligned, total }]) => ({
+        date,
+        alignmentPct: total > 0 ? (aligned / total) * 100 : 0,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
   } catch {
     dataAvailable = false;
     console.error("[SkillOS Labs Inc Admin] Analytics data is unavailable.\n");
@@ -125,7 +183,35 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
               </p>
             )}
           </div>
+          {dataAvailable && (
+            <div>
+              <a
+                href="/api/admin/analytics/data?range=30d&format=csv"
+                download
+                className="btn btn--secondary"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "var(--space-2)",
+                  fontSize: "var(--text-sm)",
+                }}
+              >
+                <DownloadSimple size={16} weight="bold" aria-hidden="true" />
+                Export CSV
+              </a>
+            </div>
+          )}
         </div>
+
+        {/* Interactive Charts */}
+        {dataAvailable && (
+          <AnalyticsCharts
+            activationsByDay={activationsByDay}
+            modelUsage={modelUsage}
+            alignmentByDay={alignmentByDay}
+            initialRange="30d"
+          />
+        )}
 
         {/* Summary Stats */}
         <div className={analyticsStyles.statGrid}>
@@ -266,3 +352,21 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
     </div>
   );
 }
+
+/**
+ * Aggregate timestamps by day and return an array of { date, count }.
+ */
+function aggregateByDay(timestamps: Date[]): Array<{ date: string; count: number }> {
+  const countsByDate = new Map<string, number>();
+
+  for (const timestamp of timestamps) {
+    const dateKey = timestamp.toISOString().split("T")[0]; // YYYY-MM-DD
+    const count = countsByDate.get(dateKey) ?? 0;
+    countsByDate.set(dateKey, count + 1);
+  }
+
+  return Array.from(countsByDate.entries())
+    .map(([date, count]) => ({ date, count }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+

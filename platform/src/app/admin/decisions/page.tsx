@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle, Scales, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeft, CheckCircle, Scales, WarningCircle, DownloadSimple } from "@phosphor-icons/react/dist/ssr";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import {
@@ -101,7 +101,26 @@ export default async function DecisionAccountabilityPage(): Promise<React.JSX.El
             Calibration is reported only after sufficient observed outcomes exist.
           </p>
         </div>
-        <Scales size={44} weight="duotone" className={styles.heroIcon} aria-hidden="true" />
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-3)" }}>
+          <Scales size={44} weight="duotone" className={styles.heroIcon} aria-hidden="true" />
+          {summary !== null && decisions !== null && (
+            <a
+              href="/api/admin/decisions/export"
+              download
+              className="btn btn--secondary"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "var(--space-2)",
+                fontSize: "var(--text-sm)",
+                whiteSpace: "nowrap",
+              }}
+            >
+              <DownloadSimple size={16} weight="bold" aria-hidden="true" />
+              Export CSV
+            </a>
+          )}
+        </div>
       </div>
 
       {summary === null || decisions === null ? (

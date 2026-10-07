@@ -1,14 +1,12 @@
 /**
  * api/admin/users/export/route.ts
  *
- * BUILD X — Admin Users CSV Export
- *
  * GET /api/admin/users/export
- *   - Admin-gated (role === "admin" via session + DB check)
- *   - Supports query params: ?q=...&plan=...
- *   - RFC 4180 compliant CSV formatting with CSV injection mitigation
- *   - Columns: id, name, email, githubHandle, role, plan, subscriptionStatus,
- *              contributionsCount, orgMembershipsCount, createdAt
+ *   - Admin-gated users export to CSV
+ *   - Query params:
+ *       q?: string (search across name, email, githubHandle)
+ *       plan?: string (filter by subscription plan)
+ *   - Returns CSV with columns: Name, Email, Plan, Role, Contributions, JoinDate
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -16,21 +14,6 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
-
-/**
- * Mitigates CSV Formula Injection (=, +, -, @, tab, CR) and RFC 4180 escapes cell values.
- */
-export function sanitizeCell(v: string | number | null | undefined): string {
-  if (v == null) return "";
-  let s = String(v);
-  if (/^[=+\-@\t\r]/.test(s)) {
-    s = `'${s}`;
-  }
-  if (s.includes(",") || s.includes('"') || s.includes("\n") || s.includes("\r")) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   // 1. Auth check (defense-in-depth: check session + DB role)
@@ -52,7 +35,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const user = await prisma.user.findUnique({
     where: { email: session.user.email },
-    select: { role: true },
+    select: { id: true, role: true },
   });
 
   if (user?.role !== "admin") {
@@ -62,7 +45,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  // 2. Parse query parameters
   const { searchParams } = new URL(request.url);
   const query = searchParams.get("q")?.trim() || "";
   const planFilter = searchParams.get("plan")?.trim() || "";
@@ -84,84 +66,87 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     ],
   };
 
-  // 3. Fetch data with reasonable cap to protect against memory exhaustion
-  const MAX_EXPORT_RECORDS = 10000;
-  let users;
-
   try {
-    users = await prisma.user.findMany({
+    const users = await prisma.user.findMany({
       where,
-      take: MAX_EXPORT_RECORDS,
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
         name: true,
         email: true,
-        githubHandle: true,
         role: true,
         createdAt: true,
         subscription: {
           select: {
             plan: true,
-            status: true,
           },
         },
         _count: {
           select: {
             contributions: true,
-            orgMemberships: true,
           },
         },
       },
     });
+
+    // Build CSV
+    const headers = ["Name", "Email", "Plan", "Role", "Contributions", "JoinDate"];
+    const rows = users.map((u) => [
+      escapeCsvField(u.name ?? ""),
+      escapeCsvField(u.email ?? ""),
+      escapeCsvField(u.subscription?.plan ?? "free"),
+      escapeCsvField(u.role),
+      String(u._count.contributions),
+      u.createdAt.toISOString().split("T")[0], // YYYY-MM-DD
+    ]);
+
+    const csv = [
+      headers.join(","),
+      ...rows.map((row) => row.join(",")),
+    ].join("\n");
+
+    // Log audit entry
+    await prisma.adminAuditLog.create({
+      data: {
+        action: "EXPORT_USERS",
+        targetType: "USER",
+        targetId: `${users.length}_users`,
+        adminId: user.id,
+        before: JSON.stringify({ query, planFilter }),
+        after: JSON.stringify({ count: users.length }),
+      },
+    });
+
+    return new NextResponse(csv, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv",
+        "Content-Disposition": `attachment; filename="users-export-${new Date().toISOString().split("T")[0]}.csv"`,
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      },
+    });
   } catch (error) {
-    console.error("[admin/users/export] database query error", {
+    console.error("[admin/users/export] database error", {
       error: error instanceof Error ? error.message : "unknown",
     });
     return NextResponse.json(
-      { error: "Database error while fetching users.", code: "DATABASE_ERROR" },
+      { error: "Database error while exporting users.", code: "DATABASE_ERROR" },
       { status: 503 },
     );
   }
+}
 
-  // 4. CSV generation with injection sanitization
+/**
+ * Escape CSV field values according to RFC 4180:
+ * - Fields containing comma, quote, or newline must be quoted
+ * - Quotes within fields must be doubled
+ */
+function escapeCsvField(value: string): string {
+  if (!value) return '""';
 
-  const headers = [
-    "id",
-    "name",
-    "email",
-    "githubHandle",
-    "role",
-    "plan",
-    "subscriptionStatus",
-    "contributionsCount",
-    "orgMembershipsCount",
-    "createdAt",
-  ];
+  const needsQuoting = /[",\n\r]/.test(value);
+  if (!needsQuoting) return value;
 
-  const rows = users.map((u) => [
-    sanitizeCell(u.id),
-    sanitizeCell(u.name),
-    sanitizeCell(u.email),
-    sanitizeCell(u.githubHandle),
-    sanitizeCell(u.role),
-    sanitizeCell(u.subscription?.plan ?? "free"),
-    sanitizeCell(u.subscription?.status ?? "active"),
-    sanitizeCell(u._count.contributions),
-    sanitizeCell(u._count.orgMemberships),
-    sanitizeCell(u.createdAt.toISOString()),
-  ]);
-
-  const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-  const dateStr = new Date().toISOString().slice(0, 10);
-  const filename = `SkillOS Labs Inc-users-${dateStr}.csv`;
-
-  return new NextResponse(csvContent, {
-    status: 200,
-    headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${filename}"`,
-      "Cache-Control": "no-store, no-cache, must-revalidate",
-    },
-  });
+  const escaped = value.replace(/"/g, '""');
+  return `"${escaped}"`;
 }
