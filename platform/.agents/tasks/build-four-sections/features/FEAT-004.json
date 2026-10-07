@@ -1,0 +1,41 @@
+{
+  "id": "FEAT-004",
+  "type": "feat",
+  "description": "Complete Dashboard and Registry (Skills) sections. Dashboard exists at /dashboard with multiple sub-pages (api-keys, billing, workflows, memory, etc.). Skills registry exists at /skills. Ensure all dashboard apps work, skill detail pages render correctly, skill activation flow is complete, and NEW badge system functions properly.",
+  "status": "completed",
+  "steps": [
+    "Read c:\\Dev\\SkillOS\\platform\\src\\app\\dashboard\\page.tsx — overview exists with onboarding checklist, quota cards, platform apps grid, recent skills sidebar",
+    "Verify dashboard sub-pages exist and render without errors: /dashboard/api-keys, /dashboard/billing, /dashboard/workflows, /dashboard/connectors, /dashboard/knowledge, /dashboard/memory, /dashboard/models, /dashboard/rules, /dashboard/settings, /dashboard/profile",
+    "For each dashboard sub-page, ensure: auth() check redirects unauthenticated users, page renders with proper layout (uses dashboard layout at c:\\Dev\\SkillOS\\platform\\src\\app\\dashboard\\layout.tsx), data loads from prisma or returns graceful empty state",
+    "Read c:\\Dev\\SkillOS\\platform\\src\\app\\skills\\page.tsx — skills registry exists, uses SkillsClientWrapper and SkillCard components, supports search and tier filtering",
+    "Read c:\\Dev\\SkillOS\\platform\\src\\app\\skills\\[skillName]\\page.tsx — skill detail page exists, shows skill metadata, activation buttons (Activate via MCP, Copy MCP Call, Use with your AI)",
+    "Verify SkillActions component in c:\\Dev\\SkillOS\\platform\\src\\components\\SkillActions.tsx works correctly (already fixed ExternalLink in FEAT-001)",
+    "Confirm skill activation flow: user clicks 'Activate via MCP' → calls /api/mcp with activate_skill tool → usage recorded in SkillActivation table → quota checked against RateLimitUsage",
+    "Test 'Use with your AI' modal — copies skill instructions to clipboard for use in ChatGPT, Claude, Gemini, or any AI assistant",
+    "Verify NEW badge system: c:\\Dev\\SkillOS\\platform\\src\\lib\\new-badge.ts provides getLastViewedAt and updateLastViewedAt, UserSectionView table tracks user's last view timestamp per section, ContentNewBadge component displays badge if content is newer than last view",
+    "Confirm dashboard apps that show 'In development' status are intentionally incomplete and should remain as-is",
+    "Ensure rating and review system for skills works if implemented, or gracefully shows 'Coming soon' state"
+  ],
+  "acceptance_criteria": [
+    "/dashboard loads for authenticated users with correct plan badges and quota display",
+    "All dashboard sub-pages render without TypeScript errors (some may show 'In development' — this is expected)",
+    "/dashboard/api-keys allows creating, viewing, and revoking API keys",
+    "/dashboard/billing shows subscription status and payment history (Paystack integration)",
+    "/skills registry loads all skills with search and filter working",
+    "/skills/[skillName] detail pages render skill metadata and activation buttons",
+    "Skill activation via MCP records usage and checks quota",
+    "'Use with your AI' modal copies skill prompt blueprint to clipboard",
+    "NEW badges appear on sections/items that have been updated since user last viewed"
+  ],
+  "verification": [
+    "Run `npm run build` — zero TypeScript errors",
+    "Manual test: log in, navigate to /dashboard, verify quota cards show usage",
+    "Manual test: click 'API Keys' app, create a new API key, verify key displays once and is hashed in DB",
+    "Manual test: navigate to /skills, search for 'react', verify filtered results",
+    "Manual test: open a skill detail page, click 'Activate via MCP', verify activation succeeds or shows quota limit",
+    "Manual test: click 'Use with your AI', verify modal opens and copy button works",
+    "Manual test: navigate away from /skills and back, verify NEW badge logic (may require creating test content)"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}
