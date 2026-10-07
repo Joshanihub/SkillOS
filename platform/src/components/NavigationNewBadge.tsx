@@ -27,6 +27,7 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
 
   useEffect(() => {
     fetchNewCount();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, section]);
 
   useEffect(() => {
@@ -104,7 +105,7 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
         section={section}
         show={showTooltip}
         onClose={handleClose}
-        anchorRef={badgeRef}
+        anchorRef={badgeRef as React.RefObject<HTMLElement>}
       />
     </>
   );
