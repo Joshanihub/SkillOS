@@ -124,16 +124,34 @@ export default function FullBodyScanClient() {
 
   return (
     <div className={adminStyles.adminLayout}>
-      {/* Sidebar nav */}
-      <nav className={adminStyles.adminSidebar}>
-        {ADMIN_NAV.map((item) => (
-          <Link key={item.href} href={item.href} className={adminStyles.adminNavLink}>
-            <item.icon size={16} weight="duotone" />
-            {item.label}
+      {/* ── Sidebar ──────────────────────────────────────────────────────── */}
+      <aside className={adminStyles.adminSidebar}>
+        <div className={adminStyles.sidebarHeader}>Admin Console</div>
+        <nav className={adminStyles.navMenu} aria-label="Admin navigation">
+          {ADMIN_NAV.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              className={adminStyles.navLink}
+              aria-label={label}
+            >
+              <Icon size={16} weight="duotone" aria-hidden="true" />
+              {label}
+            </Link>
+          ))}
+          <Link
+            href="/admin/health-scan"
+            className={`${adminStyles.navLink} ${adminStyles.navLinkActive}`}
+            aria-label="Full Body Scan"
+            aria-current="page"
+          >
+            <Heartbeat size={16} weight="duotone" aria-hidden="true" />
+            Full Body Scan
           </Link>
-        ))}
-      </nav>
+        </nav>
+      </aside>
 
+      {/* ── Main Content ─────────────────────────────────────────────────── */}
       <div className={adminStyles.adminMain}>
         {/* Header */}
         <div className={styles.header}>
@@ -180,7 +198,7 @@ export default function FullBodyScanClient() {
         {/* Loading shimmer */}
         {loading && (
           <div className={styles.layerGrid}>
-            {["L1","L2","L3","L4","L5","L6","L7"].map((id) => (
+            {["L1", "L2", "L3", "L4", "L5", "L6", "L7"].map((id) => (
               <div key={id} className={`${styles.layerCard} ${styles.shimmer}`}>
                 <div className={styles.shimmerLine} style={{ width: "60%", height: 16 }} />
                 <div className={styles.shimmerLine} style={{ width: "40%", height: 12, marginTop: 8 }} />
