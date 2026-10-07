@@ -139,7 +139,7 @@
   padding: var(--space-8);
   overflow-y: auto;
   overflow-x: hidden;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
   min-width: 0;
   flex: 1;
@@ -472,7 +472,7 @@
 .tableContainer {
   padding: 0;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
   -webkit-overflow-scrolling: touch;
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
