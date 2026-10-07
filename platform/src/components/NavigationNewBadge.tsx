@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { usePathname } from 'next/navigation';
+import { UpdatesTooltip } from './UpdatesTooltip';
 import styles from './NavigationNewBadge.module.css';
 
 interface NavigationNewBadgeProps {
@@ -12,16 +13,40 @@ interface NavigationNewBadgeProps {
 /**
  * Dynamic NEW badge for navigation items.
  * Shows count of unviewed items in a section.
+ * Opens updates tooltip on hover.
  * Automatically refreshes when route changes.
  */
 export function NavigationNewBadge({ section, className }: NavigationNewBadgeProps) {
   const [count, setCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [showTooltip, setShowTooltip] = useState(false);
+  const [isHovering, setIsHovering] = useState(false);
   const pathname = usePathname();
+  const badgeRef = useRef<HTMLSpanElement>(null);
+  const hoverTimeoutRef = useRef<NodeJS.Timeout>();
 
   useEffect(() => {
     fetchNewCount();
   }, [pathname, section]);
+
+  useEffect(() => {
+    // Show tooltip after 500ms of hovering
+    if (isHovering) {
+      hoverTimeoutRef.current = setTimeout(() => {
+        setShowTooltip(true);
+      }, 500);
+    } else {
+      if (hoverTimeoutRef.current) {
+        clearTimeout(hoverTimeoutRef.current);
+      }
+    }
+
+    return () => {
+      if (hoverTimeoutRef.current) {
+        clearTimeout(hoverTimeoutRef.current);
+      }
+    };
+  }, [isHovering]);
 
   const fetchNewCount = async () => {
     try {
@@ -54,13 +79,33 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
     }
   };
 
+  const handleClose = () => {
+    setShowTooltip(false);
+    setIsHovering(false);
+  };
+
   if (loading || count === 0) {
     return null;
   }
 
   return (
-    <span className={`${styles.badge} ${className || ''}`}>
-      {count}
-    </span>
+    <>
+      <span
+        ref={badgeRef}
+        className={`${styles.badge} ${className || ''}`}
+        onMouseEnter={() => setIsHovering(true)}
+        onMouseLeave={() => setIsHovering(false)}
+        onClick={() => setShowTooltip(true)}
+      >
+        {count}
+      </span>
+
+      <UpdatesTooltip
+        section={section}
+        show={showTooltip}
+        onClose={handleClose}
+        anchorRef={badgeRef}
+      />
+    </>
   );
 }
