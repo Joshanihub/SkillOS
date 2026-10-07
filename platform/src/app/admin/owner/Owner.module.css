@@ -212,3 +212,14 @@
   border-radius: var(--radius-full);
   background: var(--accent);
 }
+
+/* Alias: .card is equivalent to .cockpitCard */
+.card {
+  background: var(--surface-0);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}

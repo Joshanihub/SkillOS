@@ -4,7 +4,8 @@
 .layout {
   display: grid;
   grid-template-columns: 220px 1fr;
-  min-height: calc(100vh - var(--header-height, 64px));
+  height: calc(100vh - var(--header-height, 64px));
+  overflow: hidden;
 }
 
 .adminSidebar,
@@ -135,7 +136,8 @@
 .adminMain,
 .main {
   padding: var(--space-8);
-  overflow-x: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   min-width: 0;
@@ -146,6 +148,7 @@
   .adminMain,
   .main {
     padding: var(--space-5);
+    overflow-y: auto;
   }
 }
 
