@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "./Marketplace.module.css";
 import { NewBadge } from "@/components/NewBadge";
-import { isItemNew } from "@/lib/new-badge";
 import {
   Gear,
   FirstAid,
@@ -127,6 +126,12 @@ function marketplaceUrl(filters: MarketplaceFilters): string {
 
 export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewedAt }: MarketplaceBrowserProps) {
   const [filters, setFilters] = useState<MarketplaceFilters>(initialFilters);
+
+  // Client-side helper to check if item is new
+  const isItemNew = (lastViewedAt: Date | null, itemCreatedAt: Date): boolean => {
+    if (!lastViewedAt) return true;
+    return itemCreatedAt > lastViewedAt;
+  };
 
   useEffect(() => {
     const syncFromBrowserHistory = () => setFilters(filtersFromLocation());

@@ -19,14 +19,14 @@ import { useState, useEffect, useRef } from "react";
 import { ThemeToggle } from "./ThemeProvider";
 import { useSession, signIn, signOut } from "next-auth/react";
 import { ConnectMcpModal } from "./ConnectMcpModal";
-import { ChangelogNavBadge } from "./ChangelogNavBadge";
+import { NavigationNewBadge } from "./NavigationNewBadge";
 import {
   Terminal,
   User,
-  Menu,
-  ExternalLink,
-  HelpCircle,
-  LifeBuoy,
+  List,
+  ArrowSquareOut,
+  Question,
+  Lifebuoy,
 } from "@phosphor-icons/react";
 import {
   CaretDown,
@@ -47,7 +47,7 @@ const PRIMARY_NAV_LINKS = [
   { href: "/start", label: "Quick Start", icon: <Compass size={16} /> },
   { href: "/marketplace", label: "Marketplace", section: "marketplace", icon: <ShoppingBag size={16} /> },
   { href: "/skills", label: "Registry", section: "skills", icon: <Stack size={16} /> },
-  { href: "/answers", label: "Answers", icon: <HelpCircle size={16} /> },
+  { href: "/answers", label: "Answers", icon: <Question size={16} /> },
   { href: "/connectors", label: "Connectors", section: "connectors", icon: <Plug size={16} /> },
 ];
 
@@ -62,7 +62,7 @@ const SECONDARY_NAV_LINKS = [
 const ALL_MOBILE_LINKS = [
   ...PRIMARY_NAV_LINKS,
   ...SECONDARY_NAV_LINKS,
-  { href: "/support", label: "Support", icon: <LifeBuoy size={16} /> },
+  { href: "/support", label: "Support", icon: <Lifebuoy size={16} /> },
 ];
 
 export function Nav() {
@@ -272,7 +272,7 @@ export function Nav() {
                   }}
                 >
                   <span>{label}</span>
-                  {section && <ChangelogNavBadge section={section} />}
+                  {section && <NavigationNewBadge section={section} />}
                 </Link>
               );
             })}
@@ -345,7 +345,7 @@ export function Nav() {
                       >
                         {icon}
                         <span>{label}</span>
-                        {section && <ChangelogNavBadge section={section} />}
+                        {section && <NavigationNewBadge section={section} />}
                       </Link>
                     );
                   })}
@@ -458,7 +458,7 @@ export function Nav() {
                   style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
                 >
                   <span>Get started free</span>
-                  <ExternalLink size={13} />
+                  <ArrowSquareOut size={13} />
                 </Link>
               </>
             )}
@@ -488,7 +488,7 @@ export function Nav() {
                   transition: "background 150ms ease, border-color 150ms ease",
                 }}
               >
-                {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+                {mobileOpen ? <X size={18} /> : <List size={18} />}
               </button>
             )}
           </div>
@@ -528,7 +528,7 @@ export function Nav() {
             >
               {icon}
               <span>{label}</span>
-              {section && <ChangelogNavBadge section={section} />}
+              {section && <NavigationNewBadge section={section} />}
             </Link>
           ))}
 

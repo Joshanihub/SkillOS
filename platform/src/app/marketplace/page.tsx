@@ -7,7 +7,7 @@ import { Globe } from "@phosphor-icons/react/dist/ssr";
 import { RegistryOnboardingMarker } from "@/components/RegistryOnboardingMarker";
 import { auth } from "@/lib/auth";
 import { getLastViewedAt } from "@/lib/new-badge";
-import prisma from "@/lib/prisma";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 

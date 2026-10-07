@@ -7,7 +7,7 @@ import Link from "next/link";
 import { getAllSkills } from "@/lib/skill-reader";
 import { auth } from "@/lib/auth";
 import { getLastViewedAt } from "@/lib/new-badge";
-import prisma from "@/lib/prisma";
+import { prisma } from "@/lib/prisma";
 import { SkillsClientWrapper } from "./SkillsClientWrapper";
 import styles from "./Skills.module.css";
 import { Sparkle, MagnifyingGlass, BookOpen } from "@phosphor-icons/react/dist/ssr";

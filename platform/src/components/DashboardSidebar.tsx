@@ -1,5 +1,6 @@
 "use client";
 
+import { NavigationNewBadge } from "./NavigationNewBadge";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -56,7 +57,7 @@ const NAV_SECTIONS = [
   {
     title: "Agentic Engine",
     links: [
-      { href: "/dashboard/workflows", label: "Workflows", icon: GitFork },
+      { href: "/dashboard/workflows", label: "Workflows", icon: GitFork, section: "workflows" },
       { href: "/dashboard/workforce", label: "Workforce", icon: UsersThree },
       { href: "/dashboard/deployments", label: "Deployments", icon: RocketLaunch },
       { href: "/dashboard/judgment", label: "Judgment Board", icon: Scales },
@@ -65,7 +66,7 @@ const NAV_SECTIONS = [
   {
     title: "Knowledge & Memory",
     links: [
-      { href: "/dashboard/knowledge", label: "Knowledge Base", icon: BookOpen },
+      { href: "/dashboard/knowledge", label: "Knowledge Base", icon: BookOpen, section: "knowledge" },
       { href: "/dashboard/memory", label: "Memory Graph", icon: Brain },
       { href: "/dashboard/knowledge/feed", label: "Founder Feed", icon: Broadcast },
     ],
@@ -73,7 +74,7 @@ const NAV_SECTIONS = [
   {
     title: "Infrastructure",
     links: [
-      { href: "/dashboard/connectors", label: "Connectors", icon: PlugsConnected },
+      { href: "/dashboard/connectors", label: "Connectors", icon: PlugsConnected, section: "connectors" },
       { href: "/dashboard/api-keys", label: "API Keys", icon: Key },
       { href: "/dashboard/models", label: "Model Routing", icon: Cpu },
       { href: "/dashboard/rules", label: "Rules & Policy", icon: ShieldCheck },
@@ -84,16 +85,16 @@ const NAV_SECTIONS = [
     title: "Developer Tools",
     links: [
       { href: "/connect-ide", label: "Connect IDE", icon: Terminal },
-      { href: "/studio", label: "Skill Studio", icon: Sparkle },
-      { href: "/support", label: "Support & Help", icon: Lifebuoy },
+      { href: "/studio", label: "Skill Studio", icon: Sparkle, section: "studio" },
+      { href: "/support", label: "Support & Help", icon: Lifebuoy, section: "support" },
     ],
   },
   {
     title: "Explore Platform",
     links: [
-      { href: "/marketplace", label: "Marketplace", icon: Storefront },
+      { href: "/marketplace", label: "Marketplace", icon: Storefront, section: "marketplace" },
       { href: "/answers", label: "Answers Engine", icon: Brain },
-      { href: "/skills", label: "Skill Registry", icon: Stack },
+      { href: "/skills", label: "Skill Registry", icon: Stack, section: "skills" },
       { href: "/docs", label: "Documentation", icon: BookOpen },
     ],
   },
@@ -138,7 +139,7 @@ export function DashboardSidebar({ user, onNavigate, onClose }: DashboardSidebar
         {NAV_SECTIONS.map((section) => (
           <div key={section.title} className={styles.navGroup}>
             <div className={styles.groupTitle}>{section.title}</div>
-            {section.links.map(({ href, label, icon: Icon, exact }) => {
+            {section.links.map(({ href, label, icon: Icon, exact, section: sectionName }) => {
               const active = isLinkActive(href, exact);
               return (
                 <Link
@@ -149,6 +150,7 @@ export function DashboardSidebar({ user, onNavigate, onClose }: DashboardSidebar
                 >
                   <Icon size={18} weight={active ? "duotone" : "regular"} />
                   <span>{label}</span>
+                  {sectionName && <NavigationNewBadge section={sectionName} />}
                 </Link>
               );
             })}

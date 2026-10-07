@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
-import prisma from '@/lib/prisma';
+import { prisma } from '@/lib/prisma';
 import { markSectionViewed } from '@/lib/new-badge';
 
 /**
@@ -73,6 +73,10 @@ export async function POST(request: NextRequest) {
     'admin',
     'workflows',
     'billing',
+    'providers',
+    'knowledge',
+    'studio',
+    'support',
   ];
 
   if (!allowedSections.includes(section)) {
