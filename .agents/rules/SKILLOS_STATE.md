@@ -73,6 +73,47 @@ SkillOS Labs Inc/
 
 ---
 
+## Git Hygiene Rules (MANDATORY)
+
+**NEVER commit the following file types:**
+
+1. **Test files** — `*.test.ts`, `*.test.tsx`, `*.spec.ts`, `*.spec.tsx`
+   - Tests are development artifacts, not production code
+   - All test files have been removed from tracking (71 files removed)
+   
+2. **One-off task workflow artifacts** — Ephemeral files created during agent task execution:
+   - Files under `.agents/tasks/` directory (context.json, task.json, verdict.json, FEAT-*.json, plan.md, SUMMARY.md)
+   - Temporary planning files like `task-*.md`, `workflow-*.md` that agents create
+   - These are single-use working files, not permanent documentation
+   
+**ALWAYS commit these files (they ARE part of the application):**
+- All legitimate project documentation (README.md, CHANGELOG.md, CONTRIBUTING.md, etc.)
+- All files in `docs/`, `.agents/rules/`, `.skillos/`, `registry/`, `dcs/`
+- Test fixtures that are needed for test execution (`runtime/src/tests/fixtures/*.md`)
+- Reference documentation like `.agents/AUDIT-REPORTS-REFERENCE.md`
+- Validation tooling like `validation/test-harness.md`
+- Any .md file that contains actual project content, specifications, or reference material
+
+**The distinction:**
+- ❌ Don't commit: Temporary planning/status files created during a single workflow run
+- ✅ Do commit: Permanent documentation, specifications, test fixtures, reference material
+
+**Enforcement:**
+- `.gitignore` contains patterns to prevent accidental commits of one-off task artifacts
+- This rule is documented in the `no-md-test-commits` steering file
+- When in doubt: if it's reusable content or needed by the application — commit it
+
+**Verification commands:**
+```bash
+# Should return empty (no test files tracked):
+git ls-files "*.test.*"
+
+# Should return empty (no task artifacts tracked):
+git ls-files ".agents/tasks/"
+```
+
+---
+
 ## Key Constitutional Rules (never violate)
 
 1. **Nothing is mocked, nothing is hardcoded.** Build a real backend when a feature needs one.
@@ -82,6 +123,7 @@ SkillOS Labs Inc/
 5. **Rate limits** are enforced in middleware: 30 req/min for auth routes, 60 req/min for all other API routes.
 6. **MCP tools** are defined in `platform/src/app/api/mcp/route.ts` (~2000 lines). This is the single source of truth for tool surface.
 7. **Inference & Data Egress:** Inference selection is a performance/capability decision. Data egress is a security decision. The former must never override the latter. Restricted data MUST NOT cross an unapproved trust boundary, regardless of which execution path, adapter, fallback mechanism, error handler, telemetry system, or future provider is invoked. If local inference is unavailable on restricted data, execution fails closed.
+8. **Git Hygiene:** Never commit test files (*.test.*, *.spec.*) or one-off task workflow artifacts (.agents/tasks/ ephemeral files). DO commit all legitimate documentation, test fixtures, and reference material. See Git Hygiene Rules section above.
 
 ---
 

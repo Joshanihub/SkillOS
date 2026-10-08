@@ -187,12 +187,20 @@ validation/
 
 
 ### Agent Task Artifacts (never commit) ###
+# Task workflow artifacts - ephemeral planning/context files created during workflow execution
 .agents/tasks/
-*.md
-!README.md
-!LICENSE.md
-!CONTRIBUTING.md
-!CODE_OF_CONDUCT.md
-!CHANGELOG.md
-!docs/**/*.md
-!dcs/**/*.md
+.agents/tasks/**/*
+
+# One-off task planning markdown files that agents create (not permanent docs)
+# These are temporary status/planning files, not project documentation
+.agents/tasks/**/*.md
+**/plan.md
+**/SUMMARY.md
+**/task-*.md
+**/workflow-*.md
+
+# Test files (never commit)
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
