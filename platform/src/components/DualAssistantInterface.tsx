@@ -124,12 +124,17 @@ export function DualAssistantInterface({
       </div>
 
       {/* Assistant Panels */}
-      {showLiveAssistant && onboardingState && (
+      {showLiveAssistant && (
         <div className={styles.assistantPanel}>
           <LiveAssistant
             isOpen={showLiveAssistant}
             onClose={handleCloseLive}
-            onboardingState={onboardingState}
+            onboardingState={onboardingState || {
+              apiKeyCreated: false,
+              registryOpened: false,
+              skillActivated: false,
+              isFirstVisit: false
+            }}
             pageContext={pageContext}
           />
         </div>
@@ -137,7 +142,11 @@ export function DualAssistantInterface({
 
       {showGuideAssistant && (
         <div className={styles.assistantPanel}>
-          <UserGuideAssistant />
+          <UserGuideAssistant
+            isOpen={showGuideAssistant}
+            onClose={handleCloseGuide}
+            hideFloatingButton={true}
+          />
         </div>
       )}
 

@@ -60,6 +60,12 @@ interface ChatMessage {
   feedbackGiven?: boolean;
 }
 
+interface UserGuideAssistantProps {
+  isOpen?: boolean;
+  onClose?: () => void;
+  hideFloatingButton?: boolean;
+}
+
 const INITIAL_SUGGESTIONS = [
   "How do I use a skill with my AI?",
   "Which specialist is best for contract review?",
@@ -98,9 +104,19 @@ const SUPPORT_CHANNELS: SupportChannel[] = [
   },
 ];
 
-export function UserGuideAssistant() {
+export function UserGuideAssistant({
+  isOpen: externalIsOpen,
+  onClose: externalOnClose,
+  hideFloatingButton = false
+}: UserGuideAssistantProps = {}) {
   const pathname = usePathname();
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalIsOpen, setInternalIsOpen] = useState(false);
+
+  // Use external control if provided, otherwise use internal state
+  const isOpen = externalIsOpen !== undefined ? externalIsOpen : internalIsOpen;
+  const setIsOpen = externalOnClose !== undefined
+    ? (value: boolean) => { if (!value) externalOnClose(); }
+    : setInternalIsOpen;
   const [statusState, setStatusState] = useState<"ready" | "working" | "human">("ready");
   const [status, setStatus] = useState<AssistantStatus>("idle");
   const [statusMessage, setStatusMessage] = useState<string>("Ready");
@@ -489,21 +505,23 @@ export function UserGuideAssistant() {
       </div>
 
       {/* Floating Trigger Button */}
-      <button
-        ref={triggerButtonRef}
-        id="user-guide-trigger-btn"
-        type="button"
-        className={styles.triggerButton}
-        onClick={() => setIsOpen(true)}
-        aria-label="Open SkillOS Guide Assistant"
-        aria-expanded={isOpen}
-        aria-haspopup="dialog"
-        aria-controls="user-guide-dialog"
-        style={{ display: isOpen ? "none" : undefined }}
-      >
-        <Sparkle size={18} />
-        <span>Ask Guide</span>
-      </button>
+      {!hideFloatingButton && (
+        <button
+          ref={triggerButtonRef}
+          id="user-guide-trigger-btn"
+          type="button"
+          className={styles.triggerButton}
+          onClick={() => setIsOpen(true)}
+          aria-label="Open SkillOS Guide Assistant"
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          aria-controls="user-guide-dialog"
+          style={{ display: isOpen ? "none" : undefined }}
+        >
+          <Sparkle size={18} />
+          <span>Ask Guide</span>
+        </button>
+      )}
 
       {/* Floating Assistant Drawer */}
       {isOpen && (
