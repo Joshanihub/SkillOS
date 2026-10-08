@@ -18,12 +18,18 @@ import {
   CheckSquare,
   Robot,
   Sliders,
+  PencilSimple,
+  ClipboardText,
+  DeviceMobile,
+  Globe,
+  Warning,
+  Lightbulb,
 } from "@phosphor-icons/react";
 import styles from "./Start.module.css";
 
 interface GoalOption {
   id: string;
-  icon: string;
+  icon: React.ReactNode;
   title: string;
   description: string;
   recommendedSkill: string;
@@ -35,7 +41,7 @@ interface GoalOption {
 const GOALS: GoalOption[] = [
   {
     id: "write",
-    icon: "📝",
+    icon: <PencilSimple size={24} />,
     title: "Draft or Write Something",
     description: "Write executive summaries, client proposals, policy drafts, or professional agreements.",
     recommendedSkill: "Legal Specialist / Software Architect",
@@ -53,7 +59,7 @@ REQUIREMENTS:
   },
   {
     id: "research",
-    icon: "🔍",
+    icon: <MagnifyingGlass size={24} />,
     title: "Research with Verified Facts",
     description: "Look up market trends, regulatory rules, or technical questions with real citations.",
     recommendedSkill: "Answer Studio (Fact-Checked Research)",
@@ -71,7 +77,7 @@ RULES:
   },
   {
     id: "analyze",
-    icon: "📊",
+    icon: <ChartBar size={24} />,
     title: "Analyze & Evaluate Information",
     description: "Break down financial numbers, evaluate business models, or compare competing options.",
     recommendedSkill: "Finance Specialist / Systems Thinker",
@@ -90,7 +96,7 @@ Analyze this situation and provide:
   },
   {
     id: "review",
-    icon: "⚡",
+    icon: <Lightning size={24} />,
     title: "Review or Improve Existing Work",
     description: "Catch hidden mistakes, audit compliance, or polish a document before sending it.",
     recommendedSkill: "Quality Auditor / Cybersecurity Specialist",
@@ -108,7 +114,7 @@ REVIEW CHECKLIST:
   },
   {
     id: "specialist",
-    icon: "🤖",
+    icon: <Robot size={24} />,
     title: "Turn Your AI into a Domain Specialist",
     description: "Equip your AI assistant with verified professional operating procedures from 53 fields.",
     recommendedSkill: "53 Canonical Registry Skills (Healthcare, Legal, Engineering, Finance)",
@@ -237,21 +243,27 @@ Platform Status: Operational`;
 
             <div className={styles.cardGrid}>
               <div className={styles.goalCard}>
-                <div className={styles.goalIcon}>📋</div>
+                <div className={styles.goalIcon}>
+                  <ClipboardText size={20} />
+                </div>
                 <div className={styles.goalTitle}>Stop Rewriting Prompts</div>
                 <p className={styles.goalDesc}>
                   Never spend 20 minutes tweaking prompts again. Use pre-tested blueprints built by domain experts.
                 </p>
               </div>
               <div className={styles.goalCard}>
-                <div className={styles.goalIcon}>🛡️</div>
+                <div className={styles.goalIcon}>
+                  <ShieldCheck size={20} />
+                </div>
                 <div className={styles.goalTitle}>Catch Hidden Mistakes</div>
                 <p className={styles.goalDesc}>
                   Every SkillOS blueprint includes quality checks and a &ldquo;Failure Mode Library&rdquo; to prevent costly errors.
                 </p>
               </div>
               <div className={styles.goalCard}>
-                <div className={styles.goalIcon}>📱</div>
+                <div className={styles.goalIcon}>
+                  <DeviceMobile size={20} />
+                </div>
                 <div className={styles.goalTitle}>Works Everywhere You Work</div>
                 <p className={styles.goalDesc}>
                   Use directly inside ChatGPT, Claude, your phone browser, or on our web platform.
@@ -316,7 +328,9 @@ Platform Status: Operational`;
 
             <div className={styles.cardGrid}>
               <div className={`${styles.goalCard} ${styles.goalCardSelected}`}>
-                <div className={styles.goalIcon}>⚡</div>
+                <div className={styles.goalIcon}>
+                  <Lightning size={20} />
+                </div>
                 <div className={styles.goalTitle}>Option 1: Use in your AI Assistant</div>
                 <p className={styles.goalDesc}>
                   <strong>Fastest (10 seconds):</strong> We format the expert blueprint for you. Just click Copy, paste it into ChatGPT, Claude, or your preferred AI, and start working.
@@ -333,7 +347,9 @@ Platform Status: Operational`;
               </div>
 
               <div className={styles.goalCard}>
-                <div className={styles.goalIcon}>🌐</div>
+                <div className={styles.goalIcon}>
+                  <Globe size={20} />
+                </div>
                 <div className={styles.goalTitle}>Option 2: Use Inside SkillOS Web</div>
                 <p className={styles.goalDesc}>
                   Use our built-in <strong>Answer Studio</strong> right here in your browser to research facts with source links.
@@ -348,7 +364,7 @@ Platform Status: Operational`;
 
             <div style={{ marginTop: "var(--space-8)", padding: "var(--space-4)", background: "var(--surface-2)", borderRadius: "var(--radius-md)" }}>
               <p style={{ margin: 0, fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
-                💡 <strong>Are you a software engineer?</strong> If you want to connect SkillOS directly into Cursor, VS Code, or terminal tools,{" "}
+                <Lightbulb size={16} style={{ verticalAlign: "middle", marginRight: 4, color: "var(--accent)" }} /> <strong>Are you a software engineer?</strong> If you want to connect SkillOS directly into Cursor, VS Code, or terminal tools,{" "}
                 <Link href="/connect-ide" style={{ color: "var(--accent)", textDecoration: "underline" }}>
                   view our developer setup guide
                 </Link>.
@@ -498,7 +514,12 @@ Platform Status: Operational`;
                     className={styles.secondaryButton}
                     style={{ fontSize: "var(--text-xs)", minHeight: 36, padding: "6px 12px" }}
                   >
-                    {diagnosticCopied ? "✓ Diagnostic Info Copied!" : "📋 Copy Diagnostic Info for Support"}
+                    {diagnosticCopied ? "✓ Diagnostic Info Copied!" : (
+                      <>
+                        <ClipboardText size={14} style={{ marginRight: 4 }} />
+                        Copy Diagnostic Info for Support
+                      </>
+                    )}
                   </button>
                   <Link
                     href="/contact"
