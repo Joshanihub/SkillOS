@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import type { AccessLevel, SkillMeta } from "@/lib/skill-reader";
 import styles from "../Admin.module.css";
 import { ADMIN_NAV } from "../nav";
+import { SkillsTableClient } from "./SkillsTableClient";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Skill Management — Admin — SkillOS Labs Inc" };
@@ -112,88 +113,13 @@ export default async function AdminSkillsPage(props: { searchParams?: Promise<{ 
         {!overrideDataAvailable && <p className={styles.emptyState} role="status">Skill overrides and activation counts are temporarily unavailable. Registry metadata remains read-only.</p>}
         {overrideDataAvailable && dbSkills.length === 0 && registryAvailable && <p className={styles.emptyState} role="status">No database skill overrides are initialized. Registry metadata remains read-only until the registry seed is available.</p>}
 
-        <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-sm)" }}>
-            <thead>
-              <tr style={{ background: "var(--surface-1)", borderBottom: "1px solid var(--surface-2)" }}>
-                {["Skill", "Tier", "Domain", "Access Level", "Status", "Activations", "Visible", "Actions"].map((h) => (
-                  <th key={h} scope="col" style={{ padding: "var(--space-3) var(--space-4)", textAlign: "left", fontWeight: 600, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {!registryAvailable ? <tr><td colSpan={8} style={{ padding: "var(--space-6)", color: "var(--text-secondary)" }}>Registry data is temporarily unavailable. No skill setting can be edited.</td></tr> : skills.map((skill) => (
-                <tr key={skill.skillName} style={{ borderBottom: "1px solid var(--surface-2)" }} id={`skill-row-${skill.skillName}`}>
-                  <td style={{ padding: "var(--space-3) var(--space-4)" }}>
-                    <div style={{ fontWeight: 700 }}>{skill.displayName}</div>
-                    <div style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>{skill.skillName}</div>
-                  </td>
-                  <td style={{ padding: "var(--space-3) var(--space-4)" }}>
-                    <span className={`badge badge--tier-${skill.tier}`}>Tier {skill.tier}</span>
-                  </td>
-                  <td style={{ padding: "var(--space-3) var(--space-4)", color: "var(--text-secondary)", fontSize: "var(--text-xs)" }}>
-                    {skill.domain}
-                  </td>
-                  <td style={{ padding: "var(--space-3) var(--space-4)" }}>
-                    <form action="/api/admin/skills/access-level" method="post" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", margin: 0 }}>
-                      <input type="hidden" name="skillName" value={skill.skillName} />
-                      <select
-                        name="accessLevel"
-                        defaultValue={skill.accessLevel}
-                        className="input"
-                        style={{ width: 150, padding: "4px 8px", fontSize: "var(--text-xs)" }}
-                        aria-label={`Access level for ${skill.displayName}`}
-                        disabled={!skill.overrideAvailable}
-                      >
-                        <option value="ordinary">Free (Ordinary)</option>
-                        <option value="premium">Pro (Premium)</option>
-                        <option value="enterprise_only">Enterprise Only</option>
-                      </select>
-                      <button type="submit" className="btn btn--secondary btn--sm" disabled={!skill.overrideAvailable}>Save</button>
-                    </form>
-                  </td>
-                  <td style={{ padding: "var(--space-3) var(--space-4)" }}>
-                    <form action="/api/admin/skills/status" method="post" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", margin: 0 }}>
-                      <input type="hidden" name="skillName" value={skill.skillName} />
-                      <select
-                        name="status"
-                        defaultValue={skill.status}
-                        className="input"
-                        style={{ width: 130, padding: "4px 8px", fontSize: "var(--text-xs)" }}
-                        aria-label={`Status for ${skill.displayName}`}
-                        disabled={!skill.overrideAvailable}
-                      >
-                        <option value="experimental">Experimental</option>
-                        <option value="stable">Stable</option>
-                        <option value="deprecated">Deprecated</option>
-                      </select>
-                      <button type="submit" className="btn btn--secondary btn--sm" disabled={!skill.overrideAvailable}>Save</button>
-                    </form>
-                  </td>
-                  <td style={{ padding: "var(--space-3) var(--space-4)", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
-                    {skill.activationCount.toLocaleString()}
-                  </td>
-                  <td style={{ padding: "var(--space-3) var(--space-4)" }}>
-                    <form action="/api/admin/skills/access-level" method="post" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", margin: 0 }}>
-                      <input type="hidden" name="skillName" value={skill.skillName} />
-                      <input type="hidden" name="accessLevel" value={skill.accessLevel} />
-                      <label style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-1)", fontSize: "var(--text-xs)" }}>
-                        <input type="checkbox" name="featureFlag" value="true" defaultChecked={skill.featureFlag} disabled={!skill.overrideAvailable} /> Visible
-                      </label>
-                      <input type="hidden" name="featureFlag" value="false" />
-                      <button type="submit" className="btn btn--secondary btn--sm" disabled={!skill.overrideAvailable}>Save</button>
-                    </form>
-                  </td>
-                  <td style={{ padding: "var(--space-3) var(--space-4)" }}>
-                    <div style={{ display: "flex", gap: "var(--space-2)" }}>
-                      <Link href={`/skills/${skill.skillName}`} className="btn btn--ghost btn--sm" target="_blank" rel="noopener noreferrer">View ↗</Link>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {!registryAvailable ? (
+          <div className="card" style={{ padding: "var(--space-6)", color: "var(--text-secondary)" }}>
+            Registry data is temporarily unavailable. No skill setting can be edited.
+          </div>
+        ) : (
+          <SkillsTableClient skills={skills} />
+        )}
       </div>
     </div>
   );
