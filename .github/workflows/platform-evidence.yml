@@ -28,6 +28,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # gitleaks needs full history to scan commit ranges
 
       - uses: actions/setup-node@v4
         with:
@@ -194,12 +196,20 @@ jobs:
       - name: Check for schema drift
         run: |
           # Verify schema matches committed migrations
-          if npx prisma migrate diff --from-migrations ./prisma/migrations --to-schema-datamodel ./prisma/schema.prisma --exit-code; then
+          if npx prisma migrate diff \
+            --from-migrations ./prisma/migrations \
+            --to-schema-datamodel ./prisma/schema.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --exit-code; then
             echo "✅ Schema matches migrations"
           else
             echo "❌ Schema drift detected - migrations don't match schema.prisma"
             exit 1
           fi
+        env:
+          DATABASE_URL: "postgresql://test:test@localhost:5432/testdb"
+          DIRECT_URL: "postgresql://test:test@localhost:5432/testdb"
+          SHADOW_DATABASE_URL: "postgresql://test:test@localhost:5432/testdb_shadow"
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # REGISTRY AND SDS COMPLIANCE
