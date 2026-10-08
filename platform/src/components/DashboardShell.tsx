@@ -3,8 +3,7 @@
 import { useState, useEffect } from "react";
 import { List, X, SquaresFour } from "@phosphor-icons/react";
 import { DashboardSidebar } from "./DashboardSidebar";
-import { InteractiveBuddy } from "./buddy/InteractiveBuddy";
-import { useBuddy } from "./buddy/BuddyContext";
+import { UserGuideAssistant } from "./UserGuideAssistant";
 import styles from "./DashboardSidebar.module.css";
 
 interface DashboardShellProps {
@@ -22,8 +21,6 @@ interface DashboardShellProps {
 
 export function DashboardShell({ user, children, isFirstTimeUser = false }: DashboardShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [buddyActive, setBuddyActive] = useState(false);
-  const { state, setMessage, setMood, setVisibility, setCurrentStep } = useBuddy();
 
   // Lock body scrolling when mobile drawer is open, and handle Escape key
   useEffect(() => {
@@ -43,45 +40,6 @@ export function DashboardShell({ user, children, isFirstTimeUser = false }: Dash
     }
   }, [mobileOpen]);
 
-  // Automatic buddy activation for first-time users
-  useEffect(() => {
-    if (isFirstTimeUser && !state.isGraduated) {
-      const timer = setTimeout(() => {
-        setBuddyActive(true);
-        setMessage(`Welcome to SkillOS${user.name ? `, ${user.name.split(" ")[0]}` : ""}! I'm your interactive buddy and I'll help you get started step by step. Let's explore the platform together! Click me to begin the tour.`);
-        setMood("excited");
-        // Start the first tutorial step
-        const firstStep = state.steps.find(step => !step.completed);
-        if (firstStep) {
-          setTimeout(() => {
-            setCurrentStep(firstStep.id);
-            setMessage(`Let's start with: ${firstStep.title}. ${firstStep.description} Click on me when you're ready!`);
-          }, 3000);
-        }
-      }, 1000); // Small delay to let the page load
-
-      return () => clearTimeout(timer);
-    }
-  }, [isFirstTimeUser, state.isGraduated, state.steps, setMessage, setMood, setCurrentStep, user.name]);
-
-  // Handle graduation transition to minimized state
-  useEffect(() => {
-    if (state.isGraduated && buddyActive) {
-      const timer = setTimeout(() => {
-        setMessage("🎉 Congratulations! You've mastered the SkillOS platform. I'll be here in the corner if you need me again.");
-        setMood("celebrating");
-
-        // After celebration, minimize buddy
-        setTimeout(() => {
-          setBuddyActive(false);
-          setVisibility(false);
-        }, 3000);
-      }, 500);
-
-      return () => clearTimeout(timer);
-    }
-  }, [state.isGraduated, buddyActive, setMessage, setMood, setVisibility]);
-
   return (
     <div
       className={`${styles.dashboardShell} ${mobileOpen ? styles.mobileSidebarOpen : ""
@@ -100,7 +58,6 @@ export function DashboardShell({ user, children, isFirstTimeUser = false }: Dash
         user={user}
         onNavigate={() => setMobileOpen(false)}
         onClose={() => setMobileOpen(false)}
-        onMeetBuddy={() => setBuddyActive(true)}
       />
 
       {/* Main Content Area */}
@@ -137,25 +94,8 @@ export function DashboardShell({ user, children, isFirstTimeUser = false }: Dash
         {/* Page Content */}
         <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
 
-        {/* Interactive Buddy */}
-        {buddyActive && <InteractiveBuddy />}
-
-        {/* Minimized Buddy Button (post-graduation) */}
-        {state.isGraduated && !buddyActive && (
-          <button
-            type="button"
-            className={styles.minimizedBuddy}
-            onClick={() => {
-              setBuddyActive(true);
-              setMessage("Hi again! Need any help navigating SkillOS?");
-              setMood("supportive");
-            }}
-            aria-label="Re-activate your SkillOS buddy"
-            title="Click to bring back your buddy"
-          >
-            ?
-          </button>
-        )}
+        {/* User Guide Assistant */}
+        <UserGuideAssistant />
       </div>
     </div>
   );

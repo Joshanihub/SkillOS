@@ -44,7 +44,6 @@ interface DashboardSidebarProps {
   };
   onNavigate?: () => void;
   onClose?: () => void;
-  onMeetBuddy?: () => void;
 }
 
 interface NavLink {
@@ -116,7 +115,7 @@ const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
-export function DashboardSidebar({ user, onNavigate, onClose, onMeetBuddy }: DashboardSidebarProps) {
+export function DashboardSidebar({ user, onNavigate, onClose }: DashboardSidebarProps) {
   const pathname = usePathname();
 
   const isLinkActive = (href: string, exact?: boolean) => {
@@ -171,35 +170,21 @@ export function DashboardSidebar({ user, onNavigate, onClose, onMeetBuddy }: Das
               );
             })}
 
-            {/* Add Meet Your Buddy and Ask Guide buttons for Developer Tools section */}
+            {/* Add Ask Guide button for Developer Tools section */}
             {section.title === "Developer Tools" && (
-              <>
-                <button
-                  type="button"
-                  className={styles.navLink}
-                  onClick={() => {
-                    onMeetBuddy?.();
-                    onNavigate?.();
-                  }}
-                >
-                  <Robot size={18} weight="regular" />
-                  <span>Meet Your Buddy</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.navLink}
-                  onClick={() => {
-                    // This will be handled by the UserGuideAssistant component
-                    const event = new CustomEvent('openUserGuide');
-                    window.dispatchEvent(event);
-                    onNavigate?.();
-                  }}
-                >
-                  <Sparkle size={18} weight="regular" />
-                  <span>Ask Guide</span>
-                </button>
-              </>
+              <button
+                type="button"
+                className={styles.navLink}
+                onClick={() => {
+                  // This will be handled by the UserGuideAssistant component
+                  const event = new CustomEvent('openUserGuide');
+                  window.dispatchEvent(event);
+                  onNavigate?.();
+                }}
+              >
+                <Sparkle size={18} weight="regular" />
+                <span>Ask Guide</span>
+              </button>
             )}
           </div>
         ))}

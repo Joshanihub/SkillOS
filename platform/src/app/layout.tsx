@@ -42,7 +42,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </main>
 
           <Footer />
-          <DualAssistantInterface />
           <CookieConsent />
         </Providers>
       </body>
