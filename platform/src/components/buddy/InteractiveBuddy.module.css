@@ -1,0 +1,477 @@
+/* Interactive Buddy Container */
+.buddyContainer {
+  position: fixed;
+  z-index: var(--z-modal);
+  pointer-events: none;
+  transition: opacity 0.3s var(--ease-out-expo);
+}
+
+.buddyContainer--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.buddyContainer--visible {
+  opacity: 1;
+}
+
+/* Buddy Character */
+.buddyCharacter {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent) 0%, #F07840 100%);
+  border: 3px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 8px 32px rgba(232, 96, 31, 0.4), 0 4px 12px rgba(0, 0, 0, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+/* Face Elements */
+.buddyFace {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.buddyEyes {
+  position: absolute;
+  top: 25px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+}
+
+.buddyEye {
+  width: 8px;
+  height: 8px;
+  background: #fff;
+  border-radius: 50%;
+  transition: all 0.2s ease;
+}
+
+.buddyMouth {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 12px;
+  height: 6px;
+  border-radius: 0 0 12px 12px;
+  background: #fff;
+  transition: all 0.2s ease;
+}
+
+/* Speech Bubble */
+.speechBubble {
+  position: absolute;
+  bottom: 95px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 200px;
+  max-width: 320px;
+  padding: 16px 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 16px;
+  border-bottom-left-radius: 4px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateX(-50%) translateY(10px) scale(0.95);
+  transition: all 0.3s var(--ease-out-expo);
+}
+
+.speechBubble--visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+.speechBubble::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 20px;
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 8px solid var(--bg-surface);
+}
+
+.bubbleContent {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+/* Typewriter cursor */
+.typewriterCursor {
+  display: inline-block;
+  width: 2px;
+  height: 16px;
+  background: var(--accent);
+  margin-left: 2px;
+  animation: cursorBlink 1s infinite;
+}
+
+@keyframes cursorBlink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+/* Buddy Animation States */
+.buddyCharacter--idle {
+  animation: idleFloat 2s ease-in-out infinite;
+}
+
+@keyframes idleFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.buddyCharacter--excited {
+  animation: excitedBounce 0.6s ease-out;
+}
+
+@keyframes excitedBounce {
+  0% {
+    transform: scale(1) translateY(0);
+  }
+  30% {
+    transform: scale(1.15) translateY(-4px);
+  }
+  60% {
+    transform: scale(1.05) translateY(-2px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+.buddyCharacter--pointing {
+  animation: pointingTilt 1.5s ease-in-out infinite;
+}
+
+@keyframes pointingTilt {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(15deg) scale(1.05);
+  }
+  75% {
+    transform: rotate(15deg) scale(1.05);
+  }
+}
+
+/* Pointing arrow that appears near highlighted elements */
+.pointingArrow {
+  position: absolute;
+  top: -30px;
+  right: -20px;
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-bottom: 12px solid var(--accent);
+  animation: arrowPulse 1s ease-in-out infinite;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.buddyCharacter--pointing .pointingArrow {
+  opacity: 1;
+}
+
+@keyframes arrowPulse {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    opacity: 0.8;
+  }
+  50% {
+    transform: translateY(-3px) scale(1.1);
+    opacity: 1;
+  }
+}
+
+.buddyCharacter--celebrating {
+  animation: celebratingSpinScale 1.2s ease-out;
+}
+
+@keyframes celebratingSpinScale {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  25% {
+    transform: rotate(90deg) scale(1.2);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.3);
+  }
+  75% {
+    transform: rotate(270deg) scale(1.2);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+/* Confetti particles for celebration */
+.confettiContainer {
+  position: absolute;
+  top: -20px;
+  left: 50%;
+  width: 120px;
+  height: 120px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.confettiParticle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.confettiParticle--1 {
+  background: var(--accent);
+  left: 20%;
+  animation: confettiFall1 1.5s ease-out;
+}
+
+.confettiParticle--2 {
+  background: #4ade80;
+  left: 40%;
+  animation: confettiFall2 1.7s ease-out 0.1s;
+}
+
+.confettiParticle--3 {
+  background: #60a5fa;
+  left: 60%;
+  animation: confettiFall3 1.4s ease-out 0.2s;
+}
+
+.confettiParticle--4 {
+  background: #f472b6;
+  left: 80%;
+  animation: confettiFall4 1.6s ease-out 0.15s;
+}
+
+@keyframes confettiFall1 {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(100px) rotate(180deg);
+  }
+}
+
+@keyframes confettiFall2 {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg) translateX(-10px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(120px) rotate(270deg) translateX(10px);
+  }
+}
+
+@keyframes confettiFall3 {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg) translateX(5px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(110px) rotate(360deg) translateX(-15px);
+  }
+}
+
+@keyframes confettiFall4 {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg) translateX(8px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(95px) rotate(225deg) translateX(-8px);
+  }
+}
+
+/* Thinking state */
+.buddyCharacter--thinking {
+  animation: thinkingPulse 2s ease-in-out infinite;
+}
+
+@keyframes thinkingPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 8px 32px rgba(232, 96, 31, 0.4), 0 4px 12px rgba(0, 0, 0, 0.2);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 12px 40px rgba(232, 96, 31, 0.6), 0 6px 16px rgba(0, 0, 0, 0.3);
+  }
+}
+
+/* Thinking dots */
+.thinkingDots {
+  position: absolute;
+  top: -25px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.buddyCharacter--thinking .thinkingDots {
+  opacity: 1;
+}
+
+.thinkingDot {
+  width: 4px;
+  height: 4px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: thinkingDotBounce 1.4s ease-in-out infinite;
+}
+
+.thinkingDot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.thinkingDot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes thinkingDotBounce {
+  0%, 80%, 100% {
+    transform: scale(0);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Supportive state */
+.buddyCharacter--supportive {
+  animation: supportiveGlow 2.5s ease-in-out infinite;
+}
+
+@keyframes supportiveGlow {
+  0%, 100% {
+    box-shadow: 0 8px 32px rgba(232, 96, 31, 0.4), 0 4px 12px rgba(0, 0, 0, 0.2);
+  }
+  50% {
+    box-shadow: 0 8px 32px rgba(34, 197, 94, 0.5), 0 4px 12px rgba(0, 0, 0, 0.2);
+  }
+}
+
+/* Mood-based facial expressions */
+.buddyCharacter--excited .buddyEye {
+  transform: scale(1.2);
+}
+
+.buddyCharacter--excited .buddyMouth {
+  width: 16px;
+  height: 8px;
+}
+
+.buddyCharacter--thinking .buddyEye {
+  transform: scaleY(0.6);
+}
+
+.buddyCharacter--thinking .buddyMouth {
+  width: 8px;
+  height: 4px;
+  border-radius: 8px;
+}
+
+.buddyCharacter--celebrating .buddyEye {
+  transform: scale(1.4);
+}
+
+.buddyCharacter--celebrating .buddyMouth {
+  width: 20px;
+  height: 10px;
+  border-radius: 0 0 20px 20px;
+}
+
+/* Mobile responsiveness */
+@media (max-width: 768px) {
+  .buddyCharacter {
+    width: 60px;
+    height: 60px;
+  }
+  
+  .speechBubble {
+    min-width: 180px;
+    max-width: 280px;
+    padding: 12px 16px;
+    font-size: 13px;
+    bottom: 75px;
+  }
+  
+  .buddyEyes {
+    top: 18px;
+    gap: 6px;
+  }
+  
+  .buddyEye {
+    width: 6px;
+    height: 6px;
+  }
+  
+  .buddyMouth {
+    bottom: 16px;
+    width: 10px;
+    height: 5px;
+  }
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  .buddyCharacter--idle,
+  .buddyCharacter--excited,
+  .buddyCharacter--pointing,
+  .buddyCharacter--celebrating,
+  .buddyCharacter--thinking,
+  .buddyCharacter--supportive {
+    animation: none !important;
+  }
+  
+  .pointingArrow,
+  .confettiParticle,
+  .thinkingDot {
+    animation: none !important;
+  }
+  
+  .typewriterCursor {
+    animation: none !important;
+  }
+}
