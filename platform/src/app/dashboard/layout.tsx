@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { DashboardShell } from "@/components/DashboardShell";
+import { BuddyProvider } from "@/components/buddy/BuddyContext";
 
 export const metadata: Metadata = {
   title: "Dashboard — SkillOS Labs Inc",
@@ -19,7 +21,6 @@ export const metadata: Metadata = {
  * data, but this guard ensures no child page is ever rendered without
  * a valid session — even if a new page is added without its own check.
  */
-import { DashboardShell } from "@/components/DashboardShell";
 
 export default async function DashboardLayout({
   children,
@@ -41,5 +42,9 @@ export default async function DashboardLayout({
     plan: session.user.plan ?? "free",
   };
 
-  return <DashboardShell user={user}>{children}</DashboardShell>;
+  return (
+    <BuddyProvider>
+      <DashboardShell user={user}>{children}</DashboardShell>
+    </BuddyProvider>
+  );
 }

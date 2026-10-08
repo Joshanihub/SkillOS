@@ -135,6 +135,16 @@ export function UserGuideAssistant() {
   const inputRef = useRef<HTMLInputElement>(null);
   const isUserNearBottomRef = useRef(true);
 
+  // Listen for custom event to open guide from sidebar
+  useEffect(() => {
+    const handleOpenGuide = () => {
+      setIsOpen(true);
+    };
+
+    window.addEventListener('openUserGuide', handleOpenGuide);
+    return () => window.removeEventListener('openUserGuide', handleOpenGuide);
+  }, []);
+
   // Auto-focus input when opened
   useEffect(() => {
     if (isOpen) {

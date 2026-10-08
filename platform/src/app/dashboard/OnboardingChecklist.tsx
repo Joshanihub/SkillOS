@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { CheckCircle, CircleNotch, Circle, X, Confetti, Sparkle } from "@phosphor-icons/react";
 import { AssistantBubble } from "@/components/AssistantBubble";
 import { LiveAssistant } from "@/components/LiveAssistant";
+import { useBuddy } from "@/components/buddy/BuddyContext";
 import styles from "./Dashboard.module.css";
 
 interface OnboardingChecklistProps {
@@ -24,8 +25,47 @@ export function OnboardingChecklist({
   const [showCelebration, setShowCelebration] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
 
+  // Buddy system integration
+  const { setCurrentStep, completeStep, setHighlight, addStep } = useBuddy();
+
   const completedCount = [apiKeyCreated, registryOpened, skillActivated].filter(Boolean).length;
   const wasJustCompleted = completedCount === 3 && !dismissed;
+
+  // Initialize buddy steps for onboarding
+  useEffect(() => {
+    const steps = [
+      {
+        id: "skill-activation",
+        title: "Try your first skill with AI",
+        description: "No setup or code needed. Pick a task and paste expert guidance into your AI assistant.",
+        targetElement: '[data-step="skill-activation"]',
+        completed: skillActivated
+      },
+      {
+        id: "registry-browse",
+        title: "Browse specialists & skills",
+        description: "Explore 53 vetted domain specialists ready to assist your everyday work",
+        targetElement: '[data-step="registry-browse"]',
+        completed: registryOpened
+      },
+      {
+        id: "connect-tools",
+        title: "Connect tools & integrations",
+        description: "Optional: Connect SkillOS to Claude, Cursor, or custom workflows",
+        targetElement: '[data-step="connect-tools"]',
+        completed: apiKeyCreated
+      }
+    ];
+
+    steps.forEach(step => addStep(step));
+  }, [addStep, skillActivated, registryOpened, apiKeyCreated]);
+
+  // Update buddy system when steps complete
+  useEffect(() => {
+    if (skillActivated) completeStep("skill-activation");
+    if (registryOpened) completeStep("registry-browse");
+    if (apiKeyCreated) completeStep("connect-tools");
+  }, [skillActivated, registryOpened, apiKeyCreated, completeStep]);
 
   useEffect(() => {
     if (wasJustCompleted) {
@@ -141,9 +181,10 @@ export function OnboardingChecklist({
             href="/start"
             linkLabel="Open quick guide"
             icon="✨"
+            stepId="skill-activation"
           />
 
-          <li className={styles.onboardingItem}>
+          <li className={styles.onboardingItem} data-step="registry-browse">
             <StepIcon complete={registryOpened} />
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
@@ -186,6 +227,7 @@ export function OnboardingChecklist({
             href="/connect-ide"
             linkLabel="View integrations"
             icon="🔌"
+            stepId="connect-tools"
           />
         </ol>
 
@@ -230,7 +272,8 @@ function ChecklistItem({
   description,
   href,
   linkLabel,
-  icon
+  icon,
+  stepId
 }: {
   complete: boolean;
   title: string;
@@ -238,9 +281,10 @@ function ChecklistItem({
   href: string;
   linkLabel: string;
   icon: string;
+  stepId?: string;
 }): React.JSX.Element {
   return (
-    <li className={styles.onboardingItem}>
+    <li className={styles.onboardingItem} data-step={stepId}>
       <StepIcon complete={complete} />
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { List, X, SquaresFour } from "@phosphor-icons/react";
 import { DashboardSidebar } from "./DashboardSidebar";
+import { InteractiveBuddy } from "./buddy/InteractiveBuddy";
 import styles from "./DashboardSidebar.module.css";
 
 interface DashboardShellProps {
@@ -19,6 +20,7 @@ interface DashboardShellProps {
 
 export function DashboardShell({ user, children }: DashboardShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [buddyActive, setBuddyActive] = useState(false);
 
   // Lock body scrolling when mobile drawer is open, and handle Escape key
   useEffect(() => {
@@ -40,9 +42,8 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
   return (
     <div
-      className={`${styles.dashboardShell} ${
-        mobileOpen ? styles.mobileSidebarOpen : ""
-      }`}
+      className={`${styles.dashboardShell} ${mobileOpen ? styles.mobileSidebarOpen : ""
+        }`}
       data-lenis-prevent="true"
     >
       {/* Mobile Backdrop */}
@@ -57,6 +58,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
         user={user}
         onNavigate={() => setMobileOpen(false)}
         onClose={() => setMobileOpen(false)}
+        onMeetBuddy={() => setBuddyActive(true)}
       />
 
       {/* Main Content Area */}
@@ -92,6 +94,9 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
         {/* Page Content */}
         <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+
+        {/* Interactive Buddy */}
+        {buddyActive && <InteractiveBuddy />}
       </div>
     </div>
   );
