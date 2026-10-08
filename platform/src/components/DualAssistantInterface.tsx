@@ -1,73 +1,37 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Robot, Sparkle, QuestionMark } from "@phosphor-icons/react";
-import { LiveAssistant } from "./LiveAssistant";
+import { useState } from "react";
+import { Robot, Sparkle } from "@phosphor-icons/react";
+import { InteractiveBuddy } from "./buddy/InteractiveBuddy";
+import { BuddyProvider, useBuddy } from "./buddy/BuddyContext";
 import { UserGuideAssistant } from "./UserGuideAssistant";
 import styles from "./DualAssistantInterface.module.css";
 
 interface DualAssistantInterfaceProps {
-  onboardingState?: {
-    apiKeyCreated: boolean;
-    registryOpened: boolean;
-    skillActivated: boolean;
-    isFirstVisit: boolean;
-  };
-  pageContext?: {
-    path?: string;
-    skillName?: string;
-  };
+  // Props kept for compatibility but buddy doesn't need them
 }
 
-export function DualAssistantInterface({
-  onboardingState,
-  pageContext
-}: DualAssistantInterfaceProps): React.JSX.Element {
-  const [selectedAssistant, setSelectedAssistant] = useState<"live" | "guide" | null>(null);
-  const [showLiveAssistant, setShowLiveAssistant] = useState(false);
+function DualAssistantInterfaceInner(): React.JSX.Element {
+  const { state: buddyState, setVisibility: setBuddyVisibility } = useBuddy();
+  const [selectedAssistant, setSelectedAssistant] = useState<"buddy" | "guide" | null>(null);
   const [showGuideAssistant, setShowGuideAssistant] = useState(false);
 
-  // Show proactive tip for new users
-  const hasProactiveTip = onboardingState ?
-    (onboardingState.isFirstVisit ||
-      (!onboardingState.apiKeyCreated && !onboardingState.registryOpened && !onboardingState.skillActivated))
-    : false;
-
-  // Auto-suggest Live Assistant for new users
-  useEffect(() => {
-    if (hasProactiveTip && !selectedAssistant) {
-      // Small delay to let page load
-      const timer = setTimeout(() => {
-        if (!showLiveAssistant && !showGuideAssistant) {
-          // Subtle animation to draw attention to Live Assistant
-          const liveButton = document.getElementById('live-assistant-trigger');
-          if (liveButton) {
-            liveButton.style.animation = 'gentleBounce 2s ease-in-out';
-            setTimeout(() => {
-              liveButton.style.animation = '';
-            }, 2000);
-          }
-        }
-      }, 1500);
-      return () => clearTimeout(timer);
+  const handleBuddyClick = () => {
+    const newVisibility = !buddyState.isVisible;
+    setBuddyVisibility(newVisibility);
+    setSelectedAssistant(newVisibility ? "buddy" : null);
+    if (newVisibility) {
+      setShowGuideAssistant(false);
     }
-  }, [hasProactiveTip, selectedAssistant, showLiveAssistant, showGuideAssistant]);
-
-  const handleLiveAssistantClick = () => {
-    setSelectedAssistant("live");
-    setShowLiveAssistant(!showLiveAssistant);
-    setShowGuideAssistant(false);
   };
 
   const handleGuideAssistantClick = () => {
     setSelectedAssistant("guide");
     setShowGuideAssistant(!showGuideAssistant);
-    setShowLiveAssistant(false);
-  };
-
-  const handleCloseLive = () => {
-    setShowLiveAssistant(false);
-    setSelectedAssistant(null);
+    // Hide buddy when guide is shown
+    if (!showGuideAssistant) {
+      setBuddyVisibility(false);
+    }
   };
 
   const handleCloseGuide = () => {
@@ -79,27 +43,21 @@ export function DualAssistantInterface({
     <div className={styles.assistantContainer}>
       {/* Assistant Selection Buttons */}
       <div className={styles.assistantButtons}>
-        {/* SkillOS Live Assistant (Proactive Onboarding) */}
+        {/* Interactive Buddy (Animated Onboarding Guide) */}
         <button
-          id="live-assistant-trigger"
+          id="buddy-assistant-trigger"
           type="button"
-          className={`${styles.assistantTrigger} ${styles.liveAssistant} ${selectedAssistant === "live" ? styles.active : ""}`}
-          onClick={handleLiveAssistantClick}
-          aria-label="Open SkillOS Live Assistant for onboarding guidance"
-          data-has-tip={hasProactiveTip}
+          className={`${styles.assistantTrigger} ${styles.liveAssistant} ${selectedAssistant === "buddy" ? styles.active : ""}`}
+          onClick={handleBuddyClick}
+          aria-label="Toggle Interactive Buddy for onboarding guidance"
         >
           <div className={styles.triggerIcon}>
             <Robot size={20} weight="fill" />
-            {hasProactiveTip && (
-              <div className={styles.proactiveBadge} aria-label="New guidance available">
-                <div className={styles.badgePulse} />
-              </div>
-            )}
           </div>
           <div className={styles.triggerContent}>
-            <span className={styles.triggerTitle}>SkillOS Assistant</span>
+            <span className={styles.triggerTitle}>SkillOS Buddy</span>
             <span className={styles.triggerDescription}>
-              {hasProactiveTip ? "Get started with guidance" : "Live onboarding & discovery"}
+              Interactive onboarding guide
             </span>
           </div>
         </button>
@@ -123,23 +81,10 @@ export function DualAssistantInterface({
         </button>
       </div>
 
-      {/* Assistant Panels */}
-      {showLiveAssistant && (
-        <div className={styles.assistantPanel}>
-          <LiveAssistant
-            isOpen={showLiveAssistant}
-            onClose={handleCloseLive}
-            onboardingState={onboardingState || {
-              apiKeyCreated: false,
-              registryOpened: false,
-              skillActivated: false,
-              isFirstVisit: false
-            }}
-            pageContext={pageContext}
-          />
-        </div>
-      )}
+      {/* Interactive Buddy */}
+      <InteractiveBuddy />
 
+      {/* User Guide Assistant Panel */}
       {showGuideAssistant && (
         <div className={styles.assistantPanel}>
           <UserGuideAssistant
@@ -149,20 +94,14 @@ export function DualAssistantInterface({
           />
         </div>
       )}
-
-      <style jsx>{`
-        @keyframes gentleBounce {
-          0%, 20%, 50%, 80%, 100% {
-            transform: translateY(0) scale(1);
-          }
-          40% {
-            transform: translateY(-3px) scale(1.02);
-          }
-          60% {
-            transform: translateY(-1px) scale(1.01);
-          }
-        }
-      `}</style>
     </div>
+  );
+}
+
+export function DualAssistantInterface(props: DualAssistantInterfaceProps): React.JSX.Element {
+  return (
+    <BuddyProvider>
+      <DualAssistantInterfaceInner />
+    </BuddyProvider>
   );
 }
