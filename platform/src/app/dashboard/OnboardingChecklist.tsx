@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useEffect } from "react";
-import { CheckCircle, CircleNotch, Circle, X, Confetti, Sparkle } from "@phosphor-icons/react";
+import { CheckCircle, CircleNotch, Circle, X, Confetti, Sparkle, BookOpen, Plug } from "@phosphor-icons/react";
 import { AssistantBubble } from "@/components/AssistantBubble";
 import { LiveAssistant } from "@/components/LiveAssistant";
 import { useBuddy } from "@/components/buddy/BuddyContext";
@@ -180,7 +180,7 @@ export function OnboardingChecklist({
             description="No setup or code needed. Pick a task and paste expert guidance into your AI assistant."
             href="/start"
             linkLabel="Open quick guide"
-            icon="✨"
+            icon={<Sparkle size={16} />}
             stepId="skill-activation"
           />
 
@@ -188,7 +188,7 @@ export function OnboardingChecklist({
             <StepIcon complete={registryOpened} />
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-                <span style={{ fontSize: "1.25rem" }}>📚</span>
+                <BookOpen size={20} />
                 <strong>Browse specialists & skills</strong>
               </div>
               <p>Explore 53 vetted domain specialists ready to assist your everyday work</p>
@@ -226,7 +226,7 @@ export function OnboardingChecklist({
             description="Optional: Connect SkillOS to Claude, Cursor, or custom workflows"
             href="/connect-ide"
             linkLabel="View integrations"
-            icon="🔌"
+            icon={<Plug size={16} />}
             stepId="connect-tools"
           />
         </ol>
@@ -280,7 +280,7 @@ function ChecklistItem({
   description: string;
   href: string;
   linkLabel: string;
-  icon: string;
+  icon: string | React.ReactNode;
   stepId?: string;
 }): React.JSX.Element {
   return (
@@ -288,7 +288,7 @@ function ChecklistItem({
       <StepIcon complete={complete} />
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-          <span style={{ fontSize: "1.25rem" }}>{icon}</span>
+          <span style={{ fontSize: "1.25rem" }}>{typeof icon === 'string' ? icon : <span style={{ display: 'flex', alignItems: 'center' }}>{icon}</span>}</span>
           <strong>{title}</strong>
         </div>
         <p>{description}</p>

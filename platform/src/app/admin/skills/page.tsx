@@ -8,6 +8,7 @@ import type { AccessLevel, SkillMeta } from "@/lib/skill-reader";
 import styles from "../Admin.module.css";
 import { ADMIN_NAV } from "../nav";
 import { SkillsTableClient } from "./SkillsTableClient";
+import { CheckCircle, Warning } from "@phosphor-icons/react/dist/ssr";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Skill Management — Admin — SkillOS Labs Inc" };
@@ -100,13 +101,15 @@ export default async function AdminSkillsPage(props: { searchParams?: Promise<{ 
         </div>
 
         {searchParams?.updated && (
-          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)" }}>
-            ✓ Skill <strong>{searchParams.updated}</strong> access level and visibility settings updated successfully.
+          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)", display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+            <CheckCircle size={16} />
+            Skill <strong>{searchParams.updated}</strong> access level and visibility settings updated successfully.
           </div>
         )}
         {searchParams?.error && (
-          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.3)", color: "#ef4444", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)" }}>
-            ⚠ Error updating skill: {searchParams.error}
+          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.3)", color: "#ef4444", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)", display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+            <Warning size={16} />
+            Error updating skill: {searchParams.error}
           </div>
         )}
 

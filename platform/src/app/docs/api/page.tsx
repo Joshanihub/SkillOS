@@ -3,6 +3,9 @@
  * Interactive Swagger UI for SkillOS Platform API
  */
 
+import React from 'react';
+import { BookOpen, ChatCircle, Bug, Envelope } from '@phosphor-icons/react/dist/ssr';
+
 export const metadata = {
   title: "API Documentation | SkillOS Labs Inc",
   description: "Complete API reference for SkillOS Platform - skills, workflows, MCP runtime, and more",
@@ -21,7 +24,7 @@ export default function ApiDocsPage() {
 
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 mb-6">
           <h2 className="text-2xl font-semibold mb-4">Getting Started</h2>
-          
+
           <div className="space-y-4">
             <div>
               <h3 className="text-xl font-medium mb-2">Authentication</h3>
@@ -69,12 +72,12 @@ export default function ApiDocsPage() {
 
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 mb-6">
           <h2 className="text-2xl font-semibold mb-4">Quick Examples</h2>
-          
+
           <div className="space-y-4">
             <div>
               <h3 className="text-lg font-medium mb-2">List Skills</h3>
               <pre className="bg-gray-100 dark:bg-gray-900 p-4 rounded overflow-x-auto">
-{`curl https://founderskillos.xyz/api/skills \\
+                {`curl https://founderskillos.xyz/api/skills \\
   -H "Authorization: Bearer sk-os_YOUR_KEY_HERE"`}
               </pre>
             </div>
@@ -82,7 +85,7 @@ export default function ApiDocsPage() {
             <div>
               <h3 className="text-lg font-medium mb-2">Activate a Skill (MCP)</h3>
               <pre className="bg-gray-100 dark:bg-gray-900 p-4 rounded overflow-x-auto">
-{`curl -X POST https://founderskillos.xyz/api/mcp \\
+                {`curl -X POST https://founderskillos.xyz/api/mcp \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer sk-os_YOUR_KEY_HERE" \\
   -d '{
@@ -102,7 +105,7 @@ export default function ApiDocsPage() {
             <div>
               <h3 className="text-lg font-medium mb-2">Create Workflow</h3>
               <pre className="bg-gray-100 dark:bg-gray-900 p-4 rounded overflow-x-auto">
-{`curl -X POST https://founderskillos.xyz/api/workflows \\
+                {`curl -X POST https://founderskillos.xyz/api/workflows \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer sk-os_YOUR_KEY_HERE" \\
   -d '{
@@ -123,7 +126,7 @@ export default function ApiDocsPage() {
           <p className="text-gray-700 dark:text-gray-300 mb-4">
             Download the OpenAPI specification to use with your favorite API client:
           </p>
-          
+
           <div className="flex gap-4">
             <a
               href="/openapi.json"
@@ -153,19 +156,19 @@ export default function ApiDocsPage() {
           <h2 className="text-xl font-semibold mb-4">Need Help?</h2>
           <ul className="space-y-2 text-gray-700 dark:text-gray-300">
             <li>
-              📚{" "}
+              <BookOpen size={16} className="inline mr-1" />
               <a href="/docs" className="text-blue-600 hover:underline">
                 Documentation Hub
               </a>
             </li>
             <li>
-              💬{" "}
+              <ChatCircle size={16} className="inline mr-1" />
               <a href="/community" className="text-blue-600 hover:underline">
                 Community Forum
               </a>
             </li>
             <li>
-              🐛{" "}
+              <Bug size={16} className="inline mr-1" />
               <a
                 href="https://github.com/skillos-labs/skillos/issues"
                 target="_blank"
@@ -176,7 +179,7 @@ export default function ApiDocsPage() {
               </a>
             </li>
             <li>
-              ✉️{" "}
+              <Envelope size={16} className="inline mr-1" />
               <a href="mailto:founder@founderskillos.xyz" className="text-blue-600 hover:underline">
                 Contact Support
               </a>

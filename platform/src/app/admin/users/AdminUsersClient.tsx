@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, Crown, CreditCard, User as UserIcon, WarningCircle } from "@phosphor-icons/react";
+import { X, Crown, CreditCard, User as UserIcon, WarningCircle, Warning } from "@phosphor-icons/react";
 import styles from "../Admin.module.css";
 
 type UserDetail = {
@@ -372,8 +372,9 @@ export function UserDetailDialog({ user, onClose, onSuccess }: UserDialogProps) 
               <div>
                 {user.subscription?.status === "cancelled" ? (
                   <div>
-                    <div style={{ fontSize: "var(--text-sm)", color: "#ef4444", marginBottom: "var(--space-3)" }}>
-                      ⚠️ This account is currently banned
+                    <div style={{ fontSize: "var(--text-sm)", color: "#ef4444", marginBottom: "var(--space-3)", display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                      <Warning size={16} />
+                      This account is currently banned
                     </div>
                     <button
                       onClick={handleBanToggle}

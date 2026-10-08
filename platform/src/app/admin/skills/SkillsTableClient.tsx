@@ -2,7 +2,7 @@
 
 import { useState, useOptimistic } from "react";
 import Link from "next/link";
-import { Eye, EyeSlash, CheckCircle } from "@phosphor-icons/react";
+import { Eye, EyeSlash, CheckCircle, Warning } from "@phosphor-icons/react";
 
 interface Skill {
   skillName: string;
@@ -101,7 +101,8 @@ export function SkillsTableClient({ skills }: SkillsTableClientProps) {
             fontSize: "var(--text-sm)",
           }}
         >
-          ⚠ {error}
+          <Warning size={16} className="inline mr-1" />
+          {error}
         </div>
       )}
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Warning } from "@phosphor-icons/react";
 import {
   LineChart,
   Line,
@@ -124,7 +125,8 @@ export default function AnalyticsCharts({
             marginBottom: "var(--space-6)",
           }}
         >
-          ⚠ Failed to load analytics data. {error}
+          <Warning size={16} className="inline mr-1" />
+          Failed to load analytics data. {error}
         </div>
       )}
 

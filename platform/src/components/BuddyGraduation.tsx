@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Question, Sparkle, CheckCircle, Trophy } from "@phosphor-icons/react";
+import { Question, Sparkle, CheckCircle, Trophy, Rocket } from "@phosphor-icons/react";
 import { createConfettiEffect, addCelebrationAnimation } from "./BuddyAnimations";
 import { CompetencyTracker } from "./CompetencyTracker";
 import styles from "./BuddyGraduation.module.css";
@@ -12,10 +12,10 @@ interface BuddyGraduationProps {
   isVisible: boolean;
 }
 
-export function BuddyGraduation({ 
-  onGraduationComplete, 
-  onMinimize, 
-  isVisible 
+export function BuddyGraduation({
+  onGraduationComplete,
+  onMinimize,
+  isVisible
 }: BuddyGraduationProps) {
   const [ceremonyPhase, setCeremonyPhase] = useState<'celebration' | 'speech' | 'completion'>('celebration');
   const [isMinimized, setIsMinimized] = useState(false);
@@ -25,7 +25,7 @@ export function BuddyGraduation({
     if (isVisible && ceremonyPhase === 'celebration') {
       // Start celebration effects
       setShowConfetti(true);
-      
+
       // Create confetti effect
       const container = document.body;
       createConfettiEffect(container, {
@@ -105,8 +105,8 @@ export function BuddyGraduation({
               <div className={styles.speechBubble}>
                 <h2>🎯 Amazing work!</h2>
                 <p>
-                  You've successfully learned how to navigate the dashboard, explore specialists, 
-                  copy expert blueprints, and set up integrations. You're now ready to work 
+                  You've successfully learned how to navigate the dashboard, explore specialists,
+                  copy expert blueprints, and set up integrations. You're now ready to work
                   independently with SkillOS!
                 </p>
                 <div className={styles.achievementsList}>
@@ -127,7 +127,7 @@ export function BuddyGraduation({
                     <span>Integration options explored</span>
                   </div>
                 </div>
-                <button 
+                <button
                   className={styles.continueButton}
                   onClick={handleContinue}
                 >
@@ -143,13 +143,13 @@ export function BuddyGraduation({
                 <Sparkle size={32} weight="fill" />
               </div>
               <div className={styles.speechBubble}>
-                <h2>🚀 Ready for Independent Work!</h2>
+                <h2><Rocket size={24} className="inline mr-2" />Ready for Independent Work!</h2>
                 <p>
-                  I'll minimize to a small "?" button in the corner. Click it anytime you need 
+                  I'll minimize to a small "?" button in the corner. Click it anytime you need
                   help or want to review what we've learned together.
                 </p>
                 <p>
-                  Keep exploring specialists, try different skills, and remember - every expert 
+                  Keep exploring specialists, try different skills, and remember - every expert
                   blueprint makes your AI assistant smarter and more capable!
                 </p>
                 <div className={styles.completionStats}>
@@ -167,7 +167,7 @@ export function BuddyGraduation({
                   </div>
                 </div>
                 <div className={styles.completionActions}>
-                  <button 
+                  <button
                     className={styles.minimizeButton}
                     onClick={handleContinue}
                   >
@@ -183,7 +183,7 @@ export function BuddyGraduation({
 
       {/* Confetti Container */}
       {showConfetti && (
-        <div 
+        <div
           className={styles.confettiContainer}
           aria-hidden="true"
           role="presentation"
@@ -194,10 +194,10 @@ export function BuddyGraduation({
 }
 
 // Graduation ceremony with celebration animation
-export function GraduationCelebration({ 
-  competencyScore, 
-  onComplete 
-}: { 
+export function GraduationCelebration({
+  competencyScore,
+  onComplete
+}: {
   competencyScore: number;
   onComplete: () => void;
 }) {
@@ -253,10 +253,10 @@ export function GraduationCelebration({
           <p>You're now ready to work independently!</p>
           <div className={styles.sparkles}>
             {[...Array(6)].map((_, i) => (
-              <Sparkle 
-                key={i} 
-                size={20} 
-                weight="fill" 
+              <Sparkle
+                key={i}
+                size={20}
+                weight="fill"
                 className={styles.sparkle}
                 style={{ animationDelay: `${i * 0.2}s` }}
               />

@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { WarningCircle, CheckCircle, Warning } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -84,13 +84,15 @@ export default async function AdminRateLimitsPage(props: { searchParams?: Promis
         </div>
 
         {searchParams?.saved && (
-          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)" }}>
-            ✓ Rate limit policy for <strong>{searchParams.saved}</strong> saved successfully.
+          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)", display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+            <CheckCircle size={16} />
+            Rate limit policy for <strong>{searchParams.saved}</strong> saved successfully.
           </div>
         )}
         {searchParams?.error && (
-          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.3)", color: "#ef4444", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)" }}>
-            ⚠ Error saving policy: {searchParams.error}
+          <div style={{ padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.3)", color: "#ef4444", marginBottom: "var(--space-6)", fontSize: "var(--text-sm)", display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+            <Warning size={16} />
+            Error saving policy: {searchParams.error}
           </div>
         )}
 
