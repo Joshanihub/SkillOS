@@ -8,18 +8,18 @@ import { UserGuideAssistant } from "./UserGuideAssistant";
 import styles from "./DualAssistantInterface.module.css";
 
 interface DualAssistantInterfaceProps {
-  // Props kept for compatibility but buddy doesn't need them
+  // Props kept for compatibility
 }
 
 function DualAssistantInterfaceInner(): React.JSX.Element {
   const { state: buddyState, setVisibility: setBuddyVisibility } = useBuddy();
-  const [selectedAssistant, setSelectedAssistant] = useState<"buddy" | "guide" | null>(null);
+  const [selectedAssistant, setSelectedAssistant] = useState<"assistant" | "guide" | null>(null);
   const [showGuideAssistant, setShowGuideAssistant] = useState(false);
 
-  const handleBuddyClick = () => {
+  const handleAssistantClick = () => {
     const newVisibility = !buddyState.isVisible;
     setBuddyVisibility(newVisibility);
-    setSelectedAssistant(newVisibility ? "buddy" : null);
+    setSelectedAssistant(newVisibility ? "assistant" : null);
     if (newVisibility) {
       setShowGuideAssistant(false);
     }
@@ -43,19 +43,19 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
     <div className={styles.assistantContainer}>
       {/* Assistant Selection Buttons */}
       <div className={styles.assistantButtons}>
-        {/* Interactive Buddy (Animated Onboarding Guide) */}
+        {/* SkillOS Assistant (with Buddy functionality) */}
         <button
-          id="buddy-assistant-trigger"
+          id="skillos-assistant-trigger"
           type="button"
-          className={`${styles.assistantTrigger} ${styles.liveAssistant} ${selectedAssistant === "buddy" ? styles.active : ""}`}
-          onClick={handleBuddyClick}
-          aria-label="Toggle Interactive Buddy for onboarding guidance"
+          className={`${styles.assistantTrigger} ${styles.liveAssistant} ${selectedAssistant === "assistant" ? styles.active : ""}`}
+          onClick={handleAssistantClick}
+          aria-label="Toggle SkillOS Assistant for onboarding guidance"
         >
           <div className={styles.triggerIcon}>
             <Robot size={20} weight="fill" />
           </div>
           <div className={styles.triggerContent}>
-            <span className={styles.triggerTitle}>SkillOS Buddy</span>
+            <span className={styles.triggerTitle}>SkillOS Assistant</span>
             <span className={styles.triggerDescription}>
               Interactive onboarding guide
             </span>
@@ -81,7 +81,7 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
         </button>
       </div>
 
-      {/* Interactive Buddy */}
+      {/* Interactive Buddy (all animations and motion graphics) */}
       <InteractiveBuddy />
 
       {/* User Guide Assistant Panel */}
