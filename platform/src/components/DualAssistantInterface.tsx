@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { Robot, Sparkle } from "@phosphor-icons/react";
-import { InteractiveBuddy } from "./buddy/InteractiveBuddy";
-import { BuddyProvider, useBuddy } from "./buddy/BuddyContext";
+import { SkillOSAssistant } from "./SkillOSAssistant";
+import { BuddyProvider } from "./buddy/BuddyContext";
 import { UserGuideAssistant } from "./UserGuideAssistant";
 import styles from "./DualAssistantInterface.module.css";
 
@@ -12,26 +12,29 @@ interface DualAssistantInterfaceProps {
 }
 
 function DualAssistantInterfaceInner(): React.JSX.Element {
-  const { state: buddyState, setVisibility: setBuddyVisibility } = useBuddy();
   const [selectedAssistant, setSelectedAssistant] = useState<"assistant" | "guide" | null>(null);
+  const [showSkillOSAssistant, setShowSkillOSAssistant] = useState(false);
   const [showGuideAssistant, setShowGuideAssistant] = useState(false);
 
   const handleAssistantClick = () => {
-    const newVisibility = !buddyState.isVisible;
-    setBuddyVisibility(newVisibility);
-    setSelectedAssistant(newVisibility ? "assistant" : null);
-    if (newVisibility) {
+    setSelectedAssistant(showSkillOSAssistant ? null : "assistant");
+    setShowSkillOSAssistant(!showSkillOSAssistant);
+    if (!showSkillOSAssistant) {
       setShowGuideAssistant(false);
     }
   };
 
   const handleGuideAssistantClick = () => {
-    setSelectedAssistant("guide");
+    setSelectedAssistant(showGuideAssistant ? null : "guide");
     setShowGuideAssistant(!showGuideAssistant);
-    // Hide buddy when guide is shown
     if (!showGuideAssistant) {
-      setBuddyVisibility(false);
+      setShowSkillOSAssistant(false);
     }
+  };
+
+  const handleCloseAssistant = () => {
+    setShowSkillOSAssistant(false);
+    setSelectedAssistant(null);
   };
 
   const handleCloseGuide = () => {
@@ -43,7 +46,7 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
     <div className={styles.assistantContainer}>
       {/* Assistant Selection Buttons */}
       <div className={styles.assistantButtons}>
-        {/* SkillOS Assistant (with Buddy functionality) */}
+        {/* SkillOS Assistant (Panel-based with Buddy functionality) */}
         <button
           id="skillos-assistant-trigger"
           type="button"
@@ -81,8 +84,15 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
         </button>
       </div>
 
-      {/* Interactive Buddy (all animations and motion graphics) */}
-      <InteractiveBuddy />
+      {/* SkillOS Assistant Panel (with all buddy features, NO floating robot) */}
+      {showSkillOSAssistant && (
+        <div className={styles.assistantPanel}>
+          <SkillOSAssistant
+            isOpen={showSkillOSAssistant}
+            onClose={handleCloseAssistant}
+          />
+        </div>
+      )}
 
       {/* User Guide Assistant Panel */}
       {showGuideAssistant && (
