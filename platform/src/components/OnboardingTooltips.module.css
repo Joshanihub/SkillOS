@@ -1,0 +1,124 @@
+.tooltipContainer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.tooltip {
+  position: absolute;
+  width: 280px;
+  max-width: calc(100vw - 32px);
+  pointer-events: auto;
+  
+  animation: tooltipFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tooltipContent {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: var(--space-4);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  
+  position: relative;
+}
+
+.tooltipDismiss {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  
+  background: none;
+  border: none;
+  padding: 4px;
+  border-radius: 4px;
+  color: var(--text-subtle);
+  cursor: pointer;
+  
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  
+  transition: all 0.2s;
+}
+
+.tooltipDismiss:hover {
+  background: var(--background-subtle);
+  color: var(--text-primary);
+}
+
+.tooltipText {
+  margin: 0 var(--space-6) var(--space-3) 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.tooltipCta {
+  display: inline-block;
+  padding: 6px 12px;
+  background: var(--accent);
+  color: white;
+  text-decoration: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  
+  transition: all 0.2s;
+}
+
+.tooltipCta:hover {
+  background: var(--accent-dark);
+  transform: translateY(-1px);
+}
+
+.tooltipArrow {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+}
+
+.tooltip--top .tooltipArrow {
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-top: 8px solid var(--surface);
+}
+
+.tooltip--bottom .tooltipArrow {
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-bottom: 8px solid var(--surface);
+}
+
+@keyframes tooltipFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .tooltip {
+    width: 260px;
+  }
+  
+  .tooltipContent {
+    padding: var(--space-3);
+  }
+  
+  .tooltipText {
+    margin-right: var(--space-5);
+    font-size: 13px;
+  }
+}

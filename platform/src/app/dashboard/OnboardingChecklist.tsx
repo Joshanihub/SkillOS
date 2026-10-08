@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { CheckCircle, CircleNotch, Circle, X, Confetti, Sparkle } from "@phosphor-icons/react";
+import { AssistantBubble } from "@/components/AssistantBubble";
+import { LiveAssistant } from "@/components/LiveAssistant";
 import styles from "./Dashboard.module.css";
 
 interface OnboardingChecklistProps {
@@ -20,6 +22,7 @@ export function OnboardingChecklist({
   const [recordingRegistry, setRecordingRegistry] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
 
   const completedCount = [apiKeyCreated, registryOpened, skillActivated].filter(Boolean).length;
   const wasJustCompleted = completedCount === 3 && !dismissed;
@@ -65,127 +68,128 @@ export function OnboardingChecklist({
   }
 
   return (
-    <section
-      className={`${styles.onboarding} ${showCelebration ? styles.onboardingComplete : ""}`}
-      aria-labelledby="onboarding-title"
-      style={{
-        animation: "slideDown 0.5s cubic-bezier(0.16, 1, 0.3, 1)",
-      }}
-    >
-      {showCelebration && (
-        <div className={styles.celebrationOverlay}>
-          <Confetti size={32} weight="fill" style={{ color: "#4ade80" }} />
-          <h3>🎉 Setup Complete!</h3>
-          <p>You're ready to use SkillOS Labs Inc</p>
-        </div>
-      )}
-
-      <div className={styles.onboardingHeader}>
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-            <Sparkle size={20} weight="fill" style={{ color: "var(--accent)" }} />
-            <h2 id="onboarding-title">Get Started</h2>
+    <>
+      <section
+        className={`${styles.onboarding} ${showCelebration ? styles.onboardingComplete : ""}`}
+        aria-labelledby="onboarding-title"
+        style={{
+          animation: "slideDown 0.5s cubic-bezier(0.16, 1, 0.3, 1)",
+        }}
+      >
+        {showCelebration && (
+          <div className={styles.celebrationOverlay}>
+            <Confetti size={32} weight="fill" style={{ color: "#4ade80" }} />
+            <h3>🎉 Setup Complete!</h3>
+            <p>You're ready to use SkillOS Labs Inc</p>
           </div>
-          <p>
-            {completedCount} of 3 steps complete • Do them in any order
-          </p>
-        </div>
+        )}
 
-        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
-          {/* Progress indicator */}
-          <div style={{ display: "flex", gap: 4 }}>
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: "50%",
-                  background: i < completedCount ? "var(--accent)" : "var(--border-subtle)",
-                  transition: "all 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
-                  transform: i < completedCount ? "scale(1.2)" : "scale(1)",
-                }}
-              />
-            ))}
-          </div>
-
-          <button
-            type="button"
-            className={styles.onboardingDismiss}
-            onClick={dismissChecklist}
-            disabled={dismissing}
-            aria-busy={dismissing}
-            aria-label="Dismiss onboarding checklist"
-            style={{
-              transition: "all 0.2s",
-            }}
-          >
-            {dismissing ? (
-              <CircleNotch size={18} className="animate-spin" />
-            ) : (
-              <X size={18} />
-            )}
-          </button>
-        </div>
-      </div>
-
-      <ol className={styles.onboardingList}>
-        <ChecklistItem
-          complete={skillActivated}
-          title="Try your first skill with AI"
-          description="No setup or code needed. Pick a task and paste expert guidance into your AI assistant."
-          href="/start"
-          linkLabel="Open quick guide"
-          icon="✨"
-        />
-
-        <li className={styles.onboardingItem}>
-          <StepIcon complete={registryOpened} />
+        <div className={styles.onboardingHeader}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-              <span style={{ fontSize: "1.25rem" }}>📚</span>
-              <strong>Browse specialists & skills</strong>
+              <Sparkle size={20} weight="fill" style={{ color: "var(--accent)" }} />
+              <h2 id="onboarding-title">Get Started</h2>
             </div>
-            <p>Explore 53 vetted domain specialists ready to assist your everyday work</p>
-            {registryOpened ? (
-              <span className={styles.onboardingDone}>
-                <CheckCircle size={14} weight="fill" />
-                Completed
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
-                onClick={recordRegistryOpen}
-                disabled={recordingRegistry}
-                style={{
-                  transition: "all 0.2s",
-                }}
-              >
-                {recordingRegistry ? (
-                  <>
-                    <CircleNotch size={14} className="animate-spin" />
-                    Opening…
-                  </>
-                ) : (
-                  "Browse specialists"
-                )}
-              </button>
-            )}
+            <p>
+              {completedCount} of 3 steps complete • Do them in any order
+            </p>
           </div>
-        </li>
 
-        <ChecklistItem
-          complete={apiKeyCreated}
-          title="Connect tools & integrations"
-          description="Optional: Connect SkillOS to Claude, Cursor, or custom workflows"
-          href="/connect-ide"
-          linkLabel="View integrations"
-          icon="🔌"
-        />
-      </ol>
+          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+            {/* Progress indicator */}
+            <div style={{ display: "flex", gap: 4 }}>
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: "50%",
+                    background: i < completedCount ? "var(--accent)" : "var(--border-subtle)",
+                    transition: "all 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
+                    transform: i < completedCount ? "scale(1.2)" : "scale(1)",
+                  }}
+                />
+              ))}
+            </div>
 
-      <style jsx>{`
+            <button
+              type="button"
+              className={styles.onboardingDismiss}
+              onClick={dismissChecklist}
+              disabled={dismissing}
+              aria-busy={dismissing}
+              aria-label="Dismiss onboarding checklist"
+              style={{
+                transition: "all 0.2s",
+              }}
+            >
+              {dismissing ? (
+                <CircleNotch size={18} className="animate-spin" />
+              ) : (
+                <X size={18} />
+              )}
+            </button>
+          </div>
+        </div>
+
+        <ol className={styles.onboardingList}>
+          <ChecklistItem
+            complete={skillActivated}
+            title="Try your first skill with AI"
+            description="No setup or code needed. Pick a task and paste expert guidance into your AI assistant."
+            href="/start"
+            linkLabel="Open quick guide"
+            icon="✨"
+          />
+
+          <li className={styles.onboardingItem}>
+            <StepIcon complete={registryOpened} />
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                <span style={{ fontSize: "1.25rem" }}>📚</span>
+                <strong>Browse specialists & skills</strong>
+              </div>
+              <p>Explore 53 vetted domain specialists ready to assist your everyday work</p>
+              {registryOpened ? (
+                <span className={styles.onboardingDone}>
+                  <CheckCircle size={14} weight="fill" />
+                  Completed
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={recordRegistryOpen}
+                  disabled={recordingRegistry}
+                  style={{
+                    transition: "all 0.2s",
+                  }}
+                >
+                  {recordingRegistry ? (
+                    <>
+                      <CircleNotch size={14} className="animate-spin" />
+                      Opening…
+                    </>
+                  ) : (
+                    "Browse specialists"
+                  )}
+                </button>
+              )}
+            </div>
+          </li>
+
+          <ChecklistItem
+            complete={apiKeyCreated}
+            title="Connect tools & integrations"
+            description="Optional: Connect SkillOS to Claude, Cursor, or custom workflows"
+            href="/connect-ide"
+            linkLabel="View integrations"
+            icon="🔌"
+          />
+        </ol>
+
+        <style jsx>{`
         @keyframes slideDown {
           from {
             opacity: 0;
@@ -197,7 +201,26 @@ export function OnboardingChecklist({
           }
         }
       `}</style>
-    </section>
+      </section>
+
+      <AssistantBubble
+        hasProactiveTip={completedCount < 3}
+        onClick={() => setAssistantOpen(v => !v)}
+        isOpen={assistantOpen}
+      />
+
+      <LiveAssistant
+        isOpen={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+        onboardingState={{
+          apiKeyCreated,
+          registryOpened,
+          skillActivated,
+          isFirstVisit: completedCount === 0
+        }}
+        pageContext={{ path: "/dashboard" }}
+      />
+    </>
   );
 }
 
