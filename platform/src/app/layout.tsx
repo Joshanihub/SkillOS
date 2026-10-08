@@ -27,7 +27,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen flex flex-col" suppressHydrationWarning>
+      <body suppressHydrationWarning>
         {/* The global stylesheet defaults to the light theme. ThemeProvider restores a saved preference after hydration. */}
         <Providers session={session}>
           {/* Skip-to-content for keyboard accessibility */}

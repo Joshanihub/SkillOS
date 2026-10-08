@@ -74,6 +74,10 @@ body {
   overflow-x: clip;
   max-width: 100vw;
   width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
 }
 
 #main-content {
@@ -358,9 +362,11 @@ ol {
   .section {
     padding-block: var(--space-12);
   }
+
   .section--lg {
     padding-block: var(--space-16);
   }
+
   .section--sm {
     padding-block: var(--space-8);
   }
@@ -933,7 +939,7 @@ pre,
 }
 
 /* Inline label text above the control */
-:is(.card, .form) label > :is(input, textarea, select) {
+:is(.card, .form) label> :is(input, textarea, select) {
   margin-top: var(--space-1);
 }
 
@@ -2252,6 +2258,7 @@ pre,
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .reveal,
   .reveal--visible {
     opacity: 1 !important;
@@ -3089,7 +3096,9 @@ html {
   color-scheme: light;
 }
 
-select, input, textarea {
+select,
+input,
+textarea {
   color-scheme: inherit;
 }
 
@@ -3195,7 +3204,8 @@ table {
 }
 
 .tableContainer table {
-  min-width: 600px; /* Prevent columns from becoming illegibly narrow */
+  min-width: 600px;
+  /* Prevent columns from becoming illegibly narrow */
 }
 
 /* ─── Loading States ──────────────────────────────────────────────────────── */

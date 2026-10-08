@@ -1,6 +1,11 @@
 export default function MarketplaceLoading(): React.JSX.Element {
   return (
-    <div className="container section">
+    <div
+      className="container section"
+      style={{
+        minHeight: "calc(100svh - 64px)"
+      }}
+    >
       <div className="skeleton" style={{ width: 220, height: 32, borderRadius: "var(--radius-md)", marginBottom: "var(--space-2)" }} />
       <div className="skeleton" style={{ width: 400, height: 18, borderRadius: "var(--radius-sm)", marginBottom: "var(--space-8)" }} />
       {/* Filter bar skeleton */}
