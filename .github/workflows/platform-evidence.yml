@@ -187,6 +187,9 @@ jobs:
 
       - name: Validate Prisma schema
         run: npx prisma validate
+        env:
+          DATABASE_URL: "postgresql://test:test@localhost:5432/testdb"
+          DIRECT_URL: "postgresql://test:test@localhost:5432/testdb"
 
       - name: Check for schema drift
         run: |
@@ -368,7 +371,10 @@ jobs:
     needs: [build-verification, test-suite, schema-validation, registry-compliance, mutation-testing]
     if: always()
     steps:
+      - uses: actions/checkout@v4
+      
       - name: Generate evidence report
+        working-directory: .
         run: |
           echo "# SkillOS Platform Evidence Report" > evidence-report.md
           echo "Generated: $(date -u)" >> evidence-report.md
