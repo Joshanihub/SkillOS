@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { X, CheckCircle, ArrowRight, Sparkle, PaperPlaneTilt } from "@phosphor-icons/react";
+import { X, CheckCircle, Circle, ArrowRight, Sparkle, PaperPlaneTilt } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useBuddy } from "./buddy/BuddyContext";
 import styles from "./UserGuideAssistant.module.css";
@@ -49,36 +49,6 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
     }
   }, [isOpen, messages.length]);
 
-  const generateResponse = (userInput: string): string => {
-    const lower = userInput.toLowerCase();
-
-    if (lower.includes("step") || lower.includes("next") || lower.includes("start")) {
-      const nextStep = state.steps.find(s => !s.completed);
-      if (nextStep) {
-        return `Let's work on the next step: **${nextStep.title}**. ${nextStep.description}. Click on the card below to get started!`;
-      }
-      return "Great job! You've completed all the onboarding steps. 🎉";
-    }
-
-    if (lower.includes("progress") || lower.includes("how am i doing")) {
-      return `You're doing great! You're ${state.competencyLevel.toFixed(0)}% through the onboarding. ${state.steps.filter(s => s.completed).length} out of ${state.steps.length} steps completed.`;
-    }
-
-    if (lower.includes("help") || lower.includes("what can you do")) {
-      return "I can help you with:\n• Guiding you through onboarding steps\n• Answering questions about SkillOS\n• Tracking your progress\n• Providing tips and best practices\n\nJust ask me anything!";
-    }
-
-    if (lower.includes("api") || lower.includes("key")) {
-      return "To create an API key, go to the API Keys section in your dashboard. Click the 'API Keys' card below to navigate there!";
-    }
-
-    if (lower.includes("skill")) {
-      return "Skills are specialized capabilities you can activate for your AI. Click the 'Browse Available Skills' card below to explore our registry!";
-    }
-
-    return "That's a great question! I'm here to help you navigate SkillOS. You can ask me about onboarding steps, features, or how to use the platform. What would you like to know more about?";
-  };
-
   const handleSendMessage = async () => {
     if (!input.trim() || isLoading) return;
 
@@ -89,32 +59,73 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
     };
 
     setMessages(prev => [...prev, userMessage]);
+    const userQuery = input.trim();
     setInput("");
     setIsLoading(true);
 
-    const assistantResponse: ChatMessage = {
-      id: `assistant_${Date.now()}`,
-      role: "assistant",
-      content: generateResponse(userMessage.content)
-    };
+    try {
+      // Call the actual API endpoint
+      const response = await fetch("/api/skillos-assistant", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          query: userQuery,
+          history: messages.slice(-4), // Last 4 messages for context
+          pageContext: {
+            path: window.location.pathname
+          },
+          onboardingState: {
+            apiKeyCreated: state.steps.find(s => s.id === "api-keys")?.completed || false,
+            registryOpened: state.steps.find(s => s.id === "explore-skills")?.completed || false,
+            skillActivated: state.steps.find(s => s.id === "first-skill")?.completed || false,
+            isFirstVisit: state.steps.filter(s => s.completed).length === 0
+          }
+        })
+      });
 
-    setTimeout(() => {
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      const assistantResponse: ChatMessage = {
+        id: `assistant_${Date.now()}`,
+        role: "assistant",
+        content: data.answer || "I'm here to help! Ask me anything about SkillOS."
+      };
+
       setMessages(prev => [...prev, assistantResponse]);
+    } catch (error) {
+      console.error("Assistant API error:", error);
+
+      // Fallback response if API fails
+      const fallbackResponse: ChatMessage = {
+        id: `assistant_${Date.now()}`,
+        role: "assistant",
+        content: "I'm having trouble connecting right now. In the meantime, you can explore the steps below or ask me another question!"
+      };
+
+      setMessages(prev => [...prev, fallbackResponse]);
+    } finally {
       setIsLoading(false);
-    }, 500);
+    }
   };
 
-  const handleStepClick = (stepId: string) => {
-    const step = state.steps.find(s => s.id === stepId);
-    if (step && !step.completed) {
-      setCurrentStep(stepId);
-      setMessages(prev => [...prev, {
-        id: `assistant_step_${Date.now()}`,
-        role: "assistant",
-        content: `Great! Opening **${step.title}**. I'll guide you through it!`
-      }]);
-      setMood("pointing");
-    }
+  const handleMarkComplete = (stepId: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    completeStep(stepId);
+    setMood("celebrating");
+
+    setMessages(prev => [...prev, {
+      id: `complete_${Date.now()}`,
+      role: "assistant",
+      content: "🎉 Awesome! Step completed! Keep up the great work!"
+    }]);
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -124,7 +135,6 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
     }
   };
 
-  // Map step IDs to actual routes
   const stepRoutes: Record<string, string> = {
     "welcome": "/dashboard",
     "explore-skills": "/skills",
@@ -143,6 +153,7 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
       aria-modal="true"
       aria-labelledby="skillos-assistant-header-title"
     >
+      {/* Header */}
       <div className={styles.header}>
         <div className={styles.headerLeft}>
           <div className={styles.headerTitleRow}>
@@ -151,7 +162,7 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
               SkillOS Assistant
             </span>
             <span className={`${styles.statusBadge} ${styles.statusReady}`}>
-              ● {state.isGraduated ? "Graduated!" : `${state.competencyLevel.toFixed(0)}% Complete`}
+              ● {state.competencyLevel.toFixed(0)}%
             </span>
           </div>
           <div className={styles.headerSubtitle}>
@@ -171,7 +182,9 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
         </div>
       </div>
 
+      {/* Chat Body */}
       <div className={styles.chatBody}>
+        {/* Messages */}
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -195,7 +208,8 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
 
         <div ref={messagesEndRef} />
 
-        <div style={{ marginTop: "var(--space-4)" }}>
+        {/* Onboarding Steps - Always Visible and Clickable */}
+        <div style={{ marginTop: "var(--space-4)", marginBottom: "var(--space-20)" }}>
           <h3 style={{
             fontSize: "var(--text-sm)",
             fontWeight: 600,
@@ -205,92 +219,43 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
             Your Onboarding Journey
           </h3>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
             {state.steps.map((step) => {
               const targetRoute = stepRoutes[step.id] || "/dashboard";
+              const isCompleted = step.completed;
 
-              return step.completed ? (
+              return (
                 <div
                   key={step.id}
                   style={{
                     padding: "var(--space-3)",
-                    background: "var(--surface-success)",
-                    borderRadius: "var(--radius-md)",
-                    border: "1px solid var(--border-success)",
-                    opacity: 0.7
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-2)" }}>
-                    <CheckCircle size={20} weight="fill" style={{ color: "var(--success)", flexShrink: 0 }} />
-                    <div style={{ flex: 1 }}>
-                      <div style={{
-                        fontSize: "var(--text-sm)",
-                        fontWeight: 600,
-                        color: "var(--text-tertiary)",
-                        textDecoration: "line-through"
-                      }}>
-                        {step.title}
-                      </div>
-                      <div style={{
-                        fontSize: "var(--text-xs)",
-                        color: "var(--text-secondary)"
-                      }}>
-                        Completed ✓
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <Link
-                  key={step.id}
-                  href={targetRoute}
-                  onClick={() => {
-                    handleStepClick(step.id);
-                    setTimeout(() => {
-                      if (step.id !== "welcome") {
-                        onClose();
-                      }
-                    }, 300);
-                  }}
-                  style={{
-                    display: "block",
-                    padding: "var(--space-3)",
-                    background: step.id === state.currentStep
-                      ? "var(--surface-warning)"
+                    background: isCompleted
+                      ? "rgba(34, 197, 94, 0.1)"
                       : "var(--surface-secondary)",
                     borderRadius: "var(--radius-md)",
                     border: "1px solid",
-                    borderColor: step.id === state.currentStep
-                      ? "var(--border-warning)"
+                    borderColor: isCompleted
+                      ? "rgba(34, 197, 94, 0.3)"
                       : "var(--border-secondary)",
-                    cursor: "pointer",
-                    transition: "all 0.2s ease",
-                    textDecoration: "none"
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = "translateY(-2px)";
-                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.1)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow = "none";
+                    transition: "all 0.2s ease"
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-2)" }}>
-                    <div style={{
-                      width: 20,
-                      height: 20,
-                      borderRadius: "50%",
-                      border: "2px solid var(--accent)",
-                      flexShrink: 0,
-                      background: step.id === state.currentStep ? "var(--accent)" : "transparent"
-                    }} />
+                    {/* Status Icon */}
+                    {isCompleted ? (
+                      <CheckCircle size={20} weight="fill" style={{ color: "var(--success)", flexShrink: 0, marginTop: 2 }} />
+                    ) : (
+                      <Circle size={20} weight="regular" style={{ color: "var(--text-tertiary)", flexShrink: 0, marginTop: 2 }} />
+                    )}
+
+                    {/* Step Content */}
                     <div style={{ flex: 1 }}>
                       <div style={{
                         fontSize: "var(--text-sm)",
                         fontWeight: 600,
                         marginBottom: "var(--space-1)",
-                        color: "var(--text-primary)"
+                        color: isCompleted ? "var(--text-secondary)" : "var(--text-primary)",
+                        textDecoration: isCompleted ? "line-through" : "none"
                       }}>
                         {step.title}
                       </div>
@@ -301,44 +266,109 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
                       }}>
                         {step.description}
                       </div>
-                      <div style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "var(--space-1)",
-                        fontSize: "var(--text-xs)",
-                        color: "var(--accent)",
-                        fontWeight: 500
-                      }}>
-                        Go to this step
-                        <ArrowRight size={12} />
+
+                      {/* Action Buttons */}
+                      <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                        {/* Navigate Link - Always Available */}
+                        <Link
+                          href={targetRoute}
+                          onClick={() => {
+                            setCurrentStep(step.id);
+                            setMessages(prev => [...prev, {
+                              id: `nav_${Date.now()}`,
+                              role: "assistant",
+                              content: `Opening **${step.title}**. Good luck!`
+                            }]);
+                          }}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "var(--space-1)",
+                            padding: "var(--space-1) var(--space-2)",
+                            fontSize: "var(--text-xs)",
+                            fontWeight: 500,
+                            color: "var(--accent)",
+                            background: "var(--surface-primary)",
+                            border: "1px solid var(--accent)",
+                            borderRadius: "var(--radius-sm)",
+                            textDecoration: "none",
+                            transition: "all 0.2s ease"
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.background = "var(--accent)";
+                            e.currentTarget.style.color = "white";
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.background = "var(--surface-primary)";
+                            e.currentTarget.style.color = "var(--accent)";
+                          }}
+                        >
+                          Go to step
+                          <ArrowRight size={12} />
+                        </Link>
+
+                        {/* Mark Complete Button - Only if Not Completed */}
+                        {!isCompleted && (
+                          <button
+                            onClick={(e) => handleMarkComplete(step.id, e)}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "var(--space-1)",
+                              padding: "var(--space-1) var(--space-2)",
+                              fontSize: "var(--text-xs)",
+                              fontWeight: 500,
+                              color: "var(--success)",
+                              background: "var(--surface-primary)",
+                              border: "1px solid var(--success)",
+                              borderRadius: "var(--radius-sm)",
+                              cursor: "pointer",
+                              transition: "all 0.2s ease"
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.background = "var(--success)";
+                              e.currentTarget.style.color = "white";
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.background = "var(--surface-primary)";
+                              e.currentTarget.style.color = "var(--success)";
+                            }}
+                          >
+                            <CheckCircle size={12} />
+                            Mark complete
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
-                </Link>
+                </div>
               );
             })}
           </div>
-        </div>
 
-        {state.isGraduated && (
-          <div style={{
-            marginTop: "var(--space-4)",
-            padding: "var(--space-4)",
-            background: "linear-gradient(135deg, var(--surface-success) 0%, var(--surface-secondary) 100%)",
-            borderRadius: "var(--radius-lg)",
-            textAlign: "center"
-          }}>
-            <div style={{ fontSize: "2rem", marginBottom: "var(--space-2)" }}>🎉</div>
-            <div style={{ fontSize: "var(--text-base)", fontWeight: 600, marginBottom: "var(--space-1)" }}>
-              Congratulations!
+          {/* Graduation Message */}
+          {state.isGraduated && (
+            <div style={{
+              marginTop: "var(--space-4)",
+              padding: "var(--space-4)",
+              background: "linear-gradient(135deg, rgba(34, 197, 94, 0.1) 0%, var(--surface-secondary) 100%)",
+              borderRadius: "var(--radius-lg)",
+              border: "1px solid rgba(34, 197, 94, 0.3)",
+              textAlign: "center"
+            }}>
+              <div style={{ fontSize: "2rem", marginBottom: "var(--space-2)" }}>🎉</div>
+              <div style={{ fontSize: "var(--text-base)", fontWeight: 600, marginBottom: "var(--space-1)", color: "var(--text-primary)" }}>
+                Congratulations!
+              </div>
+              <div style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+                You've completed the onboarding. You're ready to use SkillOS!
+              </div>
             </div>
-            <div style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
-              You've completed the onboarding journey. You're ready to use SkillOS!
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
+      {/* Input Area - Fixed at Bottom */}
       <div className={styles.inputArea}>
         <input
           ref={inputRef}
