@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import { List, X, SquaresFour } from "@phosphor-icons/react";
 import { DashboardSidebar } from "./DashboardSidebar";
-import { UserGuideAssistant } from "./UserGuideAssistant";
 import styles from "./DashboardSidebar.module.css";
 
 interface DashboardShellProps {
@@ -93,9 +92,6 @@ export function DashboardShell({ user, children, isFirstTimeUser = false }: Dash
 
         {/* Page Content */}
         <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
-
-        {/* User Guide Assistant */}
-        <UserGuideAssistant />
       </div>
     </div>
   );
