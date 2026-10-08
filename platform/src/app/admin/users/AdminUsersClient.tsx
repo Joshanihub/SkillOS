@@ -34,10 +34,12 @@ type UserDialogProps = {
 export function UserDetailDialog({ user, onClose, onSuccess }: UserDialogProps) {
   const [isChangingPlan, setIsChangingPlan] = useState(false);
   const [isChangingRole, setIsChangingRole] = useState(false);
+  const [isBanning, setIsBanning] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState(user.subscription?.plan ?? "free");
   const [selectedRole, setSelectedRole] = useState(user.role);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [banReason, setBanReason] = useState("");
 
   async function handlePlanChange() {
     if (loading) return;
@@ -84,6 +86,45 @@ export function UserDetailDialog({ user, onClose, onSuccess }: UserDialogProps) 
 
       onSuccess();
       setIsChangingRole(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleBanToggle() {
+    if (loading) return;
+
+    const isBanned = user.subscription?.status === "cancelled";
+    const action = isBanned ? "unban" : "ban";
+
+    if (!isBanned && !window.confirm(`Are you sure you want to ban ${user.name ?? user.email}?`)) {
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const res = await fetch("/api/admin/users/ban", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: user.id,
+          banned: !isBanned,
+          reason: !isBanned ? banReason : undefined,
+        }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error ?? `Failed to ${action} user`);
+      }
+
+      onSuccess();
+      setIsBanning(false);
+      setBanReason("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -285,6 +326,78 @@ export function UserDetailDialog({ user, onClose, onSuccess }: UserDialogProps) 
                 <div style={{ fontSize: "var(--text-lg)", fontWeight: 700, textTransform: "capitalize" }}>
                   {user.role}
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* Ban/Unban Section */}
+          <div className="card" style={{ padding: "var(--space-4)", marginBottom: "var(--space-4)", borderColor: "#ef4444" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-3)" }}>
+              <h3 style={{ margin: 0, fontSize: "var(--text-base)", color: "#ef4444" }}>
+                Account Status
+              </h3>
+            </div>
+
+            {isBanning ? (
+              <div>
+                <textarea
+                  value={banReason}
+                  onChange={(e) => setBanReason(e.target.value)}
+                  placeholder="Reason for ban (optional, for audit log)..."
+                  className="input"
+                  style={{ width: "100%", minHeight: "60px", marginBottom: "var(--space-3)" }}
+                />
+                <div style={{ display: "flex", gap: "var(--space-2)" }}>
+                  <button
+                    onClick={handleBanToggle}
+                    disabled={loading}
+                    className="btn btn--sm"
+                    style={{ background: "#ef4444", color: "white" }}
+                  >
+                    {loading ? "Processing..." : "Confirm Ban"}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsBanning(false);
+                      setBanReason("");
+                      setError("");
+                    }}
+                    className="btn btn--secondary btn--sm"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                {user.subscription?.status === "cancelled" ? (
+                  <div>
+                    <div style={{ fontSize: "var(--text-sm)", color: "#ef4444", marginBottom: "var(--space-3)" }}>
+                      ⚠️ This account is currently banned
+                    </div>
+                    <button
+                      onClick={handleBanToggle}
+                      disabled={loading}
+                      className="btn btn--secondary btn--sm"
+                    >
+                      {loading ? "Processing..." : "Unban User"}
+                    </button>
+                  </div>
+                ) : (
+                  <div>
+                    <div style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", marginBottom: "var(--space-3)" }}>
+                      Account is active. Use this with caution.
+                    </div>
+                    <button
+                      onClick={() => setIsBanning(true)}
+                      disabled={loading}
+                      className="btn btn--sm"
+                      style={{ background: "#ef4444", color: "white" }}
+                    >
+                      Ban User
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
