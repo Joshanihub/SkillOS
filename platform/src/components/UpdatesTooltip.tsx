@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { X, Sparkle } from '@phosphor-icons/react';
+import { useUpdates } from '@/lib/updates-context';
 import styles from './UpdatesTooltip.module.css';
 
 interface Update {
@@ -22,10 +23,12 @@ interface UpdatesTooltipProps {
 /**
  * Tooltip modal that shows update details on hover.
  * Prevents content overflow with proper max-height and scrolling.
+ * Uses unified update system for consistent data.
  */
 export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }: UpdatesTooltipProps) {
   const [updates, setUpdates] = useState<Update[]>([]);
   const [loading, setLoading] = useState(true);
+  const { markSectionRead } = useUpdates();
 
   useEffect(() => {
     if (show) {
@@ -36,26 +39,24 @@ export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }
 
   const fetchUpdates = async () => {
     try {
-      // Fetch updates for this section
-      const response = await fetch(`/api/changelog?section=${section}&limit=3`);
+      setLoading(true);
+      // Use new section-specific updates API instead of changelog
+      const response = await fetch(`/api/sections/updates?section=${section}&limit=3`);
       if (!response.ok) {
         setLoading(false);
         return;
       }
 
       const data = await response.json();
-      // The API returns { entries, pagination }
+      // The API returns { entries, section, count, hasMore }
       const entries = data.entries || [];
 
-      // Map changelog entries to Update interface
+      // Map section updates to Update interface
       const mappedUpdates: Update[] = entries.map((entry: any) => ({
         title: entry.title,
         description: entry.description,
-        date: new Date(entry.releaseDate).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        }),
+        link: entry.link,
+        date: entry.date,
       }));
 
       setUpdates(mappedUpdates);
@@ -68,16 +69,9 @@ export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }
 
   const handleMarkRead = async () => {
     try {
-      const response = await fetch('/api/user/mark-viewed', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ section }),
-      });
-
-      if (response.ok) {
-        onMarkRead?.();
-        onClose();
-      }
+      await markSectionRead(section);
+      onMarkRead?.();
+      onClose();
     } catch (error) {
       console.error('Failed to mark as read:', error);
     }
@@ -127,6 +121,11 @@ export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }
                   <p className={styles.updateDescription}>{update.description}</p>
                   {update.date && (
                     <span className={styles.updateDate}>{update.date}</span>
+                  )}
+                  {update.link && (
+                    <a href={update.link} className={styles.updateLink}>
+                      View details →
+                    </a>
                   )}
                 </div>
               ))}

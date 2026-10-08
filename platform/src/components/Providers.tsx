@@ -6,6 +6,7 @@
  * Root client provider tree:
  *   - SessionProvider (NextAuth) — wraps everything with auth context
  *   - ThemeProvider — dark/light mode with localStorage persistence
+ *   - RealtimeUpdateProvider — real-time update notifications for authenticated users
  *   - ToastContainer — universal toast notifications
  *
  * Note on Smooth-Scroll Route Isolation:
@@ -19,6 +20,7 @@ import { SessionProvider } from "next-auth/react";
 import type { Session } from "next-auth";
 import { ThemeProvider } from "./ThemeProvider";
 import { ToastContainer } from "./ui/ToastContainer";
+import { RealtimeUpdateProvider } from "./RealtimeUpdateProvider";
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -29,7 +31,13 @@ export function Providers({ children, session }: ProvidersProps) {
   return (
     <SessionProvider session={session}>
       <ThemeProvider>
-        {children}
+        {session?.user ? (
+          <RealtimeUpdateProvider>
+            {children}
+          </RealtimeUpdateProvider>
+        ) : (
+          children
+        )}
         <ToastContainer />
       </ThemeProvider>
     </SessionProvider>

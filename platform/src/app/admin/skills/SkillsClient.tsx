@@ -10,11 +10,11 @@ interface SkillRowProps {
   onToggleVisibility: (skillName: string, newValue: boolean) => Promise<void>;
 }
 
-export function SkillVisibilityToggle({ 
-  skillName, 
-  displayName, 
-  visible, 
-  onToggleVisibility 
+export function SkillVisibilityToggle({
+  skillName,
+  displayName,
+  visible,
+  onToggleVisibility
 }: SkillRowProps) {
   const [isPending, startTransition] = useTransition();
   const [optimisticVisible, setOptimisticVisible] = useState(visible);
@@ -22,7 +22,7 @@ export function SkillVisibilityToggle({
 
   const handleToggle = async () => {
     const newValue = !optimisticVisible;
-    
+
     // Optimistic update
     setOptimisticVisible(newValue);
     setError(null);
@@ -30,10 +30,7 @@ export function SkillVisibilityToggle({
     try {
       await onToggleVisibility(skillName, newValue);
       // Success - optimistic state matches reality
-      startTransition(() => {
-        // Trigger revalidation
-        window.location.reload();
-      });
+      // No need to reload page, let state updates handle UI refresh
     } catch (err) {
       // Rollback optimistic update on error
       setOptimisticVisible(!newValue);

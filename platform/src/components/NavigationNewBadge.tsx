@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { usePathname } from 'next/navigation';
+import { useUpdates, useSectionCount } from '@/lib/updates-context';
 import { UpdatesTooltip } from './UpdatesTooltip';
 import styles from './NavigationNewBadge.module.css';
 
@@ -14,52 +15,21 @@ interface NavigationNewBadgeProps {
  * Dynamic NEW badge for navigation items.
  * Shows count of unviewed items in a section.
  * Opens updates tooltip on hover.
- * Automatically refreshes when route changes.
+ * Automatically refreshes via unified context.
  */
 export function NavigationNewBadge({ section, className }: NavigationNewBadgeProps) {
-  const [count, setCount] = useState<number>(0);
-  const [loading, setLoading] = useState(true);
+  const count = useSectionCount(section);
+  const { loading, refreshCounts } = useUpdates();
   const [showTooltip, setShowTooltip] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
   const pathname = usePathname();
   const badgeRef = useRef<HTMLSpanElement>(null);
   const hoverTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
-  const fetchNewCount = async () => {
-    try {
-      const response = await fetch('/api/user/new-content');
-      if (!response.ok) {
-        setLoading(false);
-        return;
-      }
-
-      const data = await response.json();
-      const newContent = data.newContent;
-
-      // Handle nested marketplace sections
-      if (section === 'marketplace') {
-        setCount(newContent.marketplace?.total || 0);
-      } else if (section === 'marketplace-skills') {
-        setCount(newContent.marketplace?.skills || 0);
-      } else if (section === 'marketplace-connectors') {
-        setCount(newContent.marketplace?.connectors || 0);
-      } else if (section === 'marketplace-workflows') {
-        setCount(newContent.marketplace?.workflows || 0);
-      } else {
-        // Direct section mapping
-        setCount(newContent[section] || 0);
-      }
-    } catch (error) {
-      console.error('Failed to fetch new content count:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Refresh counts when pathname changes
   useEffect(() => {
-    fetchNewCount();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, section]);
+    refreshCounts();
+  }, [pathname, refreshCounts]);
 
   useEffect(() => {
     // Show tooltip after 500ms of hovering
@@ -85,6 +55,10 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
     setIsHovering(false);
   };
 
+  const handleMarkRead = async () => {
+    // Context will handle the refresh after marking as read
+  };
+
   if (loading || count === 0) {
     return null;
   }
@@ -106,7 +80,7 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
         show={showTooltip}
         onClose={handleClose}
         anchorRef={badgeRef}
-        onMarkRead={fetchNewCount}
+        onMarkRead={handleMarkRead}
       />
     </>
   );

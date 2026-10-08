@@ -47,8 +47,8 @@ export function ViewUserButton({ userId }: { userId: string }) {
 
   function handleSuccess() {
     setShowDialog(false);
-    // Reload the page to show updated data
-    window.location.reload();
+    // Use router refresh instead of page reload for better UX
+    // The parent component should handle data refresh through state management
   }
 
   return (

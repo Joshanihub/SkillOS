@@ -1,0 +1,246 @@
+.assistantContainer {
+  position: fixed;
+  bottom: var(--space-6);
+  right: var(--space-6);
+  z-index: 1000;
+
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.assistantButtons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.assistantTrigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  border: 2px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+
+  min-width: 240px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+}
+
+.assistantTrigger:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  border-color: var(--border);
+}
+
+.assistantTrigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.assistantTrigger:active {
+  transform: translateY(0);
+}
+
+.assistantTrigger.active {
+  border-color: var(--accent);
+  background: var(--surface-elevated);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.liveAssistant {
+  /* SkillOS Live Assistant styling */
+}
+
+.liveAssistant .triggerIcon {
+  color: var(--accent);
+}
+
+.guideAssistant {
+  /* User Guide Assistant styling */
+}
+
+.guideAssistant .triggerIcon {
+  color: var(--accent);
+}
+
+.triggerIcon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+
+  flex-shrink: 0;
+}
+
+.triggerContent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  flex: 1;
+}
+
+.triggerTitle {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.triggerDescription {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+
+.proactiveBadge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  background: #ef4444;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.badgePulse {
+  width: 6px;
+  height: 6px;
+  background: white;
+  border-radius: 50%;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.assistantTrigger[data-has-tip="true"] {
+  animation: gentleBounce 3s ease-in-out infinite;
+}
+
+.assistantPanel {
+  position: fixed;
+  bottom: 0;
+  right: 0;
+  top: 0;
+  left: 0;
+  z-index: 999;
+
+  /* Panel positioning - panels will handle their own positioning */
+}
+
+@keyframes pulse {
+
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.7;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes gentleBounce {
+
+  0%,
+  20%,
+  50%,
+  80%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+
+  40% {
+    transform: translateY(-3px) scale(1.02);
+  }
+
+  60% {
+    transform: translateY(-1px) scale(1.01);
+  }
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .assistantContainer {
+    bottom: var(--space-4);
+    right: var(--space-4);
+  }
+
+  .assistantTrigger {
+    min-width: 200px;
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .triggerIcon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .triggerTitle {
+    font-size: var(--text-xs);
+  }
+
+  .triggerDescription {
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .assistantButtons {
+    flex-direction: column-reverse;
+    /* Guide Assistant on top for mobile */
+  }
+
+  .assistantTrigger {
+    min-width: 180px;
+  }
+}
+
+/* Dark mode support for better visibility */
+[data-theme="dark"] .assistantTrigger {
+  background: rgba(31, 41, 55, 0.95);
+  border-color: rgba(107, 114, 128, 0.3);
+}
+
+[data-theme="dark"] .assistantTrigger:hover {
+  background: rgba(31, 41, 55, 0.98);
+  border-color: rgba(107, 114, 128, 0.5);
+}
+
+[data-theme="dark"] .assistantTrigger.active {
+  background: rgba(31, 41, 55, 1);
+  border-color: var(--accent);
+}
+
+/* High contrast mode for accessibility */
+@media (prefers-contrast: high) {
+  .assistantTrigger {
+    background: white;
+    border: 3px solid black;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  }
+
+  [data-theme="dark"] .assistantTrigger {
+    background: black;
+    border: 3px solid white;
+  }
+}

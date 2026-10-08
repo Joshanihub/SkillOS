@@ -13,6 +13,7 @@
   width: 420px;
   max-width: calc(100vw - 40px);
   max-height: calc(100vh - 120px);
+  min-height: 200px;
   background: var(--bg-surface, white);
   border: 1px solid var(--border-default, #e5e7eb);
   border-radius: 12px;
@@ -71,7 +72,10 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 16px 20px;
-  overscroll-behavior: auto;
+  overscroll-behavior: contain;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .content::-webkit-scrollbar {
@@ -130,11 +134,28 @@
   margin: 0 0 8px 0;
   word-wrap: break-word;
   overflow-wrap: break-word;
+  hyphens: auto;
+  white-space: pre-wrap;
+  max-width: 100%;
 }
 
 .updateDate {
   font-size: 11px;
   color: var(--text-tertiary, #9ca3af);
+}
+
+.updateLink {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #6366f1;
+  text-decoration: none;
+  transition: opacity 0.15s ease;
+}
+
+.updateLink:hover {
+  opacity: 0.8;
 }
 
 .footer {
@@ -205,5 +226,18 @@
     width: auto;
     max-width: none;
     max-height: calc(100vh - 80px);
+    min-height: 150px;
+  }
+
+  .content {
+    padding: 12px 16px;
+  }
+
+  .header {
+    padding: 12px 16px;
+  }
+
+  .footer {
+    padding: 10px 16px;
   }
 }
