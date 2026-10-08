@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useBuddy } from "./BuddyContext";
 import styles from "./InteractiveBuddy.module.css";
 
@@ -14,36 +14,68 @@ export function InteractiveBuddy({ className }: InteractiveBuddyProps) {
   const [displayedMessage, setDisplayedMessage] = useState("");
   const [typewriterIndex, setTypewriterIndex] = useState(0);
 
-  // Typewriter effect for messages
+  // Performance optimization: Check if reduced motion is preferred
+  const prefersReducedMotion = useMemo(() => {
+    if (typeof window !== "undefined") {
+      return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }
+    return false;
+  }, []);
+
+  // Performance optimization: Throttle position updates for slower devices
+  const isSlowerDevice = useMemo(() => {
+    if (typeof navigator !== "undefined") {
+      // Basic heuristic for device performance based on hardware concurrency and memory
+      const cores = navigator.hardwareConcurrency || 4;
+      const memory = (navigator as any).deviceMemory || 4;
+      return cores < 4 || memory < 4;
+    }
+    return false;
+  }, []);
+
+  // Typewriter effect for messages (optimized for performance)
   useEffect(() => {
     if (state.isTyping && typewriterIndex < state.message.length) {
+      // Adjust typing speed based on device performance and user preferences
+      const typingSpeed = prefersReducedMotion ? 20 : isSlowerDevice ? 80 : 50;
+
       const timer = setTimeout(() => {
         setDisplayedMessage(state.message.slice(0, typewriterIndex + 1));
         setTypewriterIndex(typewriterIndex + 1);
-      }, 50); // Typing speed
+      }, typingSpeed);
 
       return () => clearTimeout(timer);
     } else if (state.isTyping && typewriterIndex >= state.message.length) {
       // Finished typing
       setTyping(false);
-      setTimeout(() => setShowBubble(false), 3000); // Hide bubble after 3 seconds
+      setTimeout(() => setShowBubble(false), prefersReducedMotion ? 2000 : 3000);
     } else if (!state.isTyping && state.message !== displayedMessage) {
-      // New message arrived, start typing
-      setDisplayedMessage("");
-      setTypewriterIndex(0);
-      setTyping(true);
-      setShowBubble(true);
+      // New message arrived, start typing (or skip animation if reduced motion)
+      if (prefersReducedMotion) {
+        setDisplayedMessage(state.message);
+        setShowBubble(true);
+        setTimeout(() => setShowBubble(false), 2000);
+      } else {
+        setDisplayedMessage("");
+        setTypewriterIndex(0);
+        setTyping(true);
+        setShowBubble(true);
+      }
     }
-  }, [state.isTyping, state.message, typewriterIndex, displayedMessage, setTyping]);
+  }, [state.isTyping, state.message, typewriterIndex, displayedMessage, setTyping, prefersReducedMotion, isSlowerDevice]);
 
   // Show bubble when message changes
   useEffect(() => {
-    if (state.message && !state.isTyping) {
+    if (state.message && !state.isTyping && prefersReducedMotion) {
+      setShowBubble(true);
+      setDisplayedMessage(state.message);
+      setTimeout(() => setShowBubble(false), 2000);
+    } else if (state.message && !state.isTyping) {
       setShowBubble(true);
       setDisplayedMessage(state.message);
       setTimeout(() => setShowBubble(false), 4000);
     }
-  }, [state.message, state.isTyping]);
+  }, [state.message, state.isTyping, prefersReducedMotion]);
 
   const handleBuddyClick = useCallback(() => {
     if (state.currentStep) {
@@ -64,9 +96,8 @@ export function InteractiveBuddy({ className }: InteractiveBuddyProps) {
 
   return (
     <div
-      className={`${styles.buddyContainer} ${
-        state.isVisible ? styles["buddyContainer--visible"] : styles["buddyContainer--hidden"]
-      } ${className || ""}`}
+      className={`${styles.buddyContainer} ${state.isVisible ? styles["buddyContainer--visible"] : styles["buddyContainer--hidden"]
+        } ${className || ""} ${prefersReducedMotion ? styles["buddyContainer--reduced-motion"] : ""} ${isSlowerDevice ? styles["buddyContainer--slower-device"] : ""}`}
       style={{
         left: `${state.buddyPosition.x}%`,
         top: `${state.buddyPosition.y}%`,
@@ -75,13 +106,12 @@ export function InteractiveBuddy({ className }: InteractiveBuddyProps) {
     >
       {/* Speech Bubble */}
       <div
-        className={`${styles.speechBubble} ${
-          showBubble ? styles["speechBubble--visible"] : ""
-        }`}
+        className={`${styles.speechBubble} ${showBubble ? styles["speechBubble--visible"] : ""
+          }`}
       >
         <div className={styles.bubbleContent}>
           {displayedMessage}
-          {state.isTyping && (
+          {state.isTyping && !prefersReducedMotion && (
             <span className={styles.typewriterCursor} aria-hidden="true" />
           )}
         </div>
@@ -126,8 +156,8 @@ export function InteractiveBuddy({ className }: InteractiveBuddyProps) {
           )}
         </div>
 
-        {/* Confetti for celebration */}
-        {state.buddyMood === "celebrating" && (
+        {/* Confetti for celebration (skip on slower devices or reduced motion) */}
+        {state.buddyMood === "celebrating" && !prefersReducedMotion && !isSlowerDevice && (
           <div className={styles.confettiContainer} aria-hidden="true">
             <div className={`${styles.confettiParticle} ${styles["confettiParticle--1"]}`} />
             <div className={`${styles.confettiParticle} ${styles["confettiParticle--2"]}`} />

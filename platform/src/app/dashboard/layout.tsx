@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
 import { DashboardShell } from "@/components/DashboardShell";
 import { BuddyProvider } from "@/components/buddy/BuddyContext";
 
@@ -42,9 +43,18 @@ export default async function DashboardLayout({
     plan: session.user.plan ?? "free",
   };
 
+  // Detect first-time user: account created within last 5 minutes
+  const userRecord = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { createdAt: true }
+  });
+  const isFirstTimeUser = userRecord?.createdAt
+    ? (Date.now() - new Date(userRecord.createdAt).getTime()) < 5 * 60 * 1000
+    : false;
+
   return (
     <BuddyProvider>
-      <DashboardShell user={user}>{children}</DashboardShell>
+      <DashboardShell user={user} isFirstTimeUser={isFirstTimeUser}>{children}</DashboardShell>
     </BuddyProvider>
   );
 }

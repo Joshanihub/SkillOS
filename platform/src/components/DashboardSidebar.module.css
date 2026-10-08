@@ -316,3 +316,57 @@
     }
   }
 }
+
+/* ─── Minimized Buddy Button ─────────────────────────────────────────── */
+
+.minimizedBuddy {
+  position: fixed;
+  bottom: var(--space-6);
+  right: var(--space-6);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent) 0%, #c04a10 100%);
+  color: white;
+  border: none;
+  font-size: 20px;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(232, 96, 31, 0.3), 0 2px 6px rgba(0, 0, 0, 0.15);
+  z-index: 1000;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: pulseGently 2s ease-in-out infinite;
+}
+
+.minimizedBuddy:hover {
+  transform: scale(1.1);
+  box-shadow: 0 6px 20px rgba(232, 96, 31, 0.4), 0 4px 10px rgba(0, 0, 0, 0.2);
+}
+
+.minimizedBuddy:active {
+  transform: scale(0.95);
+}
+
+@keyframes pulseGently {
+
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.02);
+  }
+}
+
+/* Performance optimizations for slower devices */
+@media (prefers-reduced-motion: reduce) {
+  .minimizedBuddy {
+    animation: none;
+    transition: all 0.1s ease;
+  }
+
+  .minimizedBuddy:hover {
+    transform: none;
+  }
+}
