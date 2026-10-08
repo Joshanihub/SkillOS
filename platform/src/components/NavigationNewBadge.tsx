@@ -22,7 +22,7 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
   const [showTooltip, setShowTooltip] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
   const pathname = usePathname();
-  const badgeRef = useRef<HTMLElement>(null);
+  const badgeRef = useRef<HTMLSpanElement>(null);
   const hoverTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
   const fetchNewCount = async () => {
@@ -57,9 +57,7 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
   };
 
   useEffect(() => {
-    (async () => {
-      await fetchNewCount();
-    })();
+    fetchNewCount();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, section]);
 
@@ -107,7 +105,8 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
         section={section}
         show={showTooltip}
         onClose={handleClose}
-        anchorRef={badgeRef as unknown as React.RefObject<HTMLElement>}
+        anchorRef={badgeRef}
+        onMarkRead={fetchNewCount}
       />
     </>
   );
