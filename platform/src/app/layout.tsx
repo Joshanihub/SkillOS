@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "@/styles/globals.css";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
-import { UserGuideAssistant } from "@/components/UserGuideAssistant";
+import { DualAssistantInterface } from "@/components/DualAssistantInterface";
 import { CookieConsent } from "@/components/CookieConsent";
 import { Providers } from "@/components/Providers";
 import { auth } from "@/lib/auth";
@@ -42,7 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </main>
 
           <Footer />
-          <UserGuideAssistant />
+          <DualAssistantInterface />
           <CookieConsent />
         </Providers>
       </body>

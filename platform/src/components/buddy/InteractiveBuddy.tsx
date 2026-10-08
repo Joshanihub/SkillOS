@@ -9,7 +9,7 @@ interface InteractiveBuddyProps {
 }
 
 export function InteractiveBuddy({ className }: InteractiveBuddyProps) {
-  const { state, setMood, setMessage, setTyping } = useBuddy();
+  const { state, setMood, setMessage, setTyping, setCurrentStep, setHighlight } = useBuddy();
   const [showBubble, setShowBubble] = useState(false);
   const [displayedMessage, setDisplayedMessage] = useState("");
   const [typewriterIndex, setTypewriterIndex] = useState(0);
@@ -81,14 +81,32 @@ export function InteractiveBuddy({ className }: InteractiveBuddyProps) {
     if (state.currentStep) {
       const currentStepData = state.steps.find(step => step.id === state.currentStep);
       if (currentStepData) {
-        setMessage(`Let me help you with: ${currentStepData.title}`);
-        setMood("supportive");
+        setMessage(`Let me guide you through: ${currentStepData.title}. ${currentStepData.description}`);
+        setMood("pointing");
+        // Highlight the target element
+        if (currentStepData.targetElement) {
+          setHighlight(currentStepData.targetElement);
+          // Remove highlight after 5 seconds
+          setTimeout(() => setHighlight(null), 5000);
+        }
+      }
+    } else if (state.steps.length > 0 && !state.isGraduated) {
+      // Start the first incomplete step
+      const nextStep = state.steps.find(step => !step.completed);
+      if (nextStep) {
+        setCurrentStep(nextStep.id);
+        setMessage(`Let's start with: ${nextStep.title}. ${nextStep.description}`);
+        setMood("excited");
+        if (nextStep.targetElement) {
+          setHighlight(nextStep.targetElement);
+          setTimeout(() => setHighlight(null), 5000);
+        }
       }
     } else {
       setMessage("Hi! I'm here to help you learn SkillOS. What would you like to know?");
       setMood("excited");
     }
-  }, [state.currentStep, state.steps, setMessage, setMood]);
+  }, [state.currentStep, state.steps, state.isGraduated, setMessage, setMood, setCurrentStep, setHighlight]);
 
   if (!state.isVisible) {
     return null;
