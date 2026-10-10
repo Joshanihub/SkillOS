@@ -459,14 +459,16 @@ export default async function HomePage() {
           <RevealSection>
             <div className="code-block">
               <div className="code-block__header">
-                <span className="code-block__lang">mcp_config.json (Claude, Cursor, Antigravity, &amp; 12+ tools)</span>
+                <span className="code-block__lang">Cursor / Claude Code / VS Code / Windsurf Configuration</span>
               </div>
               <div className="code-block__body">
                 <pre style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "var(--text-primary)", lineHeight: 1.7, margin: 0 }}><code>{`{
   "mcpServers": {
-    "SkillOS Labs Inc": {
-      "command": "npx",
-      "args": ["-y", "skillos-cli", "serve"]
+    "skillos": {
+      "url": "https://founderskillos.xyz/api/mcp",
+      "headers": {
+        "Authorization": "Bearer \${env:SKILLOS_API_KEY}"
+      }
     }
   }
 }`}</code></pre>
@@ -477,9 +479,9 @@ export default async function HomePage() {
           <RevealSection delay={0.1}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "var(--space-4)", marginTop: "var(--space-6)" }}>
               {[
-                { step: "01", title: "Install the CLI", desc: "npm install -g skillos-cli — then run skillos install to auto-configure your AI client." },
-                { step: "02", title: "Configure MCP", desc: "One JSON block in your client's MCP configuration. The CLI writes it for you automatically." },
-                { step: "03", title: "Activate skills", desc: 'Say "activate the Backend Specialist" and start working. No local setup required.' },
+                { step: "01", title: "Get API Key", desc: "Sign up at founderskillos.xyz → Settings → API Keys. Copy your key (sk-os_...)." },
+                { step: "02", title: "Set Environment Variable", desc: "Export SKILLOS_API_KEY=your_key in your shell profile. This keeps credentials secure." },
+                { step: "03", title: "Configure MCP Client", desc: "Add the JSON config to your AI editor. Restart the editor and activate skills." },
               ].map((s) => (
                 <div key={s.step} style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-xl)" }}>
                   <div style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--accent)", fontWeight: 700, marginBottom: "var(--space-3)" }}>

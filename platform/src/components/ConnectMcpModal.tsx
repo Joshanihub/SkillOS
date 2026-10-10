@@ -48,91 +48,15 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
     { title: string; filename: string; code: string; notes: string }
   > = {
     antigravity: {
-      title: "Google DeepMind Antigravity / Gemini CLI",
+      title: "Google Antigravity / Gemini CLI",
       filename: "mcp_config.json",
       code: JSON.stringify(
         {
           mcpServers: {
             skillos: {
-              command: "npx",
-              args: ["-y", "skillos-cli@latest", "serve"],
-            },
-          },
-        },
-        null,
-        2
-      ),
-      notes: "Place in ~/.gemini/antigravity-ide/mcp_config.json or configure via agy mcp add skillos.",
-    },
-    claude: {
-      title: "Claude Desktop Integration",
-      filename: "claude_desktop_config.json",
-      code: JSON.stringify(
-        {
-          mcpServers: {
-            skillos: {
-              command: "npx",
-              args: ["-y", "skillos-cli@latest", "serve"],
-            },
-            filesystem: {
-              command: "npx",
-              args: ["-y", "@modelcontextprotocol/server-filesystem", "${workspaceFolder}"],
-            },
-            memory: {
-              command: "npx",
-              args: ["-y", "@modelcontextprotocol/server-memory"],
-            },
-          },
-        },
-        null,
-        2
-      ),
-      notes: "Place this in %APPDATA%\\Claude\\claude_desktop_config.json (Windows) or ~/Library/Application Support/Claude/claude_desktop_config.json (macOS).",
-    },
-    cursor: {
-      title: "Cursor IDE Integration",
-      filename: ".cursor/mcp.json",
-      code: JSON.stringify(
-        {
-          mcpServers: {
-            skillos: {
-              command: "npx",
-              args: ["-y", "skillos-cli@latest", "serve"],
-            },
-          },
-        },
-        null,
-        2
-      ),
-      notes: "Place in ~/.cursor/mcp.json (global) or <project>/.cursor/mcp.json (workspace).",
-    },
-    windsurf: {
-      title: "Windsurf (Codeium) Integration",
-      filename: "mcp_config.json",
-      code: JSON.stringify(
-        {
-          mcpServers: {
-            skillos: {
-              command: "npx",
-              args: ["-y", "skillos-cli@latest", "serve"],
-            },
-          },
-        },
-        null,
-        2
-      ),
-      notes: "Place in ~/.codeium/windsurf/mcp_config.json (macOS/Linux) or %APPDATA%\\Codeium\\windsurf\\mcp_config.json (Windows).",
-    },
-    zed: {
-      title: "Zed Editor Integration",
-      filename: "settings.json",
-      code: JSON.stringify(
-        {
-          context_servers: {
-            skillos: {
-              command: {
-                path: "npx",
-                args: ["-y", "skillos-cli@latest", "serve"],
+              url: "https://founderskillos.xyz/api/mcp",
+              headers: {
+                Authorization: "Bearer ${env:SKILLOS_API_KEY}",
               },
             },
           },
@@ -140,30 +64,112 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
         null,
         2
       ),
-      notes: "Add this context_servers block to your Zed settings.json (~/.config/zed/settings.json or %APPDATA%\\Zed\\settings.json).",
+      notes: "Set SKILLOS_API_KEY environment variable, then place in ~/.gemini/antigravity-ide/mcp_config.json. Restart Antigravity.",
     },
-    vscode: {
-      title: "VS Code / Cline / Continue / Roo Integration",
-      filename: ".vscode/mcp.json",
+    claude: {
+      title: "Claude Desktop (Remote Connector)",
+      filename: "Add via Settings UI",
+      code: JSON.stringify(
+        {
+          url: "https://founderskillos.xyz/api/mcp",
+          authentication: "Sign in when needed",
+          provider: "SkillOS Labs Inc",
+        },
+        null,
+        2
+      ),
+      notes: "Open Claude Desktop → Settings → Connectors → Add Custom Connector. Enter the URL above and select authentication mode.",
+    },
+    cursor: {
+      title: "Cursor IDE",
+      filename: ".cursor/mcp.json",
       code: JSON.stringify(
         {
           mcpServers: {
             skillos: {
-              command: "npx",
-              args: ["-y", "skillos-cli@latest", "serve"],
+              url: "https://founderskillos.xyz/api/mcp",
+              headers: {
+                Authorization: "Bearer ${env:SKILLOS_API_KEY}",
+              },
             },
           },
         },
         null,
         2
       ),
-      notes: "Place in .vscode/mcp.json or import into Cline / Continue / Roo Code settings.",
+      notes: "Set SKILLOS_API_KEY environment variable. Place in ~/.cursor/mcp.json (global) or <project>/.cursor/mcp.json (workspace). Restart Cursor.",
+    },
+    windsurf: {
+      title: "Windsurf / Devin Desktop",
+      filename: "mcp_config.json",
+      code: JSON.stringify(
+        {
+          mcpServers: {
+            skillos: {
+              serverUrl: "https://founderskillos.xyz/api/mcp",
+              headers: {
+                Authorization: "Bearer ${env:SKILLOS_API_KEY}",
+              },
+            },
+          },
+        },
+        null,
+        2
+      ),
+      notes: "Set SKILLOS_API_KEY environment variable. Place in ~/.codeium/windsurf/mcp_config.json (macOS/Linux) or %APPDATA%\\Codeium\\windsurf\\mcp_config.json (Windows). Note: Windsurf uses 'serverUrl' not 'url'.",
+    },
+    zed: {
+      title: "Zed Editor",
+      filename: "settings.json",
+      code: JSON.stringify(
+        {
+          context_servers: {
+            skillos: {
+              url: "https://founderskillos.xyz/api/mcp",
+              headers: {
+                Authorization: "Bearer ${env:SKILLOS_API_KEY}",
+              },
+            },
+          },
+        },
+        null,
+        2
+      ),
+      notes: "Set SKILLOS_API_KEY environment variable. Add context_servers block to Zed settings.json (~/.config/zed/settings.json or %APPDATA%\\Zed\\settings.json). Restart Zed.",
+    },
+    vscode: {
+      title: "VS Code",
+      filename: ".vscode/mcp.json",
+      code: JSON.stringify(
+        {
+          inputs: [
+            {
+              type: "promptString",
+              id: "skillos-api-key",
+              description: "SkillOS API Key",
+              password: true,
+            },
+          ],
+          servers: {
+            skillos: {
+              type: "http",
+              url: "https://founderskillos.xyz/api/mcp",
+              headers: {
+                Authorization: "Bearer ${input:skillos-api-key}",
+              },
+            },
+          },
+        },
+        null,
+        2
+      ),
+      notes: "VS Code uses 'servers' not 'mcpServers'. It will prompt for your API key securely on first use. Alternatively, use ${env:SKILLOS_API_KEY} instead of ${input:skillos-api-key}.",
     },
     remote: {
-      title: "Remote MCP Server (Claude Remote / HTTP / OAuth 2.0)",
-      filename: "Remote Connector URL",
-      code: "https://founderskillos.xyz/api/mcp",
-      notes: "In Claude (Add Custom Connector) or remote MCP clients, use this URL. Supports zero-config OAuth 2.0 with Claude published identity (CIMD), Sign in now, or Bearer API keys.",
+      title: "Remote HTTP (Any Client)",
+      filename: "Generic MCP Config",
+      code: "URL: https://founderskillos.xyz/api/mcp\n\nAuthentication Header:\nAuthorization: Bearer YOUR_SKILLOS_API_KEY",
+      notes: "Use this configuration for any MCP client that supports remote HTTP. Replace YOUR_SKILLOS_API_KEY with your actual key, or use ${env:SKILLOS_API_KEY} syntax if supported. No local Node.js required.",
     },
   };
 
@@ -368,7 +374,11 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                   </span>
                 </div>
                 <p style={{ fontSize: "var(--text-sm, 0.875rem)", color: "var(--text-primary, #fff)", lineHeight: 1.6, margin: 0 }}>
-                  Run this single command in your terminal. It auto-detects Claude Desktop, Antigravity / Gemini CLI, Cursor, Windsurf, Zed, and 7 more tools, creates safe backups, and merges SkillOS Labs Inc tools with zero manual JSON editing.
+                  <strong>⚠️ Note:</strong> The CLI-based local setup is deprecated. SkillOS now uses a remote API that requires authentication. Use the manual tabs above to configure your client with the remote API endpoint and API key. See{" "}
+                  <a href="https://github.com/Joshanihub/SkillOS/blob/main/MCP-SETUP.md" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent, #e8601f)", textDecoration: "underline" }}>
+                    MCP-SETUP.md
+                  </a>{" "}
+                  for complete instructions.
                 </p>
 
                 <div

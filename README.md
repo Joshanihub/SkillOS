@@ -196,6 +196,12 @@ Humans handle strategy, approvals, and high-impact decisions.
 
 ## Quick Start
 
+**Connect via MCP (Model Context Protocol):**
+
+SkillOS exposes 45+ tools through MCP, allowing AI clients like Cursor, Claude Desktop, VS Code, and Windsurf to access skills programmatically.
+
+⚠️ **Common issue:** Getting HTTP 403 Forbidden? See the [**MCP Setup Guide (MCP-SETUP.md)**](MCP-SETUP.md) for authentication configuration and troubleshooting.
+
 **Use an existing skill:**
 
 1. Browse the `registry/` folder
@@ -215,7 +221,6 @@ Humans handle strategy, approvals, and high-impact decisions.
 2. Use the Skill Creator to generate your skill
 3. Run all three validation tests from `validation/test-harness.md`
 4. Submit a PR with your skill and its completed Validation Record
-
 ---
 
 ## The Skill Definition Standard (SDS)

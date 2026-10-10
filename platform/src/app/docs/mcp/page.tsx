@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plugs, ArrowLeft } from "@phosphor-icons/react/dist/ssr";
+import { Plugs, ArrowLeft, Warning } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = {
   title: "MCP Integration — SkillOS Labs Inc",
   description:
-    "Model Context Protocol guide for the SkillOS Labs Inc cloud gateway and local runtime, including transports and client configuration.",
+    "Model Context Protocol guide for the SkillOS Labs Inc cloud gateway and local runtime, including authentication setup and client configuration.",
 };
 
 const TOOLS = [
   { name: "list_skills", desc: "List available bundled skills with optional tier and domain filters; reports SDS compliance." },
-  { name: "activate_skill", desc: "Activate an SDS-valid skill. Premium access requires a valid API key in the tool arguments." },
-  { name: "get_skill_info", desc: "Inspect a skill's metadata, typed collaboration contract, and SDS compliance." },
+  { name: "activate_skill", desc: "Activate an SDS-valid skill. Requires valid API key authentication." },
+  { name: "get_skill_info", desc: "Inspect a skill''s metadata, typed collaboration contract, and SDS compliance." },
   { name: "chain_skills", desc: "Run an ordered skill sequence with context handoffs and propagated constraints." },
   { name: "create_workflow", desc: "Recommend a multi-skill workflow without activating skills or persisting a workflow." },
   { name: "get_skill_routing", desc: "Route a request to the best-matching skill using local domain signals." },
@@ -21,87 +21,77 @@ const TOOLS = [
 
 const CLIENTS: Array<{ name: string; path: string; config: string }> = [
   {
-    name: "Antigravity / Gemini CLI (DeepMind)",
-    path: "~/.gemini/antigravity-ide/mcp_config.json",
-    config: `{
-  "mcpServers": {
-    "SkillOS Labs Inc": {
-      "command": "npx",
-      "args": ["-y", "skillos-cli", "serve"]
-    }
-  }
-}`,
-  },
-  {
-    name: "Claude Desktop",
-    path: "~/Library/Application Support/Claude/claude_desktop_config.json",
+    name: "Cursor",
+    path: ".cursor/mcp.json (project) or ~/.cursor/mcp.json (global)",
     config: `{
   "mcpServers": {
     "skillos": {
-      "command": "npx",
-      "args": ["-y", "skillos-cli", "serve"]
-    }
-  }
-}`,
-  },
-  {
-    name: "Cursor",
-    path: "~/.cursor/mcp.json",
-    config: `{
-  "mcpServers": {
-    "SkillOS Labs Inc": {
-      "command": "npx",
-      "args": ["-y", "skillos-cli", "serve"]
-    }
-  }
-}`,
-  },
-  {
-    name: "Zed Editor",
-    path: "~/.config/zed/settings.json",
-    config: `{
-  "context_servers": {
-    "SkillOS Labs Inc": {
-      "command": {
-        "path": "npx",
-        "args": ["-y", "skillos-cli", "serve"]
+      "url": "https://founderskillos.xyz/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ''${env:SKILLOS_API_KEY}"
       }
     }
   }
 }`,
   },
   {
-    name: "Windsurf",
-    path: "~/.codeium/windsurf/mcp_config.json",
-    config: `{
-  "mcpServers": {
-    "SkillOS Labs Inc": {
-      "command": "npx",
-      "args": ["-y", "skillos-cli", "serve"]
-    }
-  }
-}`,
-  },
-  {
-    name: "VS Code / Cline / Roo",
-    path: ".vscode/mcp.json",
+    name: "Claude Code",
+    path: ".mcp.json (project) or ~/.claude.json (user)",
     config: `{
   "mcpServers": {
     "skillos": {
-      "command": "npx",
-      "args": ["-y", "skillos-cli", "serve"]
+      "type": "http",
+      "url": "https://founderskillos.xyz/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ''${SKILLOS_API_KEY}"
+      }
     }
   }
 }`,
   },
   {
-    name: "Claude Remote Connector (Streamable HTTP)",
-    path: "Claude Desktop → Connectors → Add Custom Connector",
+    name: "VS Code",
+    path: ".vscode/mcp.json or user profile mcp.json",
     config: `{
-  "url": "https://founderskillos.xyz/api/mcp",
-  "authentication": "OAuth or user-scoped API key",
-  "transport": "Streamable HTTP"
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "skillos-api-key",
+      "description": "SkillOS API Key",
+      "password": true
+    }
+  ],
+  "servers": {
+    "skillos": {
+      "type": "http",
+      "url": "https://founderskillos.xyz/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ''${input:skillos-api-key}"
+      }
+    }
+  }
 }`,
+  },
+  {
+    name: "Windsurf / Devin Desktop",
+    path: "mcp_config.json",
+    config: `{
+  "mcpServers": {
+    "skillos": {
+      "serverUrl": "https://founderskillos.xyz/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ''${env:SKILLOS_API_KEY}"
+      }
+    }
+  }
+}`,
+  },
+  {
+    name: "Claude Desktop (Remote Connector)",
+    path: "Settings → Connectors → Add Custom Connector",
+    config: `URL: https://founderskillos.xyz/api/mcp
+Authentication: Sign in when needed
+Provider: SkillOS Labs Inc`,
   },
 ];
 
@@ -122,24 +112,92 @@ export default function McpIntegrationPage() {
             MCP Integration
           </h1>
           <p style={{ fontSize: "var(--text-lg)", color: "var(--text-secondary)", lineHeight: 1.7, maxWidth: "54ch", marginBottom: "var(--space-6)" }}>
-            SkillOS Labs Inc has two MCP surfaces: the cloud gateway exposes its current catalog
-            through tools/list, while the local standalone runtime exposes 8 tools over stdio. The local runtime
-            supports stdio transport and the cloud gateway supports Streamable HTTP.
+            SkillOS Labs Inc exposes 45+ tools through the Model Context Protocol (MCP), allowing AI clients like Cursor, Claude Desktop, VS Code, and others to access skills, workflows, agents, and connectors programmatically.
           </p>
+
+          {/* Authentication warning */}
+          <div style={{ padding: "var(--space-5)", background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: "var(--radius-lg)", marginTop: "var(--space-6)" }}>
+            <div style={{ display: "flex", gap: "var(--space-3)", alignItems: "flex-start" }}>
+              <Warning size={20} weight="fill" style={{ color: "#F59E0B", flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-2)" }}>
+                  Common Issue: HTTP 403 Forbidden
+                </h3>
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65, marginBottom: "var(--space-3)" }}>
+                  The SkillOS MCP server requires API key authentication. Most default configurations don''t include the authorization header, causing 403 errors.
+                </p>
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65" }}>
+                  📖 <strong>Complete setup guide with troubleshooting:</strong>{" "}
+                  <Link 
+                    href="https://github.com/Joshanihub/SkillOS/blob/main/MCP-SETUP.md" 
+                    target="_blank"
+                    style={{ color: "var(--accent)", fontWeight: 600, textDecoration: "underline" }}
+                  >
+                    MCP-SETUP.md
+                  </Link>
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
       <section style={{ padding: "var(--space-14) 0 var(--space-24)" }}>
         <div className="container">
 
+          {/* Quick Setup */}
+          <div style={{ marginBottom: "var(--space-16)" }}>
+            <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-5)" }}>
+              Quick Setup (3 Steps)
+            </h2>
+            <div style={{ display: "grid", gap: "var(--space-5)", marginBottom: "var(--space-6)" }}>
+              <div style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)" }}>
+                <div style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--accent)", marginBottom: "var(--space-2)" }}>STEP 1</div>
+                <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-3)" }}>Get Your API Key</h3>
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65 }}>
+                  Log in to <Link href="https://founderskillos.xyz" target="_blank" style={{ color: "var(--accent)", fontWeight: 600 }}>founderskillos.xyz</Link> → Settings → API Keys → Copy your key (format: <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>sk-os_...</code>)
+                </p>
+              </div>
+
+              <div style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)" }}>
+                <div style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--accent)", marginBottom: "var(--space-2)" }}>STEP 2</div>
+                <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-3)" }}>Set Environment Variable</h3>
+                <div style={{ background: "#0F1117", borderRadius: "var(--radius-md)", overflow: "hidden", border: "1px solid rgba(255,255,255,0.07)", marginTop: "var(--space-3)" }}>
+                  <pre style={{ padding: "var(--space-4)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0", lineHeight: 1.7, margin: 0, overflowX: "auto" }}>{`# Windows (PowerShell)
+''$env:SKILLOS_API_KEY = "sk-os_YOUR_KEY_HERE"
+
+# macOS/Linux
+export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
+                </div>
+              </div>
+
+              <div style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)" }}>
+                <div style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--accent)", marginBottom: "var(--space-2)" }}>STEP 3</div>
+                <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-3)" }}>Configure Your MCP Client</h3>
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65, marginBottom: "var(--space-3)" }}>
+                  Add the SkillOS server configuration to your AI client''s MCP config file (see examples below).
+                </p>
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65" }}>
+                  ⚠️ <strong>Important:</strong> Each client uses different variable syntax. See the{" "}
+                  <Link href="https://github.com/Joshanihub/SkillOS/blob/main/MCP-SETUP.md" target="_blank" style={{ color: "var(--accent)", fontWeight: 600 }}>
+                    complete setup guide
+                  </Link>{" "}
+                  for client-specific instructions.
+                </p>
+              </div>
+            </div>
+          </div>
+
           {/* Architecture */}
           <div style={{ marginBottom: "var(--space-16)" }}>
             <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-5)" }}>Architecture</h2>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
-              The MCP runtime (<code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>skillos-cli serve</code>) runs as a child
-              process spawned by the AI client. It communicates over stdin/stdout using JSON-RPC 2.0.
-              At startup it loads the registry bundled with the runtime. It hydrates private platform registry content
-              only when the bundled registry is unavailable and a valid <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>SKILLOS_API_KEY</code> is configured.
+              The SkillOS MCP server runs at <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>founderskillos.xyz/api/mcp</code> using the Streamable HTTP transport.
+              It exposes 45+ tools across 8 capability domains: skills, agents, workflows, connectors, knowledge, research, governance, and system health.
+            </p>
+            <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
+              All requests require authentication via <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>Authorization: Bearer sk-os_...</code> header.
+              MCP clients reference the API key using environment variable syntax (e.g., <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>''${env:SKILLOS_API_KEY}</code> in Cursor).
             </p>
 
             {/* Handshake sequence */}
@@ -149,37 +207,51 @@ export default function McpIntegrationPage() {
                 <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#FF5F57", display: "inline-block" }} />
                 <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#FFBD2E", display: "inline-block" }} />
                 <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#28C840", display: "inline-block" }} />
-                <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: "rgba(255,255,255,0.3)" }}>stdio</span>
+                <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: "rgba(255,255,255,0.3)" }}>https + SSE</span>
               </div>
-              <pre style={{ padding: "var(--space-5) var(--space-6)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0", lineHeight: 1.7, margin: 0, overflowX: "auto" }}>{`→ Client sends:   initialize (protocolVersion, capabilities)
-← Server responds: initialized + serverInfo + tool capability
+              <pre style={{ padding: "var(--space-5) var(--space-6)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0", lineHeight: 1.7, margin: 0, overflowX: "auto" }}>{`→ Client sends:   POST /api/mcp (Authorization: Bearer sk-os_...)
+                  { "jsonrpc": "2.0", "method": "tools/list", "id": 1 }
 
-→ Client sends:   notifications/initialized
-← Server logs:    [SkillOS Labs Inc MCP] Connected via stdio
+← Server responds: { "jsonrpc": "2.0", "id": 1, 
+                     "result": { "tools": [...45 tools...] } }
 
-→ Client sends:   tools/list
-← Server responds: 8 local-runtime tools with inputSchema for each
+→ Client sends:   { "jsonrpc": "2.0", "method": "tools/call",
+                     "params": { "name": "activate_skill", 
+                                 "arguments": { "skill_name": "software_architect" } } }
 
-→ Client sends:   tools/call { name: "activate_skill", arguments: { skill_name: "senior-rails-engineer" } }
-← Server responds: { content: [{ type: "text", text: "<full SDS system prompt>" }] }
+← Server responds: Full SDS system prompt + metadata
 
-Tool latency varies by operation, registry state, and upstream provider.`}
+Status codes:
+  200 OK        - Request succeeded
+  401/403      - Missing or invalid API key (see MCP-SETUP.md)
+  429          - Rate limit exceeded
+  500          - Internal server error`}
               </pre>
             </div>
           </div>
 
-          {/* Local runtime tools */}
+          {/* Available tools summary */}
           <div style={{ marginBottom: "var(--space-16)" }}>
             <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-6)" }}>
-              The 8 Local Runtime Tools
+              45+ Available Tools
             </h2>
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
-              {TOOLS.map((t, i) => (
-                <div key={t.name} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-2) var(--space-5)", padding: "var(--space-4) var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-md)", alignItems: "center" }}>
-                  <code style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "var(--accent)", fontWeight: 600 }}>
-                    {String(i + 1).padStart(2, "0")}. {t.name}
-                  </code>
-                  <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>{t.desc}</p>
+            <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
+              The SkillOS MCP server exposes 45+ tools across 8 capability domains. Use <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>tools/list</code> to retrieve the complete tool surface with input schemas.
+            </p>
+            <div style={{ display: "grid", gap: "var(--space-4)", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
+              {[
+                { domain: "Skills & Registry", count: "7 tools", examples: "list_skills, activate_skill, get_skill_info" },
+                { domain: "Autonomous Agents", count: "7 tools", examples: "create_agent, execute_agent, get_agent_status" },
+                { domain: "Workflows", count: "3 tools", examples: "workflow_list, workflow_trigger, workflow_pause" },
+                { domain: "Connectors", count: "3 tools", examples: "list_connectors, test_connector, connector_status" },
+                { domain: "Knowledge & Research", count: "7 tools", examples: "knowledge_query, research_query, knowledge_crawl" },
+                { domain: "Governance", count: "7 tools", examples: "boardroom_submit, decision_outcome, audit_log" },
+                { domain: "Platform", count: "11 tools", examples: "system_health, user_context, memory_search" },
+              ].map((cat) => (
+                <div key={cat.domain} style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)" }}>
+                  <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-2)" }}>{cat.domain}</h3>
+                  <div style={{ fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--accent)", marginBottom: "var(--space-3)" }}>{cat.count}</div>
+                  <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.6, fontFamily: "var(--font-mono)" }}>{cat.examples}</p>
                 </div>
               ))}
             </div>
@@ -188,12 +260,14 @@ Tool latency varies by operation, registry state, and upstream provider.`}
           {/* Client configs */}
           <div style={{ marginBottom: "var(--space-16)" }}>
             <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-5)" }}>
-              Client Configuration
+              Client Configuration Examples
             </h2>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.65, marginBottom: "var(--space-6)" }}>
-              Run{" "}
-              <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>npx -y skillos-cli@latest install</code>
-              {" "}to write the selected client&apos;s config. The installer uses each client&apos;s current config format.
+              Each MCP client has a slightly different configuration format. These examples show the correct syntax for popular clients.
+              For complete setup instructions, including environment variable configuration and troubleshooting, see{" "}
+              <Link href="https://github.com/Joshanihub/SkillOS/blob/main/MCP-SETUP.md" target="_blank" style={{ color: "var(--accent)", fontWeight: 600, textDecoration: "underline" }}>
+                MCP-SETUP.md
+              </Link>.
             </p>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
               {CLIENTS.map((c) => (
@@ -210,7 +284,7 @@ Tool latency varies by operation, registry state, and upstream provider.`}
                       <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#FFBD2E", display: "inline-block" }} />
                       <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#28C840", display: "inline-block" }} />
                     </div>
-                    <pre style={{ padding: "var(--space-5) var(--space-6)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0", lineHeight: 1.7, margin: 0, overflowX: "auto" }}>
+                    <pre style={{ padding: "var(--space-5) var(--space-6)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0", lineHeight: 1.7, margin: 0, overflowX: "auto", whiteSpace: "pre-wrap" }}>
                       {c.config}
                     </pre>
                   </div>
@@ -219,18 +293,23 @@ Tool latency varies by operation, registry state, and upstream provider.`}
             </div>
           </div>
 
-          {/* Transport notes */}
-          <div style={{ padding: "var(--space-6)", background: "rgba(59,130,246,0.06)", border: "1px solid rgba(59,130,246,0.2)", borderRadius: "var(--radius-lg)", marginBottom: "var(--space-10)" }}>
-            <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-3)" }}>stdio vs HTTP transport</h3>
-            <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65 }}>
-              <strong>stdio (default)</strong> — The runtime is spawned as a child process. No port needed.
-              Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 14+ AI tools use this mode. Start with{" "}
-              <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>npx -y skillos-cli serve</code>.
-              <br /><br />
-              <strong>HTTP/SSE</strong> — For a self-hosted remote runtime, run <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>cd runtime; npm run http</code> with a strong <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>MCP_AUTH_TOKEN</code> configured.
-              The cloud gateway at{" "}
-              <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "rgba(0,0,0,0.15)", padding: "1px 5px", borderRadius: 4 }}>founderskillos.xyz/api/mcp</code>
-              {" "}exposes a public HTTP endpoint (authentication required for premium tools).
+          {/* Troubleshooting link */}
+          <div style={{ padding: "var(--space-6)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)", marginBottom: "var(--space-10)" }}>
+            <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-4)" }}>Troubleshooting</h3>
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65, marginBottom: "var(--space-3)" }}>
+              Common issues and solutions:
+            </p>
+            <ul style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.8, paddingLeft: "var(--space-5)" }}>
+              <li><strong>403 Forbidden:</strong> API key not configured or incorrect variable syntax</li>
+              <li><strong>401 Unauthorized:</strong> Invalid or expired API key</li>
+              <li><strong>Variable not expanding:</strong> Environment variable not set before client started</li>
+              <li><strong>Connection timeout:</strong> Firewall or corporate VPN blocking endpoint</li>
+            </ul>
+            <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65, marginTop: "var(--space-4)" }}>
+              📖 <strong>Complete troubleshooting guide:</strong>{" "}
+              <Link href="https://github.com/Joshanihub/SkillOS/blob/main/MCP-SETUP.md#troubleshooting" target="_blank" style={{ color: "var(--accent)", fontWeight: 600, textDecoration: "underline" }}>
+                MCP-SETUP.md → Troubleshooting
+              </Link>
             </p>
           </div>
 

@@ -565,24 +565,21 @@ const CLIENT_INFO: Record<
 > = {
   claude: {
     label: "Claude Desktop",
-    configPath: "~/Library/Application Support/Claude/claude_desktop_config.json",
-    config: `{
-  <span class="${styles.configKey}">"mcpServers"</span>: {
-    <span class="${styles.configKey}">"SkillOS Labs Inc"</span>: {
-      <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
-    }
-  }
-}`,
+    configPath: "Settings → Connectors → Add Custom Connector",
+    config: `<span class="${styles.configKey}">URL</span>: <span class="${styles.configStr}">https://founderskillos.xyz/api/mcp</span>
+<span class="${styles.configKey}">Authentication</span>: <span class="${styles.configStr}">Sign in when needed</span>
+<span class="${styles.configKey}">Provider</span>: <span class="${styles.configStr}">SkillOS Labs Inc</span>`,
   },
   antigravity: {
     label: "Antigravity / Gemini",
     configPath: "~/.gemini/antigravity-ide/mcp_config.json",
     config: `{
   <span class="${styles.configKey}">"mcpServers"</span>: {
-    <span class="${styles.configKey}">"SkillOS Labs Inc"</span>: {
-      <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+    <span class="${styles.configKey}">"skillos"</span>: {
+      <span class="${styles.configKey}">"url"</span>: <span class="${styles.configStr}">"https://founderskillos.xyz/api/mcp"</span>,
+      <span class="${styles.configKey}">"headers"</span>: {
+        <span class="${styles.configKey}">"Authorization"</span>: <span class="${styles.configStr}">"Bearer \${env:SKILLOS_API_KEY}"</span>
+      }
     }
   }
 }`,
@@ -592,9 +589,11 @@ const CLIENT_INFO: Record<
     configPath: "~/.cursor/mcp.json",
     config: `{
   <span class="${styles.configKey}">"mcpServers"</span>: {
-    <span class="${styles.configKey}">"SkillOS Labs Inc"</span>: {
-      <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+    <span class="${styles.configKey}">"skillos"</span>: {
+      <span class="${styles.configKey}">"url"</span>: <span class="${styles.configStr}">"https://founderskillos.xyz/api/mcp"</span>,
+      <span class="${styles.configKey}">"headers"</span>: {
+        <span class="${styles.configKey}">"Authorization"</span>: <span class="${styles.configStr}">"Bearer \${env:SKILLOS_API_KEY}"</span>
+      }
     }
   }
 }`,
@@ -604,9 +603,11 @@ const CLIENT_INFO: Record<
     configPath: "~/.codeium/windsurf/mcp_config.json",
     config: `{
   <span class="${styles.configKey}">"mcpServers"</span>: {
-    <span class="${styles.configKey}">"SkillOS Labs Inc"</span>: {
-      <span class="${styles.configKey}">"command"</span>: <span class="${styles.configStr}">"npx"</span>,
-      <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+    <span class="${styles.configKey}">"skillos"</span>: {
+      <span class="${styles.configKey}">"serverUrl"</span>: <span class="${styles.configStr}">"https://founderskillos.xyz/api/mcp"</span>,
+      <span class="${styles.configKey}">"headers"</span>: {
+        <span class="${styles.configKey}">"Authorization"</span>: <span class="${styles.configStr}">"Bearer \${env:SKILLOS_API_KEY}"</span>
+      }
     }
   }
 }`,
@@ -616,10 +617,10 @@ const CLIENT_INFO: Record<
     configPath: "~/.config/zed/settings.json",
     config: `{
   <span class="${styles.configKey}">"context_servers"</span>: {
-    <span class="${styles.configKey}">"SkillOS Labs Inc"</span>: {
-      <span class="${styles.configKey}">"command"</span>: {
-        <span class="${styles.configKey}">"path"</span>: <span class="${styles.configStr}">"npx"</span>,
-        <span class="${styles.configKey}">"args"</span>: [<span class="${styles.configStr}">"-y"</span>, <span class="${styles.configStr}">"skillos-cli"</span>, <span class="${styles.configStr}">"serve"</span>]
+    <span class="${styles.configKey}">"skillos"</span>: {
+      <span class="${styles.configKey}">"url"</span>: <span class="${styles.configStr}">"https://founderskillos.xyz/api/mcp"</span>,
+      <span class="${styles.configKey}">"headers"</span>: {
+        <span class="${styles.configKey}">"Authorization"</span>: <span class="${styles.configStr}">"Bearer \${env:SKILLOS_API_KEY}"</span>
       }
     }
   }
@@ -637,9 +638,11 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
         className={styles.stepDesc}
         style={{ marginBottom: "var(--space-6)" }}
       >
-        The SkillOS Labs Inc CLI auto-detects your installed AI clients and writes the
-        correct MCP config. Pick your client below to see what happens under
-        the hood.
+        SkillOS now uses a remote API that requires authentication. First, get your API key from{" "}
+        <a href="https://founderskillos.xyz/dashboard/api-keys" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)", textDecoration: "underline" }}>
+          founderskillos.xyz/dashboard/api-keys
+        </a>,
+        then set the SKILLOS_API_KEY environment variable. Pick your client below to see the correct configuration.
       </p>
 
       {/* Auto-install path */}

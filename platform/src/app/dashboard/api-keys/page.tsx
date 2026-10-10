@@ -137,28 +137,33 @@ export default async function ApiKeysPage() {
         )}
       </div>
 
-      {/* MCP Config */}
+      {/* MCP Configuration */}
       <div className="card">
         <h2 style={{ fontSize: "var(--text-base)", marginBottom: "var(--space-4)" }}>MCP Configuration</h2>
         <p style={{ fontSize: "var(--text-sm)", marginBottom: "var(--space-4)" }}>
-          Add this to your AI client's MCP configuration (Antigravity, Claude Desktop, Cursor, Zed, Windsurf, etc.):
+          Add this to your AI client's MCP configuration. Replace <code style={{ background: "var(--surface-2)", padding: "2px 6px", borderRadius: 4 }}>YOUR_API_KEY</code> with your actual key:
         </p>
         <div className="code-block" style={{ marginBottom: "var(--space-4)", fontSize: "var(--text-xs)" }}>
           <pre style={{ margin: 0 }}>{`{
   "mcpServers": {
-    "SkillOS Labs Inc": {
-      "command": "npx",
-      "args": ["-y", "skillos-cli", "serve"],
-      "env": {
-        "PLATFORM_API_URL": "https://founderskillos.xyz",
-        "SKILLOS_API_KEY": "sk-os_your_key_here"
+    "skillos": {
+      "url": "https://founderskillos.xyz/api/mcp",
+      "headers": {
+        "Authorization": "Bearer \${env:SKILLOS_API_KEY}"
       }
     }
   }
 }`}</pre>
         </div>
+        <p style={{ fontSize: "var(--text-sm)", marginBottom: "var(--space-3)", padding: "var(--space-3)", background: "rgba(232,96,31,0.08)", borderRadius: "var(--radius-md)", border: "1px solid rgba(232,96,31,0.2)" }}>
+          <strong>Important:</strong> Set the SKILLOS_API_KEY environment variable before starting your AI client:
+          <br />
+          <code style={{ display: "block", marginTop: "var(--space-2)", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)" }}>
+            export SKILLOS_API_KEY="sk-os_your_key_here"
+          </code>
+        </p>
         <p style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", margin: 0 }}>
-          Keep this secret in your local environment or an approved secret manager. Never commit it to source control. · <Link href="/connectors">View connector setup</Link>
+          See <Link href="https://github.com/Joshanihub/SkillOS/blob/main/MCP-SETUP.md" target="_blank" style={{ color: "var(--accent)", textDecoration: "underline" }}>MCP-SETUP.md</Link> for client-specific setup instructions and troubleshooting. · <Link href="/connectors">View connector setup</Link>
         </p>
       </div>
     </div>

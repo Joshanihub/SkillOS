@@ -28,29 +28,24 @@ const IDE_CONFIGS: Record<
   }
 > = {
   claude: {
-    name: "Claude Desktop",
-    filename: "claude_desktop_config.json",
+    name: "Claude Desktop (Remote Connector)",
+    filename: "Add via Settings UI",
     paths: {
-      mac: "~/Library/Application Support/Claude/claude_desktop_config.json",
-      win: "%APPDATA%\\Claude\\claude_desktop_config.json",
-      linux: "~/.config/Claude/claude_desktop_config.json",
+      mac: "Settings → Connectors → Add Custom Connector",
+      win: "Settings → Connectors → Add Custom Connector",
+      linux: "Settings → Connectors → Add Custom Connector",
     },
     config: {
-      mcpServers: {
-        skillos: {
-          command: "npx",
-          args: ["-y", "skillos-cli@latest", "serve"],
-          env: {
-            SKILLOS_API_KEY: "YOUR_SKILLOS_API_KEY",
-          },
-        },
-      },
+      url: "https://founderskillos.xyz/api/mcp",
+      authentication: "Sign in when needed",
+      provider: "SkillOS Labs Inc",
     },
     instructions: [
-      "Open Claude Desktop settings and click 'Developer' or open the config file location.",
-      "Paste the configuration JSON inside the existing mcpServers block.",
-      "Replace YOUR_SKILLOS_API_KEY with your key from the SkillOS Dashboard.",
-      "Restart Claude Desktop. The hammer/tool icon in the chat prompt will show SkillOS tools.",
+      "Open Claude Desktop → Settings → Connectors",
+      "Click 'Add Custom Connector'",
+      "Enter URL: https://founderskillos.xyz/api/mcp",
+      "Set authentication to 'Sign in when needed' or configure OAuth",
+      "Claude Desktop will handle authentication automatically",
     ],
   },
   cursor: {
@@ -64,23 +59,23 @@ const IDE_CONFIGS: Record<
     config: {
       mcpServers: {
         skillos: {
-          command: "npx",
-          args: ["-y", "skillos-cli@latest", "serve"],
-          env: {
-            SKILLOS_API_KEY: "YOUR_SKILLOS_API_KEY",
+          url: "https://founderskillos.xyz/api/mcp",
+          headers: {
+            Authorization: "Bearer ${env:SKILLOS_API_KEY}",
           },
         },
       },
     },
     instructions: [
-      "Open Cursor Settings > Features > MCP.",
-      "Click 'Add New MCP Server' or edit the .cursor/mcp.json file.",
-      "Set name to 'skillos', type to 'command', and enter 'npx -y skillos-cli@latest serve'.",
-      "Cursor will detect all active tools and verify the handshake automatically.",
+      "Set environment variable: SKILLOS_API_KEY=your_api_key_here",
+      "Open Cursor Settings > Features > MCP or edit .cursor/mcp.json",
+      "Add the skillos server configuration as shown above",
+      "Restart Cursor - the MCP connection will authenticate automatically",
+      "Note: Cursor uses ${env:VAR_NAME} syntax for environment variables",
     ],
   },
   antigravity: {
-    name: "Google DeepMind Antigravity / Gemini CLI",
+    name: "Google Antigravity / Gemini CLI",
     filename: "mcp_config.json",
     paths: {
       mac: "~/.gemini/antigravity-ide/mcp_config.json",
@@ -90,20 +85,24 @@ const IDE_CONFIGS: Record<
     config: {
       mcpServers: {
         skillos: {
-          command: "npx",
-          args: ["-y", "skillos-cli@latest", "serve"],
+          url: "https://founderskillos.xyz/api/mcp",
+          headers: {
+            Authorization: "Bearer ${env:SKILLOS_API_KEY}",
+          },
         },
       },
     },
     instructions: [
-      "Locate your Antigravity configuration directory.",
-      "Add 'skillos' under the 'mcpServers' object in mcp_config.json.",
-      "SkillOS skills and connectors will be automatically accessible during agentic loops.",
+      "Set environment variable: SKILLOS_API_KEY=your_api_key_here",
+      "Locate your Antigravity configuration directory",
+      "Add 'skillos' under the 'mcpServers' object in mcp_config.json",
+      "Restart Antigravity - SkillOS tools will be available in agentic loops",
+      "Note: Antigravity uses ${env:VAR_NAME} syntax for environment variables",
     ],
   },
   windsurf: {
-    name: "Windsurf",
-    filename: "~/.codeium/windsurf/mcp_config.json",
+    name: "Windsurf / Devin Desktop",
+    filename: "mcp_config.json",
     paths: {
       mac: "~/.codeium/windsurf/mcp_config.json",
       win: "%USERPROFILE%\\.codeium\\windsurf\\mcp_config.json",
@@ -112,19 +111,23 @@ const IDE_CONFIGS: Record<
     config: {
       mcpServers: {
         skillos: {
-          command: "npx",
-          args: ["-y", "skillos-cli@latest", "serve"],
+          serverUrl: "https://founderskillos.xyz/api/mcp",
+          headers: {
+            Authorization: "Bearer ${env:SKILLOS_API_KEY}",
+          },
         },
       },
     },
     instructions: [
-      "Open Windsurf Cascade settings > MCP Plugins.",
-      "Paste the configuration into mcp_config.json.",
-      "Restart Windsurf to refresh the Cascade tool registry.",
+      "Set environment variable: SKILLOS_API_KEY=your_api_key_here",
+      "Open Windsurf settings and locate mcp_config.json",
+      "Add the skillos server configuration (Windsurf uses 'serverUrl' not 'url')",
+      "Restart Windsurf to refresh the Cascade tool registry",
+      "Note: Windsurf uses ${env:VAR_NAME} syntax for environment variables",
     ],
   },
   zed: {
-    name: "Zed",
+    name: "Zed Editor",
     filename: "settings.json",
     paths: {
       mac: "~/.config/zed/settings.json",
@@ -134,53 +137,68 @@ const IDE_CONFIGS: Record<
     config: {
       context_servers: {
         skillos: {
-          command: {
-            path: "npx",
-            args: ["-y", "skillos-cli@latest", "serve"],
+          url: "https://founderskillos.xyz/api/mcp",
+          headers: {
+            Authorization: "Bearer ${env:SKILLOS_API_KEY}",
           },
         },
       },
     },
     instructions: [
-      "Open Zed Settings (Cmd/Ctrl + ,) to edit settings.json.",
-      "Add the 'context_servers' configuration as shown above.",
-      "Zed Assistant will now provide access to SkillOS context.",
+      "Set environment variable: SKILLOS_API_KEY=your_api_key_here",
+      "Open Zed Settings (Cmd/Ctrl + ,) to edit settings.json",
+      "Add the 'context_servers' configuration as shown above",
+      "Zed Assistant will authenticate and provide access to SkillOS tools",
+      "Note: Zed uses ${env:VAR_NAME} syntax for environment variables",
     ],
   },
   vscode: {
-    name: "VS Code (Claude Dev / Roo Code)",
-    filename: ".vscode/settings.json",
+    name: "VS Code",
+    filename: ".vscode/mcp.json",
     paths: {
-      mac: "~/Library/Application Support/Code/User/globalStorage/...",
-      win: "%APPDATA%\\Code\\User\\...",
-      linux: "~/.config/Code/User/...",
+      mac: ".vscode/mcp.json (workspace) or user profile mcp.json",
+      win: ".vscode\\mcp.json (workspace) or user profile mcp.json",
+      linux: ".vscode/mcp.json (workspace) or user profile mcp.json",
     },
     config: {
-      mcpServers: {
+      inputs: [
+        {
+          type: "promptString",
+          id: "skillos-api-key",
+          description: "SkillOS API Key",
+          password: true,
+        },
+      ],
+      servers: {
         skillos: {
-          command: "npx",
-          args: ["-y", "skillos-cli@latest", "serve"],
+          type: "http",
+          url: "https://founderskillos.xyz/api/mcp",
+          headers: {
+            Authorization: "Bearer ${input:skillos-api-key}",
+          },
         },
       },
     },
     instructions: [
-      "Open your extension's MCP configuration tab (e.g. Roo Code / Cline settings).",
-      "Add the 'skillos' server command.",
-      "Verify connected status in the extension panel.",
+      "Open Command Palette → MCP: Open User Configuration",
+      "Add the servers configuration as shown above",
+      "VS Code uses 'servers' not 'mcpServers' and includes an inputs section",
+      "VS Code will securely prompt for your API key on first connection",
+      "Alternatively, use ${env:SKILLOS_API_KEY} instead of ${input:skillos-api-key}",
     ],
   },
   remote: {
-    name: "Remote SSE Server",
-    filename: "HTTP SSE Endpoint",
+    name: "Remote HTTP (Any Client)",
+    filename: "Generic MCP Config",
     paths: {
-      mac: "https://api.skillos.org/mcp/sse",
-      win: "https://api.skillos.org/mcp/sse",
-      linux: "https://api.skillos.org/mcp/sse",
+      mac: "https://founderskillos.xyz/api/mcp",
+      win: "https://founderskillos.xyz/api/mcp",
+      linux: "https://founderskillos.xyz/api/mcp",
     },
     config: {
       mcpServers: {
         skillos: {
-          url: "https://api.skillos.org/mcp/sse",
+          url: "https://founderskillos.xyz/api/mcp",
           headers: {
             Authorization: "Bearer YOUR_SKILLOS_API_KEY",
           },
@@ -188,9 +206,11 @@ const IDE_CONFIGS: Record<
       },
     },
     instructions: [
-      "Use this configuration if your client supports remote HTTP Server-Sent Events (SSE).",
-      "Include your SkillOS Bearer API Key in the Authorization header.",
-      "No local Node.js or NPX runtime required.",
+      "Use this configuration for any MCP client that supports remote HTTP",
+      "Replace YOUR_SKILLOS_API_KEY with your actual API key",
+      "Or use environment variable syntax: ${env:SKILLOS_API_KEY}",
+      "No local Node.js or NPX runtime required - connects directly to SkillOS cloud",
+      "Full 45+ tools available via authenticated API",
     ],
   },
 };

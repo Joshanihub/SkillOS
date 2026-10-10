@@ -1,7 +1,10 @@
 {
   "mcpServers": {
     "skillos": {
-      "url": "https://founderskillos.xyz/api/mcp"
+      "url": "https://founderskillos.xyz/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:SKILLOS_API_KEY}"
+      }
     }
   }
 }
