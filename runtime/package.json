@@ -1,8 +1,8 @@
 {
   "name": "skillos-mcp-server",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "mcpName": "io.github.Joshanihub/skillos-mcp-server",
-  "description": "SkillOS Labs Inc MCP Runtime — exposes the SkillOS Labs Inc skill registry as activatable MCP tools",
+  "description": "SkillOS Labs Inc MCP Runtime — exposes the SkillOS Labs Inc skill registry as activatable MCP tools mcprush.com-claim-skillos-mcp-031f8018b51c6bd5db53c819",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
