@@ -10,6 +10,12 @@ interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  epistemicStatus?: "verified" | "contextual" | "celebration";
+  actions?: Array<{
+    id: string;
+    label: string;
+    url?: string;
+  }>;
 }
 
 interface SkillOSAssistantProps {
@@ -22,6 +28,9 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [shouldAutoScroll, setShouldAutoScroll] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("Ready");
+  const [activeStreamingId, setActiveStreamingId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -30,8 +39,13 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
   };
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    // Only auto-scroll when explicitly enabled (after user interaction)
+    if (shouldAutoScroll && messages.length > 0) {
+      console.log('[SkillOS Assistant] Auto-scrolling to bottom');
+      scrollToBottom();
+      setShouldAutoScroll(false);
+    }
+  }, [messages, shouldAutoScroll]);
 
   useEffect(() => {
     if (isOpen && inputRef.current) {
@@ -41,11 +55,15 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
 
   useEffect(() => {
     if (isOpen && messages.length === 0) {
+      // Add welcome message but don't trigger scroll
+      console.log('[SkillOS Assistant] Adding welcome message, scroll disabled');
       setMessages([{
         id: "welcome",
         role: "assistant",
         content: "👋 Hi! I'm your SkillOS Assistant. I can help you with onboarding, guide you through the platform, or answer any questions. What would you like to know?"
       }]);
+      // Explicitly set shouldAutoScroll to false for welcome message
+      setShouldAutoScroll(false);
     }
   }, [isOpen, messages.length]);
 
@@ -59,11 +77,19 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
     };
 
     setMessages(prev => [...prev, userMessage]);
+    setShouldAutoScroll(true); // Enable scroll for user message
     const userQuery = input.trim();
     setInput("");
     setIsLoading(true);
+    setStatusMessage("Thinking about your question...");
+
+    // Create placeholder for assistant response with streaming
+    const assistantMsgId = `assistant_${Date.now()}`;
+    setActiveStreamingId(assistantMsgId);
 
     try {
+      setStatusMessage("Searching SkillOS knowledge...");
+
       // Call the actual API endpoint
       const response = await fetch("/api/skillos-assistant", {
         method: "POST",
@@ -89,28 +115,35 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
         throw new Error(`API error: ${response.status}`);
       }
 
+      setStatusMessage("Writing response...");
       const data = await response.json();
 
       const assistantResponse: ChatMessage = {
-        id: `assistant_${Date.now()}`,
+        id: assistantMsgId,
         role: "assistant",
-        content: data.answer || "I'm here to help! Ask me anything about SkillOS."
+        content: data.answer || "I'm here to help! Ask me anything about SkillOS.",
+        epistemicStatus: data.epistemicStatus || "verified"
       };
 
       setMessages(prev => [...prev, assistantResponse]);
+      setShouldAutoScroll(true); // Enable scroll for assistant response
     } catch (error) {
       console.error("Assistant API error:", error);
 
       // Fallback response if API fails
       const fallbackResponse: ChatMessage = {
-        id: `assistant_${Date.now()}`,
+        id: assistantMsgId,
         role: "assistant",
-        content: "I'm having trouble connecting right now. In the meantime, you can explore the steps below or ask me another question!"
+        content: "I'm having trouble connecting right now. In the meantime, you can explore the steps below or ask me another question!",
+        epistemicStatus: "contextual"
       };
 
       setMessages(prev => [...prev, fallbackResponse]);
+      setShouldAutoScroll(true); // Enable scroll for fallback response
     } finally {
       setIsLoading(false);
+      setActiveStreamingId(null);
+      setStatusMessage("Ready");
     }
   };
 
@@ -124,8 +157,10 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
     setMessages(prev => [...prev, {
       id: `complete_${Date.now()}`,
       role: "assistant",
-      content: "🎉 Awesome! Step completed! Keep up the great work!"
+      content: "🎉 Awesome! Step completed! Keep up the great work!",
+      epistemicStatus: "celebration"
     }]);
+    setShouldAutoScroll(true); // Enable scroll for completion message
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -182,44 +217,18 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
         </div>
       </div>
 
-      {/* Chat Body */}
-      <div className={styles.chatBody}>
-        {/* Messages */}
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`${styles.messageContainer} ${msg.role === "user" ? styles.userContainer : styles.assistantContainer
-              }`}
-          >
-            <div className={`${styles.messageBubble} ${msg.role === "user" ? styles.userBubble : styles.assistantBubble
-              }`}>
-              {msg.content}
-            </div>
+      {/* Unified Scroll Container */}
+      <div className={styles.scrollContainer}>
+        {/* Onboarding Checklist Section */}
+        <div className={styles.checklistSection}>
+          <div className={styles.checklistHeader}>
+            <h3 className={styles.checklistTitle}>Your Onboarding Journey</h3>
+            <span className={styles.checklistProgress}>
+              {state.steps.filter(s => s.completed).length} / {state.steps.length}
+            </span>
           </div>
-        ))}
 
-        {isLoading && (
-          <div className={`${styles.messageContainer} ${styles.assistantContainer}`}>
-            <div className={`${styles.messageBubble} ${styles.assistantBubble}`}>
-              <span className={styles.streamingCursor} aria-hidden="true" />
-            </div>
-          </div>
-        )}
-
-        <div ref={messagesEndRef} />
-
-        {/* Onboarding Steps - Always Visible and Clickable */}
-        <div style={{ marginTop: "var(--space-4)", marginBottom: "var(--space-20)" }}>
-          <h3 style={{
-            fontSize: "var(--text-sm)",
-            fontWeight: 600,
-            marginBottom: "var(--space-3)",
-            color: "var(--text-secondary)"
-          }}>
-            Your Onboarding Journey
-          </h3>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+          <div className={styles.checklistCards}>
             {state.steps.map((step) => {
               const targetRoute = stepRoutes[step.id] || "/dashboard";
               const isCompleted = step.completed;
@@ -227,49 +236,27 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
               return (
                 <div
                   key={step.id}
-                  style={{
-                    padding: "var(--space-3)",
-                    background: isCompleted
-                      ? "rgba(34, 197, 94, 0.1)"
-                      : "var(--surface-secondary)",
-                    borderRadius: "var(--radius-md)",
-                    border: "1px solid",
-                    borderColor: isCompleted
-                      ? "rgba(34, 197, 94, 0.3)"
-                      : "var(--border-secondary)",
-                    transition: "all 0.2s ease"
-                  }}
+                  className={`${styles.stepCard} ${isCompleted ? styles.stepCardCompleted : ""}`}
                 >
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-2)" }}>
+                  <div className={styles.stepCardContent}>
                     {/* Status Icon */}
                     {isCompleted ? (
-                      <CheckCircle size={20} weight="fill" style={{ color: "var(--success)", flexShrink: 0, marginTop: 2 }} />
+                      <CheckCircle size={20} weight="fill" className={styles.stepIconCompleted} />
                     ) : (
-                      <Circle size={20} weight="regular" style={{ color: "var(--text-tertiary)", flexShrink: 0, marginTop: 2 }} />
+                      <Circle size={20} weight="regular" className={styles.stepIconPending} />
                     )}
 
                     {/* Step Content */}
-                    <div style={{ flex: 1 }}>
-                      <div style={{
-                        fontSize: "var(--text-sm)",
-                        fontWeight: 600,
-                        marginBottom: "var(--space-1)",
-                        color: isCompleted ? "var(--text-secondary)" : "var(--text-primary)",
-                        textDecoration: isCompleted ? "line-through" : "none"
-                      }}>
+                    <div className={styles.stepTextContent}>
+                      <div className={`${styles.stepTitle} ${isCompleted ? styles.stepTitleCompleted : ""}`}>
                         {step.title}
                       </div>
-                      <div style={{
-                        fontSize: "var(--text-xs)",
-                        color: "var(--text-secondary)",
-                        marginBottom: "var(--space-2)"
-                      }}>
+                      <div className={styles.stepDescription}>
                         {step.description}
                       </div>
 
                       {/* Action Buttons */}
-                      <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-                        {/* Navigate Link - Always Available */}
+                      <div className={styles.stepActions}>
                         <Link
                           href={targetRoute}
                           onClick={() => {
@@ -279,60 +266,18 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
                               role: "assistant",
                               content: `Opening **${step.title}**. Good luck!`
                             }]);
+                            setShouldAutoScroll(true); // Enable scroll for navigation message
                           }}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "var(--space-1)",
-                            padding: "var(--space-1) var(--space-2)",
-                            fontSize: "var(--text-xs)",
-                            fontWeight: 500,
-                            color: "var(--accent)",
-                            background: "var(--surface-primary)",
-                            border: "1px solid var(--accent)",
-                            borderRadius: "var(--radius-sm)",
-                            textDecoration: "none",
-                            transition: "all 0.2s ease"
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.background = "var(--accent)";
-                            e.currentTarget.style.color = "white";
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.background = "var(--surface-primary)";
-                            e.currentTarget.style.color = "var(--accent)";
-                          }}
+                          className={styles.stepActionLink}
                         >
                           Go to step
                           <ArrowRight size={12} />
                         </Link>
 
-                        {/* Mark Complete Button - Only if Not Completed */}
                         {!isCompleted && (
                           <button
                             onClick={(e) => handleMarkComplete(step.id, e)}
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "var(--space-1)",
-                              padding: "var(--space-1) var(--space-2)",
-                              fontSize: "var(--text-xs)",
-                              fontWeight: 500,
-                              color: "var(--success)",
-                              background: "var(--surface-primary)",
-                              border: "1px solid var(--success)",
-                              borderRadius: "var(--radius-sm)",
-                              cursor: "pointer",
-                              transition: "all 0.2s ease"
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.background = "var(--success)";
-                              e.currentTarget.style.color = "white";
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.background = "var(--surface-primary)";
-                              e.currentTarget.style.color = "var(--success)";
-                            }}
+                            className={styles.stepActionComplete}
                           >
                             <CheckCircle size={12} />
                             Mark complete
@@ -348,23 +293,77 @@ export function SkillOSAssistant({ isOpen, onClose }: SkillOSAssistantProps) {
 
           {/* Graduation Message */}
           {state.isGraduated && (
-            <div style={{
-              marginTop: "var(--space-4)",
-              padding: "var(--space-4)",
-              background: "linear-gradient(135deg, rgba(34, 197, 94, 0.1) 0%, var(--surface-secondary) 100%)",
-              borderRadius: "var(--radius-lg)",
-              border: "1px solid rgba(34, 197, 94, 0.3)",
-              textAlign: "center"
-            }}>
-              <div style={{ fontSize: "2rem", marginBottom: "var(--space-2)" }}>🎉</div>
-              <div style={{ fontSize: "var(--text-base)", fontWeight: 600, marginBottom: "var(--space-1)", color: "var(--text-primary)" }}>
-                Congratulations!
-              </div>
-              <div style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+            <div className={styles.graduationBanner}>
+              <div className={styles.graduationEmoji}>🎉</div>
+              <div className={styles.graduationTitle}>Congratulations!</div>
+              <div className={styles.graduationText}>
                 You've completed the onboarding. You're ready to use SkillOS!
               </div>
             </div>
           )}
+        </div>
+
+        {/* Chat Section Divider */}
+        <div className={styles.chatDivider}>
+          <span className={styles.chatDividerText}>Chat with Assistant</span>
+        </div>
+
+        {/* Chat Messages - Flows Naturally Below Checklist */}
+        <div className={styles.chatSection}>
+          {messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`${styles.messageContainer} ${msg.role === "user" ? styles.userContainer : styles.assistantContainer}`}
+            >
+              {/* Epistemic Status Badge for Assistant Messages */}
+              {msg.role === "assistant" && msg.epistemicStatus && (
+                <div className={styles.provenanceChip}>
+                  {msg.epistemicStatus === "verified" && (
+                    <>
+                      <CheckCircle size={11} weight="fill" style={{ color: "var(--accent)" }} />
+                      <span>Verified SkillOS guidance</span>
+                    </>
+                  )}
+                  {msg.epistemicStatus === "celebration" && (
+                    <>
+                      <CheckCircle size={11} weight="fill" style={{ color: "var(--success)" }} />
+                      <span>Progress update</span>
+                    </>
+                  )}
+                  {msg.epistemicStatus === "contextual" && (
+                    <>
+                      <Sparkle size={11} style={{ color: "var(--text-tertiary)" }} />
+                      <span>Contextual help</span>
+                    </>
+                  )}
+                </div>
+              )}
+
+              <div className={`${styles.messageBubble} ${msg.role === "user" ? styles.userBubble : styles.assistantBubble}`}>
+                {msg.content}
+                {msg.id === activeStreamingId && (
+                  <span className={styles.streamingCursor} aria-hidden="true" />
+                )}
+              </div>
+            </div>
+          ))}
+
+          {/* Activity Indicator - Shows while loading */}
+          {isLoading && (
+            <div className={`${styles.messageContainer} ${styles.assistantContainer}`}>
+              <div className={styles.activityIndicator} role="status">
+                <div className={styles.activityOrb} />
+                <div className={styles.activityDots}>
+                  <span className={styles.statusDot} />
+                  <span className={styles.statusDot} />
+                  <span className={styles.statusDot} />
+                </div>
+                <span className={styles.activityText}>{statusMessage}</span>
+              </div>
+            </div>
+          )}
+
+          <div ref={messagesEndRef} />
         </div>
       </div>
 

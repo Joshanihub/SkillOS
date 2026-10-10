@@ -42,6 +42,7 @@ build/
 .next/
 out/
 *.tsbuildinfo
+next-env.d.ts
 
 ### Prisma / SQLite (dev only — never commit real DB) ###
 *.db
