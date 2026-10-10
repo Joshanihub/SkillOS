@@ -28,7 +28,7 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
     "skillos": {
       "url": "https://founderskillos.xyz/api/mcp",
       "headers": {
-        "Authorization": "Bearer ''${env:SKILLOS_API_KEY}"
+        "Authorization": "Bearer \${env:SKILLOS_API_KEY}"
       }
     }
   }
@@ -43,7 +43,7 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
       "type": "http",
       "url": "https://founderskillos.xyz/api/mcp",
       "headers": {
-        "Authorization": "Bearer ''${SKILLOS_API_KEY}"
+        "Authorization": "Bearer \${SKILLOS_API_KEY}"
       }
     }
   }
@@ -66,7 +66,7 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
       "type": "http",
       "url": "https://founderskillos.xyz/api/mcp",
       "headers": {
-        "Authorization": "Bearer ''${input:skillos-api-key}"
+        "Authorization": "Bearer \${input:skillos-api-key}"
       }
     }
   }
@@ -80,7 +80,7 @@ const CLIENTS: Array<{ name: string; path: string; config: string }> = [
     "skillos": {
       "serverUrl": "https://founderskillos.xyz/api/mcp",
       "headers": {
-        "Authorization": "Bearer ''${env:SKILLOS_API_KEY}"
+        "Authorization": "Bearer \${env:SKILLOS_API_KEY}"
       }
     }
   }
@@ -126,10 +126,10 @@ export default function McpIntegrationPage() {
                 <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65, marginBottom: "var(--space-3)" }}>
                   The SkillOS MCP server requires API key authentication. Most default configurations don''t include the authorization header, causing 403 errors.
                 </p>
-                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65" }}>
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65 }}>
                   📖 <strong>Complete setup guide with troubleshooting:</strong>{" "}
-                  <Link 
-                    href="https://github.com/Joshanihub/SkillOS/blob/main/MCP-SETUP.md" 
+                  <Link
+                    href="https://github.com/Joshanihub/SkillOS/blob/main/MCP-SETUP.md"
                     target="_blank"
                     style={{ color: "var(--accent)", fontWeight: 600, textDecoration: "underline" }}
                   >
@@ -140,7 +140,7 @@ export default function McpIntegrationPage() {
             </div>
           </div>
         </div>
-      </section>
+      </section >
 
       <section style={{ padding: "var(--space-14) 0 var(--space-24)" }}>
         <div className="container">
@@ -164,9 +164,9 @@ export default function McpIntegrationPage() {
                 <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-3)" }}>Set Environment Variable</h3>
                 <div style={{ background: "#0F1117", borderRadius: "var(--radius-md)", overflow: "hidden", border: "1px solid rgba(255,255,255,0.07)", marginTop: "var(--space-3)" }}>
                   <pre style={{ padding: "var(--space-4)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0", lineHeight: 1.7, margin: 0, overflowX: "auto" }}>{`# Windows (PowerShell)
-''$env:SKILLOS_API_KEY = "sk-os_YOUR_KEY_HERE"
+$env:SKILLOS_API_KEY = "sk-os_YOUR_KEY_HERE"
 
-# macOS/Linux
+# macOS / Linux
 export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
                 </div>
               </div>
@@ -177,7 +177,7 @@ export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
                 <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65, marginBottom: "var(--space-3)" }}>
                   Add the SkillOS server configuration to your AI client''s MCP config file (see examples below).
                 </p>
-                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65" }}>
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65 }}>
                   ⚠️ <strong>Important:</strong> Each client uses different variable syntax. See the{" "}
                   <Link href="https://github.com/Joshanihub/SkillOS/blob/main/MCP-SETUP.md" target="_blank" style={{ color: "var(--accent)", fontWeight: 600 }}>
                     complete setup guide
@@ -197,7 +197,7 @@ export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
             </p>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
               All requests require authentication via <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>Authorization: Bearer sk-os_...</code> header.
-              MCP clients reference the API key using environment variable syntax (e.g., <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>''${env:SKILLOS_API_KEY}</code> in Cursor).
+              MCP clients reference the API key using environment variable syntax (e.g., <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>\${`{env:SKILLOS_API_KEY}`}</code> in Cursor).
             </p>
 
             {/* Handshake sequence */}
@@ -222,7 +222,7 @@ export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
 ← Server responds: Full SDS system prompt + metadata
 
 Status codes:
-  200 OK        - Request succeeded
+  200 OK       - Request succeeded
   401/403      - Missing or invalid API key (see MCP-SETUP.md)
   429          - Rate limit exceeded
   500          - Internal server error`}
@@ -323,7 +323,7 @@ Status codes:
             </Link>
           </div>
         </div>
-      </section>
-    </div>
+      </section >
+    </div >
   );
 }
