@@ -1,0 +1,70 @@
+# Skill Manifest v2 - Security Principles
+# Machine-readable policy companion to security-principles-v1.0.0.md
+
+manifestVersion: "1.0.0"
+skillName: "security_principles"
+skillVersion: "1.0.0"
+description: "Policy manifest for Security Principles - enforces least-privilege, boundary validation, and threat modeling"
+
+inputs:
+  - architecture.read
+  - network.topology.read
+  - security_policy.read
+
+allowedActions:
+  - architecture.evaluate
+  - threat_model.generate
+  - vulnerability.scan
+  - boundary.audit
+  - report.provide
+
+requiresApproval:
+  - security_gate.override
+  - vulnerability.waive
+  - boundary.modify
+
+prohibitedActions:
+  - exploit.execute
+  - secret.dump
+  - network.reconnaissance_external
+  - credential.forge
+
+evidenceRequirements:
+  requiredFields:
+    - capability
+    - resource
+    - outcome
+    - policyHash
+  retentionDays: 730
+  captureOutputs: true
+  captureInputs: false
+
+failurePolicy: "inconclusive_blocks_execution"
+
+resourceConstraints:
+  allowedTypes:
+    - threat_matrix
+    - source_code
+    - network_manifest
+  maxSize: 52428800
+  allowedExtensions:
+    - ts
+    - json
+    - md
+    - yaml
+
+limits:
+  maxCostPerExecution: 0.15
+  maxCostPerDay: 30.00
+  maxExecutionsPerHour: 250
+  maxExecutionsPerDay: 2500
+
+compliance:
+  dataResidency:
+    - KE
+    - EU
+    - US
+  certifications:
+    - SOC2_TYPE2
+  piiHandling: "prohibited"
+  encryptionRequired: true

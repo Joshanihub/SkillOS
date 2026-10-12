@@ -52,18 +52,108 @@ export function isAdminConfigVersioned(): boolean {
 }
 
 /**
- * Resolves the authoritative admin email.
+ * Resolves the authoritative set of admin emails.
  *
- * - If ADMIN_CONFIG_VERSION is set → use ADMIN_EMAIL env var exclusively.
- *   Returns null if ADMIN_EMAIL is not configured (fail-closed).
- * - If ADMIN_CONFIG_VERSION is NOT set → fall back to PRIMARY_ADMIN_EMAIL.
+ * Checks:
+ *   1. Encrypted vault secret: ADMIN_EMAILS_ENCRYPTED (AES-256-GCM format: iv:authTag:ciphertext, decrypted with ADMIN_VAULT_KEY)
+ *   2. Plaintext environment secret: ADMIN_EMAILS (JSON array or comma-separated) or ADMIN_EMAIL
+ *   3. If versioned (ADMIN_CONFIG_VERSION is set) and no secrets provided → returns empty set (fail-closed)
+ *   4. If unversioned bootstrap → falls back to [PRIMARY_ADMIN_EMAIL] (zero lockout guarantee today)
+ */
+export function resolveAdminEmails(): Set<string> {
+  const adminSet = new Set<string>();
+
+  // 1. Check for encrypted vault secret if configured
+  const encryptedPayload = process.env.ADMIN_EMAILS_ENCRYPTED?.trim();
+  const vaultKey = process.env.ADMIN_VAULT_KEY?.trim() || process.env.ENCRYPTION_KEY?.trim();
+
+  if (encryptedPayload && vaultKey) {
+    try {
+      const decrypted = decryptVaultSecret(encryptedPayload, vaultKey);
+      if (decrypted) {
+        parseEmailsIntoSet(decrypted, adminSet);
+      }
+    } catch (err) {
+      console.error("[admin-access] Failed to decrypt ADMIN_EMAILS_ENCRYPTED:", err);
+    }
+  }
+
+  // 2. Check for plaintext environment variables
+  const rawEmails = process.env.ADMIN_EMAILS?.trim() || process.env.ADMIN_EMAIL?.trim();
+  if (rawEmails) {
+    parseEmailsIntoSet(rawEmails, adminSet);
+  }
+
+  // 3. If admin configuration is versioned, strictly return whatever was parsed (fail-closed, no bootstrap default)
+  if (isAdminConfigVersioned()) {
+    return adminSet;
+  }
+
+  // 4. If nothing resolved from vault/env in bootstrap mode, fall back to hardcoded bootstrap default
+  if (adminSet.size === 0) {
+    const primary = normalizeEmail(PRIMARY_ADMIN_EMAIL);
+    if (primary) adminSet.add(primary);
+  }
+
+  return adminSet;
+}
+
+/** Helper to parse comma-separated or JSON list of emails into a Set */
+function parseEmailsIntoSet(raw: string, targetSet: Set<string>): void {
+  // Try parsing as JSON array
+  if (raw.startsWith("[") && raw.endsWith("]")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          const norm = normalizeEmail(item);
+          if (norm) targetSet.add(norm);
+        }
+        return;
+      }
+    } catch {
+      // Fall through to comma-separated parsing
+    }
+  }
+
+  // Comma or whitespace separated
+  for (const part of raw.split(/[,\s]+/)) {
+    const norm = normalizeEmail(part);
+    if (norm) targetSet.add(norm);
+  }
+}
+
+/**
+ * Decrypts an AES-256-GCM vault payload in format "ivHex:tagHex:cipherHex"
+ * using a 32-byte (64 hex character or raw base64) vault key.
+ */
+function decryptVaultSecret(payload: string, keyHex: string): string | null {
+  try {
+    const crypto = require("node:crypto");
+    const parts = payload.split(":");
+    if (parts.length !== 3) return null;
+    const [ivHex, tagHex, cipherHex] = parts;
+    const key = Buffer.from(keyHex.slice(0, 64), "hex");
+    if (key.length !== 32) return null;
+
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(ivHex, "hex"));
+    decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+    let decrypted = decipher.update(Buffer.from(cipherHex, "hex"), undefined, "utf8");
+    decrypted += decipher.final("utf8");
+    return decrypted;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the primary admin email (first email in resolved admin set).
+ * Maintained for backwards compatibility with single-email callers.
  */
 export function resolveAdminEmail(): string | null {
-  if (isAdminConfigVersioned()) {
-    const envEmail = process.env.ADMIN_EMAIL?.trim();
-    return envEmail || null; // fail-closed: no fallback once versioned
-  }
-  return process.env.ADMIN_EMAIL?.trim() || PRIMARY_ADMIN_EMAIL;
+  const emails = resolveAdminEmails();
+  const first = emails.values().next().value;
+  return first ?? null;
 }
 
 /**
@@ -139,10 +229,11 @@ export function isConfiguredAdminEmail(
 ): boolean {
   const normalized = normalizeEmail(email);
   if (!normalized) return false;
-  const target = configuredAdminEmail !== undefined
-    ? normalizeEmail(configuredAdminEmail)
-    : normalizeEmail(resolveAdminEmail());
-  return target !== null && normalized === target;
+  if (configuredAdminEmail !== undefined) {
+    const target = normalizeEmail(configuredAdminEmail);
+    return target !== null && normalized === target;
+  }
+  return resolveAdminEmails().has(normalized);
 }
 
 /**

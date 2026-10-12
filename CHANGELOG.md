@@ -8,6 +8,21 @@
 
 Format: newest entries at the top.
 
+## [v7.1.0] — 2026-10-13 · Key Vault Admin Secrets, Canonical Policy Bundles, Multi-Ecosystem Adapters & Conformance Engine
+
+### Enterprise Admin Vault & Decoupled Delegation Audit
+- **Key Vault Secret & Multi-Admin Allowlist (`ADMIN_EMAILS_ENCRYPTED`, `ADMIN_EMAILS`)** — Upgraded `admin-access.ts` to support AES-256-GCM encrypted secrets from enterprise key vaults and multi-admin allowlists, while retaining `PRIMARY_ADMIN_EMAIL = "joshnn25072002@gmail.com"` and handle `joshanihub` as the bootstrap zero-lockout baseline.
+- **Decoupled Delegation Exchange Audit (`/api/oauth/delegate`)** — Replaced `OAuthRefreshToken` overloading with dedicated `AdminAuditLog` records for RFC 8693 token exchanges, avoiding token-table lifecycle coupling.
+
+### The Five Governance Expansion Phases
+- **Phase 1: Dual Prose + Manifest Artifacts for Tier-0 Foundational Skills** — Created machine-readable `.manifest.yaml` policy companions for `alignment-guardian`, `codebase-audit-before-build`, `security-principles`, `software-architect`, and `systems-thinking`.
+- **Phase 2: Canonical Policy Bundles (`bundles.ts`)** — Implemented 4 canonical policy bundles (`code_review`, `creative_generation`, `research_intelligence`, `cloud_deployment`) with explicit capability sets, risk tiers, and quantitative constraints.
+- **Phase 3: Multi-Ecosystem Provider Adapters** — Published 3 additional passport-integrated adapters alongside GitHub: `CreativeAdapter` (multimodal asset generation), `CloudAdapter` (infrastructure and release actions), and `RegulatedWorkflowAdapter` (healthcare/fintech data sovereignty and PII compliance).
+- **Phase 4: Empirical Conformance Test Engine (`/api/conformance/run`)** — Deployed automated evaluation engine assessing tools and adapters across 5 sub-dimensions (`authentication`, `sideEffectDeclared`, `evidenceEmitted`, `unavailableHandled`, `policyDecisionRecorded`).
+- **Phase 5: Design Partner Risk Assessment & Onboarding (`/api/governance/design-partner`)** — Built targeted onboarding pipeline modeling institutional risks (`unauthorized_publish`, `overspend`, `data_disclosure`, `untraceable_action`) and emitting tailored mitigation profiles.
+
+---
+
 ## [v7.0.0] — 2026-10-13 · Agent Governance Plane (Phases C & D), Conformance Matrix & Zero-Deploy Admin Rotation
 
 ### Agent Governance Plane (Phase C & D)

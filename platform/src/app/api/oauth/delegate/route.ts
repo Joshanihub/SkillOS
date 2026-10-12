@@ -214,27 +214,36 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const sig = Buffer.from(signature).toString("base64url");
     const idToken = `${header}.${payload}.${sig}`;
 
-    // ── Record the delegation exchange for audit ──────────────────────────────
-    // Check if sub maps to a local user for foreign key constraint
+    // ── Decision Revisit: Decoupled Audit Record for Delegation Exchange ─────
+    // Record delegation exchange into AdminAuditLog to decouple delegation audit
+    // from OAuth refresh token lifecycle, preventing token table contention and
+    // schema impedance mismatch as enterprise multi-tenant delegation scales.
     const localUser = await prisma.user.findUnique({
       where: { id: claims.sub },
       select: { id: true },
     });
 
     if (localUser) {
-      await prisma.oAuthRefreshToken
+      await prisma.adminAuditLog
         .create({
           data: {
-            token: await sha256(idToken), // Store hash, not cleartext token
-            clientId: oauthClient.clientId,
-            userId: localUser.id,
-            scope: grantedScopes.join(" "),
-            expiresAt: new Date(expiresAt * 1000),
+            adminId: localUser.id,
+            action: "oauth.delegation_exchange",
+            targetType: "oauth_client",
+            targetId: oauthClient.clientId,
+            after: JSON.stringify({
+              exchangeId,
+              passportJti: claims.jti,
+              agentId: claims.agent.id,
+              audience,
+              scopes: grantedScopes,
+              tokenHash: await sha256(idToken),
+              expiresAt: new Date(expiresAt * 1000).toISOString(),
+            }),
           },
         })
         .catch((err) => {
-          // Non-fatal: log and continue. The token is still valid; only audit is affected.
-          console.error("[oauth/delegate] failed to record exchange:", err);
+          console.error("[oauth/delegate] failed to record delegation audit log:", err);
         });
     }
 
