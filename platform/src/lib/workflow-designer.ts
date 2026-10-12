@@ -41,9 +41,20 @@ export async function designWorkflow(input: {
       task: input.task,
       skillCatalog: input.catalog,
     }),
-    { temperature: 0, requireJson: true, model: input.model, feature: "workflow_design", userId: input.userId },
+    {
+      temperature: 0,
+      requireJson: true,
+      provider: input.model?.startsWith("gemini") ? "gemini" : (process.env.WORKFLOW_API_KEY ? "gemini" : undefined),
+      model: input.model,
+      feature: "workflow_design",
+      userId: input.userId,
+    },
   );
-  const parsedJson = JSON.parse(response.output) as unknown;
+  let rawOutput = response.output.trim();
+  if (rawOutput.startsWith("```")) {
+    rawOutput = rawOutput.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  }
+  const parsedJson = JSON.parse(rawOutput) as unknown;
   const parsedDesign = WorkflowDesignSchema.parse(parsedJson);
   const unknownSkill = parsedDesign.stages.find((stage) => !catalogNames.has(stage.skillName));
   if (unknownSkill) throw new Error(`The model selected an unknown skill: ${unknownSkill.skillName}.`);

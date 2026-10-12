@@ -397,7 +397,7 @@ jobs:
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   evidence-collection:
     runs-on: ubuntu-24.04
-    needs: [build-verification, test-suite, schema-validation, registry-compliance, mutation-testing]
+    needs: [security-audit, build-verification, test-suite, schema-validation, registry-compliance, mutation-testing]
     if: always()
     steps:
       - uses: actions/checkout@v4

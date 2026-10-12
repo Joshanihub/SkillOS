@@ -229,9 +229,13 @@ export class EgressPolicyBoundary {
         EgressPolicyBoundary.assertEgressAllowed(classification, destination);
 
         // Sanitize request metadata to prevent accidental prompt payload leakage
+        const sanitizedMetadata = this.sanitizeMetadata(request.metadata, classification);
         const sanitizedRequest: ModelRequest = {
           ...request,
-          metadata: this.sanitizeMetadata(request.metadata, classification),
+          metadata: {
+            ...(sanitizedMetadata || {}),
+            classification,
+          },
         };
 
         return adapter.execute(sanitizedRequest);

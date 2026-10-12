@@ -71,57 +71,88 @@ export class GeminiAdapter implements ModelAdapter {
       };
     }
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-      signal: request.signal ?? AbortSignal.timeout(60_000),
-    });
-
-    const data = (await response.json()) as {
-      error?: { code?: number; message?: string; status?: string };
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-        finishReason?: string;
-      }>;
-      usageMetadata?: {
-        promptTokenCount?: number;
-        candidatesTokenCount?: number;
-        totalTokenCount?: number;
-      };
-    };
-
-    if (!response.ok || data.error) {
-      const errMsg = data.error?.message || response.statusText;
-      const errCode = data.error?.code || response.status;
-      throw new Error(`Gemini API error (${errCode}): ${errMsg}`);
-    }
-
-    const candidate = data.candidates?.[0];
-    const textPart = candidate?.content?.parts?.find((p) => p.text !== undefined);
-    const content = textPart?.text ?? "";
-
-    if (!content && candidate?.finishReason !== "SAFETY") {
-      throw new Error("Gemini returned empty response content.");
-    }
-
-    const inputTokens = data.usageMetadata?.promptTokenCount ?? 0;
-    const outputTokens = data.usageMetadata?.candidatesTokenCount ?? 0;
-
-    return {
-      content,
-      tokensUsed: {
-        input: inputTokens,
-        output: outputTokens,
-        total: data.usageMetadata?.totalTokenCount ?? inputTokens + outputTokens,
-      },
+    const candidateModels = [
       model,
-      latencyMs: Date.now() - startTime,
-      finishReason: candidate?.finishReason,
-    };
+      "gemini-3.5-flash-lite",
+      "gemini-flash-lite-latest",
+      "gemini-3.5-flash",
+    ].filter((m, i, arr) => arr.indexOf(m) === i);
+
+    let lastError: Error | undefined;
+
+    for (let attempt = 0; attempt < candidateModels.length; attempt++) {
+      const currentModel = candidateModels[attempt];
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${apiKey}`;
+
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+          signal: request.signal ?? AbortSignal.timeout(60_000),
+        });
+
+        const data = (await response.json()) as {
+          error?: { code?: number; message?: string; status?: string };
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+            finishReason?: string;
+          }>;
+          usageMetadata?: {
+            promptTokenCount?: number;
+            candidatesTokenCount?: number;
+            totalTokenCount?: number;
+          };
+        };
+
+        if (!response.ok || data.error) {
+          const errMsg = data.error?.message || response.statusText;
+          const errCode = data.error?.code || response.status;
+          lastError = new Error(`Gemini API error (${errCode}): ${errMsg}`);
+          if ((errCode === 503 || errCode === 429) && attempt < candidateModels.length - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            continue;
+          }
+          throw lastError;
+        }
+
+        const candidate = data.candidates?.[0];
+        const textPart = candidate?.content?.parts?.find((p) => p.text !== undefined);
+        const content = textPart?.text ?? "";
+
+        if (!content && candidate?.finishReason !== "SAFETY") {
+          throw new Error("Gemini returned empty response content.");
+        }
+
+        const inputTokens = data.usageMetadata?.promptTokenCount ?? 0;
+        const outputTokens = data.usageMetadata?.candidatesTokenCount ?? 0;
+
+        return {
+          content,
+          tokensUsed: {
+            input: inputTokens,
+            output: outputTokens,
+            total: data.usageMetadata?.totalTokenCount ?? inputTokens + outputTokens,
+          },
+          model: currentModel,
+          latencyMs: Date.now() - startTime,
+          finishReason: candidate?.finishReason,
+        };
+      } catch (err) {
+        if (
+          attempt < candidateModels.length - 1 &&
+          err instanceof Error &&
+          (err.message.includes("503") || err.message.includes("429"))
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    throw lastError || new Error("All candidate Gemini models failed.");
   }
 }

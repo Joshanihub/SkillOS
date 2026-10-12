@@ -63,6 +63,9 @@ export async function callLLM(
       requireJson: options?.requireJson ?? false,
       model: options?.model,
       maxTokens: options?.maxTokens,
+      metadata: {
+        classification: "public",
+      },
     });
   } catch (error) {
     if (reservationId) {
