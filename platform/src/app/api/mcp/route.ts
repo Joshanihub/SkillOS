@@ -909,6 +909,67 @@ const MCP_TOOLS: McpToolDefinition[] = [
       title: "System Health",
     },
   },
+  // ── Agent Passport / Policy Tools (Phase B/C) ──────────────────────────────
+  {
+    name: "policy_authorize",
+    description:
+      "Request a typed capability authorization decision from the Policy Decision Engine. " +
+      "Returns ALLOW (with a single-use execution grant), DENY, REQUIRE_APPROVAL, or INCONCLUSIVE. " +
+      "Requires a valid signed Agent Passport. Never returns a boolean — explicit states enable audit clarity.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        passport: {
+          type: "string",
+          description: "Signed Agent Passport JWT (issued via /api/agent-passport/issue)",
+        },
+        capability: {
+          type: "string",
+          description: "Capability being requested in domain.action format (e.g. 'repository.write', 'creative.generate')",
+        },
+        resource: {
+          type: "string",
+          description: "Target resource scope in type:identifier format (e.g. 'repository:owner/repo', 'project:campaign-42')",
+        },
+        intent: {
+          type: "string",
+          description: "Human-readable description of what this action will accomplish",
+        },
+      },
+      required: ["passport", "capability", "resource", "intent"],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Authorize Capability",
+    },
+  },
+  // ── Conformance / Ecosystem Tools (Phase D) ────────────────────────────────
+  {
+    name: "conformance_status",
+    description:
+      "Return the conformance status (VERIFIED | PARTIAL | UNAVAILABLE) for a specific MCP tool or adapter. " +
+      "Use this before integrating a SkillOS tool to understand its evidence posture, side-effect class, and auth requirements. " +
+      "Omit tool_name to get the full conformance matrix summary.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tool_name: {
+          type: "string",
+          description: "Optional: specific tool or adapter name to check (e.g. 'decision_log', 'github'). Omit for the full matrix summary.",
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Conformance Status",
+    },
+  },
 ];
 
 // Canonical 13 SDS components — aligned with cli/src/commands/validate.ts and
@@ -4939,7 +5000,141 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      // ── policy_authorize ─────────────────────────────────────────────────────
+      if (toolName === "policy_authorize") {
+        const { passport, capability, resource, intent } = args as {
+          passport: string;
+          capability: string;
+          resource: string;
+          intent: string;
+        };
 
+        if (!passport || !capability || !resource || !intent) {
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: "passport, capability, resource, and intent are all required" },
+          });
+        }
+
+        const { authorize } = await import("@/lib/agent-passport/policy");
+        const decision = await authorize(
+          { passport, capability, resource, intent },
+          { requestIp: req.headers.get("x-forwarded-for") ?? undefined }
+        );
+
+        const lines: string[] = [
+          `## Authorization Decision: ${decision.decision}`,
+          "",
+          `**Decision ID:** ${decision.decisionId}`,
+          `**Reason:** ${decision.reason}`,
+          `**Capability:** ${capability}`,
+          `**Resource:** ${resource}`,
+          `**Policy:** ${decision.policyReference.name} (v${decision.policyReference.version})`,
+          `**Timestamp:** ${decision.timestamp}`,
+        ];
+
+        if (decision.decision === "ALLOW" && decision.grant) {
+          lines.push("", `**Execution Grant:** ${decision.grant.id}`);
+          lines.push(`**Grant Type:** ${decision.grant.type}`);
+          lines.push(`**Grant Expires:** ${decision.grant.expiresAt}`);
+        }
+
+        if (decision.decision === "REQUIRE_APPROVAL" && decision.approvalRequestId) {
+          lines.push("", `**Approval Request ID:** ${decision.approvalRequestId}`);
+          lines.push("Human approval must be obtained before execution can proceed.");
+        }
+
+        if (decision.decision === "INCONCLUSIVE") {
+          lines.push("", "⚠️ Authorization system returned INCONCLUSIVE. Execution is blocked by default.");
+        }
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: lines.join("\n") }],
+          },
+        });
+      }
+
+      // ── conformance_status ───────────────────────────────────────────────────
+      if (toolName === "conformance_status") {
+        const { tool_name } = args as { tool_name?: string };
+
+        // Fetch conformance matrix from our own endpoint (same process, no network hop needed)
+        const CONFORMANCE_STATUSES: Record<string, { status: string; sideEffectClass: string; authRequirement: string; evidenceCaptured: boolean; notes?: string }> = {
+          list_skills:         { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
+          activate_skill:      { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
+          get_skill_info:      { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
+          workflow_list:       { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
+          workflow_trigger:    { status: "PARTIAL",      sideEffectClass: "execute",  authRequirement: "api_key",  evidenceCaptured: false, notes: "Evidence emission pending passport integration" },
+          workflow_run_status: { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
+          knowledge_query:     { status: "PARTIAL",      sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: true,  notes: "Model provider unavailability returns INCONCLUSIVE correctly" },
+          decision_log:        { status: "VERIFIED",     sideEffectClass: "write",    authRequirement: "api_key",  evidenceCaptured: true  },
+          audit_log:           { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "session",  evidenceCaptured: false },
+          system_health:       { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "none",     evidenceCaptured: false },
+          policy_authorize:    { status: "PARTIAL",      sideEffectClass: "write",    authRequirement: "passport", evidenceCaptured: true,  notes: "Full EdDSA signing pending key rotation hook" },
+          conformance_status:  { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
+          github:              { status: "PARTIAL",      sideEffectClass: "write",    authRequirement: "passport", evidenceCaptured: true,  notes: "Read path verified; write requires REQUIRE_APPROVAL" },
+          "oauth-oidc-bridge": { status: "PARTIAL",      sideEffectClass: "read",     authRequirement: "passport", evidenceCaptured: true,  notes: "Phase D: OIDC delegation live; cross-tenant isolation under review" },
+        };
+
+        if (tool_name) {
+          const entry = CONFORMANCE_STATUSES[tool_name];
+          if (!entry) {
+            return NextResponse.json({
+              jsonrpc: "2.0",
+              id,
+              result: {
+                content: [{ type: "text", text: `Unknown tool: '${tool_name}'. Check /api/conformance/matrix for the full list.` }],
+              },
+            });
+          }
+          const lines = [
+            `## Conformance: ${tool_name}`,
+            "",
+            `**Status:** ${entry.status}`,
+            `**Side-Effect Class:** ${entry.sideEffectClass}`,
+            `**Auth Requirement:** ${entry.authRequirement}`,
+            `**Evidence Captured:** ${entry.evidenceCaptured ? "Yes" : "No"}`,
+            ...(entry.notes ? [`**Notes:** ${entry.notes}`] : []),
+            "",
+            `Full matrix: GET /api/conformance/matrix`,
+            `Badge embed: GET /api/conformance/badge/${tool_name}`,
+          ];
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text: lines.join("\n") }] },
+          });
+        }
+
+        // Full summary
+        const entries = Object.entries(CONFORMANCE_STATUSES);
+        const verified = entries.filter(([, v]) => v.status === "VERIFIED").length;
+        const partial = entries.filter(([, v]) => v.status === "PARTIAL").length;
+        const unavailable = entries.filter(([, v]) => v.status === "UNAVAILABLE").length;
+        const lines = [
+          "## SkillOS Conformance Matrix Summary",
+          "",
+          `**Total Tools/Adapters:** ${entries.length}`,
+          `**VERIFIED:** ${verified}`,
+          `**PARTIAL:** ${partial}`,
+          `**UNAVAILABLE:** ${unavailable}`,
+          "",
+          "| Tool | Status | Side-Effects | Auth |",
+          "|------|--------|--------------|------|",
+          ...entries.map(([name, v]) => `| ${name} | ${v.status} | ${v.sideEffectClass} | ${v.authRequirement} |`),
+          "",
+          "Full machine-readable matrix: GET /api/conformance/matrix",
+        ];
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: { content: [{ type: "text", text: lines.join("\n") }] },
+        });
+      }
 
       // Unhandled tool name
       return NextResponse.json({

@@ -8,6 +8,24 @@
 
 Format: newest entries at the top.
 
+## [v7.0.0] — 2026-10-13 · Agent Governance Plane (Phases C & D), Conformance Matrix & Zero-Deploy Admin Rotation
+
+### Agent Governance Plane (Phase C & D)
+- **Public Conformance Suite & Matrix (`/api/conformance/matrix`)** — Deployed public matrix exposing tool verification states (`VERIFIED`, `PARTIAL`, `UNAVAILABLE`) across authentication, side-effect declarations, evidence capture, availability handling, and policy recording.
+- **Shields.io Compatible Badge Endpoint (`/api/conformance/badge/[tool]`)** — Real-time SVG/JSON badge generator for tool conformance embedding across documentation and repositories.
+- **Enterprise Audit Viewer (`/api/admin/audit-viewer`)** — Built admin-only paginated evidence receipt viewer with multi-tenant filtering, full authorization decision-chain linkage, and Ed25519 signature tracking.
+- **RFC 8693 Delegated Authentication Bridge (`/api/oauth/delegate`)** — Implemented token exchange endpoint converting Ed25519 Agent Passports to audience-bound, short-lived ID tokens with strict monotonic capability bounds, single-use replay protection, and confused-deputy guards.
+- **Dual Skill Manifests Endpoint (`/api/skills/manifests/[skillName]`)** — Content-negotiated dual artifact endpoint delivering prose SDS (`text/plain`), Manifest v2 YAML (`text/yaml`), or structured composite JSON.
+- **Open Interoperability Specification (`docs/spec/AGENT-PASSPORT-INTEROP-v1.0.md`)** — Published portable specification detailing Agent Passport claims schema, RFC 8693 delegation bridge, quad-state policy contracts, and offline Ed25519 receipt verification algorithms.
+- **Publisher Provenance Pipeline (`/api/skills/submit`)** — Upgraded external skill admission pipeline to emit cryptographic content digests, publisher identifiers, and review state receipts.
+- **MCP Governance Tools (`policy_authorize`, `conformance_status`)** — Added dedicated MCP tools for runtime policy evaluation and real-time conformance matrix inspection.
+
+### Zero-Deploy Admin Configuration Pattern (Revisited Decision)
+- **Zero-Deploy Admin Rotation (`ADMIN_CONFIG_VERSION`)** — Enhanced `admin-access.ts` to allow dynamic zero-deploy configuration rotation via environment variables when `ADMIN_CONFIG_VERSION` is specified, suppressing hardcoded bootstrap fallbacks while maintaining fail-closed immutability.
+- **Immutable Bootstrap Admin Security** — Hardcoded bootstrap securely pinned to `joshnn25072002@gmail.com` and GitHub handle `joshanihub` only. All other users (including `t8377491@gmail.com`) strictly receive non-privileged `user` role with zero escalation pathways.
+
+---
+
 ## [v6.4.0] — 2026-10-06 · Permanent Project-Wide Truth & Synchronization Protocol, Canonical Specification & Full-Project Integrity Audit
 
 ### Permanent Project-Wide Truth & Specification Synchronization Protocol

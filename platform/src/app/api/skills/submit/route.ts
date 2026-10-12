@@ -263,6 +263,14 @@ export async function POST(req: NextRequest) {
         displayName,
         version,
         tier,
+        provenance: {
+          publisherId: submitterUserId,
+          artifactSha256: admissionReport.artifactSha256,
+          contributionId: contribution.id,
+          submittedAt: contribution.createdAt.toISOString(),
+          reviewState: contribution.status,
+          digestType: "sha256",
+        },
         validationReport: {
           valid: true,
           componentsVerified: 13,
