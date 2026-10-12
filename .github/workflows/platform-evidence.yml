@@ -211,6 +211,10 @@ jobs:
 
       - name: Check for schema drift
         run: |
+          # Ensure shadow database exists for Prisma migration diffing
+          docker exec $(docker ps --filter "ancestor=postgres:16" --format "{{.ID}}") psql -U postgres -c "CREATE DATABASE skillos_test_shadow;" 2>/dev/null || \
+          PGPASSWORD=postgres psql -h localhost -U postgres -d postgres -c "CREATE DATABASE skillos_test_shadow;" 2>/dev/null || true
+
           # Verify schema matches committed migrations
           if npx prisma migrate diff \
             --from-migrations ./prisma/migrations \

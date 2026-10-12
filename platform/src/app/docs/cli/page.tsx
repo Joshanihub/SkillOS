@@ -23,7 +23,7 @@ const COMMANDS = [
       { flag: "--client <name>", desc: "Target a specific client: claude | antigravity | cursor | cursor-global | vscode | windsurf | zed | continue | cline | warp | amp | goose" },
       { flag: "--all", desc: "Install to all supported and detected clients simultaneously" },
       { flag: "--dry-run", desc: "Preview target paths and entries without creating files, directories, or backups" },
-      { flag: "--force", desc: "Replace an existing SkillOS Labs Inc or connector entry; otherwise it is preserved" },
+      { flag: "--force", desc: "Replace an existing SkillOS or connector entry; otherwise it is preserved" },
     ],
     example: `$ skillos install
   Detected: Claude Desktop, Antigravity, Cursor
@@ -75,14 +75,14 @@ const COMMANDS = [
   {
     cmd: "skillos serve",
     usage: "skillos serve [--port <n>] [--stdio]",
-    desc: "Starts the SkillOS Labs Inc MCP runtime locally. Defaults to stdio transport (used by Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ clients). Use --port for HTTP/SSE transport.",
+    desc: "Starts the SkillOS MCP runtime locally. Defaults to stdio transport (used by Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ clients). Use --port for HTTP/SSE transport.",
     flags: [
       { flag: "--stdio", desc: "stdio transport (default — used by Claude, Cursor, Antigravity, & 12+ tools)" },
       { flag: "--port <n>", desc: "HTTP/SSE transport on the specified port" },
     ],
     example: `$ skillos serve
-  [SkillOS Labs Inc MCP] Connected via stdio
-  [SkillOS Labs Inc MCP] 8 tools registered`,
+  [SkillOS MCP] Connected via stdio
+  [SkillOS MCP] 8 tools registered`,
   },
   {
     cmd: "skillos doctor",
@@ -114,11 +114,11 @@ $ skillos connectors connect notion
   ✓ Notion connected — scope: pages, databases`,
   },
   {
-    cmd: "SkillOS Labs Inc --version",
-    usage: "SkillOS Labs Inc --version",
+    cmd: "skillos --version",
+    usage: "skillos --version",
     desc: "Prints the installed CLI version.",
     flags: [],
-    example: `$ SkillOS Labs Inc --version\n1.2.0`,
+    example: `$ skillos --version\n1.2.0`,
   },
 ];
 
@@ -187,7 +187,7 @@ export default function CliReferencePage() {
             skillos-cli
           </h1>
           <p style={S.lead}>
-            The SkillOS Labs Inc command-line interface. Install globally with{" "}
+            The SkillOS command-line interface. Install globally with{" "}
             <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.9em", background: "var(--surface-2)", padding: "1px 6px", borderRadius: 4, border: "1px solid var(--border-subtle)" }}>
               npm install -g skillos-cli
             </code>{" "}
