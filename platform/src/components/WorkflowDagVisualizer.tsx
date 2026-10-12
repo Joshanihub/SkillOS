@@ -615,7 +615,20 @@ export function WorkflowDagVisualizer({
 
                 <div className={styles.nodeFooter}>
                   <span>
-                    <span className={`${styles.statusPulse} ${styles.statusIdle}`} />
+                    <span
+                      className={`${styles.statusPulse} ${
+                        node.status === "running"
+                          ? styles.statusRunning
+                          : node.status === "succeeded"
+                          ? styles.statusSucceeded
+                          : node.status === "failed"
+                          ? styles.statusFailed
+                          : node.status === "awaiting_approval"
+                          ? styles.statusApproval
+                          : styles.statusIdle
+                      }`}
+                      title={node.status ?? "idle"}
+                    />
                     Layer {node.layer}
                   </span>
                   <span>{node.type === "trigger" ? "Root" : node.type === "outcome" ? "Sink" : "Specialist"}</span>

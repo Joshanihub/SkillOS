@@ -2386,6 +2386,24 @@ export async function POST(req: NextRequest) {
                   rationale: proposal.rationale,
                   requiresApproval: proposal.requiresApproval,
                   stages: proposal.stages,
+                  dag: {
+                    nodes: proposal.dag.nodes.map((n) => ({
+                      id: n.id,
+                      label: n.label,
+                      sublabel: n.sublabel,
+                      type: n.type,
+                      layer: n.layer,
+                      x: n.x,
+                      y: n.y,
+                    })),
+                    edges: proposal.dag.edges.map((e) => ({
+                      from: e.from,
+                      to: e.to,
+                      path: e.path,
+                    })),
+                    width: proposal.dag.width,
+                    height: proposal.dag.height,
+                  },
                   limitations: proposal.limitations,
                   modelTokensUsed: proposal.tokensUsed,
                 }, null, 2),
@@ -4116,59 +4134,8 @@ export async function POST(req: NextRequest) {
         return await handleChainSkills(args, caller, id, requestId);
       }
 
-      if (toolName === "create_workflow") {
-        const task = typeof args.task === "string" ? args.task.trim() : "";
-        const model = typeof args.model === "string" ? args.model.trim() : undefined;
-        if (task.length < 10 || task.length > 4_000) {
-          return toolError(id, "INVALID_INPUT", "task must be between 10 and 4,000 characters.", 400);
-        }
-        let skillCatalog: Array<{ skillName: string; displayName: string; domain: string }> = [];
-        if (process.env.DATABASE_URL) {
-          try {
-            skillCatalog = await prisma.skill.findMany({
-              where: { featureFlag: true, status: { not: "deprecated" } },
-              select: { skillName: true, displayName: true, domain: true },
-              orderBy: [{ tier: "asc" }, { skillName: "asc" }],
-              take: 80,
-            });
-          } catch {
-            skillCatalog = [];
-          }
-        }
-        if (skillCatalog.length === 0) {
-          const fsSkills = await getAllSkills();
-          skillCatalog = fsSkills.map((s) => ({ skillName: s.skillName, displayName: s.displayName, domain: s.domain }));
-        }
-        try {
-          const { designWorkflow } = await import("@/lib/workflow-designer");
-          const proposal = await designWorkflow({ task, catalog: skillCatalog, model, userId: caller.userId });
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{
-                type: "text",
-                text: JSON.stringify({
-                  status: "proposed_not_persisted",
-                  rationale: proposal.rationale,
-                  requiresApproval: proposal.requiresApproval,
-                  stages: proposal.stages,
-                  limitations: proposal.limitations,
-                  modelTokensUsed: proposal.tokensUsed,
-                }, null, 2),
-              }],
-            },
-          });
-        } catch (error) {
-          if (error instanceof ModelProviderNotConfiguredError) {
-            return toolError(id, "MODEL_PROVIDER_UNAVAILABLE", error.message, 503, requestId);
-          }
-          console.error("[mcp] create_workflow failed", error instanceof Error ? error.message : "unknown");
-          return toolError(id, "WORKFLOW_DESIGN_UNAVAILABLE", "Workflow design could not produce a validated proposal. No workflow was created.", 503, requestId);
-        }
-      }
-
-
+      // NOTE: create_workflow is handled earlier in the first auth path above (search "toolName === \"create_workflow\"").
+      // No duplicate handler here — fall through to connector_status.
 
       // ── connector_status ────────────────────────────────────────────────────
       if (toolName === "connector_status") {

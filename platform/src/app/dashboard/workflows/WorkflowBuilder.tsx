@@ -15,6 +15,8 @@ import {
   CircleNotch,
   Trash,
   Play,
+  LockKey,
+  Robot,
 } from "@phosphor-icons/react";
 import { WorkflowDagVisualizer, type WorkflowStage } from "@/components/WorkflowDagVisualizer";
 
@@ -35,7 +37,16 @@ type StoredWorkflow = {
   triggerType: string;
   updatedAt: string;
   runCount: number;
+  requiresApproval?: boolean;
 };
+
+/** Minimal shape returned by create_workflow MCP tool */
+interface AiWorkflowProposal {
+  rationale: string;
+  requiresApproval: boolean;
+  stages: Array<{ id: string; skillName: string; purpose: string; dependsOn: string[] }>;
+  limitations: string[];
+}
 
 const templates: Record<
   Template,
@@ -81,7 +92,7 @@ export function WorkflowBuilder({
   initialWorkflows: StoredWorkflow[];
   dataAvailable: boolean;
 }) {
-  const [activeTab, setActiveTab] = useState<"template" | "custom">("template");
+  const [activeTab, setActiveTab] = useState<"template" | "custom" | "ai">("template");
   const [template, setTemplate] = useState<Template>("issue");
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
@@ -106,6 +117,13 @@ export function WorkflowBuilder({
     },
   ]);
 
+  // AI Design state
+  const [aiTaskInput, setAiTaskInput] = useState("");
+  const [aiDesigning, setAiDesigning] = useState(false);
+  const [aiProposal, setAiProposal] = useState<AiWorkflowProposal | null>(null);
+  const [aiStages, setAiStages] = useState<WorkflowStage[]>([]);
+  const [aiError, setAiError] = useState<string | null>(null);
+
   const activeTemplate = templates[template];
 
   // Active configuration displayed on canvas
@@ -119,6 +137,16 @@ export function WorkflowBuilder({
           outcome: activeTemplate.outcome,
           description: `Template workflow: ${activeTemplate.trigger} → ${activeTemplate.skill} → ${activeTemplate.outcome}`,
           requiresApproval: true,
+        }
+      : activeTab === "ai" && aiProposal
+      ? {
+          title: aiTaskInput.trim().slice(0, 60) || "AI-Designed Workflow",
+          trigger: "Manual on-demand trigger",
+          triggerType: "manual" as TriggerType,
+          skill: aiStages[0]?.skillName ?? "software_architect",
+          outcome: "AI-designed outcome with human review gate",
+          description: aiProposal.rationale,
+          requiresApproval: aiProposal.requiresApproval,
         }
       : {
           title: customName.trim() || "Custom Agent Automation",
@@ -143,6 +171,59 @@ export function WorkflowBuilder({
           requiresApproval: customRequiresApproval,
         };
 
+  async function handleRunAiDesign() {
+    const task = aiTaskInput.trim();
+    if (task.length < 10) {
+      setAiError("Please describe your task in at least 10 characters.");
+      return;
+    }
+    setAiDesigning(true);
+    setAiError(null);
+    setAiProposal(null);
+    setAiStages([]);
+
+    try {
+      const res = await fetch("/api/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "workflow-builder-ai-design",
+          method: "tools/call",
+          params: { name: "create_workflow", arguments: { task } },
+        }),
+      });
+
+      const envelope = (await res.json()) as {
+        result?: { content?: Array<{ type: string; text: string }>; isError?: boolean };
+      };
+
+      if (!res.ok || envelope.result?.isError) {
+        const errText = envelope.result?.content?.[0]?.text ?? "AI design request failed.";
+        throw new Error(errText);
+      }
+
+      const raw = envelope.result?.content?.[0]?.text ?? "{}";
+      const proposal = JSON.parse(raw) as AiWorkflowProposal;
+
+      const mapped: WorkflowStage[] = proposal.stages.map((s, idx) => ({
+        id: s.id || `stage-${idx + 1}`,
+        skillName: s.skillName,
+        purpose: s.purpose,
+        dependsOn: s.dependsOn,
+        tier: 2,
+        status: "idle",
+      }));
+
+      setAiProposal(proposal);
+      setAiStages(mapped);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : "AI design failed. Check your model configuration.");
+    } finally {
+      setAiDesigning(false);
+    }
+  }
+
   async function handleSaveWorkflow() {
     setSaving(true);
     setNotice(null);
@@ -150,10 +231,15 @@ export function WorkflowBuilder({
     const resolvedSkill =
       activeTab === "template"
         ? displayConfig.skill
+        : activeTab === "ai"
+        ? aiStages[0]?.skillName || "software_architect"
         : customStages[0]?.skillName || displayConfig.skill;
+
     const resolvedSteps =
       activeTab === "template"
         ? [displayConfig.skill]
+        : activeTab === "ai"
+        ? aiStages.map((s) => s.skillName)
         : customStages.map((s) => s.skillName);
 
     const payloadBody = {
@@ -175,7 +261,7 @@ export function WorkflowBuilder({
       });
 
       const payload = (await response.json()) as {
-        workflow?: { id: string; name: string; status: string; triggerType: string; updatedAt: string };
+        workflow?: { id: string; name: string; status: string; triggerType: string; updatedAt: string; requiresApproval?: boolean };
         error?: string;
       };
 
@@ -193,6 +279,10 @@ export function WorkflowBuilder({
         setCustomName("");
         setCustomDescription("");
         setCustomOutcome("");
+      } else if (activeTab === "ai") {
+        setAiTaskInput("");
+        setAiProposal(null);
+        setAiStages([]);
       }
     } catch (error) {
       setNotice({
@@ -234,9 +324,17 @@ export function WorkflowBuilder({
     }
   }
 
-  async function handleTriggerWorkflow(id: string, name: string) {
+  async function handleTriggerWorkflow(id: string, name: string, requiresApproval?: boolean) {
+    // ADVERSARY: Guard — approval-gated workflows must not fire without explicit review confirmation.
+    if (requiresApproval) {
+      setNotice({
+        type: "info",
+        text: `"${name}" requires peer review approval before execution. Open the workflow settings to submit an approval request or disable the approval gate.`,
+      });
+      return;
+    }
+
     try {
-      // First ensure status is ready if draft
       const current = workflows.find((w) => w.id === id);
       if (current && current.status === "draft") {
         await fetch(`/api/workflows/${id}`, {
@@ -272,6 +370,13 @@ export function WorkflowBuilder({
     }
   }
 
+  const canSave =
+    activeTab === "template"
+      ? true
+      : activeTab === "ai"
+      ? aiProposal !== null
+      : customName.trim().length > 0;
+
   return (
     <section className="workflow-builder" aria-labelledby={headingId} style={{ minHeight: "600px" }}>
       <div className="workflow-builder__intro">
@@ -280,8 +385,8 @@ export function WorkflowBuilder({
           Compose <em>agentic workflows.</em>
         </h1>
         <p>
-          Connect event triggers, specialist skills, and reviewable outcomes. Build from enterprise templates or
-          author custom multi-step agent automations.
+          Connect event triggers, specialist skills, and reviewable outcomes. Build from enterprise templates,
+          author custom multi-step agent automations, or let the AI design a workflow from your task description.
         </p>
         <p className="workflow-builder__confirmation">
           <WarningCircle size={18} aria-hidden="true" />
@@ -291,8 +396,8 @@ export function WorkflowBuilder({
         </p>
       </div>
 
-      {/* Mode Switcher: Templates vs Custom */}
-      <div style={{ display: "flex", gap: "var(--space-2)", margin: "var(--space-6) 0 var(--space-4)" }}>
+      {/* Mode Switcher: Templates / Custom / AI Design */}
+      <div style={{ display: "flex", gap: "var(--space-2)", margin: "var(--space-6) 0 var(--space-4)", flexWrap: "wrap" }}>
         <button
           type="button"
           className={`btn ${activeTab === "template" ? "btn--primary" : "btn--secondary"} btn--sm`}
@@ -317,6 +422,18 @@ export function WorkflowBuilder({
           <Sliders size={16} />
           <span>+ Author Custom Workflow</span>
         </button>
+        <button
+          type="button"
+          className={`btn ${activeTab === "ai" ? "btn--primary" : "btn--secondary"} btn--sm`}
+          onClick={() => {
+            setActiveTab("ai");
+            setNotice(null);
+          }}
+          style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+        >
+          <Robot size={16} />
+          <span>✦ AI Design</span>
+        </button>
       </div>
 
       {/* Template Selector */}
@@ -337,6 +454,110 @@ export function WorkflowBuilder({
               <Shuffle size={16} aria-hidden="true" /> {templates[key].title}
             </button>
           ))}
+        </div>
+      ) : activeTab === "ai" ? (
+        /* AI Design Mode */
+        <div
+          style={{
+            background: "var(--bg-surface)",
+            border: "1px solid var(--border-default)",
+            borderRadius: "var(--radius-xl)",
+            padding: "var(--space-6)",
+            marginBottom: "var(--space-6)",
+            display: "grid",
+            gap: "var(--space-5)",
+          }}
+        >
+          <div>
+            <label
+              htmlFor="aiTaskDescription"
+              style={{
+                display: "block",
+                fontSize: "var(--text-xs)",
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "var(--text-secondary)",
+                marginBottom: "var(--space-2)",
+              }}
+            >
+              Describe your task — the AI will design the workflow *
+            </label>
+            <textarea
+              id="aiTaskDescription"
+              rows={3}
+              placeholder="e.g. Automatically triage incoming GitHub issues: classify by severity, check for duplicate reports, assign to the right specialist, and produce a cited analysis draft for human review."
+              value={aiTaskInput}
+              onChange={(e) => {
+                setAiTaskInput(e.target.value);
+                setAiError(null);
+              }}
+              style={{
+                width: "100%",
+                padding: "var(--space-3) var(--space-4)",
+                borderRadius: "var(--radius-md)",
+                border: `1px solid ${aiError ? "rgba(239,68,68,0.5)" : "var(--border-subtle)"}`,
+                background: "var(--surface-1)",
+                color: "var(--text-primary)",
+                fontSize: "var(--text-sm)",
+                boxSizing: "border-box",
+                resize: "vertical",
+              }}
+            />
+            {aiError && (
+              <p style={{ color: "#ef4444", fontSize: "var(--text-xs)", marginTop: "var(--space-1)" }}>
+                <WarningCircle size={12} style={{ display: "inline", marginRight: "4px" }} />
+                {aiError}
+              </p>
+            )}
+          </div>
+
+          <div style={{ display: "flex", gap: "var(--space-3)", alignItems: "center", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              disabled={aiDesigning || aiTaskInput.trim().length < 10}
+              onClick={() => void handleRunAiDesign()}
+              style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+            >
+              {aiDesigning ? <CircleNotch size={14} className="spin" /> : <Sparkle size={14} weight="fill" />}
+              <span>{aiDesigning ? "Designing workflow…" : "Design with AI"}</span>
+            </button>
+            {aiProposal && (
+              <span style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
+                <CheckCircle size={12} weight="fill" color="#22c55e" style={{ display: "inline", marginRight: "4px" }} />
+                {aiProposal.stages.length} stage{aiProposal.stages.length !== 1 ? "s" : ""} proposed ·{" "}
+                {aiProposal.requiresApproval ? "Approval required" : "Direct execution"}
+              </span>
+            )}
+          </div>
+
+          {aiProposal && (
+            <div
+              style={{
+                padding: "var(--space-4)",
+                background: "var(--surface-1)",
+                borderRadius: "var(--radius-lg)",
+                border: "1px solid var(--border-subtle)",
+                display: "grid",
+                gap: "var(--space-3)",
+              }}
+            >
+              <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", lineHeight: 1.6 }}>
+                <strong style={{ color: "var(--text-primary)" }}>Rationale:</strong> {aiProposal.rationale}
+              </p>
+              {aiProposal.limitations.length > 0 && (
+                <div>
+                  <p style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--text-tertiary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "var(--space-1)" }}>
+                    Limitations
+                  </p>
+                  <ul style={{ margin: 0, paddingLeft: "var(--space-4)", fontSize: "var(--text-xs)", color: "var(--text-secondary)", lineHeight: 1.7 }}>
+                    {aiProposal.limitations.map((l, i) => <li key={i}>{l}</li>)}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         /* Custom Workflow Form */
@@ -514,38 +735,60 @@ export function WorkflowBuilder({
         </div>
       )}
 
-      {/* Live Workflow DAG Visualizer */}
-      <div style={{ marginBottom: "var(--space-6)" }}>
-        <WorkflowDagVisualizer
-          title={`${displayConfig.title} — Directed Acyclic Graph`}
-          trigger={{
-            type: displayConfig.triggerType,
-            label: displayConfig.trigger,
-            detail: displayConfig.description,
+      {/* Live Workflow DAG Visualizer — shown when there's something to display */}
+      {(activeTab !== "ai" || aiProposal) && (
+        <div style={{ marginBottom: "var(--space-6)" }}>
+          <WorkflowDagVisualizer
+            title={`${displayConfig.title} — Directed Acyclic Graph`}
+            trigger={{
+              type: displayConfig.triggerType,
+              label: displayConfig.trigger,
+              detail: displayConfig.description,
+            }}
+            stages={
+              activeTab === "template"
+                ? [
+                    {
+                      id: `template-${displayConfig.skill}`,
+                      skillName: displayConfig.skill,
+                      purpose: displayConfig.outcome,
+                      tier: displayConfig.skill === "software_architect" ? 3 : 2,
+                      status: "idle",
+                    },
+                  ]
+                : activeTab === "ai"
+                ? aiStages
+                : customStages
+            }
+            requiresApproval={displayConfig.requiresApproval}
+            outcome={{
+              label: displayConfig.outcome,
+              detail: "Cited, verified review artifact with provenance and decision hashes",
+            }}
+            editable={activeTab === "custom"}
+            onStagesChange={setCustomStages}
+            onApprovalChange={setCustomRequiresApproval}
+          />
+        </div>
+      )}
+
+      {activeTab === "ai" && !aiProposal && !aiDesigning && (
+        <div
+          style={{
+            textAlign: "center",
+            padding: "var(--space-12) var(--space-6)",
+            color: "var(--text-tertiary)",
+            border: "1px dashed var(--border-subtle)",
+            borderRadius: "var(--radius-xl)",
+            marginBottom: "var(--space-6)",
           }}
-          stages={
-            activeTab === "template"
-              ? [
-                  {
-                    id: `template-${displayConfig.skill}`,
-                    skillName: displayConfig.skill,
-                    purpose: displayConfig.outcome,
-                    tier: displayConfig.skill === "software_architect" ? 3 : 2,
-                    status: "idle",
-                  },
-                ]
-              : customStages
-          }
-          requiresApproval={displayConfig.requiresApproval}
-          outcome={{
-            label: displayConfig.outcome,
-            detail: "Cited, verified review artifact with provenance and decision hashes",
-          }}
-          editable={activeTab === "custom"}
-          onStagesChange={setCustomStages}
-          onApprovalChange={setCustomRequiresApproval}
-        />
-      </div>
+        >
+          <Robot size={36} style={{ opacity: 0.4, marginBottom: "var(--space-3)" }} />
+          <p style={{ fontSize: "var(--text-sm)" }}>
+            Describe your task above and click <strong>Design with AI</strong> to generate a validated workflow proposal.
+          </p>
+        </div>
+      )}
 
       <div className="workflow-builder__footer">
         <p>
@@ -556,7 +799,7 @@ export function WorkflowBuilder({
           <button
             type="button"
             className="btn btn--primary"
-            disabled={saving || !dataAvailable || (activeTab === "custom" && !customName.trim())}
+            disabled={saving || !dataAvailable || !canSave}
             onClick={() => void handleSaveWorkflow()}
             style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
           >
@@ -599,62 +842,76 @@ export function WorkflowBuilder({
           </p>
         ) : (
           <div style={{ display: "grid", gap: "var(--space-3)", marginTop: "var(--space-6)" }}>
-            {workflows.map((wf) => (
-              <div
-                key={wf.id}
-                className="card"
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: "var(--space-4)",
-                  padding: "var(--space-5)",
-                }}
-              >
-                <div>
-                  <strong style={{ fontSize: "var(--text-base)" }}>{wf.name}</strong>
-                  <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)", marginTop: "var(--space-1)" }}>
-                    {wf.triggerType.replace(/_/g, " ")} · {wf.runCount} run{wf.runCount === 1 ? "" : "s"} · Updated {new Date(wf.updatedAt).toLocaleDateString()}
-                  </p>
+            {workflows.map((wf) => {
+              const isApprovalGated = Boolean(wf.requiresApproval);
+              return (
+                <div
+                  key={wf.id}
+                  className="card"
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "var(--space-4)",
+                    padding: "var(--space-5)",
+                  }}
+                >
+                  <div>
+                    <strong style={{ fontSize: "var(--text-base)" }}>{wf.name}</strong>
+                    <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)", marginTop: "var(--space-1)" }}>
+                      {wf.triggerType.replace(/_/g, " ")} · {wf.runCount} run{wf.runCount === 1 ? "" : "s"} · Updated {new Date(wf.updatedAt).toLocaleDateString()}
+                      {isApprovalGated && (
+                        <span style={{ marginLeft: "var(--space-2)", color: "#eab308", display: "inline-flex", alignItems: "center", gap: "3px", fontSize: "10px", fontWeight: 700, verticalAlign: "middle" }}>
+                          <LockKey size={10} weight="fill" /> Approval gate
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleStatus(wf.id, wf.status)}
+                      className="badge badge--stable"
+                      style={{
+                        cursor: "pointer",
+                        textTransform: "capitalize",
+                        background: wf.status === "ready" ? "rgba(34,197,94,0.15)" : undefined,
+                        borderColor: wf.status === "ready" ? "rgba(34,197,94,0.4)" : undefined,
+                        color: wf.status === "ready" ? "#22c55e" : undefined,
+                      }}
+                      title="Click to toggle between draft and ready"
+                    >
+                      {wf.status}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerWorkflow(wf.id, wf.name, wf.requiresApproval)}
+                      className="btn btn--secondary btn--sm"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "4px",
+                        padding: "4px 8px",
+                        opacity: isApprovalGated ? 0.65 : 1,
+                      }}
+                      title={isApprovalGated ? "This workflow requires peer review approval before it can run" : "Trigger workflow run"}
+                    >
+                      {isApprovalGated ? <LockKey size={14} weight="fill" color="#eab308" /> : <Play size={14} weight="fill" />}
+                      <span>{isApprovalGated ? "Gated" : "Run"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteWorkflow(wf.id, wf.name)}
+                      className="btn btn--secondary btn--sm"
+                      style={{ padding: "4px 8px", color: "var(--text-tertiary)" }}
+                      title="Archive workflow"
+                    >
+                      <Trash size={14} />
+                    </button>
+                  </div>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleStatus(wf.id, wf.status)}
-                    className="badge badge--stable"
-                    style={{
-                      cursor: "pointer",
-                      textTransform: "capitalize",
-                      background: wf.status === "ready" ? "rgba(34,197,94,0.15)" : undefined,
-                      borderColor: wf.status === "ready" ? "rgba(34,197,94,0.4)" : undefined,
-                      color: wf.status === "ready" ? "#22c55e" : undefined,
-                    }}
-                    title="Click to toggle between draft and ready"
-                  >
-                    {wf.status}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleTriggerWorkflow(wf.id, wf.name)}
-                    className="btn btn--secondary btn--sm"
-                    style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "4px 8px" }}
-                    title="Trigger workflow run"
-                  >
-                    <Play size={14} weight="fill" />
-                    <span>Run</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteWorkflow(wf.id, wf.name)}
-                    className="btn btn--secondary btn--sm"
-                    style={{ padding: "4px 8px", color: "var(--text-tertiary)" }}
-                    title="Archive workflow"
-                  >
-                    <Trash size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
