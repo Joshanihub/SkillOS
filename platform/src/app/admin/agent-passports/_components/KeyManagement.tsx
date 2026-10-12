@@ -20,6 +20,7 @@ interface SigningKey {
   purpose: string;
   createdAt: Date;
   expiresAt: Date | null;
+  publicKey?: string;
   _count: {
     issuedPassports: number;
     evidenceReceipts: number;
@@ -32,8 +33,16 @@ export default function KeyManagement({ keys: initialKeys }: { keys: SigningKey[
 
   const [exportingKey, setExportingKey] = useState<SigningKey | null>(null);
   const [deactivatingKey, setDeactivatingKey] = useState<SigningKey | null>(null);
+  const [rotatingKey, setRotatingKey] = useState<SigningKey | null>(null);
   const [usageKey, setUsageKey] = useState<SigningKey | null>(null);
+  const [showGenerateModal, setShowGenerateModal] = useState(false);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
+
+  // New key generation form state
+  const [newPurpose, setNewPurpose] = useState<'passport_signing' | 'receipt_signing' | 'delegation'>('passport_signing');
+  const [newExpiresInDays, setNewExpiresInDays] = useState(365);
 
   const now = new Date();
   const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -53,17 +62,116 @@ export default function KeyManagement({ keys: initialKeys }: { keys: SigningKey[
     return true;
   });
 
-  const handleDeactivateConfirm = (keyId: string) => {
-    setKeys(prev =>
-      prev.map(k => (k.id === keyId ? { ...k, expiresAt: new Date() } : k))
-    );
-    setDeactivatingKey(null);
+  const handleDeactivateConfirm = async (key: SigningKey) => {
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/agent-passport/keys', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          keyId: key.keyId,
+          action: 'deactivate',
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to deactivate key');
+
+      setKeys(prev =>
+        prev.map(k => (k.id === key.id ? { ...k, expiresAt: new Date(data.expiresAt || Date.now()) } : k))
+      );
+      setDeactivatingKey(null);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to deactivate key');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const getMockPublicKeyPem = (key: SigningKey) => {
-    return `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEA${Buffer.from(key.keyId + key.purpose).toString('base64').padEnd(44, '=')}
------END PUBLIC KEY-----`;
+  const handleRotateConfirm = async (key: SigningKey) => {
+    setIsSubmitting(true);
+    try {
+      const res = await fetch(`/api/agent-passport/keys/${encodeURIComponent(key.keyId)}/rotate`, {
+        method: 'POST',
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to rotate key');
+
+      // Update old key and prepend new key
+      const newKey: SigningKey = {
+        id: `temp_${Date.now()}`,
+        keyId: data.newKeyId,
+        purpose: data.purpose,
+        createdAt: new Date(data.createdAt),
+        expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
+        publicKey: data.publicKey,
+        _count: {
+          issuedPassports: 0,
+          evidenceReceipts: 0,
+        },
+      };
+
+      setKeys(prev => [
+        newKey,
+        ...prev.map(k => (k.keyId === key.keyId ? { ...k, expiresAt: new Date() } : k)),
+      ]);
+
+      setRotatingKey(null);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to rotate key');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGenerateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/agent-passport/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          purpose: newPurpose,
+          expiresInDays: newExpiresInDays,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to generate keypair');
+
+      const createdKey: SigningKey = {
+        id: `key_${Date.now()}`,
+        keyId: data.keyId,
+        purpose: data.purpose,
+        createdAt: new Date(data.createdAt),
+        expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
+        publicKey: data.publicKey,
+        _count: {
+          issuedPassports: 0,
+          evidenceReceipts: 0,
+        },
+      };
+
+      setKeys(prev => [createdKey, ...prev]);
+      setShowGenerateModal(false);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to generate key');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const getPublicKeyPem = (key: SigningKey) => {
+    if (key.publicKey && key.publicKey.length === 64) {
+      const prefix = Buffer.from('302a300506032b6570032100', 'hex');
+      const keyBytes = Buffer.from(key.publicKey, 'hex');
+      const spki = Buffer.concat([prefix, keyBytes]);
+      const b64 = spki.toString('base64');
+      return `-----BEGIN PUBLIC KEY-----\n${b64}\n-----END PUBLIC KEY-----`;
+    }
+    return `// Ed25519 Public Key (Hex ID: ${key.keyId})\n${key.publicKey || 'Key not loaded'}`;
   };
 
   return (
@@ -79,10 +187,10 @@ MCowBQYDK2VwAyEA${Buffer.from(key.keyId + key.purpose).toString('base64').padEnd
           </div>
           <button
             type="button"
-            onClick={() => alert('Key rotation wizard: new Ed25519 keypair generation')}
+            onClick={() => setShowGenerateModal(true)}
             className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700"
           >
-            Rotate Key
+            Generate Keypair
           </button>
         </div>
 
@@ -110,6 +218,7 @@ MCowBQYDK2VwAyEA${Buffer.from(key.keyId + key.purpose).toString('base64').padEnd
             key={key.id}
             signingKey={key}
             onExport={() => setExportingKey(key)}
+            onRotate={() => setRotatingKey(key)}
             onDeactivate={() => setDeactivatingKey(key)}
             onViewUsage={() => setUsageKey(key)}
           />
@@ -129,15 +238,15 @@ MCowBQYDK2VwAyEA${Buffer.from(key.keyId + key.purpose).toString('base64').padEnd
             <h3 className="text-lg font-bold text-gray-900 mb-2">Export Public Key</h3>
             <p className="text-xs text-gray-500 font-mono mb-4">Key ID: {exportingKey.keyId}</p>
 
-            <div className="bg-gray-900 text-green-400 p-4 rounded-lg font-mono text-xs overflow-x-auto mb-4">
-              <pre>{getMockPublicKeyPem(exportingKey)}</pre>
+            <div className="bg-gray-900 text-green-400 p-4 rounded-lg font-mono text-xs overflow-x-auto mb-4 whitespace-pre">
+              {getPublicKeyPem(exportingKey)}
             </div>
 
             <div className="flex justify-between items-center">
               <button
                 type="button"
                 onClick={async () => {
-                  await navigator.clipboard.writeText(getMockPublicKeyPem(exportingKey));
+                  await navigator.clipboard.writeText(getPublicKeyPem(exportingKey));
                   setCopiedKey(true);
                   setTimeout(() => setCopiedKey(false), 2000);
                 }}
@@ -151,6 +260,38 @@ MCowBQYDK2VwAyEA${Buffer.from(key.keyId + key.purpose).toString('base64').padEnd
                 className="px-4 py-2 bg-gray-900 text-white rounded-md text-sm font-medium hover:bg-gray-800"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rotate Key Confirmation Modal */}
+      {rotatingKey && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-indigo-700 mb-2">Rotate Signing Key</h3>
+            <p className="text-sm text-gray-600 mb-4">
+              Rotating key <code className="font-mono text-xs bg-gray-100 px-1 py-0.5">{rotatingKey.keyId}</code> will
+              generate a new active Ed25519 keypair and deactivate this key immediately.
+            </p>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRotatingKey(null)}
+                disabled={isSubmitting}
+                className="px-4 py-2 border border-gray-300 rounded-md text-sm text-gray-700 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRotateConfirm(rotatingKey)}
+                disabled={isSubmitting}
+                className="px-4 py-2 bg-indigo-600 text-white rounded-md text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {isSubmitting ? 'Rotating...' : 'Confirm Key Rotation'}
               </button>
             </div>
           </div>
@@ -171,18 +312,78 @@ MCowBQYDK2VwAyEA${Buffer.from(key.keyId + key.purpose).toString('base64').padEnd
               <button
                 type="button"
                 onClick={() => setDeactivatingKey(null)}
+                disabled={isSubmitting}
                 className="px-4 py-2 border border-gray-300 rounded-md text-sm text-gray-700 hover:bg-gray-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={() => handleDeactivateConfirm(deactivatingKey.id)}
-                className="px-4 py-2 bg-yellow-600 text-white rounded-md text-sm font-medium hover:bg-yellow-700"
+                onClick={() => handleDeactivateConfirm(deactivatingKey)}
+                disabled={isSubmitting}
+                className="px-4 py-2 bg-yellow-600 text-white rounded-md text-sm font-medium hover:bg-yellow-700 disabled:opacity-50"
               >
-                Confirm Deactivation
+                {isSubmitting ? 'Deactivating...' : 'Confirm Deactivation'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Generate Keypair Modal */}
+      {showGenerateModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-gray-900 mb-2">Generate New Ed25519 Keypair</h3>
+            <form onSubmit={handleGenerateSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                  Key Purpose
+                </label>
+                <select
+                  value={newPurpose}
+                  onChange={(e) => setNewPurpose(e.target.value as typeof newPurpose)}
+                  className="w-full p-2 border border-gray-300 rounded-md text-sm"
+                >
+                  <option value="passport_signing">Agent Passport Signing</option>
+                  <option value="receipt_signing">Evidence Receipt Signing</option>
+                  <option value="delegation">Delegation Verification</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                  Validity Period (Days)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={730}
+                  value={newExpiresInDays}
+                  onChange={(e) => setNewExpiresInDays(Number(e.target.value))}
+                  className="w-full p-2 border border-gray-300 rounded-md text-sm"
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setShowGenerateModal(false)}
+                  disabled={isSubmitting}
+                  className="px-4 py-2 border border-gray-300 rounded-md text-sm text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {isSubmitting ? 'Generating...' : 'Generate Keypair'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -232,11 +433,13 @@ MCowBQYDK2VwAyEA${Buffer.from(key.keyId + key.purpose).toString('base64').padEnd
 function KeyRow({
   signingKey,
   onExport,
+  onRotate,
   onDeactivate,
   onViewUsage,
 }: {
   signingKey: SigningKey;
   onExport: () => void;
+  onRotate: () => void;
   onDeactivate: () => void;
   onViewUsage: () => void;
 }) {
@@ -302,13 +505,22 @@ function KeyRow({
               Export Public Key
             </button>
             {!isExpired && (
-              <button
-                type="button"
-                onClick={onDeactivate}
-                className="text-sm text-yellow-600 hover:text-yellow-900 font-medium text-left"
-              >
-                Deactivate
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={onRotate}
+                  className="text-sm text-indigo-600 hover:text-indigo-900 font-medium text-left"
+                >
+                  Rotate Key
+                </button>
+                <button
+                  type="button"
+                  onClick={onDeactivate}
+                  className="text-sm text-yellow-600 hover:text-yellow-900 font-medium text-left"
+                >
+                  Deactivate
+                </button>
+              </>
             )}
             <button
               type="button"

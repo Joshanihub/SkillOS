@@ -3,7 +3,7 @@ import tsParser from "@typescript-eslint/parser";
 
 export default [
   {
-    ignores: [".next/**", "node_modules/**", "dist/**", "build/**", "public/**", ".npm-cache/**"],
+    ignores: [".next/**", "node_modules/**", "dist/**", "build/**", "public/**", ".npm-cache/**", "src/lib/sds-spec-generated.ts"],
   },
   {
     files: ["**/*.{js,jsx,ts,tsx}"],

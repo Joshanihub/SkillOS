@@ -121,7 +121,7 @@ OUTPUT STYLE & CONVERSATIONAL STRUCTURE:
 - Maximum 2 short paragraphs or 3 tight bullet points. Keep it punchy and approachable.`;
 
 function getGeminiApiKey(): string | null {
-  const key = process.env.SKILLOSUSERGUIDE_API_KEY || process.env.GEMINI_API_KEY;
+  const key = process.env.SKILLOSUSERGUIDE_API_KEY;
   if (!key || key.trim().length === 0) {
     return null;
   }

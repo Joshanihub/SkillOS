@@ -20,13 +20,13 @@ export default function PassportStats({
 
   return (
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-      <StatCard title="Total Passports" value={totalPassports} trend="+12%" />
-      <StatCard title="Active Keys" value={activeKeys} trend="stable" />
-      <StatCard title="Evidence Receipts" value={evidenceReceipts} trend="+8%" />
+      <StatCard title="Total Passports" value={totalPassports} trend="Issued agent tokens" />
+      <StatCard title="Active Keys" value={activeKeys} trend="Ed25519 pairs active" />
+      <StatCard title="Evidence Receipts" value={evidenceReceipts} trend="Signed audit receipts" />
       <StatCard
         title="Allow Rate"
         value={`${allowRate.toFixed(1)}%`}
-        trend={allowRate > 90 ? "healthy" : "review"}
+        trend={`${decisions.length} decisions evaluated`}
       />
     </div>
   );

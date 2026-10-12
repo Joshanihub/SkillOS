@@ -17,7 +17,7 @@ export class GeminiAdapter implements ModelAdapter {
   }
 
   isConfigured(): boolean {
-    return Boolean(this.apiKey || process.env.GEMINI_API_KEY);
+    return Boolean(this.apiKey || process.env.WORKFLOW_API_KEY || process.env.GEMINI_API_KEY);
   }
 
   async execute(request: ModelRequest): Promise<ModelResponse> {
@@ -25,10 +25,10 @@ export class GeminiAdapter implements ModelAdapter {
     const classification = request.metadata?.classification as DataClassification | undefined;
     EgressPolicyBoundary.assertEgressAllowed(classification, "public_hosted_cloud");
 
-    const apiKey = this.apiKey || process.env.GEMINI_API_KEY;
+    const apiKey = this.apiKey || process.env.WORKFLOW_API_KEY || process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
-      throw new Error("Gemini API key is not configured. Set GEMINI_API_KEY in environment or provide BYOK key.");
+      throw new Error("Workflow/Gemini API key is not configured. Set WORKFLOW_API_KEY or GEMINI_API_KEY in environment or provide BYOK key.");
     }
 
     const model = request.model || this.defaultModel;

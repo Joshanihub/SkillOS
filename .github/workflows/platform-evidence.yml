@@ -131,6 +131,7 @@ jobs:
         run: npx prisma migrate deploy
         env:
           DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test"
+          DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test"
 
       - name: Run all test suites
         run: |
@@ -161,6 +162,7 @@ jobs:
           npm run test:documentation-propagation
         env:
           DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test"
+          DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test"
           AUTH_SECRET: "test-secret-32-chars-minimum-length"
           AUTH_URL: "http://localhost:3000/api/auth"
           NEXT_PUBLIC_URL: "http://localhost:3000"
@@ -175,6 +177,20 @@ jobs:
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   schema-validation:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: skillos_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
     steps:
       - uses: actions/checkout@v4
 
@@ -190,8 +206,8 @@ jobs:
       - name: Validate Prisma schema
         run: npx prisma validate
         env:
-          DATABASE_URL: "postgresql://test:test@localhost:5432/testdb"
-          DIRECT_URL: "postgresql://test:test@localhost:5432/testdb"
+          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test"
+          DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test"
 
       - name: Check for schema drift
         run: |
@@ -207,9 +223,9 @@ jobs:
             exit 1
           fi
         env:
-          DATABASE_URL: "postgresql://test:test@localhost:5432/testdb"
-          DIRECT_URL: "postgresql://test:test@localhost:5432/testdb"
-          SHADOW_DATABASE_URL: "postgresql://test:test@localhost:5432/testdb_shadow"
+          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test"
+          DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test"
+          SHADOW_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test_shadow"
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # REGISTRY AND SDS COMPLIANCE
@@ -238,6 +254,9 @@ jobs:
 
       - name: Verify registry synchronization
         run: |
+          # Generate Prisma Client first
+          npm run db:generate
+
           # Check that disk registry matches expected structure
           cd ../registry
           find . -name "*.md" -type f | wc -l > /tmp/disk_count.txt

@@ -62,6 +62,7 @@ async function getPassportData() {
         purpose: true,
         createdAt: true,
         expiresAt: true,
+        publicKey: true,
         _count: {
           select: {
             issuedPassports: true,
@@ -85,7 +86,17 @@ async function getPassportData() {
     prisma.evidenceReceipt.count(),
   ]);
 
-  return { passports, keys, decisions, evidence };
+  const serializedKeys = keys.map(k => ({
+    id: k.id,
+    keyId: k.keyId,
+    purpose: k.purpose,
+    createdAt: k.createdAt,
+    expiresAt: k.expiresAt,
+    publicKey: k.publicKey ? Buffer.from(k.publicKey).toString('hex') : '',
+    _count: k._count,
+  }));
+
+  return { passports, keys: serializedKeys, decisions, evidence };
 }
 
 export default async function AgentPassportsPage() {

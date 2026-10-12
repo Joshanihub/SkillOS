@@ -16,7 +16,22 @@ import { errorTracker } from "@/lib/error-tracker";
 
 export const dynamic = "force-dynamic";
 
-const MCP_TOOLS = [
+interface McpToolAnnotation {
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+  title: string;
+}
+
+interface McpToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: McpToolAnnotation;
+}
+
+const MCP_TOOLS: McpToolDefinition[] = [
   // ── Skill Tools ──────────────────────────────────────────────────────────────
   {
     name: "list_skills",
@@ -29,6 +44,13 @@ const MCP_TOOLS = [
         search: { type: "string", description: "Search query across skill names, titles, and descriptions" },
       },
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "List Skills",
+    },
   },
   {
     name: "activate_skill",
@@ -40,6 +62,13 @@ const MCP_TOOLS = [
       },
       required: ["skill_name"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Activate Skill",
+    },
   },
   {
     name: "get_skill_info",
@@ -50,6 +79,13 @@ const MCP_TOOLS = [
         skill_name: { type: "string", description: "The canonical name or slug of the skill" },
       },
       required: ["skill_name"],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Get Skill Info",
     },
   },
   {
@@ -63,6 +99,13 @@ const MCP_TOOLS = [
       },
       required: ["workflow", "initial_context"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Chain Skills",
+    },
   },
   {
     name: "create_workflow",
@@ -75,6 +118,13 @@ const MCP_TOOLS = [
       },
       required: ["task"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Create Workflow",
+    },
   },
   {
     name: "get_skill_routing",
@@ -86,12 +136,26 @@ const MCP_TOOLS = [
       },
       required: ["query"],
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Get Skill Routing",
+    },
   },
   // ── Connector Tools ───────────────────────────────────────────────────────────
   {
     name: "list_connectors",
     description: "List all available external tool connectors (GitHub, PostgreSQL, Supabase, Neon, Stripe, M-Pesa, Slack, Resend).",
     inputSchema: { type: "object", properties: {} },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "List Connectors",
+    },
   },
   {
     name: "test_connector",
@@ -103,11 +167,25 @@ const MCP_TOOLS = [
       },
       required: ["slug"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+      title: "Test Connector",
+    },
   },
   {
     name: "connector_status",
     description: "List the authenticated user's connector credential state. Reports stored, revoked, and last-verified status; it does not claim a fresh provider health check.",
     inputSchema: { type: "object", properties: {} },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Connector Status",
+    },
   },
   // ── Agent Tools ───────────────────────────────────────────────────────────────
   {
@@ -122,11 +200,25 @@ const MCP_TOOLS = [
       },
       required: ["seat_code", "skill_name"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Create Agent",
+    },
   },
   {
     name: "list_agents",
     description: "List all agent seats owned by the current user with their status and execution history.",
     inputSchema: { type: "object", properties: {} },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "List Agents",
+    },
   },
   {
     name: "execute_agent",
@@ -139,6 +231,13 @@ const MCP_TOOLS = [
       },
       required: ["agent_id", "input"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Execute Agent",
+    },
   },
   {
     name: "get_agent_status",
@@ -149,6 +248,13 @@ const MCP_TOOLS = [
         execution_id: { type: "string", description: "The execution ID from execute_agent" },
       },
       required: ["execution_id"],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Get Agent Status",
     },
   },
   {
@@ -162,6 +268,13 @@ const MCP_TOOLS = [
       },
       required: ["execution_id"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Pause Agent",
+    },
   },
   {
     name: "resume_agent",
@@ -172,6 +285,13 @@ const MCP_TOOLS = [
         execution_id: { type: "string", description: "The execution ID to resume" },
       },
       required: ["execution_id"],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Resume Agent",
     },
   },
   {
@@ -185,6 +305,13 @@ const MCP_TOOLS = [
       },
       required: ["execution_id"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Terminate Agent",
+    },
   },
   {
     name: "get_agent_logs",
@@ -197,6 +324,13 @@ const MCP_TOOLS = [
       },
       required: ["execution_id"],
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Get Agent Logs",
+    },
   },
   // ── Workflow Tools ────────────────────────────────────────────────────────────
   {
@@ -207,6 +341,13 @@ const MCP_TOOLS = [
       properties: {
         status: { type: "string", description: "Filter by status: 'active', 'paused', 'draft'" },
       },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "List Workflows",
     },
   },
   {
@@ -219,6 +360,13 @@ const MCP_TOOLS = [
         payload: { type: "object", description: "Optional JSON payload to pass as trigger context" },
       },
       required: ["workflow_id"],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Trigger Workflow",
     },
   },
   // ── Knowledge Tools ───────────────────────────────────────────────────────────
@@ -233,6 +381,13 @@ const MCP_TOOLS = [
       },
       required: ["query"],
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Query Knowledge",
+    },
   },
   {
     name: "knowledge_add",
@@ -245,6 +400,13 @@ const MCP_TOOLS = [
         tags: { type: "array", items: { type: "string" }, description: "Optional private topic labels" },
       },
       required: ["url"],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Add Knowledge",
     },
   },
   {
@@ -262,6 +424,13 @@ const MCP_TOOLS = [
       },
       required: ["source_type"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Share Knowledge",
+    },
   },
   // ── Research & Answer Tools ───────────────────────────────────────────────────
   {
@@ -274,6 +443,13 @@ const MCP_TOOLS = [
       },
       required: ["question"],
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+      title: "Research Query",
+    },
   },
   // ── Team & Org Tools ──────────────────────────────────────────────────────────
   {
@@ -284,6 +460,13 @@ const MCP_TOOLS = [
       properties: {
         org_id: { type: "string", description: "Organisation ID (optional — defaults to primary org for the API key)" },
       },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Organization Members",
     },
   },
   // ── Governance & Audit Tools ──────────────────────────────────────────────────
@@ -296,6 +479,13 @@ const MCP_TOOLS = [
         limit: { type: "number", description: "Max records to return (default 10)" },
         status: { type: "string", description: "Filter by status: 'accepted', 'superseded', 'proposed'" },
       },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Decision Log",
     },
   },
   {
@@ -318,6 +508,13 @@ const MCP_TOOLS = [
       },
       required: ["context", "ai_recommendation", "ai_reasoning"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Submit Boardroom Decision",
+    },
   },
   {
     name: "decision_outcome",
@@ -333,6 +530,13 @@ const MCP_TOOLS = [
       },
       required: ["decision_id", "ai_was_correct", "human_was_correct", "outcome_description"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Record Decision Outcome",
+    },
   },
   {
     name: "alignment_calibration",
@@ -340,6 +544,13 @@ const MCP_TOOLS = [
     inputSchema: {
       type: "object",
       properties: {},
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Alignment Calibration",
     },
   },
   {
@@ -353,6 +564,13 @@ const MCP_TOOLS = [
       },
       required: ["skill_name"],
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Verify Provenance",
+    },
   },
   {
     name: "audit_log",
@@ -363,6 +581,13 @@ const MCP_TOOLS = [
         limit: { type: "number", description: "Max records to return (default 10)" },
         action_filter: { type: "string", description: "Filter by action prefix (e.g. 'contribution.', 'skill.')" },
       },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Audit Log",
     },
   },
   // ── Marketplace ───────────────────────────────────────────────────────────────
@@ -377,12 +602,26 @@ const MCP_TOOLS = [
       },
       required: ["query"],
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Marketplace Search",
+    },
   },
   // ── Session / Context ─────────────────────────────────────────────────────────
   {
     name: "user_context",
     description: "Return the authenticated caller's non-sensitive plan, API-key scope, organisation memberships, and recent activation counts.",
     inputSchema: { type: "object", properties: {} },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "User Context",
+    },
   },
   // ── Crawl, Share & Publish Tools ──────────────────────────────────────────
   {
@@ -397,6 +636,13 @@ const MCP_TOOLS = [
       },
       required: ["url"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+      title: "Crawl Knowledge",
+    },
   },
   {
     name: "research_share",
@@ -409,6 +655,13 @@ const MCP_TOOLS = [
         citations: { type: "array", items: { type: "string" }, description: "Source URLs or evidence receipts" },
       },
       required: ["topic", "findings"],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Share Research",
     },
   },
   {
@@ -425,6 +678,13 @@ const MCP_TOOLS = [
       },
       required: ["contribution_id", "display_name", "tier", "domain"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Publish Skill",
+    },
   },
   {
     name: "skill_validate",
@@ -435,6 +695,13 @@ const MCP_TOOLS = [
         content: { type: "string", description: "Full skill markdown or YAML artifact" },
       },
       required: ["content"],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Validate Skill",
     },
   },
   {
@@ -449,6 +716,13 @@ const MCP_TOOLS = [
       },
       required: ["skill_name", "description", "content"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Contribute Skill",
+    },
   },
   // ── Evaluation & Testing Tools ───────────────────────────────────────────────
   {
@@ -462,6 +736,13 @@ const MCP_TOOLS = [
       },
       required: ["skill_name"],
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Evaluate Skill",
+    },
   },
   {
     name: "skill_version_history",
@@ -472,6 +753,13 @@ const MCP_TOOLS = [
         skill_name: { type: "string", description: "The canonical name or slug of the skill" },
       },
       required: ["skill_name"],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Skill Version History",
     },
   },
   {
@@ -484,6 +772,13 @@ const MCP_TOOLS = [
         reason: { type: "string", description: "Optional reason for pausing the workflow" },
       },
       required: ["workflow_id"],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Pause Workflow",
     },
   },
   {
@@ -498,6 +793,13 @@ const MCP_TOOLS = [
       },
       required: ["query"],
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Search Memory",
+    },
   },
   {
     name: "knowledge_search",
@@ -511,6 +813,13 @@ const MCP_TOOLS = [
       },
       required: ["query"],
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Search Knowledge",
+    },
   },
   {
     name: "decision_history",
@@ -523,6 +832,13 @@ const MCP_TOOLS = [
         limit: { type: "number", description: "Max records to return (default 10, max 50)" },
       },
     },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Decision History",
+    },
   },
   {
     name: "deployment_validate",
@@ -534,11 +850,25 @@ const MCP_TOOLS = [
       },
       required: ["constitution"],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Validate Deployment Constitution",
+    },
   },
   {
     name: "system_health",
     description: "Return real-time SkillOS Labs Inc platform health, database connectivity status, and telemetry.",
     inputSchema: { type: "object", properties: {} },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "System Health",
+    },
   },
 ];
 
@@ -940,7 +1270,7 @@ export async function GET() {
     description: "SkillOS Labs Inc Model Context Protocol (MCP) Cloud Gateway",
     toolsCount: MCP_TOOLS.length,
     skillsCount: skillCount,
-    tools: MCP_TOOLS.map(t => ({ name: t.name, description: t.description })),
+    tools: MCP_TOOLS.map(t => ({ name: t.name, description: t.description, annotations: t.annotations })),
     endpoints: {
       rpc: "/api/mcp",
       activate: "/api/mcp/activate",
@@ -1054,6 +1384,15 @@ export async function POST(req: NextRequest) {
         const domain = typeof args.domain === "string" ? args.domain.toLowerCase() : undefined;
         const search = typeof args.search === "string" ? args.search.toLowerCase() : undefined;
 
+        const callerPlan: Plan = caller?.plan ?? "free";
+        const allowedAccessLevels = ["ordinary"];
+        if (callerPlan === "pro" || callerPlan === "team" || callerPlan === "enterprise") {
+          allowedAccessLevels.push("premium");
+        }
+        if (callerPlan === "enterprise") {
+          allowedAccessLevels.push("enterprise_only");
+        }
+
         let skills: Array<{
           skillName: string;
           displayName: string;
@@ -1070,6 +1409,7 @@ export async function POST(req: NextRequest) {
               where: {
                 featureFlag: true,
                 status: { not: "deprecated" },
+                accessLevel: { in: allowedAccessLevels },
                 tier: tier !== undefined ? tier : undefined,
                 domain: domain ? { contains: domain, mode: "insensitive" } : undefined,
                 // P2-FIX note: test skill exclusion is handled post-query in the JS filter below.
@@ -1101,6 +1441,7 @@ export async function POST(req: NextRequest) {
           const fsSkills = await getAllSkills();
           publicSkills = fsSkills
             .filter(s => s.status !== "deprecated" && !s.skillName.startsWith("__") && !s.skillName.endsWith("__"))
+            .filter(s => allowedAccessLevels.includes(s.accessLevel))
             .filter(s => tier === undefined || s.tier === tier)
             .filter(s => !domain || (s.domain && s.domain.toLowerCase().includes(domain)))
             .map(s => ({
@@ -1130,6 +1471,7 @@ export async function POST(req: NextRequest) {
           const fsSkills = await getAllSkills();
           const fsMatches = fsSkills
             .filter(s => s.status !== "deprecated" && !s.skillName.startsWith("__") && !s.skillName.endsWith("__"))
+            .filter(s => allowedAccessLevels.includes(s.accessLevel))
             .filter(s => tier === undefined || s.tier === tier)
             .filter(s => !domain || (s.domain && s.domain.toLowerCase().includes(domain)))
             .filter(s => {

@@ -103,7 +103,7 @@ NEVER:
 - Overwhelm with all 53 specialists - pick the most relevant ones`;
 
 function getAssistantApiKey(): string | null {
-  const key = process.env.SKILLOSASSISTANT_API_KEY || process.env.GEMINI_API_KEY;
+  const key = process.env.SKILLOSASSISTANT_API_KEY;
   if (!key || key.trim().length === 0) {
     return null;
   }

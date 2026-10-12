@@ -17,12 +17,12 @@ import {
   evaluateSDSRulesAsync,
   SDSRuleEngine,
   defaultRuleEngine,
-  SDSRuleFinding,
-  RuleDefinition,
-  RuleEvaluationContext,
-  RuleEvaluatorFn,
-  SandboxResourceLimits,
-  SandboxedScriptOptions,
+  type SDSRuleFinding,
+  type RuleDefinition,
+  type RuleEvaluationContext,
+  type RuleEvaluatorFn,
+  type SandboxResourceLimits,
+  type SandboxedScriptOptions,
 } from "./sds-rule-engine.js";
 
 // Re-export constants, engine, and types
@@ -32,12 +32,12 @@ export {
   evaluateSDSRulesAsync,
   SDSRuleEngine,
   defaultRuleEngine,
-  SDSRuleFinding,
-  RuleDefinition,
-  RuleEvaluationContext,
-  RuleEvaluatorFn,
-  SandboxResourceLimits,
-  SandboxedScriptOptions,
+  type SDSRuleFinding,
+  type RuleDefinition,
+  type RuleEvaluationContext,
+  type RuleEvaluatorFn,
+  type SandboxResourceLimits,
+  type SandboxedScriptOptions,
 };
 
 // ─── Validate (non-throwing — for list/info use) ──────────────────────────────

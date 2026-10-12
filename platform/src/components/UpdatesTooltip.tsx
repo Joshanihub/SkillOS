@@ -34,7 +34,6 @@ export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }
     if (show) {
       fetchUpdates();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show, section]);
 
   const fetchUpdates = async () => {

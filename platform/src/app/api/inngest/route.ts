@@ -21,6 +21,7 @@ import { knowledgeTtlCleanup } from "@/lib/inngest/functions/knowledge-ttl-clean
 import { apikeyExpiryCleanup } from "@/lib/inngest/functions/apikey-expiry-cleanup";
 import { agentExecutionJob } from "@/lib/inngest/functions/agent-execution";
 import { notificationDispatcher } from "@/lib/inngest/functions/notification-dispatcher";
+import { syncModelIntelligence } from "@/lib/inngest/functions/sync-model-intelligence";
 
 export const { GET, POST, PUT } = serve({
   client: inngest,
@@ -35,5 +36,7 @@ export const { GET, POST, PUT } = serve({
     agentExecutionJob,
     // BQ-02: Async transactional email bus — decouples email I/O from HTTP handlers
     notificationDispatcher,
+    // Living Skill: Daily model intelligence synchronizer
+    syncModelIntelligence,
   ],
 });

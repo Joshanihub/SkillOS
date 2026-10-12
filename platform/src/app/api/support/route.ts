@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendNewTicketNotificationEmail } from "@/lib/email";
+import { checkRateLimit, createRateLimitExceededResponse } from "@/lib/rate-limit";
 
 const createTicketSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
@@ -11,6 +12,8 @@ const createTicketSchema = z.object({
   subject: z.string().trim().min(3, "Subject must be at least 3 characters").max(200),
   message: z.string().trim().min(10, "Message must be at least 10 characters").max(5000),
   priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
+  pageUrl: z.string().trim().optional(),
+  hp: z.string().optional(), // Honeypot field for bot mitigation
 });
 
 function generateTicketNumber(): string {
@@ -21,8 +24,20 @@ function generateTicketNumber(): string {
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown-ip";
+    const rateLimit = checkRateLimit(`support:ticket:${ip}`, { limit: 5, windowMs: 60 * 1000 });
+    if (!rateLimit.success) {
+      return createRateLimitExceededResponse(rateLimit);
+    }
+
     const session = await auth();
     const body = await req.json();
+
+    // Check honeypot field
+    if (body.hp && String(body.hp).trim() !== "") {
+      return NextResponse.json({ success: true, message: "Ticket received" }, { status: 201 });
+    }
+
     const parseResult = createTicketSchema.safeParse(body);
 
     if (!parseResult.success) {
