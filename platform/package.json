@@ -31,7 +31,7 @@
     "test:deployments": "tsx --test src/app/api/deployments/route.test.ts",
     "test:decision-audit-stream": "tsx --test src/lib/decision-audit-stream.test.ts",
     "test:project-intelligence": "tsx --test src/lib/project-intelligence.test.ts",
-    "test:workflows": "tsx --test src/lib/workflow-executor.test.ts",
+    "test:workflows": "tsx --test src/lib/workflow-executor.test.ts src/lib/workflow-designer.test.ts",
     "test:security": "tsx --test src/lib/security/ssrf-guard.test.ts src/lib/security/egress-policy-boundary.test.ts src/lib/security/adversarial-egress.test.ts src/lib/security/e2e-network-egress.test.ts",
     "benchmark:webgpu": "tsx --test src/lib/benchmark/webgpu-workload-benchmark.test.ts",
     "test:mcp": "tsx --test src/__tests__/sdk.test.ts",

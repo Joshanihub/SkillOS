@@ -200,8 +200,3 @@ validation/
 **/task-*.md
 **/workflow-*.md
 
-# Test files (never commit)
-*.test.ts
-*.test.tsx
-*.spec.ts
-*.spec.tsx

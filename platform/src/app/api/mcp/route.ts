@@ -782,6 +782,26 @@ const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: "workflow_approve",
+    description: "Grant or revoke approval for an approval-gated workflow, enabling it to be triggered via workflow_trigger. Works for both session users and API-key callers who own the workflow.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        workflow_id: { type: "string", description: "The owned workflow database ID to approve" },
+        approved: { type: "boolean", description: "true to grant approval (default), false to revoke" },
+        reason: { type: "string", description: "Reason for the approval or revocation (min 10 chars, max 500)" },
+      },
+      required: ["workflow_id"],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Approve Workflow",
+    },
+  },
+  {
     name: "memory_search",
     description: "Search the caller's architectural decision records (ADRs), standards, execution patterns, and agent context memory.",
     inputSchema: {
@@ -2534,7 +2554,18 @@ export async function POST(req: NextRequest) {
           return toolError(id, "RUN_QUOTA_EXCEEDED", runQuota.reason ?? "Daily workflow run quota exceeded.", 429);
         }
 
-        const runStatus = workflow.requiresApproval ? "awaiting_approval" : "queued";
+        // Check if a prior approval stamp was recorded (via workflow_approve or /approve REST endpoint).
+        // If so, the gate has already been cleared and we can queue immediately.
+        let priorApprovalGranted = false;
+        if (workflow.requiresApproval) {
+          try {
+            const def = JSON.parse(workflow.definition) as Record<string, unknown>;
+            const gate = def.approvalGate as { approved?: boolean } | undefined;
+            priorApprovalGranted = gate?.approved === true;
+          } catch { /* definition not parseable — treat as unapproved */ }
+        }
+
+        const runStatus = (!workflow.requiresApproval || priorApprovalGranted) ? "queued" : "awaiting_approval";
         const workflowRun = await prisma.workflowRun.create({
           data: {
             workflowId: workflow.id,
@@ -2545,8 +2576,10 @@ export async function POST(req: NextRequest) {
               create: {
                 type: runStatus === "queued" ? "queued" : "approval_requested",
                 message: runStatus === "queued"
-                  ? "Run queued from the authenticated MCP caller."
-                  : "Run requested from the authenticated MCP caller and awaits approval.",
+                  ? priorApprovalGranted
+                    ? "Run queued — approval gate was pre-cleared via workflow_approve."
+                    : "Run queued from the authenticated MCP caller."
+                  : "Run requested from the authenticated MCP caller and awaits approval. Call workflow_approve first to clear the gate.",
               },
             },
           },
@@ -2555,7 +2588,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({
             jsonrpc: "2.0",
             id,
-            result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: runStatus, nextStep: "Approve this run through the workflow approval endpoint before execution." }, null, 2) }] },
+            result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: runStatus, nextStep: "Call workflow_approve with this workflow_id to clear the approval gate, then call workflow_trigger again." }, null, 2) }] },
           });
         }
         try {
@@ -4250,7 +4283,17 @@ export async function POST(req: NextRequest) {
           return toolError(id, "RUN_QUOTA_EXCEEDED", runQuota.reason ?? "Daily workflow run quota exceeded.", 429);
         }
 
-        const runStatus = workflow.requiresApproval ? "awaiting_approval" : "queued";
+        // Check if a prior approval stamp was recorded (via workflow_approve or /approve REST endpoint).
+        let priorApprovalGranted = false;
+        if (workflow.requiresApproval) {
+          try {
+            const def = JSON.parse(workflow.definition) as Record<string, unknown>;
+            const gate = def.approvalGate as { approved?: boolean } | undefined;
+            priorApprovalGranted = gate?.approved === true;
+          } catch { /* treat as unapproved */ }
+        }
+
+        const runStatus = (!workflow.requiresApproval || priorApprovalGranted) ? "queued" : "awaiting_approval";
         const workflowRun = await prisma.workflowRun.create({
           data: {
             workflowId: workflow.id,
@@ -4261,8 +4304,10 @@ export async function POST(req: NextRequest) {
               create: {
                 type: runStatus === "queued" ? "queued" : "approval_requested",
                 message: runStatus === "queued"
-                  ? "Run queued from the authenticated MCP caller."
-                  : "Run requested from the authenticated MCP caller and awaits approval.",
+                  ? priorApprovalGranted
+                    ? "Run queued — approval gate was pre-cleared via workflow_approve."
+                    : "Run queued from the authenticated MCP caller."
+                  : "Run requested from the authenticated MCP caller and awaits approval. Call workflow_approve first to clear the gate.",
               },
             },
           },
@@ -4271,7 +4316,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({
             jsonrpc: "2.0",
             id,
-            result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: runStatus, nextStep: "Approve this run through the workflow approval endpoint before execution." }, null, 2) }] },
+            result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: runStatus, nextStep: "Call workflow_approve with this workflow_id to clear the approval gate, then call workflow_trigger again." }, null, 2) }] },
           });
         }
         try {
@@ -4598,7 +4643,92 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      // ── workflow_approve ─────────────────────────────────────────────────────
+      if (toolName === "workflow_approve") {
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication required to approve workflows.");
 
+        const workflowId = typeof args.workflow_id === "string" ? args.workflow_id.trim() : "";
+        if (!workflowId) return toolError(id, "INVALID_PARAMS", "workflow_id is required.", 400);
+
+        const approved = args.approved !== false; // default true
+        const reason = typeof args.reason === "string" ? args.reason.trim() : undefined;
+        if (reason !== undefined && (reason.length < 10 || reason.length > 500)) {
+          return toolError(id, "INVALID_PARAMS", "reason must be between 10 and 500 characters.", 400);
+        }
+
+        const workflow = await prisma.workflow.findFirst({
+          where: {
+            id: workflowId,
+            ...(caller.role === "admin" ? {} : { userId: caller.userId }),
+          },
+        });
+
+        if (!workflow) {
+          return toolError(id, "NOT_FOUND", `Workflow '${workflowId}' not found or access denied.`);
+        }
+
+        if (!workflow.requiresApproval) {
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  status: "no_gate",
+                  message: "This workflow does not have an approval gate — workflow_trigger can run it directly.",
+                  workflowId,
+                }),
+              }],
+            },
+          });
+        }
+
+        // Stamp approval record into the definition JSON
+        let definition: Record<string, unknown> = {};
+        try { definition = JSON.parse(workflow.definition) as Record<string, unknown>; } catch { definition = {}; }
+
+        const now = new Date().toISOString();
+        if (approved) {
+          definition.approvalGate = {
+            approved: true,
+            approvedAt: now,
+            approvedBy: `api-key:${caller.userId}`,
+            reason: reason ?? null,
+          };
+        } else {
+          delete definition.approvalGate;
+        }
+
+        await prisma.workflow.updateMany({
+          where: { id: workflowId, ...(caller.role === "admin" ? {} : { userId: caller.userId }) },
+          data: {
+            definition: JSON.stringify(definition),
+            status: approved ? "ready" : "draft",
+          },
+        });
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                status: approved ? "approved" : "revoked",
+                workflowId,
+                approved,
+                approvedAt: approved ? now : null,
+                approvedBy: approved ? `api-key:${caller.userId}` : null,
+                reason: approved ? (reason ?? null) : null,
+                message: approved
+                  ? "Approval recorded. You may now call workflow_trigger to run this workflow."
+                  : "Approval revoked. The workflow requires re-approval before it can run.",
+              }, null, 2),
+            }],
+          },
+        });
+      }
 
       // ── knowledge_search ─────────────────────────────────────────────────────
       if (toolName === "knowledge_search") {
