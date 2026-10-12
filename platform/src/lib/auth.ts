@@ -128,7 +128,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
       // Platform administration is fail-closed: only a GitHub account whose
       // handle is explicitly listed in server-only configuration can hold it.
-      // A Google account can never obtain or retain this role through sign-in.
       if (account?.provider === "github") {
         const githubHandle = normalizeGitHubHandle((profile as { login?: unknown } | undefined)?.login);
         const role = githubHandle && isConfiguredAdminGitHubHandle(githubHandle) ? "admin" : "user";
