@@ -8,6 +8,16 @@
 
 Format: newest entries at the top.
 
+## [v7.2.0] — 2026-10-13 · Multidimensional Promotion Gate & Governance Metrics Telemetry Plane
+
+### The One Decision Requiring Revisit (Inference Portability & Promotion Gate)
+- **Multidimensional Promotion Gate Engine (`promotion-gate.ts` & `/api/inference/promotion`)** — Implemented the 8-dimension workload SLO graduation engine evaluating hardware presence, memory, cold start, sustained throughput, thermal rise, structured output adherence, task quality parity, and failure rate to classify workloads into `EXPERIMENTAL`, `OPTIONAL`, or `DEFAULT_LOCAL`.
+
+### Operational Observability & Governance Plane Telemetry
+- **Seven Core Governance Metrics (`metrics.ts` & `/api/governance/metrics`)** — Deployed real-time metrics telemetry reporting `passportComplianceRate`, `decisionLatencyP50Ms`/`decisionLatencyP95Ms`, `blockedActionsCount`, `receiptVerificationSuccessRate`, `meanTimeToInvestigateMins`, `activeAdapterCoverage`, and `conformanceFalsePositiveRate`.
+
+---
+
 ## [v7.1.0] — 2026-10-13 · Key Vault Admin Secrets, Canonical Policy Bundles, Multi-Ecosystem Adapters & Conformance Engine
 
 ### Enterprise Admin Vault & Decoupled Delegation Audit
