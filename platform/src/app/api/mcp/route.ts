@@ -802,6 +802,25 @@ const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
+    name: "workflow_run_status",
+    description: "Inspect the execution state, node progression, step events, error logs, and output payloads of a specific workflow run.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        run_id: { type: "string", description: "The workflow run execution ID" },
+        workflow_id: { type: "string", description: "The workflow database ID (optional)" },
+      },
+      required: ["run_id"],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      title: "Workflow Run Status",
+    },
+  },
+  {
     name: "memory_search",
     description: "Search the caller's architectural decision records (ADRs), standards, execution patterns, and agent context memory.",
     inputSchema: {
@@ -2510,14 +2529,25 @@ export async function POST(req: NextRequest) {
         const statusFilter = typeof args.status === "string" ? args.status : undefined;
         const workflows = await prisma.workflow.findMany({
           where: { userId: caller.userId, ...(statusFilter ? { status: statusFilter } : {}) },
-          select: { id: true, name: true, status: true, triggerType: true, updatedAt: true },
+          select: { id: true, name: true, status: true, triggerType: true, requiresApproval: true, definition: true, updatedAt: true },
           orderBy: { updatedAt: "desc" },
           take: 25,
         });
         const text = workflows.length === 0
           ? "No workflows found."
           : ["# Workflows", "", ...workflows.map(
-            (w) => `- **${w.name}** (\`${w.id}\`) — Status: ${w.status} | Trigger: ${w.triggerType} | Updated: ${new Date(w.updatedAt).toLocaleDateString()}`
+            (w) => {
+              let gateState = "None";
+              if (w.requiresApproval) {
+                try {
+                  const def = JSON.parse(w.definition) as { approvalGate?: { approved?: boolean; approvedAt?: string } };
+                  gateState = def.approvalGate?.approved ? `Approved (${def.approvalGate.approvedAt})` : "Pending Approval";
+                } catch {
+                  gateState = "Pending Approval";
+                }
+              }
+              return `- **${w.name}** (\`${w.id}\`) — Status: ${w.status} | Trigger: ${w.triggerType} | Gate: ${gateState} | Updated: ${new Date(w.updatedAt).toLocaleDateString()}`;
+            }
           )].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
@@ -4239,14 +4269,25 @@ export async function POST(req: NextRequest) {
         const statusFilter = typeof args.status === "string" ? args.status : undefined;
         const workflows = await prisma.workflow.findMany({
           where: { userId: caller.userId, ...(statusFilter ? { status: statusFilter } : {}) },
-          select: { id: true, name: true, status: true, triggerType: true, updatedAt: true },
+          select: { id: true, name: true, status: true, triggerType: true, requiresApproval: true, definition: true, updatedAt: true },
           orderBy: { updatedAt: "desc" },
           take: 25,
         });
         const text = workflows.length === 0
           ? "No workflows found."
           : ["# Workflows", "", ...workflows.map(
-            (w) => `- **${w.name}** (\`${w.id}\`) — Status: ${w.status} | Trigger: ${w.triggerType} | Updated: ${new Date(w.updatedAt).toLocaleDateString()}`
+            (w) => {
+              let gateState = "None";
+              if (w.requiresApproval) {
+                try {
+                  const def = JSON.parse(w.definition) as { approvalGate?: { approved?: boolean; approvedAt?: string } };
+                  gateState = def.approvalGate?.approved ? `Approved (${def.approvalGate.approvedAt})` : "Pending Approval";
+                } catch {
+                  gateState = "Pending Approval";
+                }
+              }
+              return `- **${w.name}** (\`${w.id}\`) — Status: ${w.status} | Trigger: ${w.triggerType} | Gate: ${gateState} | Updated: ${new Date(w.updatedAt).toLocaleDateString()}`;
+            }
           )].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
@@ -4724,6 +4765,72 @@ export async function POST(req: NextRequest) {
                 message: approved
                   ? "Approval recorded. You may now call workflow_trigger to run this workflow."
                   : "Approval revoked. The workflow requires re-approval before it can run.",
+              }, null, 2),
+            }],
+          },
+        });
+      }
+
+      // ── workflow_run_status ──────────────────────────────────────────────────
+      if (toolName === "workflow_run_status") {
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication required to inspect workflow runs.");
+
+        const runId = typeof args.run_id === "string" ? args.run_id.trim() : "";
+        if (!runId) return toolError(id, "INVALID_PARAMS", "run_id is required.", 400);
+
+        const workflowId = typeof args.workflow_id === "string" ? args.workflow_id.trim() : undefined;
+
+        const run = await prisma.workflowRun.findFirst({
+          where: {
+            id: runId,
+            ...(workflowId ? { workflowId } : {}),
+            ...(caller.role === "admin" ? {} : { workflow: { userId: caller.userId } }),
+          },
+          include: {
+            events: { orderBy: { createdAt: "asc" } },
+            workflow: {
+              select: {
+                id: true,
+                name: true,
+                status: true,
+                requiresApproval: true,
+              },
+            },
+          },
+        });
+
+        if (!run) {
+          return toolError(id, "NOT_FOUND", `Workflow run '${runId}' not found or access denied.`);
+        }
+
+        let parsedInput: Record<string, unknown> = {};
+        let parsedOutput: Record<string, unknown> | null = null;
+        try { parsedInput = run.input ? JSON.parse(run.input) : {}; } catch { parsedInput = {}; }
+        try { parsedOutput = run.output ? JSON.parse(run.output) : null; } catch { parsedOutput = null; }
+
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                runId: run.id,
+                workflowId: run.workflowId,
+                workflowName: run.workflow.name,
+                status: run.status,
+                startedAt: run.startedAt,
+                finishedAt: run.finishedAt,
+                error: run.error,
+                input: parsedInput,
+                output: parsedOutput,
+                eventCount: run.events.length,
+                events: run.events.map((e) => ({
+                  type: e.type,
+                  message: e.message,
+                  metadata: e.metadata ? JSON.parse(e.metadata) : null,
+                  timestamp: e.createdAt,
+                })),
               }, null, 2),
             }],
           },

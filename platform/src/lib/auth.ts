@@ -11,7 +11,7 @@ import NextAuth from "next-auth";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { isConfiguredAdminGitHubHandle, normalizeGitHubHandle } from "@/lib/admin-access";
+import { isConfiguredAdminEmail, isConfiguredAdminGitHubHandle, normalizeGitHubHandle } from "@/lib/admin-access";
 import { prisma } from "@/lib/prisma";
 import { sendWelcomeEmail } from "@/lib/email";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
@@ -161,8 +161,28 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           // the session callback authoritatively validates admin access.
         }
       } else {
+        // For Google or external OAuth providers: only joshnn25072002@gmail.com is granted admin;
+        // all other logins (e.g. t8377491@gmail.com) receive standard user privileges.
+        const email = user?.email ?? (profile as { email?: unknown } | undefined)?.email;
+        const isAdminEmail = email ? isConfiguredAdminEmail(email) : false;
+        if (isAdminEmail) {
+          try {
+            const existingUser = user?.id
+              ? await prisma.user.findUnique({ where: { id: user.id }, select: { id: true, role: true } }).catch(() => null)
+              : null;
+            if (existingUser && existingUser.role !== "admin") {
+              await prisma.user.update({
+                where: { id: existingUser.id },
+                data: { role: "admin" },
+              });
+            }
+          } catch (error) {
+            logAuthFailure("admin-role-synchronization", error);
+          }
+        }
         logAuthStage("provider-sign-in-approved", {
           provider: account?.provider ?? "unknown",
+          configuredAdmin: isAdminEmail,
         });
       }
 
@@ -175,6 +195,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         where: { id: user.id },
         select: {
           id: true,
+          email: true,
           role: true,
           githubHandle: true,
           subscription: {
@@ -209,9 +230,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
 
         // The persisted role is necessary for auditability, but the configured
-        // GitHub allowlist remains the live authorization gate. This makes a
-        // handle removal effective for existing sessions after a server reload.
-        const isAdmin = dbUser.role === "admin" && isConfiguredAdminGitHubHandle(dbUser.githubHandle);
+        // allowlist (joshanihub GitHub handle or joshnn25072002@gmail.com email)
+        // remains the live authorization gate.
+        const isAdmin = dbUser.role === "admin" && Boolean(
+          (dbUser.githubHandle && isConfiguredAdminGitHubHandle(dbUser.githubHandle)) ||
+          (dbUser.email && isConfiguredAdminEmail(dbUser.email))
+        );
         if (!isAdmin) {
           await expireOneOffPaystackPeriodIfNeeded(dbUser.subscription);
         }
