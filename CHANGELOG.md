@@ -8,6 +8,53 @@
 
 Format: newest entries at the top.
 
+## [v7.5.0] — 2026-10-13 · Cold-Storage Object Ledger, MCP Gateway Interception & Five Governance Expansion Phases
+
+### The Decision Revisit: Cold-Storage Append-Only Object Ledger & Volume Retention
+- **Dual-Tier Storage Hierarchy (`cold-ledger.ts` & `/api/agent-passport/ledger`)** — Implemented an append-only object ledger offloading expired `EvidenceReceipt` records into compressed Merkle chunk files (`.ndjson.gz`) with cryptographic root attestations, preventing OLTP storage and index degradation.
+- **Offline Merkle Proofs (`/api/agent-passport/ledger/verify`)** — Added offline Merkle inclusion proof generator and verification endpoint, enabling auditors to independently verify receipt inclusion without database queries.
+- **Headless Archival Lifecycle Worker (`scripts/archive-receipts.ts`)** — Automated background sweep packaging records older than retention threshold ($N$ days) into signed chunk attestations (`LedgerChunkAttestation`) with hot-tier database pruning.
+
+### Core Architecture Enhancements
+- **MCP Gateway Tool Interceptor (`src/app/api/mcp/route.ts`)** — Intercepts `tools/call` invocations carrying `x-agent-passport` headers or `passport` arguments, gating execution with typed fail-closed checks (`DENY` $\to$ `-32003`, `REQUIRE_APPROVAL` $\to$ `-32002`, `INCONCLUSIVE` $\to$ `-32001`).
+- **Institutional Key Vault Engine (`vault-client.ts`)** — Enterprise-grade AES-256-GCM envelope encryption client supporting multi-region KMS key rotation and fail-closed secret resolution.
+
+### The Five Governance Expansion Phases
+- **Phase 1: Blinded / Zero-Knowledge Delegation Engine (`zk-delegation.ts` & `/api/agent-passport/zk-delegate`)** — Issues privacy-preserving sub-passports with cryptographic commitments (`H(subject || salt)`), blinding tenant identity while preserving capability authorization across third-party boundaries.
+- **Phase 2: High-Throughput Ephemeral Merkle Revocation List (`revocation-mrl.ts` & `/api/agent-passport/revocation-mrl`)** — Deployed $O(1)$ epoch-based Merkle accumulator for sub-millisecond passport revocation checks at scale without transactional database reads.
+- **Phase 3: Multi-Party M-of-N Boardroom Quorum Gate (`quorum.ts` & `/api/agent-passport/quorum`)** — Cryptographic threshold approval engine requiring $M$ valid Ed25519 trustee signatures before executing high-consequence operations (`financial.transfer`, `cloud.destroy`).
+- **Phase 4: Agent Continuous Behavioral Drift & Anomaly Sentry (`anomaly-sentry.ts` & `/api/agent-passport/anomaly-sentry`)** — Sliding-window statistical monitor tracking burst rates, capability skew, and resource namespace drift against historical baselines, triggering automated safety interventions.
+- **Phase 5: Cross-Sovereign Multi-Cloud Ledger Replication & Transparency Notary (`transparency-notary.ts` & `/api/agent-passport/notary`)** — RFC 6962 compatible transparency notary producing immutable consistency proofs and external ledger checkpoint anchors.
+
+---
+
+## [v7.4.0] — 2026-10-13 · Phase B/C/D: Capability Decision API, Passport Middleware SDK, Red-Team Suite, Receipt Export, Manifest Registry
+
+### Phase B — Agent Passport Alpha
+- **Capability Decision API (`/api/agent-passport/authorize`)** — Typed policy decision endpoint for agent tool calls. Returns `ALLOW | DENY | REQUIRE_APPROVAL | INCONCLUSIVE`; never a boolean. Fail-closed: policy engine errors return `INCONCLUSIVE` and block. Surfaces decision in `X-Authorization-Decision` header for proxy inspection.
+- **Passport Middleware SDK (`middleware.ts`)** — Framework-agnostic TypeScript `withPassport()` wrapper for any consequential tool call. Supports direct (server-side) and HTTP (client SDK) modes. Throws typed `PassportDeniedError` / `PassportApprovalRequiredError`.
+- **Red-Team Test Suite (`passport-redteam.test.ts`)** — 9 attack vectors tested: signature forgery, replay, confused deputy, tenant escape, malformed tokens, financial.transfer gate, capability injection, oversize payload bypass, and error-path ALLOW bypass.
+
+### Phase C — Evidence Gateway Beta
+- **Evidence Receipt Export (`/api/agent-passport/receipts`)** — Bulk export in JSON or JSONL (newline-delimited) for streaming audit tools. Privacy-minimized: request bodies stored as SHA-256 fingerprints only. Non-admins see only their own receipts.
+
+### Phase D — Ecosystem Adoption
+- **Policy/Manifest Registry (`/api/governance/registry`)** — Public index of approved skill manifests with publisher provenance, SHA-256 tamper detection, and `PENDING→APPROVED→DEPRECATED→REVOKED` lifecycle. Public callers see only APPROVED; revoked entries served with `Cache-Control: no-store`.
+
+---
+
+## [v7.3.0] — 2026-10-13 · Changelog Visibility & Public/Internal Segregation
+
+### Changelog Visibility System
+- **`ChangelogVisibility` + `ChangelogSource` (Prisma migration)** — Added `visibility` (`PUBLIC`|`INTERNAL`) and `source` (`MANUAL`|`AUTO_SYNC`) fields. DB synced via `prisma db push`.
+- **Auto-sync filters SECURITY/GOVERNANCE to INTERNAL** — `changelog-auto.ts` classifies `sec`/`gov` commits as `INTERNAL`; they never appear publicly without operator promotion.
+- **Public page hard-filters to `visibility = PUBLIC`** — `changelog/page.tsx` enforces `where: { visibility: "PUBLIC" }`.
+- **API visibility gating (`/api/changelog`)** — Non-admins always see PUBLIC only. Admins may pass `?visibility=INTERNAL` or `?visibility=all`. Admin views: `Cache-Control: no-store`.
+- **Visibility toggle endpoint (`/api/changelog/[id]/visibility`)** — Admin PATCH endpoint for promoting INTERNAL entries to PUBLIC after deliberate review.
+- **Admin console overhaul** — `ChangelogVisibilityTable.tsx` with inline promote/demote controls, source tags, and hidden-entry count. Admin form includes Visibility selector.
+
+---
+
 ## [v7.2.0] — 2026-10-13 · Multidimensional Promotion Gate & Governance Metrics Telemetry Plane
 
 ### The One Decision Requiring Revisit (Inference Portability & Promotion Gate)

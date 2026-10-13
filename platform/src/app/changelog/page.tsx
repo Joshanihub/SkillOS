@@ -15,6 +15,7 @@ export default async function ChangelogPage(): Promise<React.JSX.Element> {
   let unavailable = false;
   try {
     entries = await prisma.changelogEntry.findMany({
+      where: { visibility: "PUBLIC" }, // INTERNAL entries (security, infra) are never surfaced here
       orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
       take: 200,
     });

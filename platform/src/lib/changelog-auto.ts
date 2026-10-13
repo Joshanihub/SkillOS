@@ -2,6 +2,15 @@ import { execSync } from "node:child_process";
 import { prisma } from "./prisma";
 
 export type ChangeType = "FEATURE" | "FIX" | "SECURITY" | "BREAKING" | "IMPROVEMENT" | "GOVERNANCE" | "DOCS";
+export type ChangelogVisibility = "PUBLIC" | "INTERNAL";
+export type ChangelogSource = "MANUAL" | "AUTO_SYNC";
+
+/**
+ * SECURITY and GOVERNANCE commits are auto-classified as INTERNAL.
+ * They will not appear on the public-facing changelog page.
+ * An operator must manually promote them to PUBLIC via the admin console.
+ */
+const INTERNALLY_VISIBLE_TYPES: ReadonlySet<ChangeType> = new Set(["SECURITY", "GOVERNANCE"]);
 
 export interface ParsedCommit {
   hash: string;
@@ -13,6 +22,8 @@ export interface ParsedCommit {
   buildRef?: string;
   isBreaking: boolean;
   date: Date;
+  /** Derived from type: SECURITY and GOVERNANCE default to INTERNAL. */
+  visibility: ChangelogVisibility;
 }
 
 export interface AutoChangelogResult {
@@ -20,6 +31,8 @@ export interface AutoChangelogResult {
   totalFound: number;
   newEntriesCount: number;
   skippedCount: number;
+  /** Counts how many entries were assigned INTERNAL visibility (hidden from public). */
+  hiddenCount: number;
   entries: {
     version: string;
     type: ChangeType;
@@ -27,6 +40,7 @@ export interface AutoChangelogResult {
     isBreaking: boolean;
     commitHash?: string;
     affectedSections: string[];
+    visibility: ChangelogVisibility;
   }[];
 }
 
@@ -129,6 +143,7 @@ export function parseCommitMessage(hash: string, rawSubject: string, rawBody: st
     buildRef,
     isBreaking,
     date,
+    visibility: INTERNALLY_VISIBLE_TYPES.has(type) ? "INTERNAL" : "PUBLIC",
   };
 }
 
@@ -199,6 +214,7 @@ export async function syncChangelogFromGit(options: {
       totalFound: 0,
       newEntriesCount: 0,
       skippedCount: 0,
+      hiddenCount: 0,
       entries: [],
     };
   }
@@ -233,6 +249,7 @@ export async function syncChangelogFromGit(options: {
       totalFound: commits.length,
       newEntriesCount: newCommits.length,
       skippedCount,
+      hiddenCount: newCommits.filter((c) => c.visibility === "INTERNAL").length,
       entries: newCommits.map((c) => ({
         version: effectiveVersion,
         type: c.type,
@@ -240,6 +257,7 @@ export async function syncChangelogFromGit(options: {
         isBreaking: c.isBreaking,
         commitHash: c.hash,
         affectedSections: c.affectedSections,
+        visibility: c.visibility,
       })),
     };
   }
@@ -250,6 +268,7 @@ export async function syncChangelogFromGit(options: {
       totalFound: commits.length,
       newEntriesCount: newCommits.length,
       skippedCount,
+      hiddenCount: newCommits.filter((c) => c.visibility === "INTERNAL").length,
       entries: newCommits.map((c) => ({
         version: effectiveVersion,
         type: c.type,
@@ -257,6 +276,7 @@ export async function syncChangelogFromGit(options: {
         isBreaking: c.isBreaking,
         commitHash: c.hash,
         affectedSections: c.affectedSections,
+        visibility: c.visibility,
       })),
     };
   }
@@ -277,15 +297,19 @@ export async function syncChangelogFromGit(options: {
           buildRef: c.buildRef,
           isBreaking: c.isBreaking,
           commitHash: c.hash,
+          // SECURITY and GOVERNANCE are always INTERNAL until an operator explicitly promotes them.
+          visibility: c.visibility,
+          source: "AUTO_SYNC",
         },
       });
       created.push({
         version: entry.version,
-        type: entry.type,
+        type: entry.type as ChangeType,
         title: entry.title,
         isBreaking: entry.isBreaking,
         commitHash: entry.commitHash || undefined,
         affectedSections: entry.affectedSections,
+        visibility: (entry.visibility ?? "PUBLIC") as ChangelogVisibility,
       });
     } catch (err) {
       console.error(`[changelog-auto] Failed to write entry for commit ${c.hash.slice(0, 7)}:`, err);
@@ -297,6 +321,7 @@ export async function syncChangelogFromGit(options: {
     totalFound: commits.length,
     newEntriesCount: created.length,
     skippedCount,
+    hiddenCount: created.filter((e) => e.visibility === "INTERNAL").length,
     entries: created,
   };
 }

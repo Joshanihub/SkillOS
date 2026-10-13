@@ -13,6 +13,7 @@ import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability"
 import { logger } from "@/lib/logger";
 import { metrics, METRICS } from "@/lib/metrics";
 import { errorTracker } from "@/lib/error-tracker";
+import { checkPassport } from "@/lib/agent-passport/middleware";
 
 export const dynamic = "force-dynamic";
 
@@ -1477,6 +1478,59 @@ export async function POST(req: NextRequest) {
     const args = params?.arguments || {};
 
     const caller = await resolveMcpCaller(req);
+
+    // Agent Passport Interceptor: Enforce capability authorization when passport token is attached
+    const passportToken = req.headers.get("x-agent-passport") || (typeof args?.passport === "string" ? args.passport : undefined);
+    if (passportToken) {
+      const passportCheck = await checkPassport(
+        {
+          passport: passportToken,
+          capability: `mcp.${toolName}`,
+          resource: `mcp:tool:${toolName}`,
+          intent: `MCP tool execution: ${toolName}`,
+        },
+        { mode: "direct" }
+      );
+
+      if (passportCheck.decision === "DENY") {
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: -32003,
+            message: `Agent Passport Denied: capability 'mcp.${toolName}' is not authorized.`,
+            data: { decisionId: passportCheck.decisionId },
+          },
+        });
+      }
+
+      if (passportCheck.decision === "REQUIRE_APPROVAL") {
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: -32002,
+            message: `Agent Passport Requires Human Approval.`,
+            data: {
+              decisionId: passportCheck.decisionId,
+              approvalRequestId: passportCheck.approvalRequestId,
+            },
+          },
+        });
+      }
+
+      if (passportCheck.decision === "INCONCLUSIVE") {
+        return NextResponse.json({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: -32001,
+            message: `Agent Passport Inconclusive: policy evaluation failed closed.`,
+            data: { decisionId: passportCheck.decisionId },
+          },
+        });
+      }
+    }
 
     try {
       if (toolName === "list_skills") {

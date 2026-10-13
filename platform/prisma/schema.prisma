@@ -1084,24 +1084,43 @@ enum ChangeType {
   DOCS
 }
 
+/// Whether this entry appears on the public-facing changelog page.
+/// SECURITY and GOVERNANCE entries auto-synced from git default to INTERNAL.
+enum ChangelogVisibility {
+  PUBLIC
+  INTERNAL
+}
+
+/// Distinguishes operator-authored manual entries from automated git-sync entries.
+enum ChangelogSource {
+  MANUAL
+  AUTO_SYNC
+}
+
 model ChangelogEntry {
-  id               String     @id @default(cuid())
+  id               String              @id @default(cuid())
   version          String
-  releaseDate      DateTime   @default(now())
+  releaseDate      DateTime            @default(now())
   type             ChangeType
   title            String
-  description      String     @db.Text
-  technicalDetails String?    @db.Text
-  affectedSections String[]   @default([])
+  description      String              @db.Text
+  technicalDetails String?             @db.Text
+  affectedSections String[]            @default([])
   repairRef        String?
   buildRef         String?
-  isBreaking       Boolean    @default(false)
+  isBreaking       Boolean             @default(false)
   commitHash       String?
-  createdAt        DateTime   @default(now())
+  /// Controls public page visibility. INTERNAL entries are never rendered outside the admin console.
+  visibility       ChangelogVisibility @default(PUBLIC)
+  /// AUTO_SYNC entries are inferred from git commits. MANUAL entries are reviewed and authored by an operator.
+  source           ChangelogSource     @default(MANUAL)
+  createdAt        DateTime            @default(now())
 
   @@index([releaseDate])
   @@index([type])
+  @@index([visibility])
   @@index([releaseDate, type])
+  @@index([visibility, releaseDate])
 }
 
 // ─── Deployment Governance ──────────────────────────────────────────────────
@@ -1600,6 +1619,28 @@ model PolicyApprovalRequest {
   passportJti String   // For audit trail
   
   @@unique([id])
+}
+
+// ─── Cold Storage Append-Only Ledger ────────────────────────────────────────
+
+model LedgerChunkAttestation {
+  id                 String   @id @default(cuid())
+  chunkId            String   @unique
+  epoch              Int      @default(1)
+  recordCount        Int
+  merkleRoot         String   // SHA-256 Merkle root of receipt signatures
+  storageUri         String   // e.g. s3://skillos-ledger/YYYY/MM/chunk-XYZ.ndjson.gz or cold-ledger/...
+  byteSize           Int
+  compressedByteSize Int
+  firstStartedAt     DateTime
+  lastCompletedAt    DateTime
+  signature          String   // Cryptographic signature over metadata
+  signingKeyId       String?
+  notaryAttestation  String?  // Optional external transparency proof
+  archivedAt         DateTime @default(now())
+
+  @@index([archivedAt])
+  @@index([firstStartedAt, lastCompletedAt])
 }
 
 // ─── Support System ──────────────────────────────────────────────────────────

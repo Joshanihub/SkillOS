@@ -334,3 +334,100 @@ export function constantTimeEqual(a: string, b: string): boolean {
 
   return result === 0;
 }
+
+/**
+ * Retrieves the currently active receipt/ledger signing key from the database,
+ * or generates and registers a new Ed25519 keypair if none is active.
+ */
+export async function getOrCreateSigningKey(): Promise<{
+  id: string;
+  keyId: string;
+  privateKey: Uint8Array;
+  publicKey: Uint8Array;
+}> {
+  const { prisma } = await import("@/lib/prisma");
+
+  const existing = await prisma.ed25519KeyPair.findFirst({
+    where: {
+      purpose: "receipt_signing",
+      isActive: true,
+      OR: [
+        { expiresAt: null },
+        { expiresAt: { gt: new Date() } },
+      ],
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (existing) {
+    return {
+      id: existing.id,
+      keyId: existing.keyId,
+      privateKey: new Uint8Array(existing.privateKey),
+      publicKey: new Uint8Array(existing.publicKey),
+    };
+  }
+
+  // Create new active receipt signing key
+  const keyId = `key_${generateSecureId()}`;
+  const keypair = await generateKeyPair(keyId);
+
+  const created = await prisma.ed25519KeyPair.create({
+    data: {
+      keyId,
+      publicKey: Buffer.from(keypair.publicKey),
+      privateKey: Buffer.from(keypair.privateKey),
+      purpose: "receipt_signing",
+      isActive: true,
+    },
+  });
+
+  return {
+    id: created.id,
+    keyId: created.keyId,
+    privateKey: keypair.privateKey,
+    publicKey: keypair.publicKey,
+  };
+}
+
+/**
+ * Signs an arbitrary string payload with an Ed25519 private key.
+ * Returns lowercase hex-encoded signature.
+ */
+export async function signPayload(
+  payload: string,
+  privateKeyBytes: Uint8Array | string
+): Promise<string> {
+  const privateKey = typeof privateKeyBytes === "string"
+    ? new Uint8Array(Buffer.from(privateKeyBytes, "hex"))
+    : privateKeyBytes;
+
+  const cryptoKey = await importPrivateKey(privateKey);
+  const dataBytes = new TextEncoder().encode(payload);
+  const signatureBytes = await webcrypto.subtle.sign("Ed25519", cryptoKey, dataBytes);
+  return Buffer.from(signatureBytes).toString("hex");
+}
+
+/**
+ * Verifies an Ed25519 signature against an arbitrary string payload.
+ */
+export async function verifySignature(
+  payload: string,
+  signatureHex: string,
+  publicKeyBytes: Uint8Array | string
+): Promise<boolean> {
+  try {
+    const publicKey = typeof publicKeyBytes === "string"
+      ? new Uint8Array(Buffer.from(publicKeyBytes, "hex"))
+      : publicKeyBytes;
+
+    const cryptoKey = await importPublicKey(publicKey);
+    const dataBytes = new TextEncoder().encode(payload);
+    const signatureBytes = new Uint8Array(Buffer.from(signatureHex, "hex"));
+
+    return await webcrypto.subtle.verify("Ed25519", cryptoKey, signatureBytes, dataBytes);
+  } catch {
+    return false;
+  }
+}
+

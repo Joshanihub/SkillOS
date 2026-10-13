@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 const CHANGE_TYPES = ["FEATURE", "FIX", "SECURITY", "BREAKING", "IMPROVEMENT", "GOVERNANCE", "DOCS"] as const;
+const VISIBILITY_VALUES = ["PUBLIC", "INTERNAL", "all"] as const;
 const sectionSchema = z.string().trim().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]*$/i, "Section must use letters, numbers, underscores, or hyphens.");
 
 const listQuerySchema = z.object({
@@ -13,6 +14,12 @@ const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   type: z.enum(CHANGE_TYPES).optional(),
   section: sectionSchema.optional(),
+  /**
+   * Visibility filter.
+   * Non-admin callers: this param is ignored; PUBLIC is always enforced.
+   * Admin callers: "all" returns both tiers; "INTERNAL" returns only hidden entries.
+   */
+  visibility: z.enum(VISIBILITY_VALUES).optional(),
 });
 
 const createEntrySchema = z.object({
@@ -27,17 +34,48 @@ const createEntrySchema = z.object({
   buildRef: z.string().trim().min(1).max(80).optional(),
   isBreaking: z.boolean().default(false),
   commitHash: z.string().trim().regex(/^[0-9a-f]{7,64}$/i, "Commit hash must be hexadecimal.").optional(),
+  /**
+   * Visibility for this entry. Defaults to PUBLIC for manually authored entries.
+   * Set to INTERNAL to prevent this entry from appearing on the public changelog page.
+   */
+  visibility: z.enum(["PUBLIC", "INTERNAL"]).default("PUBLIC"),
 });
 
-/** Lists public, operator-authored release notes without exposing account data. */
+/**
+ * Lists changelog entries.
+ * Public / unauthenticated callers always see only PUBLIC entries.
+ * Authenticated admins may pass ?visibility=all or ?visibility=INTERNAL.
+ */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const parsedQuery = listQuerySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsedQuery.success) {
     return NextResponse.json({ error: parsedQuery.error.issues[0]?.message ?? "Invalid query.", code: "INVALID_QUERY" }, { status: 400 });
   }
 
-  const { page, limit, type, section } = parsedQuery.data;
+  // Resolve caller role for visibility gating; auth failure is treated as public caller
+  let callerRole: string | undefined;
+  try {
+    const session = await auth();
+    callerRole = session?.user?.role;
+  } catch {
+    // intentionally swallowed — public callers proceed without auth
+  }
+
+  const isAdmin = callerRole === "admin";
+  const { page, limit, type, section, visibility } = parsedQuery.data;
+
+  // Non-admins always see PUBLIC only regardless of the ?visibility param
+  let visibilityFilter: Record<string, unknown>;
+  if (!isAdmin) {
+    visibilityFilter = { visibility: "PUBLIC" };
+  } else if (visibility === "all" || visibility === undefined) {
+    visibilityFilter = {}; // admins see all tiers by default
+  } else {
+    visibilityFilter = { visibility }; // admin requested a specific tier
+  }
+
   const where = {
+    ...visibilityFilter,
     ...(type ? { type } : {}),
     ...(section ? { affectedSections: { has: section } } : {}),
   };
@@ -52,16 +90,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }),
       prisma.changelogEntry.count({ where }),
     ]);
-    return NextResponse.json({ entries, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } }, {
-      headers: { "Cache-Control": "public, max-age=60, s-maxage=300" },
-    });
+    // Admin views must never be served from a shared public cache
+    const cacheHeader = isAdmin ? "no-store" : "public, max-age=60, s-maxage=300";
+    return NextResponse.json(
+      { entries, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } },
+      { headers: { "Cache-Control": cacheHeader } },
+    );
   } catch (error) {
     console.error("[changelog] Unable to list entries.", { errorType: error instanceof Error ? error.name : "unknown" });
     return NextResponse.json({ error: "Changelog is temporarily unavailable.", code: "CHANGELOG_UNAVAILABLE" }, { status: 503 });
   }
 }
 
-/** Creates a release note. Failure mode: returns a structured non-success response and writes no entry. */
+/** Creates a manually authored release note. Admin-only. Always tagged source=MANUAL. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   let session: { user: { id?: string; role?: string } } | null = null;
   try {
@@ -78,7 +119,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const entry = await prisma.changelogEntry.create({ data: parsedBody.data });
+    const entry = await prisma.changelogEntry.create({ data: { ...parsedBody.data, source: "MANUAL" } });
     return NextResponse.json({ entry }, { status: 201 });
   } catch (error) {
     console.error("[changelog] Unable to create entry.", { errorType: error instanceof Error ? error.name : "unknown" });

@@ -24,10 +24,13 @@ export function ChangelogEntryForm(): React.JSX.Element {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ maxCommits: 20 }),
       });
-      const data = await res.json();
+      const data = await res.json() as { newEntriesCount?: number; skippedCount?: number; hiddenCount?: number; error?: string };
       if (!res.ok) throw new Error(data.error || "Auto-sync failed.");
+      const hiddenNote = (data.hiddenCount ?? 0) > 0
+        ? ` · ${data.hiddenCount} security/governance entries saved as INTERNAL (review below to promote).`
+        : "";
       setAutoSyncMsg(
-        `Auto-sync complete: ${data.newEntriesCount} new entries added (${data.skippedCount} already recorded).`
+        `Auto-sync complete: ${data.newEntriesCount ?? 0} new entries added (${data.skippedCount ?? 0} already recorded).${hiddenNote}`
       );
       router.refresh();
     } catch (err) {
@@ -52,6 +55,7 @@ export function ChangelogEntryForm(): React.JSX.Element {
       buildRef: String(fields.get("buildRef") ?? "").trim() || undefined,
       commitHash: String(fields.get("commitHash") ?? "").trim() || undefined,
       isBreaking: fields.get("isBreaking") === "on",
+      visibility: fields.get("visibility") ?? "PUBLIC",
     };
     const response = await fetch("/api/changelog", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requestBody) });
     const payload = await response.json().catch(() => ({})) as { error?: string };
@@ -217,9 +221,20 @@ export function ChangelogEntryForm(): React.JSX.Element {
           </label>
         </div>
 
-        <label className="checkbox-label" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", margin: "var(--space-2) 0 var(--space-4)" }}>
+        <label className="checkbox-label" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", margin: "var(--space-2) 0 var(--space-2)" }}>
           <input type="checkbox" name="isBreaking" />
           <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-sm)" }}>This is a breaking change</span>
+        </label>
+
+        <label>
+          <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.04em" }}>Visibility</span>
+          <select name="visibility" defaultValue="PUBLIC" className="input">
+            <option value="PUBLIC">Public — visible on the public changelog page</option>
+            <option value="INTERNAL">Internal — admin console only, hidden from public</option>
+          </select>
+          <span style={{ display: "block", marginTop: 4, fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+            Security and governance changes are usually INTERNAL until you review and promote them.
+          </span>
         </label>
 
         {error && <p role="alert" className="form-error" style={{ color: "var(--error)", fontSize: "var(--text-sm)", margin: "0 0 var(--space-4)" }}>{error}</p>}
