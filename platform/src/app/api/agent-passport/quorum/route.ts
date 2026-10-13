@@ -7,29 +7,14 @@ import { evaluateQuorum, type QuorumProposal, type QuorumTrustee } from "@/lib/a
 export const dynamic = "force-dynamic";
 
 // In-memory proposal store (backed by governance engine)
+import { getTrusteePoolMap } from "@/lib/agent-passport/trustee-directory";
+
+// In-memory proposal store (backed by governance engine)
 const proposalStore = new Map<string, QuorumProposal>();
 
-// Registered Governance Trustees Pool
-const trusteePool = new Map<string, QuorumTrustee>([
-  [
-    "trustee-admin-primary",
-    {
-      trusteeId: "trustee-admin-primary",
-      name: "Lead Security Architect",
-      publicKey: "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
-      role: "Security Officer",
-    },
-  ],
-  [
-    "trustee-compliance-lead",
-    {
-      trusteeId: "trustee-compliance-lead",
-      name: "Governance & Compliance Guardian",
-      publicKey: "2c7b38cddeb7b53e73b4b9e13b7g1e84764326882ef354b74bd159b29c60eb30",
-      role: "Compliance Officer",
-    },
-  ],
-]);
+function getActiveTrusteePool(): Map<string, QuorumTrustee> {
+  return getTrusteePoolMap();
+}
 
 const createProposalSchema = z.object({
   capability: z.string().min(1),
@@ -59,13 +44,15 @@ export async function GET(req: NextRequest) {
     if (!proposal) {
       return NextResponse.json({ error: "Quorum proposal not found" }, { status: 404 });
     }
-    const result = await evaluateQuorum(proposal, trusteePool);
+    const pool = getActiveTrusteePool();
+    const result = await evaluateQuorum(proposal, pool);
     return NextResponse.json(result);
   }
 
+  const pool = getActiveTrusteePool();
   return NextResponse.json({
     activeProposals: Array.from(proposalStore.values()),
-    trusteePoolSize: trusteePool.size,
+    trusteePoolSize: pool.size,
   });
 }
 
@@ -114,7 +101,8 @@ export async function POST(req: NextRequest) {
       timestamp: Math.floor(Date.now() / 1000),
     });
 
-    const evaluation = await evaluateQuorum(proposal, trusteePool);
+    const pool = getActiveTrusteePool();
+    const evaluation = await evaluateQuorum(proposal, pool);
     return NextResponse.json({
       success: true,
       evaluation,
@@ -130,6 +118,7 @@ export async function POST(req: NextRequest) {
   const { capability, resource, intent, requiredSignatures, validityMinutes } = parsed.data;
   const now = Math.floor(Date.now() / 1000);
   const proposalId = `quorum_${now}_${Math.random().toString(36).slice(2, 8)}`;
+  const pool = getActiveTrusteePool();
 
   const proposal: QuorumProposal = {
     proposalId,
@@ -137,7 +126,7 @@ export async function POST(req: NextRequest) {
     resource,
     intent,
     requiredSignatures,
-    trusteeCount: trusteePool.size,
+    trusteeCount: pool.size,
     signatures: [],
     status: "PENDING",
     expiresAt: now + validityMinutes * 60,

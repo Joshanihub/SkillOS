@@ -55,10 +55,38 @@ export interface UserSettingsDelegate {
   upsert: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
 
+export interface LedgerChunkAttestationRecord {
+  id: string;
+  chunkId: string;
+  epoch: number;
+  recordCount: number;
+  merkleRoot: string;
+  storageUri: string;
+  byteSize: number;
+  compressedByteSize: number;
+  firstStartedAt: Date;
+  lastCompletedAt: Date;
+  signature: string;
+  signingKeyId: string | null;
+  notaryAttestation: string | null;
+  archivedAt: Date;
+}
+
+export interface LedgerChunkAttestationDelegate {
+  findMany: (args?: Record<string, unknown>) => Promise<LedgerChunkAttestationRecord[]>;
+  findUnique: (args: Record<string, unknown>) => Promise<LedgerChunkAttestationRecord | null>;
+  findFirst: (args?: Record<string, unknown>) => Promise<LedgerChunkAttestationRecord | null>;
+  create: (args: { data: Record<string, unknown> }) => Promise<LedgerChunkAttestationRecord>;
+  update: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => Promise<LedgerChunkAttestationRecord>;
+  deleteMany?: (args?: Record<string, unknown>) => Promise<{ count: number }>;
+  count: (args?: Record<string, unknown>) => Promise<number>;
+}
+
 export type ExtendedPrismaClient = PrismaClient & {
   supportTicket: SupportTicketDelegate;
   supportTicketResponse: SupportTicketResponseDelegate;
   userSettings: UserSettingsDelegate;
+  ledgerChunkAttestation: LedgerChunkAttestationDelegate;
 };
 
 const globalForPrisma = globalThis as unknown as { prisma: ExtendedPrismaClient };

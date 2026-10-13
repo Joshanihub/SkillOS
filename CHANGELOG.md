@@ -8,6 +8,21 @@
 
 Format: newest entries at the top.
 
+## [v7.6.0] — 2026-10-13 · Decentralized Trustee Directory & Enterprise Governance Expansion Phases 6–10
+
+### The Decision Revisit: Decentralized Quorum Trustee Key Distribution (DID / X.509 PKI)
+- **Decentralized Trustee Resolution (`trustee-directory.ts` & `/api/agent-passport/quorum/trustees`)** — Replaced static trustee keys with a dynamic W3C Decentralized Identifier resolution plane supporting `did:key`, `did:web`, and sovereign `did:skillos` trustees with multi-tenant scoping and dynamic enrollment.
+- **Dynamic Quorum Integration (`quorum.ts` & `/api/agent-passport/quorum`)** — Upgraded the threshold approval engine to resolve trustee public keys dynamically from the decentralized trust directory with active expiration enforcement.
+
+### Enterprise Governance Expansion (Phases 6–10)
+- **Phase 6: Confidential Hardware Enclave Attestation (`tee-attestation.ts` & `/api/agent-passport/attestation/enclave`)** — Remote hardware attestation validating AWS Nitro, Intel SGX, and GCP Confidential Space PCR0 measurements and binding ephemeral agent public keys to hardware measurements.
+- **Phase 7: Real-Time Merkle Streaming Ledger (`ledger-stream.ts` & `/api/agent-passport/ledger/stream`)** — Server-Sent Events (SSE) cryptographic audit stream broadcasting execution receipts and cumulative chaining SHA-256 hashes for enterprise SIEM pipelines (Splunk, Datadog, Elastic).
+- **Phase 8: Multi-Tenant Zero-Trust ABAC & SPIFFE Federation (`abac-engine.ts` & `/api/agent-passport/abac`)** — Contextual Attribute-Based Access Control evaluating runtime environmental postures (SPIFFE service identities, time windows, high MFA assurance, and quarantined device postures).
+- **Phase 9: Cryptographic Emergency Circuit-Breaker ("Kill Switch") (`kill-switch.ts` & `/api/agent-passport/kill-switch`)** — Sub-50ms execution freeze engine allowing authorized security directors with emergency keys to halt critical capabilities, compromised agents, or entire tenant namespaces.
+- **Phase 10: Sovereign Model Weight Provenance (`model-provenance.ts` & `/api/agent-passport/provenance/model`)** — Provenance verification engine auditing model checkpoint digests (SHA-256 tensor weights), training dataset manifests, and output watermarking lineage.
+
+---
+
 ## [v7.5.0] — 2026-10-13 · Cold-Storage Object Ledger, MCP Gateway Interception & Five Governance Expansion Phases
 
 ### The Decision Revisit: Cold-Storage Append-Only Object Ledger & Volume Retention
