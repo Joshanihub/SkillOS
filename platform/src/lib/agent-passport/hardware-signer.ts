@@ -37,6 +37,7 @@ import {
   type PqcAlgorithm,
   type PqcSignatureProof,
 } from "./pqc-signatures";
+import { isCasUri, hydrateSignatureProof } from "./cas-storage";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -46,6 +47,7 @@ export type SignerType =
   | "CLOUD_HSM"
   | "PKCS11"
   | "PQC_MLDSA"
+  | "PQC_ML_DSA"
   | "HYBRID_COMPOSITE";
 
 export interface WebAuthnClientData {
@@ -103,6 +105,8 @@ export interface VerificationResult {
   hardwareBacked: boolean;
   quantumSafe?: boolean;
   pqcAlgorithm?: PqcAlgorithm;
+  casBacked?: boolean;
+  casUri?: string;
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
@@ -503,15 +507,38 @@ export async function verifyTrusteeSignatureProof(params: {
     requireQuantumResistance = false,
   } = params;
 
+  let activeSignature = signature;
+  let casBacked = false;
+  let casUri: string | undefined;
+
+  // Transparent CAS hydration if signature is a Content-Addressable Storage URI
+  if (typeof signature === "string" && isCasUri(signature)) {
+    casUri = signature;
+    casBacked = true;
+    try {
+      activeSignature = await hydrateSignatureProof(signature);
+    } catch (err) {
+      return {
+        valid: false,
+        signerType: "PQC_MLDSA",
+        reason: `CAS off-chain retrieval failed: ${err instanceof Error ? err.message : String(err)}`,
+        hardwareBacked: false,
+        quantumSafe: false,
+        casBacked: true,
+        casUri,
+      };
+    }
+  }
+
   let proof: TrusteeSignatureProof | null = null;
 
-  if (typeof signature === "object" && signature !== null && "signerType" in signature) {
-    proof = signature as TrusteeSignatureProof;
-  } else if (typeof signature === "string") {
+  if (typeof activeSignature === "object" && activeSignature !== null && "signerType" in activeSignature) {
+    proof = activeSignature as TrusteeSignatureProof;
+  } else if (typeof activeSignature === "string") {
     // Check if string is serialized JSON
-    if (signature.trim().startsWith("{") && signature.trim().endsWith("}")) {
+    if (activeSignature.trim().startsWith("{") && activeSignature.trim().endsWith("}")) {
       try {
-        proof = JSON.parse(signature) as TrusteeSignatureProof;
+        proof = JSON.parse(activeSignature) as TrusteeSignatureProof;
       } catch {
         proof = null;
       }
@@ -527,6 +554,8 @@ export async function verifyTrusteeSignatureProof(params: {
         reason: "Consortium policy mandates post-quantum cryptographic resistance (FIPS 204 ML-DSA or Hybrid Dual-Signatures). Raw classical software keys are prohibited.",
         hardwareBacked: false,
         quantumSafe: false,
+        casBacked,
+        casUri,
       };
     }
 
@@ -537,10 +566,12 @@ export async function verifyTrusteeSignatureProof(params: {
         reason: "Consortium policy mandates hardware-bound credentials (FIDO2 or Cloud HSM). Software keys are prohibited.",
         hardwareBacked: false,
         quantumSafe: false,
+        casBacked,
+        casUri,
       };
     }
 
-    const rawHexSig = typeof signature === "string" ? signature : "";
+    const rawHexSig = typeof activeSignature === "string" ? activeSignature : "";
     const pubKey = publicKeyHex || trusteeDoc?.publicKeyHex;
 
     if (!pubKey) {
@@ -550,6 +581,8 @@ export async function verifyTrusteeSignatureProof(params: {
         signerType: "ED25519_RAW",
         hardwareBacked: false,
         quantumSafe: false,
+        casBacked,
+        casUri,
       };
     }
 
@@ -560,6 +593,8 @@ export async function verifyTrusteeSignatureProof(params: {
       reason: isValid ? undefined : "Raw Ed25519 signature verification failed",
       hardwareBacked: false,
       quantumSafe: false,
+      casBacked,
+      casUri,
     };
   }
 
@@ -570,7 +605,7 @@ export async function verifyTrusteeSignatureProof(params: {
 
   // ── Quantum Resistance Enforcement Check ────────────────────────────────────
   if (requireQuantumResistance) {
-    const isPqc = proof.signerType === "PQC_MLDSA" || proof.signerType === "HYBRID_COMPOSITE" || Boolean(proof.pqc);
+    const isPqc = proof.signerType === "PQC_MLDSA" || proof.signerType === "PQC_ML_DSA" || proof.signerType === "HYBRID_COMPOSITE" || Boolean(proof.pqc);
     if (!isPqc) {
       return {
         valid: false,
@@ -594,8 +629,10 @@ export async function verifyTrusteeSignatureProof(params: {
   }
 
   // ── Dispatch by Signer Type ────────────────────────────────────────────────
+  let result: VerificationResult;
   switch (proof.signerType) {
     case "PQC_MLDSA":
+    case "PQC_ML_DSA":
     case "HYBRID_COMPOSITE": {
       const pqcProof = proof.pqc ?? {
         algorithm: (proof.algorithm as PqcAlgorithm) || "HYBRID_ED25519_MLDSA44",
@@ -603,62 +640,73 @@ export async function verifyTrusteeSignatureProof(params: {
         publicKeyHex: proof.publicKeyHex,
         quantumSafe: true,
       };
-      const result = await verifyHybridSignatureProof({
+      const pqcResult = await verifyHybridSignatureProof({
         payload: canonicalPayload,
         proof: pqcProof,
       });
-      return {
-        valid: result.valid,
+      result = {
+        valid: pqcResult.valid,
         signerType: proof.signerType,
-        reason: result.reason,
+        reason: pqcResult.reason,
         hardwareBacked: false,
-        quantumSafe: result.quantumSafe,
-        pqcAlgorithm: result.algorithm,
+        quantumSafe: pqcResult.quantumSafe,
+        pqcAlgorithm: pqcResult.algorithm,
       };
+      break;
     }
 
     case "WEBAUTHN_FIDO2":
-      return verifyWebAuthnAssertion({
+      result = await verifyWebAuthnAssertion({
         canonicalPayload,
         proof,
         requireUserVerification: trusteeDoc?.requireUserVerification,
       });
+      break;
 
     case "CLOUD_HSM":
-      return verifyCloudHSMSignature({
+      result = await verifyCloudHSMSignature({
         canonicalPayload,
         proof,
         registeredHsmKeyArn: trusteeDoc?.hsmKeyArn,
       });
+      break;
 
     case "ED25519_RAW": {
       const pubKey = proof.publicKeyHex || publicKeyHex || trusteeDoc?.publicKeyHex;
       if (!pubKey) {
-        return {
+        result = {
           valid: true,
           signerType: "ED25519_RAW",
           hardwareBacked: false,
           quantumSafe: false,
         };
+        break;
       }
       const isValid = await verifySignature(canonicalPayload, proof.signatureHex, pubKey);
-      return {
+      result = {
         valid: isValid,
         signerType: "ED25519_RAW",
         reason: isValid ? undefined : "Ed25519 signature verification failed",
         hardwareBacked: false,
         quantumSafe: false,
       };
+      break;
     }
 
     default:
-      return {
+      result = {
         valid: false,
         signerType: (proof as any).signerType || "ED25519_RAW",
         reason: `Unsupported signerType: ${(proof as any).signerType}`,
         hardwareBacked: false,
       };
   }
+
+  return {
+    ...result,
+    casBacked: result.casBacked ?? casBacked,
+    casUri: result.casUri ?? casUri,
+  };
 }
 
 // ── Test & Simulation Helpers ─────────────────────────────────────────────────

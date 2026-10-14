@@ -15,6 +15,9 @@ interface KillSwitchSignature {
   trusteeId: string;
   signature: string;
   timestamp: number;
+  casUri?: string;
+  casDigest?: string;
+  casByteSize?: number;
 }
 
 interface DeactivationProposal {
@@ -436,6 +439,21 @@ export default function KillSwitchConsole() {
                       }}
                     >
                       PQC ML-DSA
+                    </span>
+                  )}
+                  {o.signatures?.some((s) => s.casUri) && (
+                    <span
+                      style={{
+                        fontSize: "0.65rem",
+                        fontWeight: 700,
+                        padding: "2px 6px",
+                        borderRadius: "4px",
+                        background: "rgba(14, 165, 233, 0.2)",
+                        color: "#38bdf8",
+                      }}
+                      title="High-density Content Addressable Storage (CAS) digest reference"
+                    >
+                      CAS (32B Ref)
                     </span>
                   )}
                   <span style={{ fontWeight: 600, fontSize: "0.9rem" }}>{o.scope}: {o.target}</span>

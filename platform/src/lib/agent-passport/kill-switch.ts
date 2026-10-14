@@ -29,6 +29,7 @@ import {
   type TrusteeSignatureProof,
   type SignerType,
 } from "./hardware-signer";
+import { offloadLargeSignatureProof } from "./cas-storage";
 
 export interface KillSwitchSignature {
   trusteeId: string;
@@ -40,6 +41,9 @@ export interface KillSwitchSignature {
   hardwareBacked?: boolean;
   quantumSafe?: boolean;
   pqcAlgorithm?: string;
+  casUri?: string;
+  casDigest?: string;
+  casByteSize?: number;
 }
 
 export interface KillSwitchDeactivationProposal {
@@ -218,10 +222,14 @@ export async function proposeKillSwitchConsensus(params: {
 
   const signatures: KillSwitchSignature[] = [];
   if (params.initialSignature) {
+    const offloadResult = await offloadLargeSignatureProof(params.initialSignature, 512);
     signatures.push({
       trusteeId: params.initiatedBy,
-      signature: params.initialSignature,
+      signature: offloadResult.serializedSignature,
       timestamp,
+      casUri: offloadResult.casUri,
+      casDigest: offloadResult.casDigest,
+      casByteSize: offloadResult.byteSize,
     });
   } else {
     // Generate initiator cryptographic attestation
@@ -382,14 +390,11 @@ export async function submitKillSwitchConsensusVote(params: {
     );
   }
 
-  const sigString =
-    typeof params.signature === "object"
-      ? JSON.stringify(params.signature)
-      : params.signature;
+  const offloadResult = await offloadLargeSignatureProof(proofInput, 512);
 
   order.signatures.push({
     trusteeId: params.trusteeId,
-    signature: sigString,
+    signature: offloadResult.serializedSignature,
     timestamp: now,
     signerType: verification.signerType,
     userPresent: verification.userPresent,
@@ -397,6 +402,9 @@ export async function submitKillSwitchConsensusVote(params: {
     hardwareBacked: verification.hardwareBacked,
     quantumSafe: verification.quantumSafe,
     pqcAlgorithm: verification.pqcAlgorithm,
+    casUri: offloadResult.casUri,
+    casDigest: offloadResult.casDigest,
+    casByteSize: offloadResult.byteSize,
   });
 
   const threshold = order.threshold ?? 2;
@@ -569,7 +577,17 @@ export async function proposeKillSwitchDeactivation(params: {
   const expiresAt = timestamp + (params.expiresInSeconds ?? deactQuorum.expiresInSeconds) * 1000;
 
   let initialSig = params.initialSignature;
-  if (!initialSig) {
+  let casUri: string | undefined;
+  let casDigest: string | undefined;
+  let casByteSize: number | undefined;
+
+  if (initialSig) {
+    const offloadResult = await offloadLargeSignatureProof(initialSig, 512);
+    initialSig = offloadResult.serializedSignature;
+    casUri = offloadResult.casUri;
+    casDigest = offloadResult.casDigest;
+    casByteSize = offloadResult.byteSize;
+  } else {
     const signingKey = await getOrCreateSigningKey();
     const payload = serializeDeactivationPayload({
       proposalId,
@@ -594,6 +612,9 @@ export async function proposeKillSwitchDeactivation(params: {
         trusteeId: params.initiatedBy,
         signature: initialSig,
         timestamp,
+        casUri,
+        casDigest,
+        casByteSize,
       },
     ],
     status: "PENDING_CONSENSUS",
@@ -718,14 +739,11 @@ export async function submitDeactivationConsensusVote(params: {
     );
   }
 
-  const sigString =
-    typeof params.signature === "object"
-      ? JSON.stringify(params.signature)
-      : params.signature;
+  const offloadResult = await offloadLargeSignatureProof(proofInput, 512);
 
   proposal.signatures.push({
     trusteeId: params.trusteeId,
-    signature: sigString,
+    signature: offloadResult.serializedSignature,
     timestamp: now,
     signerType: verification.signerType,
     userPresent: verification.userPresent,
@@ -733,6 +751,9 @@ export async function submitDeactivationConsensusVote(params: {
     hardwareBacked: verification.hardwareBacked,
     quantumSafe: verification.quantumSafe,
     pqcAlgorithm: verification.pqcAlgorithm,
+    casUri: offloadResult.casUri,
+    casDigest: offloadResult.casDigest,
+    casByteSize: offloadResult.byteSize,
   });
 
   const isApproved = proposal.signatures.length >= proposal.threshold;

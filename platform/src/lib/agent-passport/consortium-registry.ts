@@ -121,6 +121,19 @@ export interface ConsortiumPolicy {
   /** Minimum permitted ML-DSA parameter level */
   minimumPqcParameterSet?: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
 
+  /**
+   * If true, large signatures and proofs exceeding casThresholdBytes are offloaded
+   * to Content Addressable Storage (CAS), leaving a 32-byte hash commitment in hot storage.
+   * Default: true
+   */
+  autoOffloadCasSignatures?: boolean;
+
+  /**
+   * Byte threshold above which signature proofs are offloaded to CAS.
+   * Default: 512 bytes (classical Ed25519 = 64B inline; ML-DSA = 2.4KB-4.6KB offloaded)
+   */
+  casThresholdBytes?: number;
+
   /** Unix seconds when this policy was last updated */
   updatedAt: number;
   /** Admin identifier who last modified the policy */
@@ -159,6 +172,8 @@ export const DEFAULT_CONSORTIUM_POLICY: Readonly<ConsortiumPolicy> = Object.free
   requireHardwareSigners: false,
   quantumPosture: "CLASSICAL",
   requireQuantumResistance: false,
+  autoOffloadCasSignatures: true,
+  casThresholdBytes: 512,
   updatedAt: 0,
   updatedBy: "system",
 });
@@ -467,6 +482,8 @@ export function getActivationQuorum(consortiumId?: string): {
   requireQuantumResistance: boolean;
   quantumPosture: "CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT";
   minimumPqcParameterSet?: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
+  autoOffloadCasSignatures: boolean;
+  casThresholdBytes: number;
 } {
   const policy = getEffectivePolicy(consortiumId ?? "__global__");
   return {
@@ -477,6 +494,8 @@ export function getActivationQuorum(consortiumId?: string): {
     requireQuantumResistance: policy.requireQuantumResistance ?? false,
     quantumPosture: policy.quantumPosture ?? "CLASSICAL",
     minimumPqcParameterSet: policy.minimumPqcParameterSet,
+    autoOffloadCasSignatures: policy.autoOffloadCasSignatures ?? true,
+    casThresholdBytes: policy.casThresholdBytes ?? 512,
   };
 }
 
@@ -492,6 +511,8 @@ export function getDeactivationQuorum(consortiumId?: string): {
   requireQuantumResistance: boolean;
   quantumPosture: "CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT";
   minimumPqcParameterSet?: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
+  autoOffloadCasSignatures: boolean;
+  casThresholdBytes: number;
 } {
   const policy = getEffectivePolicy(consortiumId ?? "__global__");
   return {
@@ -503,6 +524,8 @@ export function getDeactivationQuorum(consortiumId?: string): {
     requireQuantumResistance: policy.requireQuantumResistance ?? false,
     quantumPosture: policy.quantumPosture ?? "CLASSICAL",
     minimumPqcParameterSet: policy.minimumPqcParameterSet,
+    autoOffloadCasSignatures: policy.autoOffloadCasSignatures ?? true,
+    casThresholdBytes: policy.casThresholdBytes ?? 512,
   };
 }
 

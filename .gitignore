@@ -43,6 +43,8 @@ build/
 out/
 *.tsbuildinfo
 next-env.d.ts
+.cas-storage/
+platform/.cas-storage/
 
 ### Prisma / SQLite (dev only — never commit real DB) ###
 *.db

@@ -63,6 +63,15 @@ import {
   verifyQuantumResistantMerkleProof,
   MLDSA_PARAMS,
 } from "./agent-passport/pqc-signatures";
+import {
+  putCasBlob,
+  getCasBlob,
+  offloadLargeSignatureProof,
+  hydrateSignatureProof,
+  computeCasUri,
+  parseCasUri,
+  clearCasMemoryCacheForTesting,
+} from "./agent-passport/cas-storage";
 
 // ─── 1. Cold Ledger Merkle Tests ─────────────────────────────────────────────
 
@@ -1377,5 +1386,196 @@ test("[pqc-consensus] Accepts valid hybrid dual-signature vote and records quant
   resetConsortiumRegistryForTesting();
 });
 
+// ─── 9. Content Addressable Storage (CAS) Large PQC Signature Offload Tests ──
 
+test("[cas-storage] Stores and retrieves arbitrary blobs by content-addressed cryptographic hash commitment", async () => {
+  clearCasMemoryCacheForTesting();
 
+  const sampleData = Buffer.from("SkillOS Consortium Governance Proof Data - Confidential Audit Ledger");
+  const casResult = await putCasBlob(sampleData);
+
+  assert.ok(casResult.casUri.startsWith("cas://sha256:"), "URI must use cas://sha256 scheme");
+  assert.equal(casResult.byteSize, sampleData.length);
+  assert.equal(casResult.digestHex.length, 64, "SHA-256 digest must be 64 hex characters (32 bytes)");
+
+  // Parse URI helper
+  const parsed = parseCasUri(casResult.casUri);
+  assert.ok(parsed, "parseCasUri should return non-null for valid CAS URI");
+  assert.equal(parsed.algorithm, "sha256");
+  assert.equal(parsed.digest, casResult.digestHex);
+
+  // Retrieve via getCasBlob
+  const retrieved = await getCasBlob(casResult.casUri);
+  assert.equal(retrieved.toString("utf8"), sampleData.toString("utf8"));
+});
+
+test("[cas-storage] Enforces strict cryptographic integrity and rejects tampered or forged content", async () => {
+  clearCasMemoryCacheForTesting();
+
+  // Create a genuine blob
+  const genuinePayload = Buffer.from("Legitimate Trustee Approval Vote - Token 8891");
+  const casResult = await putCasBlob(genuinePayload);
+
+  // Attempting to retrieve a tampered digest must be rejected
+  const fakeDigest = "0".repeat(64);
+  const fakeUri = `cas://sha256:${fakeDigest}`;
+
+  await assert.rejects(
+    async () => {
+      await getCasBlob(fakeUri);
+    },
+    /CAS Blob Not Found/i
+  );
+});
+
+test("[cas-storage] Automatically offloads large NIST ML-DSA signatures (> 512B) while keeping compact Ed25519 inline", async () => {
+  clearCasMemoryCacheForTesting();
+
+  // 1. Classical Ed25519 signature proof (small, ~128 chars JSON)
+  const classicalSmallProof = {
+    signerType: "SOFTWARE_ED25519",
+    signatureHex: "abcd1234".repeat(16), // 128 hex chars
+    publicKeyHex: "feedbeef".repeat(8),
+  };
+
+  const classicalResult = await offloadLargeSignatureProof(classicalSmallProof, 512);
+  assert.equal(classicalResult.offloaded, false, "Compact Ed25519 signatures must remain inline");
+  assert.equal(classicalResult.casUri, undefined);
+
+  // 2. Large NIST ML-DSA lattice signature (2,420 - 4,627 bytes)
+  const mlDsaPayload = "Consortium Kill Switch Activation Order #42";
+  const mlDsaPair = await generateMLDSAKeyPair({ algorithm: "ML-DSA-44" });
+  const mlDsaSigHex = await signMLDSA(mlDsaPayload, mlDsaPair.privateKeyHex, "ML-DSA-44");
+
+  const pqcProof = {
+    signerType: "PQC_ML_DSA",
+    signatureHex: mlDsaSigHex,
+    publicKeyHex: mlDsaPair.publicKeyHex,
+    pqc: {
+      algorithm: "ML-DSA-44" as const,
+      signatureHex: mlDsaSigHex,
+      publicKeyHex: mlDsaPair.publicKeyHex,
+    },
+  };
+
+  const pqcResult = await offloadLargeSignatureProof(pqcProof, 512);
+  assert.equal(pqcResult.offloaded, true, "Large ML-DSA signatures must be offloaded to CAS");
+  assert.ok(pqcResult.casUri?.startsWith("cas://sha256:"));
+  assert.ok(pqcResult.byteSize > 2400, "ML-DSA-44 payload must exceed 2,400 bytes");
+
+  // Hydrate back and check equivalence
+  const hydrated = await hydrateSignatureProof(pqcResult.serializedSignature);
+  assert.equal(hydrated.signerType, "PQC_ML_DSA");
+  assert.equal(hydrated.signatureHex, mlDsaSigHex);
+  assert.equal(hydrated.pqc?.algorithm, "ML-DSA-44");
+});
+
+test("[cas-consensus] Transparent CAS hydration in verifyTrusteeSignatureProof verifies offloaded PQC proofs seamlessly", async () => {
+  clearCasMemoryCacheForTesting();
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+
+  const payload = "EMERGENCY_GLOBAL_QUORUM_FREEZE_1700000000";
+
+  // Generate hybrid key pair and signature
+  const hybridPair = await generateHybridKeyPair({ hybridScheme: "HYBRID_ED25519_MLDSA44" });
+  const hybridSig = await signHybridPayload({
+    payload,
+    hybridKeyPair: hybridPair,
+  });
+
+  const largeProof = {
+    signerType: "HYBRID_COMPOSITE" as const,
+    signatureHex: hybridSig.signatureHex,
+    publicKeyHex: hybridSig.publicKeyHex,
+    pqc: hybridSig,
+  };
+
+  // Offload to CAS
+  const offloaded = await offloadLargeSignatureProof(largeProof, 512);
+  assert.equal(offloaded.offloaded, true);
+  assert.ok(offloaded.casUri);
+
+  // Verify passing ONLY the cas:// URI to verifyTrusteeSignatureProof
+  const verification = await verifyTrusteeSignatureProof({
+    canonicalPayload: payload,
+    signature: offloaded.serializedSignature, // "cas://sha256:..."
+    publicKeyHex: hybridSig.publicKeyHex,
+    requireQuantumResistance: true,
+  });
+
+  assert.equal(verification.valid, true, "Transparent CAS hydration must successfully verify offloaded proof");
+  assert.equal(verification.quantumSafe, true);
+  assert.equal(verification.casBacked, true);
+  assert.equal(verification.casUri, offloaded.casUri);
+});
+
+test("[cas-kill-switch] submitKillSwitchConsensusVote transparently offloads large signatures and populates casUri metadata", async () => {
+  clearCasMemoryCacheForTesting();
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+
+  await setConsortiumPolicy({
+    consortiumId: "cas-consortium-test",
+    name: "CAS Consortium Test Org",
+    activationThreshold: 2,
+    deactivationThreshold: 2,
+    totalTrustees: 3,
+    trusteeDids: [],
+    activationWindowSeconds: 3600,
+    deactivationWindowSeconds: 3600,
+    deactivationTimelockSeconds: 0,
+    autoOffloadCasSignatures: true,
+    casThresholdBytes: 512,
+    updatedAt: 0,
+    updatedBy: "admin",
+  });
+
+  const order = await proposeKillSwitchConsensus({
+    scope: "GLOBAL",
+    target: "*",
+    reason: "CAS High-Density Proof Storage Verification",
+    initiatedBy: "security_director@consortium.org",
+    consortiumId: "cas-consortium-test",
+  });
+
+  const payload = serializeKillSwitchPayload({
+    orderId: order.orderId,
+    scope: order.scope,
+    target: order.target,
+    reason: order.reason,
+    createdAt: order.activatedAt,
+  });
+
+  // Submit large PQC signature
+  const mlDsaPair = await generateMLDSAKeyPair({ algorithm: "ML-DSA-44" });
+  const mlDsaSigHex = await signMLDSA(payload, mlDsaPair.privateKeyHex, "ML-DSA-44");
+
+  const voteResult = await submitKillSwitchConsensusVote({
+    orderId: order.orderId,
+    trusteeId: "did:skillos:trustee:cas-tester",
+    signature: {
+      signerType: "PQC_ML_DSA",
+      signatureHex: mlDsaSigHex,
+      publicKeyHex: mlDsaPair.publicKeyHex,
+      pqc: {
+        algorithm: "ML-DSA-44" as const,
+        signatureHex: mlDsaSigHex,
+        publicKeyHex: mlDsaPair.publicKeyHex,
+        quantumSafe: true,
+      },
+    },
+  });
+
+  assert.equal(voteResult.order.signatures?.length, 2);
+  const recordedVote = voteResult.order.signatures?.find((s) => s.trusteeId === "did:skillos:trustee:cas-tester");
+  assert.ok(recordedVote);
+
+  // Must have offloaded to CAS: signature is the cas:// URI and casUri is set
+  assert.ok(recordedVote?.casUri?.startsWith("cas://sha256:"));
+  assert.equal(recordedVote?.signature, recordedVote?.casUri);
+  assert.ok((recordedVote?.casByteSize ?? 0) > 2000, "Stored byte size should reflect PQC ML-DSA signature footprint");
+
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+});
