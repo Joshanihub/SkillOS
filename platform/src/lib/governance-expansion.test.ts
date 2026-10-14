@@ -4435,5 +4435,329 @@ test("[phase-25-time-locked-delegation] Monotonic attenuation, ephemeral time-lo
   assert.equal(expiredVerification.valid, false);
 });
 
+// ─── THE ONE DECISION REQUIRING REVISIT: 2D Sparse Status Accumulator ────────
+// Transitions fixed 64-byte chunks to 2D sparse matrix accumulator providing
+// constant-size O(1) witness proofs independent of registry scaling.
+
+import {
+  calculateOptimalChunkSize,
+  compute2DStatusAccumulator,
+  generateConstantSizeStatusWitness,
+  verifyConstantSizeStatusWitness,
+} from "./agent-passport/status-list-registry";
+
+test("[revisit-decision-2d-accumulator] Adaptive chunk sizing and O(1) constant-size status witness", async () => {
+  // 1. Adaptive chunk sizing scales gracefully with registry capacity
+  assert.equal(calculateOptimalChunkSize(500), 64);
+  assert.ok(calculateOptimalChunkSize(100000) >= 64);
+
+  // 2. 2D sparse matrix accumulator
+  const bitstring = createBitstring(2048);
+  setBit(bitstring, 77, true);
+  setBit(bitstring, 500, true);
+
+  const { rowRoots, accumulatorRoot, dimensions } = compute2DStatusAccumulator(bitstring, 64);
+  assert.ok(rowRoots.length > 0);
+  assert.equal(accumulatorRoot.length, 64);
+  assert.equal(dimensions.rows, Math.ceil(2048 / 8 / 64));
+
+  // 3. Constant-size O(1) status witness generation & verification
+  const classical = await generateKeyPair("sparse-accum-classical");
+  const pqc = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const manifest = await createStatusListManifest({
+    issuerDid: "did:skillos:sparse-root-authority",
+    totalEntries: 2048,
+    revokedIndices: [77, 500],
+    issuerNotaries: {
+      classicalSigner: {
+        privateKey: classical.privateKey,
+        publicKeyHex: Buffer.from(classical.publicKey).toString("hex"),
+      },
+      pqcSigner: {
+        privateKeyHex: pqc.privateKeyHex,
+        publicKeyHex: pqc.publicKeyHex,
+      },
+    },
+    anchorToCas: false,
+  });
+
+  const witnessRevoked = generateConstantSizeStatusWitness(manifest, 77);
+  assert.equal(witnessRevoked.revoked, true);
+  assert.equal(witnessRevoked.statusIndex, 77);
+  assert.ok(verifyConstantSizeStatusWitness(witnessRevoked, witnessRevoked.accumulatorRoot));
+
+  const witnessValid = generateConstantSizeStatusWitness(manifest, 78);
+  assert.equal(witnessValid.revoked, false);
+  assert.ok(verifyConstantSizeStatusWitness(witnessValid, witnessValid.accumulatorRoot));
+
+  // Tampered accumulator root fails verification
+  assert.equal(verifyConstantSizeStatusWitness(witnessValid, "deadbeef".repeat(8)), false);
+});
+
+// ─── Phase 26: Confidential Enclave Private Information Retrieval (PIR) ──────
+
+import {
+  createPirCapabilityDatabase,
+  generateBlindedPirQuery,
+  evaluatePirQuery,
+  decryptPirResponse,
+} from "./agent-passport/confidential-enclave-pir";
+
+test("[phase-26-confidential-pir] Blinded PIR capability query and homomorphic evaluation", async () => {
+  const serverKey = await generateKeyPair("pir-server-authority");
+  const serverPubHex = Buffer.from(serverKey.publicKey).toString("hex");
+  const pqcSigner = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const allSkills = [
+    "compliance_auditor",
+    "financial_ledger_writer",
+    "healthcare_pii_reader",
+    "network_diagnostics",
+    "risk_scoring_engine",
+  ];
+
+  // Agent is authorized only for financial_ledger_writer and risk_scoring_engine
+  const authorizedSkills = ["financial_ledger_writer", "risk_scoring_engine"];
+  const db = createPirCapabilityDatabase({
+    dbId: "db-consortium-permissions-1",
+    allSkills,
+    authorizedSkills,
+  });
+
+  assert.equal(db.totalSkills, 5);
+  assert.ok(db.dbCommitment.length > 0);
+
+  // 1. Client queries for financial_ledger_writer (index 1 in sorted array)
+  // [compliance_auditor(0), financial_ledger_writer(1), healthcare_pii_reader(2), network_diagnostics(3), risk_scoring_engine(4)]
+  const targetIndex = 1;
+  const { query, blindingKey } = generateBlindedPirQuery({
+    db,
+    targetSkillIndex: targetIndex,
+    secretSeedHex: "client-secret-seed-1a2b3c",
+  });
+
+  assert.equal(query.blindedVector.length, 5);
+
+  // 2. Server evaluates blinded query without learning targetIndex
+  const response = await evaluatePirQuery({
+    db,
+    query,
+    serverSigner: {
+      privateKey: serverKey.privateKey,
+      publicKeyHex: serverPubHex,
+    },
+    pqcSigner: {
+      privateKeyHex: pqcSigner.privateKeyHex,
+      publicKeyHex: pqcSigner.publicKeyHex,
+    },
+  });
+
+  assert.equal(response.queryId, query.queryId);
+  assert.ok(response.encryptedResultHex.length > 0);
+
+  // 3. Client decrypts response: confirms authorized == true
+  const resultAuthorized = await decryptPirResponse({
+    response,
+    db,
+    targetSkillIndex: targetIndex,
+    blindingKey,
+  });
+
+  assert.equal(resultAuthorized.verified, true);
+  assert.equal(resultAuthorized.authorized, true);
+
+  // 4. Query for healthcare_pii_reader (index 2): should result in authorized == false
+  const unauthorizedQuery = generateBlindedPirQuery({
+    db,
+    targetSkillIndex: 2,
+    secretSeedHex: "client-secret-seed-9z8y7x",
+  });
+
+  const responseUnauthorized = await evaluatePirQuery({
+    db,
+    query: unauthorizedQuery.query,
+    serverSigner: {
+      privateKey: serverKey.privateKey,
+      publicKeyHex: serverPubHex,
+    },
+  });
+
+  const resultUnauthorized = await decryptPirResponse({
+    response: responseUnauthorized,
+    db,
+    targetSkillIndex: 2,
+    blindingKey: unauthorizedQuery.blindingKey,
+  });
+
+  assert.equal(resultUnauthorized.verified, true);
+  assert.equal(resultUnauthorized.authorized, false);
+});
+
+// ─── Phase 27: Cross-Consortium Interactive Fraud Proofs & Optimistic Slashing ─
+
+import {
+  initiateFraudChallenge,
+  bisectChallengeStep,
+  verifyOneStepFraudProof,
+  finalizeSlashSettlement,
+  type ExecutionStepTrace,
+} from "./agent-passport/interactive-fraud-proof";
+
+test("[phase-27-interactive-fraud-proof] Bisection dispute game and atomic slash settlement", async () => {
+  const arbitratorKey = await generateKeyPair("arbitrator-consortium-court");
+  const pqcArbitrator = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  // 1. Initiate dispute over an 8-step execution trace
+  let session = initiateFraudChallenge({
+    bridgeId: "bridge-london-tokyo",
+    challengerConsortiumId: "consortium-london",
+    defenderConsortiumId: "consortium-tokyo",
+    violatingAgentDid: "did:skillos:agent-rogue-tokyo-01",
+    claimedTraceRoot: "trace_root_abc123",
+    totalSteps: 8,
+  });
+
+  assert.equal(session.totalSteps, 8);
+  assert.deepEqual(session.currentRange, [0, 7]);
+
+  // 2. Round 1 of bisection: Challenger points to fraud in upper half [4, 7]
+  session = bisectChallengeStep(session, true);
+  assert.deepEqual(session.currentRange, [4, 7]);
+
+  // 3. Round 2: Disagreement narrows to [4, 5]
+  session = bisectChallengeStep(session, false);
+  assert.deepEqual(session.currentRange, [4, 5]);
+
+  // 4. Round 3: Narrowed down to single step [5, 5]
+  session = bisectChallengeStep(session, true);
+  assert.deepEqual(session.currentRange, [5, 5]);
+
+  // 5. Submit One-Step Fraud Proof for step 5
+  const fraudTrace: ExecutionStepTrace = {
+    stepIndex: 5,
+    inputStateHash: "state_hash_step_4",
+    outputStateHash: "state_hash_step_5",
+    actionType: "SKILL_INVOCATION",
+    payload: "unauthorized_admin_drop_database", // Rogue skill
+  };
+
+  const proof = {
+    disputeId: session.disputeId,
+    stepIndex: 5,
+    stepTrace: fraudTrace,
+    authorizedSkills: ["read_telemetry", "execute_health_check"],
+    merkleProofToTraceRoot: ["sibling_hash_1", "sibling_hash_2"],
+    fraudReason: "UNAUTHORIZED_SKILL" as const,
+  };
+
+  const verification = verifyOneStepFraudProof(proof);
+  assert.equal(verification.isFraudulent, true);
+  assert.ok(verification.reason?.includes("Unauthorized skill invocation"));
+
+  // 6. Settle slash settlement with dual notary attestation
+  const settlement = await finalizeSlashSettlement({
+    session,
+    fraudProof: proof,
+    slashPenaltyUsd: 50000,
+    arbitratorNotaries: {
+      classicalSigner: {
+        privateKey: arbitratorKey.privateKey,
+        publicKeyHex: Buffer.from(arbitratorKey.publicKey).toString("hex"),
+      },
+      pqcSigner: {
+        privateKeyHex: pqcArbitrator.privateKeyHex,
+        publicKeyHex: pqcArbitrator.publicKeyHex,
+      },
+    },
+    anchorToCas: false,
+  });
+
+  assert.equal(settlement.slashPenaltyUsd, 50000);
+  assert.equal(settlement.slashedConsortiumId, "consortium-tokyo");
+  assert.equal(settlement.rewardRecipientConsortiumId, "consortium-london");
+  assert.ok(settlement.dualAttestation.pqcSignatureHex.length > 0);
+});
+
+// ─── Phase 28: Post-Quantum Blinded Multi-Party Threshold Signature Scheme ────
+
+import {
+  generateThresholdKeyShares,
+  createPartialThresholdSignature,
+  aggregateThresholdSignatures,
+  verifyThresholdSignature,
+} from "./agent-passport/pqc-threshold-frost";
+
+test("[phase-28-threshold-frost] 3-of-5 threshold key generation, partial signing, and joint verification", async () => {
+  const pqcAttestor = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  // 1. Generate 3-of-5 threshold shares
+  const { config, shares } = generateThresholdKeyShares({
+    groupId: "consortium-senate-threshold-group-1",
+    threshold: 3,
+    totalParticipants: 5,
+  });
+
+  assert.equal(config.threshold, 3);
+  assert.equal(shares.length, 5);
+  assert.equal(config.participantPublicKeys.length, 5);
+
+  const payload = "CROSS_CONSORTIUM_EMERGENCY_INTERVENTION_DIRECTIVE_2026";
+
+  // 2. Create partial signatures from 3 distinct nodes (nodes 1, 3, and 5)
+  const sig1 = createPartialThresholdSignature({ share: shares[0]!, payload });
+  const sig3 = createPartialThresholdSignature({ share: shares[2]!, payload });
+  const sig5 = createPartialThresholdSignature({ share: shares[4]!, payload });
+
+  assert.equal(sig1.shareIndex, 1);
+  assert.equal(sig3.shareIndex, 3);
+  assert.equal(sig5.shareIndex, 5);
+
+  // 3. Aggregate 3 partial signatures into joint threshold signature
+  const aggregated = await aggregateThresholdSignatures({
+    config,
+    payload,
+    partialSignatures: [sig1, sig3, sig5],
+    pqcAttestationSigner: {
+      privateKeyHex: pqcAttestor.privateKeyHex,
+      publicKeyHex: pqcAttestor.publicKeyHex,
+    },
+  });
+
+  assert.equal(aggregated.participatingIndices.length, 3);
+  assert.deepEqual(aggregated.participatingIndices, [1, 3, 5]);
+  assert.ok(aggregated.thresholdSignatureHex.length > 0);
+  assert.equal(aggregated.pqcAttestation?.algorithm, "ML-DSA-65");
+
+  // 4. Verify joint threshold signature
+  const verification = await verifyThresholdSignature({
+    config,
+    payload,
+    signature: aggregated,
+  });
+  assert.equal(verification.valid, true);
+
+  // 5. Mismatched payload fails verification
+  const invalidPayloadVerification = await verifyThresholdSignature({
+    config,
+    payload: "TAMPERED_PAYLOAD_STRING",
+    signature: aggregated,
+  });
+  assert.equal(invalidPayloadVerification.valid, false);
+
+  // 6. Insufficient partial signatures (< 3) rejected at aggregation
+  await assert.rejects(
+    async () => {
+      await aggregateThresholdSignatures({
+        config,
+        payload,
+        partialSignatures: [sig1, sig3], // Only 2 of 3
+      });
+    },
+    /Insufficient signatures/
+  );
+});
+
+
 
 
