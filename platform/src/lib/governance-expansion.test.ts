@@ -5417,7 +5417,409 @@ test("[phase-34-homomorphic-spend] Privacy-preserving multi-agent spend aggregat
 });
 
 
+// ─── Phase 35: Recursive ZK Governance Proof Accumulation ────────────────────
 
+import {
+  accumulateGovernanceProofs,
+  verifyAccumulatedGovernanceProof,
+  extendAccumulatedProof,
+  digestStateTransition,
+  HashChainBackend,
+  type GovernanceStateTransition,
+} from "./agent-passport/zk-governance-accumulator";
 
+test("[phase-35-zk-accumulator] Accumulate, verify, and incrementally extend governance proofs", async () => {
+  const notaryKey = await generateKeyPair("zk-accumulator-notary");
+  const pqcNotary = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const makeTransition = (id: string, prev: string, next: string): GovernanceStateTransition => ({
+    transitionId: id,
+    proposerConsortiumId: "consortium-governance-authority",
+    action: `ratify:${id}`,
+    previousStateRootHex: prev,
+    nextStateRootHex: next,
+    ratifiedAt: 1_700_000_000 + parseInt(id.split("-")[1]!, 10),
+  });
+
+  const rootA = "a".repeat(64);
+  const rootB = "b".repeat(64);
+  const rootC = "c".repeat(64);
+  const rootD = "d".repeat(64);
+
+  const transitions: GovernanceStateTransition[] = [
+    makeTransition("txn-1", rootA, rootB),
+    makeTransition("txn-2", rootB, rootC),
+    makeTransition("txn-3", rootC, rootD),
+  ];
+
+  // 1. Accumulate 3 transitions
+  const proof = await accumulateGovernanceProofs({
+    transitions,
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+    pqcSigner: { privateKeyHex: pqcNotary.privateKeyHex, publicKeyHex: pqcNotary.publicKeyHex },
+  });
+
+  assert.equal(proof.foldCount, 3);
+  assert.equal(proof.finalStateRootHex, rootD);
+  assert.equal(proof.transitionIds.length, 3);
+  assert.ok(proof.accumulatedProofHex.length === 64);
+
+  // 2. Verify the accumulated proof
+  const verification = await verifyAccumulatedGovernanceProof(proof, transitions);
+  assert.equal(verification.valid, true);
+
+  // 3. Tampered transition ID must fail
+  const tampered = [...transitions];
+  tampered[1] = { ...tampered[1]!, transitionId: "txn-WRONG" };
+  const badVerify = await verifyAccumulatedGovernanceProof(proof, tampered);
+  assert.equal(badVerify.valid, false);
+  assert.ok(badVerify.reason?.includes("mismatch"));
+
+  // 4. Incremental extension with 2 more transitions
+  const rootE = "e".repeat(64);
+  const rootF = "f".repeat(64);
+  const extended = await extendAccumulatedProof({
+    existing: proof,
+    newTransitions: [
+      makeTransition("txn-4", rootD, rootE),
+      makeTransition("txn-5", rootE, rootF),
+    ],
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+  });
+
+  assert.equal(extended.foldCount, 5);
+  assert.equal(extended.finalStateRootHex, rootF);
+
+  // Extended proof must differ from original (new transitions folded in)
+  assert.notEqual(extended.accumulatedProofHex, proof.accumulatedProofHex);
+});
+
+test("[phase-35-zk-accumulator] digestStateTransition is deterministic and sensitive to field changes", () => {
+  const base: GovernanceStateTransition = {
+    transitionId: "txn-det-1",
+    proposerConsortiumId: "corp-alpha",
+    action: "cap.increase",
+    previousStateRootHex: "0".repeat(64),
+    nextStateRootHex: "1".repeat(64),
+    ratifiedAt: 1_700_001_000,
+  };
+
+  const d1 = digestStateTransition(base);
+  const d2 = digestStateTransition(base);
+  assert.equal(d1, d2); // deterministic
+
+  const modified = { ...base, action: "cap.DECREASE" };
+  const d3 = digestStateTransition(modified);
+  assert.notEqual(d1, d3); // sensitive to field change
+  assert.equal(d1.length, 64); // SHA-256 hex
+});
+
+// ─── THE ONE DECISION REQUIRING REVISIT: Pluggable Proof Backend ─────────────
+// Today: HashChainBackend (fast, zero deps). As governance history exceeds 10 k
+// entries per epoch, swap in a Groth16/PLONK/Nova SNARK backend without any
+// caller changes — the GovernanceProofBackend interface is the seam.
+
+test("[revisit-decision-proof-backend] Custom proof backend is swappable without caller changes", async () => {
+  const notaryKey = await generateKeyPair("backend-swap-notary");
+
+  // Simulate a "future SNARK backend" that XOR-folds digests (toy, not secure)
+  const xorBackend = {
+    algorithmId: "XOR-FOLD-v1-TOY",
+    fold(acc: string, digest: string): string {
+      // XOR each byte pair — intentionally trivial to illustrate backend swap
+      const a = Buffer.from(acc, "hex");
+      const d = Buffer.from(digest, "hex");
+      const result = Buffer.alloc(32);
+      for (let i = 0; i < 32; i++) result[i] = (a[i]! ^ d[i]!);
+      return result.toString("hex");
+    },
+    verify(acc: string, expectedRoot: string): boolean {
+      return acc === expectedRoot;
+    },
+  };
+
+  const transition: GovernanceStateTransition = {
+    transitionId: "xor-txn-1",
+    proposerConsortiumId: "consortium-future",
+    action: "snark.epoch.close",
+    previousStateRootHex: "a".repeat(64),
+    nextStateRootHex: "b".repeat(64),
+    ratifiedAt: 1_800_000_000,
+  };
+
+  // 1. Accumulate with XOR backend
+  const xorProof = await accumulateGovernanceProofs({
+    transitions: [transition],
+    backend: xorBackend,
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+  });
+
+  assert.equal(xorProof.algorithmId, "XOR-FOLD-v1-TOY");
+  assert.equal(xorProof.foldCount, 1);
+
+  // 2. Verify with same backend
+  const xorVerify = await verifyAccumulatedGovernanceProof(xorProof, [transition], xorBackend);
+  assert.equal(xorVerify.valid, true);
+
+  // 3. Algorithm mismatch is caught before any verification
+  const hashVerify = await verifyAccumulatedGovernanceProof(
+    xorProof,
+    [transition],
+    new HashChainBackend()
+  );
+  assert.equal(hashVerify.valid, false);
+  assert.ok(hashVerify.reason?.includes("Algorithm mismatch"));
+});
+
+// ─── Phase 36: Cross-Consortium Federated DID Resolution ─────────────────────
+
+import {
+  federatedDidResolve,
+  verifyFederatedResolution,
+  mergeDidDocuments,
+  clearDidFederationCacheForTesting,
+  type DidRegistryAdapter,
+  type DidDocument,
+} from "./agent-passport/did-federation-resolver";
+
+test("[phase-36-did-federation] Multi-registry DID resolution with merge and attestation", async () => {
+  clearDidFederationCacheForTesting();
+
+  const federationKey = await generateKeyPair("did-federation-authority");
+  const pqcFederation = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const targetDid = "did:skillos:consortium-agent-007";
+
+  const makeDoc = (registryId: string, vmSuffix: string, updated: number): DidDocument => ({
+    "@context": ["https://www.w3.org/ns/did/v1"],
+    id: targetDid,
+    verificationMethod: [
+      {
+        id: `${targetDid}#key-${vmSuffix}`,
+        type: "EcdsaSecp256k1VerificationKey2019",
+        controller: targetDid,
+        publicKeyHex: "04" + vmSuffix.repeat(32).slice(0, 128),
+      },
+    ],
+    authentication: [`${targetDid}#key-${vmSuffix}`],
+    assertionMethod: [`${targetDid}#key-${vmSuffix}`],
+    service: [
+      { id: `${targetDid}#agent-endpoint`, type: "SkillOSAgentEndpoint", serviceEndpoint: `https://${registryId}.example.com/agent` },
+    ],
+    updated,
+    registryId,
+  });
+
+  const registryAlpha: DidRegistryAdapter = {
+    registryId: "registry-alpha",
+    priority: 1,
+    resolve: async (did: string) => did === targetDid ? makeDoc("registry-alpha", "aa", 1_700_000_000) : null,
+  };
+
+  const registryBeta: DidRegistryAdapter = {
+    registryId: "registry-beta",
+    priority: 2,
+    resolve: async (did: string) => did === targetDid ? makeDoc("registry-beta", "bb", 1_700_001_000) : null,
+  };
+
+  const registryGamma: DidRegistryAdapter = {
+    registryId: "registry-gamma",
+    priority: 3,
+    resolve: async () => null, // does not have this DID
+  };
+
+  // 1. Resolve from 2 active registries → should merge
+  const result = await federatedDidResolve({
+    did: targetDid,
+    registries: [registryAlpha, registryBeta, registryGamma],
+    ttlSeconds: 60,
+    federationSigner: {
+      privateKey: federationKey.privateKey,
+      publicKeyHex: Buffer.from(federationKey.publicKey).toString("hex"),
+    },
+    pqcSigner: { privateKeyHex: pqcFederation.privateKeyHex, publicKeyHex: pqcFederation.publicKeyHex },
+  });
+
+  assert.equal(result.did, targetDid);
+  assert.equal(result.merged, true);
+  assert.equal(result.sourceRegistryId, "MERGED");
+  assert.equal(result.consultedRegistries.length, 2);
+  // Merged doc should contain both verification methods
+  assert.equal(result.resolvedDocument.verificationMethod.length, 2);
+  // LWW: beta's timestamp is newer so assertionMethod from beta should dominate
+  assert.ok(result.resolvedDocument.updated >= 1_700_001_000);
+  assert.equal(result.cacheHit, false);
+
+  // 2. Verify federation attestation
+  const attestationVerify = await verifyFederatedResolution(result);
+  assert.equal(attestationVerify.valid, true);
+
+  // 3. Second resolve hits the cache
+  const cached = await federatedDidResolve({
+    did: targetDid,
+    registries: [registryAlpha, registryBeta, registryGamma],
+    ttlSeconds: 60,
+    federationSigner: {
+      privateKey: federationKey.privateKey,
+      publicKeyHex: Buffer.from(federationKey.publicKey).toString("hex"),
+    },
+  });
+  assert.equal(cached.cacheHit, true);
+
+  // 4. Unknown DID throws
+  await assert.rejects(
+    async () => {
+      await federatedDidResolve({
+        did: "did:skillos:unknown-agent-999",
+        registries: [registryGamma],
+        ttlSeconds: 60,
+        federationSigner: {
+          privateKey: federationKey.privateKey,
+          publicKeyHex: Buffer.from(federationKey.publicKey).toString("hex"),
+        },
+      });
+    },
+    /DID not found in any registry/
+  );
+});
+
+test("[phase-36-did-federation] mergeDidDocuments LWW policy and additive union", () => {
+  const base: DidDocument = {
+    "@context": ["https://www.w3.org/ns/did/v1"],
+    id: "did:skillos:merge-test",
+    verificationMethod: [{ id: "did:skillos:merge-test#key-1", type: "ECDSA", controller: "did:skillos:merge-test", publicKeyHex: "aa" }],
+    authentication: ["did:skillos:merge-test#key-1"],
+    assertionMethod: ["did:skillos:merge-test#key-1"],
+    service: [{ id: "did:skillos:merge-test#svc-1", type: "Agent", serviceEndpoint: "https://alpha.example.com" }],
+    updated: 1_000,
+    registryId: "alpha",
+  };
+
+  const newer: DidDocument = {
+    ...base,
+    verificationMethod: [{ id: "did:skillos:merge-test#key-2", type: "ECDSA", controller: "did:skillos:merge-test", publicKeyHex: "bb" }],
+    authentication: ["did:skillos:merge-test#key-2"],
+    assertionMethod: ["did:skillos:merge-test#key-2"],
+    service: [{ id: "did:skillos:merge-test#svc-2", type: "Agent", serviceEndpoint: "https://beta.example.com" }],
+    updated: 2_000, // newer
+    registryId: "beta",
+  };
+
+  const merged = mergeDidDocuments(base, newer);
+  assert.equal(merged.verificationMethod.length, 2); // additive union
+  assert.equal(merged.service.length, 2);            // additive union
+  assert.equal(merged.updated, 2_000);               // LWW: newer wins
+  assert.equal(merged.registryId, "MERGED");
+});
+
+// ─── Phase 37: Lyapunov-Bounded Autonomous Spend Governor ────────────────────
+
+import {
+  runSpendGovernorEpoch,
+  verifySpendGovernorEpoch,
+  simulateGovernorConvergence,
+  type AgentSpendState,
+  type SpendGovernorParams,
+} from "./agent-passport/spend-governor";
+
+test("[phase-37-spend-governor] Lyapunov descent, convergence, and signed epoch attestation", async () => {
+  const governorKey = await generateKeyPair("spend-governor-authority");
+  const pqcGovernor = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const governorParams: SpendGovernorParams = {
+    targetAllocationUsd: 1000,
+    maxDeltaUsd: 200,
+    stabilityGain: 0.5,
+    absoluteFloorUsd: 100,
+    absoluteCeilingUsd: 5000,
+  };
+
+  const agentStates: AgentSpendState[] = [
+    { agentDid: "did:skillos:agent-overspender", currentCapUsd: 4500, lastEpochSpendUsd: 4200, trustScore: 0.9 },
+    { agentDid: "did:skillos:agent-underspender", currentCapUsd: 200, lastEpochSpendUsd: 150, trustScore: 0.8 },
+    { agentDid: "did:skillos:agent-on-target", currentCapUsd: 1000, lastEpochSpendUsd: 980, trustScore: 0.95 },
+  ];
+
+  // 1. Run one epoch
+  const epochResult = await runSpendGovernorEpoch({
+    epoch: 1,
+    agentStates,
+    governorParams,
+    governorSigner: {
+      privateKey: governorKey.privateKey,
+      publicKeyHex: Buffer.from(governorKey.publicKey).toString("hex"),
+    },
+    pqcSigner: { privateKeyHex: pqcGovernor.privateKeyHex, publicKeyHex: pqcGovernor.publicKeyHex },
+  });
+
+  assert.equal(epochResult.adjustments.length, 3);
+  assert.equal(epochResult.lyapunovStable, true); // all ΔV ≤ 0
+
+  // Overspender cap decreases toward target
+  const overspenderAdj = epochResult.adjustments.find((a) => a.agentDid === "did:skillos:agent-overspender")!;
+  assert.ok(overspenderAdj.deltaUsd < 0, "Overspender cap should decrease");
+  assert.ok(overspenderAdj.newCapUsd < 4500);
+  assert.ok(overspenderAdj.lyapunovDescent <= 0, "Lyapunov must not increase");
+
+  // Underspender cap increases toward target
+  const underspenderAdj = epochResult.adjustments.find((a) => a.agentDid === "did:skillos:agent-underspender")!;
+  assert.ok(underspenderAdj.deltaUsd > 0, "Underspender cap should increase");
+  assert.ok(underspenderAdj.newCapUsd > 200);
+
+  // On-target agent has zero-ish delta
+  const onTargetAdj = epochResult.adjustments.find((a) => a.agentDid === "did:skillos:agent-on-target")!;
+  assert.ok(Math.abs(onTargetAdj.deltaUsd) < 1); // already at target, no change
+
+  // 2. Verify governor attestation
+  const verifyResult = await verifySpendGovernorEpoch(epochResult);
+  assert.equal(verifyResult.valid, true);
+});
+
+test("[phase-37-spend-governor] simulateGovernorConvergence proves Lyapunov trajectory is monotonically non-increasing", () => {
+  const governorParams: SpendGovernorParams = {
+    targetAllocationUsd: 1000,
+    maxDeltaUsd: 300,
+    stabilityGain: 0.5,
+    absoluteFloorUsd: 100,
+    absoluteCeilingUsd: 10_000,
+  };
+
+  const initialStates: AgentSpendState[] = [
+    { agentDid: "did:skillos:sim-agent-a", currentCapUsd: 5000, lastEpochSpendUsd: 0, trustScore: 1.0 },
+    { agentDid: "did:skillos:sim-agent-b", currentCapUsd: 100, lastEpochSpendUsd: 0, trustScore: 1.0 },
+  ];
+
+  const { convergedAt, lyapunovTrajectory } = simulateGovernorConvergence({
+    initialStates,
+    governorParams,
+    maxEpochs: 100,
+    convergenceThresholdUsd: 1,
+  });
+
+  assert.ok(convergedAt !== null, "Should converge within 100 epochs");
+  assert.ok(convergedAt! <= 100);
+
+  // Lyapunov must be non-increasing (monotone descent)
+  for (let i = 1; i < lyapunovTrajectory.length; i++) {
+    assert.ok(
+      lyapunovTrajectory[i]! <= lyapunovTrajectory[i - 1]! + 1e-6,
+      `Lyapunov must not increase: V[${i}]=${lyapunovTrajectory[i]} > V[${i - 1}]=${lyapunovTrajectory[i - 1]}`
+    );
+  }
+
+  // Hard floor respected
+  for (const state of initialStates) {
+    assert.ok(state.currentCapUsd >= governorParams.absoluteFloorUsd!);
+  }
+});
 
 
