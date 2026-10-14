@@ -5113,6 +5113,310 @@ test("[phase-31-eigentrust-federation] Decentralized reputation convergence and 
   assert.ok(lowTrustSpend >= 5000); // Respects minimum floor (10% of 50000)
 });
 
+// ─── THE ONE DECISION REQUIRING REVISIT: Sparse CSR Matrix EigenTrust ─────────
+// Transitions dense N x N matrix multiplications to Compressed Sparse Row (CSR)
+// streaming computation reducing memory complexity from O(N^2) to O(|E|).
+
+import {
+  normalizeSparseTrustMatrix,
+  computeSparseEigenTrustVector,
+} from "./agent-passport/eigentrust-federation";
+
+test("[revisit-decision-csr-sparse] Compressed Sparse Row (CSR) EigenTrust power iteration", async () => {
+  const consortiums = ["consortium-a", "consortium-b", "consortium-c", "consortium-d"];
+  const reviews = [
+    {
+      reviewerConsortiumId: "consortium-a",
+      targetConsortiumId: "consortium-b",
+      successfulTransactions: 100,
+      failedOrEquivocatedTransactions: 0,
+    },
+    {
+      reviewerConsortiumId: "consortium-b",
+      targetConsortiumId: "consortium-c",
+      successfulTransactions: 50,
+      failedOrEquivocatedTransactions: 0,
+    },
+    {
+      reviewerConsortiumId: "consortium-c",
+      targetConsortiumId: "consortium-a",
+      successfulTransactions: 80,
+      failedOrEquivocatedTransactions: 1,
+    },
+  ];
+
+  // 1. Build CSR matrix
+  const csr = normalizeSparseTrustMatrix(consortiums, reviews);
+  assert.equal(csr.numRows, 4);
+  assert.equal(csr.numCols, 4);
+  assert.equal(csr.rowPointers.length, 5);
+  assert.equal(csr.nonZeroCount, 3); // Only 3 non-zero review pairs
+
+  // 2. Power iteration over CSR
+  const { globalTrust, converged } = computeSparseEigenTrustVector({
+    consortiumIds: consortiums,
+    sparseMatrix: csr,
+    preTrustedSeeds: { "consortium-a": 1.0 },
+    alpha: 0.15,
+  });
+
+  assert.equal(converged, true);
+  assert.equal(globalTrust.length, 4);
+  // Consortium A (pre-trusted seed) and B (trusted by A) have highest scores
+  assert.ok(globalTrust[0]! > globalTrust[3]!);
+  assert.ok(globalTrust[1]! > globalTrust[3]!);
+});
+
+// ─── Phase 32: Cryptographic Threshold Time-Lock Puzzles & VDFs ──────────────
+
+import {
+  createTimeLockPuzzle,
+  solveTimeLockPuzzle,
+  verifyTimeLockPuzzleProof,
+} from "./agent-passport/time-lock-puzzle";
+
+test("[phase-32-time-lock-vdf] Non-parallelizable sequential puzzle creation, solving, and proof verification", async () => {
+  const notaryKey = await generateKeyPair("vdf-notary-authority");
+  const pqcNotary = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const secretPayload = "EMERGENCY_QUORUM_UNREVOCATION_KEY_2026";
+  const iterationCount = 500; // Deterministic test iterations
+
+  // 1. Create sequential time-lock puzzle
+  const puzzle = await createTimeLockPuzzle({
+    secretPayload,
+    iterationCount,
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+    pqcSigner: {
+      privateKeyHex: pqcNotary.privateKeyHex,
+      publicKeyHex: pqcNotary.publicKeyHex,
+    },
+  });
+
+  assert.equal(puzzle.iterationCount, 500);
+  assert.ok(puzzle.encryptedSecretHex.length > 0);
+  assert.ok(puzzle.proverNotaryAttestation.classicalSignatureHex.length > 0);
+
+  // 2. Solve puzzle sequentially and obtain VDF proof
+  const proof = solveTimeLockPuzzle(puzzle);
+  assert.equal(proof.totalIterations, 500);
+  assert.equal(proof.unlockedSecret, secretPayload);
+  assert.ok(proof.proofSteps.length > 0);
+
+  // 3. Verify VDF proof without re-solving
+  const verified = verifyTimeLockPuzzleProof(puzzle, proof);
+  assert.equal(verified, true);
+
+  // Tampered secret in proof fails verification
+  const tamperedProof = { ...proof, unlockedSecret: "WRONG_SECRET" };
+  assert.equal(verifyTimeLockPuzzleProof(puzzle, tamperedProof), false);
+});
+
+// ─── Phase 33: Autonomous Byzantine Fault-Tolerant Consensus Checkpoint SMR ───
+
+import {
+  calculateBftQuorum,
+  createConsensusProposal,
+  castBftVote,
+  certifyBftCheckpoint,
+  verifyBftCheckpoint,
+} from "./agent-passport/bft-governance-smr";
+
+test("[phase-33-bft-consensus-smr] 2-phase BFT SMR voting, supermajority quorum, and checkpoint certification", async () => {
+  // 1. Quorum math: for n=4 nodes, f=1 Byzantine fault tolerance, quorum = 2f+1 = 3
+  const { f, quorum } = calculateBftQuorum(4);
+  assert.equal(f, 1);
+  assert.equal(quorum, 3);
+
+  // 2. Primary node proposes a governance ledger block
+  const proposal = createConsensusProposal({
+    viewNumber: 1,
+    sequenceNumber: 104,
+    governanceAction: "CROSS_CONSORTIUM_MEMBER_ENROLLMENT_ALPHA",
+    primaryNodeId: "node_leader_01",
+  });
+
+  assert.equal(proposal.viewNumber, 1);
+  assert.equal(proposal.sequenceNumber, 104);
+
+  // 3. Nodes cast COMMIT votes
+  const node1 = await generateKeyPair("bft-voter-node-1");
+  const node2 = await generateKeyPair("bft-voter-node-2");
+  const node3 = await generateKeyPair("bft-voter-node-3");
+  const pqcAttestor = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const vote1 = await castBftVote({
+    proposal,
+    voterNodeId: "bft-voter-node-1",
+    phase: "COMMIT",
+    voterSigner: {
+      privateKey: node1.privateKey,
+      publicKeyHex: Buffer.from(node1.publicKey).toString("hex"),
+    },
+  });
+
+  const vote2 = await castBftVote({
+    proposal,
+    voterNodeId: "bft-voter-node-2",
+    phase: "COMMIT",
+    voterSigner: {
+      privateKey: node2.privateKey,
+      publicKeyHex: Buffer.from(node2.publicKey).toString("hex"),
+    },
+  });
+
+  const vote3 = await castBftVote({
+    proposal,
+    voterNodeId: "bft-voter-node-3",
+    phase: "COMMIT",
+    voterSigner: {
+      privateKey: node3.privateKey,
+      publicKeyHex: Buffer.from(node3.publicKey).toString("hex"),
+    },
+  });
+
+  // 4. Certify BFT checkpoint with 3 votes (satisfying quorum 3 of 4)
+  const checkpoint = await certifyBftCheckpoint({
+    proposal,
+    totalNodes: 4,
+    commitVotes: [vote1, vote2, vote3],
+    pqcAttestationSigner: {
+      privateKeyHex: pqcAttestor.privateKeyHex,
+      publicKeyHex: pqcAttestor.publicKeyHex,
+    },
+  });
+
+  assert.equal(checkpoint.commitQuorumThreshold, 3);
+  assert.equal(checkpoint.participatingVoters.length, 3);
+  assert.equal(checkpoint.pqcAttestation?.algorithm, "ML-DSA-65");
+
+  // 5. Verify checkpoint
+  const verifyResult = await verifyBftCheckpoint(checkpoint);
+  assert.equal(verifyResult.valid, true);
+
+  // 6. Quorum breach (only 2 votes when 3 required) is rejected
+  await assert.rejects(
+    async () => {
+      await certifyBftCheckpoint({
+        proposal,
+        totalNodes: 4,
+        commitVotes: [vote1, vote2], // Only 2 votes
+      });
+    },
+    /Quorum breach/
+  );
+});
+
+// ─── Phase 34: Verifiable Multi-Agent Homomorphic Balance Aggregator ──────────
+
+import {
+  generateHomomorphicParameters,
+  createBlindedSpendCommitment,
+  aggregateSwarmSpendProof,
+  verifySwarmSpendProof,
+} from "./agent-passport/homomorphic-spend-aggregator";
+
+test("[phase-34-homomorphic-spend] Privacy-preserving multi-agent spend aggregation and macro cap verification", async () => {
+  const aggregatorKey = await generateKeyPair("homomorphic-aggregator-notary");
+  const pqcAggregator = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const agentA = await generateKeyPair("swarm-agent-alpha");
+  const agentB = await generateKeyPair("swarm-agent-beta");
+  const agentC = await generateKeyPair("swarm-agent-gamma");
+
+  const parameters = generateHomomorphicParameters();
+  assert.ok(parameters.modulusHex.length > 0);
+
+  // 1. Three agents create blinded spend commitments ($150, $200, $300)
+  const commA = await createBlindedSpendCommitment({
+    agentDid: "did:skillos:swarm-agent-alpha",
+    spendAmountUsd: 150,
+    epoch: 10,
+    parameters,
+    agentSigner: {
+      privateKey: agentA.privateKey,
+      publicKeyHex: Buffer.from(agentA.publicKey).toString("hex"),
+    },
+  });
+
+  const commB = await createBlindedSpendCommitment({
+    agentDid: "did:skillos:swarm-agent-beta",
+    spendAmountUsd: 200,
+    epoch: 10,
+    parameters,
+    agentSigner: {
+      privateKey: agentB.privateKey,
+      publicKeyHex: Buffer.from(agentB.publicKey).toString("hex"),
+    },
+  });
+
+  const commC = await createBlindedSpendCommitment({
+    agentDid: "did:skillos:swarm-agent-gamma",
+    spendAmountUsd: 300,
+    epoch: 10,
+    parameters,
+    agentSigner: {
+      privateKey: agentC.privateKey,
+      publicKeyHex: Buffer.from(agentC.publicKey).toString("hex"),
+    },
+  });
+
+  // Total spend = $650
+  const knownSpends = [
+    { agentDid: "did:skillos:swarm-agent-alpha", spendAmountUsd: 150 },
+    { agentDid: "did:skillos:swarm-agent-beta", spendAmountUsd: 200 },
+    { agentDid: "did:skillos:swarm-agent-gamma", spendAmountUsd: 300 },
+  ];
+
+  // 2. Macro budget cap is $1000 ($650 <= $1000 -> OK)
+  const proofWithinBudget = await aggregateSwarmSpendProof({
+    tenantId: "tenant-autonomous-corp",
+    epoch: 10,
+    commitments: [commA.commitment, commB.commitment, commC.commitment],
+    knownSpends,
+    macroBudgetCapUsd: 1000,
+    parameters,
+    aggregatorSigner: {
+      privateKey: aggregatorKey.privateKey,
+      publicKeyHex: Buffer.from(aggregatorKey.publicKey).toString("hex"),
+    },
+    pqcSigner: {
+      privateKeyHex: pqcAggregator.privateKeyHex,
+      publicKeyHex: pqcAggregator.publicKeyHex,
+    },
+  });
+
+  assert.equal(proofWithinBudget.aggregateSpendWithinBudget, true);
+  assert.equal(proofWithinBudget.participatingAgentDids.length, 3);
+  assert.ok(proofWithinBudget.homomorphicAggregateCiphertextHex.length > 0);
+
+  const verifyWithin = await verifySwarmSpendProof(proofWithinBudget);
+  assert.equal(verifyWithin.valid, true);
+
+  // 3. Macro budget cap is $500 ($650 > $500 -> Breached)
+  const proofBreached = await aggregateSwarmSpendProof({
+    tenantId: "tenant-autonomous-corp",
+    epoch: 10,
+    commitments: [commA.commitment, commB.commitment, commC.commitment],
+    knownSpends,
+    macroBudgetCapUsd: 500, // Lower than $650
+    parameters,
+    aggregatorSigner: {
+      privateKey: aggregatorKey.privateKey,
+      publicKeyHex: Buffer.from(aggregatorKey.publicKey).toString("hex"),
+    },
+  });
+
+  assert.equal(proofBreached.aggregateSpendWithinBudget, false);
+  const verifyBreached = await verifySwarmSpendProof(proofBreached);
+  assert.equal(verifyBreached.valid, false);
+  assert.ok(verifyBreached.reason?.includes("breached tenant macro budget cap"));
+});
+
+
 
 
 

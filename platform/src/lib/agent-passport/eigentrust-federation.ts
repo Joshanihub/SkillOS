@@ -218,3 +218,159 @@ export function calculateTrustAttenuatedSpend(
   const multiplier = minFloorRatio + (1 - minFloorRatio) * normalized;
   return Math.round(baseSpendLimitUsd * multiplier);
 }
+
+// ── Compressed Sparse Row (CSR) & Scalable Sparse EigenTrust ───────────────
+// Implements "The One Decision Requiring Revisit As The System Grows":
+// Transitions dense N x N matrix multiplication to Compressed Sparse Row (CSR)
+// streaming computation, reducing memory complexity from O(N^2) to O(|E|).
+
+export interface CompressedSparseRowMatrix {
+  numRows: number;
+  numCols: number;
+  values: number[];
+  colIndices: number[];
+  rowPointers: number[]; // length numRows + 1
+  nonZeroCount: number;
+}
+
+/**
+ * Encodes peer reviews directly into Compressed Sparse Row (CSR) format with O(|E|) memory.
+ */
+export function normalizeSparseTrustMatrix(
+  consortiumIds: string[],
+  reviews: ConsortiumPeerReview[]
+): CompressedSparseRowMatrix {
+  const n = consortiumIds.length;
+  const indexMap = new Map<string, number>();
+  consortiumIds.forEach((id, idx) => indexMap.set(id, idx));
+
+  // 1. Group positive interactions by reviewer row
+  const rowInteractions: Map<number, Map<number, number>> = new Map();
+  for (let i = 0; i < n; i++) {
+    rowInteractions.set(i, new Map());
+  }
+
+  for (const r of reviews) {
+    const i = indexMap.get(r.reviewerConsortiumId);
+    const j = indexMap.get(r.targetConsortiumId);
+    if (i !== undefined && j !== undefined && i !== j) {
+      const satisfaction = Math.max(0, r.successfulTransactions - r.failedOrEquivocatedTransactions);
+      if (satisfaction > 0) {
+        rowInteractions.get(i)!.set(j, satisfaction);
+      }
+    }
+  }
+
+  // 2. Build CSR arrays
+  const values: number[] = [];
+  const colIndices: number[] = [];
+  const rowPointers: number[] = [0];
+
+  for (let i = 0; i < n; i++) {
+    const rowMap = rowInteractions.get(i)!;
+    const rowSum = Array.from(rowMap.values()).reduce((acc, v) => acc + v, 0);
+
+    if (rowSum > 0) {
+      // Sort column indices for deterministic ordering
+      const sortedCols = Array.from(rowMap.keys()).sort((a, b) => a - b);
+      for (const col of sortedCols) {
+        const normalizedVal = rowMap.get(col)! / rowSum;
+        values.push(normalizedVal);
+        colIndices.push(col);
+      }
+    }
+    rowPointers.push(values.length);
+  }
+
+  return {
+    numRows: n,
+    numCols: n,
+    values,
+    colIndices,
+    rowPointers,
+    nonZeroCount: values.length,
+  };
+}
+
+/**
+ * Computes EigenTrust vector directly over CSR matrix in O(|E|) time per iteration.
+ */
+export function computeSparseEigenTrustVector(params: {
+  consortiumIds: string[];
+  sparseMatrix: CompressedSparseRowMatrix;
+  preTrustedSeeds: Record<string, number>;
+  alpha?: number;
+  epsilon?: number;
+  maxIterations?: number;
+}): { globalTrust: number[]; converged: boolean; iterations: number } {
+  const {
+    consortiumIds,
+    sparseMatrix,
+    preTrustedSeeds,
+    alpha = 0.15,
+    epsilon = 0.0001,
+    maxIterations = 200, // 3-cycles with damping 0.85 need ~113 iters for L1 < 1e-4
+  } = params;
+
+  const n = consortiumIds.length;
+
+  // Build pre-trusted vector p
+  let p: number[] = consortiumIds.map(id => preTrustedSeeds[id] || 0);
+  const pSum = p.reduce((acc, v) => acc + v, 0);
+  if (pSum > 0) {
+    p = p.map(v => v / pSum);
+  } else {
+    p = Array(n).fill(1 / n);
+  }
+
+  let t = [...p];
+  let converged = false;
+  let iterations = 0;
+
+  for (let iter = 0; iter < maxIterations; iter++) {
+    iterations++;
+    const nextT = Array(n).fill(0);
+
+    // Compute C^T * t via CSR multiplication:
+    // For each row i in C, and each entry (col, val), it contributes (val * t[i]) to nextT[col]
+    for (let i = 0; i < n; i++) {
+      const rowStart = sparseMatrix.rowPointers[i]!;
+      const rowEnd = sparseMatrix.rowPointers[i + 1]!;
+      const rowNonZero = rowEnd - rowStart;
+
+      if (rowNonZero > 0) {
+        for (let idx = rowStart; idx < rowEnd; idx++) {
+          const col = sparseMatrix.colIndices[idx]!;
+          const val = sparseMatrix.values[idx]!;
+          nextT[col] += (1 - alpha) * val * t[i]!;
+        }
+      } else {
+        // Uniform fallback for rows with zero outbound reviews: distribute t[i] / n uniformly
+        const uniformContrib = ((1 - alpha) * t[i]!) / n;
+        for (let j = 0; j < n; j++) {
+          nextT[j] += uniformContrib;
+        }
+      }
+    }
+
+    // Add pre-trusted seed component alpha * p
+    for (let j = 0; j < n; j++) {
+      nextT[j] += alpha * p[j]!;
+    }
+
+    // Check convergence
+    let diff = 0;
+    for (let k = 0; k < n; k++) {
+      diff += Math.abs(nextT[k]! - t[k]!);
+    }
+
+    t = nextT;
+    if (diff < epsilon) {
+      converged = true;
+      break;
+    }
+  }
+
+  return { globalTrust: t, converged, iterations };
+}
+
