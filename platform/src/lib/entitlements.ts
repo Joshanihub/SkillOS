@@ -18,6 +18,7 @@ import { prisma } from "@/lib/prisma";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { invalidateUserDashboardStats, invalidateOrgDashboardStats } from "@/lib/aggregated-stats";
 import { redisGet, redisSet, redisDel } from "@/lib/redis-client";
+import { invalidateSkillCache } from "@/lib/skill-reader";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -226,7 +227,7 @@ export async function recordUsage(
     }
   }
 
-  // Increment global activation counter on the skill record
+  // Increment global activation counter on the skill record and invalidate skill cache
   if (skillName) {
     const normalized = skillName.replace(/-/g, "_");
     const hyphenated = skillName.replace(/_/g, "-");
@@ -240,6 +241,13 @@ export async function recordUsage(
       },
       data: { activationCount: { increment: 1 } },
     }).catch(() => null); // Non-blocking
+
+    // Invalidate cached skill list so dynamic activation counts appear immediately platform-wide
+    try {
+      invalidateSkillCache();
+    } catch {
+      // Non-fatal
+    }
   }
 }
 

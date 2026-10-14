@@ -176,11 +176,12 @@ export function SettingsClient() {
             >
               <optgroup label="Anthropic (Default)">
                 <option value="anthropic">Claude 3.7 Sonnet (Hybrid Reasoning & MCP Native)</option>
+                <option value="anthropic-sonnet">Claude 3.5 Sonnet (High-Assurance Audits & SDS v1.1)</option>
                 <option value="anthropic-haiku">Claude 3.5 Haiku (Ultra-Low Latency Execution)</option>
-                <option value="anthropic-opus">Claude 3 Opus (High-Assurance Audits & Governance)</option>
               </optgroup>
               <optgroup label="OpenAI">
                 <option value="openai">GPT-4o (Multimodal Standard)</option>
+                <option value="openai-o1">o1 (Deep Formal Reasoning)</option>
                 <option value="openai-o3-mini">o3-mini (High-Performance Reasoning)</option>
               </optgroup>
               <optgroup label="Google DeepMind">
@@ -190,6 +191,7 @@ export function SettingsClient() {
               <optgroup label="Sovereign & Open Weights">
                 <option value="mistral">Mistral Large 2 (EU GDPR & Data Sovereignty)</option>
                 <option value="deepseek">DeepSeek R1 / V3 (Autonomous Mathematical Reasoning)</option>
+                <option value="meta-llama">Meta Llama 3.3 70B (Open Weights & Local Deployment)</option>
                 <option value="local">Local Air-Gapped (Ollama / vLLM / LM Studio)</option>
               </optgroup>
             </select>

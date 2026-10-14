@@ -40,9 +40,6 @@
   background: var(--bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  contain: layout style;
-  transform: translateZ(0);
-  backface-visibility: hidden;
   box-sizing: border-box;
 }
 

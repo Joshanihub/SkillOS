@@ -84,7 +84,7 @@ PROACTIVE ONBOARDING GUIDANCE:
 - Always lead with what they can do right now, not what SkillOS is
 
 KEY FEATURES TO SURFACE:
-1. 53 domain specialists ready to paste into any AI (ChatGPT, Claude, Cursor, etc.)
+1. 54 domain specialists ready to paste into any AI (ChatGPT, Claude, Cursor, etc.)
 2. No setup required - works immediately with copy/paste
 3. Quick Start guide (/start) for first-time experience
 4. Marketplace (/marketplace) to browse all specialists
@@ -100,7 +100,7 @@ NEVER:
 - Explain what SkillOS "is" unless directly asked
 - Use technical jargon or mention architecture
 - Give generic AI advice - focus on SkillOS-specific value
-- Overwhelm with all 53 specialists - pick the most relevant ones`;
+- Overwhelm with all 54 specialists - pick the most relevant ones`;
 
 function getAssistantApiKey(): string | null {
   const key = process.env.SKILLOSASSISTANT_API_KEY;
@@ -157,7 +157,7 @@ function buildContextualSuggestions(
   
   if (!onboardingState?.registryOpened) {
     return [
-      "Browse all 53 specialists",
+      "Browse all 54 specialists",
       "Find specialists for my work",
       "What's in the marketplace?"
     ];
@@ -195,7 +195,7 @@ function buildActionCards(
       id: "act_marketplace",
       type: "link",
       category: "Discover",
-      label: "Browse 53 Specialists",
+      label: "Browse 54 Specialists",
       description: "Find the perfect domain expert for your task",
       targetUrl: "/marketplace"
     });
@@ -230,7 +230,7 @@ export async function* streamAssistant(
       message: "Preparing guidance..."
     };
     
-    const offlineAnswer = "I can help you get started right away! Open the Quick Start guide to copy any of our 53 domain specialists directly into your AI assistant - no setup needed.";
+    const offlineAnswer = "I can help you get started right away! Open the Quick Start guide to copy any of our 54 domain specialists directly into your AI assistant - no setup needed.";
     
     yield { type: "chunk", text: offlineAnswer };
     

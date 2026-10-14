@@ -215,10 +215,7 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
       dbMap.set(d.skillName.replace(/_/g, "-"), d);
     }
 
-    // Apply database governance metadata to filesystem skills. The filesystem artifact
-    // is the immutable source of truth for published skill content; replacing it from
-    // a mutable database row can make an activation claim a version that was not
-    // actually loaded.
+    // Apply database governance metadata and activation counts to filesystem skills.
     for (const skill of skills) {
       const override = dbMap.get(skill.skillName) ?? dbMap.get(skill.slug);
       if (override) {
@@ -227,6 +224,9 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
         }
         if (VALID_STATUS.includes(override.status as SkillStatus)) {
           skill.status = override.status as SkillStatus;
+        }
+        if (typeof override.activationCount === "number" && override.activationCount > 0) {
+          skill.activationCount = override.activationCount;
         }
       }
     }
@@ -280,12 +280,24 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
       by: ["skillName"],
       _count: { skillName: true },
     });
-    const countMap = new Map(counts.map((c: { skillName: string; _count: { skillName: number } }) => [c.skillName, c._count.skillName]));
+    const countMap = new Map<string, number>();
+    for (const c of counts) {
+      countMap.set(c.skillName, c._count.skillName);
+      countMap.set(c.skillName.replace(/-/g, "_"), c._count.skillName);
+      countMap.set(c.skillName.replace(/_/g, "-"), c._count.skillName);
+      countMap.set(c.skillName.toLowerCase(), c._count.skillName);
+    }
+
     for (const skill of skills) {
-      skill.activationCount = countMap.get(skill.skillName) ?? 0;
+      const fromActivations =
+        countMap.get(skill.skillName) ??
+        countMap.get(skill.slug) ??
+        countMap.get(skill.skillName.toLowerCase()) ??
+        0;
+      skill.activationCount = Math.max(skill.activationCount ?? 0, fromActivations);
     }
   } catch {
-    // DB unavailable (e.g. during build) — leave counts at 0, do not crash
+    // DB unavailable (e.g. during build) — leave counts at current value, do not crash
   }
 
   _cache = skills;

@@ -41,14 +41,17 @@ export default async function DashboardPage() {
   const orgId = user.orgId ?? null;
   const dashboardData = await loadDashboardData(user.id, plan, orgId);
 
-  // Detect first-time user: account created within last 5 minutes
+  // Detect first-time user: account has no activations and no API keys, or created within last 24 hours without activations
   const userRecord = await prisma.user.findUnique({
     where: { id: user.id },
     select: { createdAt: true }
   });
-  const isFirstTimeUser = userRecord?.createdAt
-    ? (Date.now() - new Date(userRecord.createdAt).getTime()) < 5 * 60 * 1000
-    : false;
+  const isFirstTimeUser =
+    !dashboardData ||
+    (dashboardData.activatedSkillCount === 0 && !dashboardData.onboarding?.apiKeyCreated && !dashboardData.onboarding?.registryOpened) ||
+    (userRecord?.createdAt
+      ? (Date.now() - new Date(userRecord.createdAt).getTime()) < 24 * 60 * 60 * 1000 && dashboardData.activatedSkillCount === 0
+      : false);
 
   const greeting = isFirstTimeUser
     ? "Welcome"
@@ -184,7 +187,7 @@ export default async function DashboardPage() {
 const PLATFORM_APPS = [
   { href: "/dashboard/api-keys", icon: Key, title: "API Keys", description: "Manage programmatic access.", status: "available" },
   { href: "/answers", icon: Sparkle, title: "Answer Studio (Research)", description: "Grounded research engine with web receipts and decision recording.", status: "available" },
-  { href: "/marketplace", icon: MagnifyingGlass, title: "Search Skills", description: "Search and filter 53 registry definitions across 5 tiers.", status: "available" },
+  { href: "/marketplace", icon: MagnifyingGlass, title: "Search Skills", description: "Search and filter 54 registry definitions across 5 tiers.", status: "available" },
   { href: "/dashboard/workflows", icon: Robot, title: "Workflow Drafts", description: "Save automation designs before activation.", status: "available" },
   { href: "/connectors", icon: PuzzlePiece, title: "Connectors", description: "Review supported connection types.", status: "available" },
   { href: "/studio", icon: Microphone, title: "Skill Studio", description: "Record a skill for governance review.", status: "available" },
@@ -207,6 +210,7 @@ type DashboardData = {
   premiumQuota: number | null;
   recentSkills: Array<{ name: string; count: number; ago: string }>;
   resetHours: number;
+  activatedSkillCount: number;
   onboarding: {
     apiKeyCreated: boolean;
     registryOpened: boolean;
@@ -236,6 +240,7 @@ async function loadDashboardData(userId: string, plan: string, orgId?: string | 
       premiumQuota: usageStats.premiumQuota,
       recentSkills: usageStats.recentSkills,
       resetHours: usageStats.resetHours,
+      activatedSkillCount: usageStats.activatedSkillCount,
       onboarding: {
         apiKeyCreated: onboardingProgress?.apiKeyCreatedAt !== null && onboardingProgress?.apiKeyCreatedAt !== undefined,
         registryOpened: onboardingProgress?.registryOpenedAt !== null && onboardingProgress?.registryOpenedAt !== undefined,

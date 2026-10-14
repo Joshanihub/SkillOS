@@ -71,20 +71,31 @@
 
 .filterSection {
   padding: var(--space-6) 0;
-  position: sticky;
-  top: 64px;
+  position: relative;
   z-index: 10;
   background: var(--bg-base);
   border-bottom: 1px solid var(--border-subtle);
-  backdrop-filter: blur(12px);
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease;
-  will-change: transform, opacity;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease, box-shadow 0.24s ease;
 }
 
-.filterSectionHidden {
-  transform: translateY(-100%);
-  opacity: 0;
-  pointer-events: none;
+.filterSectionSticky {
+  position: sticky;
+  top: var(--header-height, 64px);
+  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--bg-base) 94%, transparent);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  animation: filterSlideDown 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes filterSlideDown {
+  from {
+    transform: translateY(-20px);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 
 .filterContainer {

@@ -33,12 +33,14 @@ const ALLOWED_PROVIDERS = new Set([
   "anthropic-opus",
   "openai",
   "openai-gpt4o",
+  "openai-o1",
   "openai-o3-mini",
   "google",
   "google-gemini",
   "mistral",
   "mistral-large",
   "deepseek",
+  "meta-llama",
   "local",
 ]);
 const ALLOWED_TEMP = new Set(["precise", "balanced", "creative"]);

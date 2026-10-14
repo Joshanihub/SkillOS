@@ -24,15 +24,20 @@ export function ChangelogEntryForm(): React.JSX.Element {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ maxCommits: 20 }),
       });
-      const data = await res.json() as { newEntriesCount?: number; skippedCount?: number; hiddenCount?: number; error?: string };
+      const data = await res.json() as { newEntriesCount?: number; skippedCount?: number; hiddenCount?: number; error?: string; friendlyMessage?: string };
       if (!res.ok) throw new Error(data.error || "Auto-sync failed.");
-      const hiddenNote = (data.hiddenCount ?? 0) > 0
-        ? ` · ${data.hiddenCount} security/governance entries saved as INTERNAL (review below to promote).`
-        : "";
-      setAutoSyncMsg(
-        `Auto-sync complete: ${data.newEntriesCount ?? 0} new entries added (${data.skippedCount ?? 0} already recorded).${hiddenNote}`
-      );
-      router.refresh();
+      // If a friendly message is present (e.g. git unavailable on Vercel), show it directly
+      if (data.friendlyMessage && (data.newEntriesCount ?? 0) === 0) {
+        setAutoSyncMsg(data.friendlyMessage);
+      } else {
+        const hiddenNote = (data.hiddenCount ?? 0) > 0
+          ? ` · ${data.hiddenCount} security/governance entries saved as INTERNAL (review below to promote).`
+          : "";
+        setAutoSyncMsg(
+          `Auto-sync complete: ${data.newEntriesCount ?? 0} new entries added (${data.skippedCount ?? 0} already recorded).${hiddenNote}`
+        );
+        router.refresh();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Auto-sync failed.");
     } finally {

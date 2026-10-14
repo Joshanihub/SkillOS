@@ -116,8 +116,8 @@ REVIEW CHECKLIST:
     id: "specialist",
     icon: <Robot size={24} />,
     title: "Turn Your AI into a Domain Specialist",
-    description: "Equip your AI assistant with verified professional operating procedures from 53 fields.",
-    recommendedSkill: "53 Canonical Registry Skills (Healthcare, Legal, Engineering, Finance)",
+    description: "Equip your AI assistant with verified professional operating procedures from 54 fields.",
+    recommendedSkill: "54 Canonical Registry Skills (Healthcare, Legal, Engineering, Finance)",
     sampleTask: "Activate full Senior Specialist mode for your current project.",
     promptTemplate: `You are operating as a SkillOS Governed Specialist.
 
@@ -469,7 +469,7 @@ Platform Status: Operational`;
 
               <div className={styles.buttonRow} style={{ marginTop: "var(--space-6)" }}>
                 <Link href="/marketplace" className={styles.copyButton}>
-                  Browse All 53 Expert Blueprints <ArrowRight size={16} />
+                  Browse All 54 Expert Blueprints <ArrowRight size={16} />
                 </Link>
                 <button
                   type="button"

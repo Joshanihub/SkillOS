@@ -113,20 +113,25 @@ export async function POST(req: NextRequest) {
       select: { skillName: true, accessLevel: true },
     });
 
-    if (!skillRecord) {
-      return errorResponse("SKILL_POLICY_UNAVAILABLE", "Skill entitlement metadata is unavailable. No activation was performed.", 503);
-    }
+    let effectiveSkillName = skillRecord?.skillName ?? skillName;
+    let skillAccessLevel: SkillAccessLevel = (skillRecord?.accessLevel as SkillAccessLevel) ?? "ordinary";
 
-    const skillAccessLevel: SkillAccessLevel =
-      skillRecord.accessLevel as SkillAccessLevel;
+    if (!skillRecord) {
+      const artifact = await loadVerifiedSkillArtifact(skillName);
+      if (artifact) {
+        effectiveSkillName = artifact.skill.skillName;
+        skillAccessLevel = artifact.skill.accessLevel as SkillAccessLevel;
+      } else {
+        return errorResponse("SKILL_NOT_FOUND", "Skill not found in registry", 404);
+      }
+    }
 
     // ── 4. Validate API key scope (if the key has a scope defined) ────────
     if (apiKeyScope !== null) {
       // scope is stored as a comma-separated list of allowed skill names
       const allowedSkills = apiKeyScope.split(",").map((s) => s.trim());
-      const effectiveName = skillRecord.skillName;
       if (
-        !allowedSkills.includes(effectiveName) &&
+        !allowedSkills.includes(effectiveSkillName) &&
         !allowedSkills.includes(normalized) &&
         !allowedSkills.includes(hyphenated)
       ) {

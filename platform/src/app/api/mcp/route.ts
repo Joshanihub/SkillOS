@@ -1355,11 +1355,11 @@ export async function GET() {
       skillCount = await prisma.skill.count();
     } catch {
       const fsSkills = await getAllSkills();
-      skillCount = fsSkills.length || 53;
+      skillCount = fsSkills.length || 54;
     }
   } else {
     const fsSkills = await getAllSkills();
-    skillCount = fsSkills.length || 53;
+    skillCount = fsSkills.length || 54;
   }
   const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
 
@@ -2197,7 +2197,7 @@ export async function POST(req: NextRequest) {
             "- **Status:** `NO_MATCH`",
             "- **Verdict:** No matching governed skill found in registry.",
             "- **Explanation:** The SkillOS Labs Inc registry specializes in software architecture, security, compliance, financial technology, AI governance, and mission-critical engineering verticals.",
-            "- **Next Steps:** Call `list_skills` to view all 53 active governed skills, or rephrase with technical/domain terms.",
+            "- **Next Steps:** Call `list_skills` to view all 54 active governed skills, or rephrase with technical/domain terms.",
           ].join("\n");
 
           return NextResponse.json({
@@ -2247,7 +2247,7 @@ export async function POST(req: NextRequest) {
           `4. For OAuth token issuance: use ${base}/api/oauth/token`,
           "",
           "### Available Public Discovery Tools (No Auth Required):",
-          "- `list_skills`: Browse all 53 governed skills in the registry",
+          "- `list_skills`: Browse all 54 governed skills in the registry",
           "- `get_skill_routing`: Route a task or question to the best specialist skill",
           "- `get_skill_info`: View complete skill SDS specification, failure modes, and SHA-256 fingerprint",
           "- `skill_version_history`: View provenance and contribution audit ledger",
@@ -2337,12 +2337,16 @@ export async function POST(req: NextRequest) {
 
         const registrySkill = artifact.skill;
 
-        if (!record) {
-          return toolError(id, "SKILL_POLICY_UNAVAILABLE", `Skill '${skillName}' has a registry artifact but no active entitlement metadata. No activation was performed.`, 503, requestId);
-        }
         if (registrySkill.content.trim().length < 100) {
           return toolError(id, "SKILL_ARTIFACT_UNLOADABLE", `Skill '${skillName}' has no loadable registry artifact. No activation was performed.`, 503, requestId);
         }
+
+        const effectiveRecord = record ?? {
+          skillName: registrySkill.skillName,
+          accessLevel: registrySkill.accessLevel,
+          featureFlag: true,
+          status: registrySkill.status,
+        };
 
         // Scope check: API keys with comma-separated skill-name allowlists are checked here.
         // OAuth JWT tokens carry IETF-style space-separated scopes ("mcp:read", "mcp:write",
@@ -2352,7 +2356,7 @@ export async function POST(req: NextRequest) {
         const allowedSkillNames = caller.scope === "full" || caller.scope === "read_only" || isOAuthScope
           ? null
           : caller.scope.split(",").map((scopeEntry) => scopeEntry.trim());
-        if (allowedSkillNames && !allowedSkillNames.includes(record.skillName) && !allowedSkillNames.includes(skillName)) {
+        if (allowedSkillNames && !allowedSkillNames.includes(effectiveRecord.skillName) && !allowedSkillNames.includes(skillName)) {
           return toolError(id, "FORBIDDEN", "This skill is outside the API key's permitted scope.", 403, requestId);
         }
 
@@ -2363,8 +2367,8 @@ export async function POST(req: NextRequest) {
             plan: caller.plan,
             orgId: caller.orgId,
             role: caller.role,
-            skillAccessLevel: record.accessLevel as SkillAccessLevel,
-            skillName: record.skillName,
+            skillAccessLevel: effectiveRecord.accessLevel as SkillAccessLevel,
+            skillName: effectiveRecord.skillName,
           });
         } catch (error) {
           console.error("[mcp] entitlement check failed", {
@@ -2385,7 +2389,7 @@ export async function POST(req: NextRequest) {
           `- **Tier:** ${registrySkill.tier}`,
           `- **Domain:** ${registrySkill.domain}`,
           `- **Status:** ${registrySkill.status}`,
-          `- **Access Level:** ${record.accessLevel}`,
+          `- **Access Level:** ${effectiveRecord.accessLevel}`,
           `- **Artifact SHA-256:** ${artifactSha256}`,
           "",
           "---",
@@ -2398,7 +2402,7 @@ export async function POST(req: NextRequest) {
           plan: caller.plan,
           orgId: caller.orgId,
           role: caller.role,
-          skillAccessLevel: record.accessLevel as SkillAccessLevel,
+          skillAccessLevel: effectiveRecord.accessLevel as SkillAccessLevel,
           skillName: registrySkill.skillName,
         }).catch((error) => {
           // Usage telemetry must not turn a successful, authorized activation into
@@ -4006,7 +4010,7 @@ export async function POST(req: NextRequest) {
             "- **Status:** `NO_MATCH`",
             "- **Verdict:** No matching governed skill found in registry.",
             "- **Explanation:** The SkillOS Labs Inc registry specializes in software architecture, security, compliance, financial technology, AI governance, and mission-critical engineering verticals.",
-            "- **Next Steps:** Call `list_skills` to view all 53 active governed skills, or rephrase with technical/domain terms.",
+            "- **Next Steps:** Call `list_skills` to view all 54 active governed skills, or rephrase with technical/domain terms.",
           ].join("\n");
 
           return NextResponse.json({
@@ -4056,7 +4060,7 @@ export async function POST(req: NextRequest) {
           `4. For OAuth token issuance: use ${base}/api/oauth/token`,
           "",
           "### Available Public Discovery Tools (No Auth Required):",
-          "- `list_skills`: Browse all 53 governed skills in the registry",
+          "- `list_skills`: Browse all 54 governed skills in the registry",
           "- `get_skill_routing`: Route a task or question to the best specialist skill",
           "- `get_skill_info`: View complete skill SDS specification, failure modes, and SHA-256 fingerprint",
           "- `skill_version_history`: View provenance and contribution audit ledger",

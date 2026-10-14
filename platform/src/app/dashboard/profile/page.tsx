@@ -53,9 +53,16 @@ export default async function DashboardProfilePage() {
 
   let skillActivationsCount = 0;
   try {
-    skillActivationsCount = await prisma.skillActivation.count({
-      where: { userId: user.id },
-    });
+    const [activationRows, rateLimitSums] = await Promise.all([
+      prisma.skillActivation.count({
+        where: { userId: user.id },
+      }),
+      prisma.rateLimitUsage.aggregate({
+        where: { userId: user.id },
+        _sum: { count: true },
+      }),
+    ]);
+    skillActivationsCount = Math.max(activationRows, rateLimitSums._sum.count ?? 0);
   } catch {
     skillActivationsCount = 0;
   }

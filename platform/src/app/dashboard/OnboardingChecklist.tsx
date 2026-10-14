@@ -67,6 +67,8 @@ export function OnboardingChecklist({
     if (apiKeyCreated) completeStep("connect-tools");
   }, [skillActivated, registryOpened, apiKeyCreated, completeStep]);
 
+  const [isExiting, setIsExiting] = useState(false);
+
   useEffect(() => {
     if (wasJustCompleted) {
       setShowCelebration(true);
@@ -75,10 +77,16 @@ export function OnboardingChecklist({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "dismiss" }),
       }).catch(() => null);
+      const exitTimer = setTimeout(() => {
+        setIsExiting(true);
+      }, 2500);
       const timer = setTimeout(() => {
         setDismissed(true);
       }, 3000);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(exitTimer);
+        clearTimeout(timer);
+      };
     }
   }, [wasJustCompleted]);
 
@@ -99,8 +107,11 @@ export function OnboardingChecklist({
   }
 
   async function dismissChecklist(): Promise<void> {
+    setIsExiting(true);
     setDismissing(true);
-    setDismissed(true);
+    setTimeout(() => {
+      setDismissed(true);
+    }, 400);
     try {
       await fetch("/api/onboarding", {
         method: "POST",
@@ -118,7 +129,10 @@ export function OnboardingChecklist({
         className={`${styles.onboarding} ${showCelebration ? styles.onboardingComplete : ""}`}
         aria-labelledby="onboarding-title"
         style={{
-          animation: "slideDown 0.5s cubic-bezier(0.16, 1, 0.3, 1)",
+          animation: isExiting ? "none" : "slideDown 0.5s cubic-bezier(0.16, 1, 0.3, 1)",
+          opacity: isExiting ? 0 : 1,
+          transform: isExiting ? "translateY(-16px)" : "none",
+          transition: "opacity 0.4s ease, transform 0.4s ease",
         }}
       >
         {showCelebration && (
@@ -196,7 +210,7 @@ export function OnboardingChecklist({
                 <BookOpen size={20} />
                 <strong>Browse specialists & skills</strong>
               </div>
-              <p>Explore 53 vetted domain specialists ready to assist your everyday work</p>
+              <p>Explore 54 vetted domain specialists ready to assist your everyday work</p>
               {registryOpened ? (
                 <span className={styles.onboardingDone}>
                   <CheckCircle size={14} weight="fill" />

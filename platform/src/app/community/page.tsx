@@ -272,7 +272,7 @@ export default async function CommunityPage() {
                 </div>
                 <div className={styles.licenseItem}>
                   <CheckCircle size={16} weight="fill" />
-                  <span><strong>The Registry:</strong> 53 frontmatter-backed skill definitions across Tiers 0 to 4.</span>
+                  <span><strong>The Registry:</strong> 54 frontmatter-backed skill definitions across Tiers 0 to 4.</span>
                 </div>
                 <div className={styles.licenseItem}>
                   <CheckCircle size={16} weight="fill" />

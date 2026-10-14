@@ -216,10 +216,11 @@ async function computeDashboardUsageDirect(
 
   const skillCounts = recentActivations.reduce<Record<string, { count: number; lastUsed: Date }>>(
     (acc, activation) => {
-      if (!acc[activation.skillName]) {
-        acc[activation.skillName] = { count: 0, lastUsed: activation.createdAt };
+      const normalizedName = activation.skillName.replace(/-/g, "_").toLowerCase();
+      if (!acc[normalizedName]) {
+        acc[normalizedName] = { count: 0, lastUsed: activation.createdAt };
       }
-      acc[activation.skillName].count++;
+      acc[normalizedName].count++;
       return acc;
     },
     {}
@@ -239,8 +240,9 @@ async function computeDashboardUsageDirect(
           try {
             const parsed = JSON.parse(rl.skillBreakdown) as Record<string, number>;
             for (const [sName, sCount] of Object.entries(parsed)) {
-              if (!skillCounts[sName]) {
-                skillCounts[sName] = { count: sCount, lastUsed: rl.updatedAt };
+              const norm = sName.replace(/-/g, "_").toLowerCase();
+              if (!skillCounts[norm]) {
+                skillCounts[norm] = { count: sCount, lastUsed: rl.updatedAt };
               }
             }
           } catch {
@@ -260,6 +262,12 @@ async function computeDashboardUsageDirect(
   const defaultOrdinary = DEFAULT_QUOTAS[plan as Plan]?.ordinary ?? 50;
   const defaultPremium = DEFAULT_QUOTAS[plan as Plan]?.premium ?? 0;
 
+  const effectiveActivatedCount = Math.max(
+    activatedSkillCount,
+    Object.keys(skillCounts).length,
+    (ordinaryToday._sum.count ?? 0) + (premiumToday?._sum.count ?? 0)
+  );
+
   return {
     ordinaryUsed: ordinaryToday._sum.count ?? 0,
     ordinaryQuota: ordinaryPolicy?.dailyQuota ?? defaultOrdinary,
@@ -274,7 +282,7 @@ async function computeDashboardUsageDirect(
         ago: formatAgo(lastUsed),
       })),
     resetHours: Math.max(1, Math.ceil((nextReset.getTime() - Date.now()) / 3600000)),
-    activatedSkillCount,
+    activatedSkillCount: effectiveActivatedCount,
   };
 }
 

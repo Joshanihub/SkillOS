@@ -63,14 +63,14 @@ const OFFICIAL_HELP_TOPICS: HelpTopicResult[] = [
     summary: "The model-agnostic standard requiring 13 components (identity, boundaries, failure modes, quality gates).",
     url: "/docs",
     steps: [
-      "Browse the 53 canonical skills in /skills",
+      "Browse the 54 canonical skills in /skills",
       "Inspect the 13 required SDS components",
       "Author or submit custom skills via /contribute",
     ],
   },
 ];
 
-/** Safe read-only skill lookup across 53 canonical skills */
+/** Safe read-only skill lookup across 54 canonical skills */
 export async function findMatchingSkills(
   query: string,
   limit: number = 4

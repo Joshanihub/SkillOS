@@ -1,4 +1,6 @@
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { prisma } from "./prisma";
 
 export type ChangeType = "FEATURE" | "FIX" | "SECURITY" | "BREAKING" | "IMPROVEMENT" | "GOVERNANCE" | "DOCS";
@@ -150,13 +152,40 @@ export function parseCommitMessage(hash: string, rawSubject: string, rawBody: st
   };
 }
 
+function resolveGitCwd(): string {
+  let cur = process.cwd();
+  for (let i = 0; i < 5; i++) {
+    if (fs.existsSync(path.join(cur, ".git"))) {
+      return cur;
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return process.cwd();
+}
+
+/** Returns true if the git binary is accessible in the current runtime environment. */
+export function isGitAvailable(): boolean {
+  try {
+    execFileSync("git", ["--version"], { stdio: "ignore", timeout: 2000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Read recent commits from local git repository */
 export function getRecentGitCommits(maxCount: number = 20): ParsedCommit[] {
   try {
+    const gitCwd = resolveGitCwd();
+    const count = Math.max(1, Math.min(maxCount, 100));
+
     // Format: hash%x1fsubject%x1fbody%x1fdate%x1e
-    const output = execSync(
-      `git log -n ${Math.max(1, Math.min(maxCount, 100))} --pretty=format:"%H%x1f%s%x1f%b%x1f%aI%x1e"`,
-      { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }
+    const output = execFileSync(
+      "git",
+      ["log", "-n", String(count), "--pretty=format:%H%x1f%s%x1f%b%x1f%aI%x1e"],
+      { encoding: "utf-8", cwd: gitCwd, stdio: ["ignore", "pipe", "ignore"], timeout: 6000 }
     );
 
     const records = output.split("\x1e").map((r) => r.trim()).filter(Boolean);
@@ -212,6 +241,8 @@ export async function syncChangelogFromGit(options: {
   const commits = getRecentGitCommits(maxCommits);
 
   if (commits.length === 0) {
+    // Detect if git is unavailable (Vercel / serverless) vs simply no matching commits
+    const gitAvailable = isGitAvailable();
     return {
       dryRun,
       totalFound: 0,
@@ -219,6 +250,9 @@ export async function syncChangelogFromGit(options: {
       skippedCount: 0,
       hiddenCount: 0,
       entries: [],
+      ...(gitAvailable
+        ? { friendlyMessage: "No parseable conventional commits found in the last scanned range." }
+        : { friendlyMessage: "Git is not available in this environment (Vercel serverless). Auto-sync reads from the DATABASE_URL-backed changelog only. Use the manual entry form to record changes, or trigger the sync from a local environment with git access." }),
     };
   }
 

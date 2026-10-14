@@ -407,9 +407,9 @@ function ChapterRegistry({ onDone }: { onDone: () => void }) {
           { type: "output", text: "  senior-rails-engineer    tier:2  Software Engineering" },
           { type: "output", text: "  medical-triage-nurse     tier:1  Healthcare" },
           { type: "output", text: "  fintech-compliance       tier:3  Fintech" },
-          { type: "output", text: "  … 50 more skills" },
+          { type: "output", text: "  … 51 more skills" },
           { type: "output", text: "" },
-          { type: "success", text: "53 skills available" },
+          { type: "success", text: "54 skills available" },
         ]}
       />
 

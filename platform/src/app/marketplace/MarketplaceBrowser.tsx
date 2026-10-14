@@ -133,23 +133,25 @@ export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewed
     return itemCreatedAt > lastViewedAt;
   };
 
-  const [stickyVisible, setStickyVisible] = useState(true);
+  const [isStickyUp, setIsStickyUp] = useState(false);
   const lastScrollY = useRef(0);
 
   useEffect(() => {
     const handleScroll = () => {
       const currentY = window.scrollY;
-      if (currentY > 280) {
-        if (currentY < lastScrollY.current - 5) {
-          // Scrolling UP: reveal sticky filter bar
-          setStickyVisible(true);
-        } else if (currentY > lastScrollY.current + 5) {
-          // Scrolling DOWN: collapse sticky filter bar so it is fluid
-          setStickyVisible(false);
+      const threshold = 360;
+
+      if (currentY > threshold) {
+        if (currentY < lastScrollY.current - 6) {
+          // Scrolling UP past hero: engage sticky filter bar
+          setIsStickyUp(true);
+        } else if (currentY > lastScrollY.current + 6) {
+          // Scrolling DOWN: disengage sticky filter bar so it flows naturally with the page
+          setIsStickyUp(false);
         }
       } else {
-        // Near top of page: always visible
-        setStickyVisible(true);
+        // At or above the hero area: always in fluid flow
+        setIsStickyUp(false);
       }
       lastScrollY.current = currentY;
     };
@@ -227,7 +229,7 @@ export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewed
 
   return (
     <>
-      <section className={`${styles.filterSection} ${!stickyVisible ? styles.filterSectionHidden : ""}`}>
+      <section className={`${styles.filterSection} ${isStickyUp ? styles.filterSectionSticky : ""}`}>
         <div className="container">
           <div className={styles.filterContainer}>
             {/* Row 1: Search bar + Tier dropdown + Sort dropdown */}

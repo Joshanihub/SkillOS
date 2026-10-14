@@ -52,7 +52,7 @@ test("support channels: formatSupportHandoffMessage produces structured text wit
   assert.ok(text.includes("Steps Attempted:"));
 });
 
-test("assistant tools: findMatchingSkills discovers skills from 53 canonical registry", async () => {
+test("assistant tools: findMatchingSkills discovers skills from 54 canonical registry", async () => {
   const legalMatches = await findMatchingSkills("legal contract compliance", 2);
   assert.ok(legalMatches.length > 0, "Must match legal specialists");
   assert.ok(legalMatches.some((m) => m.skillName.includes("legal") || m.domain.toLowerCase().includes("legal")));
@@ -61,7 +61,7 @@ test("assistant tools: findMatchingSkills discovers skills from 53 canonical reg
   assert.ok(financeMatches.length > 0, "Must match financial specialists");
 });
 
-test("assistant tools: getPlatformHealthOverview reports healthy status and 53 skills", async () => {
+test("assistant tools: getPlatformHealthOverview reports healthy status and 54 skills", async () => {
   const health = await getPlatformHealthOverview();
   assert.equal(health.status, "healthy");
   assert.equal(health.skillsAvailable >= 50, true);
