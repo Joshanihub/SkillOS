@@ -29,6 +29,7 @@ import { OnboardingChecklist } from "./OnboardingChecklist";
 import { WhatsNew } from "@/components/WhatsNew";
 import { DEFAULT_QUOTAS, type Plan } from "@/lib/entitlements";
 import { getAggregatedDashboardUsage } from "@/lib/aggregated-stats";
+import { getAllSkills } from "@/lib/skill-reader";
 
 export const metadata: Metadata = { title: "Dashboard — SkillOS Labs Inc" };
 
@@ -39,7 +40,11 @@ export default async function DashboardPage() {
   const { user } = session;
   const plan = user.plan ?? "free";
   const orgId = user.orgId ?? null;
-  const dashboardData = await loadDashboardData(user.id, plan, orgId);
+  const [dashboardData, allSkills] = await Promise.all([
+    loadDashboardData(user.id, plan, orgId),
+    getAllSkills().catch(() => []),
+  ]);
+  const skillCount = allSkills.length || 54;
 
   // Detect first-time user: account has no activations and no API keys, or created within last 24 hours without activations
   const userRecord = await prisma.user.findUnique({
@@ -129,7 +134,7 @@ export default async function DashboardPage() {
         <section className={styles.activitySection} aria-labelledby="platform-apps-heading">
           <h2 id="platform-apps-heading">Platform Apps</h2>
           <div className={styles.appGrid}>
-            {PLATFORM_APPS.map(({ icon: Icon, href, title, description, status }) =>
+            {getPlatformApps(skillCount).map(({ icon: Icon, href, title, description, status }) =>
               status === "available" ? (
                 <Link
                   key={href}
@@ -184,23 +189,25 @@ export default async function DashboardPage() {
   );
 }
 
-const PLATFORM_APPS = [
-  { href: "/dashboard/api-keys", icon: Key, title: "API Keys", description: "Manage programmatic access.", status: "available" },
-  { href: "/answers", icon: Sparkle, title: "Answer Studio (Research)", description: "Grounded research engine with web receipts and decision recording.", status: "available" },
-  { href: "/marketplace", icon: MagnifyingGlass, title: "Search Skills", description: "Search and filter 54 registry definitions across 5 tiers.", status: "available" },
-  { href: "/dashboard/workflows", icon: Robot, title: "Workflow Drafts", description: "Save automation designs before activation.", status: "available" },
-  { href: "/connectors", icon: PuzzlePiece, title: "Connectors", description: "Review supported connection types.", status: "available" },
-  { href: "/studio", icon: Microphone, title: "Skill Studio", description: "Record a skill for governance review.", status: "available" },
-  { href: "/contribute", icon: UploadSimple, title: "Publish Skill", description: "Validate and publish custom SDS v1.1 skills to the open registry.", status: "available" },
-  { href: "/dashboard/subscription", icon: CreditCard, title: "Subscription", description: "Manage subscription plan, invoices, and payment methods.", status: "available" },
-  { href: "/dashboard/workforce", icon: UsersThree, title: "AI Workforce", description: "Manage teams, collaborative agents, and pooled resources.", status: "available" },
-  { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project intelligence and decision context.", status: "available" },
-  { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Log AI-assisted decisions and track your judgment vs. AI alignment.", status: "available" },
-  { href: "/dashboard/rules", icon: FileCode, title: "Project Rules", description: "Global constraints and .SkillOS Labs Incrules for MCP runtime.", status: "available" },
-  { href: "/dashboard/models", icon: Cpu, title: "Model Engine", description: "Multi-provider resilience, routing, and BYOK credentials.", status: "available" },
-  { href: "/dashboard/knowledge", icon: Database, title: "Knowledge Engine", description: "Persistent live knowledge ingestion, document store, and grounding.", status: "available" },
-  { href: "/dashboard/deployments", icon: ShieldCheck, title: "Deployment Governance", description: "Draft DCS constraints and validate deployment safeguards.", status: "available" },
-] as const;
+function getPlatformApps(skillCount: number) {
+  return [
+    { href: "/dashboard/api-keys", icon: Key, title: "API Keys", description: "Manage programmatic access.", status: "available" },
+    { href: "/answers", icon: Sparkle, title: "Answer Studio (Research)", description: "Grounded research engine with web receipts and decision recording.", status: "available" },
+    { href: "/marketplace", icon: MagnifyingGlass, title: "Search Skills", description: `Search and filter ${skillCount} registry definitions across 5 tiers.`, status: "available" },
+    { href: "/dashboard/workflows", icon: Robot, title: "Workflow Drafts", description: "Save automation designs before activation.", status: "available" },
+    { href: "/connectors", icon: PuzzlePiece, title: "Connectors", description: "Review supported connection types.", status: "available" },
+    { href: "/studio", icon: Microphone, title: "Skill Studio", description: "Record a skill for governance review.", status: "available" },
+    { href: "/contribute", icon: UploadSimple, title: "Publish Skill", description: "Validate and publish custom SDS v1.1 skills to the open registry.", status: "available" },
+    { href: "/dashboard/subscription", icon: CreditCard, title: "Subscription", description: "Manage subscription plan, invoices, and payment methods.", status: "available" },
+    { href: "/dashboard/workforce", icon: UsersThree, title: "AI Workforce", description: "Manage teams, collaborative agents, and pooled resources.", status: "available" },
+    { href: "/dashboard/memory", icon: Brain, title: "Memory Layer", description: "Persistent project intelligence and decision context.", status: "available" },
+    { href: "/dashboard/judgment", icon: Scales, title: "Judgment Layer", description: "Log AI-assisted decisions and track your judgment vs. AI alignment.", status: "available" },
+    { href: "/dashboard/rules", icon: FileCode, title: "Project Rules", description: "Global constraints and .SkillOS Labs Incrules for MCP runtime.", status: "available" },
+    { href: "/dashboard/models", icon: Cpu, title: "Model Engine", description: "Multi-provider resilience, routing, and BYOK credentials.", status: "available" },
+    { href: "/dashboard/knowledge", icon: Database, title: "Knowledge Engine", description: "Persistent live knowledge ingestion, document store, and grounding.", status: "available" },
+    { href: "/dashboard/deployments", icon: ShieldCheck, title: "Deployment Governance", description: "Draft DCS constraints and validate deployment safeguards.", status: "available" },
+  ] as const;
+}
 
 
 type DashboardData = {

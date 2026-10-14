@@ -44,7 +44,7 @@ export function OnboardingChecklist({
       {
         id: "registry-browse",
         title: "Browse specialists & skills",
-        description: "Explore 54 vetted domain specialists ready to assist your everyday work",
+        description: "Explore vetted domain specialists ready to assist your everyday work",
         targetElement: '[data-step="registry-browse"]',
         completed: registryOpened
       },
@@ -210,7 +210,7 @@ export function OnboardingChecklist({
                 <BookOpen size={20} />
                 <strong>Browse specialists & skills</strong>
               </div>
-              <p>Explore 54 vetted domain specialists ready to assist your everyday work</p>
+              <p>Explore vetted domain specialists ready to assist your everyday work</p>
               {registryOpened ? (
                 <span className={styles.onboardingDone}>
                   <CheckCircle size={14} weight="fill" />
