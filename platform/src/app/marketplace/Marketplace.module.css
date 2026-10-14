@@ -77,6 +77,14 @@
   background: var(--bg-base);
   border-bottom: 1px solid var(--border-subtle);
   backdrop-filter: blur(12px);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease;
+  will-change: transform, opacity;
+}
+
+.filterSectionHidden {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .filterContainer {

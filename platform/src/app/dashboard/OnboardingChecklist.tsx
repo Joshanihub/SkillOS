@@ -44,7 +44,7 @@ export function OnboardingChecklist({
       {
         id: "registry-browse",
         title: "Browse specialists & skills",
-        description: "Explore 53 vetted domain specialists ready to assist your everyday work",
+        description: "Explore 54 vetted domain specialists ready to assist your everyday work",
         targetElement: '[data-step="registry-browse"]',
         completed: registryOpened
       },
@@ -70,6 +70,11 @@ export function OnboardingChecklist({
   useEffect(() => {
     if (wasJustCompleted) {
       setShowCelebration(true);
+      void fetch("/api/onboarding", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "dismiss" }),
+      }).catch(() => null);
       const timer = setTimeout(() => {
         setDismissed(true);
       }, 3000);

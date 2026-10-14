@@ -2819,3 +2819,239 @@ test("[zk-recursive] supports ML-DSA-65 post-quantum signature on recursive dele
   clearCasMemoryCacheForTesting();
 });
 
+// ─── Phase 16: Compressed Proofs, Automated Containment & Delegated ABAC ────
+
+import {
+  compressRecursiveDelegationChain,
+  verifyCompressedDelegationProof,
+} from "./agent-passport/zk-delegation";
+import {
+  evaluateAndEnforceContainment,
+  resetWindowStoreForTesting,
+} from "./agent-passport/anomaly-sentry";
+import { evaluateDelegatedAbacPolicy } from "./agent-passport/abac-engine";
+
+test("[proof-compression] compresses multi-hop recursive delegation chain into O(1) succinct proof", async () => {
+  clearCasMemoryCacheForTesting();
+  const rootClaims = {
+    sub: "user-comp-root",
+    iss: "did:web:skillos.dev",
+    aud: "skillos-platform",
+    jti: "urn:uuid:comp-root-passport",
+    capabilities: ["code.build", "code.test", "code.deploy"],
+    resources: ["app:service-a"],
+    tier: "sovereign",
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 7200,
+  };
+
+  const hop1 = await createRecursiveDelegationHop({
+    parent: rootClaims,
+    delegatorDid: "did:web:root.org",
+    delegateeDid: "did:web:agent-b.org",
+    capabilities: ["code.build", "code.test"],
+    resources: ["app:service-a"],
+    maxDepth: 3,
+    anchorToCas: false,
+  });
+
+  const hop2 = await createRecursiveDelegationHop({
+    parent: hop1,
+    delegatorDid: "did:web:agent-b.org",
+    delegateeDid: "did:web:agent-c.org",
+    capabilities: ["code.test"],
+    resources: ["app:service-a"],
+    anchorToCas: false,
+  });
+
+  const signingKey = await getOrCreateSigningKey();
+  const pkHex = Buffer.from(signingKey.publicKey).toString("hex");
+
+  // Compress the 2-hop chain into a constant-size proof
+  const compressed = await compressRecursiveDelegationChain([hop1, hop2], pkHex, { anchorToCas: true });
+
+  assert.equal(compressed.chainDepth, 2);
+  assert.equal(compressed.leafDelegateeDid, "did:web:agent-c.org");
+  assert.deepEqual(compressed.effectiveCapabilities, ["code.test"]);
+  assert.ok(compressed.circuitDigest);
+  assert.ok(compressed.recursiveSnarkProofHex);
+  assert.ok(compressed.casUri?.startsWith("cas://"));
+
+  // Verify compressed proof in O(1)
+  const isValid = verifyCompressedDelegationProof(compressed, pkHex);
+  assert.equal(isValid, true);
+
+  clearCasMemoryCacheForTesting();
+});
+
+test("[proof-compression] rejects expired compressed proof or mismatched root key", async () => {
+  const rootClaims = {
+    sub: "user-fail-comp",
+    iss: "did:web:skillos.dev",
+    aud: "skillos-platform",
+    jti: "urn:uuid:fail-comp",
+    capabilities: ["read"],
+    resources: ["*"],
+    tier: "community",
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  };
+
+  const hop1 = await createRecursiveDelegationHop({
+    parent: rootClaims,
+    delegatorDid: "did:web:r.org",
+    delegateeDid: "did:web:d.org",
+    capabilities: ["read"],
+    resources: ["*"],
+    anchorToCas: false,
+  });
+
+  const signingKey = await getOrCreateSigningKey();
+  const pkHex = Buffer.from(signingKey.publicKey).toString("hex");
+
+  const compressed = await compressRecursiveDelegationChain([hop1], pkHex, { anchorToCas: false });
+
+  // Mismatched root
+  assert.equal(verifyCompressedDelegationProof(compressed, "forged-public-key"), false);
+
+  // Expired proof
+  const expired = { ...compressed, expiresAt: Math.floor(Date.now() / 1000) - 100 };
+  assert.equal(verifyCompressedDelegationProof(expired, pkHex), false);
+});
+
+test("[containment-circuit] evaluateAndEnforceContainment returns NONE under nominal activity", async () => {
+  clearCasMemoryCacheForTesting();
+  resetWindowStoreForTesting();
+  const agentId = "agent-nominal-1";
+  const baseline = {
+    agentId,
+    allowedCapabilities: new Set(["git.read", "test.run"]),
+    meanCallsPerMinute: 5,
+    sigmaCallsPerMinute: 2,
+    trustedResourcePrefixes: ["repo:Joshanihub/"],
+  };
+
+  recordAgentActivity({
+    agentId,
+    capability: "git.read",
+    resource: "repo:Joshanihub/SkillOS",
+    timestamp: Date.now(),
+    status: "SUCCESS",
+  });
+
+  const { assessment, containment } = await evaluateAndEnforceContainment(agentId, baseline);
+  assert.equal(assessment.isAnomalous, false);
+  assert.equal(containment.actionTaken, "NONE");
+  clearCasMemoryCacheForTesting();
+});
+
+test("[containment-circuit] evaluateAndEnforceContainment triggers TENANT_QUARANTINE and CAS on critical drift", async () => {
+  clearCasMemoryCacheForTesting();
+  resetWindowStoreForTesting();
+  const agentId = "agent-compromised-1";
+  const baseline = {
+    agentId,
+    allowedCapabilities: new Set(["doc.read"]),
+    meanCallsPerMinute: 2,
+    sigmaCallsPerMinute: 1,
+    trustedResourcePrefixes: ["doc:public/"],
+  };
+
+  // Malicious prompt-injection attempt: calling unauthorized capabilities on foreign resources
+  const now = Date.now();
+  recordAgentActivity({
+    agentId,
+    capability: "secret.extract", // unregistered capability
+    resource: "secret:aws/credentials", // namespace drift
+    timestamp: now,
+    status: "BLOCKED",
+  });
+  recordAgentActivity({
+    agentId,
+    capability: "db.dump", // unregistered capability
+    resource: "database:internal/users", // namespace drift
+    timestamp: now + 10,
+    status: "BLOCKED",
+  });
+
+  let callbackFired = false;
+  const { assessment, containment } = await evaluateAndEnforceContainment(agentId, baseline, {
+    anchorToCas: true,
+    onContainmentAction: async (act) => {
+      callbackFired = true;
+      assert.equal(act.actionTaken, "TENANT_QUARANTINE");
+    },
+  });
+
+  assert.equal(assessment.recommendedAction, "SUSPEND");
+  assert.equal(containment.actionTaken, "TENANT_QUARANTINE");
+  assert.ok(containment.flags.length > 0);
+  assert.ok(containment.casUri?.startsWith("cas://"));
+  assert.equal(callbackFired, true);
+
+  clearCasMemoryCacheForTesting();
+});
+
+test("[delegated-abac] evaluateDelegatedAbacPolicy verifies inherited context and depth bounds", () => {
+  const rules = [
+    {
+      ruleId: "rule-admin",
+      capability: "admin.mutate",
+      resourcePrefix: "prod:",
+      requiresHealthyDevice: true,
+    },
+  ];
+
+  // 1. Nominal delegation with healthy device
+  const resAllowed = evaluateDelegatedAbacPolicy({
+    capability: "admin.mutate",
+    resource: "prod:cluster",
+    context: { devicePosture: "healthy" },
+    rules,
+    delegationHop: {
+      delegatorDid: "did:web:a.org",
+      delegateeDid: "did:web:b.org",
+      chainDepth: 2,
+      maxDepth: 3,
+    },
+  });
+  assert.equal(resAllowed.allowed, true);
+
+  // 2. Depth exceeded failure
+  const resDepthFail = evaluateDelegatedAbacPolicy({
+    capability: "admin.mutate",
+    resource: "prod:cluster",
+    context: { devicePosture: "healthy" },
+    rules,
+    delegationHop: {
+      delegatorDid: "did:web:b.org",
+      delegateeDid: "did:web:c.org",
+      chainDepth: 4,
+      maxDepth: 3,
+    },
+  });
+  assert.equal(resDepthFail.allowed, false);
+  assert.ok(resDepthFail.failedAttributes.some((a) => a.includes("DELEGATION_DEPTH_EXCEEDED")));
+
+  // 3. Unhealthy posture for critical delegated capability
+  const resPostureFail = evaluateDelegatedAbacPolicy({
+    capability: "admin.mutate",
+    resource: "prod:cluster",
+    context: { devicePosture: "quarantined" },
+    rules,
+    delegationHop: {
+      delegatorDid: "did:web:a.org",
+      delegateeDid: "did:web:b.org",
+      chainDepth: 1,
+      maxDepth: 3,
+    },
+  });
+  assert.equal(resPostureFail.allowed, false);
+  assert.ok(
+    resPostureFail.failedAttributes.some((a) =>
+      a.includes("DELEGATED_CRITICAL_CAPABILITY_REQUIRES_HEALTHY_POSTURE")
+    )
+  );
+});
+
+

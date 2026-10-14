@@ -17,6 +17,7 @@ import {
   FloppyDisk,
   CheckCircle,
   WarningCircle,
+  Lightning,
 } from "@phosphor-icons/react";
 import styles from "./Profile.module.css";
 
@@ -40,6 +41,7 @@ interface UserProfileData {
     workflows: number;
     memoryRecords: number;
     supportTickets: number;
+    skillActivations?: number;
   };
 }
 
@@ -185,6 +187,12 @@ export function ProfileClient({ initialUser }: { initialUser: UserProfileData })
                 <Lifebuoy size={14} /> Support Tickets
               </span>
               <span className={styles.statRowValue}>{initialUser.counts.supportTickets}</span>
+            </div>
+            <div className={styles.statRow}>
+              <span className={styles.statRowLabel} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <Lightning size={14} /> Skill Activations
+              </span>
+              <span className={styles.statRowValue}>{initialUser.counts.skillActivations ?? 0}</span>
             </div>
           </div>
 

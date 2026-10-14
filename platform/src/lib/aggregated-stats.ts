@@ -225,6 +225,34 @@ async function computeDashboardUsageDirect(
     {}
   );
 
+  // Fallback to rateLimitUsage skill breakdown if direct skillActivation rows are absent
+  if (Object.keys(skillCounts).length === 0) {
+    try {
+      const rateLimits = await prisma.rateLimitUsage.findMany({
+        where: { userId },
+        orderBy: { updatedAt: "desc" },
+        take: 5,
+        select: { skillBreakdown: true, updatedAt: true },
+      });
+      for (const rl of rateLimits) {
+        if (rl.skillBreakdown) {
+          try {
+            const parsed = JSON.parse(rl.skillBreakdown) as Record<string, number>;
+            for (const [sName, sCount] of Object.entries(parsed)) {
+              if (!skillCounts[sName]) {
+                skillCounts[sName] = { count: sCount, lastUsed: rl.updatedAt };
+              }
+            }
+          } catch {
+            // ignore JSON parse error
+          }
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  }
+
   const nextReset = new Date();
   nextReset.setUTCDate(nextReset.getUTCDate() + 1);
   nextReset.setUTCHours(0, 0, 0, 0);

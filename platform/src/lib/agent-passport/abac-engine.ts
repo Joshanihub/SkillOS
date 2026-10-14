@@ -78,9 +78,57 @@ export function evaluateAbacPolicy(
     failedAttributes.push(`DEVICE_POSTURE_UNVERIFIED: status is '${context.devicePosture || "unknown"}'`);
   }
 
-  return {
+    return {
     allowed: failedAttributes.length === 0,
     ruleId: matchingRule.ruleId,
     failedAttributes,
   };
 }
+
+// ── Phase 16: Zero-Trust Delegated ABAC Policy Evaluation ────────────────────
+
+export interface DelegatedAbacEvaluationParams {
+  capability: string;
+  resource: string;
+  context: EnvironmentalContext;
+  rules: AbacPolicyRule[];
+  delegationHop?: {
+    delegatorDid: string;
+    delegateeDid: string;
+    chainDepth: number;
+    maxDepth: number;
+  };
+}
+
+/**
+ * Evaluates contextual ABAC policy across a delegated capability invocation.
+ * Enforces that delegations inherit environmental posture constraints
+ * and prevents confused-deputy capability abuse.
+ */
+export function evaluateDelegatedAbacPolicy(params: DelegatedAbacEvaluationParams): AbacEvaluationResult {
+  const { capability, resource, context, rules, delegationHop } = params;
+
+  // 1. Evaluate baseline environmental attributes
+  const baseResult = evaluateAbacPolicy(capability, resource, context, rules);
+  const failedAttributes = [...baseResult.failedAttributes];
+
+  // 2. Multi-hop delegation depth & delegator policy check
+  if (delegationHop) {
+    if (delegationHop.chainDepth > delegationHop.maxDepth) {
+      failedAttributes.push(`DELEGATION_DEPTH_EXCEEDED: depth ${delegationHop.chainDepth} > max ${delegationHop.maxDepth}`);
+    }
+    // High-security capabilities (e.g. system mutations or admin) require healthy device posture
+    if (capability.startsWith("system.") || capability.startsWith("admin.")) {
+      if (context.devicePosture !== "healthy") {
+        failedAttributes.push("DELEGATED_CRITICAL_CAPABILITY_REQUIRES_HEALTHY_POSTURE");
+      }
+    }
+  }
+
+  return {
+    allowed: failedAttributes.length === 0,
+    ruleId: baseResult.ruleId,
+    failedAttributes,
+  };
+}
+

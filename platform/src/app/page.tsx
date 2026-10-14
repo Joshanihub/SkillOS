@@ -156,7 +156,7 @@ export default async function HomePage() {
               <span>·</span>
               <span>No setup required</span>
               <span>·</span>
-              <span>53 Expert Skills</span>
+              <span>{allSkills.length > 0 ? `${allSkills.length} Expert Skills` : "54 Expert Skills"}</span>
               <span>·</span>
               <span>MCP-native</span>
             </div>

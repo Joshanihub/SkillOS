@@ -42,56 +42,66 @@ export default function AdminSecurityPage() {
 
       {/* Security Invariants Card */}
       <section style={{ marginBottom: "2rem" }}>
-        <h2 style={{ fontSize: "1.25rem", fontWeight: 600, marginBottom: "1rem" }}>
+        <h2 style={{ fontSize: "1.25rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: "1rem" }}>
           Active Security Invariants & Compliance Laws
         </h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "1rem" }}>
-          <div style={{ background: "var(--surface-2)", padding: "1.25rem", borderRadius: "10px", border: "1px solid var(--border-default)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 600, color: "var(--accent)" }}>
-              <span>✓ Law 1: Monotonicity</span>
+          {[
+            {
+              law: "✓ Law 1: Monotonicity",
+              desc: "Classification never downgrades. Effective output classification is strictly monotonic across all transforms.",
+            },
+            {
+              law: "✓ Law 2: Zero Frontier Egress",
+              desc: "Physical socket & HTTP interception guarantees exactly zero outbound requests reach frontier APIs on restricted data.",
+            },
+            {
+              law: "✓ Law 3: Fail-Closed Metadata",
+              desc: "Absence of classification metadata triggers an immediate fail-closed security error before connection attempts.",
+            },
+            {
+              law: "✓ Law 4: No Trust Expansion",
+              desc: "Components cannot gain broader egress rights when transitioning across layers, adapters, fallbacks, or processes.",
+            },
+          ].map((item, i) => (
+            <div
+              key={i}
+              style={{
+                background: "var(--bg-surface)",
+                padding: "1.25rem",
+                borderRadius: "var(--radius-lg)",
+                border: "1px solid var(--border-default)",
+                boxShadow: "var(--shadow-sm)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 700, color: "var(--accent)" }}>
+                <span>{item.law}</span>
+              </div>
+              <p style={{ fontSize: "0.88rem", color: "var(--text-secondary)", marginTop: "0.5rem", lineHeight: 1.6 }}>
+                {item.desc}
+              </p>
             </div>
-            <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "0.5rem", lineHeight: 1.5 }}>
-              Classification never downgrades. Effective output classification is strictly monotonic across all transforms.
-            </p>
-          </div>
-
-          <div style={{ background: "var(--surface-2)", padding: "1.25rem", borderRadius: "10px", border: "1px solid var(--border-default)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 600, color: "var(--accent)" }}>
-              <span>✓ Law 2: Zero Frontier Egress</span>
-            </div>
-            <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "0.5rem", lineHeight: 1.5 }}>
-              Physical socket & HTTP interception guarantees exactly zero outbound requests reach frontier APIs on restricted data.
-            </p>
-          </div>
-
-          <div style={{ background: "var(--surface-2)", padding: "1.25rem", borderRadius: "10px", border: "1px solid var(--border-default)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 600, color: "var(--accent)" }}>
-              <span>✓ Law 3: Fail-Closed Metadata</span>
-            </div>
-            <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "0.5rem", lineHeight: 1.5 }}>
-              Absence of classification metadata triggers an immediate fail-closed security error before connection attempts.
-            </p>
-          </div>
-
-          <div style={{ background: "var(--surface-2)", padding: "1.25rem", borderRadius: "10px", border: "1px solid var(--border-default)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 600, color: "var(--accent)" }}>
-              <span>✓ Law 4: No Trust Expansion</span>
-            </div>
-            <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "0.5rem", lineHeight: 1.5 }}>
-              Components cannot gain broader egress rights when transitioning across layers, adapters, fallbacks, or processes.
-            </p>
-          </div>
+          ))}
         </div>
       </section>
 
       {/* WebGPU Hardware Benchmark Section */}
-      <section style={{ background: "var(--surface-1)", padding: "1.5rem", borderRadius: "12px", border: "1px solid var(--border-default)" }}>
+      <section
+        style={{
+          background: "var(--bg-surface)",
+          padding: "1.75rem",
+          borderRadius: "var(--radius-lg)",
+          border: "1px solid var(--border-default)",
+          boxShadow: "var(--shadow-sm)",
+          marginBottom: "2rem",
+        }}
+      >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
           <div>
-            <h2 style={{ fontSize: "1.2rem", fontWeight: 600, margin: 0 }}>
+            <h2 style={{ fontSize: "1.25rem", fontWeight: 700, color: "var(--text-primary)", margin: 0 }}>
               Multidimensional Promotion Gate: WebGPU Benchmark
             </h2>
-            <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginTop: "0.25rem" }}>
+            <p style={{ fontSize: "0.88rem", color: "var(--text-secondary)", marginTop: "0.25rem" }}>
               Test device acceleration across Classification, Extraction, Guide Assistance, and Semantic Evaluation.
             </p>
           </div>
@@ -108,7 +118,7 @@ export default function AdminSecurityPage() {
         </div>
 
         {error && (
-          <div style={{ marginTop: "1rem", padding: "0.75rem 1rem", background: "rgba(239, 68, 68, 0.1)", border: "1px solid rgba(239, 68, 68, 0.3)", borderRadius: "8px", color: "#f87171", fontSize: "0.85rem" }}>
+          <div style={{ marginTop: "1rem", padding: "0.75rem 1rem", background: "var(--error-subtle)", border: "1px solid var(--error-border)", borderRadius: "var(--radius-md)", color: "var(--error)", fontSize: "0.85rem", fontWeight: 600 }}>
             Benchmark Error: {error}
           </div>
         )}
@@ -116,65 +126,66 @@ export default function AdminSecurityPage() {
         {report && (
           <div style={{ marginTop: "1.5rem" }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1rem", marginBottom: "1.5rem" }}>
-              <div style={{ background: "var(--surface-2)", padding: "1rem", borderRadius: "8px" }}>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-tertiary)" }}>Hardware Adapter</div>
-                <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: "4px" }}>{report.hardwareAdapter}</div>
+              <div style={{ background: "var(--surface-1)", padding: "1rem", borderRadius: "var(--radius-md)", border: "1px solid var(--border-default)" }}>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>Hardware Adapter</div>
+                <div style={{ fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>{report.hardwareAdapter}</div>
               </div>
-              <div style={{ background: "var(--surface-2)", padding: "1rem", borderRadius: "8px" }}>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-tertiary)" }}>WebGPU Available</div>
-                <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: "4px", color: report.hasWebGPU ? "var(--accent)" : "orange" }}>
+              <div style={{ background: "var(--surface-1)", padding: "1rem", borderRadius: "var(--radius-md)", border: "1px solid var(--border-default)" }}>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>WebGPU Available</div>
+                <div style={{ fontSize: "1rem", fontWeight: 700, marginTop: "4px", color: report.hasWebGPU ? "#22c55e" : "#eab308" }}>
                   {report.hasWebGPU ? "Yes (Hardware Shader Accelerated)" : "No (WASM Fallback Active)"}
                 </div>
               </div>
-              <div style={{ background: "var(--surface-2)", padding: "1rem", borderRadius: "8px" }}>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-tertiary)" }}>Average Quality Score</div>
-                <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: "4px" }}>{report.summary.averageQualityScore}%</div>
+              <div style={{ background: "var(--surface-1)", padding: "1rem", borderRadius: "var(--radius-md)", border: "1px solid var(--border-default)" }}>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>Average Quality Score</div>
+                <div style={{ fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>{report.summary.averageQualityScore}%</div>
               </div>
-              <div style={{ background: "var(--surface-2)", padding: "1rem", borderRadius: "8px" }}>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-tertiary)" }}>Average Generation Rate</div>
-                <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: "4px" }}>{report.summary.averageThroughput} tokens/sec</div>
+              <div style={{ background: "var(--surface-1)", padding: "1rem", borderRadius: "var(--radius-md)", border: "1px solid var(--border-default)" }}>
+                <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>Average Generation Rate</div>
+                <div style={{ fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "4px" }}>{report.summary.averageThroughput} tokens/sec</div>
               </div>
             </div>
 
-            <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.75rem" }}>Workload Class Breakdown</h3>
+            <h3 style={{ fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: "0.75rem" }}>Workload Class Breakdown</h3>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "1rem" }}>
               {(Object.keys(report.results) as WorkloadClass[]).map((key) => {
                 const res = report.results[key];
                 const slo = WORKLOAD_SLOS[key];
                 return (
-                  <div key={key} style={{ background: "var(--surface-2)", padding: "1rem", borderRadius: "8px", border: "1px solid var(--border-default)" }}>
+                  <div key={key} style={{ background: "var(--surface-1)", padding: "1.25rem", borderRadius: "var(--radius-md)", border: "1px solid var(--border-default)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontWeight: 650, fontSize: "0.9rem" }}>{key}</span>
+                      <span style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--text-primary)" }}>{key}</span>
                       <span
                         style={{
-                          fontSize: "0.7rem",
+                          fontSize: "0.75rem",
                           fontWeight: 700,
-                          padding: "2px 6px",
-                          borderRadius: "4px",
+                          padding: "2px 8px",
+                          borderRadius: "var(--radius-full)",
                           background: res.passedSLO ? "rgba(34, 197, 94, 0.15)" : "rgba(239, 68, 68, 0.15)",
-                          color: res.passedSLO ? "#4ade80" : "#f87171",
+                          color: res.passedSLO ? "#16a34a" : "#dc2626",
+                          border: `1px solid ${res.passedSLO ? "rgba(34, 197, 94, 0.3)" : "rgba(239, 68, 68, 0.3)"}`,
                         }}
                       >
                         {res.promotionStatus}
                       </span>
                     </div>
 
-                    <div style={{ marginTop: "0.75rem", fontSize: "0.8rem", display: "flex", flexDirection: "column", gap: "4px" }}>
+                    <div style={{ marginTop: "0.75rem", fontSize: "0.85rem", display: "flex", flexDirection: "column", gap: "6px" }}>
                       <div style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span style={{ color: "var(--text-tertiary)" }}>Latency / Cold Start:</span>
-                        <span>{res.inferenceLatencyMs}ms / {res.coldStartMs}ms</span>
+                        <span style={{ color: "var(--text-secondary)" }}>Latency / Cold Start:</span>
+                        <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{res.inferenceLatencyMs}ms / {res.coldStartMs}ms</span>
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span style={{ color: "var(--text-tertiary)" }}>Memory Allocated:</span>
-                        <span>{res.memoryMb} MB (SLO &le; {slo.maxMemoryMb}MB)</span>
+                        <span style={{ color: "var(--text-secondary)" }}>Memory Allocated:</span>
+                        <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{res.memoryMb} MB (SLO &le; {slo.maxMemoryMb}MB)</span>
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span style={{ color: "var(--text-tertiary)" }}>Throughput:</span>
-                        <span>{res.throughputTokensPerSec} tok/s</span>
+                        <span style={{ color: "var(--text-secondary)" }}>Throughput:</span>
+                        <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{res.throughputTokensPerSec} tok/s</span>
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span style={{ color: "var(--text-tertiary)" }}>Task Quality Parity:</span>
-                        <span>{res.qualityScore}% (SLO &ge; {slo.minQualityScore}%)</span>
+                        <span style={{ color: "var(--text-secondary)" }}>Task Quality Parity:</span>
+                        <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{res.qualityScore}% (SLO &ge; {slo.minQualityScore}%)</span>
                       </div>
                     </div>
                   </div>

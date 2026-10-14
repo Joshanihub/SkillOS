@@ -6,11 +6,10 @@ export type ChangelogVisibility = "PUBLIC" | "INTERNAL";
 export type ChangelogSource = "MANUAL" | "AUTO_SYNC";
 
 /**
- * SECURITY and GOVERNANCE commits are auto-classified as INTERNAL.
- * They will not appear on the public-facing changelog page.
- * An operator must manually promote them to PUBLIC via the admin console.
+ * Only sensitive embargoes or items explicitly marked [INTERNAL] are auto-classified as INTERNAL.
+ * Public governance, features, fixes, and docs appear on the public changelog page.
  */
-const INTERNALLY_VISIBLE_TYPES: ReadonlySet<ChangeType> = new Set(["SECURITY", "GOVERNANCE"]);
+const INTERNALLY_VISIBLE_TYPES: ReadonlySet<ChangeType> = new Set([]);
 
 export interface ParsedCommit {
   hash: string;
@@ -133,6 +132,10 @@ export function parseCommitMessage(hash: string, rawSubject: string, rawBody: st
 
   const description = rawBody.trim() ? `${title}\n\n${rawBody.trim()}` : title;
 
+  const isInternal =
+    /\[internal\]|\[embargo\]|vulnerability|secret/i.test(subject) ||
+    /\[internal\]|\[embargo\]/i.test(rawBody);
+
   return {
     hash: hash.trim(),
     type,
@@ -143,7 +146,7 @@ export function parseCommitMessage(hash: string, rawSubject: string, rawBody: st
     buildRef,
     isBreaking,
     date,
-    visibility: INTERNALLY_VISIBLE_TYPES.has(type) ? "INTERNAL" : "PUBLIC",
+    visibility: isInternal ? "INTERNAL" : "PUBLIC",
   };
 }
 
@@ -196,11 +199,11 @@ export async function syncChangelogFromGit(options: {
   } else {
     try {
       const pkg = require("../../package.json");
-      if (typeof pkg.version === "string" && /^v?\d+\.\d+\.\d+/.test(pkg.version)) {
+      if (typeof pkg?.version === "string" && /^v?\d+\.\d+\.\d+/.test(pkg.version)) {
         version = pkg.version;
       }
     } catch {
-      version = "1.4.0";
+      version = process.env.npm_package_version || "1.4.0";
     }
   }
 

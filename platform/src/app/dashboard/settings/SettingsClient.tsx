@@ -174,11 +174,24 @@ export function SettingsClient() {
               value={defaultProvider}
               onChange={(e) => setDefaultProvider(e.target.value)}
             >
-              <option value="anthropic">Anthropic (Claude 3.7 Sonnet)</option>
-              <option value="openai">OpenAI (GPT-4o)</option>
-              <option value="google">Google DeepMind (Gemini 2.5 Flash)</option>
-              <option value="mistral">Mistral (Large 2411)</option>
-              <option value="local">Local Ollama / LM Studio</option>
+              <optgroup label="Anthropic (Default)">
+                <option value="anthropic">Claude 3.7 Sonnet (Hybrid Reasoning & MCP Native)</option>
+                <option value="anthropic-haiku">Claude 3.5 Haiku (Ultra-Low Latency Execution)</option>
+                <option value="anthropic-opus">Claude 3 Opus (High-Assurance Audits & Governance)</option>
+              </optgroup>
+              <optgroup label="OpenAI">
+                <option value="openai">GPT-4o (Multimodal Standard)</option>
+                <option value="openai-o3-mini">o3-mini (High-Performance Reasoning)</option>
+              </optgroup>
+              <optgroup label="Google DeepMind">
+                <option value="google">Gemini 2.5 Flash (1M Context & Fast Failover)</option>
+                <option value="google-gemini">Gemini 2.0 Pro (Complex Knowledge Ingestion)</option>
+              </optgroup>
+              <optgroup label="Sovereign & Open Weights">
+                <option value="mistral">Mistral Large 2 (EU GDPR & Data Sovereignty)</option>
+                <option value="deepseek">DeepSeek R1 / V3 (Autonomous Mathematical Reasoning)</option>
+                <option value="local">Local Air-Gapped (Ollama / vLLM / LM Studio)</option>
+              </optgroup>
             </select>
           </div>
 

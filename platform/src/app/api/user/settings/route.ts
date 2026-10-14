@@ -26,7 +26,21 @@ interface SettingsPayload {
   alertQuotas?: boolean;
 }
 
-const ALLOWED_PROVIDERS = new Set(["anthropic", "openai", "google", "mistral", "local"]);
+const ALLOWED_PROVIDERS = new Set([
+  "anthropic",
+  "anthropic-sonnet",
+  "anthropic-haiku",
+  "anthropic-opus",
+  "openai",
+  "openai-gpt4o",
+  "openai-o3-mini",
+  "google",
+  "google-gemini",
+  "mistral",
+  "mistral-large",
+  "deepseek",
+  "local",
+]);
 const ALLOWED_TEMP = new Set(["precise", "balanced", "creative"]);
 const ALLOWED_DEPTH = new Set(["3", "5", "10"]);
 const ALLOWED_FALLBACK = new Set(["auto_degrade", "fail_fast"]);

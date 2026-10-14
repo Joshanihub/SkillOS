@@ -330,11 +330,11 @@ export default function KillSwitchConsole() {
         </h3>
         <form onSubmit={handleCreateOrder} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "0.75rem" }}>
           <div>
-            <label style={{ fontSize: "0.75rem", color: "var(--text-tertiary)", display: "block", marginBottom: "4px" }}>Scope</label>
+            <label style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 600, display: "block", marginBottom: "6px" }}>Scope</label>
             <select
               value={scope}
               onChange={(e) => setScope(e.target.value as any)}
-              style={{ width: "100%", padding: "0.5rem", borderRadius: "6px", background: "var(--surface-1)", border: "1px solid var(--border-default)", color: "inherit" }}
+              style={{ width: "100%", padding: "0.6rem", borderRadius: "6px", background: "var(--bg-surface)", border: "1px solid var(--border-default)", color: "var(--text-primary)", fontSize: "0.88rem" }}
             >
               <option value="TENANT">TENANT (2-of-3 Multi-Sig)</option>
               <option value="GLOBAL">GLOBAL Consortium (2-of-3 Multi-Sig)</option>
@@ -344,24 +344,24 @@ export default function KillSwitchConsole() {
           </div>
 
           <div>
-            <label style={{ fontSize: "0.75rem", color: "var(--text-tertiary)", display: "block", marginBottom: "4px" }}>Target Identifier</label>
+            <label style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 600, display: "block", marginBottom: "6px" }}>Target Identifier</label>
             <input
               type="text"
               placeholder={scope === "TENANT" ? "e.g. org_consortium_alpha" : scope === "CAPABILITY" ? "e.g. financial.*" : "*"}
               value={target}
               onChange={(e) => setTarget(e.target.value)}
-              style={{ width: "100%", padding: "0.5rem", borderRadius: "6px", background: "var(--surface-1)", border: "1px solid var(--border-default)", color: "inherit" }}
+              style={{ width: "100%", padding: "0.6rem", borderRadius: "6px", background: "var(--bg-surface)", border: "1px solid var(--border-default)", color: "var(--text-primary)", fontSize: "0.88rem" }}
             />
           </div>
 
           <div>
-            <label style={{ fontSize: "0.75rem", color: "var(--text-tertiary)", display: "block", marginBottom: "4px" }}>Emergency Reason</label>
+            <label style={{ fontSize: "0.82rem", color: "var(--text-secondary)", fontWeight: 600, display: "block", marginBottom: "6px" }}>Emergency Reason</label>
             <input
               type="text"
               placeholder="e.g. Suspected credential exfiltration across tenant"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              style={{ width: "100%", padding: "0.5rem", borderRadius: "6px", background: "var(--surface-1)", border: "1px solid var(--border-default)", color: "inherit" }}
+              style={{ width: "100%", padding: "0.6rem", borderRadius: "6px", background: "var(--bg-surface)", border: "1px solid var(--border-default)", color: "var(--text-primary)", fontSize: "0.88rem" }}
             />
           </div>
 

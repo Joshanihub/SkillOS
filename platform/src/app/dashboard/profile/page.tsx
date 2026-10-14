@@ -51,6 +51,15 @@ export default async function DashboardProfilePage() {
     redirect("/login");
   }
 
+  let skillActivationsCount = 0;
+  try {
+    skillActivationsCount = await prisma.skillActivation.count({
+      where: { userId: user.id },
+    });
+  } catch {
+    skillActivationsCount = 0;
+  }
+
   const serializedUser = {
     id: user.id,
     name: user.name,
@@ -75,6 +84,7 @@ export default async function DashboardProfilePage() {
       workflows: user._count.workflows,
       memoryRecords: user._count.memoryRecords,
       supportTickets: user._count.supportTickets,
+      skillActivations: skillActivationsCount,
     },
   };
 

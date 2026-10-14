@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Warning } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
+import { getRecentGitCommits } from "@/lib/changelog-auto";
 import styles from "./Changelog.module.css";
 import { ChangelogClient, SerializedChangelogEntry } from "./ChangelogClient";
 
@@ -21,7 +22,7 @@ export default async function ChangelogPage(): Promise<React.JSX.Element> {
     });
   } catch (error) {
     unavailable = true;
-    console.error(`[changelog/page] unavailable: ${error instanceof Error ? error.name : "unknown"}\n`);
+    console.error(`[changelog/page] database query failed: ${error instanceof Error ? error.name : "unknown"}\n`);
   }
 
   const serializedEntries: SerializedChangelogEntry[] = entries.map((entry) => ({
@@ -38,6 +39,36 @@ export default async function ChangelogPage(): Promise<React.JSX.Element> {
     isBreaking: entry.isBreaking,
     commitHash: null, // Commit IDs are hidden from public display
   }));
+
+  // Resilient fallback: If database is empty or unavailable, populate from real git history
+  if (serializedEntries.length === 0) {
+    try {
+      const gitCommits = getRecentGitCommits(50);
+      for (const gc of gitCommits) {
+        if (gc.visibility === "PUBLIC") {
+          serializedEntries.push({
+            id: gc.hash.slice(0, 12),
+            version: "1.4.0",
+            releaseDate: gc.date.toISOString(),
+            type: gc.type as SerializedChangelogEntry["type"],
+            title: gc.title,
+            description: gc.description,
+            technicalDetails: undefined,
+            affectedSections: gc.affectedSections,
+            repairRef: gc.repairRef,
+            buildRef: gc.buildRef,
+            isBreaking: gc.isBreaking,
+            commitHash: null,
+          });
+        }
+      }
+      if (serializedEntries.length > 0) {
+        unavailable = false;
+      }
+    } catch {
+      // non-fatal
+    }
+  }
 
   return (
     <div className="container section">

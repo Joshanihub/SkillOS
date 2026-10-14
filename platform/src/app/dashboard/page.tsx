@@ -51,8 +51,15 @@ export default async function DashboardPage() {
     : false;
 
   const greeting = isFirstTimeUser
-    ? `Welcome to SkillOS${user.name ? `, ${user.name.split(" ")[0]}` : ""}!`
+    ? "Welcome"
     : `Welcome back${user.name ? `, ${user.name.split(" ")[0]}` : ""}`;
+
+  const allOnboardingCompleted = Boolean(
+    dashboardData?.onboarding &&
+    dashboardData.onboarding.apiKeyCreated &&
+    dashboardData.onboarding.registryOpened &&
+    dashboardData.onboarding.skillActivated
+  );
 
   return (
     <div className="container section">
@@ -73,7 +80,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {dashboardData?.onboarding && !dashboardData.onboarding.dismissed && (
+      {dashboardData?.onboarding && !dashboardData.onboarding.dismissed && !allOnboardingCompleted && (
         <OnboardingChecklist
           apiKeyCreated={dashboardData.onboarding.apiKeyCreated}
           registryOpened={dashboardData.onboarding.registryOpened}

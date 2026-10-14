@@ -1348,28 +1348,51 @@ pre,
   z-index: 2;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
   padding: var(--space-2) var(--space-3);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .12em;
   text-transform: uppercase;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease, border-color 0.3s ease;
+  animation: heroMarkerFloat 6s ease-in-out infinite;
+  cursor: default;
+}
+
+.hero__visual-label:hover {
+  transform: translateY(-2px) scale(1.04);
+  border-color: var(--accent);
+  box-shadow: 0 6px 16px rgba(232, 96, 31, 0.2);
+}
+
+@keyframes heroMarkerFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
 }
 
 .hero__visual-label--top {
   top: 9%;
   left: 8%;
+  animation-delay: 0s;
 }
 
 .hero__visual-label--middle {
   top: 42%;
   right: 7%;
   color: var(--accent);
+  animation-delay: 1.8s;
 }
 
 .hero__visual-label--bottom {
   bottom: 18%;
   left: 10%;
+  animation-delay: 3.6s;
 }
 
 .hero__visual-caption {

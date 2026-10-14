@@ -12,6 +12,8 @@
  *   4. Failure/error rate spike (consecutive non-ALLOW or rejected attempts)
  */
 
+import { putCasBlob } from "./cas-storage";
+
 export interface AgentActivitySample {
   agentId: string;
   capability: string;
@@ -126,4 +128,92 @@ export function evaluateAgentBehavior(
     flags,
     recommendedAction,
   };
+}
+
+// ── Phase 16: Automated Behavioral Drift Containment Circuit Breaker ──────────
+
+export interface AnomalyReactiveContainment {
+  agentId: string;
+  triggeredAt: string;
+  actionTaken: "NONE" | "CAPABILITY_FREEZE" | "TENANT_QUARANTINE";
+  reason: string;
+  anomalyScore: number;
+  flags: string[];
+  casUri?: string;
+}
+
+/**
+ * Evaluates agent behavior and automatically triggers a reactive kill-switch containment
+ * when anomaly score breaches the critical threshold (default >= 0.70).
+ */
+export async function evaluateAndEnforceContainment(
+  agentId: string,
+  baseline: BaselineProfile,
+  options?: {
+    currentTime?: number;
+    threshold?: number;
+    anchorToCas?: boolean;
+    onContainmentAction?: (action: AnomalyReactiveContainment) => Promise<void>;
+  }
+): Promise<{
+  assessment: AnomalyAssessment;
+  containment: AnomalyReactiveContainment;
+}> {
+  const assessment = evaluateAgentBehavior(agentId, baseline, options?.currentTime);
+  const threshold = options?.threshold ?? 0.7;
+
+  let actionTaken: "NONE" | "CAPABILITY_FREEZE" | "TENANT_QUARANTINE" = "NONE";
+  let reason = "Behavioral telemetry within nominal boundaries.";
+
+  if (assessment.anomalyScore >= threshold) {
+    if (
+      assessment.flags.some(
+        (f) => f.includes("UNREGISTERED_CAPABILITIES") || f.includes("RESOURCE_NAMESPACE_DRIFT")
+      )
+    ) {
+      actionTaken = "TENANT_QUARANTINE";
+      reason = `Critical behavioral drift detected: ${assessment.flags.join("; ")}`;
+    } else {
+      actionTaken = "CAPABILITY_FREEZE";
+      reason = `Burst rate or failure anomaly detected: ${assessment.flags.join("; ")}`;
+    }
+  }
+
+  const containment: AnomalyReactiveContainment = {
+    agentId,
+    triggeredAt: new Date(options?.currentTime ?? Date.now()).toISOString(),
+    actionTaken,
+    reason,
+    anomalyScore: assessment.anomalyScore,
+    flags: assessment.flags,
+  };
+
+  if (actionTaken !== "NONE" && options?.onContainmentAction) {
+    try {
+      await options.onContainmentAction(containment);
+    } catch (err) {
+      console.warn(`[ANOMALY-SENTRY] Warning: containment callback error:`, err);
+    }
+  }
+
+  if (options?.anchorToCas !== false && actionTaken !== "NONE") {
+    try {
+      const casRef = await putCasBlob(JSON.stringify(containment, null, 2), {
+        contentType: "application/json",
+        cloudPush: true,
+      });
+      containment.casUri = casRef.uri;
+    } catch (err) {
+      console.warn(`[ANOMALY-SENTRY] Warning: failed to anchor containment to CAS:`, err);
+    }
+  }
+
+  return { assessment, containment };
+}
+
+/**
+ * Resets the in-memory window store (for testing).
+ */
+export function resetWindowStoreForTesting(): void {
+  windowStore.clear();
 }

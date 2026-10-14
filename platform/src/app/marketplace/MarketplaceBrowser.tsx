@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./Marketplace.module.css";
 import { NewBadge } from "@/components/NewBadge";
 import {
@@ -32,6 +32,7 @@ export interface MarketplaceSkill {
   domain: string;
   accessLevel: AccessLevel;
   description: string;
+  activationCount?: number;
 }
 
 export interface MarketplaceFilters {
@@ -132,6 +133,31 @@ export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewed
     return itemCreatedAt > lastViewedAt;
   };
 
+  const [stickyVisible, setStickyVisible] = useState(true);
+  const lastScrollY = useRef(0);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentY = window.scrollY;
+      if (currentY > 280) {
+        if (currentY < lastScrollY.current - 5) {
+          // Scrolling UP: reveal sticky filter bar
+          setStickyVisible(true);
+        } else if (currentY > lastScrollY.current + 5) {
+          // Scrolling DOWN: collapse sticky filter bar so it is fluid
+          setStickyVisible(false);
+        }
+      } else {
+        // Near top of page: always visible
+        setStickyVisible(true);
+      }
+      lastScrollY.current = currentY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
   useEffect(() => {
     const syncFromBrowserHistory = () => setFilters(filtersFromLocation());
     window.addEventListener("popstate", syncFromBrowserHistory);
@@ -201,7 +227,7 @@ export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewed
 
   return (
     <>
-      <section className={styles.filterSection}>
+      <section className={`${styles.filterSection} ${!stickyVisible ? styles.filterSectionHidden : ""}`}>
         <div className="container">
           <div className={styles.filterContainer}>
             {/* Row 1: Search bar + Tier dropdown + Sort dropdown */}
@@ -476,6 +502,9 @@ export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewed
                     <div className={styles.cardFooter}>
                       <span className={styles.cardTier}>
                         {TIER_LABELS[skill.tier]} · v{skill.version}
+                        {typeof skill.activationCount === "number" && skill.activationCount > 0 && (
+                          <> · {skill.activationCount.toLocaleString()} uses</>
+                        )}
                       </span>
                       <span className={styles.cardCta}>View skill →</span>
                     </div>
