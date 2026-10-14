@@ -47,7 +47,6 @@ export type SignerType =
   | "CLOUD_HSM"
   | "PKCS11"
   | "PQC_MLDSA"
-  | "PQC_ML_DSA"
   | "HYBRID_COMPOSITE";
 
 export interface WebAuthnClientData {
@@ -417,19 +416,19 @@ export async function verifyCloudHSMSignature(params: {
 
       const cryptoKey = pubKeyBuf.length === 65 && pubKeyBuf[0] === 0x04
         ? await webcrypto.subtle.importKey(
-            "raw",
-            pubKeyBuf,
-            { name: "ECDSA", namedCurve: "P-256" },
-            false,
-            ["verify"]
-          )
+          "raw",
+          pubKeyBuf,
+          { name: "ECDSA", namedCurve: "P-256" },
+          false,
+          ["verify"]
+        )
         : await webcrypto.subtle.importKey(
-            "spki",
-            pubKeyBuf,
-            { name: "ECDSA", namedCurve: "P-256" },
-            false,
-            ["verify"]
-          );
+          "spki",
+          pubKeyBuf,
+          { name: "ECDSA", namedCurve: "P-256" },
+          false,
+          ["verify"]
+        );
 
       const payloadBytes = Buffer.from(canonicalPayload, "utf8");
       const isValid = await webcrypto.subtle.verify(
@@ -605,7 +604,7 @@ export async function verifyTrusteeSignatureProof(params: {
 
   // ── Quantum Resistance Enforcement Check ────────────────────────────────────
   if (requireQuantumResistance) {
-    const isPqc = proof.signerType === "PQC_MLDSA" || proof.signerType === "PQC_ML_DSA" || proof.signerType === "HYBRID_COMPOSITE" || Boolean(proof.pqc);
+    const isPqc = proof.signerType === "PQC_MLDSA" || proof.signerType === "HYBRID_COMPOSITE" || Boolean(proof.pqc);
     if (!isPqc) {
       return {
         valid: false,
@@ -632,7 +631,6 @@ export async function verifyTrusteeSignatureProof(params: {
   let result: VerificationResult;
   switch (proof.signerType) {
     case "PQC_MLDSA":
-    case "PQC_ML_DSA":
     case "HYBRID_COMPOSITE": {
       const pqcProof = proof.pqc ?? {
         algorithm: (proof.algorithm as PqcAlgorithm) || "HYBRID_ED25519_MLDSA44",

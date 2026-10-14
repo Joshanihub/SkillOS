@@ -1448,7 +1448,7 @@ test("[cas-storage] Automatically offloads large NIST ML-DSA signatures (> 512B)
   const mlDsaSigHex = await signMLDSA(mlDsaPayload, mlDsaPair.privateKeyHex, "ML-DSA-44");
 
   const pqcProof = {
-    signerType: "PQC_ML_DSA",
+    signerType: "PQC_MLDSA",
     signatureHex: mlDsaSigHex,
     publicKeyHex: mlDsaPair.publicKeyHex,
     pqc: {
@@ -1465,7 +1465,7 @@ test("[cas-storage] Automatically offloads large NIST ML-DSA signatures (> 512B)
 
   // Hydrate back and check equivalence
   const hydrated = await hydrateSignatureProof(pqcResult.serializedSignature);
-  assert.equal(hydrated.signerType, "PQC_ML_DSA");
+  assert.equal(hydrated.signerType, "PQC_MLDSA");
   assert.equal(hydrated.signatureHex, mlDsaSigHex);
   assert.equal(hydrated.pqc?.algorithm, "ML-DSA-44");
 });
@@ -1555,7 +1555,7 @@ test("[cas-kill-switch] submitKillSwitchConsensusVote transparently offloads lar
     orderId: order.orderId,
     trusteeId: "did:skillos:trustee:cas-tester",
     signature: {
-      signerType: "PQC_ML_DSA",
+      signerType: "PQC_MLDSA",
       signatureHex: mlDsaSigHex,
       publicKeyHex: mlDsaPair.publicKeyHex,
       pqc: {
