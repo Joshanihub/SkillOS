@@ -77,9 +77,9 @@ export interface DagLayoutOptions {
 
 const DEFAULT_OPTIONS: Required<DagLayoutOptions> = {
   nodeWidth: 240,
-  nodeHeight: 110,
+  nodeHeight: 126,
   layerGap: 72,
-  rowGap: 32,
+  rowGap: 36,
   padding: 32,
   dummyHeight: 28,
   enableDummyNodes: true,

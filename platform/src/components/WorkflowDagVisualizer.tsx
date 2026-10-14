@@ -79,6 +79,16 @@ const TRIGGER_ICONS: Record<string, React.ElementType> = {
   custom_event: Gear,
 };
 
+const STAGE_SKILL_OPTIONS = [
+  { id: "software_architect", name: "Software Architect (Tier 3)", tier: 3 },
+  { id: "fact_checker", name: "Fact Checker & Research (Tier 2)", tier: 2 },
+  { id: "hallucination_guard", name: "Hallucination Guard (Tier 2)", tier: 2 },
+  { id: "security_auditor", name: "Security & Vulnerability Auditor (Tier 3)", tier: 3 },
+  { id: "compliance_officer", name: "Regulatory Compliance Officer (Tier 3)", tier: 3 },
+  { id: "financial_analyst", name: "Financial Risk & Metrics Analyst (Tier 2)", tier: 2 },
+  { id: "support_triage", name: "Support Escalation & Triage (Tier 1)", tier: 1 },
+];
+
 export function WorkflowDagVisualizer({
   title = "Workflow Execution DAG",
   trigger,
@@ -97,7 +107,34 @@ export function WorkflowDagVisualizer({
   // ── Construct Graph (Nodes & Edges) Based on Mode & Stages ────────────────
   const { rawNodes, rawEdges } = useMemo(() => {
     if (topologyMode === "concurrent") {
-      // Non-linear Multi-Branch DAG: Concurrent Fan-Out (3 Analysts) -> Fan-In (Synthesis) -> Gate -> Outcome
+      // Non-linear Multi-Branch DAG: Concurrent Fan-Out -> Fan-In (Synthesis) -> Gate -> Outcome
+      const parallelStages =
+        stages.length >= 2
+          ? stages
+          : [
+              {
+                id: "sec_auditor",
+                skillName: "security_auditor",
+                purpose: "Scan dependencies and endpoints for CVEs & SSRF vectors",
+                tier: 3,
+                status: "idle" as const,
+              },
+              {
+                id: "fact_checker",
+                skillName: "fact_checker",
+                purpose: "Extract and cite primary evidence receipts",
+                tier: 2,
+                status: "idle" as const,
+              },
+              {
+                id: "compliance_officer",
+                skillName: "compliance_officer",
+                purpose: "Evaluate against HIPAA, SOC2, and data residency",
+                tier: 3,
+                status: "idle" as const,
+              },
+            ];
+
       const nodes: DagNode[] = [
         {
           id: "trigger",
@@ -106,73 +143,61 @@ export function WorkflowDagVisualizer({
           type: "trigger",
           status: "idle",
         },
-        {
-          id: "sec_auditor",
-          label: "Security Auditor",
-          sublabel: "Scan dependencies and endpoints for CVEs & SSRF vectors",
-          type: "skill",
-          tier: 3,
-          status: "idle",
-        },
-        {
-          id: "fact_checker",
-          label: "Fact Checker & Grounding",
-          sublabel: "Extract and cite primary evidence receipts",
-          type: "skill",
-          tier: 2,
-          status: "idle",
-        },
-        {
-          id: "compliance_officer",
-          label: "Compliance Officer",
-          sublabel: "Evaluate against HIPAA, SOC2, and data residency",
-          type: "skill",
-          tier: 3,
-          status: "idle",
-        },
-        {
-          id: "synthesis_join",
-          label: "Multi-Skill Synthesis",
-          sublabel: "Reconcile concurrent findings into unified risk draft",
-          type: "skill",
-          tier: 3,
-          status: "idle",
-        },
-        {
-          id: "gate",
-          label: requiresApproval ? "Peer Review Gate" : "Direct Pass-through",
-          sublabel: requiresApproval ? "Human sign-off required" : "Automated bypass",
-          type: "gate",
-          status: requiresApproval ? "awaiting_approval" : "idle",
-        },
-        {
-          id: "outcome",
-          label: outcome.label,
-          sublabel: outcome.detail || "Synthesized deliverable",
-          type: "outcome",
-          status: "idle",
-        },
       ];
 
-      const edges: DagEdge[] = [
-        // Fan-out from Trigger to 3 parallel analysts
-        { from: "trigger", to: "sec_auditor", animated: true },
-        { from: "trigger", to: "fact_checker", animated: true },
-        { from: "trigger", to: "compliance_officer", animated: true },
-        // Fan-in from 3 analysts to Synthesis
-        { from: "sec_auditor", to: "synthesis_join", animated: true },
-        { from: "fact_checker", to: "synthesis_join", animated: true },
-        { from: "compliance_officer", to: "synthesis_join", animated: true },
-        // To Gate and Outcome
-        { from: "synthesis_join", to: "gate", animated: true },
-        { from: "gate", to: "outcome", animated: true },
-      ];
+      parallelStages.forEach((st) => {
+        nodes.push({
+          id: st.id,
+          label: st.skillName.replace(/_/g, " "),
+          sublabel: st.purpose,
+          type: "skill",
+          tier: st.tier ?? 2,
+          status: st.status ?? "idle",
+        });
+      });
+
+      nodes.push({
+        id: "synthesis_join",
+        label: "Multi-Skill Synthesis",
+        sublabel: "Reconcile concurrent findings into unified risk draft",
+        type: "skill",
+        tier: 3,
+        status: "idle",
+      });
+
+      nodes.push({
+        id: "gate",
+        label: requiresApproval ? "Peer Review Gate" : "Direct Pass-through",
+        sublabel: requiresApproval ? "Human sign-off required" : "Automated bypass",
+        type: "gate",
+        status: requiresApproval ? "awaiting_approval" : "idle",
+      });
+
+      nodes.push({
+        id: "outcome",
+        label: outcome.label,
+        sublabel: outcome.detail || "Synthesized deliverable",
+        type: "outcome",
+        status: "idle",
+      });
+
+      const edges: DagEdge[] = [];
+      parallelStages.forEach((st) => {
+        edges.push({ from: "trigger", to: st.id, animated: true });
+        edges.push({ from: st.id, to: "synthesis_join", animated: true });
+      });
+      edges.push({ from: "synthesis_join", to: "gate", animated: true });
+      edges.push({ from: "gate", to: "outcome", animated: true });
 
       return { rawNodes: nodes, rawEdges: edges };
     }
 
     if (topologyMode === "conditional") {
-      // Conditional Split: Trigger -> Triage -> [Fast Path, Deep Analysis] -> Gate -> Outcome
+      // Conditional Split: Trigger -> Triage -> [Fast Path, Deep Specialist] -> Gate -> Outcome
+      const primarySkill = stages[0]?.skillName ? stages[0].skillName.replace(/_/g, " ") : "Principal Architect";
+      const primarySublabel = stages[0]?.purpose ?? "Deep invariant inspection for complex changes";
+      const primaryTier = stages[0]?.tier ?? 3;
+
       const nodes: DagNode[] = [
         {
           id: "trigger",
@@ -191,18 +216,18 @@ export function WorkflowDagVisualizer({
         },
         {
           id: "standard_resolver",
-          label: "Standard Auto-Resolver",
+          label: "Fast-Path Auto-Resolver",
           sublabel: "Pre-approved templates for low-risk changes",
           type: "skill",
           tier: 1,
           status: "idle",
         },
         {
-          id: "deep_architect",
-          label: "Principal Architect",
-          sublabel: "Deep invariant inspection for complex changes",
+          id: "deep_specialist",
+          label: primarySkill,
+          sublabel: primarySublabel,
           type: "skill",
-          tier: 3,
+          tier: primaryTier,
           status: "idle",
         },
         {
@@ -224,16 +249,16 @@ export function WorkflowDagVisualizer({
       const edges: DagEdge[] = [
         { from: "trigger", to: "triage_router", animated: true },
         { from: "triage_router", to: "standard_resolver", label: "Low Risk", animated: true },
-        { from: "triage_router", to: "deep_architect", label: "High Risk", animated: true },
+        { from: "triage_router", to: "deep_specialist", label: "High Risk", animated: true },
         { from: "standard_resolver", to: "outcome", animated: true },
-        { from: "deep_architect", to: "gate", animated: true },
+        { from: "deep_specialist", to: "gate", animated: true },
         { from: "gate", to: "outcome", animated: true },
       ];
 
       return { rawNodes: nodes, rawEdges: edges };
     }
 
-    // Default Linear Mode: Trigger -> Stages sequentially (or using dependsOn) -> Gate -> Outcome
+    // Dynamic Pipeline Mode: Trigger -> Stages sequentially / dependencies -> Gate -> Outcome
     const nodes: DagNode[] = [
       {
         id: "trigger",
@@ -287,8 +312,21 @@ export function WorkflowDagVisualizer({
         }
       });
 
-      const lastStage = stages[stages.length - 1];
-      edges.push({ from: lastStage.id, to: "gate", animated: true });
+      // Find all stages that have at least one downstream dependent stage
+      const hasDownstream = new Set<string>();
+      edges.forEach((e) => {
+        if (stages.some((s) => s.id === e.from)) {
+          hasDownstream.add(e.from);
+        }
+      });
+
+      // Connect every leaf stage to gate so no nodes are left unlinked
+      stages.forEach((st) => {
+        if (!hasDownstream.has(st.id)) {
+          edges.push({ from: st.id, to: "gate", animated: true });
+        }
+      });
+
       edges.push({ from: "gate", to: "outcome", animated: true });
     }
 
@@ -299,7 +337,7 @@ export function WorkflowDagVisualizer({
   const layout = useMemo(() => {
     return computeDagLayout(rawNodes, rawEdges, {
       nodeWidth: 240,
-      nodeHeight: 110,
+      nodeHeight: 126,
       layerGap: 80,
       rowGap: 36,
       padding: 36,
@@ -401,6 +439,80 @@ export function WorkflowDagVisualizer({
               >
                 {requiresApproval ? "Disable Approval Gate" : "Enable Approval Gate"}
               </button>
+            </div>
+          )}
+
+          {selectedNode.type === "skill" && editable && onStagesChange && stages.some((s) => s.id === selectedNode.id) && (
+            <div
+              className={styles.inspectorItem}
+              style={{
+                gridColumn: "1 / -1",
+                borderTop: "1px solid var(--border-subtle)",
+                paddingTop: "var(--space-3)",
+                marginTop: "var(--space-1)",
+              }}
+            >
+              <span className={styles.inspectorLabel} style={{ marginBottom: "var(--space-2)", display: "block" }}>
+                Configure Step Parameters
+              </span>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-3)" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px" }}>
+                    Specialist Skill
+                  </label>
+                  <select
+                    value={stages.find((s) => s.id === selectedNode.id)?.skillName ?? ""}
+                    onChange={(e) => {
+                      const selectedOpt = STAGE_SKILL_OPTIONS.find((o) => o.id === e.target.value);
+                      const updated = stages.map((s) =>
+                        s.id === selectedNode.id
+                          ? { ...s, skillName: e.target.value, tier: selectedOpt?.tier ?? s.tier }
+                          : s
+                      );
+                      onStagesChange(updated);
+                    }}
+                    style={{
+                      width: "100%",
+                      padding: "var(--space-2) var(--space-3)",
+                      borderRadius: "var(--radius-md)",
+                      border: "1px solid var(--border-subtle)",
+                      background: "var(--surface-1)",
+                      color: "var(--text-primary)",
+                      fontSize: "var(--text-xs)",
+                    }}
+                  >
+                    {STAGE_SKILL_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px" }}>
+                    Operational Purpose / Role
+                  </label>
+                  <input
+                    type="text"
+                    value={stages.find((s) => s.id === selectedNode.id)?.purpose ?? ""}
+                    onChange={(e) => {
+                      const updated = stages.map((s) =>
+                        s.id === selectedNode.id ? { ...s, purpose: e.target.value } : s
+                      );
+                      onStagesChange(updated);
+                    }}
+                    style={{
+                      width: "100%",
+                      padding: "var(--space-2) var(--space-3)",
+                      borderRadius: "var(--radius-md)",
+                      border: "1px solid var(--border-subtle)",
+                      background: "var(--surface-1)",
+                      color: "var(--text-primary)",
+                      fontSize: "var(--text-xs)",
+                    }}
+                  />
+                </div>
+              </div>
             </div>
           )}
         </div>

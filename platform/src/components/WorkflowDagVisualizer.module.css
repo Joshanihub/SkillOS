@@ -54,9 +54,9 @@
   position: relative;
   width: 100%;
   /* min-height guarantees at least 1 row of nodes is visible without clipping.
-     Formula: padding(36) + nodeHeight(110) + rowGap(36) + padding(36) = 218px,
-     round up to 260px to accommodate header/footer rows on nodes. */
-  min-height: 260px;
+     Formula: padding(36) + nodeHeight(126) + rowGap(36) + padding(36) = 234px,
+     round up to 290px to accommodate header, status dots, and canvas margin. */
+  min-height: 290px;
   overflow: auto;
   border-radius: var(--radius-xl);
   background: var(--bg-base);
@@ -157,10 +157,9 @@
   display: flex;
   flex-direction: column;
   width: 240px;
-  /* Height is constrained to the layout engine's nodeHeight slot (110px).
-     This prevents cards from overflowing and overlapping adjacent nodes in
-     concurrent fan-out and conditional branching topologies. */
-  height: 110px;
+  /* Height is constrained to the layout engine's nodeHeight slot (126px).
+     This accommodates header, title, 2-line subtitle, and pinned status footer. */
+  height: 126px;
   overflow: hidden;
   background: var(--surface-1);
   border: 1px solid var(--border-subtle);
@@ -228,17 +227,17 @@
   font-size: var(--text-xs);
   color: var(--text-secondary);
   line-height: 1.35;
-  /* Hard-clamp to 2 lines so node card never grows beyond 110px container */
+  /* Hard-clamp to 2 lines so node card never overflows its 126px container */
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  flex-shrink: 0;
+  flex: 1 1 auto;
 }
 
 .nodeFooter {
-  margin-top: var(--space-3);
+  margin-top: auto;
   padding-top: var(--space-2);
   border-top: 1px solid var(--border-subtle);
   display: flex;

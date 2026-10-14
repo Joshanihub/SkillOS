@@ -50,7 +50,14 @@ interface AiWorkflowProposal {
 
 const templates: Record<
   Template,
-  { title: string; trigger: string; triggerType: TriggerType; skill: string; outcome: string }
+  {
+    title: string;
+    trigger: string;
+    triggerType: TriggerType;
+    skill: string;
+    outcome: string;
+    stages: WorkflowStage[];
+  }
 > = {
   issue: {
     title: "Triage GitHub issues",
@@ -58,6 +65,29 @@ const templates: Record<
     triggerType: "github_issue",
     skill: "software_architect",
     outcome: "Prepare an issue-triage draft for review",
+    stages: [
+      {
+        id: "issue-stage-1",
+        skillName: "support_triage",
+        purpose: "Extract stack traces, reproduction environment, and label severity",
+        tier: 1,
+        status: "idle",
+      },
+      {
+        id: "issue-stage-2",
+        skillName: "security_auditor",
+        purpose: "Scan issue body and logs for credential leakage, tokens, and CVE vectors",
+        tier: 3,
+        status: "idle",
+      },
+      {
+        id: "issue-stage-3",
+        skillName: "software_architect",
+        purpose: "Synthesize triage diagnosis, pinpoint subsystems, and propose remediation plan",
+        tier: 3,
+        status: "idle",
+      },
+    ],
   },
   research: {
     title: "Research with receipts",
@@ -65,6 +95,29 @@ const templates: Record<
     triggerType: "research_request",
     skill: "fact_checker",
     outcome: "Prepare cited research findings for review",
+    stages: [
+      {
+        id: "research-stage-1",
+        skillName: "fact_checker",
+        purpose: "Extract atomic claims and query authoritative primary registries",
+        tier: 2,
+        status: "idle",
+      },
+      {
+        id: "research-stage-2",
+        skillName: "hallucination_guard",
+        purpose: "Cross-reference grounding citations and compute evidence verification hashes",
+        tier: 2,
+        status: "idle",
+      },
+      {
+        id: "research-stage-3",
+        skillName: "compliance_officer",
+        purpose: "Validate regulatory alignment and format citations into cited research brief",
+        tier: 3,
+        status: "idle",
+      },
+    ],
   },
   review: {
     title: "Ship-ready review",
@@ -72,10 +125,33 @@ const templates: Record<
     triggerType: "pull_request",
     skill: "hallucination_guard",
     outcome: "Prepare a risk-ranked review draft",
+    stages: [
+      {
+        id: "review-stage-1",
+        skillName: "security_auditor",
+        purpose: "Scan PR diff for injection vectors, permission escalations, and dependencies",
+        tier: 3,
+        status: "idle",
+      },
+      {
+        id: "review-stage-2",
+        skillName: "hallucination_guard",
+        purpose: "Verify invariant tests and audit mock assertions against real interfaces",
+        tier: 2,
+        status: "idle",
+      },
+      {
+        id: "review-stage-3",
+        skillName: "software_architect",
+        purpose: "Inspect state boundaries, evaluate breaking changes, and rank merge risk",
+        tier: 3,
+        status: "idle",
+      },
+    ],
   },
 };
 
-const POPULAR_SKILLS = [
+export const POPULAR_SKILLS = [
   { id: "software_architect", name: "Software Architect (Tier 3)" },
   { id: "fact_checker", name: "Fact Checker & Research (Tier 2)" },
   { id: "hallucination_guard", name: "Hallucination Guard (Tier 2)" },
@@ -237,7 +313,7 @@ export function WorkflowBuilder({
 
     const resolvedSteps =
       activeTab === "template"
-        ? [displayConfig.skill]
+        ? activeTemplate.stages.map((s) => s.skillName)
         : activeTab === "ai"
         ? aiStages.map((s) => s.skillName)
         : customStages.map((s) => s.skillName);
@@ -632,8 +708,20 @@ export function WorkflowBuilder({
               <select
                 value={customSkill}
                 onChange={(e) => {
-                  setCustomSkill(e.target.value);
-                  if (e.target.value !== "other") setCustomCustomSkillText("");
+                  const val = e.target.value;
+                  setCustomSkill(val);
+                  if (val !== "other") {
+                    setCustomCustomSkillText("");
+                    const optTier = val === "software_architect" || val === "security_auditor" || val === "compliance_officer" ? 3 : val === "support_triage" ? 1 : 2;
+                    setCustomStages((prev) => [
+                      {
+                        ...prev[0],
+                        skillName: val,
+                        tier: optTier,
+                      },
+                      ...prev.slice(1),
+                    ]);
+                  }
                 }}
                 style={{
                   width: "100%",
@@ -658,7 +746,19 @@ export function WorkflowBuilder({
                   type="text"
                   placeholder="Enter skill identifier e.g. deep_code_reviewer"
                   value={customCustomSkillText}
-                  onChange={(e) => setCustomCustomSkillText(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCustomCustomSkillText(val);
+                    if (val.trim()) {
+                      setCustomStages((prev) => [
+                        {
+                          ...prev[0],
+                          skillName: val.trim(),
+                        },
+                        ...prev.slice(1),
+                      ]);
+                    }
+                  }}
                   style={{
                     width: "100%",
                     marginTop: "var(--space-2)",
@@ -682,7 +782,21 @@ export function WorkflowBuilder({
                 type="text"
                 placeholder="e.g. Generate cited risk assessment for audit review"
                 value={customOutcome}
-                onChange={(e) => setCustomOutcome(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomOutcome(val);
+                  setCustomStages((prev) => {
+                    if (prev.length === 0) return prev;
+                    const lastIdx = prev.length - 1;
+                    return [
+                      ...prev.slice(0, lastIdx),
+                      {
+                        ...prev[lastIdx],
+                        purpose: val.trim() || "Deconstruct inputs, evaluate technical constraints, and draft execution strategy",
+                      },
+                    ];
+                  });
+                }}
                 style={{
                   width: "100%",
                   padding: "var(--space-3) var(--space-4)",
@@ -747,15 +861,7 @@ export function WorkflowBuilder({
             }}
             stages={
               activeTab === "template"
-                ? [
-                    {
-                      id: `template-${displayConfig.skill}`,
-                      skillName: displayConfig.skill,
-                      purpose: displayConfig.outcome,
-                      tier: displayConfig.skill === "software_architect" ? 3 : 2,
-                      status: "idle",
-                    },
-                  ]
+                ? activeTemplate.stages
                 : activeTab === "ai"
                 ? aiStages
                 : customStages
