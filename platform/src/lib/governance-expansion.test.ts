@@ -3054,4 +3054,715 @@ test("[delegated-abac] evaluateDelegatedAbacPolicy verifies inherited context an
   );
 });
 
+// ─── Phase 17: Federated Gossip Anomaly Telemetry & Distributed Drift Consensus ───
+
+import {
+  createGossipAnomalyReport,
+  verifyGossipReportAttestation,
+  aggregateDistributedAnomalyGossip,
+  type GossipAnomalyReport,
+  type GossipSignerType,
+} from "./agent-passport/federated-anomaly-gossip";
+
+test("[federated-gossip] createGossipAnomalyReport signs report with Ed25519 and verifies correctly", async () => {
+  const kp = await generateKeyPair("node-us-east-1");
+  const pubHex = Buffer.from(kp.publicKey).toString("hex");
+
+  const report = await createGossipAnomalyReport({
+    reportId: "rep-001",
+    agentId: "agent-geo-01",
+    tenantId: "tenant-acme",
+    nodeId: "node-us-east-1",
+    region: "us-east-1",
+    epoch: 42,
+    sampleCount: 150,
+    meanCallsPerMin: 2.4,
+    localAnomalyScore: 0.18,
+    detectedFlags: [],
+    keyPair: {
+      signerType: "ED25519",
+      publicKey: pubHex,
+      privateKey: kp.privateKey,
+    },
+  });
+
+  const trustedNodes = new Map<string, { publicKey: string; signerType: GossipSignerType }>([
+    ["node-us-east-1", { publicKey: pubHex, signerType: "ED25519" }],
+  ]);
+
+  const isValid = await verifyGossipReportAttestation(report, trustedNodes);
+  assert.equal(isValid, true);
+
+  // Tampered payload
+  const tamperedReport: GossipAnomalyReport = { ...report, meanCallsPerMin: 99.9 };
+  const isTamperedValid = await verifyGossipReportAttestation(tamperedReport, trustedNodes);
+  assert.equal(isTamperedValid, false);
+});
+
+test("[federated-gossip] createGossipAnomalyReport signs with PQC ML-DSA-65 and verifies correctly", async () => {
+  const pqcKp = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+  const pubHex = pqcKp.publicKeyHex;
+
+  const report = await createGossipAnomalyReport({
+    reportId: "rep-pqc-002",
+    agentId: "agent-geo-01",
+    tenantId: "tenant-acme",
+    nodeId: "node-eu-west-1",
+    region: "eu-west-1",
+    epoch: 42,
+    sampleCount: 120,
+    meanCallsPerMin: 2.1,
+    localAnomalyScore: 0.15,
+    detectedFlags: [],
+    keyPair: {
+      signerType: "PQC_MLDSA_65",
+      publicKey: pubHex,
+      privateKey: pqcKp.privateKeyHex,
+    },
+  });
+
+  const trustedNodes = new Map<string, { publicKey: string; signerType: GossipSignerType }>([
+    ["node-eu-west-1", { publicKey: pubHex, signerType: "PQC_MLDSA_65" }],
+  ]);
+
+  const isValid = await verifyGossipReportAttestation(report, trustedNodes);
+  assert.equal(isValid, true);
+});
+
+test("[federated-gossip] aggregateDistributedAnomalyGossip detects distributed low-and-slow exfiltration across edge nodes", async () => {
+  // Three nodes each observe nominal sub-threshold rates (2.2 calls/min, score=0.2),
+  // but total cross-region rate is 6.6 calls/min (> 4.0 baseline capacity)
+  const kp1 = await generateKeyPair("node-1");
+  const kp2 = await generateKeyPair("node-2");
+  const kp3 = await generateKeyPair("node-3");
+
+  const pub1 = Buffer.from(kp1.publicKey).toString("hex");
+  const pub2 = Buffer.from(kp2.publicKey).toString("hex");
+  const pub3 = Buffer.from(kp3.publicKey).toString("hex");
+
+  const trustedNodes = new Map<string, { publicKey: string; signerType: GossipSignerType }>([
+    ["node-1", { publicKey: pub1, signerType: "ED25519" }],
+    ["node-2", { publicKey: pub2, signerType: "ED25519" }],
+    ["node-3", { publicKey: pub3, signerType: "ED25519" }],
+  ]);
+
+  const r1 = await createGossipAnomalyReport({
+    reportId: "r1",
+    agentId: "agent-exfil-distributed",
+    tenantId: "tenant-corp",
+    nodeId: "node-1",
+    region: "us-east-1",
+    epoch: 100,
+    sampleCount: 50,
+    meanCallsPerMin: 2.2,
+    localAnomalyScore: 0.22,
+    detectedFlags: [],
+    keyPair: { signerType: "ED25519", publicKey: pub1, privateKey: kp1.privateKey },
+  });
+
+  const r2 = await createGossipAnomalyReport({
+    reportId: "r2",
+    agentId: "agent-exfil-distributed",
+    tenantId: "tenant-corp",
+    nodeId: "node-2",
+    region: "eu-central-1",
+    epoch: 100,
+    sampleCount: 55,
+    meanCallsPerMin: 2.3,
+    localAnomalyScore: 0.25,
+    detectedFlags: [],
+    keyPair: { signerType: "ED25519", publicKey: pub2, privateKey: kp2.privateKey },
+  });
+
+  const r3 = await createGossipAnomalyReport({
+    reportId: "r3",
+    agentId: "agent-exfil-distributed",
+    tenantId: "tenant-corp",
+    nodeId: "node-3",
+    region: "ap-northeast-1",
+    epoch: 100,
+    sampleCount: 60,
+    meanCallsPerMin: 2.4,
+    localAnomalyScore: 0.24,
+    detectedFlags: [],
+    keyPair: { signerType: "ED25519", publicKey: pub3, privateKey: kp3.privateKey },
+  });
+
+  const consensus = await aggregateDistributedAnomalyGossip([r1, r2, r3], trustedNodes, {
+    epoch: 100,
+    requiredQuorum: 3,
+    nominalBaselineCallsPerMin: 2.0,
+  });
+
+  assert.equal(consensus.verifiedReportCount, 3);
+  assert.ok(consensus.detectedAttacks.includes("DISTRIBUTED_LOW_AND_SLOW_EXFILTRATION"));
+  assert.equal(consensus.consensusAction, "TENANT_QUARANTINE");
+  assert.ok(consensus.consensusAnomalyScore >= 0.85);
+  assert.ok(consensus.casUri?.startsWith("cas://sha256:"));
+});
+
+test("[federated-gossip] aggregateDistributedAnomalyGossip applies Byzantine fault tolerance discarding extreme outlier reports", async () => {
+  const kp1 = await generateKeyPair("node-honest-1");
+  const kp2 = await generateKeyPair("node-honest-2");
+  const kp3 = await generateKeyPair("node-honest-3");
+  const kpByz = await generateKeyPair("node-byzantine");
+
+  const pub1 = Buffer.from(kp1.publicKey).toString("hex");
+  const pub2 = Buffer.from(kp2.publicKey).toString("hex");
+  const pub3 = Buffer.from(kp3.publicKey).toString("hex");
+  const pubByz = Buffer.from(kpByz.publicKey).toString("hex");
+
+  const trustedNodes = new Map<string, { publicKey: string; signerType: GossipSignerType }>([
+    ["node-honest-1", { publicKey: pub1, signerType: "ED25519" }],
+    ["node-honest-2", { publicKey: pub2, signerType: "ED25519" }],
+    ["node-honest-3", { publicKey: pub3, signerType: "ED25519" }],
+    ["node-byzantine", { publicKey: pubByz, signerType: "ED25519" }],
+  ]);
+
+  // Honest nodes report normal activity (0.05 score)
+  const r1 = await createGossipAnomalyReport({
+    reportId: "r-h1",
+    agentId: "agent-nominal",
+    tenantId: "tenant-alpha",
+    nodeId: "node-honest-1",
+    region: "us-east-1",
+    epoch: 5,
+    sampleCount: 10,
+    meanCallsPerMin: 0.5,
+    localAnomalyScore: 0.05,
+    detectedFlags: [],
+    keyPair: { signerType: "ED25519", publicKey: pub1, privateKey: kp1.privateKey },
+  });
+  const r2 = await createGossipAnomalyReport({
+    reportId: "r-h2",
+    agentId: "agent-nominal",
+    tenantId: "tenant-alpha",
+    nodeId: "node-honest-2",
+    region: "us-west-2",
+    epoch: 5,
+    sampleCount: 12,
+    meanCallsPerMin: 0.6,
+    localAnomalyScore: 0.06,
+    detectedFlags: [],
+    keyPair: { signerType: "ED25519", publicKey: pub2, privateKey: kp2.privateKey },
+  });
+  const r3 = await createGossipAnomalyReport({
+    reportId: "r-h3",
+    agentId: "agent-nominal",
+    tenantId: "tenant-alpha",
+    nodeId: "node-honest-3",
+    region: "eu-west-1",
+    epoch: 5,
+    sampleCount: 11,
+    meanCallsPerMin: 0.55,
+    localAnomalyScore: 0.04,
+    detectedFlags: [],
+    keyPair: { signerType: "ED25519", publicKey: pub3, privateKey: kp3.privateKey },
+  });
+
+  // Malicious Byzantine node fabricates extreme false positive (score=1.0)
+  const rByz = await createGossipAnomalyReport({
+    reportId: "r-byz",
+    agentId: "agent-nominal",
+    tenantId: "tenant-alpha",
+    nodeId: "node-byzantine",
+    region: "compromised-region",
+    epoch: 5,
+    sampleCount: 999,
+    meanCallsPerMin: 50.0,
+    localAnomalyScore: 1.0,
+    detectedFlags: ["FABRICATED_ATTACK"],
+    keyPair: { signerType: "ED25519", publicKey: pubByz, privateKey: kpByz.privateKey },
+  });
+
+  const consensus = await aggregateDistributedAnomalyGossip([r1, r2, r3, rByz], trustedNodes, {
+    epoch: 5,
+    requiredQuorum: 3,
+  });
+
+  // Byzantine outlier is filtered out of consensus candidate calculation
+  assert.equal(consensus.consensusAction, "ALLOW");
+  assert.ok(consensus.consensusAnomalyScore < 0.15);
+  assert.ok(!consensus.participatingNodes.includes("node-byzantine"));
+});
+
+test("[federated-gossip] aggregateDistributedAnomalyGossip detects cross-region namespace drift and triggers TENANT_QUARANTINE", async () => {
+  const kp1 = await generateKeyPair("node-drift-1");
+  const kp2 = await generateKeyPair("node-drift-2");
+
+  const pub1 = Buffer.from(kp1.publicKey).toString("hex");
+  const pub2 = Buffer.from(kp2.publicKey).toString("hex");
+
+  const trustedNodes = new Map<string, { publicKey: string; signerType: GossipSignerType }>([
+    ["node-drift-1", { publicKey: pub1, signerType: "ED25519" }],
+    ["node-drift-2", { publicKey: pub2, signerType: "ED25519" }],
+  ]);
+
+  const r1 = await createGossipAnomalyReport({
+    reportId: "rd1",
+    agentId: "agent-drift",
+    tenantId: "tenant-drift",
+    nodeId: "node-drift-1",
+    region: "us-east-1",
+    epoch: 77,
+    sampleCount: 20,
+    meanCallsPerMin: 1.0,
+    localAnomalyScore: 0.4,
+    detectedFlags: ["RESOURCE_NAMESPACE_DRIFT: target=financial.internal"],
+    keyPair: { signerType: "ED25519", publicKey: pub1, privateKey: kp1.privateKey },
+  });
+
+  const r2 = await createGossipAnomalyReport({
+    reportId: "rd2",
+    agentId: "agent-drift",
+    tenantId: "tenant-drift",
+    nodeId: "node-drift-2",
+    region: "ap-southeast-1",
+    epoch: 77,
+    sampleCount: 25,
+    meanCallsPerMin: 1.2,
+    localAnomalyScore: 0.45,
+    detectedFlags: ["RESOURCE_NAMESPACE_DRIFT: target=secret.keys"],
+    keyPair: { signerType: "ED25519", publicKey: pub2, privateKey: kp2.privateKey },
+  });
+
+  const consensus = await aggregateDistributedAnomalyGossip([r1, r2], trustedNodes, {
+    epoch: 77,
+    requiredQuorum: 2,
+  });
+
+  assert.ok(consensus.detectedAttacks.includes("CROSS_REGION_NAMESPACE_DRIFT"));
+  assert.equal(consensus.consensusAction, "TENANT_QUARANTINE");
+  assert.ok(consensus.consensusAnomalyScore >= 0.90);
+});
+
+// ─── Phase 18: Cross-Consortium Capability Transference & Passport Bridges ──
+
+import {
+  bridgePassportAcrossConsortiums,
+  verifyBridgedPassportToken,
+  type BilateralConsortiumBridgePolicy,
+  type BridgedPassportToken,
+} from "./agent-passport/consortium-bridge";
+
+test("[consortium-bridge] bridgePassportAcrossConsortiums translates capabilities and clamps monotonic expiration", async () => {
+  const homeNotaryKp = await generateKeyPair("home-notary-did");
+  const foreignNotaryKp = await generateKeyPair("foreign-notary-did");
+
+  const policy: BilateralConsortiumBridgePolicy = {
+    bridgeId: "bridge:health-to-fintech",
+    homeConsortiumId: "consortium-healthcare",
+    foreignConsortiumId: "consortium-fintech",
+    capabilityMapping: {
+      "patient:record:read": "partner:patient:read",
+      "billing:claim:submit": "partner:billing:submit",
+    },
+    maxBridgedTtlSeconds: 1800, // 30 minutes cap
+    allowedIssuers: ["did:skillos:issuer:hospital-network"],
+    homeNotaryDid: "did:skillos:notary:health-root",
+    foreignNotaryDid: "did:skillos:notary:fintech-ingress",
+  };
+
+  const now = Date.now();
+  const homePassport = {
+    jti: "jti-root-health-999",
+    issuer: "did:skillos:issuer:hospital-network",
+    sub: "did:skillos:agent:claims-reconciler",
+    capabilities: ["patient:record:read", "billing:claim:submit", "unmapped:internal:action"],
+    expiresAt: now + 7200 * 1000, // 2 hours
+    revocationEpoch: 12,
+  };
+
+  const bridgedToken = await bridgePassportAcrossConsortiums({
+    homePassport,
+    policy,
+    currentTime: now,
+    homeNotarySigner: {
+      signerType: "ED25519",
+      publicKey: Buffer.from(homeNotaryKp.publicKey).toString("hex"),
+      privateKey: homeNotaryKp.privateKey,
+    },
+    foreignNotarySigner: {
+      signerType: "ED25519",
+      publicKey: Buffer.from(foreignNotaryKp.publicKey).toString("hex"),
+      privateKey: foreignNotaryKp.privateKey,
+    },
+  });
+
+  // Verification of translation & attenuation:
+  // "unmapped:internal:action" is dropped; mapped capabilities are translated
+  assert.deepEqual(bridgedToken.bridgedCapabilities, [
+    "partner:patient:read",
+    "partner:billing:submit",
+  ]);
+
+  // Clamped expiration: max 30 mins, even though home passport had 2 hours
+  const expDiffSeconds = Math.round(
+    (new Date(bridgedToken.expiresAt).getTime() - now) / 1000
+  );
+  assert.equal(expDiffSeconds, 1800);
+  assert.ok(bridgedToken.casUri?.startsWith("cas://sha256:"));
+});
+
+test("[consortium-bridge] verifyBridgedPassportToken verifies dual notary co-signatures (Home + Foreign)", async () => {
+  const homeNotaryKp = await generateKeyPair("home-notary-did");
+  const foreignNotaryKp = await generateKeyPair("foreign-notary-did");
+
+  const policy: BilateralConsortiumBridgePolicy = {
+    bridgeId: "bridge:alpha-to-beta",
+    homeConsortiumId: "consortium-alpha",
+    foreignConsortiumId: "consortium-beta",
+    capabilityMapping: {
+      "data:read": "external:data:read",
+    },
+    maxBridgedTtlSeconds: 3600,
+    allowedIssuers: ["did:skillos:issuer:alpha-root"],
+    homeNotaryDid: "did:skillos:notary:alpha",
+    foreignNotaryDid: "did:skillos:notary:beta",
+  };
+
+  const now = Date.now();
+  const bridgedToken = await bridgePassportAcrossConsortiums({
+    homePassport: {
+      jti: "jti-cross-alpha",
+      issuer: "did:skillos:issuer:alpha-root",
+      sub: "did:skillos:agent:alpha-bridge-runner",
+      capabilities: ["data:read"],
+      expiresAt: now + 3600 * 1000,
+    },
+    policy,
+    currentTime: now,
+    homeNotarySigner: {
+      signerType: "ED25519",
+      publicKey: Buffer.from(homeNotaryKp.publicKey).toString("hex"),
+      privateKey: homeNotaryKp.privateKey,
+    },
+    foreignNotarySigner: {
+      signerType: "ED25519",
+      publicKey: Buffer.from(foreignNotaryKp.publicKey).toString("hex"),
+      privateKey: foreignNotaryKp.privateKey,
+    },
+  });
+
+  // Valid verification
+  const verification = await verifyBridgedPassportToken(bridgedToken, {
+    expectedBridgeId: "bridge:alpha-to-beta",
+    expectedForeignConsortiumId: "consortium-beta",
+    currentTime: now + 500,
+  });
+  assert.equal(verification.valid, true);
+  assert.deepEqual(verification.bridgedCapabilities, ["external:data:read"]);
+
+  // Tampered foreign notary signature fails verification
+  const tamperedToken: BridgedPassportToken = {
+    ...bridgedToken,
+    foreignNotaryEndorsement: {
+      ...bridgedToken.foreignNotaryEndorsement,
+      signature: "00".repeat(64),
+    },
+  };
+  const failedVerification = await verifyBridgedPassportToken(tamperedToken, {
+    currentTime: now + 500,
+  });
+  assert.equal(failedVerification.valid, false);
+  assert.ok(failedVerification.reason?.includes("Foreign Ingress Notary signature"));
+});
+
+test("[consortium-bridge] verifyBridgedPassportToken supports ML-DSA-65 post-quantum dual notary co-signatures", async () => {
+  const homePqcKp = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+  const foreignPqcKp = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const policy: BilateralConsortiumBridgePolicy = {
+    bridgeId: "bridge:pqc-cross-consortium",
+    homeConsortiumId: "consortium-pqc-home",
+    foreignConsortiumId: "consortium-pqc-foreign",
+    capabilityMapping: {
+      "quantum:compute:run": "federated:quantum:run",
+    },
+    maxBridgedTtlSeconds: 3600,
+    allowedIssuers: ["did:skillos:issuer:pqc-root"],
+    homeNotaryDid: "did:skillos:notary:pqc-home",
+    foreignNotaryDid: "did:skillos:notary:pqc-foreign",
+  };
+
+  const now = Date.now();
+  const bridgedToken = await bridgePassportAcrossConsortiums({
+    homePassport: {
+      jti: "jti-pqc-bridge",
+      issuer: "did:skillos:issuer:pqc-root",
+      sub: "did:skillos:agent:pqc-runner",
+      capabilities: ["quantum:compute:run"],
+      expiresAt: now + 3600 * 1000,
+    },
+    policy,
+    currentTime: now,
+    homeNotarySigner: {
+      signerType: "PQC_MLDSA_65",
+      publicKey: homePqcKp.publicKeyHex,
+      privateKey: homePqcKp.privateKeyHex,
+    },
+    foreignNotarySigner: {
+      signerType: "PQC_MLDSA_65",
+      publicKey: foreignPqcKp.publicKeyHex,
+      privateKey: foreignPqcKp.privateKeyHex,
+    },
+  });
+
+  const verification = await verifyBridgedPassportToken(bridgedToken, {
+    expectedBridgeId: "bridge:pqc-cross-consortium",
+    expectedForeignConsortiumId: "consortium-pqc-foreign",
+    currentTime: now,
+  });
+  assert.equal(verification.valid, true);
+  assert.deepEqual(verification.bridgedCapabilities, ["federated:quantum:run"]);
+});
+
+test("[consortium-bridge] bridgePassportAcrossConsortiums rejects unauthorized root issuers", async () => {
+  const homeKp = await generateKeyPair("h");
+  const foreignKp = await generateKeyPair("f");
+
+  const policy: BilateralConsortiumBridgePolicy = {
+    bridgeId: "bridge:strict-issuers",
+    homeConsortiumId: "consortium-a",
+    foreignConsortiumId: "consortium-b",
+    capabilityMapping: { "a": "b" },
+    maxBridgedTtlSeconds: 3600,
+    allowedIssuers: ["did:skillos:issuer:trusted-root-only"],
+    homeNotaryDid: "notary-a",
+    foreignNotaryDid: "notary-b",
+  };
+
+  await assert.rejects(
+    async () => {
+      await bridgePassportAcrossConsortiums({
+        homePassport: {
+          jti: "jti-untrusted",
+          issuer: "did:skillos:issuer:untrusted-attacker",
+          sub: "did:skillos:agent:untrusted",
+          capabilities: ["a"],
+          expiresAt: Date.now() + 3600 * 1000,
+        },
+        policy,
+        homeNotarySigner: {
+          signerType: "ED25519",
+          publicKey: Buffer.from(homeKp.publicKey).toString("hex"),
+          privateKey: homeKp.privateKey,
+        },
+        foreignNotarySigner: {
+          signerType: "ED25519",
+          publicKey: Buffer.from(foreignKp.publicKey).toString("hex"),
+          privateKey: foreignKp.privateKey,
+        },
+      });
+    },
+    /is not authorized for consortium bridge/
+  );
+});
+
+test("[consortium-bridge] verifyBridgedPassportToken rejects expired bridged token", async () => {
+  const homeKp = await generateKeyPair("h");
+  const foreignKp = await generateKeyPair("f");
+
+  const policy: BilateralConsortiumBridgePolicy = {
+    bridgeId: "bridge:exp-test",
+    homeConsortiumId: "consortium-a",
+    foreignConsortiumId: "consortium-b",
+    capabilityMapping: { "a": "b" },
+    maxBridgedTtlSeconds: 10,
+    allowedIssuers: ["did:skillos:issuer:root"],
+    homeNotaryDid: "notary-a",
+    foreignNotaryDid: "notary-b",
+  };
+
+  const now = Date.now();
+  const token = await bridgePassportAcrossConsortiums({
+    homePassport: {
+      jti: "jti-exp",
+      issuer: "did:skillos:issuer:root",
+      sub: "did:skillos:agent:test",
+      capabilities: ["a"],
+      expiresAt: now + 5000, // 5 seconds
+    },
+    policy,
+    currentTime: now,
+    homeNotarySigner: {
+      signerType: "ED25519",
+      publicKey: Buffer.from(homeKp.publicKey).toString("hex"),
+      privateKey: homeKp.privateKey,
+    },
+    foreignNotarySigner: {
+      signerType: "ED25519",
+      publicKey: Buffer.from(foreignKp.publicKey).toString("hex"),
+      privateKey: foreignKp.privateKey,
+    },
+  });
+
+  // Verify 10 seconds later (expired)
+  const res = await verifyBridgedPassportToken(token, {
+    currentTime: now + 10000,
+  });
+  assert.equal(res.valid, false);
+  assert.ok(res.reason?.includes("expired"));
+});
+
+
+// ─── Phase 19: Zero-Knowledge Range Proofs for Privacy-Preserving Telemetry ───
+// THE ONE DECISION REQUIRING REVISIT AS THE SYSTEM GROWS
+// At cross-consortium scale, plaintext gossip (Phase 17) must transition to
+// ZK range proofs so foreign consortium aggregators cannot learn proprietary
+// resource paths, exact call rates, or agent identities.
+
+import {
+  generateZkTelemetryProof,
+  verifyZkTelemetryProof,
+  aggregateZkTelemetryConsensus,
+  type ZkTelemetryProof,
+} from "./agent-passport/zk-telemetry-proof";
+
+test("[zk-telemetry] generateZkTelemetryProof produces valid proof with no raw telemetry in output", async () => {
+  const kp = await generateKeyPair("zk-prover-node-1");
+  const pubHex = Buffer.from(kp.publicKey).toString("hex");
+
+  const proof = await generateZkTelemetryProof({
+    tenantId: "tenant-healthcare-corp",
+    agentId: "agent-claims-processor",
+    consortiumSalt: "salt-cross-consortium-1a2b",
+    anomalyScore: 0.72,
+    meanCallsPerMin: 3.8,
+    baselineCallsPerMin: 2.0,
+    sampleCount: 150,
+    epoch: 42,
+    signerPrivateKey: kp.privateKey,
+    signerPublicKey: pubHex,
+    anchorToCas: false,
+  });
+
+  // ZK property: no raw values appear in the proof output
+  const proofJson = JSON.stringify(proof);
+  assert.ok(!proofJson.includes("tenant-healthcare-corp"), "Raw tenant ID must not appear");
+  assert.ok(!proofJson.includes("agent-claims-processor"), "Raw agent ID must not appear");
+  assert.ok(!proofJson.includes("0.72"), "Raw anomaly score must not appear");
+  assert.ok(!proofJson.includes("3.8"), "Raw call rate must not appear");
+
+  // Pseudonymous IDs are present and are hashes (32 hex chars)
+  assert.equal(proof.pseudonymousTenantId.length, 32);
+  assert.equal(proof.pseudonymousAgentId.length, 32);
+
+  // Correct threshold signals: 0.72 > 0.3 → breached; 3.8/2.0 = 1.9x > 2x? No
+  assert.equal(proof.consensusSignals.anomalyScoreThresholdBreached, true);
+  assert.equal(proof.consensusSignals.sampleCountSufficient, true);
+
+  // Three field proofs generated
+  assert.equal(proof.fieldProofs.length, 3);
+  const labels = proof.fieldProofs.map(f => f.fieldLabel);
+  assert.ok(labels.includes("anomaly_score"));
+  assert.ok(labels.includes("call_rate_normalized"));
+  assert.ok(labels.includes("sample_count_normalized"));
+});
+
+test("[zk-telemetry] verifyZkTelemetryProof verifies all fields and prover attestation", async () => {
+  const kp = await generateKeyPair("zk-prover-node-2");
+  const pubHex = Buffer.from(kp.publicKey).toString("hex");
+
+  const proof = await generateZkTelemetryProof({
+    tenantId: "tenant-fintech-ltd",
+    agentId: "agent-fraud-detector",
+    consortiumSalt: "salt-external-bridge-3c4d",
+    anomalyScore: 0.15,
+    meanCallsPerMin: 1.2,
+    baselineCallsPerMin: 2.0,
+    sampleCount: 80,
+    epoch: 55,
+    signerPrivateKey: kp.privateKey,
+    signerPublicKey: pubHex,
+    anchorToCas: false,
+  });
+
+  const result = await verifyZkTelemetryProof(proof);
+
+  assert.equal(result.allFieldsValid, true);
+  assert.equal(result.attestationValid, true);
+  assert.equal(result.fieldResults.length, 3);
+  assert.ok(result.fieldResults.every(f => f.valid));
+
+  // Tamper: corrupt a field commitment and re-verify
+  const tamperedProof: ZkTelemetryProof = {
+    ...proof,
+    fieldProofs: proof.fieldProofs.map((f, i) =>
+      i === 0 ? { ...f, commitment: "00".repeat(32) } : f
+    ),
+  };
+  const tamperedResult = await verifyZkTelemetryProof(tamperedProof);
+  // Attestation must fail because commitment is part of the signed bundle hash
+  assert.equal(tamperedResult.attestationValid, false);
+});
+
+test("[zk-telemetry] generateZkTelemetryProof rejects anomaly scores outside [0,1]", async () => {
+  const kp = await generateKeyPair("zk-prover-node-3");
+
+  await assert.rejects(
+    () => generateZkTelemetryProof({
+      tenantId: "t", agentId: "a", consortiumSalt: "s",
+      anomalyScore: 1.5, // invalid
+      meanCallsPerMin: 1.0, baselineCallsPerMin: 1.0,
+      sampleCount: 10, epoch: 1,
+      signerPrivateKey: kp.privateKey,
+      signerPublicKey: Buffer.from(kp.publicKey).toString("hex"),
+      anchorToCas: false,
+    }),
+    /anomalyScore must be in \[0\.0, 1\.0\]/
+  );
+});
+
+test("[zk-telemetry] aggregateZkTelemetryConsensus recommends TENANT_QUARANTINE when majority breach both thresholds", async () => {
+  const kp1 = await generateKeyPair("zk-agg-node-1");
+  const kp2 = await generateKeyPair("zk-agg-node-2");
+  const kp3 = await generateKeyPair("zk-agg-node-3");
+  const salt = "shared-consortium-salt-bridge-5e6f";
+
+  const makeProof = async (kp: Awaited<ReturnType<typeof generateKeyPair>>, score: number, callRate: number) =>
+    generateZkTelemetryProof({
+      tenantId: "tenant-shared", agentId: "agent-distributed", consortiumSalt: salt,
+      anomalyScore: score, meanCallsPerMin: callRate, baselineCallsPerMin: 2.0,
+      sampleCount: 50, epoch: 77,
+      signerPrivateKey: kp.privateKey,
+      signerPublicKey: Buffer.from(kp.publicKey).toString("hex"),
+      anchorToCas: false,
+    });
+
+  // All three nodes breaching both thresholds (score > 0.3, callRate > 2x baseline)
+  const proofs = await Promise.all([
+    makeProof(kp1, 0.85, 5.5),
+    makeProof(kp2, 0.91, 6.1),
+    makeProof(kp3, 0.78, 4.8),
+  ]);
+
+  const consensus = await aggregateZkTelemetryConsensus(proofs, { requiredQuorum: 2 });
+
+  assert.equal(consensus.validProofCount, 3);
+  assert.equal(consensus.consensusAnomalyBreached, true);
+  assert.equal(consensus.consensusCallRateBreached, true);
+  assert.equal(consensus.recommendedAction, "TENANT_QUARANTINE");
+  assert.equal(consensus.privacyPreserved, true);
+});
+
+test("[zk-telemetry] aggregateZkTelemetryConsensus returns ALLOW when quorum not reached", async () => {
+  const kp = await generateKeyPair("zk-solo-node");
+
+  const singleProof = await generateZkTelemetryProof({
+    tenantId: "tenant-x", agentId: "agent-y", consortiumSalt: "salt-abc",
+    anomalyScore: 0.95, meanCallsPerMin: 10.0, baselineCallsPerMin: 2.0,
+    sampleCount: 5, epoch: 1,
+    signerPrivateKey: kp.privateKey,
+    signerPublicKey: Buffer.from(kp.publicKey).toString("hex"),
+    anchorToCas: false,
+  });
+
+  // Require quorum of 3 but only 1 proof provided → ALLOW (no consensus)
+  const result = await aggregateZkTelemetryConsensus([singleProof], { requiredQuorum: 3 });
+
+  assert.equal(result.recommendedAction, "ALLOW");
+  assert.equal(result.validProofCount, 1);
+  assert.equal(result.privacyPreserved, true);
+});
 
