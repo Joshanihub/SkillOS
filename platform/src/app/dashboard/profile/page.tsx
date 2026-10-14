@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getUserActivationCount } from "@/lib/telemetry/activation-stream";
 import { ProfileClient } from "./ProfileClient";
 
 export const dynamic = "force-dynamic";
@@ -54,9 +55,7 @@ export default async function DashboardProfilePage() {
   let skillActivationsCount = 0;
   try {
     const [activationRows, rateLimitSums] = await Promise.all([
-      prisma.skillActivation.count({
-        where: { userId: user.id },
-      }),
+      getUserActivationCount(user.id),
       prisma.rateLimitUsage.aggregate({
         where: { userId: user.id },
         _sum: { count: true },

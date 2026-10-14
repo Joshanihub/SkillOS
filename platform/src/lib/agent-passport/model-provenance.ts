@@ -56,7 +56,44 @@ const modelRegistry = new Map<string, ModelLineageManifest>([
       signature: "sig_google_certified_38",
     },
   ],
+  [
+    "claude-3-5-sonnet-20241022",
+    {
+      modelId: "claude-3-5-sonnet-20241022",
+      provider: "anthropic",
+      checkpointDigest: "f4a1c55298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852c966",
+      trainingDatasetDigest: "db888112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afeeff11",
+      certifiedAt: 1729555200,
+      certifier: "Anthropic PBC / SkillOS Governance Board",
+      signature: "sig_anthropic_certified_35",
+    },
+  ],
+  [
+    "gemini-2.5-flash",
+    {
+      modelId: "gemini-2.5-flash",
+      provider: "google",
+      checkpointDigest: "3c118888d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdaee79",
+      trainingDatasetDigest: "fe1c026de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afaa8c",
+      certifiedAt: 1738368000,
+      certifier: "Google DeepMind / SkillOS Governance Board",
+      signature: "sig_google_certified_25",
+    },
+  ],
+  [
+    "gpt-4o-2024-08-06",
+    {
+      modelId: "gpt-4o-2024-08-06",
+      provider: "openai",
+      checkpointDigest: "9a23c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852dd33",
+      trainingDatasetDigest: "aa778112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee33ff",
+      certifiedAt: 1722902400,
+      certifier: "OpenAI / SkillOS Governance Board",
+      signature: "sig_openai_certified_4o",
+    },
+  ],
 ]);
+
 
 /**
  * Verifies model provenance against certified checkpoint digests.

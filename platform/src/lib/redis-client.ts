@@ -239,3 +239,96 @@ export async function redisSetNx(key: string, value: string, ttlSeconds: number)
   return true;
 }
 
+/**
+ * Atomically increment a counter by specified amount (INCRBY).
+ * Returns the new integer value, or null if Redis is not configured / unavailable.
+ */
+export async function redisIncrBy(key: string, amount: number = 1): Promise<number | null> {
+  // 1. Try IORedis
+  const ioClient = getIoRedisClient();
+  if (ioClient) {
+    try {
+      if (ioClient.status === "wait") {
+        await ioClient.connect().catch(() => null);
+      }
+      if (ioClient.status === "ready") {
+        return await ioClient.incrby(key, amount);
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  // 2. Try Upstash REST
+  const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (upstashUrl && upstashToken) {
+    try {
+      const endpoint = `${upstashUrl}/incrby/${encodeURIComponent(key)}/${amount}`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${upstashToken}` },
+        signal: AbortSignal.timeout(1500),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (typeof json?.result === "number") return json.result;
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Multi-get multiple keys in a single round-trip.
+ * Returns array of values (or null for missing / error keys).
+ */
+export async function redisMGet(keys: string[]): Promise<(string | null)[]> {
+  if (keys.length === 0) return [];
+
+  // 1. Try IORedis
+  const ioClient = getIoRedisClient();
+  if (ioClient) {
+    try {
+      if (ioClient.status === "wait") {
+        await ioClient.connect().catch(() => null);
+      }
+      if (ioClient.status === "ready") {
+        return await ioClient.mget(...keys);
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  // 2. Try Upstash REST (mget)
+  const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (upstashUrl && upstashToken) {
+    try {
+      const res = await fetch(`${upstashUrl}/mget`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${upstashToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(keys),
+        signal: AbortSignal.timeout(1500),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (Array.isArray(json?.result)) {
+          return json.result.map((v: unknown) => (typeof v === "string" ? v : null));
+        }
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  return keys.map(() => null);
+}
+

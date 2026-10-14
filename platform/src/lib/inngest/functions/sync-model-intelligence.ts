@@ -37,7 +37,7 @@ export const syncModelIntelligence = inngest.createFunction(
           provider: "Anthropic",
           configured: false,
           modelCount: 0,
-          sampleModels: ["claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+          sampleModels: ["claude-3-7-sonnet-20250219", "claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022", "claude-sonnet-5"],
         };
       }
 
@@ -134,7 +134,7 @@ export const syncModelIntelligence = inngest.createFunction(
           provider: "Google",
           configured: false,
           modelCount: 0,
-          sampleModels: ["gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash"],
+          sampleModels: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "gemini-3.8-flash"],
         };
       }
 

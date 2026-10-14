@@ -21,6 +21,18 @@ export interface ModelSpec {
 export const AI_MODELS: ModelSpec[] = [
   // ── Anthropic ────────────────────────────────────────────────────────────
   {
+    id: "claude-3-7-sonnet",
+    name: "Claude 3.7 Sonnet",
+    provider: "Anthropic",
+    contextWindow: "1M",
+    inputPricePerM: 3.00,
+    outputPricePerM: 15.00,
+    latencyMs: 650,
+    recommendedTiers: [0, 1, 2, 4],
+    badge: "Hybrid Reasoning · Extended Thinking",
+    description: "Flagship hybrid reasoning model. Combines instantaneous tool response with controllable extended reflection for deep agentic coding."
+  },
+  {
     id: "claude-sonnet-5",
     name: "Claude Sonnet 5",
     provider: "Anthropic",
@@ -58,6 +70,18 @@ export const AI_MODELS: ModelSpec[] = [
   },
   // ── Google ───────────────────────────────────────────────────────────────
   {
+    id: "gemini-2.5-flash",
+    name: "Gemini 2.5 Flash",
+    provider: "Google",
+    contextWindow: "1M",
+    inputPricePerM: 0.15,
+    outputPricePerM: 0.60,
+    latencyMs: 290,
+    recommendedTiers: [1, 2, 3],
+    badge: "Built-in Thinking · 1M Context",
+    description: "Lightweight, ultra-low latency multimodal model with integrated thinking mechanisms. Engineered for high-throughput tool use and fast failover."
+  },
+  {
     id: "gemini-3.8-flash",
     name: "Gemini 3.8 Flash",
     provider: "Google",
@@ -70,6 +94,18 @@ export const AI_MODELS: ModelSpec[] = [
     description: "Independent evaluation grader and fast failover tier. Ultra-low latency and high throughput for analytics and knowledge ingestion tasks."
   },
   // ── OpenAI ───────────────────────────────────────────────────────────────
+  {
+    id: "gpt-4o",
+    name: "GPT-4o",
+    provider: "OpenAI",
+    contextWindow: "128k",
+    inputPricePerM: 2.50,
+    outputPricePerM: 10.00,
+    latencyMs: 600,
+    recommendedTiers: [1, 2],
+    badge: "Omni Multimodal Standard",
+    description: "Industry-standard omni multimodal model for independent grading, document intelligence, and cross-provider evaluation."
+  },
   {
     id: "gpt-5.4",
     name: "GPT-5.4",
@@ -96,6 +132,7 @@ export const AI_MODELS: ModelSpec[] = [
     description: "European sovereign AI for GDPR-regulated workloads and data residency requirements. Open-weights lineage with strong code and multilingual capability."
   }
 ];
+
 
 export interface CostEstimate {
   estimatedActivationsMonth: number;

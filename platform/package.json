@@ -24,6 +24,7 @@
     "test:billing-portal": "tsx --test src/lib/plan-pricing.test.ts",
     "test:changelog": "tsx --test src/app/api/changelog/route.test.ts src/lib/changelog-auto.test.ts",
     "test:passport-redteam": "tsx --test src/lib/passport-redteam.test.ts",
+    "test:telemetry": "tsx --test src/lib/telemetry/activation-stream.test.ts",
     "test:governance-expansion": "tsx --test src/lib/governance-expansion.test.ts",
     "receipts:archive": "tsx scripts/archive-receipts.ts",
     "test:admin-users": "tsx --test src/lib/admin-access.test.ts",

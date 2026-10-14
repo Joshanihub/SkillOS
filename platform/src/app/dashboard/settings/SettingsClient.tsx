@@ -175,23 +175,28 @@ export function SettingsClient() {
               onChange={(e) => setDefaultProvider(e.target.value)}
             >
               <optgroup label="Anthropic (Default)">
-                <option value="anthropic">Claude 3.7 Sonnet (Hybrid Reasoning & MCP Native)</option>
+                <option value="anthropic">Claude 3.7 Sonnet (Hybrid Reasoning & Extended Thinking)</option>
                 <option value="anthropic-sonnet">Claude 3.5 Sonnet (High-Assurance Audits & SDS v1.1)</option>
-                <option value="anthropic-haiku">Claude 3.5 Haiku (Ultra-Low Latency Execution)</option>
+                <option value="anthropic-haiku">Claude 3.5 Haiku (Ultra-Low Latency Micro-Execution)</option>
+                <option value="anthropic-opus">Claude Opus 4 / 3.7 (Deep Architectural Reasoning)</option>
               </optgroup>
               <optgroup label="OpenAI">
-                <option value="openai">GPT-4o (Multimodal Standard)</option>
-                <option value="openai-o1">o1 (Deep Formal Reasoning)</option>
-                <option value="openai-o3-mini">o3-mini (High-Performance Reasoning)</option>
+                <option value="openai">GPT-4o (Omni Multimodal Standard)</option>
+                <option value="openai-o1">o1 (Deep Formal Reasoning & Math)</option>
+                <option value="openai-o3-mini">o3-mini (High-Performance STEM Reasoning)</option>
+                <option value="openai-gpt4o-mini">GPT-4o mini (Cost-Optimised Fast Execution)</option>
               </optgroup>
               <optgroup label="Google DeepMind">
-                <option value="google">Gemini 2.5 Flash (1M Context & Fast Failover)</option>
-                <option value="google-gemini">Gemini 2.0 Pro (Complex Knowledge Ingestion)</option>
+                <option value="google">Gemini 2.5 Flash (1M Context & Ultra-Low Latency)</option>
+                <option value="google-gemini">Gemini 2.5 Pro (Deep Multimodal Knowledge Ingestion)</option>
+                <option value="google-flash-lite">Gemini 2.0 Flash Lite (Cost-Optimised Routing)</option>
+                <option value="google-gemini-38">Gemini 3.8 Flash (High-Throughput Fast Failover)</option>
               </optgroup>
               <optgroup label="Sovereign & Open Weights">
-                <option value="mistral">Mistral Large 2 (EU GDPR & Data Sovereignty)</option>
+                <option value="mistral">Mistral Large 3 (EU GDPR & Sovereign AI)</option>
                 <option value="deepseek">DeepSeek R1 / V3 (Autonomous Mathematical Reasoning)</option>
                 <option value="meta-llama">Meta Llama 3.3 70B (Open Weights & Local Deployment)</option>
+                <option value="qwen">Qwen 2.5 72B (Open Weights Polyglot & Code Execution)</option>
                 <option value="local">Local Air-Gapped (Ollama / vLLM / LM Studio)</option>
               </optgroup>
             </select>

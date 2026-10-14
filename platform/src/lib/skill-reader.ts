@@ -15,6 +15,7 @@ import path from "path";
 import { createHash } from "node:crypto";
 import matter from "gray-matter";
 import { prisma } from "./prisma";
+import { batchGetSkillActivationCounts } from "./telemetry/activation-stream";
 
 export type AccessLevel = "ordinary" | "premium" | "enterprise_only";
 export type SkillStatus = "stable" | "experimental" | "deprecated" | "draft";
@@ -299,6 +300,21 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
   } catch {
     // DB unavailable (e.g. during build) — leave counts at current value, do not crash
   }
+
+  // Hydrate real-time numbers from the Event Streaming Telemetry Buffer & Materialized Redis Counters
+  // Decouples read paths from DB lock contention and shows live in-flight activations
+  try {
+    const telemetryCounts = await batchGetSkillActivationCounts(skills.map((s) => s.skillName));
+    for (const skill of skills) {
+      const liveCount = telemetryCounts.get(skill.skillName) ?? telemetryCounts.get(skill.slug) ?? 0;
+      if (liveCount > (skill.activationCount ?? 0)) {
+        skill.activationCount = liveCount;
+      }
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+
 
   _cache = skills;
   _cacheTs = now;

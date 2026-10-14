@@ -19,6 +19,7 @@ import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNee
 import { invalidateUserDashboardStats, invalidateOrgDashboardStats } from "@/lib/aggregated-stats";
 import { redisGet, redisSet, redisDel } from "@/lib/redis-client";
 import { invalidateSkillCache } from "@/lib/skill-reader";
+import { recordActivationTelemetry } from "@/lib/telemetry/activation-stream";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -209,9 +210,29 @@ export async function recordUsage(
     },
   });
 
-  // Record the activation event for user dashboard activity, onboarding progress, and analytics
+  // Streaming Telemetry & Materialized Counter Architecture:
+  // Decouples high-throughput activations from DB lock contention ("The One Decision Requiring Revisit As The System Grows").
+  if (skillName) {
+    void recordActivationTelemetry({
+      userId,
+      orgId,
+      skillName,
+      source: "mcp",
+      plan,
+      skillAccessLevel,
+    }).catch(() => null);
+
+    // Invalidate cached skill list so dynamic activation counts appear immediately platform-wide
+    try {
+      invalidateSkillCache();
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  // Record direct skill activation row for user dashboard activity and analytics (non-blocking)
   if (skillName && userId) {
-    await prisma.skillActivation.create({
+    void prisma.skillActivation.create({
       data: {
         userId,
         skillName,
@@ -226,30 +247,8 @@ export async function recordUsage(
       void invalidateOrgDashboardStats(orgId).catch(() => null);
     }
   }
-
-  // Increment global activation counter on the skill record and invalidate skill cache
-  if (skillName) {
-    const normalized = skillName.replace(/-/g, "_");
-    const hyphenated = skillName.replace(/_/g, "-");
-    await prisma.skill.updateMany({
-      where: {
-        OR: [
-          { skillName },
-          { skillName: normalized },
-          { skillName: hyphenated },
-        ],
-      },
-      data: { activationCount: { increment: 1 } },
-    }).catch(() => null); // Non-blocking
-
-    // Invalidate cached skill list so dynamic activation counts appear immediately platform-wide
-    try {
-      invalidateSkillCache();
-    } catch {
-      // Non-fatal
-    }
-  }
 }
+
 
 // ─── API Key Validation ───────────────────────────────────────────────────────
 

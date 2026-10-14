@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { DEFAULT_QUOTAS, type Plan } from "@/lib/entitlements";
 import { redisGet, redisSet, redisDel } from "@/lib/redis-client";
 import { getAllSkills } from "@/lib/skill-reader";
+import { getUserActivationCount } from "@/lib/telemetry/activation-stream";
 
 export interface AdminOverviewStats {
   totalUsers: number;
@@ -211,7 +212,7 @@ async function computeDashboardUsageDirect(
       take: 8,
       select: { skillName: true, createdAt: true },
     }),
-    prisma.skillActivation.count({ where: { userId } }),
+    getUserActivationCount(userId),
   ]);
 
   const skillCounts = recentActivations.reduce<Record<string, { count: number; lastUsed: Date }>>(
