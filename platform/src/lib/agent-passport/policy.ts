@@ -8,6 +8,7 @@
 import { prisma } from '@/lib/prisma';
 import { verifyPassport, hasCapability, isResourceInScope, requiresApproval } from './verify';
 import { generateSecureId, sha256, signJWT } from './crypto';
+import { isKillSwitchActive } from './kill-switch';
 import type {
   AuthorizationRequest,
   AuthorizationResponse,
@@ -101,6 +102,22 @@ export async function authorize(
     }
 
     const claims = verification.claims!;
+
+    // Step 1.5: Emergency Circuit-Breaker ("Kill Switch") Check
+    const tenantId = (claims as any)?.orgId || (claims as any)?.tenantId;
+    const killCheck = isKillSwitchActive({
+      capability: request.capability,
+      agentId: claims.sub,
+      tenantId,
+    });
+    if (killCheck.blocked) {
+      return createDenialResponse(
+        `Emergency circuit breaker active: ${killCheck.matchingOrder?.reason || "Capability frozen by emergency order"}`,
+        'EMERGENCY_KILL_SWITCH_ACTIVE',
+        request,
+        claims
+      );
+    }
 
     // Step 2: Check capability is granted
     if (!hasCapability(claims, request.capability)) {

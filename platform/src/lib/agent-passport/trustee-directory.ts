@@ -26,6 +26,16 @@ export interface TrusteeDocument {
   status: "ACTIVE" | "SUSPENDED" | "REVOKED";
   tenantId?: string;
   certFingerprint?: string;
+  /** Signer mechanism: hardware token, cloud HSM, or legacy keypair */
+  signerType?: "ED25519_RAW" | "WEBAUTHN_FIDO2" | "CLOUD_HSM" | "PKCS11";
+  /** Credential algorithm */
+  algorithm?: "Ed25519" | "ES256" | "RS256";
+  /** WebAuthn / FIDO2 credential identifier */
+  credentialId?: string;
+  /** Cloud HSM / KMS Key ARN */
+  hsmKeyArn?: string;
+  /** Whether biometric/PIN user verification (UV flag) is mandatory */
+  requireUserVerification?: boolean;
 }
 
 // In-memory trustee directory

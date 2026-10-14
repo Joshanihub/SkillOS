@@ -7,6 +7,8 @@ import {
   type WorkloadClass,
   WORKLOAD_SLOS,
 } from "@/lib/benchmark/webgpu-workload-benchmark";
+import KillSwitchConsole from "./_components/KillSwitchConsole";
+import ConsortiumPolicyEditor from "./_components/ConsortiumPolicyEditor";
 import styles from "../Admin.module.css";
 
 export default function AdminSecurityPage() {
@@ -182,6 +184,12 @@ export default function AdminSecurityPage() {
           </div>
         )}
       </section>
+
+      {/* Consortium Multi-Signature Governance Console */}
+      <KillSwitchConsole />
+
+      {/* Consortium Policy & Trustee Quorum Editor */}
+      <ConsortiumPolicyEditor />
     </div>
   );
 }

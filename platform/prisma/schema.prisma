@@ -1725,3 +1725,47 @@ model UserSectionView {
   @@index([section])
   @@map("user_section_views")
 }
+
+// ── Consortium Kill-Switch Governance (Phase 10-B) ───────────────────────────
+// Persists tenant-specific M-of-N quorum parameters so they survive server
+// restarts and are consistent across all replicas in multi-region deployments.
+
+model ConsortiumPolicy {
+  id                          String   @id @default(cuid())
+  consortiumId                String   @unique
+  name                        String
+  activationThreshold         Int      @default(2)
+  deactivationThreshold       Int      @default(2)
+  totalTrustees               Int      @default(3)
+  activationWindowSeconds     Int      @default(3600)
+  deactivationWindowSeconds   Int      @default(3600)
+  deactivationTimelockSeconds Int      @default(0)
+  updatedBy                   String
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  trustees ConsortiumTrustee[]
+
+  @@index([consortiumId])
+  @@map("consortium_policies")
+}
+
+model ConsortiumTrustee {
+  id              String   @id @default(cuid())
+  consortiumId    String
+  policy          ConsortiumPolicy @relation(fields: [consortiumId], references: [consortiumId], onDelete: Cascade)
+  did             String
+  name            String
+  role            String
+  publicKeyHex    String
+  certFingerprint String?
+  contactEmail    String?
+  expiresAt       BigInt
+  status          String   @default("ACTIVE")
+  enrolledAt      DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([consortiumId, did])
+  @@index([consortiumId, status])
+  @@map("consortium_trustees")
+}
