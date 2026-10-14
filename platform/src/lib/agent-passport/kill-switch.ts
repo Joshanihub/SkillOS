@@ -59,6 +59,7 @@ export interface KillSwitchDeactivationProposal {
   status: "PENDING_CONSENSUS" | "APPROVED" | "REJECTED" | "EXPIRED";
   timelockExpiry?: number;
   requireQuantumResistance?: boolean;
+  pqcSunsetEpoch?: number;
 }
 
 export interface KillSwitchOrder {
@@ -83,6 +84,7 @@ export interface KillSwitchOrder {
   requireHardwareSigners?: boolean;
   requireQuantumResistance?: boolean;
   quantumPosture?: "CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT";
+  pqcSunsetEpoch?: number;
 
   // Deactivation Consensus & Timelock
   deactivationProposal?: KillSwitchDeactivationProposal;
@@ -270,6 +272,7 @@ export async function proposeKillSwitchConsensus(params: {
     requireHardwareSigners: quorum.requireHardwareSigners,
     requireQuantumResistance: quorum.requireQuantumResistance,
     quantumPosture: quorum.quantumPosture,
+    pqcSunsetEpoch: quorum.pqcSunsetEpoch,
   };
 
   activeOrders.set(orderId, order);
@@ -382,6 +385,7 @@ export async function submitKillSwitchConsensusVote(params: {
       : null,
     requireHardwareSigners: order.requireHardwareSigners,
     requireQuantumResistance: order.requireQuantumResistance,
+    pqcSunsetEpoch: order.pqcSunsetEpoch,
   });
 
   if (!verification.valid) {
@@ -622,6 +626,7 @@ export async function proposeKillSwitchDeactivation(params: {
       ? timestamp + order.deactivationTimelockSeconds * 1000
       : undefined,
     requireQuantumResistance: deactQuorum.requireQuantumResistance,
+    pqcSunsetEpoch: deactQuorum.pqcSunsetEpoch,
   };
 
   order.deactivationProposal = proposal;
@@ -731,6 +736,7 @@ export async function submitDeactivationConsensusVote(params: {
       : null,
     requireHardwareSigners: order.requireHardwareSigners,
     requireQuantumResistance: proposal.requireQuantumResistance ?? order.requireQuantumResistance,
+    pqcSunsetEpoch: proposal.pqcSunsetEpoch ?? order.pqcSunsetEpoch,
   });
 
   if (!verification.valid) {

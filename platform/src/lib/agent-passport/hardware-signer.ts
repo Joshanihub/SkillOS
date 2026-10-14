@@ -106,6 +106,8 @@ export interface VerificationResult {
   pqcAlgorithm?: PqcAlgorithm;
   casBacked?: boolean;
   casUri?: string;
+  sunsetEpochElapsed?: boolean;
+  pqcSunsetEpoch?: number;
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
@@ -496,6 +498,7 @@ export async function verifyTrusteeSignatureProof(params: {
   trusteeDoc?: TrusteeDocument | null;
   requireHardwareSigners?: boolean;
   requireQuantumResistance?: boolean;
+  pqcSunsetEpoch?: number;
 }): Promise<VerificationResult> {
   const {
     canonicalPayload,
@@ -504,7 +507,12 @@ export async function verifyTrusteeSignatureProof(params: {
     trusteeDoc,
     requireHardwareSigners = false,
     requireQuantumResistance = false,
+    pqcSunsetEpoch,
   } = params;
+
+  const now = Date.now();
+  const isPastSunsetEpoch = Boolean(pqcSunsetEpoch && pqcSunsetEpoch > 0 && now >= pqcSunsetEpoch * 1000);
+  const effectiveQuantumResistance = requireQuantumResistance || isPastSunsetEpoch;
 
   let activeSignature = signature;
   let casBacked = false;
@@ -546,13 +554,17 @@ export async function verifyTrusteeSignatureProof(params: {
 
   // ── Legacy / Raw Hex Path ──────────────────────────────────────────────────
   if (!proof) {
-    if (requireQuantumResistance) {
+    if (effectiveQuantumResistance) {
       return {
         valid: false,
         signerType: "ED25519_RAW",
-        reason: "Consortium policy mandates post-quantum cryptographic resistance (FIPS 204 ML-DSA or Hybrid Dual-Signatures). Raw classical software keys are prohibited.",
+        reason: isPastSunsetEpoch
+          ? `Consortium PQC sunset epoch (${new Date(pqcSunsetEpoch! * 1000).toISOString()}) has elapsed. Classical software keys are permanently sunset and rejected.`
+          : "Consortium policy mandates post-quantum cryptographic resistance (FIPS 204 ML-DSA or Hybrid Dual-Signatures). Raw classical software keys are prohibited.",
         hardwareBacked: false,
         quantumSafe: false,
+        sunsetEpochElapsed: isPastSunsetEpoch,
+        pqcSunsetEpoch,
         casBacked,
         casUri,
       };
@@ -565,6 +577,8 @@ export async function verifyTrusteeSignatureProof(params: {
         reason: "Consortium policy mandates hardware-bound credentials (FIDO2 or Cloud HSM). Software keys are prohibited.",
         hardwareBacked: false,
         quantumSafe: false,
+        sunsetEpochElapsed: isPastSunsetEpoch,
+        pqcSunsetEpoch,
         casBacked,
         casUri,
       };
@@ -580,6 +594,8 @@ export async function verifyTrusteeSignatureProof(params: {
         signerType: "ED25519_RAW",
         hardwareBacked: false,
         quantumSafe: false,
+        sunsetEpochElapsed: isPastSunsetEpoch,
+        pqcSunsetEpoch,
         casBacked,
         casUri,
       };
@@ -592,6 +608,8 @@ export async function verifyTrusteeSignatureProof(params: {
       reason: isValid ? undefined : "Raw Ed25519 signature verification failed",
       hardwareBacked: false,
       quantumSafe: false,
+      sunsetEpochElapsed: isPastSunsetEpoch,
+      pqcSunsetEpoch,
       casBacked,
       casUri,
     };
@@ -603,15 +621,19 @@ export async function verifyTrusteeSignatureProof(params: {
   }
 
   // ── Quantum Resistance Enforcement Check ────────────────────────────────────
-  if (requireQuantumResistance) {
+  if (effectiveQuantumResistance) {
     const isPqc = proof.signerType === "PQC_MLDSA" || proof.signerType === "HYBRID_COMPOSITE" || Boolean(proof.pqc);
     if (!isPqc) {
       return {
         valid: false,
         signerType: proof.signerType,
-        reason: "Consortium policy mandates post-quantum cryptographic resistance (FIPS 204 ML-DSA or Hybrid Dual-Signatures). Classical-only credentials are prohibited.",
+        reason: isPastSunsetEpoch
+          ? `Consortium PQC sunset epoch (${new Date(pqcSunsetEpoch! * 1000).toISOString()}) has elapsed. Classical tokens lacking ML-DSA proofs are permanently sunset and rejected.`
+          : "Consortium policy mandates post-quantum cryptographic resistance (FIPS 204 ML-DSA or Hybrid Dual-Signatures). Classical-only credentials are prohibited.",
         hardwareBacked: proof.signerType === "WEBAUTHN_FIDO2" || proof.signerType === "CLOUD_HSM",
         quantumSafe: false,
+        sunsetEpochElapsed: isPastSunsetEpoch,
+        pqcSunsetEpoch,
       };
     }
   }
@@ -702,6 +724,8 @@ export async function verifyTrusteeSignatureProof(params: {
 
   return {
     ...result,
+    sunsetEpochElapsed: isPastSunsetEpoch,
+    pqcSunsetEpoch,
     casBacked: result.casBacked ?? casBacked,
     casUri: result.casUri ?? casUri,
   };

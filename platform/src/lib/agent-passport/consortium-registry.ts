@@ -134,6 +134,21 @@ export interface ConsortiumPolicy {
    */
   casThresholdBytes?: number;
 
+  /**
+   * Post-Quantum Cryptography Sunset Epoch (Unix timestamp in seconds).
+   * Once Date.now() >= pqcSunsetEpoch * 1000, all classical signatures (Ed25519, ES256)
+   * and classical hardware tokens lacking ML-DSA proofs are strictly rejected regardless
+   * of the requireQuantumResistance setting, forcing strict quantum resistance across the tenant.
+   * 0 = unset / no scheduled sunset.
+   */
+  pqcSunsetEpoch?: number;
+
+  /**
+   * Grace period in seconds before the sunset epoch during which migration warnings
+   * and proactive audit log alerts are triggered. Default: 2592000 (30 days).
+   */
+  pqcSunsetGracePeriodSeconds?: number;
+
   /** Unix seconds when this policy was last updated */
   updatedAt: number;
   /** Admin identifier who last modified the policy */
@@ -174,6 +189,8 @@ export const DEFAULT_CONSORTIUM_POLICY: Readonly<ConsortiumPolicy> = Object.free
   requireQuantumResistance: false,
   autoOffloadCasSignatures: true,
   casThresholdBytes: 512,
+  pqcSunsetEpoch: 0,
+  pqcSunsetGracePeriodSeconds: 2592000,
   updatedAt: 0,
   updatedBy: "system",
 });
@@ -484,6 +501,7 @@ export function getActivationQuorum(consortiumId?: string): {
   minimumPqcParameterSet?: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
   autoOffloadCasSignatures: boolean;
   casThresholdBytes: number;
+  pqcSunsetEpoch: number;
 } {
   const policy = getEffectivePolicy(consortiumId ?? "__global__");
   return {
@@ -496,6 +514,7 @@ export function getActivationQuorum(consortiumId?: string): {
     minimumPqcParameterSet: policy.minimumPqcParameterSet,
     autoOffloadCasSignatures: policy.autoOffloadCasSignatures ?? true,
     casThresholdBytes: policy.casThresholdBytes ?? 512,
+    pqcSunsetEpoch: policy.pqcSunsetEpoch ?? 0,
   };
 }
 
@@ -513,6 +532,7 @@ export function getDeactivationQuorum(consortiumId?: string): {
   minimumPqcParameterSet?: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
   autoOffloadCasSignatures: boolean;
   casThresholdBytes: number;
+  pqcSunsetEpoch: number;
 } {
   const policy = getEffectivePolicy(consortiumId ?? "__global__");
   return {
@@ -526,6 +546,7 @@ export function getDeactivationQuorum(consortiumId?: string): {
     minimumPqcParameterSet: policy.minimumPqcParameterSet,
     autoOffloadCasSignatures: policy.autoOffloadCasSignatures ?? true,
     casThresholdBytes: policy.casThresholdBytes ?? 512,
+    pqcSunsetEpoch: policy.pqcSunsetEpoch ?? 0,
   };
 }
 

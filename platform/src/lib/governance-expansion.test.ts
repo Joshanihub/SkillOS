@@ -1579,3 +1579,159 @@ test("[cas-kill-switch] submitKillSwitchConsensusVote transparently offloads lar
   resetKillSwitchOrdersForTesting();
   resetConsortiumRegistryForTesting();
 });
+
+// ─── 10. Post-Quantum Cryptography Sunset Epoch & Migration Timetable Tests ─
+
+test("[pqc-sunset] Future sunset epoch permits classical signatures while tracking sunset metadata", async () => {
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+
+  // Sunset scheduled 1 year in the future
+  const futureSunsetEpoch = Math.floor(Date.now() / 1000) + 31536000;
+
+  await setConsortiumPolicy({
+    consortiumId: "consortium-future-sunset",
+    name: "Future Sunset Consortium",
+    activationThreshold: 2,
+    deactivationThreshold: 2,
+    totalTrustees: 3,
+    trusteeDids: [],
+    activationWindowSeconds: 3600,
+    deactivationWindowSeconds: 3600,
+    deactivationTimelockSeconds: 0,
+    requireQuantumResistance: false,
+    pqcSunsetEpoch: futureSunsetEpoch,
+    updatedAt: 0,
+    updatedBy: "admin",
+  });
+
+  const order = await proposeKillSwitchConsensus({
+    scope: "GLOBAL",
+    target: "*",
+    reason: "Future PQC Sunset Test",
+    initiatedBy: "security_director@consortium.org",
+    consortiumId: "consortium-future-sunset",
+  });
+
+  assert.equal(order.pqcSunsetEpoch, futureSunsetEpoch);
+
+  const keyPair = await generateKeyPair("t_classical");
+  const payload = serializeKillSwitchPayload({
+    orderId: order.orderId,
+    scope: order.scope,
+    target: order.target,
+    reason: order.reason,
+    createdAt: order.activatedAt,
+  });
+  const sig = await signPayload(payload, keyPair.privateKey);
+
+  // Voting with classical signature should succeed because sunset epoch is in the future
+  const voteResult = await submitKillSwitchConsensusVote({
+    orderId: order.orderId,
+    trusteeId: "t_classical",
+    signature: sig,
+    publicKey: Buffer.from(keyPair.publicKey).toString("hex"),
+  });
+
+  assert.equal(voteResult.order.signatures?.length, 2);
+  const recorded = voteResult.order.signatures?.find((s) => s.trusteeId === "t_classical");
+  assert.ok(recorded);
+
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+});
+
+test("[pqc-sunset] Elapsed sunset epoch strictly rejects classical software signatures even if requireQuantumResistance is false", async () => {
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+
+  // Sunset epoch set in the past (e.g. yesterday)
+  const elapsedSunsetEpoch = Math.floor(Date.now() / 1000) - 86400;
+
+  await setConsortiumPolicy({
+    consortiumId: "consortium-sunset-elapsed",
+    name: "Sunset Elapsed Consortium",
+    activationThreshold: 2,
+    deactivationThreshold: 2,
+    totalTrustees: 3,
+    trusteeDids: [],
+    activationWindowSeconds: 3600,
+    deactivationWindowSeconds: 3600,
+    deactivationTimelockSeconds: 0,
+    requireQuantumResistance: false, // policy still says false, but sunset has elapsed!
+    pqcSunsetEpoch: elapsedSunsetEpoch,
+    updatedAt: 0,
+    updatedBy: "admin",
+  });
+
+  const order = await proposeKillSwitchConsensus({
+    scope: "GLOBAL",
+    target: "*",
+    reason: "Elapsed PQC Sunset Enforcement Test",
+    initiatedBy: "security_director@consortium.org",
+    consortiumId: "consortium-sunset-elapsed",
+  });
+
+  assert.equal(order.pqcSunsetEpoch, elapsedSunsetEpoch);
+
+  const keyPair = await generateKeyPair("t_classical_legacy");
+  const payload = serializeKillSwitchPayload({
+    orderId: order.orderId,
+    scope: order.scope,
+    target: order.target,
+    reason: order.reason,
+    createdAt: order.activatedAt,
+  });
+  const sig = await signPayload(payload, keyPair.privateKey);
+
+  // Attempting to submit classical software signature must be rejected due to elapsed sunset epoch
+  await assert.rejects(
+    async () => {
+      await submitKillSwitchConsensusVote({
+        orderId: order.orderId,
+        trusteeId: "t_classical_legacy",
+        signature: sig,
+        publicKey: Buffer.from(keyPair.publicKey).toString("hex"),
+      });
+    },
+    (err: Error) => {
+      return (
+        err.message.includes("Consortium PQC sunset epoch") &&
+        err.message.includes("has elapsed")
+      );
+    }
+  );
+
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+});
+
+test("[pqc-sunset] Elapsed sunset epoch strictly rejects classical hardware tokens lacking ML-DSA dual proofs", async () => {
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+
+  const elapsedSunsetEpoch = Math.floor(Date.now() / 1000) - 3600;
+
+  const mockPayload = "CANONICAL_KILL_SWITCH_PAYLOAD_TEST_SUNSET";
+  const webAuthnProof = await createMockWebAuthnAssertion({
+    canonicalPayload: mockPayload,
+    userPresent: true,
+    userVerified: true,
+  });
+
+  // Verify directly with elapsed sunset epoch
+  const result = await verifyTrusteeSignatureProof({
+    canonicalPayload: mockPayload,
+    signature: webAuthnProof.proof,
+    pqcSunsetEpoch: elapsedSunsetEpoch,
+  });
+
+  assert.equal(result.valid, false, "Classical FIDO2 token without ML-DSA dual signature must fail after sunset");
+  assert.equal(result.sunsetEpochElapsed, true);
+  assert.ok(result.reason?.includes("Consortium PQC sunset epoch"));
+  assert.ok(result.reason?.includes("permanently sunset and rejected"));
+
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+});
+

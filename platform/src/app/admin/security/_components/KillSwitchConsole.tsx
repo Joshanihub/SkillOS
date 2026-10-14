@@ -47,6 +47,7 @@ interface KillSwitchOrder {
   requireHardwareSigners?: boolean;
   requireQuantumResistance?: boolean;
   quantumPosture?: string;
+  pqcSunsetEpoch?: number;
 }
 
 export default function KillSwitchConsole() {
@@ -454,6 +455,27 @@ export default function KillSwitchConsole() {
                       title="High-density Content Addressable Storage (CAS) digest reference"
                     >
                       CAS (32B Ref)
+                    </span>
+                  )}
+                  {Boolean(o.pqcSunsetEpoch && o.pqcSunsetEpoch > 0) && (
+                    <span
+                      style={{
+                        fontSize: "0.65rem",
+                        fontWeight: 700,
+                        padding: "2px 6px",
+                        borderRadius: "4px",
+                        background:
+                          Date.now() >= o.pqcSunsetEpoch! * 1000
+                            ? "rgba(239, 68, 68, 0.2)"
+                            : "rgba(234, 179, 8, 0.2)",
+                        color:
+                          Date.now() >= o.pqcSunsetEpoch! * 1000 ? "#f87171" : "#facc15",
+                      }}
+                      title={`PQC Sunset Epoch: ${new Date(o.pqcSunsetEpoch! * 1000).toISOString()}`}
+                    >
+                      {Date.now() >= o.pqcSunsetEpoch! * 1000
+                        ? "PQC SUNSET ELAPSED"
+                        : "PQC SUNSET SCHEDULED"}
                     </span>
                   )}
                   <span style={{ fontWeight: 600, fontSize: "0.9rem" }}>{o.scope}: {o.target}</span>
