@@ -191,6 +191,9 @@ validation/
 
 ### Agent Task Artifacts (never commit) ###
 # Task workflow artifacts - ephemeral planning/context files created during workflow execution
+# Root-level and any sub-package level .agents directories (covers platform/.agents/, runtime/.agents/, etc.)
+.agents/
+**/.agents/
 .agents/tasks/
 .agents/tasks/**/*
 
@@ -201,4 +204,20 @@ validation/
 **/SUMMARY.md
 **/task-*.md
 **/workflow-*.md
+
+### Registry & Runtime Archive Tiers (generated cold-ledger outputs) ###
+# Archive tier directories are machine-generated — never commit directly
+registry/archive/
+runtime/registry/archive/
+**/registry/archive/
+
+### CLI Build Outputs ###
+cli/dist/
+cli/build/
+cli/*.tgz
+cli/**/*.tgz
+
+### VS Code workspace (per-machine — not shared) ###
+.vscode/
+!.vscode/extensions.json
 
