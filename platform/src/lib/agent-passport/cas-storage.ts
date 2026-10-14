@@ -18,6 +18,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { pushToCloudTier, fetchFromCloudTier } from "./cas-cloud-adapters";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -42,6 +43,11 @@ export interface CasStorageOptions {
   hashAlgorithm?: "sha256" | "sha3-256";
   contentType?: string;
   casStorageDir?: string;
+  /**
+   * If false, skips Tier-3 cloud push after Tier-2 write.
+   * Default: true (push to cloud adapter if one is configured).
+   */
+  cloudPush?: boolean;
 }
 
 // ── In-Memory Cache (Tier 1) ──────────────────────────────────────────────────
@@ -146,6 +152,16 @@ export async function putCasBlob(
     console.warn(`[CAS] Warning: failed to persist blob to disk:`, err);
   }
 
+  // 3. Tier 3: Cloud Adapter (non-blocking, best-effort, idempotent)
+  // Fire-and-forget: Tier-2 is the durable layer; cloud is warm backup.
+  if (options?.cloudPush !== false) {
+    void pushToCloudTier(digestHex, buffer, {
+      casUri: uri,
+      contentType: options?.contentType ?? "application/octet-stream",
+      byteSize: buffer.length,
+    });
+  }
+
   return {
     uri,
     casUri: uri,
@@ -179,11 +195,24 @@ export async function getCasBlob(
     const filePath = path.join(storageDir, `${digest}.blob`);
     try {
       buffer = await fs.readFile(filePath);
-      // Populate memory cache
+      // Populate memory cache on Tier-2 hit
       memoryCasCache.set(uri, buffer);
       memoryCasCache.set(digest, buffer);
     } catch {
-      throw new Error(`CAS Blob Not Found: "${uriOrDigest}" does not exist in content-addressable storage.`);
+      // 3. Tier 3: Cloud Adapter fallback on Tier-1 and Tier-2 miss
+      const cloudBuffer = await fetchFromCloudTier(uriOrDigest);
+      if (cloudBuffer) {
+        // Backfill Tier-1 and Tier-2 for future reads
+        memoryCasCache.set(uri, cloudBuffer);
+        memoryCasCache.set(digest, cloudBuffer);
+        try {
+          await ensureCasDir(storageDir);
+          await fs.writeFile(filePath, cloudBuffer);
+        } catch { /* Tier-2 backfill is best-effort */ }
+        buffer = cloudBuffer;
+      } else {
+        throw new Error(`CAS Blob Not Found: "${uriOrDigest}" does not exist in Tier-1 (memory), Tier-2 (disk), or Tier-3 (cloud).`);
+      }
     }
   }
 

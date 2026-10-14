@@ -1735,3 +1735,1087 @@ test("[pqc-sunset] Elapsed sunset epoch strictly rejects classical hardware toke
   resetConsortiumRegistryForTesting();
 });
 
+// ─── Phase 12: CAS Cloud Adapters, QR Merkle & Model Provenance Batch ────────
+
+import {
+  InMemoryCasAdapter,
+  registerCasCloudAdapter,
+  getCasCloudAdapter,
+  pushToCloudTier,
+  fetchFromCloudTier,
+  resetCasCloudAdaptersForTesting,
+  listRegisteredAdapters,
+  CasCloudBlobNotFoundError,
+} from "./agent-passport/cas-cloud-adapters";
+import {
+  batchAnchorCertifications,
+  verifyModelBatchCheckpoint,
+  certifyCustomModel,
+  listCertifiedModels,
+  type ModelProvanceBatchCheckpoint,
+} from "./agent-passport/model-provenance";
+
+test("[cas-cloud] NullAdapter is default when no adapter registered", async () => {
+  resetCasCloudAdaptersForTesting();
+  const a = getCasCloudAdapter();
+  assert.equal(a.driverName, "NullAdapter");
+  assert.equal(await a.put("x", Buffer.from("x")), "null://");
+  assert.equal(await a.has("x"), false);
+  assert.deepEqual(await a.list(), []);
+  resetCasCloudAdaptersForTesting();
+});
+
+test("[cas-cloud] NullAdapter get throws CasCloudBlobNotFoundError", async () => {
+  resetCasCloudAdaptersForTesting();
+  await assert.rejects(
+    () => getCasCloudAdapter().get("miss"),
+    (e: unknown) => e instanceof CasCloudBlobNotFoundError
+  );
+  resetCasCloudAdaptersForTesting();
+});
+
+test("[cas-cloud] InMemoryCasAdapter put/get/has/list round-trip", async () => {
+  const a = new InMemoryCasAdapter();
+  const d = Buffer.from("cas cloud test");
+  await a.put("d1", d);
+  assert.deepEqual(await a.get("d1"), d);
+  assert.equal(await a.has("d1"), true);
+  assert.equal(await a.has("missing"), false);
+  assert.equal(a.size, 1);
+});
+
+test("[cas-cloud] InMemoryCasAdapter list filters by prefix", async () => {
+  const a = new InMemoryCasAdapter();
+  await a.put("aa1", Buffer.from("1")); await a.put("aa2", Buffer.from("2")); await a.put("bb1", Buffer.from("3"));
+  assert.equal((await a.list("aa")).length, 2);
+  assert.equal((await a.list("bb")).length, 1);
+  assert.equal((await a.list()).length, 3);
+});
+
+test("[cas-cloud] InMemoryCasAdapter throws on missing key", async () => {
+  const a = new InMemoryCasAdapter();
+  await assert.rejects(
+    () => a.get("nope"),
+    (e: unknown) => e instanceof CasCloudBlobNotFoundError
+  );
+});
+
+test("[cas-cloud] registerCasCloudAdapter activates adapter", () => {
+  resetCasCloudAdaptersForTesting();
+  const a = new InMemoryCasAdapter();
+  registerCasCloudAdapter("t1", a, true);
+  assert.equal(getCasCloudAdapter().driverName, "InMemory");
+  assert.ok(listRegisteredAdapters().includes("t1"));
+  resetCasCloudAdaptersForTesting();
+});
+
+test("[cas-cloud] pushToCloudTier is idempotent via has()", async () => {
+  resetCasCloudAdaptersForTesting();
+  const a = new InMemoryCasAdapter();
+  registerCasCloudAdapter("pt", a, true);
+  const data = Buffer.from("push idempotent");
+  const { createHash } = await import("node:crypto");
+  const digest = createHash("sha256").update(data).digest("hex");
+  await pushToCloudTier(digest, data);
+  await pushToCloudTier(digest, data);
+  assert.equal(a.size, 1, "Idempotent: only 1 blob despite 2 pushes");
+  resetCasCloudAdaptersForTesting();
+});
+
+test("[cas-cloud] fetchFromCloudTier retrieves by CAS URI", async () => {
+  resetCasCloudAdaptersForTesting();
+  const a = new InMemoryCasAdapter();
+  registerCasCloudAdapter("ft", a, true);
+  const data = Buffer.from("fetch test");
+  const { createHash } = await import("node:crypto");
+  const d = createHash("sha256").update(data).digest("hex");
+  await a.put(d, data);
+  const got = await fetchFromCloudTier(`cas://sha256:${d}`);
+  assert.deepEqual(got, data);
+  resetCasCloudAdaptersForTesting();
+});
+
+test("[cas-cloud] fetchFromCloudTier returns null on miss (never throws)", async () => {
+  resetCasCloudAdaptersForTesting();
+  const a = new InMemoryCasAdapter();
+  registerCasCloudAdapter("mn", a, true);
+  assert.equal(await fetchFromCloudTier("cas://sha256:" + "0".repeat(64)), null);
+  resetCasCloudAdaptersForTesting();
+});
+
+test("[cas-cloud] pushToCloudTier success:true with NullAdapter (no-op)", async () => {
+  resetCasCloudAdaptersForTesting();
+  const r = await pushToCloudTier("d", Buffer.from("x"));
+  assert.equal(r.success, true); assert.equal(r.url, undefined);
+  resetCasCloudAdaptersForTesting();
+});
+
+test("[cold-ledger-qr] QR root differs from classical SHA-256 for same leaves", () => {
+  const l = ["alice", "bob", "charlie", "diana"];
+  const cl = computeMerkleRoot(l);
+  const qr = computeQuantumResistantMerkleRoot(l, "sha3-256");
+  const sk = computeQuantumResistantMerkleRoot(l, "shake256");
+  assert.notEqual(cl, qr); assert.notEqual(cl, sk); assert.notEqual(qr, sk);
+});
+
+test("[cold-ledger-qr] QR Merkle root is deterministic", () => {
+  const l = ["x", "y", "z"];
+  assert.equal(
+    computeQuantumResistantMerkleRoot(l, "sha3-256"),
+    computeQuantumResistantMerkleRoot(l, "sha3-256")
+  );
+});
+
+test("[cold-ledger-qr] QR root changes when leaf order changes", () => {
+  assert.notEqual(
+    computeQuantumResistantMerkleRoot(["a", "b"], "sha3-256"),
+    computeQuantumResistantMerkleRoot(["b", "a"], "sha3-256")
+  );
+});
+
+test("[cold-ledger-qr] QR inclusion proof verifies genuine and rejects tampered leaves", () => {
+  const l = ["n0", "n1", "n2", "n3", "n4"];
+  const root = computeQuantumResistantMerkleRoot(l, "sha3-256");
+  for (let i = 0; i < l.length; i++) {
+    const p = computeQuantumResistantMerkleProof(l, i, "sha3-256");
+    assert.equal(verifyQuantumResistantMerkleProof(l[i], p, root, "sha3-256"), true);
+    assert.equal(verifyQuantumResistantMerkleProof("bad", p, root, "sha3-256"), false);
+  }
+});
+
+test("[cold-ledger-qr] SHAKE-256 proof verifies correctly", () => {
+  const l = ["s0", "s1", "s2"];
+  const root = computeQuantumResistantMerkleRoot(l, "shake256");
+  const p = computeQuantumResistantMerkleProof(l, 1, "shake256");
+  assert.equal(verifyQuantumResistantMerkleProof(l[1], p, root, "shake256"), true);
+  assert.equal(verifyQuantumResistantMerkleProof("bad", p, root, "shake256"), false);
+});
+
+test("[cold-ledger-qr] Algorithm mismatch in verification produces false", () => {
+  const l = ["a", "b", "c"];
+  const root = computeQuantumResistantMerkleRoot(l, "sha3-256");
+  const p = computeQuantumResistantMerkleProof(l, 0, "sha3-256");
+  assert.equal(verifyQuantumResistantMerkleProof(l[0], p, root, "shake256"), false);
+});
+
+test("[cold-ledger-qr] Empty leaf array gives deterministic non-empty QR root", () => {
+  const r1 = computeQuantumResistantMerkleRoot([], "sha3-256");
+  assert.ok(r1.length > 0);
+  assert.equal(r1, computeQuantumResistantMerkleRoot([], "sha3-256"));
+});
+
+test("[cold-ledger-qr] Single-leaf QR root equals the leaf itself", () => {
+  assert.equal(computeQuantumResistantMerkleRoot(["only"], "sha3-256"), "only");
+});
+
+test("[model-batch] rejects empty modelIds", async () => {
+  await assert.rejects(
+    () => batchAnchorCertifications([]),
+    (e: unknown) => (e as Error).message.includes("modelIds must be non-empty")
+  );
+});
+
+test("[model-batch] rejects uncertified model", async () => {
+  await assert.rejects(
+    () => batchAnchorCertifications(["ghost-xyz"]),
+    (e: unknown) => (e as Error).message.includes("not certified")
+  );
+});
+
+test("[model-batch] anchors certified models and returns valid checkpoint", async () => {
+  clearCasMemoryCacheForTesting();
+  const cp = await batchAnchorCertifications(
+    ["claude-3-7-sonnet-20250219", "gemini-3.8-flash"], { cloudPush: false }
+  );
+  assert.ok(cp.batchId.startsWith("provenance_batch_"));
+  assert.equal(cp.modelCount, 2);
+  assert.equal(cp.merkleHashAlgorithm, "sha3-256");
+  assert.ok(cp.casUri.startsWith("cas://"));
+  assert.equal(cp.casDigest.length, 64);
+  assert.ok(cp.merkleRoot.length > 0);
+  clearCasMemoryCacheForTesting();
+});
+
+test("[model-batch] Merkle root matches manual computation", async () => {
+  clearCasMemoryCacheForTesting();
+  const { createHash } = await import("node:crypto");
+  const ids = ["claude-3-7-sonnet-20250219"];
+  const leaves = listCertifiedModels().filter(m => ids.includes(m.modelId))
+    .map(m => createHash("sha3-256").update(`${m.modelId}:${m.checkpointDigest}:${m.certifiedAt}`).digest("hex"));
+  const expected = computeQuantumResistantMerkleRoot(leaves, "sha3-256");
+  const cp = await batchAnchorCertifications(ids, { cloudPush: false });
+  assert.equal(cp.merkleRoot, expected);
+  clearCasMemoryCacheForTesting();
+});
+
+test("[model-batch] verifyModelBatchCheckpoint passes for untampered registry", async () => {
+  clearCasMemoryCacheForTesting();
+  const cp = await batchAnchorCertifications(
+    ["claude-3-7-sonnet-20250219", "gemini-3.8-flash"], { cloudPush: false }
+  );
+  const r = await verifyModelBatchCheckpoint(cp);
+  assert.equal(r.valid, true); assert.equal(r.reason, undefined);
+  clearCasMemoryCacheForTesting();
+});
+
+test("[model-batch] verifyModelBatchCheckpoint fails for unknown model in checkpoint", async () => {
+  clearCasMemoryCacheForTesting();
+  const cp = await batchAnchorCertifications(["claude-3-7-sonnet-20250219"], { cloudPush: false });
+  const r = await verifyModelBatchCheckpoint({ ...cp, modelIds: ["ghost-model"] } as ModelProvanceBatchCheckpoint);
+  assert.equal(r.valid, false);
+  assert.ok(r.reason?.includes("no longer in the certified registry"));
+  clearCasMemoryCacheForTesting();
+});
+
+test("[model-batch] verifyModelBatchCheckpoint detects tampered Merkle root", async () => {
+  clearCasMemoryCacheForTesting();
+  const cp = await batchAnchorCertifications(
+    ["claude-3-7-sonnet-20250219", "gemini-3.8-flash"], { cloudPush: false }
+  );
+  const r = await verifyModelBatchCheckpoint({ ...cp, merkleRoot: "0".repeat(64) } as ModelProvanceBatchCheckpoint);
+  assert.equal(r.valid, false);
+  assert.ok(r.reason?.includes("Merkle root mismatch"));
+  clearCasMemoryCacheForTesting();
+});
+
+test("[model-batch] SHAKE-256 produces distinct root and CAS URI from SHA3-256", async () => {
+  clearCasMemoryCacheForTesting();
+  const ids = ["claude-3-7-sonnet-20250219", "gemini-3.8-flash"];
+  const sha3 = await batchAnchorCertifications(ids, { merkleHashAlgorithm: "sha3-256", cloudPush: false });
+  const shake = await batchAnchorCertifications(ids, { merkleHashAlgorithm: "shake256", cloudPush: false });
+  assert.notEqual(sha3.merkleRoot, shake.merkleRoot);
+  assert.notEqual(sha3.casUri, shake.casUri);
+  clearCasMemoryCacheForTesting();
+});
+
+test("[model-batch] CAS blob is retrievable and parseable", async () => {
+  clearCasMemoryCacheForTesting();
+  const cp = await batchAnchorCertifications(["claude-3-7-sonnet-20250219"], { cloudPush: false });
+  const blob = await getCasBlob(cp.casUri);
+  const parsed = JSON.parse(blob.toString("utf8"));
+  assert.equal(parsed.batchId, cp.batchId);
+  assert.equal(parsed.merkleRoot, cp.merkleRoot);
+  assert.ok(Array.isArray(parsed.leafHashes));
+  assert.ok(Array.isArray(parsed.models));
+  clearCasMemoryCacheForTesting();
+});
+
+test("[model-batch] certifyCustomModel + batchAnchorCertifications + verify round-trip", async () => {
+  clearCasMemoryCacheForTesting();
+  await certifyCustomModel({
+    modelId: "p12-enterprise-v1",
+    provider: "internal",
+    checkpointDigest: "a".repeat(64),
+    trainingDatasetDigest: "b".repeat(64),
+    certifier: "SkillOS Board / P12 Test",
+  });
+  const cp = await batchAnchorCertifications(["p12-enterprise-v1"], { cloudPush: false });
+  assert.equal(cp.modelCount, 1);
+  const r = await verifyModelBatchCheckpoint(cp);
+  assert.equal(r.valid, true);
+  clearCasMemoryCacheForTesting();
+});
+
+// ─── Phase 13: CAS Proof Sidecars, PQC Notaries & RFC 6962 Federation ────────
+
+import { createHash } from "node:crypto";
+import { getOrCreateSigningKey } from "./agent-passport/crypto";
+import {
+  buildProofSidecar,
+  getProofFromSidecar,
+  verifyReceiptWithProofSidecar,
+  generateSidecarForChunkFile,
+} from "./agent-passport/cold-ledger";
+import {
+  createTransparencyCheckpoint,
+  verifyTransparencyCheckpoint,
+  computeLogConsistencyProof,
+  verifyLogConsistencyProof,
+  createFederatedTransparencyCheckpoint,
+  verifyFederatedTransparencyCheckpoint,
+} from "./agent-passport/transparency-notary";
+
+test("[proof-sidecar] buildProofSidecar maps all leaves and receipts deterministically", () => {
+  const leaves = [
+    createHash("sha256").update("leaf-1").digest("hex"),
+    createHash("sha256").update("leaf-2").digest("hex"),
+    createHash("sha256").update("leaf-3").digest("hex"),
+    createHash("sha256").update("leaf-4").digest("hex"),
+  ];
+  const receiptIds = ["rec-1", "rec-2", "rec-3", "rec-4"];
+  const root = computeMerkleRoot(leaves);
+
+  const sidecar = buildProofSidecar("chunk-sidecar-1", leaves, receiptIds, root);
+
+  assert.equal(sidecar.chunkId, "chunk-sidecar-1");
+  assert.equal(sidecar.merkleRoot, root);
+  assert.equal(sidecar.recordCount, 4);
+  assert.equal(sidecar.quantumResistant, false);
+  assert.equal(Object.keys(sidecar.proofs).length, 4);
+  assert.equal(sidecar.receiptToLeafHashMap?.["rec-1"], leaves[0]);
+  assert.equal(sidecar.receiptToLeafHashMap?.["rec-4"], leaves[3]);
+});
+
+test("[proof-sidecar] getProofFromSidecar resolves by receiptId and leafHash", async () => {
+  const leaves = [
+    createHash("sha256").update("leaf-a").digest("hex"),
+    createHash("sha256").update("leaf-b").digest("hex"),
+  ];
+  const receiptIds = ["rec-a", "rec-b"];
+  const root = computeMerkleRoot(leaves);
+  const sidecar = buildProofSidecar("chunk-res", leaves, receiptIds, root);
+
+  const proofByLeaf = await getProofFromSidecar(sidecar, { leafHash: leaves[0] });
+  assert.ok(proofByLeaf);
+  assert.equal(proofByLeaf.leafHash, leaves[0]);
+  assert.equal(proofByLeaf.merkleRoot, root);
+
+  const proofByRec = await getProofFromSidecar(sidecar, { receiptId: "rec-b" });
+  assert.ok(proofByRec);
+  assert.equal(proofByRec.leafHash, leaves[1]);
+
+  const missing = await getProofFromSidecar(sidecar, { receiptId: "rec-unknown" });
+  assert.equal(missing, null);
+});
+
+test("[proof-sidecar] verifyReceiptWithProofSidecar verifies inclusion without chunk decompression", async () => {
+  const receipts = [
+    { id: "rc-1", receiptId: "req-1", signature: "sig-1", requestFingerprint: "fp-1" },
+    { id: "rc-2", receiptId: "req-2", signature: "sig-2", requestFingerprint: "fp-2" },
+    { id: "rc-3", receiptId: "req-3", signature: "sig-3", requestFingerprint: "fp-3" },
+  ];
+  const leafHashes = receipts.map((r) =>
+    createHash("sha256").update(`${r.id}:${r.receiptId}:${r.signature}:${r.requestFingerprint}`).digest("hex")
+  );
+  const root = computeMerkleRoot(leafHashes);
+  const sidecar = buildProofSidecar("chunk-fast", leafHashes, receipts.map((r) => r.id), root);
+
+  // Fast verification directly using sidecar object
+  const result = await verifyReceiptWithProofSidecar(sidecar, receipts[1]);
+  assert.equal(result.valid, true);
+  assert.equal(result.leafHash, leafHashes[1]);
+  assert.equal(result.recomputedRoot, root);
+  assert.equal(result.quantumResistant, false);
+});
+
+test("[proof-sidecar] verifyReceiptWithProofSidecar rejects tampered receipt signature or fingerprint", async () => {
+  const receipts = [
+    { id: "rc-1", receiptId: "req-1", signature: "sig-1", requestFingerprint: "fp-1" },
+    { id: "rc-2", receiptId: "req-2", signature: "sig-2", requestFingerprint: "fp-2" },
+  ];
+  const leafHashes = receipts.map((r) =>
+    createHash("sha256").update(`${r.id}:${r.receiptId}:${r.signature}:${r.requestFingerprint}`).digest("hex")
+  );
+  const root = computeMerkleRoot(leafHashes);
+  const sidecar = buildProofSidecar("chunk-tamper", leafHashes, receipts.map((r) => r.id), root);
+
+  // Tampered receipt signature
+  const tampered = { ...receipts[0], signature: "tampered-sig" };
+  const res = await verifyReceiptWithProofSidecar(sidecar, tampered);
+  assert.equal(res.valid, false);
+});
+
+test("[proof-sidecar] quantum-resistant sidecar (SHA3-256 and SHAKE-256) verifies correctly", async () => {
+  const receipts = [
+    { id: "qr-1", receiptId: "r1", signature: "s1", requestFingerprint: "f1" },
+    { id: "qr-2", receiptId: "r2", signature: "s2", requestFingerprint: "f2" },
+    { id: "qr-3", receiptId: "r3", signature: "s3", requestFingerprint: "f3" },
+  ];
+  const leafHashes = receipts.map((r) =>
+    createHash("sha256").update(`${r.id}:${r.receiptId}:${r.signature}:${r.requestFingerprint}`).digest("hex")
+  );
+
+  // SHA3-256
+  const rootSha3 = computeQuantumResistantMerkleRoot(leafHashes, "sha3-256");
+  const sidecarSha3 = buildProofSidecar("chunk-qr-sha3", leafHashes, receipts.map((r) => r.id), rootSha3, {
+    useQuantumResistantMerkle: true,
+    merkleHashAlgorithm: "sha3-256",
+  });
+  const resSha3 = await verifyReceiptWithProofSidecar(sidecarSha3, receipts[0]);
+  assert.equal(resSha3.valid, true);
+  assert.equal(resSha3.quantumResistant, true);
+
+  // SHAKE-256
+  const rootShake = computeQuantumResistantMerkleRoot(leafHashes, "shake256");
+  const sidecarShake = buildProofSidecar("chunk-qr-shake", leafHashes, receipts.map((r) => r.id), rootShake, {
+    useQuantumResistantMerkle: true,
+    merkleHashAlgorithm: "shake256",
+  });
+  const resShake = await verifyReceiptWithProofSidecar(sidecarShake, receipts[2]);
+  assert.equal(resShake.valid, true);
+  assert.equal(resShake.quantumResistant, true);
+});
+
+test("[proof-sidecar] CAS URI round-trip: fetches sidecar from CAS directly", async () => {
+  clearCasMemoryCacheForTesting();
+  const receipts = [
+    { id: "cas-rc-1", receiptId: "c1", signature: "s1", requestFingerprint: "f1" },
+    { id: "cas-rc-2", receiptId: "c2", signature: "s2", requestFingerprint: "f2" },
+  ];
+  const leafHashes = receipts.map((r) =>
+    createHash("sha256").update(`${r.id}:${r.receiptId}:${r.signature}:${r.requestFingerprint}`).digest("hex")
+  );
+  const root = computeMerkleRoot(leafHashes);
+  const sidecar = buildProofSidecar("chunk-cas-sidecar", leafHashes, receipts.map((r) => r.id), root);
+
+  // Store in CAS
+  const ref = await putCasBlob(JSON.stringify(sidecar), { cloudPush: false });
+  assert.ok(ref.uri.startsWith("cas://"));
+
+  // Verify using CAS URI as the source
+  const verifyRes = await verifyReceiptWithProofSidecar(ref.uri, receipts[0]);
+  assert.equal(verifyRes.valid, true);
+  assert.equal(verifyRes.recomputedRoot, root);
+
+  clearCasMemoryCacheForTesting();
+});
+
+test("[notary-pqc] createTransparencyCheckpoint with ML-DSA-65 generates valid post-quantum signature", async () => {
+  clearCasMemoryCacheForTesting();
+  const kp = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+  const cp = await createTransparencyCheckpoint({
+    logId: "test-pqc-log",
+    treeSize: 42,
+    merkleRoot: "0".repeat(64),
+    signatureScheme: "pqc-mldsa-65",
+    mldsaKeyPair: kp,
+    notaryDid: "did:web:notary.skillos.dev",
+    anchorToCas: true,
+  });
+
+  assert.equal(cp.logId, "test-pqc-log");
+  assert.equal(cp.signatureScheme, "pqc-mldsa-65");
+  assert.ok(cp.pqcSignature);
+  assert.equal(cp.pqcPublicKey, kp.publicKeyHex);
+  assert.ok(cp.casUri?.startsWith("cas://"));
+
+  const key = await getOrCreateSigningKey();
+  const isValid = await verifyTransparencyCheckpoint(cp, key.id, {
+    expectedNotaryDid: "did:web:notary.skillos.dev",
+  });
+  assert.equal(isValid, true);
+
+  clearCasMemoryCacheForTesting();
+});
+
+test("[notary-pqc] verifyTransparencyCheckpoint rejects tampered payload or forged key", async () => {
+  const kp = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+  const cp = await createTransparencyCheckpoint({
+    logId: "tamper-log",
+    treeSize: 10,
+    merkleRoot: "a".repeat(64),
+    signatureScheme: "pqc-mldsa-65",
+    mldsaKeyPair: kp,
+    anchorToCas: false,
+  });
+
+  const key = await getOrCreateSigningKey();
+  // Tampered treeSize
+  const tampered = { ...cp, treeSize: 11 };
+  const isValid = await verifyTransparencyCheckpoint(tampered, key.id);
+  assert.equal(isValid, false);
+});
+
+test("[notary-consistency] RFC 6962 consistency proof for m == n returns empty path and matches roots", async () => {
+  const leaves = [
+    createHash("sha256").update("n1").digest("hex"),
+    createHash("sha256").update("n2").digest("hex"),
+    createHash("sha256").update("n3").digest("hex"),
+  ];
+  const proof = await computeLogConsistencyProof(3, 3, leaves, { anchorToCas: false });
+  assert.equal(proof.path.length, 0);
+  assert.equal(proof.firstRoot, proof.secondRoot);
+  assert.equal(verifyLogConsistencyProof(proof), true);
+});
+
+test("[notary-consistency] RFC 6962 consistency proof between size 3 and 7 verifies append-only growth", async () => {
+  clearCasMemoryCacheForTesting();
+  const leaves = Array.from({ length: 8 }, (_, i) =>
+    createHash("sha256").update(`node-${i}`).digest("hex")
+  );
+
+  const proof = await computeLogConsistencyProof(3, 7, leaves, { anchorToCas: true });
+  assert.equal(proof.firstTreeSize, 3);
+  assert.equal(proof.secondTreeSize, 7);
+  assert.ok(proof.path.length > 0);
+  assert.ok(proof.casUri?.startsWith("cas://"));
+
+  const isValid = verifyLogConsistencyProof(proof);
+  assert.equal(isValid, true);
+  clearCasMemoryCacheForTesting();
+});
+
+test("[notary-consistency] verifyLogConsistencyProof detects tampered firstRoot or secondRoot", async () => {
+  const leaves = Array.from({ length: 6 }, (_, i) =>
+    createHash("sha256").update(`entry-${i}`).digest("hex")
+  );
+  const proof = await computeLogConsistencyProof(2, 5, leaves, { anchorToCas: false });
+
+  // Tamper firstRoot
+  const badFirst = { ...proof, firstRoot: "f".repeat(64) };
+  assert.equal(verifyLogConsistencyProof(badFirst), false);
+
+  // Tamper secondRoot
+  const badSecond = { ...proof, secondRoot: "e".repeat(64) };
+  assert.equal(verifyLogConsistencyProof(badSecond), false);
+});
+
+test("[notary-consistency] quantum-resistant consistency proof with SHA3-256", async () => {
+  const leaves = Array.from({ length: 5 }, (_, i) =>
+    createHash("sha3-256").update(`qr-node-${i}`).digest("hex")
+  );
+  const proof = await computeLogConsistencyProof(2, 4, leaves, {
+    algorithm: "sha3-256",
+    anchorToCas: false,
+  });
+  assert.equal(proof.algorithm, "sha3-256");
+  assert.equal(verifyLogConsistencyProof(proof), true);
+});
+
+test("[notary-federation] createFederatedTransparencyCheckpoint aggregates M-of-N sovereign notaries and anchors to CAS", async () => {
+  clearCasMemoryCacheForTesting();
+  const signers = [
+    { notaryDid: "did:web:consortium1.org", signingKeyId: "key-1" },
+    { notaryDid: "did:web:regulator.gov", signingKeyId: "key-2" },
+    { notaryDid: "did:web:cloudprovider.com", signingKeyId: "key-3" },
+  ];
+
+  const fedCheckpoint = await createFederatedTransparencyCheckpoint({
+    logId: "global-federation-log",
+    treeSize: 100,
+    merkleRoot: "7".repeat(64),
+    threshold: 2,
+    signers,
+    anchorToCas: true,
+  });
+
+  assert.equal(fedCheckpoint.threshold, 2);
+  assert.equal(fedCheckpoint.totalNotaries, 3);
+  assert.equal(fedCheckpoint.attestations.length, 3);
+  assert.ok(fedCheckpoint.casUri?.startsWith("cas://"));
+
+  const authorizedRoster = {
+    "did:web:consortium1.org": { signingKeyId: "key-1" },
+    "did:web:regulator.gov": { signingKeyId: "key-2" },
+    "did:web:cloudprovider.com": { signingKeyId: "key-3" },
+  };
+
+  const verifyRes = await verifyFederatedTransparencyCheckpoint(fedCheckpoint, authorizedRoster);
+  assert.equal(verifyRes.valid, true);
+  assert.equal(verifyRes.thresholdMet, true);
+  assert.equal(verifyRes.totalVerified, 3);
+  clearCasMemoryCacheForTesting();
+});
+
+test("[notary-federation] verifyFederatedTransparencyCheckpoint fails when quorum threshold is not met", async () => {
+  const signers = [
+    { notaryDid: "did:web:trustee-a.org", signingKeyId: "key-a" },
+    { notaryDid: "did:web:trustee-b.org", signingKeyId: "key-b" },
+  ];
+
+  const fedCheckpoint = await createFederatedTransparencyCheckpoint({
+    logId: "threshold-test-log",
+    treeSize: 50,
+    merkleRoot: "8".repeat(64),
+    threshold: 2,
+    signers,
+    anchorToCas: false,
+  });
+
+  // Authorized roster only knows trustee-a
+  const incompleteRoster = {
+    "did:web:trustee-a.org": { signingKeyId: "key-a" },
+  };
+
+  const res = await verifyFederatedTransparencyCheckpoint(fedCheckpoint, incompleteRoster);
+  assert.equal(res.valid, false);
+  assert.equal(res.thresholdMet, false);
+  assert.equal(res.totalVerified, 1);
+  assert.ok(res.error?.includes("Quorum not reached"));
+});
+
+test("[notary-federation] supports PQC ML-DSA-65 notary signers within the federation", async () => {
+  clearCasMemoryCacheForTesting();
+  const pqcKp = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+  const signers = [
+    {
+      notaryDid: "did:web:pqc-notary.org",
+      signingKeyId: "key-pqc",
+      scheme: "pqc-mldsa-65" as const,
+      mldsaKeyPair: pqcKp,
+    },
+    {
+      notaryDid: "did:web:classical-notary.org",
+      signingKeyId: "key-classical",
+      scheme: "classical-ed25519" as const,
+    },
+  ];
+
+  const fedCp = await createFederatedTransparencyCheckpoint({
+    logId: "pqc-federation-log",
+    treeSize: 25,
+    merkleRoot: "9".repeat(64),
+    threshold: 2,
+    signers,
+    anchorToCas: true,
+  });
+
+  const roster = {
+    "did:web:pqc-notary.org": { signingKeyId: "key-pqc", pqcPublicKeyHex: pqcKp.publicKeyHex },
+    "did:web:classical-notary.org": { signingKeyId: "key-classical" },
+  };
+
+  const check = await verifyFederatedTransparencyCheckpoint(fedCp, roster);
+  assert.equal(check.valid, true);
+  assert.equal(check.totalVerified, 2);
+  clearCasMemoryCacheForTesting();
+});
+
+// ─── Phase 14: Sharded Proof Sidecars & Non-Revocation Accumulator ───────────
+
+import { buildShardedProofSidecar } from "./agent-passport/cold-ledger";
+import {
+  syncRevocationEpoch,
+  generateNonRevocationProof,
+  verifyNonRevocationProof,
+  revokePassportFast,
+} from "./agent-passport/revocation-mrl";
+
+test("[sharded-sidecar] buildShardedProofSidecar partitions proofs into radix CAS shards", async () => {
+  clearCasMemoryCacheForTesting();
+  const receipts = Array.from({ length: 16 }, (_, i) => ({
+    id: `sharded-rec-${i}`,
+    receiptId: `req-${i}`,
+    signature: `sig-${i}`,
+    requestFingerprint: `fp-${i}`,
+  }));
+
+  const leafHashes = receipts.map((r) =>
+    createHash("sha256").update(`${r.id}:${r.receiptId}:${r.signature}:${r.requestFingerprint}`).digest("hex")
+  );
+  const root = computeMerkleRoot(leafHashes);
+
+  const res = await buildShardedProofSidecar(
+    "chunk-sharded-test",
+    leafHashes,
+    receipts.map((r) => r.id),
+    root,
+    { shardPrefixLength: 1, cloudPush: false }
+  );
+
+  assert.equal(res.manifest.chunkId, "chunk-sharded-test");
+  assert.equal(res.manifest.totalRecords, 16);
+  assert.equal(res.manifest.isSharded, true);
+  assert.ok(res.manifestCasUri.startsWith("cas://"));
+  assert.ok(Object.keys(res.manifest.shards).length > 0);
+
+  // Each shard has its own valid CAS URI
+  for (const [prefix, shardMeta] of Object.entries(res.manifest.shards)) {
+    assert.ok(shardMeta.casUri.startsWith("cas://"));
+    assert.ok(shardMeta.recordCount > 0);
+  }
+
+  clearCasMemoryCacheForTesting();
+});
+
+test("[sharded-sidecar] getProofFromSidecar resolves proof from sharded manifest by fetching single shard", async () => {
+  clearCasMemoryCacheForTesting();
+  const receipts = [
+    { id: "s-1", receiptId: "r-1", signature: "s-1", requestFingerprint: "f-1" },
+    { id: "s-2", receiptId: "r-2", signature: "s-2", requestFingerprint: "f-2" },
+    { id: "s-3", receiptId: "r-3", signature: "s-3", requestFingerprint: "f-3" },
+  ];
+  const leafHashes = receipts.map((r) =>
+    createHash("sha256").update(`${r.id}:${r.receiptId}:${r.signature}:${r.requestFingerprint}`).digest("hex")
+  );
+  const root = computeMerkleRoot(leafHashes);
+
+  const { manifest } = await buildShardedProofSidecar(
+    "chunk-sharded-res",
+    leafHashes,
+    receipts.map((r) => r.id),
+    root,
+    { shardPrefixLength: 1, cloudPush: false }
+  );
+
+  const proofEntry = await getProofFromSidecar(manifest, { leafHash: leafHashes[0] });
+  assert.ok(proofEntry);
+  assert.equal(proofEntry.leafHash, leafHashes[0]);
+  assert.equal(proofEntry.merkleRoot, root);
+
+  // Missing leaf returns null
+  const missing = await getProofFromSidecar(manifest, { leafHash: "0".repeat(64) });
+  assert.equal(missing, null);
+
+  clearCasMemoryCacheForTesting();
+});
+
+test("[sharded-sidecar] verifyReceiptWithProofSidecar verifies inclusion via sharded manifest", async () => {
+  clearCasMemoryCacheForTesting();
+  const receipts = [
+    { id: "sh-a", receiptId: "ra", signature: "sa", requestFingerprint: "fa" },
+    { id: "sh-b", receiptId: "rb", signature: "sb", requestFingerprint: "fb" },
+    { id: "sh-c", receiptId: "rc", signature: "sc", requestFingerprint: "fc" },
+  ];
+  const leafHashes = receipts.map((r) =>
+    createHash("sha256").update(`${r.id}:${r.receiptId}:${r.signature}:${r.requestFingerprint}`).digest("hex")
+  );
+  const root = computeMerkleRoot(leafHashes);
+
+  const { manifestCasUri } = await buildShardedProofSidecar(
+    "chunk-sharded-verify",
+    leafHashes,
+    receipts.map((r) => r.id),
+    root,
+    { shardPrefixLength: 1, cloudPush: false }
+  );
+
+  // Verify directly from CAS URI of sharded manifest
+  const verifyRes = await verifyReceiptWithProofSidecar(manifestCasUri, receipts[1]);
+  assert.equal(verifyRes.valid, true);
+  assert.equal(verifyRes.recomputedRoot, root);
+
+  // Tampered receipt fails
+  const tampered = { ...receipts[1], signature: "bad-signature" };
+  const failRes = await verifyReceiptWithProofSidecar(manifestCasUri, tampered);
+  assert.equal(failRes.valid, false);
+
+  clearCasMemoryCacheForTesting();
+});
+
+test("[sharded-sidecar] quantum-resistant sharded sidecar with SHA3-256", async () => {
+  clearCasMemoryCacheForTesting();
+  const receipts = [
+    { id: "qr-sh-1", receiptId: "r1", signature: "s1", requestFingerprint: "f1" },
+    { id: "qr-sh-2", receiptId: "r2", signature: "s2", requestFingerprint: "f2" },
+  ];
+  const leafHashes = receipts.map((r) =>
+    createHash("sha256").update(`${r.id}:${r.receiptId}:${r.signature}:${r.requestFingerprint}`).digest("hex")
+  );
+  const root = computeQuantumResistantMerkleRoot(leafHashes, "sha3-256");
+
+  const { manifestCasUri } = await buildShardedProofSidecar(
+    "chunk-sharded-qr",
+    leafHashes,
+    receipts.map((r) => r.id),
+    root,
+    { useQuantumResistantMerkle: true, merkleHashAlgorithm: "sha3-256", cloudPush: false }
+  );
+
+  const verifyRes = await verifyReceiptWithProofSidecar(manifestCasUri, receipts[0]);
+  assert.equal(verifyRes.valid, true);
+  assert.equal(verifyRes.quantumResistant, true);
+  assert.equal(verifyRes.recomputedRoot, root);
+
+  clearCasMemoryCacheForTesting();
+});
+
+test("[revocation-mra] syncRevocationEpoch generates valid quantum-resistant root and CAS manifest", async () => {
+  clearCasMemoryCacheForTesting();
+  const epoch = await syncRevocationEpoch({ useQuantumResistant: true, anchorToCas: true });
+  assert.ok(epoch.epoch > 0);
+  assert.ok(epoch.revocationRoot);
+  assert.equal(epoch.quantumResistant, true);
+  assert.equal(epoch.hashAlgorithm, "sha3-256");
+  assert.ok(epoch.casUri?.startsWith("cas://"));
+  assert.ok(epoch.signature);
+  clearCasMemoryCacheForTesting();
+});
+
+test("[revocation-mra] generateNonRevocationProof and verifyNonRevocationProof for unrevoked passport", async () => {
+  clearCasMemoryCacheForTesting();
+  const validJti = "urn:uuid:unrevoked-agent-passport-p14";
+  const proof = await generateNonRevocationProof(validJti, {
+    useQuantumResistant: false,
+    anchorToCas: true,
+  });
+
+  assert.ok(proof);
+  assert.equal(proof.jti, validJti);
+  assert.ok(proof.jtiHash);
+  assert.ok(proof.revocationRoot);
+  assert.ok(proof.casUri?.startsWith("cas://"));
+
+  const isValid = verifyNonRevocationProof(proof);
+  assert.equal(isValid, true);
+  clearCasMemoryCacheForTesting();
+});
+
+test("[revocation-mra] quantum-resistant non-revocation proof with SHA3-256", async () => {
+  clearCasMemoryCacheForTesting();
+  const validJti = "urn:uuid:pqc-unrevoked-agent-passport-p14";
+  const proof = await generateNonRevocationProof(validJti, {
+    useQuantumResistant: true,
+    anchorToCas: false,
+  });
+
+  assert.ok(proof);
+  assert.equal(proof.quantumResistant, true);
+  assert.equal(proof.hashAlgorithm, "sha3-256");
+
+  const isValid = verifyNonRevocationProof(proof);
+  assert.equal(isValid, true);
+  clearCasMemoryCacheForTesting();
+});
+
+test("[revocation-mra] verifyNonRevocationProof rejects tampered root or corrupted neighbor", async () => {
+  const validJti = "urn:uuid:tamper-test-jti-p14";
+  const proof = await generateNonRevocationProof(validJti, {
+    useQuantumResistant: false,
+    anchorToCas: false,
+  });
+  assert.ok(proof);
+
+  // Tamper revocationRoot
+  const badRoot = { ...proof, revocationRoot: "0".repeat(64) };
+  assert.equal(verifyNonRevocationProof(badRoot), false);
+
+  // Tamper jti
+  const badJti = { ...proof, jti: "urn:uuid:forged-jti" };
+  assert.equal(verifyNonRevocationProof(badJti), false);
+});
+
+// ─── Phase 15: Constant-Size Witnesses & Recursive ZK Delegations ───────────
+
+import {
+  generateConstantSizeNonRevocationWitness,
+  verifyConstantSizeNonRevocationWitness,
+} from "./agent-passport/revocation-mrl";
+import {
+  createRecursiveDelegationHop,
+  verifyRecursiveDelegationChain,
+  anchorDelegationChainToCas,
+} from "./agent-passport/zk-delegation";
+
+test("[constant-witness] generates and verifies O(1) constant-size polynomial witness", async () => {
+  clearCasMemoryCacheForTesting();
+  const validJti = "urn:uuid:constant-witness-agent-1";
+  const witness = await generateConstantSizeNonRevocationWitness(validJti, {
+    useQuantumResistant: false,
+    anchorToCas: true,
+  });
+
+  assert.ok(witness);
+  assert.equal(witness.jti, validJti);
+  assert.equal(witness.byteSize, 64);
+  assert.ok(witness.evaluationWitness);
+  assert.ok(witness.casUri?.startsWith("cas://"));
+
+  const isValid = verifyConstantSizeNonRevocationWitness(witness);
+  assert.equal(isValid, true);
+  clearCasMemoryCacheForTesting();
+});
+
+test("[constant-witness] rejects forged JTI or mismatched root", async () => {
+  const validJti = "urn:uuid:constant-witness-agent-2";
+  const witness = await generateConstantSizeNonRevocationWitness(validJti, {
+    useQuantumResistant: false,
+    anchorToCas: false,
+  });
+  assert.ok(witness);
+
+  // Forged JTI
+  const forged = { ...witness, jti: "urn:uuid:impersonated-agent" };
+  assert.equal(verifyConstantSizeNonRevocationWitness(forged), false);
+
+  // Mismatched root
+  assert.equal(verifyConstantSizeNonRevocationWitness(witness, "0".repeat(64)), false);
+});
+
+test("[zk-recursive] creates depth-1 delegation hop from root passport claims", async () => {
+  clearCasMemoryCacheForTesting();
+  const rootClaims = {
+    sub: "user-123",
+    iss: "did:web:skillos.dev",
+    aud: "skillos-platform",
+    jti: "urn:uuid:parent-passport-1",
+    capabilities: ["code.review", "knowledge.query", "git.read"],
+    resources: ["repo:Joshanihub/SkillOS"],
+    tier: "sovereign",
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 7200,
+  };
+
+  const hop1 = await createRecursiveDelegationHop({
+    parent: rootClaims,
+    delegatorDid: "did:web:root-agent.org",
+    delegateeDid: "did:web:sub-agent-1.org",
+    capabilities: ["code.review", "knowledge.query"],
+    resources: ["repo:Joshanihub/SkillOS"],
+    maxDepth: 3,
+    anchorToCas: true,
+  });
+
+  assert.equal(hop1.hopIndex, 1);
+  assert.equal(hop1.maxDepth, 3);
+  assert.equal(hop1.delegatorDid, "did:web:root-agent.org");
+  assert.equal(hop1.delegateeDid, "did:web:sub-agent-1.org");
+  assert.ok(hop1.blindedSubject);
+  assert.ok(hop1.casUri?.startsWith("cas://"));
+  clearCasMemoryCacheForTesting();
+});
+
+test("[zk-recursive] rejects capability escalation beyond parent permissions", async () => {
+  const rootClaims = {
+    sub: "user-restricted",
+    iss: "did:web:skillos.dev",
+    aud: "skillos-platform",
+    jti: "urn:uuid:restricted-passport",
+    capabilities: ["repo.read"],
+    resources: ["repo:Joshanihub/*"],
+    tier: "community",
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  };
+
+  await assert.rejects(
+    async () => {
+      await createRecursiveDelegationHop({
+        parent: rootClaims,
+        delegatorDid: "did:web:root-agent.org",
+        delegateeDid: "did:web:escalated-agent.org",
+        capabilities: ["repo.read", "admin.write"], // admin.write not permitted!
+        resources: ["repo:Joshanihub/*"],
+        anchorToCas: false,
+      });
+    },
+    { message: /Delegation escalation denied: capability 'admin.write'/ }
+  );
+});
+
+test("[zk-recursive] rejects depth escalation when hopIndex exceeds maxDepth", async () => {
+  const rootClaims = {
+    sub: "user-depth",
+    iss: "did:web:skillos.dev",
+    aud: "skillos-platform",
+    jti: "urn:uuid:depth-passport",
+    capabilities: ["compute.execute"],
+    resources: ["*"],
+    tier: "enterprise",
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  };
+
+  // Hop 1 (maxDepth = 1)
+  const hop1 = await createRecursiveDelegationHop({
+    parent: rootClaims,
+    delegatorDid: "did:web:agent-1.org",
+    delegateeDid: "did:web:agent-2.org",
+    capabilities: ["compute.execute"],
+    resources: ["*"],
+    maxDepth: 1,
+    anchorToCas: false,
+  });
+
+  // Hop 2 should be rejected because hopIndex 2 > maxDepth 1
+  await assert.rejects(
+    async () => {
+      await createRecursiveDelegationHop({
+        parent: hop1,
+        delegatorDid: "did:web:agent-2.org",
+        delegateeDid: "did:web:agent-3.org",
+        capabilities: ["compute.execute"],
+        resources: ["*"],
+        anchorToCas: false,
+      });
+    },
+    { message: /Recursive delegation rejected: hop index 2 exceeds max depth 1/ }
+  );
+});
+
+test("[zk-recursive] multi-hop chain verification (Root -> Sub-Agent -> Tool -> Sandbox) and CAS anchoring", async () => {
+  clearCasMemoryCacheForTesting();
+  const rootClaims = {
+    sub: "user-multihop",
+    iss: "did:web:skillos.dev",
+    aud: "skillos-platform",
+    jti: "urn:uuid:multihop-passport",
+    capabilities: ["data.read", "data.transform", "data.export"],
+    resources: ["dataset:analytics/*"],
+    tier: "sovereign",
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 7200,
+  };
+
+  // Hop 1: Root Agent -> Sub-Agent
+  const hop1 = await createRecursiveDelegationHop({
+    parent: rootClaims,
+    delegatorDid: "did:web:root-orchestrator.org",
+    delegateeDid: "did:web:sub-agent.org",
+    capabilities: ["data.read", "data.transform"], // attenuated (no export)
+    resources: ["dataset:analytics/*"],
+    maxDepth: 4,
+    validitySeconds: 3600,
+    anchorToCas: false,
+  });
+
+  // Hop 2: Sub-Agent -> Specialized Tool
+  const hop2 = await createRecursiveDelegationHop({
+    parent: hop1,
+    delegatorDid: "did:web:sub-agent.org",
+    delegateeDid: "did:web:analytics-tool.org",
+    capabilities: ["data.read"], // further attenuated
+    resources: ["dataset:analytics/*"],
+    validitySeconds: 1800,
+    anchorToCas: false,
+  });
+
+  const chain = [hop1, hop2];
+
+  // Fetch the active signing key public key for verification
+  const signingKey = await getOrCreateSigningKey();
+  const pkHex = Buffer.from(signingKey.publicKey).toString("hex");
+
+  const verifyRes = await verifyRecursiveDelegationChain(chain, pkHex);
+  assert.equal(verifyRes.valid, true);
+  assert.equal(verifyRes.chainLength, 2);
+  assert.deepEqual(verifyRes.effectiveCapabilities, ["data.read"]);
+
+  // Anchor entire chain to CAS
+  const { chainManifest, casUri } = await anchorDelegationChainToCas(chain, "did:web:root-orchestrator.org");
+  assert.equal(chainManifest.hops.length, 2);
+  assert.ok(casUri.startsWith("cas://"));
+
+  clearCasMemoryCacheForTesting();
+});
+
+test("[zk-recursive] supports ML-DSA-65 post-quantum signature on recursive delegation hop", async () => {
+  clearCasMemoryCacheForTesting();
+  const kp = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const rootClaims = {
+    sub: "user-pqc-delegation",
+    iss: "did:web:skillos.dev",
+    aud: "skillos-platform",
+    jti: "urn:uuid:pqc-delegation-root",
+    capabilities: ["pqc.compute"],
+    resources: ["*"],
+    tier: "sovereign",
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  };
+
+  const pqcHop = await createRecursiveDelegationHop({
+    parent: rootClaims,
+    delegatorDid: "did:web:pqc-issuer.org",
+    delegateeDid: "did:web:pqc-delegatee.org",
+    capabilities: ["pqc.compute"],
+    resources: ["*"],
+    signatureScheme: "pqc-mldsa-65",
+    mldsaKeyPair: kp,
+    anchorToCas: true,
+  });
+
+  assert.equal(pqcHop.signatureScheme, "pqc-mldsa-65");
+  assert.ok(pqcHop.pqcSignature);
+  assert.equal(pqcHop.pqcPublicKey, kp.publicKeyHex);
+  assert.ok(pqcHop.casUri?.startsWith("cas://"));
+
+  const signingKey = await getOrCreateSigningKey();
+  const pkHex = Buffer.from(signingKey.publicKey).toString("hex");
+
+  const verifyRes = await verifyRecursiveDelegationChain([pqcHop], pkHex);
+  assert.equal(verifyRes.valid, true);
+  clearCasMemoryCacheForTesting();
+});
+
