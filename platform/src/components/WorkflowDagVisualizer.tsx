@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef } from "react";
 import styles from "./WorkflowDagVisualizer.module.css";
 import {
   Lightning,
@@ -8,6 +8,8 @@ import {
   ShieldCheck,
   CheckCircle,
   Plus,
+  Minus,
+  ArrowsIn,
   Trash,
   X,
   LockKey,
@@ -101,6 +103,19 @@ export function WorkflowDagVisualizer({
 }: WorkflowDagVisualizerProps) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>("trigger");
   const [topologyMode, setTopologyMode] = useState<TopologyMode>("linear");
+  const [zoom, setZoom] = useState(1);
+  const viewportRef = useRef<HTMLDivElement>(null);
+
+  const handleZoomIn = () => setZoom((z) => Math.min(1.6, Math.round((z + 0.15) * 100) / 100));
+  const handleZoomOut = () => setZoom((z) => Math.max(0.4, Math.round((z - 0.15) * 100) / 100));
+  const handleZoomReset = () => setZoom(1);
+  const handleFitToView = () => {
+    if (viewportRef.current && layout.width > 0) {
+      const availWidth = viewportRef.current.clientWidth - 48;
+      const fit = Math.max(0.4, Math.min(1, availWidth / layout.width));
+      setZoom(Math.round(fit * 100) / 100);
+    }
+  };
 
   const TriggerIcon = TRIGGER_ICONS[trigger.type] ?? Lightning;
 
@@ -531,35 +546,79 @@ export function WorkflowDagVisualizer({
           </span>
         </div>
 
-        {/* Topology Mode Switcher */}
-        <div className={styles.topologyControls} role="group" aria-label="Select workflow topology">
-          <button
-            type="button"
-            className={`${styles.topologyBtn} ${topologyMode === "linear" ? styles.topologyBtnActive : ""}`}
-            onClick={() => setTopologyMode("linear")}
-            title="Sequential single-path pipeline"
-          >
-            <FlowArrow size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }} />
-            Linear Chain
-          </button>
-          <button
-            type="button"
-            className={`${styles.topologyBtn} ${topologyMode === "concurrent" ? styles.topologyBtnActive : ""}`}
-            onClick={() => setTopologyMode("concurrent")}
-            title="Concurrent fan-out to parallel analyst skills with fan-in synthesis"
-          >
-            <ArrowsSplit size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }} />
-            Concurrent Fan-Out & Join
-          </button>
-          <button
-            type="button"
-            className={`${styles.topologyBtn} ${topologyMode === "conditional" ? styles.topologyBtnActive : ""}`}
-            onClick={() => setTopologyMode("conditional")}
-            title="Conditional branching split based on risk classification"
-          >
-            <TreeStructure size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }} />
-            Conditional Split
-          </button>
+        <div className={styles.dagActions}>
+          {/* Topology Mode Switcher */}
+          <div className={styles.topologyControls} role="group" aria-label="Select workflow topology">
+            <button
+              type="button"
+              className={`${styles.topologyBtn} ${topologyMode === "linear" ? styles.topologyBtnActive : ""}`}
+              onClick={() => setTopologyMode("linear")}
+              title="Sequential single-path pipeline"
+            >
+              <FlowArrow size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }} />
+              Linear Chain
+            </button>
+            <button
+              type="button"
+              className={`${styles.topologyBtn} ${topologyMode === "concurrent" ? styles.topologyBtnActive : ""}`}
+              onClick={() => setTopologyMode("concurrent")}
+              title="Concurrent fan-out to parallel analyst skills with fan-in synthesis"
+            >
+              <ArrowsSplit size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }} />
+              Concurrent Fan-Out & Join
+            </button>
+            <button
+              type="button"
+              className={`${styles.topologyBtn} ${topologyMode === "conditional" ? styles.topologyBtnActive : ""}`}
+              onClick={() => setTopologyMode("conditional")}
+              title="Conditional branching split based on risk classification"
+            >
+              <TreeStructure size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }} />
+              Conditional Split
+            </button>
+          </div>
+
+          {/* Viewport Zoom & Fit Controls (Revisiting Decision: Large Graph Viewport) */}
+          <div className={styles.zoomControls} role="group" aria-label="Canvas zoom controls">
+            <button
+              type="button"
+              className={styles.zoomBtn}
+              onClick={handleZoomOut}
+              disabled={zoom <= 0.4}
+              title="Zoom Out"
+              aria-label="Zoom Out"
+            >
+              <Minus size={12} weight="bold" />
+            </button>
+            <button
+              type="button"
+              className={styles.zoomBadge}
+              onClick={handleZoomReset}
+              title="Click to reset zoom to 100%"
+              aria-label="Reset Zoom"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              className={styles.zoomBtn}
+              onClick={handleZoomIn}
+              disabled={zoom >= 1.6}
+              title="Zoom In"
+              aria-label="Zoom In"
+            >
+              <Plus size={12} weight="bold" />
+            </button>
+            <button
+              type="button"
+              className={styles.fitBtn}
+              onClick={handleFitToView}
+              title="Fit entire DAG topology to viewport width"
+            >
+              <ArrowsIn size={12} weight="bold" />
+              <span>Fit View</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -578,10 +637,18 @@ export function WorkflowDagVisualizer({
       )}
 
       {/* 2D Topological SVG Canvas */}
-      <div className={styles.canvasViewport} role="region" aria-label="Topological Workflow DAG Canvas">
+      <div ref={viewportRef} className={styles.canvasViewport} role="region" aria-label="Topological Workflow DAG Canvas">
         <div
           className={styles.graphContainer}
-          style={{ width: `${layout.width}px`, height: `${layout.height}px` }}
+          style={{
+            width: `${layout.width}px`,
+            height: `${layout.height}px`,
+            transform: `scale(${zoom})`,
+            transformOrigin: "top left",
+            transition: "transform 0.18s cubic-bezier(0.16, 1, 0.3, 1)",
+            marginBottom: zoom < 1 ? `-${Math.round((1 - zoom) * layout.height)}px` : undefined,
+            marginRight: zoom < 1 ? `-${Math.round((1 - zoom) * layout.width)}px` : undefined,
+          }}
         >
           {/* SVG Connector Layer */}
           <svg

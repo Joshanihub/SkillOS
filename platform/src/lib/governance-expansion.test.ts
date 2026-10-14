@@ -3766,3 +3766,297 @@ test("[zk-telemetry] aggregateZkTelemetryConsensus returns ALLOW when quorum not
   assert.equal(result.privacyPreserved, true);
 });
 
+
+// ─── Phase 20: Post-Quantum Cross-Consortium Key Exchange & Dynamic Ratchet ───
+
+import {
+  generateMLKEMKeyPair,
+  encapsulateSecret,
+  decapsulateSecret,
+  initializeRatchetSession,
+  ratchetAdvance,
+  encryptRatchetMessage,
+  decryptRatchetMessage,
+} from "./agent-passport/quantum-ratchet";
+
+test("[phase-20-quantum-ratchet] ML-KEM-768 keypair generation and encapsulation/decapsulation round-trip", async () => {
+  const aliceKEM = await generateMLKEMKeyPair();
+  assert.equal(aliceKEM.algorithm, "ML-KEM-768");
+  assert.equal(aliceKEM.keyFingerprint.length, 32);
+
+  // Bob encapsulates a secret against Alice's public key
+  const { ciphertextHex, sharedSecretHex, keyFingerprint } = await encapsulateSecret(aliceKEM.publicKeyHex);
+  assert.equal(keyFingerprint, aliceKEM.keyFingerprint);
+  assert.equal(sharedSecretHex.length, 64); // 256-bit hex
+
+  // Alice decapsulates the ciphertext
+  const aliceRecovered = await decapsulateSecret(ciphertextHex, aliceKEM.privateKeyHex, aliceKEM.publicKeyHex);
+  assert.equal(aliceRecovered, sharedSecretHex);
+});
+
+test("[phase-20-quantum-ratchet] Ratchet state advances epoch and derives unique forward-secret message keys", async () => {
+  const aliceKEM = await generateMLKEMKeyPair();
+  const { sharedSecretHex } = await encapsulateSecret(aliceKEM.publicKeyHex);
+
+  const initial = initializeRatchetSession({
+    sessionId: "bridge-session-alpha",
+    localConsortiumId: "consortium-healthcare",
+    remoteConsortiumId: "consortium-fintech",
+    sharedSecretHex,
+  });
+
+  assert.equal(initial.epoch, 0);
+
+  const step1 = ratchetAdvance(initial);
+  assert.equal(step1.nextState.epoch, 1);
+  assert.notEqual(step1.messageKeyHex, "");
+
+  const step2 = ratchetAdvance(step1.nextState);
+  assert.equal(step2.nextState.epoch, 2);
+  assert.notEqual(step1.messageKeyHex, step2.messageKeyHex);
+});
+
+test("[phase-20-quantum-ratchet] Encrypts, signs dual-notary, and decrypts ratcheted cross-consortium message", async () => {
+  const aliceKEM = await generateMLKEMKeyPair();
+  const { sharedSecretHex } = await encapsulateSecret(aliceKEM.publicKeyHex);
+
+  const aliceState = initializeRatchetSession({
+    sessionId: "cross-bridge-session-1",
+    localConsortiumId: "consortium-a",
+    remoteConsortiumId: "consortium-b",
+    sharedSecretHex,
+  });
+
+  const bobState = initializeRatchetSession({
+    sessionId: "cross-bridge-session-1",
+    localConsortiumId: "consortium-b",
+    remoteConsortiumId: "consortium-a",
+    sharedSecretHex,
+  });
+
+  const classicalNotary = await generateKeyPair("ratchet-classical-notary");
+  const pqcNotary = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const payload = JSON.stringify({ action: "SYNC_ZK_TELEMETRY", epoch: 42, thresholdExceeded: false });
+
+  const { encryptedMessage, nextState: aliceNext } = await encryptRatchetMessage({
+    state: aliceState,
+    payload,
+    classicalSigner: {
+      privateKey: classicalNotary.privateKey,
+      publicKeyHex: Buffer.from(classicalNotary.publicKey).toString("hex"),
+    },
+    pqcSigner: {
+      privateKeyHex: pqcNotary.privateKeyHex,
+      publicKeyHex: pqcNotary.publicKeyHex,
+    },
+  });
+
+  assert.equal(encryptedMessage.epoch, 0);
+  assert.equal(aliceNext.epoch, 1);
+
+  const { plaintext, nextState: bobNext, attestationValid } = await decryptRatchetMessage({
+    state: bobState,
+    encryptedMessage,
+  });
+
+  assert.equal(attestationValid, true);
+  assert.equal(plaintext, payload);
+  assert.equal(bobNext.epoch, 1);
+});
+
+
+// ─── Phase 21: Autonomous Byzantine Disruption Containment & Circuit Breakers ───
+
+import {
+  ConsortiumCircuitBreaker,
+  verifySlashReceipt,
+} from "./agent-passport/consortium-circuit-breaker";
+
+test("[phase-21-circuit-breaker] Trips to OPEN upon consecutive failures, routes to fallback, and generates verified slash receipt", async () => {
+  const breaker = new ConsortiumCircuitBreaker({
+    bridgeId: "bridge-east-west",
+    sourceConsortium: "consortium-eu",
+    targetConsortium: "consortium-us",
+    failureThreshold: 2,
+    recoverySuccessThreshold: 2,
+    cooldownPeriodMs: 50000,
+    probeTrafficRatio: 0.1,
+    fallbackBridgeIds: ["bridge-east-west-secondary"],
+  });
+
+  // Initially CLOSED
+  assert.equal(breaker.getStatus().state, "CLOSED");
+  const initialReq = breaker.evaluateRequest();
+  assert.equal(initialReq.allowed, true);
+  assert.equal(initialReq.route, "bridge-east-west");
+
+  const classicalNotary = await generateKeyPair("breaker-classical-notary");
+  const pqcNotary = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  // Record Failure 1
+  const fail1 = await breaker.recordFailure({
+    reason: "BYZANTINE_DRIFT_DETECTED",
+    violatingEntityId: "node-drift-rogue",
+    rawEvidence: "z_score=4.2;drift=0.88",
+    epoch: 10,
+    notaries: {
+      classicalSigner: { privateKey: classicalNotary.privateKey, publicKeyHex: Buffer.from(classicalNotary.publicKey).toString("hex") },
+      pqcSigner: { privateKeyHex: pqcNotary.privateKeyHex, publicKeyHex: pqcNotary.publicKeyHex },
+    },
+  });
+  assert.equal(fail1.stateChanged, false);
+  assert.equal(fail1.currentState, "CLOSED");
+
+  // Record Failure 2 -> Trips to OPEN
+  const fail2 = await breaker.recordFailure({
+    reason: "BYZANTINE_DRIFT_DETECTED",
+    violatingEntityId: "node-drift-rogue",
+    rawEvidence: "z_score=4.5;drift=0.92",
+    epoch: 10,
+    notaries: {
+      classicalSigner: { privateKey: classicalNotary.privateKey, publicKeyHex: Buffer.from(classicalNotary.publicKey).toString("hex") },
+      pqcSigner: { privateKeyHex: pqcNotary.privateKeyHex, publicKeyHex: pqcNotary.publicKeyHex },
+    },
+  });
+  assert.equal(fail2.stateChanged, true);
+  assert.equal(fail2.currentState, "OPEN");
+  assert.ok(fail2.slashReceipt);
+
+  // Verify slash receipt dual attestation
+  const verifySlash = await verifySlashReceipt(fail2.slashReceipt!);
+  assert.equal(verifySlash.valid, true);
+
+  // Request while OPEN engages fallback route
+  const fallbackReq = breaker.evaluateRequest();
+  assert.equal(fallbackReq.allowed, true);
+  assert.equal(fallbackReq.route, "bridge-east-west-secondary");
+});
+
+test("[phase-21-circuit-breaker] Trips immediately on NOTARY_EQUIVOCATION", async () => {
+  const breaker = new ConsortiumCircuitBreaker({
+    bridgeId: "bridge-critical",
+    sourceConsortium: "consortium-1",
+    targetConsortium: "consortium-2",
+    failureThreshold: 5,
+    recoverySuccessThreshold: 2,
+    cooldownPeriodMs: 60000,
+    probeTrafficRatio: 0.2,
+  });
+
+  const classicalNotary = await generateKeyPair("equivocation-notary");
+  const pqcNotary = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const fail = await breaker.recordFailure({
+    reason: "NOTARY_EQUIVOCATION",
+    violatingEntityId: "notary-bad-actor",
+    rawEvidence: "conflicting_manifest_signatures_epoch_12",
+    epoch: 12,
+    notaries: {
+      classicalSigner: { privateKey: classicalNotary.privateKey, publicKeyHex: Buffer.from(classicalNotary.publicKey).toString("hex") },
+      pqcSigner: { privateKeyHex: pqcNotary.privateKeyHex, publicKeyHex: pqcNotary.publicKeyHex },
+    },
+  });
+
+  assert.equal(fail.stateChanged, true);
+  assert.equal(fail.currentState, "OPEN");
+});
+
+
+// ─── Phase 22: Verifiable Agentic Self-Sovereign Identity (SSI) & W3C DID ───────
+
+import {
+  deriveAgentDid,
+  createAgentDidDocument,
+  issueVerifiableCapabilityCredential,
+  createVerifiablePresentation,
+  verifyVerifiablePresentation,
+} from "./agent-passport/agent-did";
+
+test("[phase-22-ssi-did] Derives standard W3C DID and constructs valid DID Document", async () => {
+  const classicalKp = await generateKeyPair("ssi-agent-classical");
+  const pqcKp = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const classicalPubHex = Buffer.from(classicalKp.publicKey).toString("hex");
+  const did = deriveAgentDid(classicalPubHex, pqcKp.publicKeyHex);
+
+  assert.ok(did.startsWith("did:skillos:"));
+  assert.equal(did.length, "did:skillos:".length + 32);
+
+  const didDoc = createAgentDidDocument({
+    classicalPublicKeyHex: classicalPubHex,
+    pqcPublicKeyHex: pqcKp.publicKeyHex,
+    tenantId: "tenant-enterprise-hq",
+    serviceEndpoints: [
+      { type: "SkillOsNotaryService", endpoint: "https://notary.skillos.network" },
+    ],
+  });
+
+  assert.equal(didDoc.id, did);
+  assert.equal(didDoc.verificationMethod.length, 2);
+  assert.equal(didDoc.verificationMethod[0].type, "Ed25519VerificationKey2020");
+  assert.equal(didDoc.verificationMethod[1].type, "MLDSA65VerificationKey2024");
+  assert.equal(didDoc.service?.length, 1);
+});
+
+test("[phase-22-ssi-did] Issues dual-notary credential, creates presentation with selective disclosure, and verifies", async () => {
+  const issuerClassical = await generateKeyPair("vc-issuer-classical");
+  const issuerPqc = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const agentClassical = await generateKeyPair("vc-agent-classical");
+  const agentClassicalPubHex = Buffer.from(agentClassical.publicKey).toString("hex");
+  const agentDid = deriveAgentDid(agentClassicalPubHex);
+  const issuerDid = "did:skillos:notary-root-authority";
+
+  // Issue Verifiable Capability Credential
+  const vc = await issueVerifiableCapabilityCredential({
+    issuerDid,
+    agentDid,
+    tenantId: "tenant-global-finance",
+    allowedSkills: ["fact_checker", "compliance_officer", "security_auditor"],
+    riskTier: 3,
+    validityDays: 14,
+    maxAutonomousSpendUsd: 5000,
+    issuerNotaries: {
+      classicalSigner: {
+        privateKey: issuerClassical.privateKey,
+        publicKeyHex: Buffer.from(issuerClassical.publicKey).toString("hex"),
+      },
+      pqcSigner: {
+        privateKeyHex: issuerPqc.privateKeyHex,
+        publicKeyHex: issuerPqc.publicKeyHex,
+      },
+    },
+  });
+
+  assert.equal(vc.type[1], "AgentCapabilityCredential");
+  assert.equal(vc.credentialSubject.allowedSkills.length, 3);
+  assert.equal(vc.proof.type, "SkillOsDualAttestation2026");
+
+  // Create Verifiable Presentation with selective disclosure of only ["compliance_officer"]
+  const nonceChallenge = "nonce-verifier-challenge-987654";
+  const vp = await createVerifiablePresentation({
+    credential: vc,
+    holderDid: agentDid,
+    nonceChallenge,
+    domain: "partner.enterprise.org",
+    agentSignerPrivateKey: agentClassical.privateKey,
+    discloseSkills: ["compliance_officer"],
+  });
+
+  assert.equal(vp.type[1], "AgentExecutionPresentation");
+  assert.deepEqual(vp.disclosedSkills, ["compliance_officer"]);
+  assert.equal(vp.nonce, nonceChallenge);
+
+  // Verify Presentation & Credential
+  const verification = await verifyVerifiablePresentation(vp, nonceChallenge, agentClassicalPubHex);
+  assert.equal(verification.valid, true);
+  assert.equal(verification.credentialValid, true);
+  assert.equal(verification.presentationProofValid, true);
+
+  // Tampered nonce fails verification
+  const replayAttempt = await verifyVerifiablePresentation(vp, "different-nonce", agentClassicalPubHex);
+  assert.equal(replayAttempt.valid, false);
+});
+
+
