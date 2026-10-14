@@ -4758,6 +4758,362 @@ test("[phase-28-threshold-frost] 3-of-5 threshold key generation, partial signin
   );
 });
 
+// ─── THE ONE DECISION REQUIRING REVISIT: Dispute Turn Timeout Clock ───────────
+// Enforceable turn timeout clock with automatic default slashing for unresponsiveness
+// (liveness attack prevention).
+
+import {
+  claimTimeoutVictory,
+} from "./agent-passport/interactive-fraud-proof";
+
+test("[revisit-decision-turn-timeout] Turn timeout clock and default slashing for liveness stalling", async () => {
+  const arbitratorKey = await generateKeyPair("timeout-arbitrator");
+  const pqcArbitrator = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const session = initiateFraudChallenge({
+    bridgeId: "bridge-ny-paris",
+    challengerConsortiumId: "consortium-ny",
+    defenderConsortiumId: "consortium-paris",
+    violatingAgentDid: "did:skillos:agent-stalled-defender",
+    claimedTraceRoot: "root_trace_timeout_test",
+    totalSteps: 10,
+    turnTimeoutMs: 3600000, // 1 hour timeout
+  });
+
+  assert.equal(session.turn, "DEFENDER");
+
+  // 1. Premature timeout claim (< 1 hour) is rejected
+  await assert.rejects(
+    async () => {
+      await claimTimeoutVictory({
+        session,
+        currentTimeMs: session.lastActionAt + 1800000, // 30 mins later
+        slashPenaltyUsd: 25000,
+        arbitratorNotaries: {
+          classicalSigner: {
+            privateKey: arbitratorKey.privateKey,
+            publicKeyHex: Buffer.from(arbitratorKey.publicKey).toString("hex"),
+          },
+          pqcSigner: {
+            privateKeyHex: pqcArbitrator.privateKeyHex,
+            publicKeyHex: pqcArbitrator.publicKeyHex,
+          },
+        },
+      });
+    },
+    /Turn timeout has not elapsed yet/
+  );
+
+  // 2. Successful timeout claim after 1 hour: Defender slashed for stalling
+  const timeoutResult = await claimTimeoutVictory({
+    session,
+    currentTimeMs: session.lastActionAt + 3600001, // 1 hour + 1ms later
+    slashPenaltyUsd: 25000,
+    arbitratorNotaries: {
+      classicalSigner: {
+        privateKey: arbitratorKey.privateKey,
+        publicKeyHex: Buffer.from(arbitratorKey.publicKey).toString("hex"),
+      },
+      pqcSigner: {
+        privateKeyHex: pqcArbitrator.privateKeyHex,
+        publicKeyHex: pqcArbitrator.publicKeyHex,
+      },
+    },
+    anchorToCas: false,
+  });
+
+  assert.equal(timeoutResult.outcome, "SLASHED_DEFENDER");
+  assert.equal(timeoutResult.updatedSession.status, "RESOLVED_SLASHED");
+  assert.equal(timeoutResult.settlementReceipt?.slashedConsortiumId, "consortium-paris");
+  assert.equal(timeoutResult.settlementReceipt?.rewardRecipientConsortiumId, "consortium-ny");
+  assert.equal(timeoutResult.settlementReceipt?.slashPenaltyUsd, 25000);
+});
+
+// ─── Phase 29: Sovereign Autonomous Agent Capability Escrow & Bond Staking ────
+
+import {
+  stakeCapabilityBond,
+  releaseBondAfterChallengeWindow,
+  slashStakedBond,
+} from "./agent-passport/capability-escrow-bond";
+
+test("[phase-29-capability-escrow] Bond deposit, time-locked release, and fraud slashing", async () => {
+  const escrowKey = await generateKeyPair("escrow-authority-notary");
+  const pqcEscrow = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const notarySigner = {
+    privateKey: escrowKey.privateKey,
+    publicKeyHex: Buffer.from(escrowKey.publicKey).toString("hex"),
+  };
+  const pqcSigner = {
+    privateKeyHex: pqcEscrow.privateKeyHex,
+    publicKeyHex: pqcEscrow.publicKeyHex,
+  };
+
+  // 1. Stake Bond for Tier 4 critical task
+  const bond = await stakeCapabilityBond({
+    agentDid: "did:skillos:agent-high-risk-executor",
+    consortiumId: "consortium-berlin",
+    stakedAmountUsd: 10000,
+    operationType: "CROSS_BORDER_SETTLEMENT",
+    challengeWindowMs: 3600000, // 1 hour
+    notarySigner,
+    pqcSigner,
+    anchorToCas: false,
+  });
+
+  assert.equal(bond.status, "STAKED");
+  assert.equal(bond.stakedAmountUsd, 10000);
+  assert.ok(bond.bondCommitmentHex.length > 0);
+
+  // 2. Cannot release before challenge window
+  await assert.rejects(
+    async () => {
+      await releaseBondAfterChallengeWindow({
+        bond,
+        currentTimeMs: bond.stakedAt + 1800000, // 30 mins later
+        notarySigner,
+      });
+    },
+    /Challenge window active/
+  );
+
+  // 3. Release succeeds after challenge window
+  const { releasedBond, releaseReceipt } = await releaseBondAfterChallengeWindow({
+    bond,
+    currentTimeMs: bond.unlocksAt + 10,
+    notarySigner,
+    pqcSigner,
+  });
+
+  assert.equal(releasedBond.status, "RELEASED");
+  assert.equal(releaseReceipt.amountRefundedUsd, 10000);
+  assert.equal(releaseReceipt.releasedToDid, bond.agentDid);
+
+  // 4. Slashing a staked bond
+  const bondToSlash = await stakeCapabilityBond({
+    agentDid: "did:skillos:agent-malicious-worker",
+    consortiumId: "consortium-rogue",
+    stakedAmountUsd: 15000,
+    operationType: "DATABASE_MIGRATION",
+    challengeWindowMs: 3600000,
+    notarySigner,
+    anchorToCas: false,
+  });
+
+  const { slashedBond, slashReceipt } = await slashStakedBond({
+    bond: bondToSlash,
+    evidenceReceiptId: "slash_receipt_evidence_999",
+    beneficiaryConsortiumId: "consortium-victim",
+    currentTimeMs: Date.now(),
+    notarySigner,
+    pqcSigner,
+  });
+
+  assert.equal(slashedBond.status, "SLASHED");
+  assert.equal(slashReceipt.slashedAmountUsd, 15000);
+  assert.equal(slashReceipt.beneficiaryConsortiumId, "consortium-victim");
+});
+
+// ─── Phase 30: Zero-Knowledge Graph Provenance & Causal Lineage Merkle-DAG ─────
+
+import {
+  createCausalProvenanceDag,
+  extractCausalLineageProof,
+  verifyCausalProvenanceDag,
+  validateCausalTopology,
+  type CausalDagNode,
+} from "./agent-passport/causal-provenance-dag";
+
+test("[phase-30-causal-provenance-dag] Graph lineage attestation, topological validation, and sub-proofs", async () => {
+  const dagNotary = await generateKeyPair("dag-notary-authority");
+  const pqcNotary = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const notarySigner = {
+    privateKey: dagNotary.privateKey,
+    publicKeyHex: Buffer.from(dagNotary.publicKey).toString("hex"),
+  };
+  const pqcSigner = {
+    privateKeyHex: pqcNotary.privateKeyHex,
+    publicKeyHex: pqcNotary.publicKeyHex,
+  };
+
+  // 1. Construct valid causal reasoning DAG
+  const nodes: CausalDagNode[] = [
+    {
+      nodeId: "node_prompt_1",
+      nodeType: "USER_PROMPT",
+      parentIds: [],
+      depth: 0,
+      contentHash: "hash_of_confidential_prompt",
+      policyCompliant: true,
+    },
+    {
+      nodeId: "node_reasoning_1",
+      nodeType: "REASONING_STEP",
+      parentIds: ["node_prompt_1"],
+      depth: 1,
+      contentHash: "hash_of_agent_thinking",
+      policyCompliant: true,
+    },
+    {
+      nodeId: "node_tool_call_1",
+      nodeType: "TOOL_INVOCATION",
+      parentIds: ["node_reasoning_1"],
+      depth: 2,
+      contentHash: "hash_of_tool_execution",
+      policyCompliant: true,
+    },
+    {
+      nodeId: "node_output_final",
+      nodeType: "FINAL_OUTPUT",
+      parentIds: ["node_tool_call_1"],
+      depth: 3,
+      contentHash: "hash_of_safe_response",
+      policyCompliant: true,
+    },
+  ];
+
+  const dag = await createCausalProvenanceDag({
+    agentDid: "did:skillos:agent-causal-reasoner",
+    tenantId: "tenant-enterprise-biotech",
+    nodes,
+    notarySigner,
+    pqcSigner,
+  });
+
+  assert.equal(dag.maxDepth, 3);
+  assert.ok(dag.dagMerkleRoot.length > 0);
+
+  // 2. Verify complete DAG attestation
+  const verifyResult = await verifyCausalProvenanceDag(dag);
+  assert.equal(verifyResult.valid, true);
+
+  // 3. Extract and verify causal sub-proof for final output node
+  const lineageProof = extractCausalLineageProof(dag, "node_output_final");
+  assert.equal(lineageProof.valid, true);
+  assert.equal(lineageProof.targetNodeId, "node_output_final");
+  assert.deepEqual(lineageProof.ancestorNodeIds, ["node_prompt_1", "node_reasoning_1", "node_tool_call_1"]);
+
+  // 4. Topological sort violation is rejected
+  const invalidNodes: CausalDagNode[] = [
+    {
+      nodeId: "node_child",
+      nodeType: "FINAL_OUTPUT",
+      parentIds: ["node_parent"],
+      depth: 1, // depth 1
+      contentHash: "hash_c",
+      policyCompliant: true,
+    },
+    {
+      nodeId: "node_parent",
+      nodeType: "REASONING_STEP",
+      parentIds: [],
+      depth: 2, // invalid: parent depth > child depth
+      contentHash: "hash_p",
+      policyCompliant: true,
+    },
+  ];
+
+  const topoCheck = validateCausalTopology(invalidNodes);
+  assert.equal(topoCheck.valid, false);
+  assert.ok(topoCheck.reason?.includes("Topological violation"));
+});
+
+// ─── Phase 31: Cross-Consortium Dynamic Trust Federation & EigenTrust Scoring ──
+
+import {
+  normalizeLocalTrustMatrix,
+  computeEigenTrustVector,
+  calculateAndAttestEigenTrust,
+  calculateTrustAttenuatedSpend,
+  type ConsortiumPeerReview,
+} from "./agent-passport/eigentrust-federation";
+
+test("[phase-31-eigentrust-federation] Decentralized reputation convergence and spend attenuation", async () => {
+  const eigentrustNotary = await generateKeyPair("eigentrust-senate-notary");
+  const pqcSigner = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const consortiums = [
+    "consortium-root-federation",
+    "consortium-alpha-partner",
+    "consortium-beta-partner",
+    "consortium-sybil-attacker",
+  ];
+
+  // 1. Peer reviews: Root and Alpha are mutually trusted; Sybil attacker fails transactions
+  const reviews: ConsortiumPeerReview[] = [
+    {
+      reviewerConsortiumId: "consortium-root-federation",
+      targetConsortiumId: "consortium-alpha-partner",
+      successfulTransactions: 100,
+      failedOrEquivocatedTransactions: 0,
+    },
+    {
+      reviewerConsortiumId: "consortium-alpha-partner",
+      targetConsortiumId: "consortium-root-federation",
+      successfulTransactions: 90,
+      failedOrEquivocatedTransactions: 2,
+    },
+    {
+      reviewerConsortiumId: "consortium-alpha-partner",
+      targetConsortiumId: "consortium-beta-partner",
+      successfulTransactions: 50,
+      failedOrEquivocatedTransactions: 5,
+    },
+    {
+      reviewerConsortiumId: "consortium-root-federation",
+      targetConsortiumId: "consortium-sybil-attacker",
+      successfulTransactions: 2,
+      failedOrEquivocatedTransactions: 40, // Malicious behavior
+    },
+  ];
+
+  // 2. Normalize trust matrix
+  const C = normalizeLocalTrustMatrix(consortiums, reviews);
+  assert.equal(C.length, 4);
+
+  // 3. Compute EigenTrust vector with seed weighting
+  const { globalTrust, converged } = computeEigenTrustVector({
+    consortiumIds: consortiums,
+    normalizedMatrix: C,
+    preTrustedSeeds: { "consortium-root-federation": 1.0 },
+    alpha: 0.15,
+  });
+
+  assert.equal(converged, true);
+  // Root and Alpha should have highest trust; Sybil attacker should have lowest trust
+  assert.ok(globalTrust[0]! > globalTrust[3]!);
+  assert.ok(globalTrust[1]! > globalTrust[3]!);
+
+  // 4. Calculate and attest complete EigenTrust epoch checkpoint
+  const result = await calculateAndAttestEigenTrust({
+    epoch: 55,
+    consortiumIds: consortiums,
+    reviews,
+    preTrustedSeeds: { "consortium-root-federation": 1.0 },
+    notarySigner: {
+      privateKey: eigentrustNotary.privateKey,
+      publicKeyHex: Buffer.from(eigentrustNotary.publicKey).toString("hex"),
+    },
+    pqcSigner: {
+      privateKeyHex: pqcSigner.privateKeyHex,
+      publicKeyHex: pqcSigner.publicKeyHex,
+    },
+  });
+
+  assert.equal(result.epoch, 55);
+  assert.ok(result.globalTrustScores["consortium-alpha-partner"]! > result.globalTrustScores["consortium-sybil-attacker"]!);
+  assert.ok(result.notaryAttestation.classicalSignatureHex.length > 0);
+
+  // 5. Trust-attenuated spend calculations
+  const highTrustSpend = calculateTrustAttenuatedSpend(50000, 0.85); // 85% trust
+  const lowTrustSpend = calculateTrustAttenuatedSpend(50000, 0.05); // 5% trust
+  assert.ok(highTrustSpend > lowTrustSpend);
+  assert.ok(lowTrustSpend >= 5000); // Respects minimum floor (10% of 50000)
+});
+
+
 
 
 

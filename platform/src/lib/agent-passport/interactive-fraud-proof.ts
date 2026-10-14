@@ -35,6 +35,7 @@ export interface DisputeSession {
   status: DisputeStatus;
   createdAt: number;
   lastActionAt: number;
+  turnTimeoutMs?: number;
   bisectionHistory: {
     round: number;
     midpoint: number;
@@ -78,6 +79,7 @@ export function initiateFraudChallenge(params: {
   violatingAgentDid: string;
   claimedTraceRoot: string;
   totalSteps: number;
+  turnTimeoutMs?: number;
 }): DisputeSession {
   const {
     bridgeId,
@@ -86,6 +88,7 @@ export function initiateFraudChallenge(params: {
     violatingAgentDid,
     claimedTraceRoot,
     totalSteps,
+    turnTimeoutMs = 86400000, // 24 hours default
   } = params;
 
   if (totalSteps < 1) {
@@ -108,6 +111,7 @@ export function initiateFraudChallenge(params: {
     status: totalSteps === 1 ? "BISECTING" : "INITIATED",
     createdAt: now,
     lastActionAt: now,
+    turnTimeoutMs,
     bisectionHistory: [],
   };
 }
@@ -259,3 +263,106 @@ export async function finalizeSlashSettlement(params: {
 
   return receipt;
 }
+
+/**
+ * Claims a default dispute victory if the current turn's party exceeds their turn timeout clock.
+ * Implements "The One Decision Requiring Revisit As The System Grows":
+ * Enforceable turn timeout clock with automatic default slashing for unresponsiveness
+ * (liveness attack prevention).
+ */
+export async function claimTimeoutVictory(params: {
+  session: DisputeSession;
+  currentTimeMs: number;
+  slashPenaltyUsd: number;
+  arbitratorNotaries: {
+    classicalSigner: { privateKey: Uint8Array | string; publicKeyHex: string };
+    pqcSigner: { privateKeyHex: string; publicKeyHex: string };
+  };
+  anchorToCas?: boolean;
+}): Promise<{
+  outcome: "SLASHED_DEFENDER" | "DISMISSED_CHALLENGER";
+  settlementReceipt?: SlashSettlementReceipt;
+  updatedSession: DisputeSession;
+}> {
+  const { session, currentTimeMs, slashPenaltyUsd, arbitratorNotaries, anchorToCas = true } = params;
+
+  const timeoutMs = session.turnTimeoutMs || 86400000;
+  const elapsed = currentTimeMs - session.lastActionAt;
+
+  if (elapsed < timeoutMs) {
+    throw new Error(
+      `[FraudProof] Turn timeout has not elapsed yet: ${elapsed}ms elapsed < ${timeoutMs}ms required.`
+    );
+  }
+
+  if (session.turn === "DEFENDER") {
+    // Defender stalled: default victory for challenger -> defender is slashed
+    const settlementId = `timeout_slash_${randomBytes(12).toString("hex")}`;
+    const settledAt = currentTimeMs;
+
+    const canonicalPayload = JSON.stringify({
+      settlementId,
+      disputeId: session.disputeId,
+      slashedConsortiumId: session.defenderConsortiumId,
+      rewardRecipientConsortiumId: session.challengerConsortiumId,
+      slashPenaltyUsd,
+      settledAt,
+      fraudReason: "LIVENESS_TIMEOUT_SLASH: Defender failed to respond before timeout expiration",
+    });
+
+    const classicalSig = await signPayload(
+      canonicalPayload,
+      arbitratorNotaries.classicalSigner.privateKey
+    );
+    const pqcSig = await signMLDSA(
+      canonicalPayload,
+      arbitratorNotaries.pqcSigner.privateKeyHex,
+      "ML-DSA-65"
+    );
+
+    const settlementReceipt: SlashSettlementReceipt = {
+      settlementId,
+      disputeId: session.disputeId,
+      slashedConsortiumId: session.defenderConsortiumId,
+      rewardRecipientConsortiumId: session.challengerConsortiumId,
+      slashPenaltyUsd,
+      settledAt,
+      dualAttestation: {
+        classicalSignatureHex: classicalSig,
+        classicalPublicKeyHex: arbitratorNotaries.classicalSigner.publicKeyHex,
+        pqcSignatureHex: pqcSig,
+        pqcPublicKeyHex: arbitratorNotaries.pqcSigner.publicKeyHex,
+      },
+    };
+
+    if (anchorToCas) {
+      try {
+        const casRef = await putCasBlob(JSON.stringify(settlementReceipt, null, 2), {
+          contentType: "application/json",
+          cloudPush: false,
+        });
+        settlementReceipt.casUri = casRef.uri;
+      } catch (err) {
+        console.warn("[FraudProof] Failed to anchor timeout slash settlement to CAS:", err);
+      }
+    }
+
+    const updatedSession: DisputeSession = {
+      ...session,
+      status: "RESOLVED_SLASHED",
+      lastActionAt: currentTimeMs,
+    };
+
+    return { outcome: "SLASHED_DEFENDER", settlementReceipt, updatedSession };
+  } else {
+    // Challenger stalled: challenge abandoned -> dismissed
+    const updatedSession: DisputeSession = {
+      ...session,
+      status: "DISMISSED",
+      lastActionAt: currentTimeMs,
+    };
+
+    return { outcome: "DISMISSED_CHALLENGER", updatedSession };
+  }
+}
+
