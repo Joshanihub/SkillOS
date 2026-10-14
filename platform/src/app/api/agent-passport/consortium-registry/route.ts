@@ -52,6 +52,9 @@ const policyFieldsSchema = z.object({
   deactivationWindowSeconds: z.number().int().min(60).max(86400).optional(),
   deactivationTimelockSeconds: z.number().int().min(0).max(604800).optional(),
   requireHardwareSigners: z.boolean().optional(),
+  requireQuantumResistance: z.boolean().optional(),
+  quantumPosture: z.enum(["CLASSICAL", "HYBRID_TRANSITIONAL", "POST_QUANTUM_STRICT"]).optional(),
+  minimumPqcParameterSet: z.enum(["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]).optional(),
 });
 
 const setSchema = z
@@ -66,6 +69,9 @@ const setSchema = z
     deactivationWindowSeconds: z.number().int().min(60).max(86400).default(3600),
     deactivationTimelockSeconds: z.number().int().min(0).max(604800).default(0),
     requireHardwareSigners: z.boolean().default(false),
+    requireQuantumResistance: z.boolean().default(false),
+    quantumPosture: z.enum(["CLASSICAL", "HYBRID_TRANSITIONAL", "POST_QUANTUM_STRICT"]).default("CLASSICAL"),
+    minimumPqcParameterSet: z.enum(["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]).optional(),
   });
 
 const patchSchema = z.object({
@@ -86,11 +92,23 @@ const enrollTrusteeSchema = z.object({
     expiresAt: z.number().int().positive(),
     certFingerprint: z.string().optional(),
     contactEmail: z.string().optional(),
-    signerType: z.enum(["ED25519_RAW", "WEBAUTHN_FIDO2", "CLOUD_HSM", "PKCS11"]).optional(),
+    signerType: z.enum(["ED25519_RAW", "WEBAUTHN_FIDO2", "CLOUD_HSM", "PKCS11", "PQC_MLDSA", "HYBRID_COMPOSITE"]).optional(),
     credentialId: z.string().optional(),
     hsmKeyArn: z.string().optional(),
     requireUserVerification: z.boolean().optional(),
-    algorithm: z.enum(["Ed25519", "ES256", "RS256"]).optional(),
+    pqcPublicKeyHex: z.string().optional(),
+    quantumSecurityLevel: z.enum(["CLASSICAL", "HYBRID_TRANSITIONAL", "POST_QUANTUM_STRICT"]).optional(),
+    algorithm: z.enum([
+      "Ed25519",
+      "ES256",
+      "RS256",
+      "ML-DSA-44",
+      "ML-DSA-65",
+      "ML-DSA-87",
+      "HYBRID_ED25519_MLDSA44",
+      "HYBRID_ECDSA_MLDSA65",
+      "HYBRID_ED25519_MLDSA87"
+    ]).optional(),
   }),
 });
 

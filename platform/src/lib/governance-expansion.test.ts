@@ -51,6 +51,18 @@ import {
 } from "./agent-passport/kill-switch";
 import { generateKeyPair, signPayload } from "./agent-passport/crypto";
 import { verifyModelProvenance } from "./agent-passport/model-provenance";
+import {
+  generateMLDSAKeyPair,
+  signMLDSA,
+  verifyMLDSA,
+  generateHybridKeyPair,
+  signHybridPayload,
+  verifyHybridSignatureProof,
+  computeQuantumResistantMerkleRoot,
+  computeQuantumResistantMerkleProof,
+  verifyQuantumResistantMerkleProof,
+  MLDSA_PARAMS,
+} from "./agent-passport/pqc-signatures";
 
 // ─── 1. Cold Ledger Merkle Tests ─────────────────────────────────────────────
 
@@ -1118,6 +1130,248 @@ test("[hardware-signer] Consortium policy with requireHardwareSigners rejects le
       );
     }
   );
+
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+});
+
+// ─── 13. Post-Quantum Cryptography & Hybrid Dual-Signatures (FIPS 204 ML-DSA) ───
+
+test("[pqc-mldsa] Generates valid FIPS 204 ML-DSA-44, 65, and 87 keys with correct byte lengths and signs/verifies deterministic payloads", async () => {
+  for (const alg of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const) {
+    const keyPair = await generateMLDSAKeyPair({ algorithm: alg });
+    const expected = MLDSA_PARAMS[alg];
+
+    assert.equal(Buffer.from(keyPair.publicKeyHex, "hex").length, expected.pkBytes);
+    assert.equal(Buffer.from(keyPair.privateKeyHex, "hex").length, expected.skBytes);
+
+    const payload = `PQC_FIPS204_TEST_PAYLOAD_${alg}`;
+    const sigHex = await signMLDSA(payload, keyPair.privateKeyHex, alg);
+    assert.equal(Buffer.from(sigHex, "hex").length, expected.sigBytes);
+
+    const isValid = await verifyMLDSA(payload, sigHex, keyPair.publicKeyHex, alg);
+    assert.equal(isValid, true, `${alg} signature must verify against authentic payload`);
+  }
+});
+
+test("[pqc-mldsa] Rejects ML-DSA signature when signature bytes or payload are tampered with", async () => {
+  const keyPair = await generateMLDSAKeyPair({ algorithm: "ML-DSA-44" });
+  const payload = "canonical_freeze_proposal_payload";
+  const sigHex = await signMLDSA(payload, keyPair.privateKeyHex, "ML-DSA-44");
+
+  // Tampered payload
+  const isTamperedPayloadValid = await verifyMLDSA(payload + "_corrupted", sigHex, keyPair.publicKeyHex, "ML-DSA-44");
+  assert.equal(isTamperedPayloadValid, false, "Must reject signature when payload is modified");
+
+  // Corrupted signature bytes
+  const sigBytes = Buffer.from(sigHex, "hex");
+  sigBytes[0] ^= 0xff; // flip bits in challenge c_tilde
+  const corruptedSigHex = sigBytes.toString("hex");
+
+  const isCorruptedSigValid = await verifyMLDSA(payload, corruptedSigHex, keyPair.publicKeyHex, "ML-DSA-44");
+  assert.equal(isCorruptedSigValid, false, "Must reject signature when challenge bytes are modified");
+});
+
+test("[pqc-hybrid] Composite Hybrid Dual-Signature requires both classical (Ed25519) and post-quantum (ML-DSA) validity", async () => {
+  const hybridPair = await generateHybridKeyPair({ hybridScheme: "HYBRID_ED25519_MLDSA44" });
+  const payload = "consortium_emergency_quarantine_payload";
+
+  const proof = await signHybridPayload({
+    payload,
+    hybridKeyPair: hybridPair,
+  });
+
+  assert.equal(proof.quantumSafe, true);
+  assert.equal(proof.algorithm, "HYBRID_ED25519_MLDSA44");
+
+  const verification = await verifyHybridSignatureProof({
+    payload,
+    proof,
+  });
+
+  assert.equal(verification.valid, true);
+  assert.equal(verification.classicalValid, true);
+  assert.equal(verification.pqcValid, true);
+  assert.equal(verification.quantumSafe, true);
+});
+
+test("[pqc-hybrid] Rejects hybrid proof if classical signature is corrupted, even if ML-DSA is valid", async () => {
+  const hybridPair = await generateHybridKeyPair({ hybridScheme: "HYBRID_ED25519_MLDSA44" });
+  const payload = "emergency_freeze_payload";
+
+  const proof = await signHybridPayload({
+    payload,
+    hybridKeyPair: hybridPair,
+  });
+
+  // Corrupt classical signature
+  const tamperedProof = {
+    ...proof,
+    classicalSignatureHex: "00".repeat(64),
+  };
+
+  const result = await verifyHybridSignatureProof({
+    payload,
+    proof: tamperedProof,
+  });
+
+  assert.equal(result.valid, false);
+  assert.equal(result.classicalValid, false);
+  assert.equal(result.pqcValid, true);
+  assert.ok(result.reason?.includes("Classical Ed25519 signature component failed"));
+});
+
+test("[pqc-hybrid] Rejects hybrid proof if ML-DSA signature is corrupted, even if classical is valid", async () => {
+  const hybridPair = await generateHybridKeyPair({ hybridScheme: "HYBRID_ED25519_MLDSA44" });
+  const payload = "emergency_freeze_payload";
+
+  const proof = await signHybridPayload({
+    payload,
+    hybridKeyPair: hybridPair,
+  });
+
+  // Corrupt PQC signature
+  const pqcBytes = Buffer.from(proof.pqcSignatureHex!, "hex");
+  pqcBytes[0] ^= 0xff;
+  const tamperedProof = {
+    ...proof,
+    pqcSignatureHex: pqcBytes.toString("hex"),
+  };
+
+  const result = await verifyHybridSignatureProof({
+    payload,
+    proof: tamperedProof,
+  });
+
+  assert.equal(result.valid, false);
+  assert.equal(result.classicalValid, true);
+  assert.equal(result.pqcValid, false);
+  assert.ok(result.reason?.includes("Post-quantum ML-DSA signature component failed"));
+});
+
+test("[pqc-cold-ledger] Quantum-Resistant Merkle Tree with SHA3-256 computes deterministic root and inclusion proof", () => {
+  const leaves = ["ledger_leaf_alpha", "ledger_leaf_beta", "ledger_leaf_gamma", "ledger_leaf_delta"];
+  const root = computeQuantumResistantMerkleRoot(leaves, "sha3-256");
+
+  assert.ok(root && root.length === 64, "SHA3-256 root must be 64-char hex string");
+
+  const proof = computeQuantumResistantMerkleProof(leaves, 2, "sha3-256");
+  const isValid = verifyQuantumResistantMerkleProof(leaves[2], proof, root, "sha3-256");
+  assert.equal(isValid, true, "SHA3-256 inclusion proof must verify authentic leaf");
+
+  const isInvalid = verifyQuantumResistantMerkleProof("tampered_leaf", proof, root, "sha3-256");
+  assert.equal(isInvalid, false, "SHA3-256 inclusion proof must reject tampered leaf");
+});
+
+test("[pqc-consensus] Consortium policy with requireQuantumResistance mandates hybrid or strict PQC votes and rejects pure classical signatures", async () => {
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+
+  await setConsortiumPolicy({
+    consortiumId: "consortium-quantum-strict",
+    name: "Quantum Strict Consortium",
+    activationThreshold: 2,
+    deactivationThreshold: 2,
+    totalTrustees: 3,
+    trusteeDids: [],
+    activationWindowSeconds: 3600,
+    deactivationWindowSeconds: 3600,
+    deactivationTimelockSeconds: 0,
+    requireQuantumResistance: true, // Mandate post-quantum!
+    quantumPosture: "HYBRID_TRANSITIONAL",
+    updatedAt: 0,
+    updatedBy: "admin",
+  });
+
+  const order = await proposeKillSwitchConsensus({
+    scope: "GLOBAL",
+    target: "*",
+    reason: "Quantum defense quarantine",
+    initiatedBy: "ciso@quantum.gov",
+    consortiumId: "consortium-quantum-strict",
+  });
+
+  assert.equal(order.requireQuantumResistance, true);
+
+  // Attempting to submit a pure classical Ed25519 signature should fail
+  await assert.rejects(
+    async () => {
+      await submitKillSwitchConsensusVote({
+        orderId: order.orderId,
+        trusteeId: "trustee_classical_only",
+        signature: "11223344".repeat(16),
+      });
+    },
+    (err: Error) => {
+      return (
+        err.message.includes("mandates post-quantum cryptographic resistance") ||
+        err.message.includes("prohibited")
+      );
+    }
+  );
+
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+});
+
+test("[pqc-consensus] Accepts valid hybrid dual-signature vote and records quantumSafe=true in consensus order", async () => {
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+
+  await setConsortiumPolicy({
+    consortiumId: "consortium-quantum-verified",
+    name: "Quantum Verified Consortium",
+    activationThreshold: 2,
+    deactivationThreshold: 2,
+    totalTrustees: 3,
+    trusteeDids: [],
+    activationWindowSeconds: 3600,
+    deactivationWindowSeconds: 3600,
+    deactivationTimelockSeconds: 0,
+    requireQuantumResistance: true,
+    quantumPosture: "HYBRID_TRANSITIONAL",
+    updatedAt: 0,
+    updatedBy: "admin",
+  });
+
+  const order = await proposeKillSwitchConsensus({
+    scope: "GLOBAL",
+    target: "*",
+    reason: "Quantum lockdown test",
+    initiatedBy: "lead@quantum.gov",
+    consortiumId: "consortium-quantum-verified",
+  });
+
+  const payload = serializeKillSwitchPayload({
+    orderId: order.orderId,
+    scope: order.scope,
+    target: order.target,
+    reason: order.reason,
+    createdAt: order.activatedAt,
+  });
+
+  const hybridPair = await generateHybridKeyPair({ hybridScheme: "HYBRID_ED25519_MLDSA44" });
+  const proof = await signHybridPayload({
+    payload,
+    hybridKeyPair: hybridPair,
+  });
+
+  const voteResult = await submitKillSwitchConsensusVote({
+    orderId: order.orderId,
+    trusteeId: "did:skillos:trustee:pqc-lead",
+    signature: {
+      signerType: "HYBRID_COMPOSITE",
+      signatureHex: proof.signatureHex,
+      publicKeyHex: proof.publicKeyHex,
+      pqc: proof,
+    },
+  });
+
+  assert.equal(voteResult.order.signatures?.length, 2);
+  const recordedSig = voteResult.order.signatures?.find((s) => s.trusteeId === "did:skillos:trustee:pqc-lead");
+  assert.ok(recordedSig);
+  assert.equal(recordedSig?.quantumSafe, true);
+  assert.equal(recordedSig?.signerType, "HYBRID_COMPOSITE");
 
   resetKillSwitchOrdersForTesting();
   resetConsortiumRegistryForTesting();

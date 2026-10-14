@@ -38,6 +38,8 @@ export interface KillSwitchSignature {
   userPresent?: boolean;
   userVerified?: boolean;
   hardwareBacked?: boolean;
+  quantumSafe?: boolean;
+  pqcAlgorithm?: string;
 }
 
 export interface KillSwitchDeactivationProposal {
@@ -52,6 +54,7 @@ export interface KillSwitchDeactivationProposal {
   signatures: KillSwitchSignature[];
   status: "PENDING_CONSENSUS" | "APPROVED" | "REJECTED" | "EXPIRED";
   timelockExpiry?: number;
+  requireQuantumResistance?: boolean;
 }
 
 export interface KillSwitchOrder {
@@ -74,6 +77,8 @@ export interface KillSwitchOrder {
   tenantId?: string;
   consortiumId?: string;
   requireHardwareSigners?: boolean;
+  requireQuantumResistance?: boolean;
+  quantumPosture?: "CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT";
 
   // Deactivation Consensus & Timelock
   deactivationProposal?: KillSwitchDeactivationProposal;
@@ -255,6 +260,8 @@ export async function proposeKillSwitchConsensus(params: {
     tenantId: params.tenantId,
     consortiumId: params.consortiumId,
     requireHardwareSigners: quorum.requireHardwareSigners,
+    requireQuantumResistance: quorum.requireQuantumResistance,
+    quantumPosture: quorum.quantumPosture,
   };
 
   activeOrders.set(orderId, order);
@@ -366,6 +373,7 @@ export async function submitKillSwitchConsensusVote(params: {
         }
       : null,
     requireHardwareSigners: order.requireHardwareSigners,
+    requireQuantumResistance: order.requireQuantumResistance,
   });
 
   if (!verification.valid) {
@@ -387,6 +395,8 @@ export async function submitKillSwitchConsensusVote(params: {
     userPresent: verification.userPresent,
     userVerified: verification.userVerified,
     hardwareBacked: verification.hardwareBacked,
+    quantumSafe: verification.quantumSafe,
+    pqcAlgorithm: verification.pqcAlgorithm,
   });
 
   const threshold = order.threshold ?? 2;
@@ -590,6 +600,7 @@ export async function proposeKillSwitchDeactivation(params: {
     timelockExpiry: order.deactivationTimelockSeconds
       ? timestamp + order.deactivationTimelockSeconds * 1000
       : undefined,
+    requireQuantumResistance: deactQuorum.requireQuantumResistance,
   };
 
   order.deactivationProposal = proposal;
@@ -698,6 +709,7 @@ export async function submitDeactivationConsensusVote(params: {
         }
       : null,
     requireHardwareSigners: order.requireHardwareSigners,
+    requireQuantumResistance: proposal.requireQuantumResistance ?? order.requireQuantumResistance,
   });
 
   if (!verification.valid) {
@@ -719,6 +731,8 @@ export async function submitDeactivationConsensusVote(params: {
     userPresent: verification.userPresent,
     userVerified: verification.userVerified,
     hardwareBacked: verification.hardwareBacked,
+    quantumSafe: verification.quantumSafe,
+    pqcAlgorithm: verification.pqcAlgorithm,
   });
 
   const isApproved = proposal.signatures.length >= proposal.threshold;

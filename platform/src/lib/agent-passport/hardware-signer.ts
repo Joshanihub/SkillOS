@@ -32,10 +32,21 @@
 import { webcrypto, createHash, createVerify } from "node:crypto";
 import { verifySignature } from "./crypto";
 import type { TrusteeDocument } from "./trustee-directory";
+import {
+  verifyHybridSignatureProof,
+  type PqcAlgorithm,
+  type PqcSignatureProof,
+} from "./pqc-signatures";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export type SignerType = "ED25519_RAW" | "WEBAUTHN_FIDO2" | "CLOUD_HSM" | "PKCS11";
+export type SignerType =
+  | "ED25519_RAW"
+  | "WEBAUTHN_FIDO2"
+  | "CLOUD_HSM"
+  | "PKCS11"
+  | "PQC_MLDSA"
+  | "HYBRID_COMPOSITE";
 
 export interface WebAuthnClientData {
   type: string; // e.g. "webauthn.get"
@@ -74,11 +85,13 @@ export interface TrusteeSignatureProof {
   /** Trustee public key in hex (Ed25519 32 bytes, P-256 SPKI hex, or uncompressed 65 bytes) */
   publicKeyHex: string;
   /** Algorithm used by the credential */
-  algorithm?: "Ed25519" | "ES256" | "RS256";
+  algorithm?: "Ed25519" | "ES256" | "RS256" | PqcAlgorithm;
   /** WebAuthn / FIDO2 hardware metadata (required if signerType === "WEBAUTHN_FIDO2") */
   webAuthn?: WebAuthnSignaturePayload;
   /** Cloud HSM metadata (required if signerType === "CLOUD_HSM") */
   hsm?: CloudHSMSignaturePayload;
+  /** Post-Quantum or Hybrid Signature Proof metadata */
+  pqc?: PqcSignatureProof;
 }
 
 export interface VerificationResult {
@@ -88,6 +101,8 @@ export interface VerificationResult {
   userPresent?: boolean;
   userVerified?: boolean;
   hardwareBacked: boolean;
+  quantumSafe?: boolean;
+  pqcAlgorithm?: PqcAlgorithm;
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
@@ -477,8 +492,16 @@ export async function verifyTrusteeSignatureProof(params: {
   publicKeyHex?: string;
   trusteeDoc?: TrusteeDocument | null;
   requireHardwareSigners?: boolean;
+  requireQuantumResistance?: boolean;
 }): Promise<VerificationResult> {
-  const { canonicalPayload, signature, publicKeyHex, trusteeDoc, requireHardwareSigners = false } = params;
+  const {
+    canonicalPayload,
+    signature,
+    publicKeyHex,
+    trusteeDoc,
+    requireHardwareSigners = false,
+    requireQuantumResistance = false,
+  } = params;
 
   let proof: TrusteeSignatureProof | null = null;
 
@@ -497,12 +520,23 @@ export async function verifyTrusteeSignatureProof(params: {
 
   // ── Legacy / Raw Hex Path ──────────────────────────────────────────────────
   if (!proof) {
+    if (requireQuantumResistance) {
+      return {
+        valid: false,
+        signerType: "ED25519_RAW",
+        reason: "Consortium policy mandates post-quantum cryptographic resistance (FIPS 204 ML-DSA or Hybrid Dual-Signatures). Raw classical software keys are prohibited.",
+        hardwareBacked: false,
+        quantumSafe: false,
+      };
+    }
+
     if (requireHardwareSigners) {
       return {
         valid: false,
         signerType: "ED25519_RAW",
         reason: "Consortium policy mandates hardware-bound credentials (FIDO2 or Cloud HSM). Software keys are prohibited.",
         hardwareBacked: false,
+        quantumSafe: false,
       };
     }
 
@@ -515,6 +549,7 @@ export async function verifyTrusteeSignatureProof(params: {
         valid: true,
         signerType: "ED25519_RAW",
         hardwareBacked: false,
+        quantumSafe: false,
       };
     }
 
@@ -524,12 +559,27 @@ export async function verifyTrusteeSignatureProof(params: {
       signerType: "ED25519_RAW",
       reason: isValid ? undefined : "Raw Ed25519 signature verification failed",
       hardwareBacked: false,
+      quantumSafe: false,
     };
   }
 
   // Ensure proof has a public key if passed via params
   if (!proof.publicKeyHex && (publicKeyHex || trusteeDoc?.publicKeyHex)) {
     proof.publicKeyHex = (publicKeyHex || trusteeDoc?.publicKeyHex)!;
+  }
+
+  // ── Quantum Resistance Enforcement Check ────────────────────────────────────
+  if (requireQuantumResistance) {
+    const isPqc = proof.signerType === "PQC_MLDSA" || proof.signerType === "HYBRID_COMPOSITE" || Boolean(proof.pqc);
+    if (!isPqc) {
+      return {
+        valid: false,
+        signerType: proof.signerType,
+        reason: "Consortium policy mandates post-quantum cryptographic resistance (FIPS 204 ML-DSA or Hybrid Dual-Signatures). Classical-only credentials are prohibited.",
+        hardwareBacked: proof.signerType === "WEBAUTHN_FIDO2" || proof.signerType === "CLOUD_HSM",
+        quantumSafe: false,
+      };
+    }
   }
 
   // ── Hardware Enforcement Check ─────────────────────────────────────────────
@@ -539,11 +589,34 @@ export async function verifyTrusteeSignatureProof(params: {
       signerType: "ED25519_RAW",
       reason: "Consortium policy mandates hardware-bound credentials (FIDO2 or Cloud HSM). Software keys are prohibited.",
       hardwareBacked: false,
+      quantumSafe: false,
     };
   }
 
   // ── Dispatch by Signer Type ────────────────────────────────────────────────
   switch (proof.signerType) {
+    case "PQC_MLDSA":
+    case "HYBRID_COMPOSITE": {
+      const pqcProof = proof.pqc ?? {
+        algorithm: (proof.algorithm as PqcAlgorithm) || "HYBRID_ED25519_MLDSA44",
+        signatureHex: proof.signatureHex,
+        publicKeyHex: proof.publicKeyHex,
+        quantumSafe: true,
+      };
+      const result = await verifyHybridSignatureProof({
+        payload: canonicalPayload,
+        proof: pqcProof,
+      });
+      return {
+        valid: result.valid,
+        signerType: proof.signerType,
+        reason: result.reason,
+        hardwareBacked: false,
+        quantumSafe: result.quantumSafe,
+        pqcAlgorithm: result.algorithm,
+      };
+    }
+
     case "WEBAUTHN_FIDO2":
       return verifyWebAuthnAssertion({
         canonicalPayload,
@@ -565,6 +638,7 @@ export async function verifyTrusteeSignatureProof(params: {
           valid: true,
           signerType: "ED25519_RAW",
           hardwareBacked: false,
+          quantumSafe: false,
         };
       }
       const isValid = await verifySignature(canonicalPayload, proof.signatureHex, pubKey);
@@ -573,6 +647,7 @@ export async function verifyTrusteeSignatureProof(params: {
         signerType: "ED25519_RAW",
         reason: isValid ? undefined : "Ed25519 signature verification failed",
         hardwareBacked: false,
+        quantumSafe: false,
       };
     }
 

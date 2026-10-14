@@ -104,6 +104,23 @@ export interface ConsortiumPolicy {
    */
   requireHardwareSigners?: boolean;
 
+  /**
+   * Post-quantum cryptography posture:
+   * "CLASSICAL": Standard Ed25519 / ES256 permitted
+   * "HYBRID_TRANSITIONAL": Mandates hybrid dual-signatures (Ed25519 + ML-DSA)
+   * "POST_QUANTUM_STRICT": Mandates pure FIPS 204 ML-DSA lattice signatures
+   */
+  quantumPosture?: "CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT";
+
+  /**
+   * If true, mandates quantum-resistant digital signatures (either HYBRID or STRICT PQC).
+   * Pure classical software or classical hardware signatures without PQC components are rejected.
+   */
+  requireQuantumResistance?: boolean;
+
+  /** Minimum permitted ML-DSA parameter level */
+  minimumPqcParameterSet?: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
+
   /** Unix seconds when this policy was last updated */
   updatedAt: number;
   /** Admin identifier who last modified the policy */
@@ -140,6 +157,8 @@ export const DEFAULT_CONSORTIUM_POLICY: Readonly<ConsortiumPolicy> = Object.free
   deactivationWindowSeconds: 3600,
   deactivationTimelockSeconds: 0,
   requireHardwareSigners: false,
+  quantumPosture: "CLASSICAL",
+  requireQuantumResistance: false,
   updatedAt: 0,
   updatedBy: "system",
 });
@@ -445,6 +464,9 @@ export function getActivationQuorum(consortiumId?: string): {
   totalTrustees: number;
   expiresInSeconds: number;
   requireHardwareSigners: boolean;
+  requireQuantumResistance: boolean;
+  quantumPosture: "CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT";
+  minimumPqcParameterSet?: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
 } {
   const policy = getEffectivePolicy(consortiumId ?? "__global__");
   return {
@@ -452,6 +474,9 @@ export function getActivationQuorum(consortiumId?: string): {
     totalTrustees: policy.totalTrustees,
     expiresInSeconds: policy.activationWindowSeconds,
     requireHardwareSigners: policy.requireHardwareSigners ?? false,
+    requireQuantumResistance: policy.requireQuantumResistance ?? false,
+    quantumPosture: policy.quantumPosture ?? "CLASSICAL",
+    minimumPqcParameterSet: policy.minimumPqcParameterSet,
   };
 }
 
@@ -464,6 +489,9 @@ export function getDeactivationQuorum(consortiumId?: string): {
   expiresInSeconds: number;
   timelockSeconds: number;
   requireHardwareSigners: boolean;
+  requireQuantumResistance: boolean;
+  quantumPosture: "CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT";
+  minimumPqcParameterSet?: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
 } {
   const policy = getEffectivePolicy(consortiumId ?? "__global__");
   return {
@@ -472,6 +500,9 @@ export function getDeactivationQuorum(consortiumId?: string): {
     expiresInSeconds: policy.deactivationWindowSeconds,
     timelockSeconds: policy.deactivationTimelockSeconds,
     requireHardwareSigners: policy.requireHardwareSigners ?? false,
+    requireQuantumResistance: policy.requireQuantumResistance ?? false,
+    quantumPosture: policy.quantumPosture ?? "CLASSICAL",
+    minimumPqcParameterSet: policy.minimumPqcParameterSet,
   };
 }
 

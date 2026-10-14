@@ -27,15 +27,19 @@ export interface TrusteeDocument {
   tenantId?: string;
   certFingerprint?: string;
   /** Signer mechanism: hardware token, cloud HSM, or legacy keypair */
-  signerType?: "ED25519_RAW" | "WEBAUTHN_FIDO2" | "CLOUD_HSM" | "PKCS11";
+  signerType?: "ED25519_RAW" | "WEBAUTHN_FIDO2" | "CLOUD_HSM" | "PKCS11" | "PQC_MLDSA" | "HYBRID_COMPOSITE";
   /** Credential algorithm */
-  algorithm?: "Ed25519" | "ES256" | "RS256";
+  algorithm?: "Ed25519" | "ES256" | "RS256" | "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" | "HYBRID_ED25519_MLDSA44" | "HYBRID_ECDSA_MLDSA65" | "HYBRID_ED25519_MLDSA87";
   /** WebAuthn / FIDO2 credential identifier */
   credentialId?: string;
   /** Cloud HSM / KMS Key ARN */
   hsmKeyArn?: string;
   /** Whether biometric/PIN user verification (UV flag) is mandatory */
   requireUserVerification?: boolean;
+  /** Post-Quantum (FIPS 204 ML-DSA) public key in hex */
+  pqcPublicKeyHex?: string;
+  /** Quantum security posture of the trustee */
+  quantumSecurityLevel?: "CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT";
 }
 
 // In-memory trustee directory

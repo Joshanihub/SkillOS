@@ -41,6 +41,9 @@ interface KillSwitchOrder {
   totalTrustees?: number;
   signatures?: KillSwitchSignature[];
   deactivationProposal?: DeactivationProposal;
+  requireHardwareSigners?: boolean;
+  requireQuantumResistance?: boolean;
+  quantumPosture?: string;
 }
 
 export default function KillSwitchConsole() {
@@ -421,6 +424,20 @@ export default function KillSwitchConsole() {
                   >
                     {o.status === "PENDING_CONSENSUS" ? "PENDING 2-OF-3 CONSENSUS" : o.active ? "FROZEN" : "DEACTIVATED"}
                   </span>
+                  {o.requireQuantumResistance && (
+                    <span
+                      style={{
+                        fontSize: "0.65rem",
+                        fontWeight: 700,
+                        padding: "2px 6px",
+                        borderRadius: "4px",
+                        background: "rgba(168, 85, 247, 0.2)",
+                        color: "#c084fc",
+                      }}
+                    >
+                      PQC ML-DSA
+                    </span>
+                  )}
                   <span style={{ fontWeight: 600, fontSize: "0.9rem" }}>{o.scope}: {o.target}</span>
                 </div>
                 <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "4px" }}>

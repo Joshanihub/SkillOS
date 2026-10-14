@@ -25,6 +25,8 @@ interface ConsortiumPolicy {
   deactivationWindowSeconds: number;
   deactivationTimelockSeconds: number;
   requireHardwareSigners?: boolean;
+  requireQuantumResistance?: boolean;
+  quantumPosture?: "CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT";
   updatedAt: number;
   updatedBy: string;
 }
@@ -52,6 +54,8 @@ export default function ConsortiumPolicyEditor() {
   const [deactivationWindowSeconds, setDeactivationWindowSeconds] = useState(3600);
   const [deactivationTimelockSeconds, setDeactivationTimelockSeconds] = useState(0);
   const [requireHardwareSigners, setRequireHardwareSigners] = useState(false);
+  const [requireQuantumResistance, setRequireQuantumResistance] = useState(false);
+  const [quantumPosture, setQuantumPosture] = useState<"CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT">("CLASSICAL");
   const [trusteeDids, setTrusteeDids] = useState<string[]>([]);
 
   // New Consortium ID (when creating)
@@ -65,10 +69,12 @@ export default function ConsortiumPolicyEditor() {
   const [newTrusteeRole, setNewTrusteeRole] = useState("Security Officer");
   const [newTrusteePubKey, setNewTrusteePubKey] = useState("");
   const [newTrusteeEmail, setNewTrusteeEmail] = useState("");
-  const [newTrusteeSignerType, setNewTrusteeSignerType] = useState<"WEBAUTHN_FIDO2" | "CLOUD_HSM" | "ED25519_RAW">("WEBAUTHN_FIDO2");
+  const [newTrusteeSignerType, setNewTrusteeSignerType] = useState<"WEBAUTHN_FIDO2" | "CLOUD_HSM" | "ED25519_RAW" | "PQC_MLDSA" | "HYBRID_COMPOSITE">("WEBAUTHN_FIDO2");
   const [newTrusteeHsmArn, setNewTrusteeHsmArn] = useState("");
   const [newTrusteeCredId, setNewTrusteeCredId] = useState("");
   const [newTrusteeRequireUv, setNewTrusteeRequireUv] = useState(true);
+  const [newTrusteePqcKey, setNewTrusteePqcKey] = useState("");
+  const [newTrusteeQuantumSecurity, setNewTrusteeQuantumSecurity] = useState<"CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT">("CLASSICAL");
   const [enrolling, setEnrolling] = useState(false);
 
   // Client-side real-time validation
@@ -110,6 +116,8 @@ export default function ConsortiumPolicyEditor() {
     setDeactivationWindowSeconds(p.deactivationWindowSeconds);
     setDeactivationTimelockSeconds(p.deactivationTimelockSeconds);
     setRequireHardwareSigners(p.requireHardwareSigners ?? false);
+    setRequireQuantumResistance(p.requireQuantumResistance ?? false);
+    setQuantumPosture(p.quantumPosture ?? "CLASSICAL");
     setTrusteeDids(p.trusteeDids || []);
   };
 
@@ -125,6 +133,8 @@ export default function ConsortiumPolicyEditor() {
     setDeactivationWindowSeconds(3600);
     setDeactivationTimelockSeconds(1800);
     setRequireHardwareSigners(true);
+    setRequireQuantumResistance(false);
+    setQuantumPosture("HYBRID_TRANSITIONAL");
     setTrusteeDids([]);
   };
 
@@ -191,6 +201,8 @@ export default function ConsortiumPolicyEditor() {
           deactivationWindowSeconds,
           deactivationTimelockSeconds,
           requireHardwareSigners,
+          requireQuantumResistance,
+          quantumPosture,
         }),
       });
 
@@ -587,6 +599,39 @@ export default function ConsortiumPolicyEditor() {
               <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)", margin: "4px 0 0 22px", lineHeight: 1.4 }}>
                 Strict Institutional Defense: Prohibits software-held private keys. Requires physical YubiKey / WebAuthn token or AWS CloudHSM / KMS.
               </p>
+            </div>
+
+            {/* Post-Quantum Cryptography (FIPS 204 ML-DSA) Mandate Toggle */}
+            <div style={{ marginTop: "4px", padding: "10px", background: "var(--surface-1)", borderRadius: "8px", border: "1px solid var(--border-default)" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem", cursor: "pointer", fontWeight: 600 }}>
+                <input
+                  type="checkbox"
+                  checked={requireQuantumResistance}
+                  onChange={(e) => {
+                    setRequireQuantumResistance(e.target.checked);
+                    if (e.target.checked && quantumPosture === "CLASSICAL") {
+                      setQuantumPosture("HYBRID_TRANSITIONAL");
+                    }
+                  }}
+                />
+                Mandate Post-Quantum Cryptography (NIST FIPS 204 ML-DSA)
+              </label>
+              <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)", margin: "4px 0 6px 22px", lineHeight: 1.4 }}>
+                Shor's Algorithm Defense: Requires lattice-based digital signatures (ML-DSA / Crystals-Dilithium) or composite hybrid dual-signatures.
+              </p>
+              {requireQuantumResistance && (
+                <div style={{ marginLeft: "22px", display: "flex", alignItems: "center", gap: "8px" }}>
+                  <label style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>Posture Level:</label>
+                  <select
+                    value={quantumPosture}
+                    onChange={(e) => setQuantumPosture(e.target.value as any)}
+                    style={{ padding: "4px 8px", borderRadius: "4px", fontSize: "0.75rem", background: "var(--surface-2)", color: "var(--text-primary)", border: "1px solid var(--border-default)" }}
+                  >
+                    <option value="HYBRID_TRANSITIONAL">HYBRID_TRANSITIONAL (Dual: Classical + ML-DSA)</option>
+                    <option value="POST_QUANTUM_STRICT">POST_QUANTUM_STRICT (Pure NIST ML-DSA Lattice)</option>
+                  </select>
+                </div>
+              )}
             </div>
           </div>
         </div>
