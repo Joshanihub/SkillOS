@@ -2,6 +2,9 @@ export default function GlobalLoading() {
   return (
     <div
       style={{
+        /* flex-grow fills the entire #main-content column so the footer
+           never jumps up during Next.js Suspense page transitions. */
+        flex: "1 1 auto",
         minHeight: "calc(100dvh - 5rem)",
         width: "100%",
         padding: "clamp(var(--space-6), 4vw, var(--space-12)) clamp(var(--space-4), 3vw, var(--space-6))",

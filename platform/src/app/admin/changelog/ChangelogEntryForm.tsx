@@ -22,21 +22,43 @@ export function ChangelogEntryForm(): React.JSX.Element {
       const res = await fetch("/api/changelog/auto", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ maxCommits: 20 }),
+        // Scan 50 commits to catch all recent changes including ones past the 20-commit default
+        body: JSON.stringify({ maxCommits: 50 }),
       });
-      const data = await res.json() as { newEntriesCount?: number; skippedCount?: number; hiddenCount?: number; error?: string; friendlyMessage?: string };
+      const data = await res.json() as {
+        newEntriesCount?: number;
+        skippedCount?: number;
+        hiddenCount?: number;
+        totalFound?: number;
+        error?: string;
+        friendlyMessage?: string;
+      };
       if (!res.ok) throw new Error(data.error || "Auto-sync failed.");
-      // If a friendly message is present (e.g. git unavailable on Vercel), show it directly
+      // Friendly message means git is unavailable in this environment (e.g. Vercel serverless)
       if (data.friendlyMessage && (data.newEntriesCount ?? 0) === 0) {
         setAutoSyncMsg(data.friendlyMessage);
       } else {
-        const hiddenNote = (data.hiddenCount ?? 0) > 0
-          ? ` · ${data.hiddenCount} security/governance entries saved as INTERNAL (review below to promote).`
-          : "";
-        setAutoSyncMsg(
-          `Auto-sync complete: ${data.newEntriesCount ?? 0} new entries added (${data.skippedCount ?? 0} already recorded).${hiddenNote}`
-        );
-        router.refresh();
+        const newCount = data.newEntriesCount ?? 0;
+        const skipped = data.skippedCount ?? 0;
+        const hidden = data.hiddenCount ?? 0;
+        const publicNew = newCount - hidden;
+        const total = data.totalFound ?? (newCount + skipped);
+
+        let msg = "";
+        if (newCount === 0 && skipped > 0) {
+          msg = `All ${total} scanned commits are already recorded in the changelog. No new entries to add.`;
+        } else if (newCount === 0) {
+          msg = "No parseable Conventional Commits found in the last scanned range.";
+        } else {
+          const parts: string[] = [];
+          if (publicNew > 0) parts.push(`${publicNew} public`);
+          if (hidden > 0) parts.push(`${hidden} internal (security/governance — review below to promote)`);
+          msg = `Auto-sync complete: ${newCount} new ${newCount === 1 ? "entry" : "entries"} added (${parts.join(", ")}).${
+            skipped > 0 ? ` ${skipped} already recorded.` : ""
+          }`;
+          router.refresh();
+        }
+        setAutoSyncMsg(msg);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Auto-sync failed.");
@@ -75,7 +97,8 @@ export function ChangelogEntryForm(): React.JSX.Element {
           <div>
             <h3 style={{ margin: 0, fontSize: "var(--text-base)", fontWeight: 700, color: "var(--text-primary)" }}>Automated Changelog Sync</h3>
             <p style={{ margin: "4px 0 0", fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
-              Automatically scans recent git commits, parses Conventional Commits (feat, fix, perf, docs, sec), and publishes unrecorded updates.
+              Scans the last 50 git commits for Conventional Commit format (feat, fix, perf, docs, sec, governance).
+              Already-recorded commits are skipped. Security and governance entries are saved as INTERNAL until promoted.
             </p>
           </div>
           <button
@@ -88,8 +111,13 @@ export function ChangelogEntryForm(): React.JSX.Element {
           </button>
         </div>
         {autoSyncMsg && (
-          <p style={{ margin: "var(--space-3) 0 0", color: "#22c55e", fontSize: "var(--text-xs)", fontWeight: 600 }}>
-            ✓ {autoSyncMsg}
+          <p style={{
+            margin: "var(--space-3) 0 0",
+            color: autoSyncMsg.startsWith("All ") ? "var(--text-secondary)" : "#22c55e",
+            fontSize: "var(--text-xs)",
+            fontWeight: 600,
+          }}>
+            {autoSyncMsg.startsWith("All ") ? "ℹ️" : "✓"} {autoSyncMsg}
           </p>
         )}
       </div>

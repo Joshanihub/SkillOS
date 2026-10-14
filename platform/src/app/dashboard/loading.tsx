@@ -2,6 +2,7 @@ export default function DashboardLoading() {
   return (
     <div
       style={{
+        flex: "1 1 auto",
         minHeight: "calc(100dvh - 5rem)",
         width: "100%",
         padding: "var(--space-10) var(--space-6)",
