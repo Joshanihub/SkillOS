@@ -22,6 +22,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { signMLDSA, verifyMLDSA } from "./pqc-signatures";
 import { signPayload, verifySignature } from "./crypto";
 import { putCasBlob } from "./cas-storage";
+import { getDistributedStateAdapter, type DistributedStateAdapter } from "./distributed-state-adapter";
 
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
 
@@ -224,10 +225,43 @@ export class ConsortiumCircuitBreaker {
       }
 
       this.status.activeSlashReceipt = receipt;
+
+      // Broadcast circuit transition across distributed edge nodes
+      try {
+        await getDistributedStateAdapter().publishCircuitTransition({
+          consortiumId: this.config.bridgeId,
+          fromState: "CLOSED",
+          toState: "OPEN",
+          reason: params.reason,
+          slashReceiptUri: receipt.casUri,
+          transitionedAt: Date.now(),
+          nodeId: `node_${process.pid || 1}`,
+        });
+      } catch (err) {
+        console.warn("[CircuitBreaker] Failed to publish distributed state transition:", err);
+      }
+
       return { stateChanged: true, currentState: "OPEN", slashReceipt: receipt };
     }
 
     return { stateChanged: false, currentState: this.status.state };
+  }
+
+  /**
+   * Synchronizes local circuit breaker state with distributed consensus events.
+   */
+  public syncFromDistributedState(adapter: DistributedStateAdapter = getDistributedStateAdapter()): () => void {
+    return adapter.onCircuitTransition(event => {
+      if (event.consortiumId === this.config.bridgeId || event.consortiumId === this.config.targetConsortium) {
+        if (event.toState !== this.status.state) {
+          this.status.state = event.toState;
+          this.status.lastStateChangeAt = event.transitionedAt;
+          if (event.toState === "OPEN" && this.config.fallbackBridgeIds && this.config.fallbackBridgeIds.length > 0) {
+            this.status.selectedActiveRoute = this.config.fallbackBridgeIds[0]!;
+          }
+        }
+      }
+    });
   }
 
   /**

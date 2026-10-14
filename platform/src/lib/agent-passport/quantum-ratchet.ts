@@ -17,6 +17,7 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { signMLDSA, verifyMLDSA, generateMLDSAKeyPair } from "./pqc-signatures";
 import { signPayload, verifySignature, generateKeyPair } from "./crypto";
+import { getDistributedStateAdapter, type DistributedStateAdapter } from "./distributed-state-adapter";
 
 // ── ML-KEM-768 Parameters (NIST FIPS 203) ──────────────────────────────────
 export interface MLKEMParams {
@@ -404,3 +405,32 @@ export async function decryptRatchetMessage(params: {
     attestationValid: true,
   };
 }
+
+/**
+ * Advances quantum ratchet state across horizontally-scaled edge nodes using
+ * distributed consensus leasing and monotonic epoch compare-and-swap (CAS).
+ */
+export async function advanceRatchetStateWithConsensus(
+  state: RatchetState,
+  adapter: DistributedStateAdapter = getDistributedStateAdapter()
+): Promise<{ nextState: RatchetState; messageKeyHex: string }> {
+  const lease = await adapter.acquireLease(`ratchet:${state.sessionId}`, 3000);
+  if (!lease) {
+    throw new Error(`[QuantumRatchet] Failed to acquire distributed consensus lease for session ${state.sessionId}`);
+  }
+  try {
+    const { nextState, messageKeyHex } = ratchetAdvance(state);
+    const casRes = await adapter.advanceMonotonicEpoch(
+      state.sessionId,
+      state.epoch,
+      JSON.stringify(nextState)
+    );
+    if (!casRes.success) {
+      throw new Error(`[QuantumRatchet] Consensus epoch advance failed: ${casRes.reason}`);
+    }
+    return { nextState, messageKeyHex };
+  } finally {
+    await lease.release();
+  }
+}
+

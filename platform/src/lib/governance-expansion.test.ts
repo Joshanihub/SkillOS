@@ -4059,4 +4059,381 @@ test("[phase-22-ssi-did] Issues dual-notary credential, creates presentation wit
   assert.equal(replayAttempt.valid, false);
 });
 
+// ─── THE ONE DECISION REQUIRING REVISIT: Distributed State Consensus ─────────
+// Transitions in-memory ratchet & circuit breaker state to distributed consensus
+// across horizontally scaled edge nodes.
+
+import {
+  InMemoryDistributedAdapter,
+  setDistributedStateAdapter,
+  getDistributedStateAdapter,
+} from "./agent-passport/distributed-state-adapter";
+import {
+  advanceRatchetStateWithConsensus,
+} from "./agent-passport/quantum-ratchet";
+
+test("[revisit-decision] DistributedStateAdapter provides atomic leases and monotonic CAS sequencing", async () => {
+  const adapter = new InMemoryDistributedAdapter();
+
+  // Lease acquisition
+  const lease1 = await adapter.acquireLease("test-resource-1", 1000);
+  assert.ok(lease1 !== null);
+  assert.ok(lease1.leaseToken.length > 0);
+
+  // Contending lease fails while active
+  const lease2 = await adapter.acquireLease("test-resource-1", 1000);
+  assert.equal(lease2, null);
+
+  // Release lease
+  await lease1.release();
+
+  // Re-acquisition succeeds
+  const lease3 = await adapter.acquireLease("test-resource-1", 1000);
+  assert.ok(lease3 !== null);
+  await lease3.release();
+
+  // Monotonic epoch CAS
+  const res1 = await adapter.advanceMonotonicEpoch("session-a", 0, "payload-v1");
+  assert.equal(res1.success, true);
+  assert.equal(res1.newEpoch, 1);
+
+  // Stale CAS fails
+  const resStale = await adapter.advanceMonotonicEpoch("session-a", 0, "payload-stale");
+  assert.equal(resStale.success, false);
+
+  // Correct CAS succeeds
+  const res2 = await adapter.advanceMonotonicEpoch("session-a", 1, "payload-v2");
+  assert.equal(res2.success, true);
+  assert.equal(res2.newEpoch, 2);
+});
+
+test("[revisit-decision] advanceRatchetStateWithConsensus atomically advances epoch with lease", async () => {
+  const adapter = new InMemoryDistributedAdapter();
+  setDistributedStateAdapter(adapter);
+
+  const aliceKem = await generateMLKEMKeyPair();
+  const bobKem = await generateMLKEMKeyPair();
+  const encap = await encapsulateSecret(bobKem.publicKeyHex);
+  const sharedSecret = await decapsulateSecret(encap.ciphertextHex, bobKem.privateKeyHex, bobKem.publicKeyHex);
+
+  const initState = initializeRatchetSession({
+    sessionId: "ratchet-consensus-session-1",
+    localConsortiumId: "consortium-alpha",
+    remoteConsortiumId: "consortium-beta",
+    sharedSecretHex: sharedSecret,
+  });
+
+  const { nextState, messageKeyHex } = await advanceRatchetStateWithConsensus(initState, adapter);
+  assert.equal(nextState.epoch, 1);
+  assert.ok(messageKeyHex.length > 0);
+
+  // Epoch in adapter matches nextState epoch
+  const storedEpoch = await adapter.getMonotonicEpoch("ratchet-consensus-session-1");
+  assert.equal(storedEpoch, 1);
+});
+
+test("[revisit-decision] Circuit breaker syncs transitions across distributed edge node instances", async () => {
+  const adapter = new InMemoryDistributedAdapter();
+  setDistributedStateAdapter(adapter);
+
+  const nodeA = new ConsortiumCircuitBreaker({
+    bridgeId: "bridge-cross-consortium-mesh",
+    sourceConsortium: "consortium-ny",
+    targetConsortium: "consortium-london",
+    failureThreshold: 2,
+    recoverySuccessThreshold: 2,
+    cooldownPeriodMs: 60000,
+    probeTrafficRatio: 0.1,
+    fallbackBridgeIds: ["bridge-frankfurt-secondary"],
+  });
+
+  const nodeB = new ConsortiumCircuitBreaker({
+    bridgeId: "bridge-cross-consortium-mesh",
+    sourceConsortium: "consortium-ny",
+    targetConsortium: "consortium-london",
+    failureThreshold: 2,
+    recoverySuccessThreshold: 2,
+    cooldownPeriodMs: 60000,
+    probeTrafficRatio: 0.1,
+    fallbackBridgeIds: ["bridge-frankfurt-secondary"],
+  });
+
+  // Node B listens to distributed state transitions
+  const unsubscribe = nodeB.syncFromDistributedState(adapter);
+
+  assert.equal(nodeA.getStatus().state, "CLOSED");
+  assert.equal(nodeB.getStatus().state, "CLOSED");
+
+  // Node A detects notary equivocation and trips immediately
+  const classicalSigner = await generateKeyPair("cb-classical-notary");
+  const pqcSigner = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  await nodeA.recordFailure({
+    reason: "NOTARY_EQUIVOCATION",
+    violatingEntityId: "notary-rogue-node-9",
+    rawEvidence: "duplicate-conflicting-signature-hex",
+    epoch: 88,
+    notaries: {
+      classicalSigner: {
+        privateKey: classicalSigner.privateKey,
+        publicKeyHex: Buffer.from(classicalSigner.publicKey).toString("hex"),
+      },
+      pqcSigner: {
+        privateKeyHex: pqcSigner.privateKeyHex,
+        publicKeyHex: pqcSigner.publicKeyHex,
+      },
+    },
+  });
+
+  assert.equal(nodeA.getStatus().state, "OPEN");
+  // Node B immediately reflects OPEN state and fallback route via distributed broadcast
+  assert.equal(nodeB.getStatus().state, "OPEN");
+  assert.equal(nodeB.getStatus().selectedActiveRoute, "bridge-frankfurt-secondary");
+
+  unsubscribe();
+});
+
+// ─── Phase 23: Decentralized Agent Capability Revocation Registry (W3C Bitstring) ──
+
+import {
+  createBitstring,
+  setBit,
+  getBit,
+  encodeBitstring,
+  decodeBitstring,
+  createStatusListManifest,
+  generateStatusIndexProof,
+  verifyStatusListManifest,
+} from "./agent-passport/status-list-registry";
+
+test("[phase-23-status-list] W3C Bitstring encoding, bit operations, and Merkle proofs", async () => {
+  const bitstring = createBitstring(1024);
+  assert.equal(getBit(bitstring, 42), false);
+
+  setBit(bitstring, 42, true);
+  assert.equal(getBit(bitstring, 42), true);
+  assert.equal(getBit(bitstring, 43), false);
+
+  // Encode & decode round trip
+  const encoded = encodeBitstring(bitstring);
+  const decoded = decodeBitstring(encoded);
+  assert.equal(getBit(decoded, 42), true);
+  assert.equal(getBit(decoded, 43), false);
+
+  // Create Dual-Attested W3C Status List Manifest
+  const classical = await generateKeyPair("status-list-classical");
+  const pqc = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const manifest = await createStatusListManifest({
+    issuerDid: "did:skillos:governance-authority-root",
+    totalEntries: 1024,
+    revokedIndices: [42, 108, 999],
+    validityDays: 30,
+    chunkSize: 32,
+    issuerNotaries: {
+      classicalSigner: {
+        privateKey: classical.privateKey,
+        publicKeyHex: Buffer.from(classical.publicKey).toString("hex"),
+      },
+      pqcSigner: {
+        privateKeyHex: pqc.privateKeyHex,
+        publicKeyHex: pqc.publicKeyHex,
+      },
+    },
+    anchorToCas: false,
+  });
+
+  assert.equal(manifest.type[1], "BitstringStatusListCredential");
+  assert.equal(manifest.totalEntries, 1024);
+  assert.ok(manifest.merkleRoot.length > 0);
+
+  // Manifest dual-attestation verification
+  const verification = await verifyStatusListManifest(manifest);
+  assert.equal(verification.valid, true);
+
+  // Inclusion proofs for revoked vs unrevoked
+  const proofRevoked = generateStatusIndexProof(manifest, 42);
+  assert.equal(proofRevoked.revoked, true);
+  assert.equal(proofRevoked.statusIndex, 42);
+  assert.ok(proofRevoked.merkleProof.length > 0);
+
+  const proofValid = generateStatusIndexProof(manifest, 50);
+  assert.equal(proofValid.revoked, false);
+});
+
+// ─── Phase 24: Cross-Ledger Attestation Notarization & RFC 3161 Timestamp Proofs ─
+
+import {
+  generateRfc3161TimestampToken,
+  verifyRfc3161TimestampToken,
+  createCrossLedgerBatch,
+  verifyReceiptInclusionInBatch,
+} from "./agent-passport/cross-ledger-notary";
+
+test("[phase-24-cross-ledger] RFC 3161 TSA tokens and multi-ledger anchor inclusion verification", async () => {
+  const tsaSigner = await generateKeyPair("tsa-authority-stratum-0");
+  const pqcSigner = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const tsaPubHex = Buffer.from(tsaSigner.publicKey).toString("hex");
+
+  // Generate RFC 3161 Timestamp Token
+  const testPayloadHex = createHash("sha256").update("governance-slash-receipt-evidence").digest("hex");
+  const token = await generateRfc3161TimestampToken({
+    payloadHex: testPayloadHex,
+    tsaPrivateKey: tsaSigner.privateKey,
+    tsaPublicKeyHex: tsaPubHex,
+  });
+
+  assert.equal(token.policy, "1.3.6.1.4.1.99999.1.1");
+  assert.ok(token.serialNumber.length > 0);
+
+  // Verify timestamp token
+  const tokenVerify = await verifyRfc3161TimestampToken(token, testPayloadHex);
+  assert.equal(tokenVerify.valid, true);
+
+  // Tampered payload fails verification
+  const tamperedVerify = await verifyRfc3161TimestampToken(token, "deadbeef".repeat(8));
+  assert.equal(tamperedVerify.valid, false);
+
+  // Create Cross-Ledger Batch
+  const receipts = ["receipt_001", "receipt_002", "receipt_003", "receipt_004"];
+  const batch = await createCrossLedgerBatch({
+    epoch: 120,
+    receiptIds: receipts,
+    tsaSigner: {
+      privateKey: tsaSigner.privateKey,
+      publicKeyHex: tsaPubHex,
+    },
+    pqcSigner: {
+      privateKeyHex: pqcSigner.privateKeyHex,
+      publicKeyHex: pqcSigner.publicKeyHex,
+    },
+    anchorToCas: false,
+  });
+
+  assert.equal(batch.receiptIds.length, 4);
+  assert.ok(batch.ledgerAnchors.evmAnchor?.blockHashHex.startsWith("0x"));
+  assert.ok(batch.ledgerAnchors.solanaAnchor?.cluster === "mainnet-beta");
+  assert.equal(batch.pqcAttestation.algorithm, "ML-DSA-65");
+
+  // Verify inclusion of single receipt in batch
+  const inclusion = await verifyReceiptInclusionInBatch("receipt_002", batch);
+  assert.equal(inclusion.verified, true);
+  assert.equal(inclusion.receiptId, "receipt_002");
+  assert.ok(inclusion.merklePath.length > 0);
+
+  // Non-existent receipt fails inclusion
+  const nonExistent = await verifyReceiptInclusionInBatch("receipt_missing", batch);
+  assert.equal(nonExistent.verified, false);
+});
+
+// ─── Phase 25: Autonomous Multi-Agent Capability Delegation Chains ────────────
+
+import {
+  createRootDelegationHop,
+  appendSubDelegationHop,
+  buildEphemeralDelegationChain,
+  verifyEphemeralDelegationChain,
+} from "./agent-passport/time-locked-delegation";
+
+test("[phase-25-time-locked-delegation] Monotonic attenuation, ephemeral time-locks, and multi-hop verification", async () => {
+  const rootKey = await generateKeyPair("agent-root-orchestrator");
+  const subAgentKey = await generateKeyPair("agent-sub-worker");
+  const toolAgentKey = await generateKeyPair("agent-tool-executor");
+  const pqcSigner = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const rootDid = "did:skillos:agent-root-orchestrator";
+  const workerDid = "did:skillos:agent-sub-worker";
+  const toolDid = "did:skillos:agent-tool-executor";
+
+  // 1. Root hop: orchestrator delegates to worker
+  const hop0 = await createRootDelegationHop({
+    delegatorDid: rootDid,
+    delegateeDid: workerDid,
+    allowedSkills: ["data_retrieval", "sentiment_analysis", "sql_executor"],
+    maxRiskTier: 3,
+    spendLimitUsd: 500,
+    validityMinutes: 60,
+    delegatorPrivateKey: rootKey.privateKey,
+    delegatorPublicKeyHex: Buffer.from(rootKey.publicKey).toString("hex"),
+  });
+
+  assert.equal(hop0.hopIndex, 0);
+  assert.equal(hop0.allowedSkills.length, 3);
+
+  // 2. Sub-hop: worker delegates attenuated subset to tool executor
+  const hop1 = await appendSubDelegationHop({
+    parentHop: hop0,
+    delegateeDid: toolDid,
+    allowedSkills: ["data_retrieval", "sql_executor"], // Monotonic subset
+    maxRiskTier: 2, // Attenuated risk
+    spendLimitUsd: 100, // Attenuated spend
+    validityMinutes: 30, // Attenuated time
+    delegatorPrivateKey: subAgentKey.privateKey,
+    delegatorPublicKeyHex: Buffer.from(subAgentKey.publicKey).toString("hex"),
+  });
+
+  assert.equal(hop1.hopIndex, 1);
+  assert.equal(hop1.allowedSkills.length, 2);
+
+  // 3. Escalation attempts are rejected:
+  // Unauthorized skill
+  await assert.rejects(
+    async () => {
+      await appendSubDelegationHop({
+        parentHop: hop0,
+        delegateeDid: toolDid,
+        allowedSkills: ["root_access_evaluator"], // Not in parent
+        maxRiskTier: 1,
+        spendLimitUsd: 50,
+        validityMinutes: 10,
+        delegatorPrivateKey: subAgentKey.privateKey,
+        delegatorPublicKeyHex: Buffer.from(subAgentKey.publicKey).toString("hex"),
+      });
+    },
+    /Capability escalation error/
+  );
+
+  // Spend escalation
+  await assert.rejects(
+    async () => {
+      await appendSubDelegationHop({
+        parentHop: hop0,
+        delegateeDid: toolDid,
+        allowedSkills: ["data_retrieval"],
+        maxRiskTier: 1,
+        spendLimitUsd: 9999, // Exceeds parent's 500
+        validityMinutes: 10,
+        delegatorPrivateKey: subAgentKey.privateKey,
+        delegatorPublicKeyHex: Buffer.from(subAgentKey.publicKey).toString("hex"),
+      });
+    },
+    /Spend escalation error/
+  );
+
+  // 4. Build and verify complete multi-hop chain
+  const chain = await buildEphemeralDelegationChain({
+    hops: [hop0, hop1],
+    pqcSigner: {
+      privateKeyHex: pqcSigner.privateKeyHex,
+      publicKeyHex: pqcSigner.publicKeyHex,
+    },
+    anchorToCas: false,
+  });
+
+  assert.equal(chain.hops.length, 2);
+  assert.equal(chain.cumulativeSpendLimitUsd, 100);
+
+  const chainVerification = await verifyEphemeralDelegationChain(chain);
+  assert.equal(chainVerification.valid, true);
+
+  // 5. Expiration verification (evaluating in future after expiry fails)
+  const expiredVerification = await verifyEphemeralDelegationChain(
+    chain,
+    Date.now() + 4 * 3600 * 1000 // 4 hours later
+  );
+  assert.equal(expiredVerification.valid, false);
+});
+
+
 
