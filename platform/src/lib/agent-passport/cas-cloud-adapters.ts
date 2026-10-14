@@ -247,20 +247,16 @@ export class S3CasAdapter implements CasCloudAdapter {
       createHash("sha256").update(canonicalRequest).digest("hex"),
     ].join("\n");
 
-    // Derive HMAC signing key
-    const signingKey = createHmac("sha256",
-      createHmac("sha256",
-        createHmac("sha256",
-          createHmac("sha256",
-            Buffer.from(`AWS4${this.cfg.secretAccessKey}`, "utf8"),
-            dateStamp
-          ).digest(),
-          this.cfg.region
-        ).digest(),
-        "s3"
-      ).digest(),
-      "aws4_request"
-    ).digest();
+    // Derive AWS SigV4 HMAC signing key via the standard 4-step key schedule.
+    // Each step: createHmac(algo, previousKey).update(thisStepData).digest()
+    // The nesting pattern is: hmacSha256(key, data) → Buffer
+    const hmacSha256 = (key: Buffer | string, data: string): Buffer =>
+      createHmac("sha256", key).update(data).digest();
+
+    const kDate    = hmacSha256(`AWS4${this.cfg.secretAccessKey}`, dateStamp);
+    const kRegion  = hmacSha256(kDate, this.cfg.region);
+    const kService = hmacSha256(kRegion, "s3");
+    const signingKey = hmacSha256(kService, "aws4_request");
 
     const signature = createHmac("sha256", signingKey)
       .update(stringToSign)
@@ -273,10 +269,17 @@ export class S3CasAdapter implements CasCloudAdapter {
       Authorization: authHeader,
     };
 
+    // `new Uint8Array(body)` copies the Buffer into a fresh, plain ArrayBuffer.
+    // This avoids the ArrayBufferLike (= ArrayBuffer | SharedArrayBuffer) union —
+    // SharedArrayBuffer is not in BodyInit, but ArrayBuffer is.
+    const bodyInit: ArrayBuffer | undefined = body
+      ? new Uint8Array(body).buffer as ArrayBuffer
+      : undefined;
+
     const response = await fetch(url, {
       method,
       headers: fetchHeaders,
-      body: body ?? undefined,
+      body: bodyInit,
     });
 
     const responseBody = Buffer.from(await response.arrayBuffer());
