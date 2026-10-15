@@ -40,8 +40,10 @@ export function CookieConsent(): React.JSX.Element | null {
       style={{
         position: "fixed",
         bottom: "var(--space-6, 1.5rem)",
-        right: "var(--space-6, 1.5rem)",
-        maxWidth: 420,
+        left: "50%",
+        transform: "translateX(-50%)",
+        width: "calc(100% - 2rem)",
+        maxWidth: 480,
         zIndex: 9999,
         background: "var(--surface-1, #111)",
         border: "1px solid var(--border-default, #2a2a2a)",
