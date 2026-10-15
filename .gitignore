@@ -81,6 +81,7 @@ SkillOsUpdates/
 .tmp/
 temp/
 scratch/
+private/
 .copilot/
 .copilot-session/
 

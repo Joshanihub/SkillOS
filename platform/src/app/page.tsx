@@ -140,7 +140,7 @@ export default async function HomePage() {
 
             <div className="hero__cta">
               <Link href="/start" className="btn btn--primary btn--lg" id="hero-start-btn">
-                Get Started (No Setup)
+                Get Started Free
                 <ArrowRight size={18} weight="bold" />
               </Link>
               <Link href="/marketplace" className="btn btn--secondary btn--lg" id="hero-browse-btn">
@@ -152,9 +152,9 @@ export default async function HomePage() {
             </div>
 
             <div className="hero__proof">
-              <span>Works with any AI tool</span>
+              <span>Compatible with MCP Clients</span>
               <span>·</span>
-              <span>No setup required</span>
+              <span>Zero Credit Card Required</span>
               <span>·</span>
               <span>{allSkills.length > 0 ? `${allSkills.length} Expert Skills` : "54 Expert Skills"}</span>
               <span>·</span>
@@ -205,19 +205,24 @@ export default async function HomePage() {
       {/* ── MARQUEE — skill names scrolling ──────────────────────────────────── */}
       {allSkills.length > 0 && (
         <div style={{ borderBottom: "1px solid var(--border-subtle)", padding: "var(--space-4) 0", overflow: "hidden", maxWidth: "100%" }}>
-          <div className="marquee" aria-label="All available skills">
+            <div className="marquee" aria-label="All available skills">
             <div className="marquee__track">
-              {[...allSkills, ...allSkills].map((s, i) => (
-                <Link
-                  key={`${s.slug}-${i}`}
-                  href={`/skills/${s.slug}`}
-                  className="marquee__item"
-                  style={{ textDecoration: 'none' }}
-                >
-                  <span className={`marquee__dot marquee__dot--tier-${s.tier}`} />
-                  {s.displayName}
-                </Link>
-              ))}
+              {[...allSkills, ...allSkills].map((s, i) => {
+                const isDuplicate = i >= allSkills.length;
+                return (
+                  <Link
+                    key={`${s.slug}-${i}`}
+                    href={`/skills/${s.slug}`}
+                    className="marquee__item"
+                    style={{ textDecoration: 'none' }}
+                    aria-hidden={isDuplicate ? true : undefined}
+                    tabIndex={isDuplicate ? -1 : undefined}
+                  >
+                    <span className={`marquee__dot marquee__dot--tier-${s.tier}`} />
+                    {s.displayName}
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -459,7 +464,7 @@ export default async function HomePage() {
           <RevealSection>
             <div className="code-block">
               <div className="code-block__header">
-                <span className="code-block__lang">Cursor / Claude Code / VS Code / Windsurf Configuration</span>
+                <span className="code-block__lang">Cursor / Claude / VS Code / Zed Configuration</span>
               </div>
               <div className="code-block__body">
                 <pre style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "var(--text-primary)", lineHeight: 1.7, margin: 0 }}><code>{`{
@@ -472,6 +477,9 @@ export default async function HomePage() {
     }
   }
 }`}</code></pre>
+              </div>
+              <div style={{ padding: "var(--space-2) var(--space-4)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)", borderTop: "1px solid var(--border-subtle)" }}>
+                Note: Cursor &amp; VS Code use <code>\${"{env:VAR}"}</code>; Zed uses <code>\${"{VAR}"}</code>; Claude Desktop requires either passing the key in the connector UI or using literal token format.
               </div>
             </div>
           </RevealSection>
