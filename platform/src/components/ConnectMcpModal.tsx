@@ -194,14 +194,15 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Connect SkillOS Labs Inc to IDE"
+      className="connect-mcp-outer"
       style={{
         position: "fixed",
         inset: 0,
         zIndex: "var(--z-modal, 1000)",
         display: "flex",
-        alignItems: "flex-end",
+        alignItems: "center",
         justifyContent: "center",
-        padding: 0,
+        padding: "var(--space-4, 16px)",
         background: "rgba(0, 0, 0, 0.75)",
         backdropFilter: "blur(6px)",
       }}
@@ -210,13 +211,8 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
       }}
     >
       <style>{`
-        @media (min-width: 600px) {
-          .connect-mcp-outer { align-items: center !important; padding: var(--space-4) !important; }
-          .connect-mcp-modal { border-radius: var(--radius-2xl, 16px) !important; max-height: 92vh !important; }
-        }
-        @media (max-width: 599px) {
-          .connect-mcp-modal { border-radius: 20px 20px 0 0 !important; max-height: 92dvh !important; }
-        }
+        .connect-mcp-outer { align-items: center !important; justify-content: center !important; padding: var(--space-4, 16px) !important; }
+        .connect-mcp-modal { border-radius: var(--radius-2xl, 16px) !important; max-height: 90vh !important; }
         .connect-mcp-cmd { word-break: break-all; overflow-wrap: anywhere; }
       `}</style>
       <div
@@ -227,18 +223,14 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
           maxWidth: 680,
           background: "var(--bg-surface, #121214)",
           border: "1px solid var(--border-default, rgba(255,255,255,0.12))",
-          borderRadius: "20px 20px 0 0",
-          boxShadow: "0 -8px 40px rgba(0,0,0,0.5)",
+          borderRadius: "var(--radius-2xl, 16px)",
+          boxShadow: "0 20px 60px rgba(0,0,0,0.4)",
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
-          maxHeight: "92dvh",
+          maxHeight: "90vh",
         }}
       >
-        {/* Drag handle for mobile bottom sheet feel */}
-        <div style={{ display: "flex", justifyContent: "center", paddingTop: 10, paddingBottom: 4 }}>
-          <div style={{ width: 40, height: 4, borderRadius: 9999, background: "rgba(255,255,255,0.2)" }} />
-        </div>
 
         {/* Header */}
         <div

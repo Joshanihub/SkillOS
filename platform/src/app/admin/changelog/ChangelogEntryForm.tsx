@@ -5,8 +5,12 @@ import { useRouter } from "next/navigation";
 
 const CHANGE_TYPES = ["FEATURE", "FIX", "SECURITY", "BREAKING", "IMPROVEMENT", "GOVERNANCE", "DOCS"] as const;
 
+interface ChangelogEntryFormProps {
+  onSyncSuccess?: () => void | Promise<void>;
+}
+
 /** Admin-only release-note authoring with server-side validation as the source of truth. */
-export function ChangelogEntryForm(): React.JSX.Element {
+export function ChangelogEntryForm({ onSyncSuccess }: ChangelogEntryFormProps = {}): React.JSX.Element {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [autoSyncing, setAutoSyncing] = useState(false);
@@ -34,6 +38,12 @@ export function ChangelogEntryForm(): React.JSX.Element {
         friendlyMessage?: string;
       };
       if (!res.ok) throw new Error(data.error || "Auto-sync failed.");
+      
+      // Immediately notify parent to refresh entries list
+      if (onSyncSuccess) {
+        await onSyncSuccess();
+      }
+
       // Friendly message means git is unavailable in this environment (e.g. Vercel serverless)
       if (data.friendlyMessage && (data.newEntriesCount ?? 0) === 0) {
         setAutoSyncMsg(data.friendlyMessage);

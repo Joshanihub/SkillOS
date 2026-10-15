@@ -301,6 +301,7 @@ server.tool(
       "Include archived (superseded) skill versions. Default: false."
     ),
   },
+  { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: "List Skills" },
   async ({ tier, domain, include_archived }) => {
     const activeSkills = [...registry.entries()]
       .filter(([key, skill]) => {
@@ -379,6 +380,7 @@ server.tool(
       "SkillOS Labs Inc platform API key (sk-os_...). Required to access premium or enterprise-only skills. Free-tier skills work without a key."
     ),
   },
+  { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: "Activate Skill" },
   async ({ skill_name, version, archive, temperature_override, api_key }) => {
     // Determine registry key
     let registryKey = skill_name;
@@ -506,6 +508,7 @@ server.tool(
       "The skill_name to inspect (e.g., 'backend_specialist')"
     ),
   },
+  { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: "Get Skill Info" },
   async ({ skill_name }) => {
     const skill = registry.get(skill_name);
     if (!skill) {
@@ -607,6 +610,7 @@ server.tool(
       "Mandatory constraints and contracts passed between skill transitions."
     ),
   },
+  { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: "Chain Skills" },
   async ({ workflow, initial_context, temperature_override, api_key, permission_scope, handoff_constraints }) => {
     // Validate all skills exist and are SDS-compliant before starting
     const validationErrors: string[] = [];
@@ -767,6 +771,7 @@ server.tool(
       "Prefer skills at or above this tier level. Omit to let the router decide."
     ),
   },
+  { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: "Create Workflow" },
   async ({ task, max_steps, prefer_tier }) => {
     const allSkills = [...registry.entries()]
       .filter(([key, skill]) => !key.includes("@") && !skill.is_archived)
@@ -912,6 +917,7 @@ server.tool(
       "Optional domain keyword to narrow the search (e.g. 'security', 'frontend', 'database')."
     ),
   },
+  { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: "Get Skill Routing" },
   async ({ request, domain_hint }) => {
     const allSkills = [...registry.entries()]
       .filter(([key, skill]) => !key.includes("@") && !skill.is_archived)
@@ -1024,6 +1030,7 @@ server.tool(
   {
     category: z.string().optional().describe("Filter by category: 'Developer Tools', 'Data', 'Communication', 'Finance', 'Productivity'"),
   },
+  { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: "List Connectors" },
   async ({ category }) => {
     const filtered = category
       ? AVAILABLE_CONNECTORS.filter(c => c.category.toLowerCase().includes(category.toLowerCase()))
@@ -1062,6 +1069,7 @@ server.tool(
   {
     slug: z.string().describe("The connector slug to test (e.g., 'github', 'slack', 'postgresql')"),
   },
+  { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true, title: "Test Connector" },
   async ({ slug }) => {
     const connector = AVAILABLE_CONNECTORS.find(c => c.slug === slug);
     if (!connector) {

@@ -195,7 +195,7 @@ export function WaitlistClient() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="input"
-              style={{ paddingLeft: "var(--space-9)", width: "100%" }}
+              style={{ paddingLeft: "42px", width: "100%" }}
               aria-label="Search waitlist"
             />
           </div>

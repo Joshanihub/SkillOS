@@ -144,7 +144,7 @@ export async function runSpendGovernorEpoch(params: {
   epoch: number;
   agentStates: AgentSpendState[];
   governorParams: SpendGovernorParams;
-  governorSigner: { privateKey: Buffer; publicKeyHex: string };
+  governorSigner: { privateKey: Uint8Array | string; publicKeyHex: string };
   pqcSigner?: { privateKeyHex: string; publicKeyHex: string };
 }): Promise<SpendGovernorEpochResult> {
   const { epoch, agentStates, governorParams, governorSigner, pqcSigner } = params;
@@ -163,22 +163,19 @@ export async function runSpendGovernorEpoch(params: {
     .update(JSON.stringify(governorParams))
     .digest("hex");
 
-  const sigPayload = Buffer.from(
-    JSON.stringify({
-      epoch,
-      adjustments: adjustments.map((a) => ({ agentDid: a.agentDid, newCapUsd: a.newCapUsd, deltaUsd: a.deltaUsd })),
-      totalPoolCapUsd,
-      lyapunovStable,
-      governorParamsHash,
-    })
-  );
+  const sigPayload = JSON.stringify({
+    epoch,
+    adjustments: adjustments.map((a) => ({ agentDid: a.agentDid, newCapUsd: a.newCapUsd, deltaUsd: a.deltaUsd })),
+    totalPoolCapUsd,
+    lyapunovStable,
+    governorParamsHash,
+  });
 
   const classicalSignatureHex = await signPayload(sigPayload, governorSigner.privateKey);
 
   let pqcSignatureHex: string | undefined;
   if (pqcSigner) {
-    const pqcSig = await signMLDSA(sigPayload, pqcSigner.privateKeyHex);
-    pqcSignatureHex = pqcSig.signatureHex;
+    pqcSignatureHex = await signMLDSA(sigPayload, pqcSigner.privateKeyHex);
   }
 
   return {
@@ -203,15 +200,13 @@ export async function runSpendGovernorEpoch(params: {
 export async function verifySpendGovernorEpoch(
   result: SpendGovernorEpochResult
 ): Promise<{ valid: boolean; reason?: string }> {
-  const sigPayload = Buffer.from(
-    JSON.stringify({
-      epoch: result.epoch,
-      adjustments: result.adjustments.map((a) => ({ agentDid: a.agentDid, newCapUsd: a.newCapUsd, deltaUsd: a.deltaUsd })),
-      totalPoolCapUsd: result.totalPoolCapUsd,
-      lyapunovStable: result.lyapunovStable,
-      governorParamsHash: result.governorParamsHash,
-    })
-  );
+  const sigPayload = JSON.stringify({
+    epoch: result.epoch,
+    adjustments: result.adjustments.map((a) => ({ agentDid: a.agentDid, newCapUsd: a.newCapUsd, deltaUsd: a.deltaUsd })),
+    totalPoolCapUsd: result.totalPoolCapUsd,
+    lyapunovStable: result.lyapunovStable,
+    governorParamsHash: result.governorParamsHash,
+  });
 
   const classicalValid = await verifySignature(
     sigPayload,

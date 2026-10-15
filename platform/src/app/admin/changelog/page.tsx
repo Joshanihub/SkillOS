@@ -6,8 +6,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ADMIN_NAV } from "../nav";
 import styles from "../Admin.module.css";
-import { ChangelogEntryForm } from "./ChangelogEntryForm";
-import { ChangelogVisibilityTable } from "./ChangelogVisibilityTable";
+import { ChangelogManager } from "./ChangelogManager";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Changelog — SkillOS Labs Inc Admin" };
@@ -73,26 +72,7 @@ export default async function AdminChangelogPage(): Promise<React.JSX.Element> {
           Public ledger of meaningful release changes. INTERNAL entries are visible only here — promote them to PUBLIC after operator review.
         </p>
 
-        <ChangelogEntryForm />
-
-        <section className="card" style={{ marginTop: "var(--space-6)" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-4)" }}>
-            <h2 className={styles.cardTitle} style={{ margin: 0 }}>All entries</h2>
-            <span style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
-              {entries.filter((e) => e.visibility === "INTERNAL").length} hidden from public
-            </span>
-          </div>
-
-          {!dataAvailable ? (
-            <p className={styles.emptyState} role="status">
-              <WarningCircle size={16} aria-hidden="true" /> Changelog data is temporarily unavailable.
-            </p>
-          ) : entries.length === 0 ? (
-            <p className={styles.emptyState}>No entries published yet.</p>
-          ) : (
-            <ChangelogVisibilityTable entries={entries} />
-          )}
-        </section>
+        <ChangelogManager initialEntries={entries} dataAvailable={dataAvailable} />
       </div>
     </div>
   );

@@ -33,14 +33,8 @@ export function Providers({ children, session }: ProvidersProps) {
   return (
     <SessionProvider session={session}>
       <ThemeProvider>
-        <UpdatesProvider>
-          {session?.user ? (
-            <RealtimeUpdateProvider>
-              {children}
-            </RealtimeUpdateProvider>
-          ) : (
-            children
-          )}
+        <UpdatesProvider pollInterval={session?.user ? 30000 : 60000}>
+          {children}
         </UpdatesProvider>
         <ToastContainer />
       </ThemeProvider>

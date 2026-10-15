@@ -26,10 +26,7 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
   const badgeRef = useRef<HTMLSpanElement>(null);
   const hoverTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
-  // Refresh counts when pathname changes
-  useEffect(() => {
-    refreshCounts();
-  }, [pathname, refreshCounts]);
+
 
   useEffect(() => {
     // Show tooltip after 500ms of hovering

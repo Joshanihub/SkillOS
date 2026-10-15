@@ -60,8 +60,10 @@ export async function GET() {
       where: { archived: false },
       select: { id: true, createdAt: true },
     }),
-    // Placeholder for changelog - you may have a different model
-    Promise.resolve([]),
+    prisma.changelogEntry.findMany({
+      where: { visibility: 'PUBLIC' },
+      select: { id: true, createdAt: true },
+    }),
     // Placeholder for knowledge articles
     Promise.resolve([]),
     // Placeholder for admin announcements

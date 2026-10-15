@@ -217,9 +217,17 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
     }
 
     // Apply database governance metadata and activation counts to filesystem skills.
+    // Also respect the featureFlag: if an admin has hidden a filesystem skill via the
+    // visibility toggle (featureFlag === false), exclude it from the public catalog.
+    const hiddenByAdmin = new Set<string>();
     for (const skill of skills) {
       const override = dbMap.get(skill.skillName) ?? dbMap.get(skill.slug);
       if (override) {
+        // P1 fix: respect admin visibility toggle for filesystem-backed skills
+        if (override.featureFlag === false) {
+          hiddenByAdmin.add(skill.skillName);
+          continue;
+        }
         if (VALID_ACCESS.includes(override.accessLevel as AccessLevel)) {
           skill.accessLevel = override.accessLevel as AccessLevel;
         }
@@ -230,6 +238,10 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
           skill.activationCount = override.activationCount;
         }
       }
+    }
+    // Remove skills whose featureFlag was set to false in the database
+    if (hiddenByAdmin.size > 0) {
+      skills.splice(0, skills.length, ...skills.filter(s => !hiddenByAdmin.has(s.skillName)));
     }
 
     // Add DB-only skills (e.g. MCP contributions or admin-created skills)

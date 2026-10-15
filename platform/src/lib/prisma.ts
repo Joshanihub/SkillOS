@@ -82,11 +82,17 @@ export interface LedgerChunkAttestationDelegate {
   count: (args?: Record<string, unknown>) => Promise<number>;
 }
 
+export interface WebhookEventLedgerDelegate {
+  create: (args: { data: { provider: string; eventId: string } }) => Promise<{ id: string; provider: string; eventId: string; processedAt: Date }>;
+  deleteMany?: (args?: Record<string, unknown>) => Promise<{ count: number }>;
+}
+
 export type ExtendedPrismaClient = PrismaClient & {
   supportTicket: SupportTicketDelegate;
   supportTicketResponse: SupportTicketResponseDelegate;
   userSettings: UserSettingsDelegate;
   ledgerChunkAttestation: LedgerChunkAttestationDelegate;
+  webhookEventLedger: WebhookEventLedgerDelegate;
 };
 
 const globalForPrisma = globalThis as unknown as { prisma: ExtendedPrismaClient };

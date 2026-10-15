@@ -121,6 +121,24 @@ export async function POST(request: NextRequest) {
     // Already processed — return 200 so Paystack stops retrying
     return NextResponse.json({ received: true, deduplicated: true }, { status: 200 });
   }
+
+  // Database-backed idempotency fallback: when Redis is unconfigured, the
+  // SET NX above returns true (fail-open) for every delivery. The unique
+  // constraint on (provider, eventId) in WebhookEventLedger provides a
+  // transactional second line of defence, preventing duplicate processing
+  // even without Redis.
+  try {
+    await prisma.webhookEventLedger.create({
+      data: { provider: "paystack", eventId: idempotencyKey },
+    });
+  } catch (err: unknown) {
+    // Prisma unique constraint violation (P2002) → duplicate delivery
+    if (err && typeof err === "object" && (err as { code?: string }).code === "P2002") {
+      return NextResponse.json({ received: true, deduplicated: true }, { status: 200 });
+    }
+    // Any other DB error: log and allow through rather than blocking payment events
+    console.error(`[Paystack webhook] WebhookEventLedger insert failed for ${idempotencyKey}: ${err}\n`);
+  }
   // ─────────────────────────────────────────────────────────────────────────
 
   let payload: unknown;

@@ -85,7 +85,7 @@ export function digestStateTransition(t: GovernanceStateTransition): string {
 export async function accumulateGovernanceProofs(params: {
   transitions: GovernanceStateTransition[];
   backend?: GovernanceProofBackend;
-  notarySigner: { privateKey: Buffer; publicKeyHex: string };
+  notarySigner: { privateKey: Uint8Array | string; publicKeyHex: string };
   pqcSigner?: { privateKeyHex: string; publicKeyHex: string };
 }): Promise<AccumulatedGovernanceProof> {
   const { transitions, backend = new HashChainBackend(), notarySigner, pqcSigner } = params;
@@ -107,15 +107,12 @@ export async function accumulateGovernanceProofs(params: {
 
   const finalStateRootHex = transitions[transitions.length - 1]!.nextStateRootHex;
 
-  const sigPayload = Buffer.from(
-    JSON.stringify({ algorithmId: backend.algorithmId, foldCount: transitions.length, accumulatedProofHex: acc, finalStateRootHex, transitionIds })
-  );
+  const sigPayload = JSON.stringify({ algorithmId: backend.algorithmId, foldCount: transitions.length, accumulatedProofHex: acc, finalStateRootHex, transitionIds });
 
   const classicalSignatureHex = await signPayload(sigPayload, notarySigner.privateKey);
   let pqcSignatureHex: string | undefined;
   if (pqcSigner) {
-    const pqcSig = await signMLDSA(sigPayload, pqcSigner.privateKeyHex);
-    pqcSignatureHex = pqcSig.signatureHex;
+    pqcSignatureHex = await signMLDSA(sigPayload, pqcSigner.privateKeyHex);
   }
 
   return {
@@ -162,9 +159,7 @@ export async function verifyAccumulatedGovernanceProof(
     return { valid: false, reason: "Accumulated proof does not match recomputed value." };
   }
 
-  const sigPayload = Buffer.from(
-    JSON.stringify({ algorithmId: proof.algorithmId, foldCount: proof.foldCount, accumulatedProofHex: proof.accumulatedProofHex, finalStateRootHex: proof.finalStateRootHex, transitionIds: proof.transitionIds })
-  );
+  const sigPayload = JSON.stringify({ algorithmId: proof.algorithmId, foldCount: proof.foldCount, accumulatedProofHex: proof.accumulatedProofHex, finalStateRootHex: proof.finalStateRootHex, transitionIds: proof.transitionIds });
 
   const classicalValid = await verifySignature(sigPayload, proof.notaryAttestation.classicalSignatureHex, proof.notaryAttestation.classicalPublicKeyHex);
   if (!classicalValid) return { valid: false, reason: "Classical notary signature invalid." };
@@ -181,7 +176,7 @@ export async function extendAccumulatedProof(params: {
   existing: AccumulatedGovernanceProof;
   newTransitions: GovernanceStateTransition[];
   backend?: GovernanceProofBackend;
-  notarySigner: { privateKey: Buffer; publicKeyHex: string };
+  notarySigner: { privateKey: Uint8Array | string; publicKeyHex: string };
   pqcSigner?: { privateKeyHex: string; publicKeyHex: string };
 }): Promise<AccumulatedGovernanceProof> {
   const { existing, newTransitions, backend = new HashChainBackend(), notarySigner, pqcSigner } = params;
@@ -199,15 +194,12 @@ export async function extendAccumulatedProof(params: {
   const finalStateRootHex = newTransitions[newTransitions.length - 1]!.nextStateRootHex;
   const totalFoldCount = existing.foldCount + newTransitions.length;
 
-  const sigPayload = Buffer.from(
-    JSON.stringify({ algorithmId: backend.algorithmId, foldCount: totalFoldCount, accumulatedProofHex: acc, finalStateRootHex, transitionIds })
-  );
+  const sigPayload = JSON.stringify({ algorithmId: backend.algorithmId, foldCount: totalFoldCount, accumulatedProofHex: acc, finalStateRootHex, transitionIds });
 
   const classicalSignatureHex = await signPayload(sigPayload, notarySigner.privateKey);
   let pqcSignatureHex: string | undefined;
   if (pqcSigner) {
-    const pqcSig = await signMLDSA(sigPayload, pqcSigner.privateKeyHex);
-    pqcSignatureHex = pqcSig.signatureHex;
+    pqcSignatureHex = await signMLDSA(sigPayload, pqcSigner.privateKeyHex);
   }
 
   return {

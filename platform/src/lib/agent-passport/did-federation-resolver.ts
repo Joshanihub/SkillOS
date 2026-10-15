@@ -138,7 +138,7 @@ export async function federatedDidResolve(params: {
   did: string;
   registries: DidRegistryAdapter[];
   ttlSeconds?: number;
-  federationSigner: { privateKey: Buffer; publicKeyHex: string };
+  federationSigner: { privateKey: Uint8Array | string; publicKeyHex: string };
   pqcSigner?: { privateKeyHex: string; publicKeyHex: string };
 }): Promise<FederatedDidResolutionResult> {
   const { did, registries, ttlSeconds = 300, federationSigner, pqcSigner } = params;
@@ -191,13 +191,12 @@ export async function federatedDidResolve(params: {
     .update(JSON.stringify({ did, doc: resolvedDocument }))
     .digest("hex");
 
-  const sigPayload = Buffer.from(docDigest);
+  const sigPayload = docDigest;
   const classicalSignatureHex = await signPayload(sigPayload, federationSigner.privateKey);
 
   let pqcSignatureHex: string | undefined;
   if (pqcSigner) {
-    const pqcSig = await signMLDSA(sigPayload, pqcSigner.privateKeyHex);
-    pqcSignatureHex = pqcSig.signatureHex;
+    pqcSignatureHex = await signMLDSA(sigPayload, pqcSigner.privateKeyHex);
   }
 
   const result: FederatedDidResolutionResult = {
@@ -230,7 +229,7 @@ export async function verifyFederatedResolution(
     .update(JSON.stringify({ did: result.did, doc: result.resolvedDocument }))
     .digest("hex");
 
-  const sigPayload = Buffer.from(docDigest);
+  const sigPayload = docDigest;
 
   const classicalValid = await verifySignature(
     sigPayload,

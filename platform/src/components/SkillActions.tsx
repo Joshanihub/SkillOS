@@ -293,7 +293,7 @@ OPERATING PRINCIPLES:
         >
           <div
             style={{
-              backgroundColor: "var(--surface-0)",
+              backgroundColor: "var(--bg-surface, #ffffff)",
               border: "1px solid var(--border-default)",
               borderRadius: "var(--radius-lg)",
               maxWidth: "540px",

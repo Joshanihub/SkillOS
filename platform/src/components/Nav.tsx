@@ -40,6 +40,7 @@ import {
   Compass,
   ShoppingBag,
   Stack,
+  ClockCounterClockwise,
 } from "@phosphor-icons/react";
 
 // Top-level primary desktop links (space-optimized)
@@ -55,6 +56,7 @@ const PRIMARY_NAV_LINKS = [
 const SECONDARY_NAV_LINKS = [
   { href: "/studio", label: "Studio", section: "studio", icon: <Cpu size={15} /> },
   { href: "/docs", label: "Docs", icon: <BookOpen size={15} /> },
+  { href: "/changelog", label: "Changelog", section: "changelog", icon: <ClockCounterClockwise size={15} /> },
   { href: "/pricing", label: "Pricing", icon: <Tag size={15} /> },
 ];
 

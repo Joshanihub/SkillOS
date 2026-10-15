@@ -1769,3 +1769,20 @@ model ConsortiumTrustee {
   @@index([consortiumId, status])
   @@map("consortium_trustees")
 }
+
+// ─── Webhook Idempotency Ledger ───────────────────────────────────────────────
+// Transactional fallback when Redis is unavailable. The unique constraint on
+// (provider, eventId) guarantees exactly-once processing semantics without Redis.
+// A nightly cleanup job should prune rows older than 72 h (Stripe/Paystack
+// maximum replay window).
+model WebhookEventLedger {
+  id          String   @id @default(cuid())
+  provider    String   // "stripe" | "paystack"
+  eventId     String   // Stripe event.id or sha256(rawBody) for Paystack
+  processedAt DateTime @default(now())
+
+  @@unique([provider, eventId])
+  @@index([provider, processedAt])
+  @@map("webhook_event_ledger")
+}
+
