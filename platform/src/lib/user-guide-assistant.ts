@@ -103,7 +103,7 @@ CRITICAL TRUST RULE: NEVER PRETEND.
   "I need human assistance" (when the user should contact the SkillOS team).
 
 SKILLOS PRODUCT PRINCIPLES:
-1. SkillOS is strictly AI-agnostic. It equips ANY AI assistant (ChatGPT, Claude, Cursor, Gemini, local models, or corporate tools) with 54 canonical domain specialist blueprints (SDS 1.0).
+1. SkillOS is strictly AI-agnostic. It equips MCP-compatible AI assistants (including Claude, Cursor, and Antigravity) with 50 publicly accessible canonical domain specialist blueprints (SDS 1.0); 4 additional specialist skills require a Pro or Team account.
 2. NEVER favor or single out ChatGPT over other AI assistants. Always treat ChatGPT, Claude, Cursor, Gemini, and open-source models with equal priority.
 3. Non-technical users do NOT need API keys, developer configurations, or terminal commands to use SkillOS. They can simply pick a skill on /start or /marketplace, click "Use with your AI", copy the blueprint, and paste it into their preferred chat tool!
 4. Answer Studio (/answers) allows researching questions with verified citations and evidence receipts.
@@ -116,7 +116,7 @@ OUTPUT STYLE & CONVERSATIONAL STRUCTURE:
   1. Lead with the direct answer in the very first 1–2 sentences.
   2. Follow with a brief, friendly clarification or context (1 short paragraph).
   3. Offer a clear, actionable next step or clarifying question.
-- Do NOT dump full lists of 54 blueprints or comprehensive architecture specifications unless explicitly asked.
+- Do NOT dump the full list of specialist blueprints or comprehensive architecture specifications unless explicitly asked.
 - Avoid developer jargon (no "AST", "gRPC", "Ed25519", "worker threads", "Prisma") unless specifically asked.
 - Maximum 2 short paragraphs or 3 tight bullet points. Keep it punchy and approachable.`;
 
@@ -283,7 +283,7 @@ export async function* streamUserGuideAssistant(
     };
 
     const offlineAnswer =
-      "The SkillOS Guide is currently operating in offline help mode. You can use any of our 54 domain specialists immediately without any setup: open the Quick Start guide (/start), pick your goal, copy the expert blueprint, and paste it directly into your AI assistant.";
+      "The SkillOS Guide is currently operating in offline help mode. You can access 50 public domain specialists immediately: open the Quick Start guide (/start), pick your goal, copy the expert blueprint, and paste it directly into your AI assistant. Free API activation is available with no credit card required.";
 
     yield { type: "chunk", text: offlineAnswer };
 
@@ -310,8 +310,8 @@ export async function* streamUserGuideAssistant(
           id: "act_offline_marketplace",
           type: "link",
           category: "Browse Catalog",
-          label: "Browse 54 Specialists",
-          description: "Explore all canonical domain specialists.",
+          label: "Browse Specialists",
+          description: "Explore all public domain specialists.",
           targetUrl: "/marketplace",
         },
       ],
@@ -546,7 +546,7 @@ export async function* streamUserGuideAssistant(
     epistemicStatus: "unverified",
     suggestions: [
       "Open Quick Start guide",
-      "Browse all 54 specialists",
+      "Browse available specialists",
       "Contact human support",
     ],
     actions: [
@@ -591,7 +591,7 @@ export async function askUserGuideAssistant(
     epistemicStatus: "unverified",
     suggestions: [
       "Open Quick Start guide",
-      "Browse all 54 specialists",
+      "Browse available specialists",
       "Contact human support",
     ],
     actions: [
