@@ -21,8 +21,8 @@ export async function GET() {
 
   const userId = session.user.id;
 
-  // Check Redis cache first
-  const cacheKey = `new-content:${userId}`;
+  // Check Redis cache first (v1 = response shape with newContent + sectionViews)
+  const cacheKey = `new-content:v1:${userId}`;
   const cached = await redisGet(cacheKey);
   if (cached) {
     try {
@@ -53,7 +53,8 @@ export async function GET() {
     return viewMap.get(section) ?? null;
   };
 
-  // Use COUNT queries with WHERE clauses instead of fetching full records
+  // Use COUNT queries with WHERE clauses instead of fetching full records.
+  // When lastViewed is null (never visited section), count ALL matching items as new.
   const lastViewedSkills = getLastViewed('skills');
   const lastViewedConnectors = getLastViewed('connectors');
   const lastViewedMcpServers = getLastViewed('mcp-servers');

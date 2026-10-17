@@ -118,10 +118,13 @@ export function UpdatesProvider({ children, pollInterval = 30000 }: UpdatesProvi
     }
   }, [refreshCounts]);
 
-  // Initial load
+  // Initial load and re-fetch when session becomes authenticated
   useEffect(() => {
-    refreshCounts();
-  }, [refreshCounts, session, status]);
+    // Only fetch when authenticated, skip during loading and when unauthenticated
+    if (status === 'authenticated' && session?.user?.id) {
+      refreshCounts();
+    }
+  }, [refreshCounts, status, session?.user?.id]);
 
   // Set up polling
   useEffect(() => {
@@ -213,11 +216,18 @@ export function useSectionCount(section: string): number {
 /**
  * Hook to check if an item is new based on its creation date and section.
  * Returns true if item was created after the user's last view of the section.
+ * Returns false during loading to prevent flash of "NEW" badges before data arrives.
  * Optimization (Batch 1 Fix 4): Read from UpdatesContext instead of fetching per badge.
  * Eliminates N+1 pattern, saves 60 MB over 16 days.
  */
 export function useIsItemNew(itemCreatedAt: Date | string, section: string): boolean {
-  const { sectionViews } = useUpdates();
+  const { sectionViews, loading } = useUpdates();
+
+  // Don't show badges while loading to prevent flash when data arrives
+  if (loading) {
+    return false;
+  }
+
   const itemDate = new Date(itemCreatedAt);
   const sectionView = sectionViews.find(v => v.section === section);
 

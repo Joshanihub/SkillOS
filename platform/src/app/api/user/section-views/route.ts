@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { markSectionViewed } from '@/lib/new-badge';
+import { redisDel } from '@/lib/redis-client';
 
 /**
  * GET /api/user/section-views
@@ -87,6 +88,10 @@ export async function POST(request: NextRequest) {
   }
 
   await markSectionViewed(session.user.id, section, prisma);
+
+  // Invalidate the new-content cache so counts refresh immediately
+  const cacheKey = `new-content:v1:${session.user.id}`;
+  await redisDel(cacheKey);
 
   const updatedView = await prisma.userSectionView.findUnique({
     where: {
