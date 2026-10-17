@@ -116,11 +116,15 @@ export async function GET() {
 
         // Public health response — never leak internal metrics to anonymous callers
         const data: Record<string, unknown> = {
-          status: registryReady && circuitState === "CLOSED" ? "ok" : "degraded",
+          status: registryReady && circuitState === "CLOSED" ? "healthy" : "degraded",
           database: circuitState === "OPEN" ? "circuit_open" : "connected",
           registry: registryReady ? "available" : "unavailable",
           latencyMs: dbHealth.latencyMs,
           timestamp: new Date().toISOString(),
+          services: {
+            database: circuitState === "CLOSED" ? "operational" : "unavailable",
+            circuitBreaker: circuitState.toLowerCase(),
+          },
         };
 
         if (isAdmin) {
@@ -166,12 +170,19 @@ export async function GET() {
   } catch (error: unknown) {
     // REPAIR 7: Database exceptions sanitized; never expose raw error strings, credentials, or SQL
     console.error("[Health API Error]", error);
+    const circuitBreaker = getCircuitBreaker();
+    const circuitState = circuitBreaker.getState();
+
     return NextResponse.json(
       {
         status: "degraded",
         database: "unavailable",
         error: "Database connectivity check failed",
         code: "DATABASE_UNAVAILABLE",
+        services: {
+          database: "unavailable",
+          circuitBreaker: circuitState.toLowerCase(),
+        },
       },
       { status: 503 }
     );

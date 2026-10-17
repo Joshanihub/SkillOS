@@ -26,6 +26,10 @@ interface HealthResponse {
   status: string;
   database?: string;
   timestamp?: string;
+  services?: {
+    database?: string;
+    circuitBreaker?: string;
+  };
 }
 
 const POLL_INTERVAL_MS = 30_000; // 30 seconds
@@ -91,11 +95,11 @@ export function ServiceStatusBanner() {
 
       const data: HealthResponse = await response.json();
       const newStatus: HealthStatus =
-        data.status === "ok"
+        data.status === "healthy"
           ? "ok"
-          : data.status === "degraded" || data.database === "circuit_open"
-          ? "degraded"
-          : "down";
+          : data.status === "degraded" || data.database === "circuit_open" || data.services?.database === "unavailable"
+            ? "degraded"
+            : "down";
 
       setStatus(newStatus);
       setLastChecked(data.timestamp || new Date().toISOString());
@@ -118,7 +122,7 @@ export function ServiceStatusBanner() {
   };
 
   /**
-   * Start polling health endpoint
+   * Start polling health endpoint with tab visibility awareness
    */
   useEffect(() => {
     // Check dismissal state on mount
@@ -131,6 +135,25 @@ export function ServiceStatusBanner() {
     // Set up polling interval
     pollTimerRef.current = setInterval(fetchHealthStatus, POLL_INTERVAL_MS);
 
+    // Pause polling when tab is hidden
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        // Tab hidden, clear polling
+        if (pollTimerRef.current) {
+          clearInterval(pollTimerRef.current);
+          pollTimerRef.current = null;
+        }
+      } else {
+        // Tab visible, resume polling
+        fetchHealthStatus();
+        if (!pollTimerRef.current) {
+          pollTimerRef.current = setInterval(fetchHealthStatus, POLL_INTERVAL_MS);
+        }
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     // Cleanup on unmount
     return () => {
       if (abortControllerRef.current) {
@@ -139,6 +162,7 @@ export function ServiceStatusBanner() {
       if (pollTimerRef.current) {
         clearInterval(pollTimerRef.current);
       }
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
