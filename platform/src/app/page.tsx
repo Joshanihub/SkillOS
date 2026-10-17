@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ThreeHero } from "@/components/ThreeHero";
+import { ThreeHeroClient } from "@/components/ThreeHeroClient";
 import { RevealSection } from "@/components/RevealSection";
 import { WaitlistForm } from "@/components/WaitlistForm";
 import { MarketingScrollProvider } from "@/components/MarketingScrollProvider";
@@ -163,7 +163,7 @@ export default async function HomePage() {
           </div>
 
           <div className="hero__visual" aria-label="Skill Atlas: skills connect to evidence and reviewer-approved next steps">
-            <ThreeHero />
+            <ThreeHeroClient />
             <div className="hero__visual-label hero__visual-label--top">01 / Skill</div>
             <div className="hero__visual-label hero__visual-label--middle">02 / Evidence</div>
             <div className="hero__visual-label hero__visual-label--bottom">03 / Reviewer-approved next step</div>
@@ -205,7 +205,7 @@ export default async function HomePage() {
       {/* ── MARQUEE — skill names scrolling ──────────────────────────────────── */}
       {allSkills.length > 0 && (
         <div style={{ borderBottom: "1px solid var(--border-subtle)", padding: "var(--space-4) 0", overflow: "hidden", maxWidth: "100%" }}>
-            <div className="marquee" aria-label="All available skills">
+          <div className="marquee" aria-label="All available skills">
             <div className="marquee__track">
               {[...allSkills, ...allSkills].map((s, i) => {
                 const isDuplicate = i >= allSkills.length;
