@@ -5,6 +5,7 @@ import { redisGet } from "@/lib/redis-client";
 import { getAllSkills } from "@/lib/skill-reader";
 import { healthCache, cacheKeys, withCache } from "@/lib/cache";
 import { checkDatabaseHealth } from "@/lib/db-optimizer";
+import { getCircuitBreaker } from "@/lib/db-circuit-breaker";
 
 /**
  * REPAIR 7 / Phase 5: System Health & Connectivity Endpoint
@@ -97,6 +98,10 @@ export async function GET() {
       cacheKey + (isAdmin ? ':admin' : ':public'),
       cacheTtl,
       async () => {
+        // Get circuit breaker state first
+        const circuitBreaker = getCircuitBreaker();
+        const circuitState = circuitBreaker.getState();
+
         // Quick DB connectivity check with timeout
         const dbHealth = await checkDatabaseHealth(5000);
 
@@ -111,8 +116,8 @@ export async function GET() {
 
         // Public health response — never leak internal metrics to anonymous callers
         const data: Record<string, unknown> = {
-          status: registryReady ? "ok" : "degraded",
-          database: "connected",
+          status: registryReady && circuitState === "CLOSED" ? "ok" : "degraded",
+          database: circuitState === "OPEN" ? "circuit_open" : "connected",
           registry: registryReady ? "available" : "unavailable",
           latencyMs: dbHealth.latencyMs,
           timestamp: new Date().toISOString(),
@@ -133,6 +138,7 @@ export async function GET() {
               })),
             ]);
 
+          data.dbCircuitState = circuitState;
           data.skillCount = skillCount;
           data.skillsInRegistry = skillCount;
           data.memoryRecords = memoryCount;
@@ -142,7 +148,10 @@ export async function GET() {
 
           // Derive overall platform status from sub-system probes
           const hasDegradedDependency =
-            !registryReady || redisStatus === "unavailable" || mcpStatus === "unavailable";
+            !registryReady ||
+            redisStatus === "unavailable" ||
+            mcpStatus === "unavailable" ||
+            circuitState !== "CLOSED";
           if (hasDegradedDependency) {
             data.status = "degraded";
           }

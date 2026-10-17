@@ -15,6 +15,8 @@ import { prisma } from "@/lib/prisma";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { skillCache, cacheKeys, withCache } from "@/lib/cache";
 import { getOptimizedSkillList } from "@/lib/db-optimizer";
+import { withCircuitBreaker } from "@/lib/db-circuit-breaker";
+import { createErrorResponse, createSuccessResponse, classifyError, logServerError } from "@/lib/api-response";
 
 export async function GET(req: NextRequest) {
   try {
@@ -39,13 +41,15 @@ export async function GET(req: NextRequest) {
       const sessionUserId = session?.user?.id ?? null;
       authenticated = !!sessionUserId;
       if (sessionUserId) {
-        const sub = await prisma.subscription.findUnique({
-          where: { userId: sessionUserId },
-          select: {
-            id: true, plan: true, status: true, paymentProvider: true,
-            paymentSubscriptionId: true, currentPeriodEnd: true,
-          },
-        });
+        const sub = await withCircuitBreaker(() =>
+          prisma.subscription.findUnique({
+            where: { userId: sessionUserId },
+            select: {
+              id: true, plan: true, status: true, paymentProvider: true,
+              paymentSubscriptionId: true, currentPeriodEnd: true,
+            },
+          })
+        );
         await expireOneOffPaystackPeriodIfNeeded(sub);
         callerPlan = effectivePlanAfterOneOffPaystackExpiry(sub) as Plan;
         apiKeyScope = null; // Web sessions have full scope
@@ -69,41 +73,42 @@ export async function GET(req: NextRequest) {
       const normalized = specificSkillName.replace(/-/g, "_");
       const hyphenated = specificSkillName.replace(/_/g, "-");
 
-      const skill = await prisma.skill.findFirst({
-        where: {
-          featureFlag: true,
-          status: { not: "deprecated" },
-          OR: [
-            { skillName: specificSkillName },
-            { skillName: normalized },
-            { skillName: hyphenated },
-          ],
-        },
-        select: {
-          skillName: true,
-          displayName: true,
-          version: true,
-          status: true,
-          domain: true,
-          subdomain: true,
-          tier: true,
-          accessLevel: true,
-          license: true,
-          filePath: true,
-          ...(authenticated ? { content: true, verticalTags: true } : {}),
-        },
-      });
+      const skill = await withCircuitBreaker(() =>
+        prisma.skill.findFirst({
+          where: {
+            featureFlag: true,
+            status: { not: "deprecated" },
+            OR: [
+              { skillName: specificSkillName },
+              { skillName: normalized },
+              { skillName: hyphenated },
+            ],
+          },
+          select: {
+            skillName: true,
+            displayName: true,
+            version: true,
+            status: true,
+            domain: true,
+            subdomain: true,
+            tier: true,
+            accessLevel: true,
+            license: true,
+            filePath: true,
+            ...(authenticated ? { content: true, verticalTags: true } : {}),
+          },
+        })
+      );
 
       if (!skill) {
-        return NextResponse.json({ error: "Skill not found", code: "NOT_FOUND" }, { status: 404 });
+        return createErrorResponse("NOT_FOUND");
       }
 
       // Check plan vs skill access level
       if (!allowedAccessLevels.includes(skill.accessLevel)) {
-        return NextResponse.json(
-          { error: "Insufficient plan to access this skill", code: "FORBIDDEN" },
-          { status: 403 }
-        );
+        return createErrorResponse("FORBIDDEN", {
+          message: "Insufficient plan to access this skill",
+        });
       }
 
       // Check API key scope
@@ -114,10 +119,9 @@ export async function GET(req: NextRequest) {
           !allowedSkills.includes(normalized) &&
           !allowedSkills.includes(hyphenated)
         ) {
-          return NextResponse.json(
-            { error: "Skill outside API key scope", code: "FORBIDDEN" },
-            { status: 403 }
-          );
+          return createErrorResponse("FORBIDDEN", {
+            message: "Skill outside API key scope",
+          });
         }
       }
 
@@ -141,42 +145,50 @@ export async function GET(req: NextRequest) {
       ? [reqAccessLevel]
       : allowedAccessLevels;
 
-    const skills = await prisma.skill.findMany({
-      where: {
-        featureFlag: true,
-        status: { not: "deprecated" },
-        accessLevel: { in: effectiveAccessLevels },
-        ...(allowedSkillsList ? { skillName: { in: allowedSkillsList } } : {}),
-        ...(filterDomain ? { domain: { contains: filterDomain, mode: "insensitive" as const } } : {}),
-        ...(filterTier !== undefined ? { tier: filterTier } : {}),
-        ...(query ? {
-          OR: [
-            { skillName: { contains: query, mode: "insensitive" as const } },
-            { displayName: { contains: query, mode: "insensitive" as const } },
-            { domain: { contains: query, mode: "insensitive" as const } },
-          ],
-        } : {}),
-      },
-      select: {
-        skillName: true,
-        displayName: true,
-        version: true,
-        status: true,
-        domain: true,
-        subdomain: true,
-        tier: true,
-        accessLevel: true,
-        license: true,
-        filePath: true,
-        ...(authenticated ? { content: true, verticalTags: true } : {}),
-      },
-      orderBy: [{ tier: "asc" }, { skillName: "asc" }],
-    });
+    const skills = await withCircuitBreaker(() =>
+      prisma.skill.findMany({
+        where: {
+          featureFlag: true,
+          status: { not: "deprecated" },
+          accessLevel: { in: effectiveAccessLevels },
+          ...(allowedSkillsList ? { skillName: { in: allowedSkillsList } } : {}),
+          ...(filterDomain ? { domain: { contains: filterDomain, mode: "insensitive" as const } } : {}),
+          ...(filterTier !== undefined ? { tier: filterTier } : {}),
+          ...(query ? {
+            OR: [
+              { skillName: { contains: query, mode: "insensitive" as const } },
+              { displayName: { contains: query, mode: "insensitive" as const } },
+              { domain: { contains: query, mode: "insensitive" as const } },
+            ],
+          } : {}),
+        },
+        select: {
+          skillName: true,
+          displayName: true,
+          version: true,
+          status: true,
+          domain: true,
+          subdomain: true,
+          tier: true,
+          accessLevel: true,
+          license: true,
+          filePath: true,
+          ...(authenticated ? { content: true, verticalTags: true } : {}),
+        },
+        orderBy: [{ tier: "asc" }, { skillName: "asc" }],
+      })
+    );
 
     return NextResponse.json(skills);
   } catch (error: unknown) {
-    // SCAN-B: Do not leak raw error messages (Prisma internals, file paths) to callers.
-    console.error("[/api/skills]", error);
-    return NextResponse.json({ error: "Internal server error", code: "INTERNAL_ERROR" }, { status: 500 });
+    const classified = classifyError(error);
+    logServerError(error, {
+      route: "/api/skills",
+      requestId: classified.requestId,
+      method: "GET",
+    });
+    return createErrorResponse(classified.code, {
+      requestId: classified.requestId,
+    });
   }
 }

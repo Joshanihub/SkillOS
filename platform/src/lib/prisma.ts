@@ -3,9 +3,18 @@
  *
  * Standard Next.js pattern: reuse the PrismaClient instance
  * across hot-reloads in development to avoid exhausting connections.
+ *
+ * Circuit Breaker Integration (Phase 1):
+ * The circuit breaker singleton is exported for use in API routes.
+ * Database operations should be wrapped with withCircuitBreaker() to
+ * prevent request storms when the database is unavailable.
  */
 
+// Production guard MUST run before PrismaClient is instantiated
+import "./production-guard";
+
 import { PrismaClient } from "@prisma/client";
+import { getCircuitBreaker } from "./db-circuit-breaker";
 
 export interface SupportTicketResponseRecord {
   id: string;
@@ -106,3 +115,6 @@ export const prisma: ExtendedPrismaClient =
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }
+
+// Export circuit breaker for health checks and monitoring
+export const circuitBreaker = getCircuitBreaker();

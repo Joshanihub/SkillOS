@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { withCircuitBreaker } from "@/lib/db-circuit-breaker";
+import { createErrorResponse, classifyError, logServerError } from "@/lib/api-response";
 
 export const dynamic = "force-dynamic";
 
@@ -82,13 +84,17 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   try {
     const [entries, total] = await Promise.all([
-      prisma.changelogEntry.findMany({
-        where,
-        orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.changelogEntry.count({ where }),
+      withCircuitBreaker(() =>
+        prisma.changelogEntry.findMany({
+          where,
+          orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
+          skip: (page - 1) * limit,
+          take: limit,
+        })
+      ),
+      withCircuitBreaker(() =>
+        prisma.changelogEntry.count({ where })
+      ),
     ]);
     // Admin views must never be served from a shared public cache
     const cacheHeader = isAdmin ? "no-store" : "public, max-age=60, s-maxage=300";
@@ -97,8 +103,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       { headers: { "Cache-Control": cacheHeader } },
     );
   } catch (error) {
-    console.error("[changelog] Unable to list entries.", { errorType: error instanceof Error ? error.name : "unknown" });
-    return NextResponse.json({ error: "Changelog is temporarily unavailable.", code: "CHANGELOG_UNAVAILABLE" }, { status: 503 });
+    const classified = classifyError(error);
+    logServerError(error, {
+      route: "/api/changelog",
+      requestId: classified.requestId,
+      method: "GET",
+    });
+    return createErrorResponse(classified.code, {
+      requestId: classified.requestId,
+      message: "Changelog is temporarily unavailable.",
+    });
   }
 }
 
@@ -119,10 +133,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const entry = await prisma.changelogEntry.create({ data: { ...parsedBody.data, source: "MANUAL" } });
+    const entry = await withCircuitBreaker(() =>
+      prisma.changelogEntry.create({ data: { ...parsedBody.data, source: "MANUAL" } })
+    );
     return NextResponse.json({ entry }, { status: 201 });
   } catch (error) {
-    console.error("[changelog] Unable to create entry.", { errorType: error instanceof Error ? error.name : "unknown" });
-    return NextResponse.json({ error: "Changelog entry could not be created.", code: "CHANGELOG_UNAVAILABLE" }, { status: 503 });
+    const classified = classifyError(error);
+    logServerError(error, {
+      route: "/api/changelog",
+      requestId: classified.requestId,
+      method: "POST",
+      userId: session.user.id,
+    });
+    return createErrorResponse(classified.code, {
+      requestId: classified.requestId,
+      message: "Changelog entry could not be created.",
+    });
   }
 }

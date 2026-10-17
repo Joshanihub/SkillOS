@@ -13,6 +13,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { withCircuitBreaker } from "@/lib/db-circuit-breaker";
+import { createErrorResponse, classifyError, logServerError } from "@/lib/api-response";
 
 interface SettingsPayload {
   defaultProvider?: string;
@@ -71,15 +73,25 @@ function validate(body: unknown): { ok: true; data: SettingsPayload } | { ok: fa
 export async function GET(): Promise<NextResponse> {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return createErrorResponse("UNAUTHORIZED");
   }
 
   try {
-    const record = await (prisma as any).userSettings?.findUnique?.({
-      where: { userId: session.user.id },
-    });
+    const record = await withCircuitBreaker(() =>
+      (prisma as any).userSettings?.findUnique?.({
+        where: { userId: session.user.id },
+      })
+    );
     return NextResponse.json({ settings: record ?? {} });
-  } catch {
+  } catch (error) {
+    const classified = classifyError(error);
+    logServerError(error, {
+      route: "/api/user/settings",
+      requestId: classified.requestId,
+      method: "GET",
+      userId: session.user.id,
+    });
+    // Fallback to empty settings on error
     return NextResponse.json({ settings: {} });
   }
 }
@@ -87,7 +99,7 @@ export async function GET(): Promise<NextResponse> {
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return createErrorResponse("UNAUTHORIZED");
   }
 
   let body: unknown;
@@ -105,16 +117,26 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const model = (prisma as any).userSettings;
     if (model?.upsert) {
-      const settings = await model.upsert({
-        where: { userId: session.user.id },
-        create: { userId: session.user.id, ...validation.data },
-        update: { ...validation.data },
-      });
+      const settings = await withCircuitBreaker(() =>
+        model.upsert({
+          where: { userId: session.user.id },
+          create: { userId: session.user.id, ...validation.data },
+          update: { ...validation.data },
+        })
+      );
       return NextResponse.json({ ok: true, settings });
     }
     // UserSettings model not yet migrated — return parsed data as best-effort
     return NextResponse.json({ ok: true, settings: validation.data });
-  } catch {
+  } catch (error) {
+    const classified = classifyError(error);
+    logServerError(error, {
+      route: "/api/user/settings",
+      requestId: classified.requestId,
+      method: "POST",
+      userId: session.user.id,
+    });
+    // Fallback to returning parsed data
     return NextResponse.json({ ok: true, settings: validation.data });
   }
 }

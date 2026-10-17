@@ -5,6 +5,7 @@ import { Footer } from "@/components/Footer";
 import { DualAssistantInterface } from "@/components/DualAssistantInterface";
 import { CookieConsent } from "@/components/CookieConsent";
 import { Providers } from "@/components/Providers";
+import { ServiceStatusBanner } from "@/components/ServiceStatusBanner";
 import { auth } from "@/lib/auth";
 
 export const metadata: Metadata = {
@@ -36,6 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </a>
 
           <Nav />
+          <ServiceStatusBanner />
 
           <main id="main-content" className="flex-1 flex flex-col" tabIndex={-1}>
             {children}

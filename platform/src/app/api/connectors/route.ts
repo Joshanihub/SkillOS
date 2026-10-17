@@ -9,6 +9,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { withCircuitBreaker } from "@/lib/db-circuit-breaker";
+import { createErrorResponse, classifyError, logServerError } from "@/lib/api-response";
 
 export const dynamic = "force-dynamic";
 
@@ -34,28 +36,32 @@ export async function GET(req: NextRequest) {
     }
 
     const [connectors, userConnections] = await Promise.all([
-      prisma.connector.findMany({
-        where: whereClause,
-        orderBy: [{ category: "asc" }, { name: "asc" }],
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          description: true,
-          category: true,
-          authType: true,
-          status: true,
-          region: true,
-          logoUrl: true,
-          docsUrl: true,
-          oauthScopes: true,
-        },
-      }),
-      userId
-        ? prisma.userConnector.findMany({
-          where: { userId, revokedAt: null },
-          select: { connectorId: true, connectedAt: true, testedAt: true },
+      withCircuitBreaker(() =>
+        prisma.connector.findMany({
+          where: whereClause,
+          orderBy: [{ category: "asc" }, { name: "asc" }],
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            description: true,
+            category: true,
+            authType: true,
+            status: true,
+            region: true,
+            logoUrl: true,
+            docsUrl: true,
+            oauthScopes: true,
+          },
         })
+      ),
+      userId
+        ? withCircuitBreaker(() =>
+          prisma.userConnector.findMany({
+            where: { userId, revokedAt: null },
+            select: { connectorId: true, connectedAt: true, testedAt: true },
+          })
+        )
         : Promise.resolve([]),
     ]);
 
@@ -79,10 +85,14 @@ export async function GET(req: NextRequest) {
       connectors: enriched,
     });
   } catch (error) {
-    console.error("[api/connectors] Failed to fetch connectors:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch connectors catalog", code: "INTERNAL_ERROR" },
-      { status: 500 }
-    );
+    const classified = classifyError(error);
+    logServerError(error, {
+      route: "/api/connectors",
+      requestId: classified.requestId,
+      method: "GET",
+    });
+    return createErrorResponse(classified.code, {
+      requestId: classified.requestId,
+    });
   }
 }
