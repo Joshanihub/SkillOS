@@ -5822,4 +5822,435 @@ test("[phase-37-spend-governor] simulateGovernorConvergence proves Lyapunov traj
   }
 });
 
+// ─── Phase 38: Multi-Party Computation Key Ceremony ──────────────────────────
+
+import {
+  runKeyGenerationCeremony,
+  verifyCeremonyTranscript,
+  InMemoryShareTransport,
+  type ShareTransport,
+  type CeremonyParticipant,
+} from "./agent-passport/mpc-key-ceremony";
+
+test("[phase-38-mpc-key-ceremony] Feldman VSS DKG ceremony completes with verified key shares and dual notary attestation", async () => {
+  const notaryKey = await generateKeyPair("notary-authority-mpc");
+  const pqcNotary = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const participants: CeremonyParticipant[] = [
+    { participantId: "node-1", index: 1, publicKeyHex: "aa01" },
+    { participantId: "node-2", index: 2, publicKeyHex: "bb02" },
+    { participantId: "node-3", index: 3, publicKeyHex: "cc03" },
+    { participantId: "node-4", index: 4, publicKeyHex: "dd04" },
+  ];
+
+  const { transcript, keyShares } = await runKeyGenerationCeremony({
+    ceremonyId: "ceremony-genesis-2026",
+    threshold: 3,
+    participants,
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+    pqcSigner: {
+      privateKeyHex: pqcNotary.privateKeyHex,
+      publicKeyHex: pqcNotary.publicKeyHex,
+    },
+  });
+
+  // Verify transcript invariants
+  assert.equal(transcript.ceremonyId, "ceremony-genesis-2026");
+  assert.equal(transcript.threshold, 3);
+  assert.equal(transcript.totalParticipants, 4);
+  assert.equal(Object.keys(transcript.commitmentVectors).length, 4);
+  assert.equal(transcript.aggregatedPublicKeyHex.length, 64);
+
+  // Each participant receives 3 Feldman commitments per polynomial (degree t-1 = 2)
+  for (const pid of ["node-1", "node-2", "node-3", "node-4"]) {
+    assert.equal(transcript.commitmentVectors[pid]?.length, 3);
+  }
+
+  // Verify key shares
+  assert.equal(keyShares.length, 4);
+  for (const share of keyShares) {
+    assert.equal(share.ceremonyId, "ceremony-genesis-2026");
+    assert.equal(share.feldmanVerified, true);
+    assert.ok(share.keyShareHex.length > 0);
+  }
+
+  // Verify dual-notary attestation on transcript
+  const verification = await verifyCeremonyTranscript(transcript);
+  assert.equal(verification.valid, true);
+
+  // Negative test: invalid threshold
+  await assert.rejects(
+    async () => {
+      await runKeyGenerationCeremony({
+        ceremonyId: "ceremony-invalid",
+        threshold: 5, // exceeds n=4
+        participants,
+        notarySigner: {
+          privateKey: notaryKey.privateKey,
+          publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+        },
+      });
+    },
+    /Invalid threshold 5 for 4 participants/
+  );
+});
+
+test("[revisit-decision-p2p-transport] Pluggable ShareTransport seam supports custom authenticated transport without ceremony changes", async () => {
+  const notaryKey = await generateKeyPair("notary-authority-p2p");
+
+  // Custom authenticated transport wrapper testing the interface seam
+  class AuthenticatedP2PShareTransport implements ShareTransport {
+    public broadcastCount = 0;
+    public routedShareCount = 0;
+    private inner = new InMemoryShareTransport();
+
+    broadcastCommitments(fromId: string, commitments: string[]): void {
+      this.broadcastCount++;
+      this.inner.broadcastCommitments(fromId, commitments);
+    }
+
+    sendShare(fromId: string, toId: string, shareHex: string): void {
+      this.routedShareCount++;
+      this.inner.sendShare(fromId, toId, shareHex);
+    }
+
+    getCommitments(fromId: string): string[] | undefined {
+      return this.inner.getCommitments(fromId);
+    }
+
+    getShare(fromId: string, toId: string): string | undefined {
+      return this.inner.getShare(fromId, toId);
+    }
+  }
+
+  const customTransport = new AuthenticatedP2PShareTransport();
+  const participants: CeremonyParticipant[] = [
+    { participantId: "did:skillos:alpha", index: 1, publicKeyHex: "11" },
+    { participantId: "did:skillos:beta", index: 2, publicKeyHex: "22" },
+    { participantId: "did:skillos:gamma", index: 3, publicKeyHex: "33" },
+  ];
+
+  const { transcript, keyShares } = await runKeyGenerationCeremony({
+    ceremonyId: "ceremony-p2p-seam-test",
+    threshold: 2,
+    participants,
+    transport: customTransport,
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+  });
+
+  assert.equal(customTransport.broadcastCount, 3); // 3 participants broadcast
+  assert.equal(customTransport.routedShareCount, 6); // 3 * (3-1) = 6 point-to-point shares
+  assert.equal(keyShares.every((s) => s.feldmanVerified), true);
+  assert.equal(transcript.aggregatedPublicKeyHex.length, 64);
+});
+
+// ─── Phase 39: Autonomous Agent Capability Marketplace ────────────────────────
+
+import {
+  sealBid,
+  verifyBidReveal,
+  settleCapabilityAuction,
+  verifyAuctionSettlement,
+  type CapabilityListing,
+  type SealedBid,
+  type RevealedBid,
+} from "./agent-passport/capability-marketplace";
+
+test("[phase-39-capability-marketplace] Vickrey sealed-bid auction settles highest bidder at second-highest price with escrow refunds", async () => {
+  const notaryKey = await generateKeyPair("notary-marketplace");
+  const pqcNotary = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const listing: CapabilityListing = {
+    listingId: "listing-gpu-h100-batch-1",
+    sellerAgentDid: "did:skillos:seller-compute-provider",
+    capabilityType: "ai.inference.gpu.h100",
+    description: "100 hours reserved H100 GPU cluster access",
+    reservePriceUsd: 100,
+    slotCount: 1,
+    auctionClosesAt: 1_800_000_000,
+    createdAt: 1_700_000_000,
+  };
+
+  const nonceA = "nonce-secret-agent-a-999";
+  const nonceB = "nonce-secret-agent-b-888";
+  const nonceC = "nonce-secret-agent-c-777";
+
+  const sealedBids: SealedBid[] = [
+    {
+      listingId: listing.listingId,
+      bidderAgentDid: "did:skillos:agent-alpha",
+      bidCommitmentHex: sealBid(300, nonceA),
+      escrowDepositUsd: 350,
+      submittedAt: 1_700_000_100,
+    },
+    {
+      listingId: listing.listingId,
+      bidderAgentDid: "did:skillos:agent-beta",
+      bidCommitmentHex: sealBid(250, nonceB),
+      escrowDepositUsd: 250,
+      submittedAt: 1_700_000_200,
+    },
+    {
+      listingId: listing.listingId,
+      bidderAgentDid: "did:skillos:agent-gamma",
+      bidCommitmentHex: sealBid(150, nonceC),
+      escrowDepositUsd: 200,
+      submittedAt: 1_700_000_300,
+    },
+  ];
+
+  const revealedBids: RevealedBid[] = [
+    {
+      listingId: listing.listingId,
+      bidderAgentDid: "did:skillos:agent-alpha",
+      bidAmountUsd: 300,
+      nonce: nonceA,
+      bidCommitmentHex: sealedBids[0]!.bidCommitmentHex,
+    },
+    {
+      listingId: listing.listingId,
+      bidderAgentDid: "did:skillos:agent-beta",
+      bidAmountUsd: 250,
+      nonce: nonceB,
+      bidCommitmentHex: sealedBids[1]!.bidCommitmentHex,
+    },
+    {
+      listingId: listing.listingId,
+      bidderAgentDid: "did:skillos:agent-gamma",
+      bidAmountUsd: 150,
+      nonce: nonceC,
+      bidCommitmentHex: sealedBids[2]!.bidCommitmentHex,
+    },
+  ];
+
+  const settlement = await settleCapabilityAuction({
+    listing,
+    sealedBids,
+    revealedBids,
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+    pqcSigner: {
+      privateKeyHex: pqcNotary.privateKeyHex,
+      publicKeyHex: pqcNotary.publicKeyHex,
+    },
+  });
+
+  // Highest bidder is Agent Alpha ($300)
+  assert.equal(settlement.winnerAgentDid, "did:skillos:agent-alpha");
+  assert.equal(settlement.winnerBidUsd, 300);
+  // Vickrey clearing price: second-highest bid = $250 (Agent Beta)
+  assert.equal(settlement.clearingPriceUsd, 250);
+  assert.equal(settlement.slotAwarded, true);
+
+  // Refunds check:
+  // Winner Alpha: escrow (350) - clearing price (250) = 100 refund
+  const alphaRefund = settlement.refunds.find((r) => r.agentDid === "did:skillos:agent-alpha");
+  assert.equal(alphaRefund?.refundUsd, 100);
+
+  // Non-winner Beta: full escrow (250) refund
+  const betaRefund = settlement.refunds.find((r) => r.agentDid === "did:skillos:agent-beta");
+  assert.equal(betaRefund?.refundUsd, 250);
+
+  // Non-winner Gamma: full escrow (200) refund
+  const gammaRefund = settlement.refunds.find((r) => r.agentDid === "did:skillos:agent-gamma");
+  assert.equal(gammaRefund?.refundUsd, 200);
+
+  // Merkle root and dual-notary attestation
+  assert.ok(settlement.settlementMerkleRoot.length === 64);
+  const verifyRes = await verifyAuctionSettlement(settlement);
+  assert.equal(verifyRes.valid, true);
+});
+
+test("[phase-39-capability-marketplace] Rejects invalid reveals, insufficient escrow, and handles zero valid bids gracefully", async () => {
+  const notaryKey = await generateKeyPair("notary-marketplace-neg");
+
+  const listing: CapabilityListing = {
+    listingId: "listing-empty-run",
+    sellerAgentDid: "did:skillos:seller",
+    capabilityType: "api.llm.rate_limit",
+    description: "Zero valid bids scenario",
+    reservePriceUsd: 500, // High reserve
+    slotCount: 1,
+    auctionClosesAt: 1_800_000_000,
+    createdAt: 1_700_000_000,
+  };
+
+  // Bidder below reserve
+  const sealedBids: SealedBid[] = [
+    {
+      listingId: listing.listingId,
+      bidderAgentDid: "did:skillos:agent-lowball",
+      bidCommitmentHex: sealBid(100, "nonce-low"),
+      escrowDepositUsd: 100, // < reservePriceUsd 500
+      submittedAt: 1_700_000_100,
+    },
+  ];
+
+  const revealedBids: RevealedBid[] = [
+    {
+      listingId: listing.listingId,
+      bidderAgentDid: "did:skillos:agent-lowball",
+      bidAmountUsd: 100,
+      nonce: "nonce-low",
+      bidCommitmentHex: sealedBids[0]!.bidCommitmentHex,
+    },
+  ];
+
+  const settlement = await settleCapabilityAuction({
+    listing,
+    sealedBids,
+    revealedBids,
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+  });
+
+  assert.equal(settlement.winnerAgentDid, null);
+  assert.equal(settlement.slotAwarded, false);
+  assert.equal(settlement.clearingPriceUsd, 0);
+  assert.equal(settlement.refunds[0]?.refundUsd, 100); // full escrow refund
+});
+
+// ─── Phase 40: Cross-Consortium Governance Rollup ─────────────────────────────
+
+import {
+  createRollupBlock,
+  verifyRollupBlock,
+  evaluateFraudProof,
+  finaliseRollupBlock,
+  type FraudProof,
+} from "./agent-passport/governance-rollup";
+
+test("[phase-40-governance-rollup] Batches transitions, accumulates ZK proof, and finalises unchallenged block", async () => {
+  const notaryKey = await generateKeyPair("sequencer-rollup-notary");
+  const pqcNotary = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
+
+  const transitions: GovernanceStateTransition[] = [
+    {
+      transitionId: "trans-1",
+      proposerConsortiumId: "consortium-prime",
+      action: "POLICY_UPDATE",
+      previousStateRootHex: "1000000000000000000000000000000000000000000000000000000000000001",
+      nextStateRootHex: "2000000000000000000000000000000000000000000000000000000000000002",
+      ratifiedAt: 1_700_000_000,
+    },
+    {
+      transitionId: "trans-2",
+      proposerConsortiumId: "consortium-prime",
+      action: "REVOCATION_BATCH",
+      previousStateRootHex: "2000000000000000000000000000000000000000000000000000000000000002",
+      nextStateRootHex: "3000000000000000000000000000000000000000000000000000000000000003",
+      ratifiedAt: 1_700_000_100,
+    },
+  ];
+
+  const previousBlockRootHex = "0000000000000000000000000000000000000000000000000000000000000000";
+
+  const block = await createRollupBlock({
+    blockHeight: 1,
+    sequencerConsortiumId: "consortium-prime",
+    transitions,
+    previousBlockRootHex,
+    challengeWindowSeconds: 3600,
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+    pqcSigner: {
+      privateKeyHex: pqcNotary.privateKeyHex,
+      publicKeyHex: pqcNotary.publicKeyHex,
+    },
+  });
+
+  assert.equal(block.blockHeight, 1);
+  assert.equal(block.status, "CHALLENGE_WINDOW");
+  assert.equal(block.transitions.length, 2);
+  assert.equal(block.blockRootHex.length, 64);
+
+  // Verify internal integrity of rollup block
+  const verifyResult = await verifyRollupBlock(block);
+  assert.equal(verifyResult.valid, true);
+
+  // Finalise block after unchallenged period
+  const finalisation = await finaliseRollupBlock({
+    block,
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+    pqcSigner: {
+      privateKeyHex: pqcNotary.privateKeyHex,
+      publicKeyHex: pqcNotary.publicKeyHex,
+    },
+  });
+
+  assert.equal(block.status, "FINALISED");
+  assert.equal(finalisation.blockId, block.blockId);
+  assert.equal(finalisation.finalBlockRootHex, block.blockRootHex);
+  assert.equal(finalisation.finalisedBy, "UNCHALLENGED");
+});
+
+test("[phase-40-governance-rollup] Fraud proof challenge succeeds for state root discrepancy and rejects invalid challenges", async () => {
+  const notaryKey = await generateKeyPair("sequencer-fraud-notary");
+
+  const transitions: GovernanceStateTransition[] = [
+    {
+      transitionId: "trans-bad-1",
+      proposerConsortiumId: "consortium-shadow",
+      action: "SLASH_EXECUTION",
+      previousStateRootHex: "aaaa000000000000000000000000000000000000000000000000000000000001",
+      nextStateRootHex: "bbbb000000000000000000000000000000000000000000000000000000000002",
+      ratifiedAt: 1_700_000_000,
+    },
+  ];
+
+  const block = await createRollupBlock({
+    blockHeight: 42,
+    sequencerConsortiumId: "consortium-shadow",
+    transitions,
+    previousBlockRootHex: "9999000000000000000000000000000000000000000000000000000000000000",
+    notarySigner: {
+      privateKey: notaryKey.privateKey,
+      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
+    },
+  });
+
+  // Valid fraud proof identifying that transition 0 claimed root bbbb... does not match correct root cccc...
+  const validFraudProof: FraudProof = {
+    blockId: block.blockId,
+    challengerConsortiumId: "consortium-challenger",
+    invalidTransitionIndex: 0,
+    expectedPreviousRootHex: "aaaa000000000000000000000000000000000000000000000000000000000001",
+    claimedNextRootHex: "bbbb000000000000000000000000000000000000000000000000000000000002",
+    correctNextRootHex: "cccc000000000000000000000000000000000000000000000000000000000003",
+    submittedAt: Math.floor(Date.now() / 1000),
+    challengerSignatureHex: "sig123",
+    challengerPublicKeyHex: "pub123",
+  };
+
+  const challengeResult = evaluateFraudProof(block, validFraudProof);
+  assert.equal(challengeResult.accepted, true);
+  assert.ok(challengeResult.reason.includes("produces incorrect state root"));
+
+  // Invalid fraud proof: points to non-existent transition index 99
+  const invalidIndexProof: FraudProof = {
+    ...validFraudProof,
+    invalidTransitionIndex: 99,
+  };
+  const invalidResult = evaluateFraudProof(block, invalidIndexProof);
+  assert.equal(invalidResult.accepted, false);
+  assert.ok(invalidResult.reason.includes("Invalid transition index"));
+});
+
+
+
 

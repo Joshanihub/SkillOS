@@ -1,0 +1,286 @@
+Γû▓ Next.js 16.3.8 (Turbopack)
+- Environments: .env.local
+Γ£ô Running next.config.ts took 280ms
+- Experiments (use with caution):
+  ┬╖ optimizePackageImports
+
+  Creating an optimized production build ...
+Γ£ô Compiled successfully in 48s
+  Running TypeScript ...
+Γ£ô Finished filesystem cache database compaction in 17.2s
+  Finished TypeScript in 55s ...
+  Collecting page data using 5 workers ...
+[auth] stage=configuration authSecretConfigured=true databaseUrlConfigured=true githubClientConfigured=true googleClientConfigured=true
+[auth] stage=configuration authSecretConfigured=true databaseUrlConfigured=true githubClientConfigured=true googleClientConfigured=true
+[auth] stage=configuration authSecretConfigured=true databaseUrlConfigured=true githubClientConfigured=true googleClientConfigured=true
+[auth] stage=configuration authSecretConfigured=true databaseUrlConfigured=true githubClientConfigured=true googleClientConfigured=true
+[auth] stage=configuration authSecretConfigured=true databaseUrlConfigured=true githubClientConfigured=true googleClientConfigured=true
+[auth] stage=configuration authSecretConfigured=true databaseUrlConfigured=true githubClientConfigured=true googleClientConfigured=true
+[auth] stage=configuration authSecretConfigured=true databaseUrlConfigured=true githubClientConfigured=true googleClientConfigured=true
+[auth] stage=configuration authSecretConfigured=true databaseUrlConfigured=true githubClientConfigured=true googleClientConfigured=true
+[auth] stage=configuration authSecretConfigured=true databaseUrlConfigured=true githubClientConfigured=true googleClientConfigured=true
+[auth] stage=configuration authSecretConfigured=true databaseUrlConfigured=true githubClientConfigured=true googleClientConfigured=true
+  Generating static pages using 5 workers (0/111) ...
+  Generating static pages using 5 workers (27/111) 
+  Generating static pages using 5 workers (55/111) 
+  Generating static pages using 5 workers (83/111) 
+Γ£ô Generating static pages using 5 workers (111/111) in 3.2s
+  Finalizing page optimization ...
+
+Route (app)
+Γöî ╞Æ /
+Γö£ ╞Æ /_not-found
+Γö£ ╞Æ /.well-known/oauth-authorization-server
+Γö£ ╞Æ /.well-known/openid-configuration
+Γö£ ╞Æ /admin
+Γö£ ╞Æ /admin/agent-passports
+Γö£ ╞Æ /admin/ai-costs
+Γö£ ╞Æ /admin/analytics
+Γö£ ╞Æ /admin/audit-log
+Γö£ ╞Æ /admin/changelog
+Γö£ ╞Æ /admin/decisions
+Γö£ ╞Æ /admin/evaluations
+Γö£ ╞Æ /admin/health-scan
+Γö£ ╞Æ /admin/owner
+Γö£ ╞Æ /admin/rate-limits
+Γö£ ╞Æ /admin/review
+Γö£ ╞Æ /admin/security
+Γö£ ╞Æ /admin/skills
+Γö£ ╞Æ /admin/support
+Γö£ ╞Æ /admin/users
+Γö£ ╞Æ /admin/waitlist
+Γö£ ╞Æ /answers
+Γö£ ╞Æ /api/admin/analytics/data
+Γö£ ╞Æ /api/admin/audit
+Γö£ ╞Æ /api/admin/audit-log
+Γö£ ╞Æ /api/admin/audit-viewer
+Γö£ ╞Æ /api/admin/contributions/[id]
+Γö£ ╞Æ /api/admin/decisions/export
+Γö£ ╞Æ /api/admin/evaluations
+Γö£ ╞Æ /api/admin/health-scan
+Γö£ ╞Æ /api/admin/monitoring
+Γö£ ╞Æ /api/admin/rate-limits
+Γö£ ╞Æ /api/admin/skills/[skillId]/anthropic-sync
+Γö£ ╞Æ /api/admin/skills/access-level
+Γö£ ╞Æ /api/admin/skills/approve
+Γö£ ╞Æ /api/admin/skills/status
+Γö£ ╞Æ /api/admin/skills/visibility
+Γö£ ╞Æ /api/admin/support/tickets
+Γö£ ╞Æ /api/admin/support/tickets/[id]/respond
+Γö£ ╞Æ /api/admin/support/tickets/[id]/status
+Γö£ ╞Æ /api/admin/users
+Γö£ ╞Æ /api/admin/users/[userId]
+Γö£ ╞Æ /api/admin/users/ban
+Γö£ ╞Æ /api/admin/users/export
+Γö£ ╞Æ /api/admin/users/plan
+Γö£ ╞Æ /api/admin/users/role
+Γö£ ╞Æ /api/admin/users/subscription
+Γö£ ╞Æ /api/admin/waitlist/data
+Γö£ ╞Æ /api/admin/waitlist/export
+Γö£ ╞Æ /api/agent-passport/abac
+Γö£ ╞Æ /api/agent-passport/anomaly-sentry
+Γö£ ╞Æ /api/agent-passport/attestation/enclave
+Γö£ ╞Æ /api/agent-passport/authorize
+Γö£ ╞Æ /api/agent-passport/consortium-registry
+Γö£ ╞Æ /api/agent-passport/issue
+Γö£ ╞Æ /api/agent-passport/keys
+Γö£ ╞Æ /api/agent-passport/keys/[keyId]/rotate
+Γö£ ╞Æ /api/agent-passport/kill-switch
+Γö£ ╞Æ /api/agent-passport/ledger
+Γö£ ╞Æ /api/agent-passport/ledger/stream
+Γö£ ╞Æ /api/agent-passport/ledger/verify
+Γö£ ╞Æ /api/agent-passport/list
+Γö£ ╞Æ /api/agent-passport/notary
+Γö£ ╞Æ /api/agent-passport/provenance/model
+Γö£ ╞Æ /api/agent-passport/quorum
+Γö£ ╞Æ /api/agent-passport/quorum/trustees
+Γö£ ╞Æ /api/agent-passport/receipts
+Γö£ ╞Æ /api/agent-passport/revocation-mrl
+Γö£ ╞Æ /api/agent-passport/revoke
+Γö£ ╞Æ /api/agent-passport/verify
+Γö£ ╞Æ /api/agent-passport/zk-delegate
+Γö£ ╞Æ /api/answers
+Γö£ ╞Æ /api/approvals/request
+Γö£ ╞Æ /api/approvals/respond
+Γö£ ╞Æ /api/auth/[...nextauth]
+Γö£ ╞Æ /api/billing/addons
+Γö£ ╞Æ /api/billing/addons/[addonId]
+Γö£ ╞Æ /api/billing/checkout
+Γö£ ╞Æ /api/billing/invoices
+Γö£ ╞Æ /api/billing/invoices/[invoiceId]
+Γö£ ╞Æ /api/billing/paystack/cancel
+Γö£ ╞Æ /api/billing/paystack/change-interval
+Γö£ ╞Æ /api/billing/paystack/checkout
+Γö£ ╞Æ /api/billing/paystack/downgrade
+Γö£ ╞Æ /api/billing/paystack/manage
+Γö£ ╞Æ /api/billing/paystack/pause
+Γö£ ╞Æ /api/billing/paystack/resume
+Γö£ ╞Æ /api/billing/paystack/upgrade
+Γö£ ╞Æ /api/billing/paystack/verify
+Γö£ ╞Æ /api/billing/paystack/webhook
+Γö£ ╞Æ /api/billing/portal
+Γö£ ╞Æ /api/billing/portal/payment-methods
+Γö£ ╞Æ /api/billing/portal/settings
+Γö£ ╞Æ /api/billing/portal/usage
+Γö£ ╞Æ /api/billing/webhook
+Γö£ ╞Æ /api/changelog
+Γö£ ╞Æ /api/changelog/[id]/visibility
+Γö£ ╞Æ /api/changelog/auto
+Γö£ ╞Æ /api/changelog/feed.xml
+Γö£ ╞Æ /api/changelog/latest
+Γö£ ╞Æ /api/conformance/badge/[tool]
+Γö£ ╞Æ /api/conformance/matrix
+Γö£ ╞Æ /api/conformance/run
+Γö£ ╞Æ /api/connectors
+Γö£ ╞Æ /api/connectors/[slug]
+Γö£ ╞Æ /api/connectors/[slug]/test
+Γö£ ╞Æ /api/contact
+Γö£ ╞Æ /api/contributions/[id]
+Γö£ ╞Æ /api/dcs/evaluate
+Γö£ ╞Æ /api/dcs/validate
+Γö£ ╞Æ /api/decisions
+Γö£ ╞Æ /api/decisions/[id]/outcome
+Γö£ ╞Æ /api/decisions/summary
+Γö£ ╞Æ /api/deployments
+Γö£ ╞Æ /api/entitlements/check
+Γö£ ╞Æ /api/evidence/collect
+Γö£ ╞Æ /api/evidence/cost-summary
+Γö£ ╞Æ /api/evidence/export
+Γö£ ╞Æ /api/evidence/list
+Γö£ ╞Æ /api/evidence/verify
+Γö£ ╞Æ /api/founder-knowledge
+Γö£ ╞Æ /api/founder-knowledge/[itemId]/complete
+Γö£ ╞Æ /api/founder-knowledge/media-upload
+Γö£ ╞Æ /api/governance/design-partner
+Γö£ ╞Æ /api/governance/metrics
+Γö£ ╞Æ /api/governance/registry
+Γö£ ╞Æ /api/health
+Γö£ ╞Æ /api/inference/promotion
+Γö£ ╞Æ /api/inngest
+Γö£ ╞Æ /api/jobs/cleanup-delegations
+Γö£ ╞Æ /api/keys
+Γö£ ╞Æ /api/keys/[id]/rotate
+Γö£ ╞Æ /api/keys/revoke
+Γö£ ╞Æ /api/knowledge
+Γö£ ╞Æ /api/knowledge/crawl
+Γö£ ╞Æ /api/knowledge/feeds
+Γö£ ╞Æ /api/knowledge/ingest
+Γö£ ╞Æ /api/knowledge/status
+Γö£ ╞Æ /api/marketplace/mcp
+Γö£ ╞Æ /api/mcp
+Γö£ ╞Æ /api/mcp/activate
+Γö£ ╞Æ /api/mcp/config
+Γö£ ╞Æ /api/mcp/memory
+Γö£ ╞Æ /api/memory
+Γö£ ╞Æ /api/models/keys
+Γö£ ╞Æ /api/oauth/authorize
+Γö£ ╞Æ /api/oauth/delegate
+Γö£ ╞Æ /api/oauth/jwks
+Γö£ ╞Æ /api/oauth/register
+Γö£ ╞Æ /api/oauth/revoke
+Γö£ ╞Æ /api/oauth/token
+Γö£ ╞Æ /api/oauth/userinfo
+Γö£ ╞Æ /api/onboarding
+Γö£ ╞Æ /api/org-invitations/accept
+Γö£ ╞Æ /api/orgs
+Γö£ ╞Æ /api/orgs/[orgId]/agents
+Γö£ ╞Æ /api/orgs/[orgId]/agents/transfer
+Γö£ ╞Æ /api/orgs/[orgId]/members
+Γö£ ╞Æ /api/orgs/[orgId]/usage
+Γö£ ╞Æ /api/policy/approve
+Γö£ ╞Æ /api/policy/authorize
+Γö£ ╞Æ /api/policy/decisions
+Γö£ ╞Æ /api/policy/grant/verify
+Γö£ ╞Æ /api/project-intelligence/current
+Γö£ ╞Æ /api/project-intelligence/refresh
+Γö£ ╞Æ /api/rules
+Γö£ ╞Æ /api/sections/updates
+Γö£ ╞Æ /api/skillos-assistant
+Γö£ ╞Æ /api/skillos-assistant/feedback
+Γö£ ╞Æ /api/skills
+Γö£ ╞Æ /api/skills/graph
+Γö£ ╞Æ /api/skills/manifests/[skillName]
+Γö£ ╞Æ /api/skills/submit
+Γö£ ╞Æ /api/studio/extract
+Γö£ ╞Æ /api/studio/sessions
+Γö£ ╞Æ /api/studio/submit
+Γö£ ╞Æ /api/studio/transcribe
+Γö£ ╞Æ /api/support
+Γö£ ╞Æ /api/support/[ticketId]
+Γö£ ╞Æ /api/user-guide
+Γö£ ╞Æ /api/user-guide/feedback
+Γö£ ╞Æ /api/user/delegations
+Γö£ ╞Æ /api/user/mark-viewed
+Γö£ ╞Æ /api/user/new-content
+Γö£ ╞Æ /api/user/profile
+Γö£ ╞Æ /api/user/section-views
+Γö£ ╞Æ /api/user/settings
+Γö£ ╞Æ /api/waitlist
+Γö£ ╞Æ /api/webhooks/github
+Γö£ ╞Æ /api/workflow-templates
+Γö£ ╞Æ /api/workflow-templates/[id]/install
+Γö£ ╞Æ /api/workflows
+Γö£ ╞Æ /api/workflows/[workflowId]
+Γö£ ╞Æ /api/workflows/[workflowId]/approve
+Γö£ ╞Æ /api/workflows/[workflowId]/runs
+Γö£ ╞Æ /api/workflows/[workflowId]/runs/[runId]
+Γö£ ╞Æ /api/workflows/[workflowId]/runs/[runId]/approve
+Γö£ ╞Æ /api/workflows/worker
+Γö£ Γùï /apple-icon.jpg
+Γö£ ╞Æ /changelog
+Γö£ ╞Æ /community
+Γö£ ╞Æ /connect-ide
+Γö£ ╞Æ /connectors
+Γö£ ╞Æ /contact
+Γö£ ╞Æ /contribute
+Γö£ ╞Æ /dashboard
+Γö£ ╞Æ /dashboard/api-keys
+Γö£ ╞Æ /dashboard/billing
+Γö£ ╞Æ /dashboard/billing/portal
+Γö£ ╞Æ /dashboard/connectors
+Γö£ ╞Æ /dashboard/deployments
+Γö£ ╞Æ /dashboard/enterprise
+Γö£ ╞Æ /dashboard/judgment
+Γö£ ╞Æ /dashboard/knowledge
+Γö£ ╞Æ /dashboard/knowledge/feed
+Γö£ ╞Æ /dashboard/memory
+Γö£ ╞Æ /dashboard/models
+Γö£ ╞Æ /dashboard/profile
+Γö£ ╞Æ /dashboard/rules
+Γö£ ╞Æ /dashboard/settings
+Γö£ ╞Æ /dashboard/subscription
+Γö£ ╞Æ /dashboard/workflows
+Γö£ ╞Æ /dashboard/workforce
+Γö£ ╞Æ /deployments
+Γö£ ╞Æ /docs
+Γö£ ╞Æ /docs/api
+Γö£ ╞Æ /docs/cli
+Γö£ ╞Æ /docs/getting-started
+Γö£ ╞Æ /docs/mcp
+Γö£ ╞Æ /docs/sdk
+Γö£ ╞Æ /docs/sds
+Γö£ ╞Æ /early-access
+Γö£ ╞Æ /governance
+Γö£ Γùï /icon.jpg
+Γö£ ╞Æ /login
+Γö£ ╞Æ /marketplace
+Γö£ ╞Æ /marketplace/templates
+Γö£ ╞Æ /pricing
+Γö£ ╞Æ /privacy
+Γö£ Γùï /robots.txt
+Γö£ Γùï /sitemap.xml
+Γö£ ╞Æ /skills
+Γö£ ╞Æ /skills/[skillName]
+Γö£ ╞Æ /start
+Γö£ ╞Æ /studio
+Γö£ ╞Æ /support
+Γö£ ╞Æ /terms
+Γö£ ╞Æ /verticals
+Γöö ╞Æ /verticals/[slug]
+
+
+╞Æ Proxy (Middleware)
+
+Γùï  (Static)   prerendered as static content
+╞Æ  (Dynamic)  server-rendered on demand
+
