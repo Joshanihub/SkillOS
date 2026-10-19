@@ -68,10 +68,11 @@ export const DEFAULT_QUOTAS: Record<Plan, Record<"ordinary" | "premium", number>
 export async function checkEntitlement(
   ctx: QuotaCheckContext
 ): Promise<EntitlementResult> {
-  const { userId, plan, orgId, skillAccessLevel, skillName, role } = ctx;
+  const { userId, plan, orgId, skillAccessLevel, skillName } = ctx;
 
-  // 0. Admin role gets an automatic free pass on all skills, models, and quotas
-  if (role === "admin" || plan === "enterprise") {
+  // Administrator access is authorization, not a paid subscription entitlement.
+  // Only an enterprise subscription receives the enterprise-wide bypass.
+  if (plan === "enterprise") {
     return { allowed: true, remaining: -1 };
   }
 
@@ -346,16 +347,13 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
     data: { lastUsedAt: new Date() },
   }).catch(() => null);
 
-  const isAdmin = apiKey.user.role === "admin";
-  if (!isAdmin) {
-    await expireOneOffPaystackPeriodIfNeeded(apiKey.user.subscription);
-  }
+  await expireOneOffPaystackPeriodIfNeeded(apiKey.user.subscription);
 
   const result: ValidateApiKeyResult = {
     valid: true,
     userId: apiKey.userId,
     role: apiKey.user.role,
-    plan: (isAdmin ? "enterprise" : effectivePlanAfterOneOffPaystackExpiry(apiKey.user.subscription)) as Plan,
+    plan: effectivePlanAfterOneOffPaystackExpiry(apiKey.user.subscription) as Plan,
     orgId: apiKey.user.orgMemberships[0]?.orgId ?? null,
     scope: apiKey.scope,
     keyId: apiKey.id,
