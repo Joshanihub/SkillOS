@@ -11,6 +11,8 @@ import NextAuth from "next-auth";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
+import type { Adapter } from "next-auth/adapters";
+import { isAccountActive } from "@/lib/account-status";
 import { isConfiguredAdminEmail, isConfiguredAdminGitHubHandle, isConfiguredAdminUser, normalizeGitHubHandle } from "@/lib/admin-access";
 import { prisma } from "@/lib/prisma";
 import { resolveEffectivePlan } from "@/lib/plan-registry";
@@ -135,8 +137,27 @@ export function isSafeRedirect(value: string | null | undefined): boolean {
   return false;
 }
 
+const prismaAdapter = PrismaAdapter(prisma);
+const suspensionAwareAdapter: Adapter = {
+  ...prismaAdapter,
+  async getSessionAndUser(sessionToken) {
+    const sessionRecord = await prismaAdapter.getSessionAndUser?.(sessionToken);
+    if (!sessionRecord) return null;
+
+    const account = await prisma.user.findUnique({
+      where: { id: sessionRecord.user.id },
+      select: { accountStatus: true },
+    });
+    if (!isAccountActive(account?.accountStatus)) {
+      logAuthStage("suspended-session-rejected");
+      return null;
+    }
+    return sessionRecord;
+  },
+};
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
-  adapter: PrismaAdapter(prisma),
+  adapter: suspensionAwareAdapter,
   providers: [
     GitHub({
       clientId: process.env.GITHUB_ID!,
@@ -195,6 +216,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             select: { userId: true },
           });
           if (existingAccount) {
+            const linkedUser = await prisma.user.findUnique({
+              where: { id: existingAccount.userId },
+              select: { accountStatus: true },
+            });
+            if (!isAccountActive(linkedUser?.accountStatus)) {
+              logAuthStage("suspended-oauth-login-rejected", { provider: account.provider });
+              return false;
+            }
             await syncConfiguredAdminForLinkedProvider(existingAccount.userId, account, profile);
           }
         } catch (error) {

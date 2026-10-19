@@ -15,6 +15,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { isAccountActive } from "@/lib/account-status";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { invalidateUserDashboardStats, invalidateOrgDashboardStats } from "@/lib/aggregated-stats";
 import { redisGet, redisSet, redisDel } from "@/lib/redis-client";
@@ -293,6 +294,16 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
           return { valid: false };
         }
 
+        // Account status is authoritative; do not let a cached key survive suspension.
+        const accountState = parsed.userId ? await prisma.user.findUnique({
+          where: { id: parsed.userId },
+          select: { accountStatus: true },
+        }) : null;
+        if (!isAccountActive(accountState?.accountStatus)) {
+          void redisDel(cacheKey).catch(() => null);
+          return { valid: false };
+        }
+
         // Touch lastUsedAt asynchronously throttled to once every 5 minutes
         const touchKey = `auth:apikey:touched:${parsed.keyId}`;
         const touched = await redisGet(touchKey);
@@ -321,6 +332,7 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
         select: {
           id: true,
           role: true,
+          accountStatus: true,
           platformOwnership: { select: { id: true } },
           subscription: {
             select: {
@@ -344,7 +356,7 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
     },
   });
 
-  if (!apiKey || apiKey.revokedAt || (apiKey.expiresAt && apiKey.expiresAt < new Date())) {
+  if (!apiKey || apiKey.revokedAt || !isAccountActive(apiKey.user.accountStatus) || (apiKey.expiresAt && apiKey.expiresAt < new Date())) {
     // Cache negative lookup briefly (15s) to defend against brute-force invalid key floods
     void redisSet(cacheKey, JSON.stringify({ valid: false }), 15).catch(() => null);
     return { valid: false };

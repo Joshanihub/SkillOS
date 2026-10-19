@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { isAccountActive } from "@/lib/account-status";
 import { auth } from "@/lib/auth";
 import { checkEntitlement, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
 import { resolveEffectivePlan } from "@/lib/plan-registry";
@@ -1286,6 +1287,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
             where: { id: userId },
             select: {
               role: true,
+              accountStatus: true,
               platformOwnership: { select: { id: true } },
               subscription: { select: { id: true, plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } },
               accessOverrides: {
@@ -1297,7 +1299,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
           // A signed token can outlive a role change. Revalidate DB authorization
           // and effective access on every call rather than trusting stale claims.
           const currentRole = currentUser?.platformOwnership ? "platform_owner" : currentUser?.role;
-          if (!currentUser || currentRole !== tokenRole) return null;
+          if (!currentUser || !isAccountActive(currentUser.accountStatus) || currentRole !== tokenRole) return null;
           await expireOneOffPaystackPeriodIfNeeded(currentUser.subscription);
           const overridePlan = currentUser.accessOverrides[0]?.plan;
           const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(currentUser.subscription);
@@ -1332,7 +1334,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
   }
   if (!session?.user?.id) return null;
   const [user, subscription, override] = await Promise.all([
-    prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true, platformOwnership: { select: { id: true } } } }),
+    prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true, accountStatus: true, platformOwnership: { select: { id: true } } } }),
     prisma.subscription.findUnique({
       where: { userId: session.user.id },
       select: {
@@ -1346,7 +1348,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
       select: { plan: true },
     }),
   ]);
-  if (!user) return null;
+  if (!user || !isAccountActive(user.accountStatus)) return null;
   if (user.role !== "admin") {
     await expireOneOffPaystackPeriodIfNeeded(subscription);
   }

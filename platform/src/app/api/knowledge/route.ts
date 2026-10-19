@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
+import { isAccountActive } from "@/lib/account-status";
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
   return NextResponse.json({ error, code }, { status });
@@ -29,10 +30,10 @@ async function resolveIdentity(request: NextRequest): Promise<{ userId: string }
 
   const apiKey = await prisma.apiKey.findUnique({
     where: { keyHash },
-    select: { userId: true, revokedAt: true, expiresAt: true },
+    select: { userId: true, revokedAt: true, expiresAt: true, user: { select: { accountStatus: true } } },
   });
 
-  if (!apiKey || apiKey.revokedAt) return null;
+  if (!apiKey || apiKey.revokedAt || !isAccountActive(apiKey.user.accountStatus)) return null;
   if (apiKey.expiresAt && apiKey.expiresAt < new Date()) return null;
 
   return { userId: apiKey.userId };

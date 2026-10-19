@@ -31,6 +31,9 @@ export async function GET(
         email: true,
         githubHandle: true,
         role: true,
+        accountStatus: true,
+        suspendedAt: true,
+        suspensionReason: true,
         image: true,
         createdAt: true,
         subscription: {

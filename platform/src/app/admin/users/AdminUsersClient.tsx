@@ -11,6 +11,9 @@ type UserDetail = {
   email: string | null;
   githubHandle: string | null;
   role: string;
+  accountStatus: "active" | "suspended";
+  suspendedAt: string | null;
+  suspensionReason: string | null;
   image: string | null;
   createdAt: string;
   subscription: {
@@ -37,6 +40,7 @@ export function UserDetailDialog({ user, onClose, onSuccess }: UserDialogProps) 
   const [selectedRole, setSelectedRole] = useState(user.role);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [statusReason, setStatusReason] = useState("");
 
   async function handleRoleChange() {
     if (loading) return;
@@ -59,6 +63,28 @@ export function UserDetailDialog({ user, onClose, onSuccess }: UserDialogProps) 
       setIsChangingRole(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleAccountStatusChange() {
+    if (loading || statusReason.trim().length < 8) return;
+    const nextStatus = user.accountStatus === "suspended" ? "active" : "suspended";
+    if (!window.confirm(`${nextStatus === "suspended" ? "Suspend" : "Reactivate"} this account?`)) return;
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/admin/users/ban", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.id, status: nextStatus, reason: statusReason.trim() }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Account status update failed");
+      onSuccess();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Account status update failed");
     } finally {
       setLoading(false);
     }
@@ -218,7 +244,16 @@ export function UserDetailDialog({ user, onClose, onSuccess }: UserDialogProps) 
             )}
           </div>
 
-          <p role="note">Account suspension controls are unavailable until SkillOS has a dedicated account-status field; subscription state is not treated as an account ban.</p>
+          <section className="card" aria-labelledby="account-status-heading" style={{ padding: "var(--space-4)", marginTop: "var(--space-4)" }}>
+            <h3 id="account-status-heading">Account status</h3>
+            <p>Current status: <strong>{user.accountStatus}</strong>{user.suspendedAt ? ` since ${new Date(user.suspendedAt).toLocaleString()}` : ""}</p>
+            {user.suspensionReason && <p>Recorded reason: {user.suspensionReason}</p>}
+            <label htmlFor="account-status-reason">Reason (8–500 characters)</label>
+            <textarea id="account-status-reason" value={statusReason} onChange={(event) => setStatusReason(event.target.value)} maxLength={500} required rows={3} className="input" />
+            <button type="button" onClick={handleAccountStatusChange} disabled={loading || statusReason.trim().length < 8} className="btn btn--secondary btn--sm">
+              {loading ? "Saving…" : user.accountStatus === "suspended" ? "Reactivate account" : "Suspend account"}
+            </button>
+          </section>
 
           {/* Account info */}
           <div style={{ marginTop: "var(--space-6)", padding: "var(--space-4)", background: "var(--surface-1)", borderRadius: "var(--radius-md)" }}>

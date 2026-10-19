@@ -42,6 +42,9 @@ model User {
   githubHandle String?  @unique
   bio          String?
   role         String   @default("user") // "user" | "admin"
+  accountStatus String @default("active") // "active" | "suspended"
+  suspendedAt  DateTime?
+  suspensionReason String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -99,6 +102,8 @@ model User {
   
   // Section views for NEW badge system
   sectionViews         UserSectionView[]
+
+  @@index([accountStatus])
 }
 
 

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Eye } from "@phosphor-icons/react";
+import { useRouter } from "next/navigation";
 import { UserDetailDialog } from "./AdminUsersClient";
 
 type UserDetail = {
@@ -10,6 +11,9 @@ type UserDetail = {
   email: string | null;
   githubHandle: string | null;
   role: string;
+  accountStatus: "active" | "suspended";
+  suspendedAt: string | null;
+  suspensionReason: string | null;
   image: string | null;
   createdAt: string;
   subscription: {
@@ -26,6 +30,7 @@ type UserDetail = {
 };
 
 export function ViewUserButton({ userId }: { userId: string }) {
+  const router = useRouter();
   const [showDialog, setShowDialog] = useState(false);
   const [user, setUser] = useState<UserDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -47,8 +52,7 @@ export function ViewUserButton({ userId }: { userId: string }) {
 
   function handleSuccess() {
     setShowDialog(false);
-    // Use router refresh instead of page reload for better UX
-    // The parent component should handle data refresh through state management
+    router.refresh();
   }
 
   return (

@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
+import { isAccountActive } from "@/lib/account-status";
 
 export const dynamic = "force-dynamic";
 
@@ -43,9 +44,10 @@ export async function GET(req: NextRequest) {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, name: true, email: true, image: true, role: true, githubHandle: true },
+      select: { id: true, name: true, email: true, image: true, role: true, githubHandle: true, accountStatus: true },
     });
     if (!user) return NextResponse.json({ error: "user_not_found" }, { status: 404 });
+    if (!isAccountActive(user.accountStatus)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
     return NextResponse.json({
       sub: user.id,
