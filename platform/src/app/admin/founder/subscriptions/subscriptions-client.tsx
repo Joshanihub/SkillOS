@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { PLAN_IDS } from "@/lib/plan-registry";
 
 type Override = {
@@ -22,6 +22,7 @@ const localDateTime = (): string => {
 
 export function FounderSubscriptions({ initialQuery = "" }: { initialQuery?: string }) {
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [queryInput, setQueryInput] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -37,23 +38,45 @@ export function FounderSubscriptions({ initialQuery = "" }: { initialQuery?: str
   const [reason, setReason] = useState("");
   const [customerDescription, setCustomerDescription] = useState("");
   const [internalNote, setInternalNote] = useState("");
+  const activeLoad = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setPage(1);
+      setQuery(queryInput.trim().slice(0, 100));
+    }, 300);
+    return () => window.clearTimeout(timeoutId);
+  }, [queryInput]);
 
   const refresh = useCallback(async () => {
+    activeLoad.current?.abort();
+    const controller = new AbortController();
+    activeLoad.current = controller;
     setLoading(true); setError("");
     try {
-      const response = await fetch(`/api/founder/subscriptions?q=${encodeURIComponent(query)}&page=${page}`, { cache: "no-store" });
+      const response = await fetch(`/api/founder/subscriptions?q=${encodeURIComponent(query)}&page=${page}`, { cache: "no-store", signal: controller.signal });
       const payload = await response.json() as CustomerResponse | { error?: string };
+      if (controller.signal.aborted) return;
       if (!response.ok || !("customers" in payload)) throw new Error("error" in payload ? payload.error : "Could not load customer records.");
       setCustomers(payload.customers); setTotal(payload.total);
       setSelectedUserId((current) => payload.customers.some((customer) => customer.id === current)
         ? current
         : payload.customers[0]?.id ?? "");
     } catch (cause) {
+      if (controller.signal.aborted) return;
       setError(cause instanceof Error ? cause.message : "Could not load customer records.");
-    } finally { setLoading(false); }
+    } finally {
+      if (activeLoad.current === controller) {
+        activeLoad.current = null;
+        setLoading(false);
+      }
+    }
   }, [query, page]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    return () => activeLoad.current?.abort();
+  }, [refresh]);
 
   async function createGrant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setPending(true); setError(""); setMessage("");
@@ -94,8 +117,8 @@ export function FounderSubscriptions({ initialQuery = "" }: { initialQuery?: str
     <p><a href="/admin/owner">← Founder Console</a></p>
     <h1>Customer subscriptions & access</h1>
     <p>Billing records are provider-owned. Manual access extensions and complimentary offers are separate, time-bounded records and never create a payment or invoice.</p>
-    <label>Search customers <input value={query} onChange={(event) => { setPage(1); setQuery(event.target.value); }} placeholder="Name, email, or GitHub handle" /></label>
-    {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}
+    <label>Search customers <input value={queryInput} onChange={(event) => setQueryInput(event.target.value)} placeholder="Name, email, or GitHub handle" /></label>
+    {message && <p role="status">{message}</p>}{error && <p role="alert">{error} <button type="button" onClick={() => void refresh()} disabled={loading}>Retry</button></p>}
     <section aria-label="Customer records" style={{ marginBlock: 24 }}>
       {loading ? <p aria-live="polite">Loading customer records…</p> : customers.length === 0 ? <p>No customer records match this search.</p> : <>
         <label>Customer <select value={selectedUserId} onChange={(event) => setSelectedUserId(event.target.value)}>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name ?? customer.email ?? customer.id} {customer.email ? `· ${customer.email}` : ""}</option>)}</select></label>
