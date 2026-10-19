@@ -26,6 +26,7 @@ import { ThemeProvider } from "./ThemeProvider";
 import { ToastContainer } from "./ui/ToastContainer";
 import { RealtimeUpdateProvider } from "./RealtimeUpdateProvider";
 import { UpdatesProvider } from "@/lib/updates-context";
+import { DEFAULT_UPDATES_POLL_INTERVAL_MS } from "@/lib/updates-query-policy";
 import { queryClient } from "@/lib/query-client";
 
 interface ProvidersProps {
@@ -38,7 +39,7 @@ export function Providers({ children, session }: ProvidersProps) {
     <SessionProvider session={session}>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <UpdatesProvider pollInterval={session?.user ? 30000 : 60000}>
+          <UpdatesProvider pollInterval={DEFAULT_UPDATES_POLL_INTERVAL_MS}>
             {children}
           </UpdatesProvider>
           <ToastContainer />

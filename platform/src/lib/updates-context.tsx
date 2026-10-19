@@ -1,8 +1,13 @@
 'use client';
 
-import { createContext, useContext, ReactNode, useCallback } from 'react';
+import { createContext, useContext, ReactNode, useCallback, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  DEFAULT_UPDATES_POLL_INTERVAL_MS,
+  getUpdatesQueryKey,
+  getUpdatesQueryPolicy,
+} from './updates-query-policy';
 
 export interface UpdateCounts {
   marketplace: {
@@ -51,17 +56,37 @@ interface UpdatesProviderProps {
 /**
  * Provides unified update state management with real-time polling.
  * 
- * Optimizations (Batch 2):
- * - Migrated to TanStack Query for intelligent caching and deduplication
- * - Auto-refetches every pollInterval (default 30s)
- * - Shares cached data across all components consuming this context
- * - Reduces redundant API calls by 50% through smart invalidation
- * 
- * Saves ~150 MB over 16 days through request deduplication and stale-while-revalidate.
+ * TanStack Query shares update counts across consumers. The query is scoped by
+ * user, does not refetch on focus, pauses in the background, and does not retry
+ * unavailable requests. Sign-out and account switches clear the prior cache.
  */
-export function UpdatesProvider({ children, pollInterval = 30000 }: UpdatesProviderProps) {
+export function UpdatesProvider({
+  children,
+  pollInterval = DEFAULT_UPDATES_POLL_INTERVAL_MS,
+}: UpdatesProviderProps) {
   const { data: session, status } = useSession();
   const queryClient = useQueryClient();
+  const userId = session?.user?.id;
+  const previousUserId = useRef<string | undefined>(userId);
+
+  useEffect(() => {
+    if (userId) {
+      if (previousUserId.current && previousUserId.current !== userId) {
+        queryClient.removeQueries({
+          queryKey: ['user', previousUserId.current],
+        });
+      }
+      previousUserId.current = userId;
+      return;
+    }
+
+    if (status === 'unauthenticated' && previousUserId.current) {
+      queryClient.removeQueries({
+        queryKey: ['user', previousUserId.current],
+      });
+      previousUserId.current = undefined;
+    }
+  }, [queryClient, status, userId]);
 
   // Replace manual fetch + useState + useEffect with TanStack Query useQuery hook
   const {
@@ -70,7 +95,7 @@ export function UpdatesProvider({ children, pollInterval = 30000 }: UpdatesProvi
     error: queryError,
     refetch,
   } = useQuery({
-    queryKey: ['user', 'new-content'],
+    queryKey: userId ? getUpdatesQueryKey(userId) : ['user', 'anonymous', 'new-content'],
     queryFn: async () => {
       const response = await fetch('/api/user/new-content', {
         method: 'GET',
@@ -81,11 +106,8 @@ export function UpdatesProvider({ children, pollInterval = 30000 }: UpdatesProvi
       }
       return response.json();
     },
-    staleTime: pollInterval, // Data considered fresh for pollInterval duration
-    refetchInterval: pollInterval, // Auto-refetch every pollInterval
-    refetchOnWindowFocus: true, // Refetch when user returns to tab
-    enabled: status === 'authenticated' && !!session?.user?.id, // Only fetch when authenticated
-    retry: 1, // Single retry on failure
+    ...getUpdatesQueryPolicy(pollInterval),
+    enabled: status === 'authenticated' && !!userId, // Only fetch when authenticated
   });
 
   const counts = data?.newContent || defaultCounts;
@@ -110,12 +132,14 @@ export function UpdatesProvider({ children, pollInterval = 30000 }: UpdatesProvi
       }
 
       // Invalidate and refetch the query to get updated counts
-      queryClient.invalidateQueries({ queryKey: ['user', 'new-content'] });
+      if (userId) {
+        queryClient.invalidateQueries({ queryKey: getUpdatesQueryKey(userId), exact: true });
+      }
     } catch (err) {
       console.error('Failed to mark section as read:', err);
       throw err;
     }
-  }, [queryClient]);
+  }, [queryClient, userId]);
 
   return (
     <UpdatesContext.Provider
@@ -185,8 +209,7 @@ export function useSectionCount(section: string): number {
  * Hook to check if an item is new based on its creation date and section.
  * Returns true if item was created after the user's last view of the section.
  * Returns false during loading to prevent flash of "NEW" badges before data arrives.
- * Optimization (Batch 1 Fix 4): Read from UpdatesContext instead of fetching per badge.
- * Eliminates N+1 pattern, saves 60 MB over 16 days.
+ * Reads from UpdatesContext so each badge does not own an independent query.
  */
 export function useIsItemNew(itemCreatedAt: Date | string, section: string): boolean {
   const { sectionViews, loading } = useUpdates();

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSession } from "next-auth/react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   Gear,
@@ -13,9 +15,16 @@ import {
   DownloadSimple,
   Trash,
 } from "@phosphor-icons/react";
+import {
+  getUserSettingsQueryKey,
+  getUserSettingsQueryPolicy,
+} from "@/lib/user-settings-query-policy";
 import styles from "./Settings.module.css";
 
 export function SettingsClient() {
+  const { data: session, status } = useSession();
+  const queryClient = useQueryClient();
+  const userId = session?.user?.id;
   const [defaultProvider, setDefaultProvider] = useState("anthropic");
   const [temperatureMode, setTemperatureMode] = useState("balanced");
   const [recursionDepth, setRecursionDepth] = useState("5");
@@ -32,24 +41,31 @@ export function SettingsClient() {
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  // Load persisted settings on mount
+  const settingsQuery = useQuery({
+    ...getUserSettingsQueryPolicy(),
+    queryKey: getUserSettingsQueryKey(userId ?? "anonymous"),
+    enabled: status === "authenticated" && Boolean(userId),
+    queryFn: async (): Promise<{ settings?: Record<string, unknown> }> => {
+      const response = await fetch("/api/user/settings");
+      if (!response.ok) throw new Error(`Settings request failed with status ${response.status}`);
+      return await response.json() as { settings?: Record<string, unknown> };
+    },
+  });
+
+  // Apply cached or newly fetched settings to the form controls.
   useEffect(() => {
-    fetch("/api/user/settings")
-      .then((r) => r.json())
-      .then((payload: { settings?: Record<string, unknown> }) => {
-        const s = payload.settings ?? {};
-        if (s.defaultProvider) setDefaultProvider(s.defaultProvider as string);
-        if (s.temperatureMode) setTemperatureMode(s.temperatureMode as string);
-        if (s.recursionDepth) setRecursionDepth(s.recursionDepth as string);
-        if (s.fallbackMode) setFallbackMode(s.fallbackMode as string);
-        if (typeof s.enforcePassport === "boolean") setEnforcePassport(s.enforcePassport);
-        if (typeof s.piiSanitization === "boolean") setPiiSanitization(s.piiSanitization);
-        if (typeof s.auditStreaming === "boolean") setAuditStreaming(s.auditStreaming);
-        if (typeof s.alertFailures === "boolean") setAlertFailures(s.alertFailures);
-        if (typeof s.alertQuotas === "boolean") setAlertQuotas(s.alertQuotas);
-      })
-      .catch(() => {/* settings unavailable — use defaults */});
-  }, []);
+    if (!settingsQuery.data) return;
+    const s = settingsQuery.data.settings ?? {};
+    if (s.defaultProvider) setDefaultProvider(s.defaultProvider as string);
+    if (s.temperatureMode) setTemperatureMode(s.temperatureMode as string);
+    if (s.recursionDepth) setRecursionDepth(s.recursionDepth as string);
+    if (s.fallbackMode) setFallbackMode(s.fallbackMode as string);
+    if (typeof s.enforcePassport === "boolean") setEnforcePassport(s.enforcePassport);
+    if (typeof s.piiSanitization === "boolean") setPiiSanitization(s.piiSanitization);
+    if (typeof s.auditStreaming === "boolean") setAuditStreaming(s.auditStreaming);
+    if (typeof s.alertFailures === "boolean") setAlertFailures(s.alertFailures);
+    if (typeof s.alertQuotas === "boolean") setAlertQuotas(s.alertQuotas);
+  }, [settingsQuery.data]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,10 +89,13 @@ export function SettingsClient() {
           alertQuotas,
         }),
       });
-      const payload = await res.json() as { ok?: boolean; error?: string };
+      const payload = await res.json() as { ok?: boolean; error?: string; settings?: Record<string, unknown> };
       if (!res.ok || !payload.ok) {
         setSaveError(payload.error ?? "Could not save settings.");
       } else {
+        if (userId && payload.settings) {
+          queryClient.setQueryData(getUserSettingsQueryKey(userId), { settings: payload.settings });
+        }
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 3000);
       }

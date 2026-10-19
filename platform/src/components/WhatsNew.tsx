@@ -2,40 +2,41 @@
 
 import Link from "next/link";
 import { Lightbulb, X } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import {
+  getLatestChangelogQueryPolicy,
+  LATEST_CHANGELOG_QUERY_KEY,
+  type LatestChangelogResponse,
+} from "@/lib/changelog-query-policy";
 import styles from "./WhatsNew.module.css";
-
-interface LatestChangelogEntry {
-  id: string;
-  version: string;
-  title: string;
-  type: string;
-}
 
 /** A non-blocking dashboard notice. It deliberately hides when the ledger is empty or unavailable. */
 export function WhatsNew(): React.JSX.Element | null {
-  const [entry, setEntry] = useState<LatestChangelogEntry | null>(null);
   const [visible, setVisible] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const { data } = useQuery({
+    ...getLatestChangelogQueryPolicy(),
+    queryKey: LATEST_CHANGELOG_QUERY_KEY,
+    queryFn: async (): Promise<LatestChangelogResponse> => {
+      const response = await fetch("/api/changelog/latest");
+      if (!response.ok) throw new Error("Latest changelog request failed.");
+      return await response.json() as LatestChangelogResponse;
+    },
+  });
+  const entry = data?.entry ?? null;
 
   useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const response = await fetch("/api/changelog/latest", { signal: controller.signal });
-        if (!response.ok) return;
-        const payload = await response.json() as { entry?: LatestChangelogEntry | null };
-        if (!payload.entry || localStorage.getItem("skillos-changelog-seen") === payload.entry.id) return;
-        setEntry(payload.entry);
-        setVisible(true);
-      } catch {
-        // Changelog availability must never prevent dashboard use.
-      } finally {
-        setIsLoading(false);
-      }
-    })();
-    return () => controller.abort();
-  }, []);
+    if (!entry) {
+      setVisible(false);
+      return;
+    }
+    try {
+      setVisible(localStorage.getItem("skillos-changelog-seen") !== entry.id);
+    } catch {
+      // A privacy-restricted browser may reject localStorage; still show the notice.
+      setVisible(true);
+    }
+  }, [entry]);
 
   function dismiss(): void {
     if (!entry) return;

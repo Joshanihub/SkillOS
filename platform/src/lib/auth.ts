@@ -11,7 +11,7 @@ import NextAuth from "next-auth";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { isConfiguredAdminEmail, isConfiguredAdminGitHubHandle, normalizeGitHubHandle } from "@/lib/admin-access";
+import { isConfiguredAdminEmail, isConfiguredAdminGitHubHandle, isConfiguredAdminUser, normalizeGitHubHandle } from "@/lib/admin-access";
 import { prisma } from "@/lib/prisma";
 import { sendWelcomeEmail } from "@/lib/email";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
@@ -44,6 +44,57 @@ function logAuthFailure(stage: string, error: unknown): void {
   console.error(
     `[auth] stage=${stage} error=${errorName} message=${sanitizedAuthErrorMessage(error)}`,
   );
+}
+
+type OAuthProfileForAdminSync = {
+  login?: unknown;
+  email?: unknown;
+  email_verified?: unknown;
+};
+
+/** Promote only the canonical user that Auth.js has already linked to this OAuth subject. */
+async function syncConfiguredAdminForLinkedProvider(
+  userId: string,
+  account: { provider: string; providerAccountId: string },
+  profile: unknown,
+): Promise<void> {
+  const linkedAccount = await prisma.account.findUnique({
+    where: {
+      provider_providerAccountId: {
+        provider: account.provider,
+        providerAccountId: account.providerAccountId,
+      },
+    },
+    select: { userId: true },
+  });
+  if (!linkedAccount || linkedAccount.userId !== userId) return;
+
+  const oauthProfile = (profile ?? {}) as OAuthProfileForAdminSync;
+  if (account.provider === "github") {
+    const githubHandle = normalizeGitHubHandle(oauthProfile.login);
+    const isAllowlisted = githubHandle && isConfiguredAdminGitHubHandle(githubHandle);
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        githubId: account.providerAccountId,
+        ...(githubHandle ? { githubHandle } : {}),
+        ...(isAllowlisted ? { role: "admin" } : {}),
+      },
+    });
+    logAuthStage("linked-github-identity-synchronized", {
+      configuredAdmin: Boolean(isAllowlisted),
+    });
+    return;
+  }
+
+  if (
+    account.provider === "google" &&
+    oauthProfile.email_verified === true &&
+    isConfiguredAdminEmail(oauthProfile.email)
+  ) {
+    await prisma.user.update({ where: { id: userId }, data: { role: "admin" } });
+    logAuthStage("linked-google-admin-synchronized", { configuredAdmin: true });
+  }
 }
 
 function logAuthError(authError: Error): void {
@@ -87,7 +138,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     GitHub({
       clientId: process.env.GITHUB_ID!,
       clientSecret: process.env.GITHUB_SECRET!,
-      allowDangerousEmailAccountLinking: true,
+      // Cross-provider linking must require an authenticated, explicit linking flow.
+      // Matching email addresses alone do not prove control of an existing account.
       profile(profile) {
         return {
           id: profile.id.toString(),
@@ -103,7 +155,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     Google({
       clientId: (process.env.GOOGLE_CLIENT_ID?.trim().replace(/\.coma$/, ".com")) ?? "",
       clientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim() ?? "",
-      allowDangerousEmailAccountLinking: true,
+      // Cross-provider linking must require an authenticated, explicit linking flow.
+      // Matching email addresses alone do not prove control of an existing account.
       profile(profile) {
         return {
           id: profile.sub,
@@ -120,72 +173,31 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ],
 
   callbacks: {
-    async signIn({ account, profile, user }) {
+    async signIn({ account, profile }) {
       logAuthStage("sign-in-callback", {
         provider: account?.provider ?? "unknown",
         accountPresent: Boolean(account),
       });
-
-      // Platform administration is fail-closed: only a GitHub account whose
-      // handle is explicitly listed in server-only configuration can hold it.
-      if (account?.provider === "github") {
-        const githubHandle = normalizeGitHubHandle((profile as { login?: unknown } | undefined)?.login);
-        const role = githubHandle && isConfiguredAdminGitHubHandle(githubHandle) ? "admin" : "user";
-
-        // If this user already exists in the database, synchronize their role and handle.
-        // For new users, PrismaAdapter will insert the record after signIn() returns true.
-        // Calling prisma.user.update on a non-existent user throws P2025 and crashes sign-in with AccessDenied.
+      if (account) {
         try {
-          const userRecord = user?.id
-            ? await prisma.user.findUnique({ where: { id: user.id }, select: { id: true } }).catch(() => null)
-            : null;
-          const existingUser = userRecord ?? (user?.email
-            ? await prisma.user.findUnique({ where: { email: user.email }, select: { id: true } }).catch(() => null)
-            : null);
-
-          if (existingUser) {
-            await prisma.user.update({
-              where: { id: existingUser.id },
-              data: { role, ...(githubHandle ? { githubHandle } : {}) },
-            });
-            logAuthStage("admin-role-synchronized", {
-              provider: "github",
-              configuredAdmin: role === "admin",
-            });
-          } else {
-            logAuthStage("first-time-github-user", { configuredAdmin: role === "admin" });
+          // Before Auth.js links an OAuth subject, this lookup is empty. That
+          // prevents an unlinked provider with a matching email from changing roles.
+          const existingAccount = await prisma.account.findUnique({
+            where: {
+              provider_providerAccountId: {
+                provider: account.provider,
+                providerAccountId: account.providerAccountId,
+              },
+            },
+            select: { userId: true },
+          });
+          if (existingAccount) {
+            await syncConfiguredAdminForLinkedProvider(existingAccount.userId, account, profile);
           }
         } catch (error) {
-          logAuthFailure("admin-role-synchronization", error);
-          // Do not fail sign-in for transient DB errors during role sync;
-          // the session callback authoritatively validates admin access.
+          logAuthFailure("linked-provider-role-synchronization", error);
         }
-      } else {
-        // For Google or external OAuth providers: only joshnn25072002@gmail.com is granted admin;
-        // all other logins (e.g. t8377491@gmail.com) receive standard user privileges.
-        const email = user?.email ?? (profile as { email?: unknown } | undefined)?.email;
-        const isAdminEmail = email ? isConfiguredAdminEmail(email) : false;
-        if (isAdminEmail) {
-          try {
-            const existingUser = user?.id
-              ? await prisma.user.findUnique({ where: { id: user.id }, select: { id: true, role: true } }).catch(() => null)
-              : null;
-            if (existingUser && existingUser.role !== "admin") {
-              await prisma.user.update({
-                where: { id: existingUser.id },
-                data: { role: "admin" },
-              });
-            }
-          } catch (error) {
-            logAuthFailure("admin-role-synchronization", error);
-          }
-        }
-        logAuthStage("provider-sign-in-approved", {
-          provider: account?.provider ?? "unknown",
-          configuredAdmin: isAdminEmail,
-        });
       }
-
       return true;
     },
 
@@ -198,6 +210,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           email: true,
           role: true,
           githubHandle: true,
+          githubId: true,
+          accounts: { select: { provider: true, providerAccountId: true } },
           subscription: {
             select: {
               id: true, plan: true, status: true, verticalAddons: true,
@@ -232,25 +246,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // The persisted role is necessary for auditability, but the configured
         // allowlist (joshanihub GitHub handle or joshnn25072002@gmail.com email)
         // remains the live authorization gate.
-        const isAdmin = dbUser.role === "admin" && Boolean(
-          (dbUser.githubHandle && isConfiguredAdminGitHubHandle(dbUser.githubHandle)) ||
-          (dbUser.email && isConfiguredAdminEmail(dbUser.email))
-        );
-        if (!isAdmin) {
-          await expireOneOffPaystackPeriodIfNeeded(dbUser.subscription);
-        }
-        const effectivePlan = isAdmin
-          ? "enterprise"
-          : effectivePlanAfterOneOffPaystackExpiry(dbUser.subscription) as "free" | "pro" | "team" | "enterprise";
+        const isAdmin = isConfiguredAdminUser(dbUser);
+        await expireOneOffPaystackPeriodIfNeeded(dbUser.subscription);
+        const effectivePlan = effectivePlanAfterOneOffPaystackExpiry(dbUser.subscription) as "free" | "pro" | "team" | "enterprise";
         session.user.role = isAdmin ? "admin" : "user";
-        // Admin role gets an automatic free pass across all premium and enterprise features
         session.user.plan = effectivePlan;
-        session.user.planStatus = isAdmin ? "active" : (dbUser.subscription?.status ?? "active");
-        session.user.verticalAddons = isAdmin
-          ? ["healthcare", "fintech", "legal", "cybersecurity"]
-          : (effectivePlan !== "free" && dbUser.subscription?.verticalAddons
-            ? dbUser.subscription.verticalAddons.split(",").filter(Boolean)
-            : []);
+        session.user.planStatus = dbUser.subscription?.status ?? "active";
+        session.user.verticalAddons = effectivePlan !== "free" && dbUser.subscription?.verticalAddons
+          ? dbUser.subscription.verticalAddons.split(",").filter(Boolean)
+          : [];
         session.user.orgId = dbUser.orgMemberships[0]?.orgId ?? null;
         session.user.orgSlug = dbUser.orgMemberships[0]?.org?.slug ?? null;
         session.user.orgRole = (dbUser.orgMemberships[0]?.role ?? null) as "owner" | "admin" | "member" | null;
@@ -302,7 +306,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
     },
 
-    async linkAccount({ account }) {
+    async linkAccount({ user, account, profile }) {
+      try {
+        if (user.id) {
+          await syncConfiguredAdminForLinkedProvider(user.id, account, profile);
+        }
+      } catch (error) {
+        logAuthFailure("linked-provider-role-synchronization", error);
+      }
       logAuthStage("account-link-complete", { provider: account.provider });
     },
 

@@ -29,6 +29,7 @@ export default async function DashboardProfilePage() {
       role: true,
       githubHandle: true,
       createdAt: true,
+      accounts: { select: { provider: true } },
       subscription: {
         select: {
           plan: true,
@@ -74,6 +75,11 @@ export default async function DashboardProfilePage() {
     bio: user.bio,
     role: user.role,
     githubHandle: user.githubHandle,
+    linkedProviders: [...new Set(user.accounts.map((account) => account.provider))],
+    availableProviders: [
+      ...(process.env.GITHUB_ID && process.env.GITHUB_SECRET ? ["github"] : []),
+      ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? ["google"] : []),
+    ],
     createdAt: user.createdAt.toISOString(),
     subscription: user.subscription
       ? {

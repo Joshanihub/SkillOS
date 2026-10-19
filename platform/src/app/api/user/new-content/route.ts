@@ -8,9 +8,8 @@ import { redisGet, redisSet } from '@/lib/redis-client';
  * Returns counts of new items across all platform sections.
  * An item is "new" if its createdAt > user's lastViewedAt for that section.
  * 
- * Optimization (Batch 1 Fix 2): Replaced findMany + client-side filter with COUNT aggregates.
- * Added Redis cache (60s TTL) and Cache-Control headers to reduce database load.
- * Saves 230 MB over 16 days by returning only counts instead of full record sets.
+ * Returns count aggregates and section views rather than full record sets. The
+ * private response is cached briefly per user when Redis is available.
  */
 export async function GET() {
   const session = await auth();

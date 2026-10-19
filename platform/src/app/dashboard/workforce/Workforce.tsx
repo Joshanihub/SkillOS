@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@phosphor-icons/react";
 import styles from "./Workforce.module.css";
 import type { OrgUsageStats } from "@/lib/aggregated-stats";
+import { getOrgUsageQueryKey, getOrgUsageQueryPolicy } from "@/lib/org-usage-query-policy";
 
 export interface OrgMember {
   id: string;
@@ -96,7 +98,20 @@ export function Workforce({
   const router = useRouter();
   const [orgs, setOrgs] = useState<OrganizationData[]>(initialOrgs);
   const [activeOrgId, setActiveOrgId] = useState<string>(initialOrgs[0]?.id ?? "");
-  const [orgUsage, setOrgUsage] = useState<OrgUsageStats | null>(initialUsage ?? null);
+  const orgUsageQuery = useQuery({
+    ...getOrgUsageQueryPolicy(),
+    queryKey: getOrgUsageQueryKey(currentUserId, activeOrgId || "none"),
+    enabled: Boolean(activeOrgId),
+    initialData: activeOrgId === initialOrgs[0]?.id ? initialUsage ?? undefined : undefined,
+    queryFn: async (): Promise<OrgUsageStats> => {
+      const response = await fetch(`/api/orgs/${encodeURIComponent(activeOrgId)}/usage`);
+      if (!response.ok) throw new Error(`Organization usage request failed with status ${response.status}`);
+      const payload = await response.json() as { stats?: OrgUsageStats };
+      if (!payload.stats) throw new Error("Organization usage response did not include stats.");
+      return payload.stats;
+    },
+  });
+  const orgUsage = orgUsageQuery.data ?? null;
   const [showCreateOrg, setShowCreateOrg] = useState(false);
   const [showInviteMember, setShowInviteMember] = useState(false);
   const [showAssignAgent, setShowAssignAgent] = useState(false);
@@ -143,22 +158,6 @@ export function Workforce({
     })();
     return () => { cancelled = true; };
   }, [invitationToken, router]);
-
-  useEffect(() => {
-    if (!activeOrgId) return;
-    let cancelled = false;
-    fetch(`/api/orgs/${activeOrgId}/usage`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.stats) {
-          setOrgUsage(data.stats);
-        }
-      })
-      .catch(() => null);
-    return () => {
-      cancelled = true;
-    };
-  }, [activeOrgId]);
 
   const activeOrg = orgs.find((o) => o.id === activeOrgId) || orgs[0] || null;
   const isOwnerOrAdmin = activeOrg?.myRole === "owner" || activeOrg?.myRole === "admin";

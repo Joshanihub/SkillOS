@@ -261,3 +261,38 @@ export function isConfiguredAdmin(
   }
   return false;
 }
+
+export interface AdminProviderAccount {
+  provider: string;
+  providerAccountId: string;
+}
+
+/**
+ * Requires both the persisted admin role and an allowlisted identity actually
+ * linked by provider subject. Profile email/handle fields alone are insufficient.
+ */
+export function isConfiguredAdminUser(
+  user: {
+    role: unknown;
+    email?: unknown;
+    githubHandle?: unknown;
+    githubId?: unknown;
+    accounts: readonly AdminProviderAccount[];
+  },
+  configuredHandles?: string,
+  configuredEmail?: string,
+): boolean {
+  if (user.role !== "admin") return false;
+
+  const hasLinkedAllowlistedGitHub = Boolean(
+    user.githubId &&
+    user.accounts.some((account) =>
+      account.provider === "github" && account.providerAccountId === user.githubId
+    ) &&
+    isConfiguredAdminGitHubHandle(user.githubHandle, configuredHandles)
+  );
+  if (hasLinkedAllowlistedGitHub) return true;
+
+  const hasLinkedGoogle = user.accounts.some((account) => account.provider === "google");
+  return hasLinkedGoogle && isConfiguredAdminEmail(user.email, configuredEmail);
+}

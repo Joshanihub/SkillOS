@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { signIn } from "next-auth/react";
 import {
   User,
   EnvelopeSimple,
@@ -29,6 +30,8 @@ interface UserProfileData {
   bio: string | null;
   role: string;
   githubHandle: string | null;
+  linkedProviders: string[];
+  availableProviders: string[];
   createdAt: string;
   subscription: {
     plan: string;
@@ -313,6 +316,48 @@ export function ProfileClient({ initialUser }: { initialUser: UserProfileData })
               </button>
             </div>
           </form>
+
+          <section style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "var(--space-6)" }} aria-labelledby="linked-accounts-heading">
+            <h3 id="linked-accounts-heading" style={{ fontSize: "var(--text-base)", fontWeight: 600, color: "var(--text-primary)", marginBottom: "var(--space-2)" }}>
+              Linked sign-in accounts
+            </h3>
+            <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)", margin: "0 0 var(--space-4)" }}>
+              Connect a provider while signed in to this SkillOS account. If that provider is already linked to another SkillOS account, linking stops for review; accounts and their data are never merged here.
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)" }}>
+              {(["google", "github"] as const).map((provider) => {
+                const isLinked = initialUser.linkedProviders.includes(provider);
+                const isAvailable = initialUser.availableProviders.includes(provider);
+                const label = provider === "google" ? "Google" : "GitHub";
+
+                return isLinked ? (
+                  <span
+                    key={provider}
+                    className="btn btn--secondary btn--sm"
+                    aria-label={`${label} account connected`}
+                    style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)" }}
+                  >
+                    <ShieldCheck size={16} weight="bold" /> {label} connected
+                  </span>
+                ) : isAvailable ? (
+                  <button
+                    key={provider}
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => void signIn(provider, { redirectTo: "/dashboard/profile" })}
+                    aria-label={`Connect ${label} sign-in`}
+                  >
+                    {provider === "github" && <GithubLogo size={16} weight="fill" />}
+                    Connect {label}
+                  </button>
+                ) : (
+                  <span key={provider} className={styles.helpText}>
+                    {label} sign-in is not configured.
+                  </span>
+                );
+              })}
+            </div>
+          </section>
 
           {/* Quick Shortcuts Section */}
           <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "var(--space-6)" }}>

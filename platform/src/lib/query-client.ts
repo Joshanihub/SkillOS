@@ -9,7 +9,6 @@ import { QueryClient } from '@tanstack/react-query';
  * - No refetch on window focus: Prevents API spam when switching tabs
  * - Single retry: Fail fast rather than hammering failing endpoints
  * 
- * Part of Batch 2 network optimization (6% additional reduction).
  */
 export const queryClient = new QueryClient({
   defaultOptions: {

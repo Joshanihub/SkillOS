@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSession } from 'next-auth/react';
+import { useQuery } from '@tanstack/react-query';
 import { X, Sparkle } from '@phosphor-icons/react';
 import { useUpdates } from '@/lib/updates-context';
+import { getSectionUpdatesQueryKey } from '@/lib/updates-query-policy';
 import styles from './UpdatesTooltip.module.css';
 
 interface Update {
@@ -26,45 +28,31 @@ interface UpdatesTooltipProps {
  * Uses unified update system for consistent data.
  */
 export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }: UpdatesTooltipProps) {
-  const [updates, setUpdates] = useState<Update[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: session } = useSession();
+  const userId = session?.user?.id;
   const { markSectionRead } = useUpdates();
-
-  useEffect(() => {
-    if (show) {
-      fetchUpdates();
-    }
-  }, [show, section]);
-
-  const fetchUpdates = async () => {
-    try {
-      setLoading(true);
-      // Use new section-specific updates API instead of changelog
-      const response = await fetch(`/api/sections/updates?section=${section}&limit=3`);
+  const updatesQuery = useQuery({
+    queryKey: getSectionUpdatesQueryKey(userId ?? 'anonymous', section, 3),
+    queryFn: async (): Promise<Update[]> => {
+      const params = new URLSearchParams({ section, limit: '3' });
+      const response = await fetch(`/api/sections/updates?${params.toString()}`);
       if (!response.ok) {
-        setLoading(false);
-        return;
+        throw new Error(`Updates request failed with status ${response.status}`);
       }
 
-      const data = await response.json();
-      // The API returns { entries, section, count, hasMore }
-      const entries = data.entries || [];
-
-      // Map section updates to Update interface
-      const mappedUpdates: Update[] = entries.map((entry: any) => ({
-        title: entry.title,
-        description: entry.description,
-        link: entry.link,
-        date: entry.date,
-      }));
-
-      setUpdates(mappedUpdates);
-    } catch (error) {
-      console.error('Failed to fetch updates:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+      const payload: { entries?: Update[] } = await response.json();
+      if (!Array.isArray(payload.entries)) {
+        throw new Error('Updates response had an invalid format');
+      }
+      return payload.entries;
+    },
+    enabled: show && Boolean(userId),
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    refetchIntervalInBackground: false,
+    retry: false,
+  });
+  const updates = updatesQuery.data ?? [];
 
   const handleMarkRead = async () => {
     try {
@@ -108,8 +96,19 @@ export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }
         </div>
 
         <div className={styles.content}>
-          {loading ? (
+          {updatesQuery.isLoading ? (
             <div className={styles.loading}>Loading updates...</div>
+          ) : updatesQuery.isError ? (
+            <div className={styles.empty} role="alert">
+              <p>Updates could not be loaded.</p>
+              <button
+                type="button"
+                onClick={() => void updatesQuery.refetch()}
+                disabled={updatesQuery.isFetching}
+              >
+                {updatesQuery.isFetching ? 'Loading...' : 'Try again'}
+              </button>
+            </div>
           ) : updates.length === 0 ? (
             <div className={styles.empty}>No recent updates</div>
           ) : (

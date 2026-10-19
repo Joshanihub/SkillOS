@@ -7,8 +7,8 @@
  * and displays a dismissible banner when the database is degraded or unavailable.
  * Uses sessionStorage for dismissal state (reappears on page reload if still degraded).
  *
- * Optimization (Batch 2): Migrated to useQuery with 60s interval (from 30s manual polling).
- * Reduces health check calls by 50%, saving ~42 MB over 16 days.
+ * Polls slowly while healthy, more often while degraded, and never while the
+ * document is in the background. Failed health checks are not retried.
  *
  * Design:
  * - Hidden when status is 'ok'
@@ -22,6 +22,7 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Warning, XCircle, X } from "@phosphor-icons/react";
+import { getHealthPollInterval } from "@/lib/health-polling";
 import styles from "./ServiceStatusBanner.module.css";
 
 type HealthStatus = "ok" | "degraded" | "down" | "checking";
@@ -36,14 +37,12 @@ interface HealthResponse {
   };
 }
 
-const POLL_INTERVAL_MS = 60_000; // 60 seconds (Batch 2 optimization: reduced from 30s)
 const DISMISS_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 const STORAGE_KEY = "skillos-banner-dismissed";
 
 export function ServiceStatusBanner() {
   const [dismissed, setDismissed] = useState(false);
 
-  // Batch 2: Replace manual polling with TanStack Query useQuery
   const { data: healthData } = useQuery({
     queryKey: ['health'],
     queryFn: async () => {
@@ -58,10 +57,11 @@ export function ServiceStatusBanner() {
       const data: HealthResponse = await response.json();
       return data;
     },
-    staleTime: POLL_INTERVAL_MS, // Data considered fresh for 60 seconds
-    refetchInterval: POLL_INTERVAL_MS, // Auto-refetch every 60 seconds
+    staleTime: 60_000,
+    refetchInterval: (query) => getHealthPollInterval(query.state.data?.status),
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: false, // Don't spam on tab focus
-    retry: 2, // Retry twice before considering down
+    retry: false, // An unavailable health check must not multiply requests.
   });
 
   // Derive status from query data
