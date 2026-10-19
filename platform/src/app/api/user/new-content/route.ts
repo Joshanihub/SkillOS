@@ -2,6 +2,20 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { redisGet, redisSet } from '@/lib/redis-client';
+import { createUpdatesEtag, ifNoneMatchMatches } from '@/lib/updates-etag';
+
+function privateUpdatesResponse(request: Request, userId: string, body: unknown): NextResponse {
+  const etag = createUpdatesEtag(userId, body);
+  const headers = {
+    ETag: etag,
+    'Cache-Control': 'private, max-age=30, stale-while-revalidate=60',
+    Vary: 'Cookie',
+  };
+  if (ifNoneMatchMatches(request.headers.get('if-none-match'), etag)) {
+    return new NextResponse(null, { status: 304, headers });
+  }
+  return NextResponse.json(body, { headers });
+}
 
 /**
  * GET /api/user/new-content
@@ -11,7 +25,7 @@ import { redisGet, redisSet } from '@/lib/redis-client';
  * Returns count aggregates and section views rather than full record sets. The
  * private response is cached briefly per user when Redis is available.
  */
-export async function GET() {
+export async function GET(request: Request) {
   const session = await auth();
 
   if (!session?.user?.id) {
@@ -26,9 +40,7 @@ export async function GET() {
   if (cached) {
     try {
       const parsedData = JSON.parse(cached);
-      return NextResponse.json(parsedData, {
-        headers: { 'Cache-Control': 'private, max-age=30, stale-while-revalidate=60' },
-      });
+      return privateUpdatesResponse(request, userId, parsedData);
     } catch {
       // Invalid cached data, proceed to refresh
     }
@@ -129,7 +141,5 @@ export async function GET() {
   // Cache the response for 60 seconds
   await redisSet(cacheKey, JSON.stringify(response), 60);
 
-  return NextResponse.json(response, {
-    headers: { 'Cache-Control': 'private, max-age=30, stale-while-revalidate=60' },
-  });
+  return privateUpdatesResponse(request, userId, response);
 }
