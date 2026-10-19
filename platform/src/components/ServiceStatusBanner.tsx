@@ -7,8 +7,8 @@
  * and displays a dismissible banner when the database is degraded or unavailable.
  * Uses sessionStorage for dismissal state (reappears on page reload if still degraded).
  *
- * Polls slowly while healthy, more often while degraded, and never while the
- * document is in the background. Failed health checks are not retried.
+ * Polls at a bounded five-minute interval and pauses while the document is in
+ * the background. Failed health checks are not retried automatically.
  *
  * Design:
  * - Hidden when status is 'ok'

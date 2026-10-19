@@ -1,0 +1,44 @@
+<##
+.SYNOPSIS
+Runs one child command with both Prisma connection URLs pinned to local Docker Postgres.
+
+.DESCRIPTION
+Uses the Postgres 18 service in the repository-root compose file. Does not start,
+migrate, seed, reset, or otherwise change the database. Selects from a small set
+of repository-owned commands rather than evaluating a caller-provided command.
+The URLs are scoped to the child process and never written to an environment file.
+
+.PARAMETER Task
+The repository-owned command to run: dev, migrate, seed, or verify.
+##>
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory = $true, Position = 0)]
+  [ValidateSet("dev", "migrate", "seed", "verify")]
+  [string]$Task
+)
+
+$localDatabaseUrl = "postgresql://skillos:skillos_dev_password@127.0.0.1:5433/skillos_dev"
+$localHost = ([uri]$localDatabaseUrl).Host
+if ($localHost -notin @("127.0.0.1", "localhost")) {
+  throw "Refusing to run: the local database URL must use loopback."
+}
+
+$env:DATABASE_URL = $localDatabaseUrl
+$env:DIRECT_URL = $localDatabaseUrl
+
+switch ($Task) {
+  "dev" { npx.cmd next dev }
+  "migrate" { npx.cmd prisma migrate deploy }
+  "seed" { npx.cmd prisma db seed }
+  "verify" {
+    $databaseHost = ([uri]$env:DATABASE_URL).Host
+    $directHost = ([uri]$env:DIRECT_URL).Host
+    if ($databaseHost -notin @("127.0.0.1", "localhost") -or $directHost -notin @("127.0.0.1", "localhost")) {
+      throw "Refusing to run: both Prisma URLs must target loopback."
+    }
+    Write-Output "Both Prisma URLs target loopback."
+  }
+}
+if ($Task -eq "verify") { exit 0 }
+exit $LASTEXITCODE

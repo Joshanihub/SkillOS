@@ -102,11 +102,21 @@ export async function GET() {
         const circuitBreaker = getCircuitBreaker();
         const circuitState = circuitBreaker.getState();
 
-        // Quick DB connectivity check with timeout
+        // Cache an unavailable snapshot too. Without this branch, failed probes
+        // escape withCache and every poll immediately repeats the DB request.
         const dbHealth = await checkDatabaseHealth(5000);
 
         if (!dbHealth.healthy) {
-          throw new Error(dbHealth.error || "Database unavailable");
+          return {
+            status: "degraded",
+            database: "unavailable",
+            code: "DATABASE_UNAVAILABLE",
+            timestamp: new Date().toISOString(),
+            services: {
+              database: "unavailable",
+              circuitBreaker: circuitState.toLowerCase(),
+            },
+          };
         }
 
         // A database-only probe cannot establish that governed skill activation is

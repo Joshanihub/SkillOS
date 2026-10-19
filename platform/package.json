@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:local": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/with-local-database.ps1 dev",
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
@@ -15,6 +16,10 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:assign-platform-owner": "tsx scripts/assign-platform-owner.ts",
     "db:integration:start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-integration-db.ps1",
+    "db:local:up": "docker compose -f ../docker-compose.yml up -d postgres",
+    "db:local:verify": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/with-local-database.ps1 verify",
+    "db:local:migrate": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/with-local-database.ps1 migrate",
+    "db:local:seed": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/with-local-database.ps1 seed",
     "test:grounding": "tsx --test src/lib/hallucination-guard.test.ts src/lib/workflow-signature.test.ts src/lib/admin-access.test.ts",
     "test:adapters": "tsx --test src/lib/adapters/adapters.test.ts",
     "test:anthropic-skills": "tsx --test src/lib/anthropic-skills.test.ts",
