@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendTicketResponseNotificationEmail } from "@/lib/email";
+import { hasOperationalAdminCapability } from "@/lib/platform-authorization";
 
 const updateTicketSchema = z.object({
   status: z.enum(["open", "in_progress", "resolved", "closed"]).optional(),
@@ -39,7 +40,7 @@ export async function GET(
       return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
     }
 
-    const isAdmin = (session.user.role === "admin" || session.user.role === "platform_owner");
+    const isAdmin = await hasOperationalAdminCapability(session.user.id, "support.manage");
     if (!isAdmin && ticket.userId !== session.user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -62,7 +63,7 @@ export async function PATCH(
     }
 
     // Status and adminNotes changes are restricted to admins
-    if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) {
+    if (!(await hasOperationalAdminCapability(session.user.id, "support.manage"))) {
       return NextResponse.json({ error: "Admin access required" }, { status: 403 });
     }
 
@@ -108,7 +109,7 @@ export async function POST(
       return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
     }
 
-    const isAdmin = (session.user.role === "admin" || session.user.role === "platform_owner");
+    const isAdmin = await hasOperationalAdminCapability(session.user.id, "support.manage");
     if (!isAdmin && ticket.userId !== session.user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }

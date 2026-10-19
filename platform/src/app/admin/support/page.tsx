@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma, SupportTicketRecord, SupportTicketResponseRecord } from "@/lib/prisma";
 import { AdminSupportClient } from "./AdminSupportClient";
+import { hasOperationalAdminCapability } from "@/lib/platform-authorization";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 
 export default async function AdminSupportPage() {
   const session = await auth();
-  if (!session || (session.user.role !== "admin" && session.user.role !== "platform_owner")) {
+  if (!session?.user?.id || !(await hasOperationalAdminCapability(session.user.id, "support.manage"))) {
     redirect("/dashboard");
   }
 

@@ -204,6 +204,8 @@ export default async function OwnerCockpitPage() {
       <div className={adminStyles.adminMain}>
         <div style={{ padding: "12px 24px 0" }}>
           <Link href="/admin/founder/subscriptions">Founder subscription controls →</Link>
+          <span aria-hidden="true"> · </span>
+          <Link href="/admin/owner/capabilities">Operational admin permissions →</Link>
         </div>
         {/* Cockpit Title Header */}
         <div className={styles.cockpitHeader}>

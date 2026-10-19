@@ -55,6 +55,8 @@ model User {
   // Platform
   subscription   Subscription?
   platformOwnership PlatformOwnership?
+  adminCapabilityGrants AdminCapabilityGrant[] @relation("AdminCapabilityGrantTarget")
+  issuedAdminCapabilityGrants AdminCapabilityGrant[] @relation("AdminCapabilityGrantIssuer")
   founderSubscriptionSelection FounderSubscriptionSelection? @relation("FounderSubscriptionSelectionTarget")
   updatedFounderSubscriptionSelections FounderSubscriptionSelection[] @relation("FounderSubscriptionSelectionUpdater")
   accessOverrides AccessOverride[] @relation("AccessOverrideTarget")
@@ -936,6 +938,24 @@ model AdminAuditLog {
   @@index([adminId])
   @@index([targetType, targetId])
   @@index([createdAt])
+}
+
+// Per-user operational admin permissions. Platform ownership is separate and
+// grants platform-wide access; regular administrators receive explicit grants.
+model AdminCapabilityGrant {
+  id          String   @id @default(cuid())
+  userId      String
+  capability  String
+  grantedById String
+  createdAt   DateTime @default(now())
+
+  user      User @relation("AdminCapabilityGrantTarget", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy User @relation("AdminCapabilityGrantIssuer", fields: [grantedById], references: [id], onDelete: Restrict)
+
+  @@unique([userId, capability])
+  @@index([capability])
+  @@index([grantedById, createdAt])
+  @@map("admin_capability_grants")
 }
 
 // Note: AdminAuditLog rows are NEVER deleted — immutable audit trail.

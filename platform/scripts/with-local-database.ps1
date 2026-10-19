@@ -4,17 +4,17 @@ Runs one child command with both Prisma connection URLs pinned to local Docker P
 
 .DESCRIPTION
 Uses the Postgres 18 service in the repository-root compose file. Does not start,
-migrate, seed, reset, or otherwise change the database. Selects from a small set
-of repository-owned commands rather than evaluating a caller-provided command.
+seed, reset, or otherwise change the database. Selects from a small set of
+repository-owned commands rather than evaluating a caller-provided command.
 The URLs are scoped to the child process and never written to an environment file.
 
 .PARAMETER Task
-The repository-owned command to run: dev, migrate, seed, or verify.
+The repository-owned command to run: dev, build, migrate, seed, or verify.
 ##>
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet("dev", "migrate", "seed", "verify")]
+  [ValidateSet("dev", "build", "migrate", "seed", "verify")]
   [string]$Task
 )
 
@@ -29,6 +29,11 @@ $env:DIRECT_URL = $localDatabaseUrl
 
 switch ($Task) {
   "dev" { npx.cmd next dev }
+  "build" {
+    npx.cmd prisma generate
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    npx.cmd next build
+  }
   "migrate" { npx.cmd prisma migrate deploy }
   "seed" { npx.cmd prisma db seed }
   "verify" {

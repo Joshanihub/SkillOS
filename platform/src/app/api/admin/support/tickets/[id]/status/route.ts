@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { hasOperationalAdminCapability } from "@/lib/platform-authorization";
 
 const updateSchema = z.object({
   status: z.enum(["open", "in_progress", "resolved", "closed"]).optional(),
@@ -19,7 +20,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
-  if (!session?.user?.id || (session.user.role !== "admin" && session.user.role !== "platform_owner")) {
+  if (!session?.user?.id || !(await hasOperationalAdminCapability(session.user.id, "support.manage"))) {
     return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   }
 

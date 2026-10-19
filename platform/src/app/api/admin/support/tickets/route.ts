@@ -6,10 +6,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { hasOperationalAdminCapability } from "@/lib/platform-authorization";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
-  if (!session?.user?.id || (session.user.role !== "admin" && session.user.role !== "platform_owner")) {
+  if (!session?.user?.id || !(await hasOperationalAdminCapability(session.user.id, "support.manage"))) {
     return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   }
 

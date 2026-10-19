@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendNewTicketNotificationEmail } from "@/lib/email";
 import { checkRateLimit, createRateLimitExceededResponse } from "@/lib/rate-limit";
+import { hasOperationalAdminCapability } from "@/lib/platform-authorization";
 
 const createTicketSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
@@ -94,7 +95,7 @@ export async function GET(req: NextRequest) {
     const category = searchParams.get("category") || undefined;
     const query = searchParams.get("q")?.trim().toLowerCase() || "";
 
-    const isAdmin = (session.user.role === "admin" || session.user.role === "platform_owner");
+    const isAdmin = await hasOperationalAdminCapability(session.user.id, "support.manage");
 
     // Regular users can only view their own tickets
     const whereClause: Record<string, unknown> = {};

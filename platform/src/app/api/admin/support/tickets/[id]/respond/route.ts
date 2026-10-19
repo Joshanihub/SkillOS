@@ -9,6 +9,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendTicketResponseNotificationEmail } from "@/lib/email";
+import { hasOperationalAdminCapability } from "@/lib/platform-authorization";
 
 const respondSchema = z.object({
   message: z.string().trim().min(2, "Response message must not be empty").max(5000),
@@ -20,7 +21,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
-  if (!session?.user?.id || (session.user.role !== "admin" && session.user.role !== "platform_owner")) {
+  if (!session?.user?.id || !(await hasOperationalAdminCapability(session.user.id, "support.manage"))) {
     return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   }
 
