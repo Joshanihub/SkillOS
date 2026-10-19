@@ -29,6 +29,7 @@
     "test:governance-expansion": "tsx --test src/lib/governance-expansion.test.ts",
     "receipts:archive": "tsx scripts/archive-receipts.ts",
     "test:admin-users": "tsx --test src/lib/admin-access.test.ts",
+    "test:health-polling": "tsx --test src/lib/health-polling.test.ts",
     "test:platform-authorization": "tsx --test src/lib/platform-authorization.test.ts src/lib/plan-registry.test.ts src/lib/entitlements.test.ts src/app/api/admin/users/plan/route.test.ts",
     "test:admin-audit-log": "tsx --test src/lib/decision-audit-stream.test.ts",
     "test:knowledge-feeds": "tsx --test src/lib/knowledge/rss-feed-store.test.ts src/app/api/knowledge/feeds/route.test.ts",

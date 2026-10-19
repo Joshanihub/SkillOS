@@ -58,6 +58,31 @@
   transition: color 0.15s ease, background 0.15s ease;
 }
 
+.retryBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2, 0.5rem);
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.retryBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.retryBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .dismissBtn:hover {
   color: var(--text-primary);
   background: var(--surface-2);
@@ -99,6 +124,7 @@
 /* Responsive adjustments */
 @media (max-width: 768px) {
   .content {
+    flex-wrap: wrap;
     padding: 0.75rem var(--space-4, 1rem);
     gap: var(--space-2, 0.5rem);
   }
@@ -109,5 +135,9 @@
 
   .icon {
     margin-top: 1px;
+  }
+
+  .message {
+    flex-basis: calc(100% - 3rem);
   }
 }

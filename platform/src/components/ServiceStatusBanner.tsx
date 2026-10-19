@@ -19,44 +19,25 @@
  * - No automatic retry loops — just status display
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Warning, XCircle, X } from "@phosphor-icons/react";
-import { getHealthPollInterval } from "@/lib/health-polling";
+import { Warning, XCircle, X, ArrowClockwise } from "@phosphor-icons/react";
+import { fetchHealthSnapshot, getHealthPollInterval, HEALTH_RETRY_COOLDOWN_MS, type HealthSnapshot } from "@/lib/health-polling";
 import styles from "./ServiceStatusBanner.module.css";
 
 type HealthStatus = "ok" | "degraded" | "down" | "checking";
-
-interface HealthResponse {
-  status: string;
-  database?: string;
-  timestamp?: string;
-  services?: {
-    database?: string;
-    circuitBreaker?: string;
-  };
-}
 
 const DISMISS_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 const STORAGE_KEY = "skillos-banner-dismissed";
 
 export function ServiceStatusBanner() {
   const [dismissed, setDismissed] = useState(false);
+  const [retryCooling, setRetryCooling] = useState(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { data: healthData } = useQuery({
+  const { data: healthData, refetch, isFetching } = useQuery<HealthSnapshot>({
     queryKey: ['health'],
-    queryFn: async () => {
-      const response = await fetch("/api/health", {
-        cache: "no-store",
-      });
-
-      if (!response.ok) {
-        return { status: 'down' as const, timestamp: new Date().toISOString() };
-      }
-
-      const data: HealthResponse = await response.json();
-      return data;
-    },
+    queryFn: () => fetchHealthSnapshot(),
     staleTime: 60_000,
     refetchInterval: (query) => getHealthPollInterval(query.state.data?.status),
     refetchIntervalInBackground: false,
@@ -111,6 +92,10 @@ export function ServiceStatusBanner() {
     setDismissed(wasDismissed);
   }, []);
 
+  useEffect(() => () => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+  }, []);
+
   // Clear dismissal if status improved to 'ok'
   useEffect(() => {
     if (status === "ok" && dismissed) {
@@ -133,6 +118,16 @@ export function ServiceStatusBanner() {
         // sessionStorage not available — just hide visually
       }
     }
+  };
+
+  const handleRetry = () => {
+    if (isFetching || retryCooling) return;
+    setRetryCooling(true);
+    retryTimer.current = setTimeout(() => {
+      setRetryCooling(false);
+      retryTimer.current = null;
+    }, HEALTH_RETRY_COOLDOWN_MS);
+    void refetch();
   };
 
   // Don't render if status is ok or still checking
@@ -173,6 +168,17 @@ export function ServiceStatusBanner() {
             </>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={handleRetry}
+          disabled={isFetching || retryCooling}
+          className={styles.retryBtn}
+          aria-label={isFetching ? "Checking service status" : "Check service status again"}
+        >
+          <ArrowClockwise size={16} aria-hidden="true" />
+          {isFetching ? "Checking…" : retryCooling ? "Wait before checking again" : "Check again"}
+        </button>
 
         <button
           type="button"

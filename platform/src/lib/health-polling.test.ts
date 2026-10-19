@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DEGRADED_POLL_INTERVAL_MS,
+  fetchHealthSnapshot,
   getHealthPollInterval,
   HEALTHY_POLL_INTERVAL_MS,
 } from "./health-polling";
@@ -15,4 +16,34 @@ test("unknown and degraded states keep a bounded recovery poll", () => {
   assert.equal(getHealthPollInterval("degraded"), DEGRADED_POLL_INTERVAL_MS);
   assert.equal(getHealthPollInterval(undefined), DEGRADED_POLL_INTERVAL_MS);
   assert.equal(DEGRADED_POLL_INTERVAL_MS, 60_000);
+});
+
+test("a healthy status check performs one request and returns the response", async () => {
+  let requests = 0;
+  const health = await fetchHealthSnapshot(async () => {
+    requests += 1;
+    return new Response(JSON.stringify({ status: "healthy", database: "connected" }), { status: 200 });
+  });
+
+  assert.equal(requests, 1);
+  assert.equal(health.status, "healthy");
+});
+
+test("a non-success response reports a safe unavailable state without retrying", async () => {
+  let requests = 0;
+  const health = await fetchHealthSnapshot(async () => {
+    requests += 1;
+    return new Response("", { status: 503 });
+  });
+
+  assert.equal(requests, 1);
+  assert.equal(health.status, "down");
+});
+
+test("a network failure reports unavailable instead of remaining in checking", async () => {
+  const health = await fetchHealthSnapshot(async () => {
+    throw new TypeError("network unavailable");
+  });
+
+  assert.equal(health.status, "down");
 });

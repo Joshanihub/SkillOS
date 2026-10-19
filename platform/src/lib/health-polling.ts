@@ -4,9 +4,38 @@
  */
 export const HEALTHY_POLL_INTERVAL_MS = 5 * 60 * 1000;
 export const DEGRADED_POLL_INTERVAL_MS = 60 * 1000;
+export const HEALTH_RETRY_COOLDOWN_MS = 60 * 1000;
+
+export interface HealthSnapshot {
+  status: string;
+  database?: string;
+  timestamp?: string;
+  services?: {
+    database?: string;
+    circuitBreaker?: string;
+  };
+}
 
 export function getHealthPollInterval(healthStatus: string | undefined): number {
   return healthStatus === "healthy"
     ? HEALTHY_POLL_INTERVAL_MS
     : DEGRADED_POLL_INTERVAL_MS;
+}
+
+/** Performs exactly one health request and degrades safely on network or JSON failure. */
+export async function fetchHealthSnapshot(
+  fetcher: typeof fetch = fetch,
+): Promise<HealthSnapshot> {
+  try {
+    const response = await fetcher("/api/health", { cache: "no-store" });
+    if (!response.ok) return { status: "down", timestamp: new Date().toISOString() };
+
+    const data: unknown = await response.json();
+    if (typeof data !== "object" || data === null || !("status" in data) || typeof data.status !== "string") {
+      return { status: "down", timestamp: new Date().toISOString() };
+    }
+    return data as HealthSnapshot;
+  } catch {
+    return { status: "down", timestamp: new Date().toISOString() };
+  }
 }
