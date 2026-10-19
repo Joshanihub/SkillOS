@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { markSectionViewed } from '@/lib/new-badge';
 import { prisma } from '@/lib/prisma';
+import { redisDel } from '@/lib/redis-client';
+import { getSectionsToMarkRead } from '@/lib/updates-query-policy';
 
 /**
  * POST /api/user/mark-viewed
@@ -62,11 +64,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // For marketplace sub-sections, also mark the parent as viewed
-  let sectionsToMark = [section];
-  if (section.startsWith('marketplace-')) {
-    sectionsToMark.push('marketplace');
-  }
+  const sectionsToMark = getSectionsToMarkRead(section);
 
   // Mark all sections as viewed
   await Promise.all(
@@ -74,10 +72,12 @@ export async function POST(request: NextRequest) {
       markSectionViewed(session.user.id, sec, prisma)
     )
   );
+  await redisDel(`new-content:v1:${session.user.id}`);
 
   return NextResponse.json({
     success: true,
     section,
+    markedSections: sectionsToMark,
     markedAt: new Date().toISOString(),
   });
 }

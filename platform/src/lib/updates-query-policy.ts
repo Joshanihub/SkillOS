@@ -1,6 +1,18 @@
 const MIN_UPDATES_POLL_INTERVAL_MS = 30_000;
 export const DEFAULT_UPDATES_POLL_INTERVAL_MS = 5 * 60_000;
 
+const MARKETPLACE_READ_SECTIONS = ["marketplace", "skills", "connectors", "workflows"] as const;
+
+/** The aggregate marketplace count is the sum of these per-section counters. */
+export function getSectionsToMarkRead(section: string): string[] {
+  if (section === "marketplace") return [...MARKETPLACE_READ_SECTIONS];
+  if (section.startsWith("marketplace-")) {
+    const childSection = section.slice("marketplace-".length);
+    return [childSection];
+  }
+  return [section];
+}
+
 export function getUpdatesQueryKey(userId: string): readonly ["user", string, "new-content"] {
   return ["user", userId, "new-content"];
 }

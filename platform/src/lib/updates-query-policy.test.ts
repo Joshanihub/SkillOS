@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import {
   DEFAULT_UPDATES_POLL_INTERVAL_MS,
   getSectionUpdatesQueryKey,
+  getSectionsToMarkRead,
   getUpdatesQueryKey,
   getUpdatesQueryPolicy,
 } from "./updates-query-policy";
@@ -30,6 +31,15 @@ test("private updates cache keys are isolated by user", () => {
     getSectionUpdatesQueryKey("user-a", "skills", 3),
     getSectionUpdatesQueryKey("user-b", "skills", 3)
   );
+});
+
+test("marking the aggregate marketplace read clears every contributing badge", () => {
+  assert.deepEqual(getSectionsToMarkRead("marketplace"), ["marketplace", "skills", "connectors", "workflows"]);
+});
+
+test("marking a marketplace subsection read preserves other subsection counts", () => {
+  assert.deepEqual(getSectionsToMarkRead("marketplace-connectors"), ["connectors"]);
+  assert.deepEqual(getSectionsToMarkRead("skills"), ["skills"]);
 });
 
 test("simultaneous reads for one user share a single request", async () => {

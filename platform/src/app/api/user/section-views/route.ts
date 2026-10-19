@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { markSectionViewed } from '@/lib/new-badge';
 import { redisDel } from '@/lib/redis-client';
+import { getSectionsToMarkRead } from '@/lib/updates-query-policy';
 
 /**
  * GET /api/user/section-views
@@ -87,7 +88,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  await markSectionViewed(session.user.id, section, prisma);
+  const sectionsToMark = getSectionsToMarkRead(section);
+  await Promise.all(sectionsToMark.map((sectionToMark) =>
+    markSectionViewed(session.user.id, sectionToMark, prisma)
+  ));
 
   // Invalidate the new-content cache so counts refresh immediately
   const cacheKey = `new-content:v1:${session.user.id}`;
@@ -105,6 +109,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     success: true,
     section,
+    markedSections: sectionsToMark,
     lastViewedAt: updatedView?.lastViewedAt.toISOString(),
   });
 }
