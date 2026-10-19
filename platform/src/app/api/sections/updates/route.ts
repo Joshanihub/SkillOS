@@ -128,7 +128,10 @@ export async function GET(request: NextRequest) {
 
       case 'changelog': {
         const entries = await prisma.changelogEntry.findMany({
-          where: lastViewed ? { createdAt: { gt: lastViewed } } : {},
+          where: {
+            visibility: 'PUBLIC',
+            ...(lastViewed ? { createdAt: { gt: lastViewed } } : {}),
+          },
           orderBy: { releaseDate: 'desc' },
           take: limit,
         });
@@ -147,6 +150,7 @@ export async function GET(request: NextRequest) {
         // For other sections, fall back to changelog entries that affect this section
         const entries = await prisma.changelogEntry.findMany({
           where: {
+            visibility: 'PUBLIC',
             affectedSections: { has: section },
             ...(lastViewed ? { createdAt: { gt: lastViewed } } : {}),
           },

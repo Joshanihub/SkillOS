@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getUserActivationCount } from "@/lib/telemetry/activation-stream";
+import { buildPlanPresentation } from "@/lib/plan-presentation";
 import { ProfileClient } from "./ProfileClient";
 
 export const dynamic = "force-dynamic";
@@ -35,8 +36,18 @@ export default async function DashboardProfilePage() {
         select: {
           plan: true,
           status: true,
+          paymentProvider: true,
+          currentPeriodStart: true,
           currentPeriodEnd: true,
+          cancelAtPeriodEnd: true,
         },
+      },
+      founderSubscriptionSelection: { select: { selectedPlan: true, startsAt: true, endsAt: true } },
+      accessOverrides: {
+        where: { status: "active", startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: { plan: true, status: true, startsAt: true, endsAt: true },
       },
       _count: {
         select: {
@@ -91,6 +102,14 @@ export default async function DashboardProfilePage() {
             : null,
         }
       : null,
+    planPresentation: buildPlanPresentation({
+      founderAccess: Boolean(user.platformOwnership),
+      effectivePlan: session.user.plan ?? user.subscription?.plan,
+      accessSource: session.user.planAccessSource,
+      selection: user.founderSubscriptionSelection,
+      subscription: user.subscription,
+      overrides: user.accessOverrides,
+    }),
     counts: {
       apiKeys: user._count.apiKeys,
       connectors: user._count.connectors,

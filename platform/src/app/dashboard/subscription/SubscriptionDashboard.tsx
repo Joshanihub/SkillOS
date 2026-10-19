@@ -19,6 +19,7 @@ import {
 } from "@phosphor-icons/react";
 import styles from "./Subscription.module.css";
 import { priceForInterval } from "@/lib/plan-pricing";
+import type { PlanPresentation } from "@/lib/plan-presentation";
 
 export interface SubscriptionData {
   id: string;
@@ -49,6 +50,7 @@ interface SubscriptionDashboardProps {
     orgSlug?: string | null;
   };
   subscription: SubscriptionData | null;
+  planPresentation: PlanPresentation;
   billingProvider: "stripe" | "paystack" | null;
   searchParams: {
     success?: string;
@@ -86,6 +88,7 @@ const PLAN_INFO: Record<string, { name: string; tag: string; description: string
 export default function SubscriptionDashboard({
   user,
   subscription,
+  planPresentation,
   billingProvider,
   searchParams,
   quotaMetrics,
@@ -107,9 +110,10 @@ export default function SubscriptionDashboard({
   const billingEnabled = billingProvider !== null;
   const providerName = billingProvider === "paystack" ? "Paystack" : "Stripe";
 
-  const currentPlan = (subscription?.plan ?? user.plan ?? "free").toLowerCase();
+  const currentPlan = planPresentation.effectiveAccess.plan;
+  const purchasedPlan = planPresentation.purchasedSubscription.plan;
   const subscriptionStatus = subscription?.status ?? "active";
-  const hasActivePaystackSubscription = subscription?.paymentProvider === "paystack" && subscriptionStatus === "active" && currentPlan !== "free";
+  const hasActivePaystackSubscription = subscription?.paymentProvider === "paystack" && subscriptionStatus === "active" && purchasedPlan !== "free";
   const canManagePaystackSubscription = hasActivePaystackSubscription && subscription?.canManagePaystackSubscription === true;
   const planDetails = PLAN_INFO[currentPlan] ?? PLAN_INFO.free;
 
@@ -405,21 +409,9 @@ export default function SubscriptionDashboard({
             <div className={styles.planTitleRow}>
               <h2 id="active-plan-title" className={styles.planName}>{planDetails.name} Plan</h2>
               <span className={`badge badge--${currentPlan}`}>{planDetails.tag}</span>
-              {subscriptionStatus === "active" && (
-                <span className="badge" style={{ background: "var(--green-subtle)", color: "var(--green)", border: "1px solid rgba(34,197,94,0.3)" }}>
-                  Active
-                </span>
-              )}
-              {subscriptionStatus === "past_due" && (
-                <span className="badge" style={{ background: "var(--amber-subtle)", color: "var(--amber)", border: "1px solid rgba(245,158,11,0.3)" }}>
-                  Past Due
-                </span>
-              )}
-              {subscriptionStatus === "cancelled" && (
-                <span className="badge" style={{ background: "var(--surface-2)", color: "var(--text-tertiary)" }}>
-                  Cancelled
-                </span>
-              )}
+              <span className="badge" style={{ background: "var(--surface-2)", color: "var(--text-secondary)" }}>
+                Effective access · {planPresentation.effectiveAccess.source.replaceAll("_", " ")}
+              </span>
             </div>
             <p className={styles.planDescription}>{planDetails.description}</p>
           </div>
@@ -453,7 +445,7 @@ export default function SubscriptionDashboard({
                   </button>
                 ) : (
                   <>
-                    {currentPlan === "team" && (
+                    {purchasedPlan === "team" && (
                       <button type="button" onClick={() => handlePaystackDowngrade("pro")} disabled={downgradeLoading !== null} className="btn btn--secondary" aria-busy={downgradeLoading === "pro"}>
                         {downgradeLoading === "pro" ? <><CircleNotch size={16} className="animate-spin" /> Downgrading…</> : "Downgrade to Pro"}
                       </button>
@@ -465,7 +457,7 @@ export default function SubscriptionDashboard({
                 )}
                 <Link href="/contact?topic=billing" className="btn btn--secondary">Billing support</Link>
               </div>
-            ) : currentPlan === "free" ? (
+            ) : purchasedPlan === "free" ? (
               <a href="#available-plans" className="btn btn--primary">
                 <Lightning size={16} weight="fill" aria-hidden="true" />
                 Upgrade Plan
@@ -504,6 +496,23 @@ export default function SubscriptionDashboard({
             </span>
           </div>
         </div>
+      </section>
+
+      <section className={styles.currentPlanCard} aria-label="Billing and access facts" style={{ marginTop: "var(--space-4)" }}>
+        <h2>Access and billing are separate</h2>
+        <div className={styles.telemetryGrid}>
+          <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Founder access</span><span className={styles.telemetryValue}>{planPresentation.founderAccess.active ? "Active" : "Not active"}</span></div>
+          <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Effective access plan</span><span className={styles.telemetryValue}>{planPresentation.effectiveAccess.plan} · {planPresentation.effectiveAccess.source.replaceAll("_", " ")}</span></div>
+          <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Founder-selected plan</span><span className={styles.telemetryValue}>{planPresentation.founderSelection
+            ? `${planPresentation.founderSelection.plan} · ${planPresentation.founderSelection.status} · ${planPresentation.founderSelection.nonExpiring ? "non-expiring" : `ends ${formatDate(planPresentation.founderSelection.endsAt)}`}`
+            : "None"}</span></div>
+          <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Purchased subscription</span><span className={styles.telemetryValue}>{purchasedPlan} / {planPresentation.purchasedSubscription.status} · {planPresentation.purchasedSubscription.paymentProvider ?? "no billing provider"}</span></div>
+          <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Administrative overrides</span><span className={styles.telemetryValue}>{planPresentation.administrativeOverrides.length
+            ? planPresentation.administrativeOverrides.map((override) => `${override.plan} until ${formatDate(override.endsAt)}`).join(", ")
+            : "None active"}</span></div>
+        </div>
+        {planPresentation.founderAccess.active && <p><Link href="/admin/founder/subscriptions">Manage founder plan selection</Link></p>}
+        <p>Founder access provides product entitlements independently. Selecting an effective plan does not change this purchased subscription or create a payment.</p>
       </section>
 
       {/* ── Plan Switcher / Upgrade Grid ── */}

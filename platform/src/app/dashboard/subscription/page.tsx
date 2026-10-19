@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getBillingProvider } from "@/lib/billing-availability";
+import { buildPlanPresentation } from "@/lib/plan-presentation";
 import SubscriptionDashboard from "./SubscriptionDashboard";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ export default async function SubscriptionPage(props: PageProps) {
   todayStart.setUTCHours(0, 0, 0, 0);
   const todayISO = todayStart.toISOString().split("T")[0];
 
-  const [dbSubscription, ordinaryUsage, premiumUsage, ordinaryPolicy, premiumPolicy] = await Promise.all([
+  const [dbSubscription, ordinaryUsage, premiumUsage, ordinaryPolicy, premiumPolicy, founderSelection, activeOverrides] = await Promise.all([
     prisma.subscription.findUnique({
       where: { userId },
     }),
@@ -56,6 +57,16 @@ export default async function SubscriptionPage(props: PageProps) {
     prisma.rateLimitPolicy.findUnique({
       where: { plan_skillAccessLevel: { plan: userPlan, skillAccessLevel: "premium" } },
     }).catch(() => null),
+    prisma.founderSubscriptionSelection.findUnique({
+      where: { userId },
+      select: { selectedPlan: true, startsAt: true, endsAt: true },
+    }),
+    prisma.accessOverride.findMany({
+      where: { userId, status: "active", startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: { plan: true, status: true, startsAt: true, endsAt: true },
+    }),
   ]);
 
   const quotaMetrics = {
@@ -81,6 +92,14 @@ export default async function SubscriptionPage(props: PageProps) {
     : null;
 
   const billingProvider = getBillingProvider();
+  const planPresentation = buildPlanPresentation({
+    founderAccess: session.user.founderAccess === true,
+    effectivePlan: userPlan,
+    accessSource: session.user.planAccessSource,
+    selection: founderSelection,
+    subscription: dbSubscription,
+    overrides: activeOverrides,
+  });
 
   return (
     <SubscriptionDashboard
@@ -92,6 +111,7 @@ export default async function SubscriptionPage(props: PageProps) {
         orgSlug: session.user.orgSlug,
       }}
       subscription={serializedSubscription}
+      planPresentation={planPresentation}
       billingProvider={billingProvider}
       searchParams={searchParams}
       quotaMetrics={quotaMetrics}

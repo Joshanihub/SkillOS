@@ -21,6 +21,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
 import { Warning, XCircle, X, ArrowClockwise } from "@phosphor-icons/react";
 import { fetchHealthSnapshot, getHealthPollInterval, HEALTH_RETRY_COOLDOWN_MS, type HealthSnapshot } from "@/lib/health-polling";
 import styles from "./ServiceStatusBanner.module.css";
@@ -31,17 +32,21 @@ const DISMISS_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 const STORAGE_KEY = "skillos-banner-dismissed";
 
 export function ServiceStatusBanner() {
+  const { data: session, status: sessionStatus } = useSession();
   const [dismissed, setDismissed] = useState(false);
   const [retryCooling, setRetryCooling] = useState(false);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { data: healthData, refetch, isFetching } = useQuery<HealthSnapshot>({
-    queryKey: ['health'],
+    // The health endpoint returns different detail to admins. Scope cache per
+    // identity/role so an account switch cannot reuse another session's result.
+    queryKey: ['health', session?.user?.id ?? "anonymous", session?.user?.role ?? "user"],
     queryFn: () => fetchHealthSnapshot(),
     staleTime: 60_000,
+    enabled: sessionStatus !== "loading",
     refetchInterval: (query) => getHealthPollInterval(query.state.data?.status),
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false, // Don't spam on tab focus
+    refetchOnWindowFocus: true,
     retry: false, // An unavailable health check must not multiply requests.
   });
 
