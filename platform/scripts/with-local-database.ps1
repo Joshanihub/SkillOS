@@ -18,7 +18,7 @@ param(
   [string]$Task
 )
 
-$localDatabaseUrl = "postgresql://skillos:skillos_dev_password@127.0.0.1:5433/skillos_dev"
+$localDatabaseUrl = "postgresql://skillos:skillos_dev_password@127.0.0.1:5434/skillos_dev"
 $localHost = ([uri]$localDatabaseUrl).Host
 if ($localHost -notin @("127.0.0.1", "localhost")) {
   throw "Refusing to run: the local database URL must use loopback."

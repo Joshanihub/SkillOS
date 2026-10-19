@@ -15,7 +15,7 @@ services:
       # Match production settings
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
     ports:
-      - "5433:5432"  # Use 5433 to avoid conflicts with system Postgres
+      - "5434:5432"  # Avoid the native PostgreSQL service listening on 5433
     volumes:
       - postgres_data:/var/lib/postgresql  # PostgreSQL 18+ mount point (not /data)
     healthcheck:

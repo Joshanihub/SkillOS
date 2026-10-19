@@ -27,7 +27,7 @@ These rules prevent recurrence and establish a sustainable development workflow.
 - Start database: `make db-up`
 - Run migrations: `make db-migrate`
 - Seed data: `make db-seed`
-- Connect: `postgresql://skillos:skillos_dev_password@localhost:5433/skillos_dev`
+- Connect: `postgresql://skillos:skillos_dev_password@localhost:5434/skillos_dev`
 
 ### Production Guard
 The app **refuses to start** if:

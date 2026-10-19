@@ -64,7 +64,7 @@ db-status: ## Show database connection status
 	@docker-compose ps postgres
 	@echo ""
 	@echo "📊 Connection Info:"
-	@echo "  Host:     localhost:5433"
+	@echo "  Host:     localhost:5434"
 	@echo "  Database: skillos_dev"
 	@echo "  User:     skillos"
 	@echo ""
