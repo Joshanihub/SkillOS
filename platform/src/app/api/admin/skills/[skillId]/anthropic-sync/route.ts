@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function POST(_request: NextRequest, { params }: { params: Promise<{ skillId: string }> }): Promise<NextResponse> {
   let session: { user?: { id?: string; role?: string | null } } | null = null;
   try { session = await auth(); } catch { session = null; }
-  if (!session?.user?.id || session.user.role !== "admin") {
+  if (!session?.user?.id || (session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     return NextResponse.json({ error: "Admin access required.", code: "ADMIN_REQUIRED" }, { status: 403 });
   }
   const { skillId } = await params;

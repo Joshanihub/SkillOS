@@ -40,7 +40,7 @@ export async function GET(
     },
   });
 
-  if (!membership && session.user.role !== "admin") {
+  if (!membership && session.user.role !== "platform_owner") {
     return errorResponse(
       403,
       "You do not have permission to view usage for this organization.",

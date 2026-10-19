@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     const where: any = {};
 
     // Non-admin users can only see their own decisions
-    if (session.user.role !== 'admin') {
+    if ((session.user.role !== 'admin' && session.user.role !== 'platform_owner')) {
       where.passport = {
         OR: [
           { issuer: session.user.id },

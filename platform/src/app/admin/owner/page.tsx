@@ -23,6 +23,7 @@ import { prisma } from "@/lib/prisma";
 import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
 import { getAllSkills } from "@/lib/skill-reader";
 import { getRecentAssistantFeedback } from "@/lib/assistant-feedback";
+import { priceForInterval } from "@/lib/plan-pricing";
 import { ADMIN_NAV } from "../nav";
 import adminStyles from "../Admin.module.css";
 import styles from "./Owner.module.css";
@@ -35,12 +36,12 @@ export const metadata: Metadata = {
 
 export default async function OwnerCockpitPage() {
   const session = await auth();
-  if (!session || session.user.role !== "admin") redirect("/dashboard");
+  if (!session || session.user.role !== "platform_owner") redirect("/dashboard");
 
   // Load production database telemetry
   let totalUsers = 0;
   let totalOrgs = 0;
-  let subscriptionRows: Array<{ plan: string; _count: number }> = [];
+  let subscriptionRows: Array<{ plan: string; billingInterval: string; _count: number }> = [];
   let totalActivations = 0;
   let totalDecisions = 0;
   let alignedDecisions = 0;
@@ -73,7 +74,11 @@ export default async function OwnerCockpitPage() {
     ] = await Promise.all([
       prisma.user.count(),
       prisma.orgAccount.count(),
-      prisma.subscription.groupBy({ by: ["plan"], _count: true }),
+      prisma.subscription.groupBy({
+        by: ["plan", "billingInterval"],
+        where: { status: { in: ["active", "trialing"] } },
+        _count: true,
+      }),
       prisma.skillActivation.count(),
       prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } } }),
       prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, alignedWithAi: true } }),
@@ -123,9 +128,13 @@ export default async function OwnerCockpitPage() {
   // Plan distribution & MRR estimate
   const planMap: Record<string, number> = { free: 0, pro: 0, team: 0, enterprise: 0 };
   for (const row of subscriptionRows) {
-    if (row.plan in planMap) planMap[row.plan] = row._count;
+    if (row.plan in planMap) planMap[row.plan] += row._count;
   }
-  const estimatedMRR = (planMap.pro * 29) + (planMap.team * 99) + (planMap.enterprise * 499);
+  const estimatedMRR = subscriptionRows.reduce((total, row) => {
+    if (row.plan !== "pro" && row.plan !== "team") return total;
+    const interval = row.billingInterval === "annual" ? "annual" : "monthly";
+    return total + row._count * priceForInterval(row.plan, interval) / (interval === "annual" ? 12 : 1);
+  }, 0);
 
   // Alignment rate
   const alignmentRate = totalDecisions > 0 ? Math.round((alignedDecisions / totalDecisions) * 100) : null;
@@ -193,6 +202,9 @@ export default async function OwnerCockpitPage() {
       </aside>
 
       <div className={adminStyles.adminMain}>
+        <div style={{ padding: "12px 24px 0" }}>
+          <Link href="/admin/founder/subscriptions">Founder subscription controls →</Link>
+        </div>
         {/* Cockpit Title Header */}
         <div className={styles.cockpitHeader}>
           <div className={styles.titleArea}>
@@ -237,9 +249,9 @@ export default async function OwnerCockpitPage() {
             <div className={adminStyles.statDelta}>{planMap.pro + planMap.team + planMap.enterprise} on paid tiers</div>
           </div>
           <div className={adminStyles.statCard}>
-            <div className={adminStyles.statLabel}>Estimated MRR</div>
+            <div className={adminStyles.statLabel}>Estimated known-plan MRR</div>
             <div className={adminStyles.statValue}>{dataAvailable ? `$${estimatedMRR}` : "—"}</div>
-            <div className={adminStyles.statDelta}>{dataAvailable ? `Annualized: $${estimatedMRR * 12}` : "Subscription data is unavailable."}</div>
+            <div className={adminStyles.statDelta}>{dataAvailable ? `Annualized: $${estimatedMRR * 12} · active/trialing Pro and Team only; Enterprise excluded` : "Subscription data is unavailable."}</div>
           </div>
           <div className={adminStyles.statCard}>
             <div className={adminStyles.statLabel}>AI-Human Alignment</div>

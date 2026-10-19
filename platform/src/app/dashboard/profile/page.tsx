@@ -27,6 +27,7 @@ export default async function DashboardProfilePage() {
       image: true,
       bio: true,
       role: true,
+      platformOwnership: { select: { id: true } },
       githubHandle: true,
       createdAt: true,
       accounts: { select: { provider: true } },
@@ -73,7 +74,7 @@ export default async function DashboardProfilePage() {
     email: user.email,
     image: user.image,
     bio: user.bio,
-    role: user.role,
+    role: user.platformOwnership ? "platform_owner" : user.role,
     githubHandle: user.githubHandle,
     linkedProviders: [...new Set(user.accounts.map((account) => account.provider))],
     availableProviders: [

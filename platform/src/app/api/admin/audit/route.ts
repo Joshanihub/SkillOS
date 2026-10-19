@@ -17,8 +17,8 @@ export async function GET(req: NextRequest) {
   }
 
   // Admin-only endpoint
-  if (session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden - Admin access required" }, { status: 403 });
+  if (session.user.role !== "platform_owner") {
+    return NextResponse.json({ error: "Forbidden - Platform owner access required" }, { status: 403 });
   }
 
   const { searchParams } = req.nextUrl;

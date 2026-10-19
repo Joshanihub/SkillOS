@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default async function AdminSupportPage() {
   const session = await auth();
-  if (!session || session.user.role !== "admin") {
+  if (!session || (session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     redirect("/dashboard");
   }
 

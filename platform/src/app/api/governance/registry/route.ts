@@ -140,7 +140,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Authentication required.", code: "UNAUTHENTICATED" }, { status: 401 });
   }
-  if (session.user.role !== "admin") {
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     return NextResponse.json({ error: "Administrator access required.", code: "FORBIDDEN" }, { status: 403 });
   }
 
@@ -194,7 +194,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     session = await auth();
   } catch { /* handled below */ }
   if (!session?.user?.id) return NextResponse.json({ error: "Authentication required.", code: "UNAUTHENTICATED" }, { status: 401 });
-  if (session.user.role !== "admin") return NextResponse.json({ error: "Administrator access required.", code: "FORBIDDEN" }, { status: 403 });
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) return NextResponse.json({ error: "Administrator access required.", code: "FORBIDDEN" }, { status: 403 });
 
   const body = await request.json().catch(() => null) as { id?: string; state?: string; notes?: string } | null;
   if (!body?.id || !body?.state) {

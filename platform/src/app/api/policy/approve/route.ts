@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check authorization
-    if (approvalRequest.userId !== session.user.id && session.user.role !== 'admin') {
+    if (approvalRequest.userId !== session.user.id && (session.user.role !== 'admin' && session.user.role !== 'platform_owner')) {
       return NextResponse.json(
         { error: 'Access denied', code: 'ACCESS_DENIED' },
         { status: 403 }

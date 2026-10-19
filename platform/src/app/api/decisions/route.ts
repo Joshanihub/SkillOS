@@ -24,7 +24,7 @@ function errorResponse(status: number, error: string, code: string): NextRespons
 async function requireAdmin(): Promise<{ userId: string } | NextResponse> {
   const session = await auth();
   if (!session?.user?.id) return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
-  if (session.user.role !== "admin") return errorResponse(403, "Administrator access is required.", "FORBIDDEN");
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) return errorResponse(403, "Administrator access is required.", "FORBIDDEN");
   return { userId: session.user.id };
 }
 
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await auth();
   if (!session?.user?.id) return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
 
-  const isAdmin = session.user.role === "admin";
+  const isAdmin = (session.user.role === "admin" || session.user.role === "platform_owner");
 
   const requestedLimit = Number(new URL(request.url).searchParams.get("limit") ?? DEFAULT_PAGE_SIZE);
   if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > MAX_PAGE_SIZE) {

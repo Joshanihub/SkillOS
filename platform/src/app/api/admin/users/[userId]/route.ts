@@ -12,8 +12,8 @@ export async function GET(
   { params }: { params: Promise<{ userId: string }> }
 ) {
   const session = await auth();
-  if (!session?.user?.id || session.user.role !== "admin") {
-    return NextResponse.json({ error: "Admin access required" }, { status: 403 });
+  if (!session?.user?.id || session.user.role !== "platform_owner") {
+    return NextResponse.json({ error: "Platform owner access required" }, { status: 403 });
   }
 
   const { userId } = await params;

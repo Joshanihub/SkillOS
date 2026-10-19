@@ -13,6 +13,7 @@ import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { isConfiguredAdminEmail, isConfiguredAdminGitHubHandle, isConfiguredAdminUser, normalizeGitHubHandle } from "@/lib/admin-access";
 import { prisma } from "@/lib/prisma";
+import { resolveEffectivePlan } from "@/lib/plan-registry";
 import { sendWelcomeEmail } from "@/lib/email";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 
@@ -78,9 +79,11 @@ async function syncConfiguredAdminForLinkedProvider(
       data: {
         githubId: account.providerAccountId,
         ...(githubHandle ? { githubHandle } : {}),
-        ...(isAllowlisted ? { role: "admin" } : {}),
       },
     });
+    if (isAllowlisted) {
+      await prisma.user.updateMany({ where: { id: userId, role: { not: "platform_owner" } }, data: { role: "admin" } });
+    }
     logAuthStage("linked-github-identity-synchronized", {
       configuredAdmin: Boolean(isAllowlisted),
     });
@@ -92,7 +95,7 @@ async function syncConfiguredAdminForLinkedProvider(
     oauthProfile.email_verified === true &&
     isConfiguredAdminEmail(oauthProfile.email)
   ) {
-    await prisma.user.update({ where: { id: userId }, data: { role: "admin" } });
+    await prisma.user.updateMany({ where: { id: userId, role: { not: "platform_owner" } }, data: { role: "admin" } });
     logAuthStage("linked-google-admin-synchronized", { configuredAdmin: true });
   }
 }
@@ -209,9 +212,16 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           id: true,
           email: true,
           role: true,
+          platformOwnership: { select: { id: true } },
           githubHandle: true,
           githubId: true,
           accounts: { select: { provider: true, providerAccountId: true } },
+          accessOverrides: {
+            where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { plan: true },
+          },
           subscription: {
             select: {
               id: true, plan: true, status: true, verticalAddons: true,
@@ -243,13 +253,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           }
         }
 
-        // The persisted role is necessary for auditability, but the configured
-        // allowlist (joshanihub GitHub handle or joshnn25072002@gmail.com email)
-        // remains the live authorization gate.
-        const isAdmin = isConfiguredAdminUser(dbUser);
+        // Owner is an explicit persisted capability; ordinary admin allowlists
+        // cannot create or overwrite it. Resolve from the DB on each session.
+        const isOwner = Boolean(dbUser.platformOwnership);
+        const isAdmin = !isOwner && isConfiguredAdminUser(dbUser);
         await expireOneOffPaystackPeriodIfNeeded(dbUser.subscription);
-        const effectivePlan = effectivePlanAfterOneOffPaystackExpiry(dbUser.subscription) as "free" | "pro" | "team" | "enterprise";
-        session.user.role = isAdmin ? "admin" : "user";
+        const subscriptionPlan = effectivePlanAfterOneOffPaystackExpiry(dbUser.subscription) as "free" | "pro" | "team" | "enterprise";
+        const activeOverridePlan = dbUser.accessOverrides[0]?.plan;
+        const effectivePlan = resolveEffectivePlan(subscriptionPlan, activeOverridePlan);
+        session.user.role = isOwner ? "platform_owner" : isAdmin ? "admin" : "user";
         session.user.plan = effectivePlan;
         session.user.planStatus = dbUser.subscription?.status ?? "active";
         session.user.verticalAddons = effectivePlan !== "free" && dbUser.subscription?.verticalAddons

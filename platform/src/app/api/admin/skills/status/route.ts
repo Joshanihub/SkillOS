@@ -15,7 +15,7 @@ type SkillStatus = (typeof VALID_STATUSES)[number];
 
 export async function POST(req: NextRequest) {
   const session = await auth();
-  if (!session?.user?.id || session.user.role !== "admin") {
+  if (!session?.user?.id || (session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   }
 

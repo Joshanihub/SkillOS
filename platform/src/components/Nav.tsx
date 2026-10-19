@@ -80,7 +80,7 @@ export function Nav() {
   const mobileMenuRef = useRef<HTMLElement>(null);
 
   const isDashboardRoute = pathname.startsWith("/dashboard");
-  const isAdmin = session?.user?.role === "admin";
+  const isAdmin = (session?.user?.role === "admin" || session?.user?.role === "platform_owner");
 
   const isSecondaryActive = SECONDARY_NAV_LINKS.some(
     (item) => pathname === item.href || pathname.startsWith(item.href + "/")

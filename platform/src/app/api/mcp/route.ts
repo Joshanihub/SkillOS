@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { checkEntitlement, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
+import { resolveEffectivePlan } from "@/lib/plan-registry";
 import { inngest } from "@/lib/inngest/client";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
@@ -1279,9 +1280,29 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
         });
         const userId = typeof payload.sub === "string" ? payload.sub : null;
         if (userId) {
-          const role = typeof payload.role === "string" ? payload.role : "user";
-          const plan = typeof payload.plan === "string" ? payload.plan : "free";
+          const tokenRole = typeof payload.role === "string" ? payload.role : "user";
           const scope = typeof payload.scope === "string" ? payload.scope : "mcp:read";
+          const currentUser = await prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+              role: true,
+              platformOwnership: { select: { id: true } },
+              subscription: { select: { id: true, plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } },
+              accessOverrides: {
+                where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+                orderBy: { createdAt: "desc" }, take: 1, select: { plan: true },
+              },
+            },
+          });
+          // A signed token can outlive a role change. Revalidate DB authorization
+          // and effective access on every call rather than trusting stale claims.
+          const currentRole = currentUser?.platformOwnership ? "platform_owner" : currentUser?.role;
+          if (!currentUser || currentRole !== tokenRole) return null;
+          await expireOneOffPaystackPeriodIfNeeded(currentUser.subscription);
+          const overridePlan = currentUser.accessOverrides[0]?.plan;
+          const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(currentUser.subscription);
+          const plan = resolveEffectivePlan(purchasedPlan, overridePlan);
+          const role = currentRole ?? "user";
           return { userId, role, plan: plan as Plan, orgId: null, scope };
         }
       } catch {
@@ -1310,8 +1331,8 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
     console.error("[mcp] Unable to resolve session authentication.", { errorType: error instanceof Error ? error.name : "unknown" });
   }
   if (!session?.user?.id) return null;
-  const [user, subscription] = await Promise.all([
-    prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true } }),
+  const [user, subscription, override] = await Promise.all([
+    prisma.user.findUnique({ where: { id: session.user.id }, select: { role: true, platformOwnership: { select: { id: true } } } }),
     prisma.subscription.findUnique({
       where: { userId: session.user.id },
       select: {
@@ -1319,15 +1340,22 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
         paymentSubscriptionId: true, currentPeriodEnd: true,
       },
     }),
+    prisma.accessOverride.findFirst({
+      where: { userId: session.user.id, status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      select: { plan: true },
+    }),
   ]);
   if (!user) return null;
   if (user.role !== "admin") {
     await expireOneOffPaystackPeriodIfNeeded(subscription);
   }
+  const basePlan = effectivePlanAfterOneOffPaystackExpiry(subscription) as Plan;
+  const effectivePlan = resolveEffectivePlan(basePlan, override?.plan);
   return {
     userId: session.user.id,
-    role: user.role,
-    plan: user.role === "admin" ? "enterprise" : effectivePlanAfterOneOffPaystackExpiry(subscription) as Plan,
+    role: user.platformOwnership ? "platform_owner" : user.role,
+    plan: effectivePlan,
     orgId: null,
     scope: "full",
   };
@@ -1915,7 +1943,7 @@ export async function POST(req: NextRequest) {
       if (toolName === "system_health") {
         try {
           await prisma.$queryRaw`SELECT 1`;
-          const isAdmin = caller?.role === "admin";
+          const isAdmin = caller?.role === "admin" || caller?.role === "platform_owner";
           const isAuthenticated = !!caller;
 
           const [skillsCount, memoryCount] = await Promise.all([
@@ -2933,7 +2961,7 @@ export async function POST(req: NextRequest) {
 
       // ── org_members ──────────────────────────────────────────────────────────
       if (toolName === "org_members") {
-        if (caller.role !== "admin") return toolError(id, "FORBIDDEN", "Organisation membership is administrator-only.", 403);
+        if (caller.role !== "platform_owner") return toolError(id, "FORBIDDEN", "Platform owner access is required for cross-organisation membership records.", 403);
         const orgId = typeof args.org_id === "string" ? args.org_id : undefined;
         try {
           const memberships = await prisma.orgMembership.findMany({
@@ -2956,7 +2984,7 @@ export async function POST(req: NextRequest) {
 
       // ── decision_log ─────────────────────────────────────────────────────────
       if (toolName === "decision_log") {
-        if (caller.role !== "admin") return toolError(id, "FORBIDDEN", "Decision records are administrator-only.", 403);
+        if (caller.role !== "platform_owner") return toolError(id, "FORBIDDEN", "Platform owner access is required for platform-wide decision records.", 403);
         const limit = typeof args.limit === "number" ? Math.min(args.limit, 50) : 10;
         const decisions = await prisma.decisionRecord.findMany({
           where: {
@@ -3205,7 +3233,7 @@ export async function POST(req: NextRequest) {
 
       // ── audit_log ────────────────────────────────────────────────────────────
       if (toolName === "audit_log") {
-        if (caller.role !== "admin") return toolError(id, "FORBIDDEN", "Audit records are administrator-only.", 403);
+        if (caller.role !== "platform_owner") return toolError(id, "FORBIDDEN", "Platform owner access is required for privileged audit records.", 403);
         const limit = typeof args.limit === "number" ? Math.min(args.limit, 50) : 10;
         const filter = typeof args.action_filter === "string" ? args.action_filter : undefined;
         try {
@@ -3728,7 +3756,7 @@ export async function POST(req: NextRequest) {
       if (toolName === "system_health") {
         try {
           await prisma.$queryRaw`SELECT 1`;
-          const isAdmin = caller?.role === "admin";
+          const isAdmin = caller?.role === "admin" || caller?.role === "platform_owner";
           const isAuthenticated = !!caller;
 
           const [skillsCount, memoryCount] = await Promise.all([
@@ -4762,7 +4790,7 @@ export async function POST(req: NextRequest) {
         const workflow = await prisma.workflow.findFirst({
           where: {
             id: workflowId,
-            ...(caller.role === "admin" ? {} : { userId: caller.userId }),
+            ...(caller.role === "platform_owner" ? {} : { userId: caller.userId }),
           },
         });
 
@@ -4819,7 +4847,7 @@ export async function POST(req: NextRequest) {
         const workflow = await prisma.workflow.findFirst({
           where: {
             id: workflowId,
-            ...(caller.role === "admin" ? {} : { userId: caller.userId }),
+            ...(caller.role === "platform_owner" ? {} : { userId: caller.userId }),
           },
         });
 
@@ -4861,7 +4889,7 @@ export async function POST(req: NextRequest) {
         }
 
         await prisma.workflow.updateMany({
-          where: { id: workflowId, ...(caller.role === "admin" ? {} : { userId: caller.userId }) },
+          where: { id: workflowId, ...(caller.role === "platform_owner" ? {} : { userId: caller.userId }) },
           data: {
             definition: JSON.stringify(definition),
             status: approved ? "ready" : "draft",
@@ -4903,7 +4931,7 @@ export async function POST(req: NextRequest) {
           where: {
             id: runId,
             ...(workflowId ? { workflowId } : {}),
-            ...(caller.role === "admin" ? {} : { workflow: { userId: caller.userId } }),
+            ...(caller.role === "platform_owner" ? {} : { workflow: { userId: caller.userId } }),
           },
           include: {
             events: { orderBy: { createdAt: "asc" } },

@@ -12,12 +12,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
+import { resolveEffectivePlan } from "@/lib/plan-registry";
+import { effectivePlanAfterOneOffPaystackExpiry } from "@/lib/subscription-lifecycle";
 import { SignJWT, importJWK, type JWK } from "jose";
 
 export const dynamic = "force-dynamic";
 
 function scopeForRole(scope: string, role: string): string {
-  if (role === "admin") return scope;
+  if (role === "admin" || role === "platform_owner") return scope;
   return scope.split(/\s+/).filter((entry) => entry && entry !== "mcp:admin").join(" ");
 }
 
@@ -110,7 +112,7 @@ export async function POST(req: NextRequest) {
     // Look up the auth code
     const authCode = await prisma.oAuthAuthorizationCode.findUnique({
       where: { code },
-      include: { user: { select: { role: true, subscription: { select: { plan: true } } } } },
+      include: { user: { select: { role: true, platformOwnership: { select: { id: true } }, subscription: { select: { id: true, plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } }, accessOverrides: { where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 1, select: { plan: true } } } } },
     }).catch(() => null);
 
     if (!authCode) {
@@ -146,8 +148,9 @@ export async function POST(req: NextRequest) {
     // Delete the code (single-use)
     await prisma.oAuthAuthorizationCode.delete({ where: { code } }).catch(() => { });
 
-    const role = authCode.user?.role ?? "user";
-    const plan = role === "admin" ? "enterprise" : (authCode.user?.subscription?.plan ?? "free");
+    const role = authCode.user?.platformOwnership ? "platform_owner" : authCode.user?.role ?? "user";
+    const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(authCode.user?.subscription);
+    const plan = resolveEffectivePlan(purchasedPlan, authCode.user?.accessOverrides[0]?.plan);
     const effectiveScope = scopeForRole(authCode.scope, role);
 
     // Sign access token
@@ -188,7 +191,7 @@ export async function POST(req: NextRequest) {
 
     const storedToken = await prisma.oAuthRefreshToken.findUnique({
       where: { token: refresh_token },
-      include: { user: { select: { role: true, subscription: { select: { plan: true } } } } },
+      include: { user: { select: { role: true, platformOwnership: { select: { id: true } }, subscription: { select: { id: true, plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } }, accessOverrides: { where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 1, select: { plan: true } } } } },
     }).catch(() => null);
 
     if (!storedToken || storedToken.clientId !== client_id) {
@@ -198,8 +201,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "invalid_grant", error_description: "Refresh token expired or revoked" }, { status: 400 });
     }
 
-    const role = storedToken.user?.role ?? "user";
-    const plan = role === "admin" ? "enterprise" : (storedToken.user?.subscription?.plan ?? "free");
+    const role = storedToken.user?.platformOwnership ? "platform_owner" : storedToken.user?.role ?? "user";
+    const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(storedToken.user?.subscription);
+    const plan = resolveEffectivePlan(purchasedPlan, storedToken.user?.accessOverrides[0]?.plan);
     const effectiveScope = scopeForRole(storedToken.scope, role);
 
     const accessToken = await signAccessToken({

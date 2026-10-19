@@ -58,7 +58,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const isAdmin = session.user.role === "admin";
+  const isAdmin = session.user.role === "platform_owner";
   const { page, limit, passportJti, capability, outcome, since, until, format } = parsedQuery.data;
 
   // Build Prisma where clause

@@ -50,8 +50,8 @@ async function resolveIdentity(request: NextRequest): Promise<{ userId: string }
 }
 
 async function isKnowledgeAdministrator(userId: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-  return user?.role === "admin";
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, platformOwnership: { select: { id: true } } } });
+  return user?.role === "admin" || Boolean(user?.platformOwnership);
 }
 
 /**

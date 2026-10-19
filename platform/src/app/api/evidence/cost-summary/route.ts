@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
 
     // Check authorization
     const isOwner = passport.issuer === session.user.id || passport.subject === session.user.id;
-    const isAdmin = session.user.role === 'admin';
+    const isAdmin = session.user.role === 'platform_owner';
 
     if (!isOwner && !isAdmin) {
       return NextResponse.json(

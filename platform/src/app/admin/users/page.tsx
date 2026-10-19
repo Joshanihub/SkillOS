@@ -27,6 +27,7 @@ type UserRow = {
   email: string | null;
   githubHandle: string | null;
   role: string;
+  platformOwnership: { id: string } | null;
   image: string | null;
   createdAt: Date;
   subscription: {
@@ -45,7 +46,7 @@ export default async function AdminUsersPage({
   searchParams: Promise<{ q?: string; plan?: string; page?: string }>;
 }) {
   const session = await auth();
-  if (!session || session.user.role !== "admin") redirect("/dashboard");
+  if (!session || session.user.role !== "platform_owner") redirect("/dashboard");
 
   const params = await searchParams;
   const query = params.q?.trim() ?? "";
@@ -88,6 +89,7 @@ export default async function AdminUsersPage({
           email: true,
           githubHandle: true,
           role: true,
+          platformOwnership: { select: { id: true } },
           image: true,
           createdAt: true,
           subscription: { select: { plan: true, status: true } },
@@ -426,7 +428,7 @@ export default async function AdminUsersPage({
 
                       {/* Role */}
                       <td style={{ padding: "var(--space-3) var(--space-4)" }}>
-                        {user.role === "admin" ? (
+                        {user.platformOwnership || user.role === "admin" ? (
                           <span
                             style={{
                               display: "inline-flex",
@@ -437,7 +439,7 @@ export default async function AdminUsersPage({
                               fontSize: "var(--text-xs)",
                             }}
                           >
-                            <Crown size={12} weight="fill" /> Admin
+                            <Crown size={12} weight="fill" /> {user.platformOwnership ? "Founder / Owner" : "Admin"}
                           </span>
                         ) : (
                           <span style={{ color: "var(--text-tertiary)", fontSize: "var(--text-xs)" }}>

@@ -19,7 +19,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
-  if (!session?.user?.id || session.user.role !== "admin") {
+  if (!session?.user?.id || (session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   }
 

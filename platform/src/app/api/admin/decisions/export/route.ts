@@ -20,10 +20,10 @@ export async function GET(): Promise<NextResponse> {
 
   const user = await prisma.user.findUnique({
     where: { email: session.user.email },
-    select: { id: true, role: true },
+    select: { id: true, role: true, platformOwnership: { select: { id: true } } },
   });
 
-  if (!user || user.role !== "admin") {
+  if (!user?.platformOwnership) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 

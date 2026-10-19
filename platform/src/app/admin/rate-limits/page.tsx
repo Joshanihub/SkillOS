@@ -26,7 +26,7 @@ type RateLimitPolicy = { id: string; plan: string; skillAccessLevel: string; dai
 
 export default async function AdminRateLimitsPage(props: { searchParams?: Promise<{ saved?: string; error?: string }> }) {
   const session = await auth();
-  if (!session || session.user.role !== "admin") redirect("/dashboard");
+  if (!session || (session.user.role !== "admin" && session.user.role !== "platform_owner")) redirect("/dashboard");
   const searchParams = await props.searchParams;
 
   let policies: RateLimitPolicy[] = [];

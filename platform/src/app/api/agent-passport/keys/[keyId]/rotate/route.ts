@@ -26,7 +26,7 @@ export async function POST(
     }
 
     // Admin only
-    if (session.user.role !== 'admin') {
+    if (session.user.role !== 'platform_owner') {
       return NextResponse.json(
         { error: 'Admin access required', code: 'FORBIDDEN' },
         { status: 403 }

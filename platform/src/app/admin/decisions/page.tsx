@@ -52,7 +52,7 @@ const SCENARIO_LABELS: Record<DecisionScenario, string> = {
  */
 export default async function DecisionAccountabilityPage(): Promise<React.JSX.Element> {
   const session = await auth();
-  if (!session?.user?.id || session.user.role !== "admin") redirect("/dashboard");
+  if (!session?.user?.id || (session.user.role !== "admin" && session.user.role !== "platform_owner")) redirect("/dashboard");
 
   let summary: DecisionAccountabilitySummary | null = null;
   let decisions: DecisionRow[] | null = null;

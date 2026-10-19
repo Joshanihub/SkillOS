@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
       if (session?.user?.id) {
         userId = session.user.id;
         userRole = session.user.role;
-        plan = session.user.role === "admin" ? "enterprise" : (session.user.plan ?? "free");
+        plan = session.user.plan ?? "free";
         orgId = session.user.orgId ?? null;
       }
     }

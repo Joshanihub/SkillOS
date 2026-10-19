@@ -15,7 +15,7 @@ declare module "next-auth" {
       name?: string | null;
       email?: string | null;
       image?: string | null;
-      role: "user" | "admin";
+      role: "user" | "admin" | "platform_owner";
       plan: "free" | "pro" | "team" | "enterprise";
       planStatus: string;
       verticalAddons: string[];

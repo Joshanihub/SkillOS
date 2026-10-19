@@ -27,7 +27,7 @@ export async function GET(
   const session = await auth();
   if (session?.user?.id) {
     callerId = session.user.id;
-    isAdmin = session.user.role === "admin";
+    isAdmin = session.user.role === "platform_owner";
   } else {
     const authHeader = req.headers.get("authorization");
     const rawKey = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
@@ -35,7 +35,7 @@ export async function GET(
       const keyResult = await validateApiKey(rawKey).catch(() => null);
       if (keyResult?.valid && keyResult.userId) {
         callerId = keyResult.userId;
-        isAdmin = keyResult.role === "admin";
+        isAdmin = keyResult.role === "platform_owner";
       }
     }
   }

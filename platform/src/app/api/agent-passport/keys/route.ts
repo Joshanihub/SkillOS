@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Admin only
-    if (session.user.role !== 'admin') {
+    if (session.user.role !== 'platform_owner') {
       return NextResponse.json(
         { error: 'Admin access required', code: 'FORBIDDEN' },
         { status: 403 }
@@ -129,7 +129,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Admin only
-    if (session.user.role !== 'admin') {
+    if (session.user.role !== 'platform_owner') {
       return NextResponse.json(
         { error: 'Admin access required', code: 'FORBIDDEN' },
         { status: 403 }
@@ -203,7 +203,7 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    if (session.user.role !== 'admin') {
+    if (session.user.role !== 'platform_owner') {
       return NextResponse.json(
         { error: 'Admin access required', code: 'FORBIDDEN' },
         { status: 403 }

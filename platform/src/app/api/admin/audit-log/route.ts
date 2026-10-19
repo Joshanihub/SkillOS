@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  if (session.user.role !== "admin") {
+  if (session.user.role !== "platform_owner") {
     return NextResponse.json(
       { error: "Forbidden: Administrative access required", code: "FORBIDDEN" },
       { status: 403 }

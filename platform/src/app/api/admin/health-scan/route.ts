@@ -574,7 +574,7 @@ function computeScore(layers: LayerResult[]): number {
 
 export async function GET() {
   const session = await auth();
-  if (!session || session.user?.role !== "admin") {
+  if (!session || (session.user?.role !== "admin" && session.user?.role !== "platform_owner")) {
     return NextResponse.json({ error: "Forbidden — admin access required", code: "FORBIDDEN" }, { status: 403 });
   }
 

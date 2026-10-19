@@ -20,12 +20,12 @@ import { invalidateUserDashboardStats, invalidateOrgDashboardStats } from "@/lib
 import { redisGet, redisSet, redisDel } from "@/lib/redis-client";
 import { invalidateSkillCache } from "@/lib/skill-reader";
 import { recordActivationTelemetry } from "@/lib/telemetry/activation-stream";
+import { isPlan, resolveEffectivePlan, type Plan } from "@/lib/plan-registry";
+export { isPlan, PLAN_IDS, type Plan } from "@/lib/plan-registry";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export type SkillAccessLevel = "ordinary" | "premium" | "enterprise_only";
-export type Plan = "free" | "pro" | "team" | "enterprise";
-
 export interface EntitlementResult {
   allowed: boolean;
   reason?: "plan_insufficient" | "rate_limit_exceeded" | "quota_warning";
@@ -47,7 +47,7 @@ interface QuotaCheckContext {
 
 // ─── Plan Access Matrix ───────────────────────────────────────────────────────
 
-const PLAN_ACCESS: Record<Plan, Set<SkillAccessLevel>> = {
+export const PLAN_ACCESS: Record<Plan, Set<SkillAccessLevel>> = {
   free: new Set(["ordinary"]),
   pro: new Set(["ordinary", "premium"]),
   team: new Set(["ordinary", "premium"]),
@@ -63,6 +63,10 @@ export const DEFAULT_QUOTAS: Record<Plan, Record<"ordinary" | "premium", number>
   enterprise: { ordinary: -1, premium: -1 },
 };
 
+export function describePlanEntitlements(plan: Plan): { accessLevels: SkillAccessLevel[]; quotas: Record<"ordinary" | "premium", number> } {
+  return { accessLevels: [...PLAN_ACCESS[plan]], quotas: DEFAULT_QUOTAS[plan] };
+}
+
 // ─── Core Check ───────────────────────────────────────────────────────────────
 
 export async function checkEntitlement(
@@ -76,7 +80,7 @@ export async function checkEntitlement(
     return { allowed: true, remaining: -1 };
   }
 
-  // 1. Enterprise_only skill — only enterprise plan (already bypassed above if enterprise/admin)
+  // 1. Enterprise_only skill — only an enterprise plan
   if (skillAccessLevel === "enterprise_only") {
     return {
       allowed: false,
@@ -317,11 +321,18 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
         select: {
           id: true,
           role: true,
+          platformOwnership: { select: { id: true } },
           subscription: {
             select: {
               id: true, plan: true, status: true, paymentProvider: true,
               paymentSubscriptionId: true, currentPeriodEnd: true,
             },
+          },
+          accessOverrides: {
+            where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { plan: true },
           },
           orgMemberships: {
             where: { joinedAt: { not: null } },
@@ -352,8 +363,11 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
   const result: ValidateApiKeyResult = {
     valid: true,
     userId: apiKey.userId,
-    role: apiKey.user.role,
-    plan: effectivePlanAfterOneOffPaystackExpiry(apiKey.user.subscription) as Plan,
+    role: apiKey.user.platformOwnership ? "platform_owner" : apiKey.user.role,
+    plan: resolveEffectivePlan(
+      effectivePlanAfterOneOffPaystackExpiry(apiKey.user.subscription),
+      apiKey.user.accessOverrides[0]?.plan,
+    ),
     orgId: apiKey.user.orgMemberships[0]?.orgId ?? null,
     scope: apiKey.scope,
     keyId: apiKey.id,

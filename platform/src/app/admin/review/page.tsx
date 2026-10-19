@@ -17,7 +17,7 @@ export default async function AdminReviewPage(props: {
   searchParams?: Promise<{ q?: string }>;
 }) {
   const session = await auth();
-  if (!session || session.user.role !== "admin") redirect("/dashboard");
+  if (!session || (session.user.role !== "admin" && session.user.role !== "platform_owner")) redirect("/dashboard");
 
   const resolvedParams = await props.searchParams;
   const searchQuery = (resolvedParams?.q || "").toLowerCase().trim();

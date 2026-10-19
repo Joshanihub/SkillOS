@@ -29,19 +29,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     });
   }
 
-  if (!session?.user?.email) {
+  if (!session?.user?.id) {
     return NextResponse.json(
       { error: "Authentication required.", code: "UNAUTHENTICATED" },
       { status: 401 },
     );
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email: session.user.email },
-    select: { role: true },
-  });
-
-  if (user?.role !== "admin") {
+  if (session.user.role !== "platform_owner") {
     return NextResponse.json(
       { error: "Administrator access required.", code: "FORBIDDEN" },
       { status: 403 },

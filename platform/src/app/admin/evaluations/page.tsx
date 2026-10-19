@@ -26,7 +26,7 @@ type ValidationHistoryRecord = {
 
 export default async function AdminEvaluationsPage() {
   const session = await auth();
-  if (!session || session.user.role !== "admin") redirect("/dashboard");
+  if (!session || (session.user.role !== "admin" && session.user.role !== "platform_owner")) redirect("/dashboard");
 
   let skills: Array<{ skillName: string; displayName: string; domain: string; version: string }> = [];
   try {

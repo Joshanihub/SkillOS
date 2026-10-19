@@ -125,7 +125,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     console.error("[changelog] Unable to resolve authentication.", { errorType: error instanceof Error ? error.name : "unknown" });
   }
   if (!session?.user?.id) return NextResponse.json({ error: "Authentication required.", code: "UNAUTHENTICATED" }, { status: 401 });
-  if (session.user.role !== "admin") return NextResponse.json({ error: "Administrator access required.", code: "FORBIDDEN" }, { status: 403 });
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) return NextResponse.json({ error: "Administrator access required.", code: "FORBIDDEN" }, { status: 403 });
 
   const parsedBody = createEntrySchema.safeParse(await request.json().catch(() => null));
   if (!parsedBody.success) {

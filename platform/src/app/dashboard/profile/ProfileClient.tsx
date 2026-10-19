@@ -138,10 +138,10 @@ export function ProfileClient({ initialUser }: { initialUser: UserProfileData })
           <div className={styles.badgeRow}>
             <span
               className={`${styles.roleBadge} ${
-                initialUser.role === "admin" ? styles.roleBadgeAdmin : ""
+                initialUser.role === "admin" || initialUser.role === "platform_owner" ? styles.roleBadgeAdmin : ""
               }`}
             >
-              {initialUser.role === "admin" ? "Platform Admin" : "Developer"}
+              {initialUser.role === "platform_owner" ? "Founder / Platform Owner" : initialUser.role === "admin" ? "Platform Admin" : "Developer"}
             </span>
             <span
               style={{

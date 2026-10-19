@@ -95,7 +95,7 @@ export default async function AdminAuditLogPage({
   }>;
 }) {
   const session = await auth();
-  if (!session || session.user.role !== "admin") {
+  if (!session || session.user.role !== "platform_owner") {
     redirect("/dashboard");
   }
 

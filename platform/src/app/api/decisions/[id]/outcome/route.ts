@@ -33,7 +33,7 @@ function isUniqueConstraintError(error: unknown): boolean {
 export async function POST(request: NextRequest, context: RouteContext): Promise<NextResponse> {
   const session = await auth();
   if (!session?.user?.id) return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
-  if (session.user.role !== "admin") return errorResponse(403, "Administrator access is required.", "FORBIDDEN");
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) return errorResponse(403, "Administrator access is required.", "FORBIDDEN");
 
   const { id } = await context.params;
   if (!/^[a-zA-Z0-9]{20,64}$/.test(id)) {
@@ -173,7 +173,7 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
 export async function PATCH(request: NextRequest, context: RouteContext): Promise<NextResponse> {
   const session = await auth();
   if (!session?.user?.id) return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
-  if (session.user.role !== "admin") return errorResponse(403, "Administrator access is required.", "FORBIDDEN");
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) return errorResponse(403, "Administrator access is required.", "FORBIDDEN");
 
   const { id } = await context.params;
   if (!/^[a-zA-Z0-9]{20,64}$/.test(id)) {

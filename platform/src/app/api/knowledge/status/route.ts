@@ -15,7 +15,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Authentication required", code: "AUTH_REQUIRED" }, { status: 401 });
   }
-  if (session.user.role !== "admin") {
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     return NextResponse.json({ error: "Knowledge administration access required", code: "FORBIDDEN" }, { status: 403 });
   }
 

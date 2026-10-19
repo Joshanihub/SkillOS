@@ -20,7 +20,7 @@ export async function GET() {
 // POST /api/workflow-templates — admin-only: create a new template
 export async function POST(request: Request) {
   const session = await auth();
-  if (!session || session.user.role !== "admin") {
+  if (!session || (session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     return errorResponse(403, "Forbidden", "FORBIDDEN");
   }
   const body = (await request.json()) as {

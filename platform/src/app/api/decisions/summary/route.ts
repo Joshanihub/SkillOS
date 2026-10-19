@@ -13,7 +13,7 @@ function errorResponse(status: number, error: string, code: string): NextRespons
 export async function GET(): Promise<NextResponse> {
   const session = await auth();
   if (!session?.user?.id) return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
-  if (session.user.role !== "admin") return errorResponse(403, "Administrator access is required.", "FORBIDDEN");
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) return errorResponse(403, "Administrator access is required.", "FORBIDDEN");
 
   try {
     return NextResponse.json({ summary: await getDecisionAccountabilitySummary() });

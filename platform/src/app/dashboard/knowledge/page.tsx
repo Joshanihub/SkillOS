@@ -19,7 +19,7 @@ export default async function KnowledgePage(): Promise<React.JSX.Element> {
   if (!session?.user?.id) {
     redirect("/login?from=/dashboard/knowledge");
   }
-  if (session.user.role !== "admin") {
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     const items = await prisma.founderKnowledgeItem.findMany({
       where: { ownerId: session.user.id },
       orderBy: { sharedAt: "desc" },

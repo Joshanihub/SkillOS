@@ -34,7 +34,7 @@ async function verifyKnowledgeAdmin(): Promise<{ authorized: boolean; status: nu
     return { authorized: false, status: 401, message: "Authentication required." };
   }
 
-  if (session.user.role !== "admin") {
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     return { authorized: false, status: 403, message: "Administrative access required." };
   }
 

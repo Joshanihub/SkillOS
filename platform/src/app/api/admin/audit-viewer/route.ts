@@ -43,7 +43,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     githubHandle: (session.user as Record<string, unknown>).githubHandle as string | undefined,
   });
 
-  if ((session.user as Record<string, unknown>).role !== "admin" || !adminCheck) {
+  const role = (session.user as Record<string, unknown>).role;
+  if (role !== "platform_owner" && (role !== "admin" || !adminCheck)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

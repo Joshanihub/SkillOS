@@ -26,10 +26,10 @@ export async function GET(): Promise<NextResponse> {
 
   const user = await prisma.user.findUnique({
     where: { email: session.user.email },
-    select: { role: true },
+    select: { role: true, platformOwnership: { select: { id: true } } },
   });
 
-  if (user?.role !== "admin") {
+  if (user?.role !== "admin" && !user?.platformOwnership) {
     return NextResponse.json(
       { error: "Administrator access required.", code: "FORBIDDEN" },
       { status: 403 },

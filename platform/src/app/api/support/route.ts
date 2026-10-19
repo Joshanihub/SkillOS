@@ -94,7 +94,7 @@ export async function GET(req: NextRequest) {
     const category = searchParams.get("category") || undefined;
     const query = searchParams.get("q")?.trim().toLowerCase() || "";
 
-    const isAdmin = session.user.role === "admin";
+    const isAdmin = (session.user.role === "admin" || session.user.role === "platform_owner");
 
     // Regular users can only view their own tickets
     const whereClause: Record<string, unknown> = {};

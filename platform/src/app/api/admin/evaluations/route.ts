@@ -31,7 +31,7 @@ export async function GET() {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Authentication required", code: "UNAUTHENTICATED" }, { status: 401 });
   }
-  if (session.user.role !== "admin") {
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     return NextResponse.json({ error: "Admin access required", code: "FORBIDDEN" }, { status: 403 });
   }
 
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Authentication required", code: "UNAUTHENTICATED" }, { status: 401 });
   }
-  if (session.user.role !== "admin") {
+  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) {
     return NextResponse.json({ error: "Admin access required", code: "FORBIDDEN" }, { status: 403 });
   }
 

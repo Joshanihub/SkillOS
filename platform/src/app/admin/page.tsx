@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Admin — SkillOS Labs Inc" };
 
 export default async function AdminPage() {
   const session = await auth();
-  if (!session || session.user.role !== "admin") redirect("/dashboard");
+  if (!session || (session.user.role !== "admin" && session.user.role !== "platform_owner")) redirect("/dashboard");
 
   const {
     totalUsers,

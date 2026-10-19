@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Skill Management — Admin — Skill
 
 export default async function AdminSkillsPage(props: { searchParams?: Promise<{ updated?: string; error?: string }> }) {
   const session = await auth();
-  if (!session || session.user.role !== "admin") redirect("/dashboard");
+  if (!session || (session.user.role !== "admin" && session.user.role !== "platform_owner")) redirect("/dashboard");
   const searchParams = await props.searchParams;
 
   let registrySkills: SkillMeta[] = [];

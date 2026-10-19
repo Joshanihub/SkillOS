@@ -83,7 +83,7 @@ export async function GET() {
     let isAdmin = false;
     try {
       const session = await auth();
-      isAdmin = session?.user?.role === "admin";
+      isAdmin = (session?.user?.role === "admin" || session?.user?.role === "platform_owner");
     } catch {
       // Unauthenticated or test context — default to public mode
       isAdmin = false;

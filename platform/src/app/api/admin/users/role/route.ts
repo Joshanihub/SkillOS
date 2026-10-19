@@ -1,19 +1,19 @@
 /**
  * POST /api/admin/users/role
- * Admin override to change a user's role (user ↔ admin).
- * Admin-only. Creates AdminAuditLog entry.
+ * Founder-only assignment of operational administrator access.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { invalidateApiKeyCache } from "@/lib/entitlements";
 
 const VALID_ROLES = ["user", "admin"] as const;
 type Role = (typeof VALID_ROLES)[number];
 
 export async function POST(req: NextRequest) {
   const session = await auth();
-  if (!session?.user?.id || session.user.role !== "admin") {
-    return NextResponse.json({ error: "Admin access required" }, { status: 403 });
+  if (!session?.user?.id || session.user.role !== "platform_owner") {
+    return NextResponse.json({ error: "Platform owner access required" }, { status: 403 });
   }
 
   let body: { userId?: string; role?: string };
@@ -48,30 +48,31 @@ export async function POST(req: NextRequest) {
     // Get current user state
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, name: true, email: true, role: true },
+      select: { id: true, name: true, email: true, role: true, platformOwnership: { select: { id: true } } },
     });
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
+    if (user.platformOwnership) {
+      return NextResponse.json({ error: "Platform ownership cannot be changed through this endpoint." }, { status: 403 });
+    }
 
     // Update role
-    await prisma.user.update({
-      where: { id: userId },
-      data: { role: role as Role },
-    });
-
-    // Create audit log
-    await prisma.adminAuditLog.create({
-      data: {
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: userId }, data: { role: role as Role } }),
+      prisma.oAuthRefreshToken.deleteMany({ where: { userId } }),
+      prisma.adminAuditLog.create({ data: {
         adminId: session.user.id,
         action: "user.role_changed",
         targetType: "user",
         targetId: userId,
         before: JSON.stringify({ role: user.role }),
         after: JSON.stringify({ role }),
-      },
-    });
+      } }),
+    ]);
+    const apiKeys = await prisma.apiKey.findMany({ where: { userId }, select: { keyHash: true } });
+    await Promise.all(apiKeys.map((apiKey) => invalidateApiKeyCache(apiKey.keyHash)));
 
     // Invalidate relevant caches
     try {

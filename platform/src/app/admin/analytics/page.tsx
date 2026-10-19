@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Analytics — SkillOS Labs Inc Admin
 
 export default async function AnalyticsPage(): Promise<React.JSX.Element> {
   const session = await auth();
-  if (!session || session.user.role !== "admin") redirect("/dashboard");
+  if (!session || (session.user.role !== "admin" && session.user.role !== "platform_owner")) redirect("/dashboard");
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);

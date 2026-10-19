@@ -51,6 +51,10 @@ model User {
 
   // Platform
   subscription   Subscription?
+  platformOwnership PlatformOwnership?
+  accessOverrides AccessOverride[] @relation("AccessOverrideTarget")
+  createdAccessOverrides AccessOverride[] @relation("AccessOverrideCreator")
+  revokedAccessOverrides AccessOverride[] @relation("AccessOverrideRevoker")
   apiKeys        ApiKey[]
   ratings        Rating[]
   contributions  Contribution[]
@@ -161,6 +165,46 @@ model Subscription {
 
   @@index([plan])
   @@index([status])
+}
+
+// Singleton owner capability. Founder status is separate from User.role and billing.
+model PlatformOwnership {
+  id           String   @id @default("primary")
+  userId       String   @unique
+  assignedAt   DateTime @default(now())
+  assignedById String?
+  reason       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("platform_ownership")
+}
+
+// Manual grants affect access only and never mutate provider-owned subscriptions.
+model AccessOverride {
+  id                  String   @id @default(cuid())
+  userId              String
+  plan                String
+  kind                String   // "manual_extension" | "customer_offer"
+  status              String   @default("scheduled") // "scheduled" | "active" | "revoked"
+  startsAt            DateTime
+  endsAt              DateTime
+  reason              String
+  customerDescription String?
+  internalNote        String?
+  createdById         String
+  revokedAt           DateTime?
+  revokedById         String?
+  revokeReason        String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user      User @relation("AccessOverrideTarget", fields: [userId], references: [id], onDelete: Restrict)
+  createdBy User @relation("AccessOverrideCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  revokedBy User? @relation("AccessOverrideRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+
+  @@index([userId, status, startsAt, endsAt])
+  @@index([createdById, createdAt])
+  @@map("access_overrides")
 }
 
 // ─── Payment Attempts ───────────────────────────────────────────────────────

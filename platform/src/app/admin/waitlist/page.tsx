@@ -16,6 +16,6 @@ export const metadata: Metadata = { title: "Waitlist — SkillOS Labs Inc Admin"
 
 export default async function AdminWaitlistPage() {
   const session = await auth();
-  if (!session || session.user.role !== "admin") redirect("/dashboard");
+  if (!session || (session.user.role !== "admin" && session.user.role !== "platform_owner")) redirect("/dashboard");
   return <WaitlistClient />;
 }

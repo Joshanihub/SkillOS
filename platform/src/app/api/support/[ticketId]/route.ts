@@ -39,7 +39,7 @@ export async function GET(
       return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
     }
 
-    const isAdmin = session.user.role === "admin";
+    const isAdmin = (session.user.role === "admin" || session.user.role === "platform_owner");
     if (!isAdmin && ticket.userId !== session.user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -62,7 +62,7 @@ export async function PATCH(
     }
 
     // Status and adminNotes changes are restricted to admins
-    if (session.user.role !== "admin") {
+    if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) {
       return NextResponse.json({ error: "Admin access required" }, { status: 403 });
     }
 
@@ -108,7 +108,7 @@ export async function POST(
       return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
     }
 
-    const isAdmin = session.user.role === "admin";
+    const isAdmin = (session.user.role === "admin" || session.user.role === "platform_owner");
     if (!isAdmin && ticket.userId !== session.user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
