@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CheckCircle, XCircle, ArrowClockwise, ShieldCheck } from "@phosphor-icons/react";
 
 export function ConnectorCredentialForm({
@@ -26,6 +26,8 @@ export function ConnectorCredentialForm({
   } | null>(null);
   const [pending, setPending] = useState(false);
   const [testing, setTesting] = useState(false);
+  const pendingRef = useRef(false);
+  const testingRef = useRef(false);
 
   if (authType === "oauth2") {
     return (
@@ -36,6 +38,8 @@ export function ConnectorCredentialForm({
   }
 
   async function connect() {
+    if (pendingRef.current || testingRef.current) return;
+    pendingRef.current = true;
     setPending(true);
     setStatus("");
     setTestResult(null);
@@ -51,15 +55,18 @@ export function ConnectorCredentialForm({
       setConnected(true);
       setStatus("Credential stored securely with AES-256-GCM encryption.");
       // Automatically test connection upon saving
-      await runTest();
+      await runTest(true);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Unable to connect");
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }
 
-  async function runTest() {
+  async function runTest(allowPendingCredentialSave = false) {
+    if (testingRef.current || (pendingRef.current && !allowPendingCredentialSave)) return;
+    testingRef.current = true;
     setTesting(true);
     setTestResult(null);
     try {
@@ -89,12 +96,13 @@ export function ConnectorCredentialForm({
         message: err instanceof Error ? err.message : "Connection test timed out.",
       });
     } finally {
+      testingRef.current = false;
       setTesting(false);
     }
   }
 
   return (
-    <div className="card" style={{ maxWidth: 620 }}>
+    <div className="card" aria-busy={pending || testing} style={{ maxWidth: 620 }}>
       <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", marginBottom: "var(--space-2)" }}>
         <ShieldCheck size={24} weight="duotone" color="var(--accent, #e8601f)" />
         <h2 style={{ fontSize: "var(--text-xl)", margin: 0 }}>Connect {name}</h2>
@@ -113,6 +121,7 @@ export function ConnectorCredentialForm({
         className="input"
         type="password"
         autoComplete="off"
+        disabled={pending || testing}
         value={secret}
         placeholder={connected ? "•••••••••••••••• (saved)" : "Paste key or credential"}
         onChange={(event) => setSecret(event.target.value)}
@@ -122,7 +131,7 @@ export function ConnectorCredentialForm({
         <button
           type="button"
           className="btn btn--primary"
-          disabled={pending || !secret.trim()}
+          disabled={pending || testing || !secret.trim()}
           onClick={() => void connect()}
         >
           {pending ? "Encrypting…" : connected ? "Replace saved credential" : "Save encrypted credential"}
@@ -132,7 +141,8 @@ export function ConnectorCredentialForm({
           <button
             type="button"
             className="btn btn--secondary"
-            disabled={testing}
+            disabled={pending || testing}
+            aria-busy={testing}
             onClick={() => void runTest()}
             style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
           >
@@ -143,13 +153,15 @@ export function ConnectorCredentialForm({
       </div>
 
       {status && (
-        <div style={{ marginTop: "var(--space-3)", color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>
+        <div role="status" aria-live="polite" style={{ marginTop: "var(--space-3)", color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>
           {status}
         </div>
       )}
 
       {testResult && (
         <div
+          role={testResult.success ? "status" : "alert"}
+          aria-live={testResult.success ? "polite" : "assertive"}
           style={{
             marginTop: "var(--space-3)",
             padding: "var(--space-3) var(--space-4)",
