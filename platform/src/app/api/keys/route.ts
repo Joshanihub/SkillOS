@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
 
   const { name, scope, expiresAt } = parsed.data;
   const plan      = session.user.plan ?? "free";
-  const maxKeys   = MAX_KEYS[plan] ?? 1;
+  const maxKeys   = session.user.founderAccess === true ? MAX_KEYS.enterprise : (MAX_KEYS[plan] ?? 1);
 
   // Check current active key count
   let activeCount: number;

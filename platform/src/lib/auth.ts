@@ -15,7 +15,7 @@ import type { Adapter } from "next-auth/adapters";
 import { isAccountActive } from "@/lib/account-status";
 import { isConfiguredAdminEmail, isConfiguredAdminGitHubHandle, isConfiguredAdminUser, normalizeGitHubHandle } from "@/lib/admin-access";
 import { prisma } from "@/lib/prisma";
-import { resolveEffectivePlan } from "@/lib/plan-registry";
+import { isFounderPlanSelectionActive, resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-registry";
 import { sendWelcomeEmail } from "@/lib/email";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 
@@ -242,6 +242,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           email: true,
           role: true,
           platformOwnership: { select: { id: true } },
+          founderSubscriptionSelection: { select: { selectedPlan: true, startsAt: true, endsAt: true } },
           githubHandle: true,
           githubId: true,
           accounts: { select: { provider: true, providerAccountId: true } },
@@ -289,9 +290,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         await expireOneOffPaystackPeriodIfNeeded(dbUser.subscription);
         const subscriptionPlan = effectivePlanAfterOneOffPaystackExpiry(dbUser.subscription) as "free" | "pro" | "team" | "enterprise";
         const activeOverridePlan = dbUser.accessOverrides[0]?.plan;
-        const effectivePlan = resolveEffectivePlan(subscriptionPlan, activeOverridePlan);
+        const founderSelection = dbUser.founderSubscriptionSelection
+          ? { plan: dbUser.founderSubscriptionSelection.selectedPlan, startsAt: dbUser.founderSubscriptionSelection.startsAt, endsAt: dbUser.founderSubscriptionSelection.endsAt }
+          : null;
+        const effectivePlan = isOwner
+          ? resolveFounderSelectedPlan(subscriptionPlan, activeOverridePlan, founderSelection)
+          : resolveEffectivePlan(subscriptionPlan, activeOverridePlan);
         session.user.role = isOwner ? "platform_owner" : isAdmin ? "admin" : "user";
         session.user.plan = effectivePlan;
+        session.user.founderAccess = isOwner;
+        session.user.planAccessSource = isOwner && isFounderPlanSelectionActive(founderSelection)
+          ? "founder_selection"
+          : activeOverridePlan ? "administrative_override" : "billing_subscription";
         session.user.planStatus = dbUser.subscription?.status ?? "active";
         session.user.verticalAddons = effectivePlan !== "free" && dbUser.subscription?.verticalAddons
           ? dbUser.subscription.verticalAddons.split(",").filter(Boolean)

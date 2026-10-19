@@ -35,7 +35,9 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
   const session = await auth();
 
   let userPlan = "free";
+  let founderAccess = false;
   if (session?.user?.id) {
+    founderAccess = session.user.founderAccess === true;
     const sub = await prisma.subscription.findUnique({
       where: { userId: session.user.id },
       select: { plan: true },
@@ -66,10 +68,10 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
       canViewBody = false;
       gatingType = "unauthenticated";
     } else {
-      if (accessLevel === "enterprise_only" && userPlan !== "enterprise") {
+      if (!founderAccess && accessLevel === "enterprise_only" && userPlan !== "enterprise") {
         canViewBody = false;
         gatingType = "insufficient_plan";
-      } else if (accessLevel === "premium" && userPlan === "free") {
+      } else if (!founderAccess && accessLevel === "premium" && userPlan === "free") {
         canViewBody = false;
         gatingType = "insufficient_plan";
       }

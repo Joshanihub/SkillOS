@@ -21,7 +21,7 @@ import { invalidateUserDashboardStats, invalidateOrgDashboardStats } from "@/lib
 import { redisGet, redisSet, redisDel } from "@/lib/redis-client";
 import { invalidateSkillCache } from "@/lib/skill-reader";
 import { recordActivationTelemetry } from "@/lib/telemetry/activation-stream";
-import { isPlan, resolveEffectivePlan, type Plan } from "@/lib/plan-registry";
+import { isPlan, resolveEffectivePlan, resolveFounderSelectedPlan, type Plan } from "@/lib/plan-registry";
 export { isPlan, PLAN_IDS, type Plan } from "@/lib/plan-registry";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -44,6 +44,8 @@ interface QuotaCheckContext {
   skillAccessLevel: SkillAccessLevel;
   skillName?: string;
   role?: string;
+  /** Set only by server callers after resolving PlatformOwnership from trusted state. */
+  founderAccess?: boolean;
 }
 
 // ─── Plan Access Matrix ───────────────────────────────────────────────────────
@@ -68,12 +70,34 @@ export function describePlanEntitlements(plan: Plan): { accessLevels: SkillAcces
   return { accessLevels: [...PLAN_ACCESS[plan]], quotas: DEFAULT_QUOTAS[plan] };
 }
 
+/** Platform ownership grants product access independently of commercial billing. */
+export const FOUNDER_ACCESS_POLICY = {
+  source: "platform_ownership",
+  accessLevels: ["ordinary", "premium", "enterprise_only"] as SkillAccessLevel[],
+  dailyQuota: -1,
+  nonExpiring: true,
+} as const;
+
+export function describeEffectiveEntitlements(plan: Plan, founderAccess: boolean) {
+  if (founderAccess) {
+    return {
+      accessLevels: [...FOUNDER_ACCESS_POLICY.accessLevels],
+      quotas: { ordinary: FOUNDER_ACCESS_POLICY.dailyQuota, premium: FOUNDER_ACCESS_POLICY.dailyQuota },
+      source: FOUNDER_ACCESS_POLICY.source,
+    };
+  }
+  return { ...describePlanEntitlements(plan), source: "subscription_or_override" as const };
+}
+
 // ─── Core Check ───────────────────────────────────────────────────────────────
 
 export async function checkEntitlement(
   ctx: QuotaCheckContext
 ): Promise<EntitlementResult> {
   const { userId, plan, orgId, skillAccessLevel, skillName } = ctx;
+
+  // This flag is set only after the request boundary resolves the persisted owner capability.
+  if (ctx.founderAccess) return { allowed: true, remaining: FOUNDER_ACCESS_POLICY.dailyQuota };
 
   // Administrator access is authorization, not a paid subscription entitlement.
   // Only an enterprise subscription receives the enterprise-wide bypass.
@@ -262,6 +286,7 @@ export interface ValidateApiKeyResult {
   valid: boolean;
   userId?: string;
   role?: string;
+  founderAccess?: boolean;
   plan?: Plan;
   orgId?: string | null;
   scope?: string;
@@ -284,6 +309,14 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
     const cached = await redisGet(cacheKey);
     if (cached) {
       const parsed = JSON.parse(cached) as ValidateApiKeyResult & { expiresAt?: string | null };
+      let accountState: {
+        accountStatus: string;
+        role: string;
+        platformOwnership: { id: string } | null;
+        subscription: { plan: string; status: string; paymentProvider: string | null; paymentSubscriptionId: string | null; currentPeriodEnd: Date | null } | null;
+        founderSubscriptionSelection: { selectedPlan: string; startsAt: Date; endsAt: Date | null } | null;
+        accessOverrides: { plan: string }[];
+      } | null = null;
       if (parsed.valid && parsed.keyId) {
         // Enforce expiry even for cached results — the cache TTL (120 s) means
         // an expired key could otherwise authenticate for up to 2 more minutes.
@@ -295,9 +328,19 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
         }
 
         // Account status is authoritative; do not let a cached key survive suspension.
-        const accountState = parsed.userId ? await prisma.user.findUnique({
+        accountState = parsed.userId ? await prisma.user.findUnique({
           where: { id: parsed.userId },
-          select: { accountStatus: true },
+          select: {
+            accountStatus: true,
+            role: true,
+            platformOwnership: { select: { id: true } },
+            subscription: { select: { plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } },
+            founderSubscriptionSelection: { select: { selectedPlan: true, startsAt: true, endsAt: true } },
+            accessOverrides: {
+              where: { status: "active", startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+              orderBy: { createdAt: "desc" }, take: 1, select: { plan: true },
+            },
+          },
         }) : null;
         if (!isAccountActive(accountState?.accountStatus)) {
           void redisDel(cacheKey).catch(() => null);
@@ -318,7 +361,25 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
       // Strip the internal expiresAt field before returning to callers
       const { expiresAt: _exp, ...clientResult } = parsed;
       void _exp; // suppress unused var lint
-      return clientResult as ValidateApiKeyResult;
+      const isOwner = Boolean(accountState?.platformOwnership);
+      const currentPlan = isOwner
+        ? resolveFounderSelectedPlan(
+            effectivePlanAfterOneOffPaystackExpiry(accountState?.subscription ?? null),
+            accountState?.accessOverrides[0]?.plan,
+            accountState?.founderSubscriptionSelection
+              ? { plan: accountState.founderSubscriptionSelection.selectedPlan, startsAt: accountState.founderSubscriptionSelection.startsAt, endsAt: accountState.founderSubscriptionSelection.endsAt }
+              : null,
+          )
+        : resolveEffectivePlan(
+            effectivePlanAfterOneOffPaystackExpiry(accountState?.subscription ?? null),
+            accountState?.accessOverrides[0]?.plan,
+          );
+      return {
+        ...clientResult,
+        role: isOwner ? "platform_owner" : accountState?.role ?? "user",
+        founderAccess: isOwner,
+        plan: currentPlan,
+      } as ValidateApiKeyResult;
     }
   } catch {
     // Redis unavailable — gracefully proceed to direct database lookup
@@ -334,6 +395,7 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
           role: true,
           accountStatus: true,
           platformOwnership: { select: { id: true } },
+          founderSubscriptionSelection: { select: { selectedPlan: true, startsAt: true, endsAt: true } },
           subscription: {
             select: {
               id: true, plan: true, status: true, paymentProvider: true,
@@ -372,14 +434,27 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
 
   await expireOneOffPaystackPeriodIfNeeded(apiKey.user.subscription);
 
+  const ownerCapability = Boolean(apiKey.user.platformOwnership);
+  const selectedPlan = ownerCapability ? resolveFounderSelectedPlan(
+    effectivePlanAfterOneOffPaystackExpiry(apiKey.user.subscription),
+    apiKey.user.accessOverrides[0]?.plan,
+    apiKey.user.founderSubscriptionSelection
+      ? {
+          plan: apiKey.user.founderSubscriptionSelection.selectedPlan,
+          startsAt: apiKey.user.founderSubscriptionSelection.startsAt,
+          endsAt: apiKey.user.founderSubscriptionSelection.endsAt,
+        }
+      : null,
+  ) : resolveEffectivePlan(
+    effectivePlanAfterOneOffPaystackExpiry(apiKey.user.subscription),
+    apiKey.user.accessOverrides[0]?.plan,
+  );
   const result: ValidateApiKeyResult = {
     valid: true,
     userId: apiKey.userId,
-    role: apiKey.user.platformOwnership ? "platform_owner" : apiKey.user.role,
-    plan: resolveEffectivePlan(
-      effectivePlanAfterOneOffPaystackExpiry(apiKey.user.subscription),
-      apiKey.user.accessOverrides[0]?.plan,
-    ),
+    role: ownerCapability ? "platform_owner" : apiKey.user.role,
+    founderAccess: ownerCapability,
+    plan: selectedPlan,
     orgId: apiKey.user.orgMemberships[0]?.orgId ?? null,
     scope: apiKey.scope,
     keyId: apiKey.id,

@@ -18,6 +18,8 @@ declare module "next-auth" {
       role: "user" | "admin" | "platform_owner";
       plan: "free" | "pro" | "team" | "enterprise";
       planStatus: string;
+      founderAccess: boolean;
+      planAccessSource: "billing_subscription" | "administrative_override" | "founder_selection";
       verticalAddons: string[];
       orgId: string | null;
       orgSlug: string | null;

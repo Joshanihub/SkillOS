@@ -32,6 +32,7 @@ export async function POST(req: NextRequest) {
     let userId: string | null = null;
     let plan: Plan = "free";
     let orgId: string | null = null;
+    let founderAccess = false;
 
     // 1. Try API key (from Authorization header — MCP runtime calls)
     const authHeader = req.headers.get("authorization") ?? "";
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
         userId = keyResult.userId;
         plan = keyResult.plan ?? "free";
         orgId = keyResult.orgId ?? null;
+        founderAccess = keyResult.founderAccess === true;
       } else {
         // Invalid API key → treat as free anonymous (don't hard-reject — fail open)
         userId = null;
@@ -57,6 +59,7 @@ export async function POST(req: NextRequest) {
       if (session?.user?.id) {
         userId = session.user.id;
         userRole = session.user.role;
+        founderAccess = session.user.founderAccess === true;
         plan = session.user.plan ?? "free";
         orgId = session.user.orgId ?? null;
       }
@@ -81,6 +84,7 @@ export async function POST(req: NextRequest) {
       skillAccessLevel: accessLevel as SkillAccessLevel,
       skillName,
       role: userRole,
+      founderAccess,
     };
     const result = await checkEntitlement(ctx);
 

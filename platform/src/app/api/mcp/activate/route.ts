@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
     let callerPlan: Plan = "free";
     let callerOrgId: string | null = null;
     let apiKeyScope: string | null = null;
+    let founderAccess = false;
     const region = "global";
 
     const authHeader = req.headers.get("authorization") ?? "";
@@ -60,6 +61,7 @@ export async function POST(req: NextRequest) {
         callerPlan = keyResult.plan ?? "free";
         callerOrgId = keyResult.orgId ?? null;
         apiKeyScope = keyResult.scope ?? null;
+        founderAccess = keyResult.founderAccess === true;
       } else {
         return errorResponse("AUTH_REQUIRED", "Invalid API key", 401);
       }
@@ -70,18 +72,13 @@ export async function POST(req: NextRequest) {
       if (session?.user?.id) {
         userId = session.user.id;
 
-        // Resolve plan + orgId — plan lives on Subscription, orgId on OrgMembership
-        const [sub, membership] = await Promise.all([
-          prisma.subscription.findUnique({
-            where: { userId: session.user.id },
-            select: { plan: true },
-          }),
-          prisma.orgMembership.findFirst({
-            where: { userId: session.user.id, joinedAt: { not: null } },
-            select: { orgId: true },
-          }),
-        ]);
-        callerPlan = (sub?.plan ?? "free") as Plan;
+        founderAccess = session.user.founderAccess === true;
+        // Session plan already reflects the canonical purchased/override/founder selection resolver.
+        const membership = await prisma.orgMembership.findFirst({
+          where: { userId: session.user.id, joinedAt: { not: null } },
+          select: { orgId: true },
+        });
+        callerPlan = session.user.plan ?? "free";
         callerOrgId = membership?.orgId ?? null;
       }
     }
@@ -146,6 +143,7 @@ export async function POST(req: NextRequest) {
       orgId: callerOrgId,
       skillAccessLevel,
       skillName,
+      founderAccess,
     });
 
     if (!entitlement.allowed) {

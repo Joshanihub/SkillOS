@@ -10,7 +10,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { validateApiKey, type Plan } from "@/lib/entitlements";
+import { describeEffectiveEntitlements, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { skillCache, cacheKeys, withCache } from "@/lib/cache";
@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
     // ── 1. Resolve caller identity ────────────────────────────────────────
     let authenticated = false;
     let callerPlan: Plan = "free";
+    let founderAccess = false;
     let apiKeyScope: string | null = null; // null means full scope
 
     const authHeader = req.headers.get("authorization") ?? "";
@@ -32,6 +33,7 @@ export async function GET(req: NextRequest) {
       authenticated = keyResult.valid;
       if (authenticated) {
         callerPlan = keyResult.plan ?? "free";
+        founderAccess = keyResult.founderAccess === true;
         apiKeyScope = keyResult.scope ?? null;
       }
     }
@@ -41,6 +43,7 @@ export async function GET(req: NextRequest) {
       const sessionUserId = session?.user?.id ?? null;
       authenticated = !!sessionUserId;
       if (sessionUserId) {
+        founderAccess = session?.user?.founderAccess === true;
         const sub = await withCircuitBreaker(() =>
           prisma.subscription.findUnique({
             where: { userId: sessionUserId },
@@ -51,19 +54,15 @@ export async function GET(req: NextRequest) {
           })
         );
         await expireOneOffPaystackPeriodIfNeeded(sub);
-        callerPlan = effectivePlanAfterOneOffPaystackExpiry(sub) as Plan;
+        callerPlan = founderAccess
+          ? session?.user?.plan ?? "free"
+          : effectivePlanAfterOneOffPaystackExpiry(sub) as Plan;
         apiKeyScope = null; // Web sessions have full scope
       }
     }
 
     // Determine allowed access levels based on plan
-    const allowedAccessLevels = ["ordinary"];
-    if (callerPlan === "pro" || callerPlan === "team" || callerPlan === "enterprise") {
-      allowedAccessLevels.push("premium");
-    }
-    if (callerPlan === "enterprise") {
-      allowedAccessLevels.push("enterprise_only");
-    }
+    const allowedAccessLevels = describeEffectiveEntitlements(callerPlan, founderAccess).accessLevels;
 
     // ── 2. Handle specific skill lookup vs list ───────────────────────────
     const url = new URL(req.url);
@@ -105,7 +104,7 @@ export async function GET(req: NextRequest) {
       }
 
       // Check plan vs skill access level
-      if (!allowedAccessLevels.includes(skill.accessLevel)) {
+      if (!allowedAccessLevels.includes(skill.accessLevel as SkillAccessLevel)) {
         return createErrorResponse("FORBIDDEN", {
           message: "Insufficient plan to access this skill",
         });
@@ -141,7 +140,7 @@ export async function GET(req: NextRequest) {
     const reqAccessLevel = url.searchParams.get("accessLevel")?.trim();
 
     // If requested accessLevel is provided, intersect with allowedAccessLevels
-    const effectiveAccessLevels = reqAccessLevel && allowedAccessLevels.includes(reqAccessLevel)
+    const effectiveAccessLevels = reqAccessLevel && allowedAccessLevels.includes(reqAccessLevel as SkillAccessLevel)
       ? [reqAccessLevel]
       : allowedAccessLevels;
 

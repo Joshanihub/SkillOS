@@ -55,6 +55,8 @@ model User {
   // Platform
   subscription   Subscription?
   platformOwnership PlatformOwnership?
+  founderSubscriptionSelection FounderSubscriptionSelection? @relation("FounderSubscriptionSelectionTarget")
+  updatedFounderSubscriptionSelections FounderSubscriptionSelection[] @relation("FounderSubscriptionSelectionUpdater")
   accessOverrides AccessOverride[] @relation("AccessOverrideTarget")
   createdAccessOverrides AccessOverride[] @relation("AccessOverrideCreator")
   revokedAccessOverrides AccessOverride[] @relation("AccessOverrideRevoker")
@@ -170,6 +172,25 @@ model Subscription {
 
   @@index([plan])
   @@index([status])
+}
+
+// Owner-only plan selection for access testing/display. This never represents a payment.
+// A null endsAt is the explicit non-expiring selection policy.
+model FounderSubscriptionSelection {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  selectedPlan String
+  startsAt    DateTime
+  endsAt      DateTime?
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User @relation("FounderSubscriptionSelectionTarget", fields: [userId], references: [id], onDelete: Restrict)
+  updatedBy User @relation("FounderSubscriptionSelectionUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@index([startsAt, endsAt])
+  @@map("founder_subscription_selections")
 }
 
 // Singleton owner capability. Founder status is separate from User.role and billing.

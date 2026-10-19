@@ -72,7 +72,7 @@ export default async function EnterprisePage() {
   if (!session?.user?.id) redirect("/login?from=/dashboard/enterprise");
 
   const plan = session.user.plan ?? "free";
-  const isEnterprise = plan === "enterprise";
+  const isEnterprise = session.user.founderAccess === true || plan === "enterprise";
 
   return (
     <div

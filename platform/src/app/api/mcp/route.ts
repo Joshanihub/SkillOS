@@ -3,8 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { isAccountActive } from "@/lib/account-status";
 import { auth } from "@/lib/auth";
-import { checkEntitlement, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
-import { resolveEffectivePlan } from "@/lib/plan-registry";
+import { checkEntitlement, describeEffectiveEntitlements, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
+import { resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-registry";
 import { inngest } from "@/lib/inngest/client";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
@@ -1289,6 +1289,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
               role: true,
               accountStatus: true,
               platformOwnership: { select: { id: true } },
+              founderSubscriptionSelection: { select: { selectedPlan: true, startsAt: true, endsAt: true } },
               subscription: { select: { id: true, plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } },
               accessOverrides: {
                 where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
@@ -1303,7 +1304,11 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
           await expireOneOffPaystackPeriodIfNeeded(currentUser.subscription);
           const overridePlan = currentUser.accessOverrides[0]?.plan;
           const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(currentUser.subscription);
-          const plan = resolveEffectivePlan(purchasedPlan, overridePlan);
+          const plan = currentRole === "platform_owner"
+            ? resolveFounderSelectedPlan(purchasedPlan, overridePlan, currentUser.founderSubscriptionSelection
+              ? { plan: currentUser.founderSubscriptionSelection.selectedPlan, startsAt: currentUser.founderSubscriptionSelection.startsAt, endsAt: currentUser.founderSubscriptionSelection.endsAt }
+              : null)
+            : resolveEffectivePlan(purchasedPlan, overridePlan);
           const role = currentRole ?? "user";
           return { userId, role, plan: plan as Plan, orgId: null, scope };
         }
@@ -1353,10 +1358,16 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
     await expireOneOffPaystackPeriodIfNeeded(subscription);
   }
   const basePlan = effectivePlanAfterOneOffPaystackExpiry(subscription) as Plan;
-  const effectivePlan = resolveEffectivePlan(basePlan, override?.plan);
+        const isOwner = Boolean(user.platformOwnership);
+        const founderSelection = isOwner ? await prisma.founderSubscriptionSelection.findUnique({ where: { userId: session.user.id }, select: { selectedPlan: true, startsAt: true, endsAt: true } }) : null;
+        const effectivePlan = isOwner
+          ? resolveFounderSelectedPlan(basePlan, override?.plan, founderSelection
+            ? { plan: founderSelection.selectedPlan, startsAt: founderSelection.startsAt, endsAt: founderSelection.endsAt }
+            : null)
+          : resolveEffectivePlan(basePlan, override?.plan);
   return {
     userId: session.user.id,
-    role: user.platformOwnership ? "platform_owner" : user.role,
+    role: isOwner ? "platform_owner" : user.role,
     plan: effectivePlan,
     orgId: null,
     scope: "full",
@@ -1569,13 +1580,7 @@ export async function POST(req: NextRequest) {
         const search = typeof args.search === "string" ? args.search.toLowerCase() : undefined;
 
         const callerPlan: Plan = caller?.plan ?? "free";
-        const allowedAccessLevels = ["ordinary"];
-        if (callerPlan === "pro" || callerPlan === "team" || callerPlan === "enterprise") {
-          allowedAccessLevels.push("premium");
-        }
-        if (callerPlan === "enterprise") {
-          allowedAccessLevels.push("enterprise_only");
-        }
+        const allowedAccessLevels = describeEffectiveEntitlements(callerPlan, caller?.role === "platform_owner").accessLevels;
 
         let skills: Array<{
           skillName: string;
@@ -2397,6 +2402,7 @@ export async function POST(req: NextRequest) {
             plan: caller.plan,
             orgId: caller.orgId,
             role: caller.role,
+            founderAccess: caller.role === "platform_owner",
             skillAccessLevel: effectiveRecord.accessLevel as SkillAccessLevel,
             skillName: effectiveRecord.skillName,
           });
@@ -4206,6 +4212,7 @@ export async function POST(req: NextRequest) {
             plan: caller.plan,
             orgId: caller.orgId,
             role: caller.role,
+            founderAccess: caller.role === "platform_owner",
             skillAccessLevel: record.accessLevel as SkillAccessLevel,
             skillName: record.skillName,
           });
