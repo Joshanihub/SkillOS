@@ -1,0 +1,111 @@
+# Implementation Plan
+
+- [x] 1. Write bug condition exploration test
+  - **Property 1: Bug Condition** - Elements with data-lenis-prevent block scrolling instead of allowing native scroll
+  - **CRITICAL**: This test MUST FAIL on unfixed code - failure confirms the bug exists
+  - **DO NOT attempt to fix the test or the code when it fails**
+  - **NOTE**: This test encodes the expected behavior - it will validate the fix when it passes after implementation
+  - **GOAL**: Surface counterexamples that demonstrate scroll is blocked on prevented elements
+  - **Scoped PBT Approach**: Generate elements with `data-lenis-prevent` attributes and verify scroll events result in scrollTop/scrollLeft changes
+  - Test modal dialogs with `data-lenis-prevent="true"` containing scrollable content - simulate wheel event and assert scrollTop changes
+  - Test code blocks (`<pre>`) with `data-lenis-prevent` and horizontal overflow - simulate horizontal wheel and assert scrollLeft changes
+  - Test nested containers with `overflow: auto` and `data-lenis-prevent` - assert native scroll on container, not page
+  - Test dynamically added dialogs with `data-lenis-prevent` - assert scroll works immediately after DOM addition
+  - Generate random combinations: element types (div, pre, dialog, aside), prevent attribute variants (data-lenis-prevent, -wheel, -touch), scroll event types (wheel, touch), nesting depths
+  - Run test on UNFIXED code (without prevent callback in Lenis constructor)
+  - **EXPECTED OUTCOME**: Test FAILS - scrollTop/scrollLeft values remain 0, scroll is blocked on prevented elements
+  - Document counterexamples found: "Modal with data-lenis-prevent does not scroll - scrollTop stays 0" etc.
+  - Mark task complete when test is written, run, and failure is documented
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 2.4_
+
+- [x] 2. Write preservation property tests (BEFORE implementing fix)
+  - **Property 2: Preservation** - Smooth scroll continues on non-prevented elements
+  - **IMPORTANT**: Follow observation-first methodology
+  - Observe behavior on UNFIXED code for elements WITHOUT `data-lenis-prevent`
+  - Test main page smooth scroll: generate random scroll positions on body element, verify Lenis smooth scroll animation occurs with correct duration and easing
+  - Test GSAP ScrollTrigger integration: create scroll-driven animations, verify ScrollTrigger.update() fires and animations synchronize correctly
+  - Test route isolation: verify app routes (/dashboard, /admin, /studio, /connect-ide) have NO Lenis instance and use native scrolling
+  - Test auto-detection logic: verify `markScrollable()` continues to detect and mark elements based on overflow properties, element types (PRE, TEXTAREA), and roles (role="dialog")
+  - Test MutationObserver: verify dynamically added elements are detected and marked with `data-lenis-prevent`
+  - Test event listeners: verify wheel, touchstart, and mouseover event listeners continue to fire
+  - Generate property-based tests: random elements WITHOUT `data-lenis-prevent`, random scroll positions/velocities, verify smooth scroll velocity decay, easing curve, and final position match original behavior
+  - Test boundary conditions: scrollTop = 0, scrollTop = scrollHeight - clientHeight, scrollLeft boundaries
+  - Run tests on UNFIXED code
+  - **EXPECTED OUTCOME**: Tests PASS - confirms baseline smooth scroll behavior to preserve
+  - Mark task complete when tests are written, run, and passing on unfixed code
+  - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
+
+- [ ] 3. Fix Lenis scroll conflict
+
+  - [x] 3.1 Implement the prevent callback in Lenis constructor
+    - Open `platform/src/components/LenisProvider.tsx`
+    - Locate Lenis constructor call (lines 131-136)
+    - Add `prevent` option with callback function that checks for `data-lenis-prevent` attributes
+    - Implement DOM tree traversal from event target node up to document.body
+    - Check for attribute variants: `data-lenis-prevent`, `data-lenis-prevent-wheel`, `data-lenis-prevent-touch`
+    - Return true if any parent node has prevent attribute (excludes element from smooth scroll)
+    - Return false if no prevent attribute found (allows smooth scroll)
+    - Handle edge case: return false if node is document.body or document.documentElement
+    - _Bug_Condition: isBugCondition(input) where input.target HAS_ATTRIBUTE "data-lenis-prevent" AND scrollEventIsBlocked(input)_
+    - _Expected_Behavior: Elements with data-lenis-prevent allow native browser scrolling without smooth scroll animation (from design expectedBehavior)_
+    - _Preservation: Route isolation, auto-detection, MutationObserver, GSAP integration, smooth scroll on non-prevented elements remain unchanged (from Preservation Requirements in design)_
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
+
+  - [x] 3.2 Write unit tests for prevent callback logic
+    - Create test file for prevent callback function
+    - Test prevent callback with single element having `data-lenis-prevent="true"` - assert returns true
+    - Test prevent callback with element hierarchy - parent has prevent attribute, child does not - assert returns true when checking child
+    - Test prevent callback with nested prevented elements at different depths - assert returns true at all depths
+    - Test attribute variants: `data-lenis-prevent`, `data-lenis-prevent-wheel`, `data-lenis-prevent-touch` - assert all return true
+    - Test element without prevent attribute - assert returns false
+    - Test edge case: node is document.body - assert returns false
+    - Test edge case: node is document.documentElement - assert returns false
+    - Test edge case: node is null or undefined - assert handles gracefully
+    - _Requirements: 2.1, 2.2, 2.3, 2.4_
+
+  - [x] 3.3 Verify bug condition exploration test now passes
+    - **Property 1: Expected Behavior** - Native scroll works on prevented elements
+    - **IMPORTANT**: Re-run the SAME test from task 1 - do NOT write a new test
+    - The test from task 1 encodes the expected behavior
+    - When this test passes, it confirms native scroll works on prevented elements
+    - Run bug condition exploration test from step 1
+    - **EXPECTED OUTCOME**: Test PASSES - scrollTop/scrollLeft values change, native scroll occurs on prevented elements
+    - Verify modal dialogs scroll natively
+    - Verify code blocks scroll horizontally
+    - Verify nested containers scroll independently
+    - Verify dynamically added elements scroll immediately
+    - _Requirements: 2.1, 2.2, 2.3, 2.4_
+
+  - [~] 3.4 Verify preservation tests still pass
+    - **Property 2: Preservation** - Smooth scroll unchanged on non-prevented elements
+    - **IMPORTANT**: Re-run the SAME tests from task 2 - do NOT write new tests
+    - Run preservation property tests from step 2
+    - **EXPECTED OUTCOME**: Tests PASS - smooth scroll behavior unchanged
+    - Verify main page smooth scroll continues with same animation characteristics
+    - Verify GSAP ScrollTrigger integration remains functional
+    - Verify route isolation unchanged (app routes use native scroll)
+    - Verify auto-detection logic continues to mark elements correctly
+    - Verify MutationObserver continues to detect dynamic elements
+    - Verify event listeners continue to fire
+    - Confirm all boundary condition tests pass
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
+
+  - [~] 3.5 Create integration tests for full workflow
+    - Test full page load on marketing route: scroll over page elements (verify smooth scroll), then scroll over code blocks and modals (verify native scroll)
+    - Test route transition: navigate from marketing page (Lenis active) to /dashboard (Lenis inactive), verify Lenis instance destroyed and native scroll active
+    - Test dynamic content: load page, inject modal with scrollable content via JavaScript, verify MutationObserver marks it, verify native scroll works immediately
+    - Test GSAP ScrollTrigger with mixed scroll: create page with scroll-driven animations, scroll page (smooth), scroll over prevented element (native), verify animations fire at correct positions
+    - Test multiple prevented elements: page with modal, sidebar, and code block all with `data-lenis-prevent`, verify each scrolls natively and independently
+    - Test nested scrollable containers: prevented element inside prevented element, verify innermost element scrolls when cursor over it
+    - _Requirements: 2.1, 2.2, 2.3, 2.4, 3.1, 3.3, 3.4, 3.5, 3.6_
+
+- [~] 4. Checkpoint - Ensure all tests pass
+  - Run all unit tests for prevent callback logic - verify all pass
+  - Run all bug condition exploration tests (Property 1) - verify native scroll works on prevented elements
+  - Run all preservation property tests (Property 2) - verify smooth scroll unchanged on non-prevented elements
+  - Run all integration tests - verify full workflow functions correctly
+  - Verify no regressions: test on actual marketing pages with modals, sidebars, code blocks
+  - Verify GSAP ScrollTrigger animations still work correctly
+  - Verify app routes (/dashboard, /admin, /studio, /connect-ide) continue to use native scrolling
+  - Document any issues found and resolve before marking complete
+  - Ensure all tests pass, ask the user if questions arise

@@ -64,7 +64,8 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
       const isScrollY = (ovY === "auto" || ovY === "scroll") && el.scrollHeight > el.clientHeight;
       const isScrollX = (ovX === "auto" || ovX === "scroll") && el.scrollWidth > el.clientWidth;
 
-      if (isScrollY || isScrollX || el.tagName === "PRE" || el.tagName === "TEXTAREA" || el.getAttribute("role") === "dialog") {
+      // Mark as prevented only if element is ACTUALLY scrollable OR is textarea/dialog
+      if (isScrollY || isScrollX || el.tagName === "TEXTAREA" || el.getAttribute("role") === "dialog") {
         el.setAttribute("data-lenis-prevent", "true");
         return true;
       }
@@ -94,9 +95,15 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("mouseover", onCaptureWheel as unknown as EventListener, { capture: true, passive: true });
 
     const scanDom = () => {
+      // Only mark TEXTAREA and [role="dialog"] by default (always need native scroll)
       document.querySelectorAll<HTMLElement>(
-        'aside, pre, textarea, [role="dialog"], [class*="sidebar"], [class*="Sidebar"], [class*="tableWrap"], [class*="TableWrap"], [class*="tableContainer"], [class*="TableContainer"], [class*="chatMessages"], [class*="reviewSidebar"], [class*="scrollContainer"], [class*="scrollable"], [class*="panelContent"], [class*="sdsContent"]'
+        'textarea, [role="dialog"]'
       ).forEach((el) => el.setAttribute("data-lenis-prevent", "true"));
+      
+      // For other elements, check if they're actually scrollable using markScrollable()
+      document.querySelectorAll<HTMLElement>(
+        '[class*="sidebar"], [class*="Sidebar"], [class*="tableWrap"], [class*="TableWrap"], [class*="tableContainer"], [class*="TableContainer"], [class*="chatMessages"], [class*="reviewSidebar"], [class*="scrollContainer"], [class*="scrollable"], [class*="panelContent"], [class*="sdsContent"]'
+      ).forEach((el) => markScrollable(el));
     };
 
     scanDom();
@@ -106,14 +113,22 @@ export function LenisProvider({ children }: { children: React.ReactNode }) {
       for (const m of mutations) {
         m.addedNodes.forEach((node) => {
           if (node instanceof HTMLElement) {
+            // Always mark dialogs and textareas
             if (
               node.getAttribute?.("role") === "dialog" ||
+              node.tagName === "TEXTAREA"
+            ) {
+              node.setAttribute("data-lenis-prevent", "true");
+            }
+            // For modals, sidebars, tables, pre, aside: check if actually scrollable
+            else if (
               node.classList?.value?.includes("modal") ||
               node.classList?.value?.includes("sidebar") ||
               node.classList?.value?.includes("table") ||
-              node.tagName === "PRE"
+              node.tagName === "PRE" ||
+              node.tagName === "ASIDE"
             ) {
-              node.setAttribute("data-lenis-prevent", "true");
+              markScrollable(node);
             }
           }
         });
