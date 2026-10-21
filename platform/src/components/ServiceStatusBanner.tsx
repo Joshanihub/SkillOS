@@ -23,7 +23,7 @@ import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { Warning, XCircle, X, ArrowClockwise } from "@phosphor-icons/react";
-import { fetchHealthSnapshot, getHealthPollInterval, HEALTH_RETRY_COOLDOWN_MS, type HealthSnapshot } from "@/lib/health-polling";
+import { fetchHealthSnapshot, getHealthDegradationMessage, getHealthPollInterval, HEALTH_RETRY_COOLDOWN_MS, type HealthSnapshot } from "@/lib/health-polling";
 import styles from "./ServiceStatusBanner.module.css";
 
 type HealthStatus = "ok" | "degraded" | "down" | "checking";
@@ -62,6 +62,7 @@ export function ServiceStatusBanner() {
         : "down";
 
   const lastChecked = healthData?.timestamp || null;
+  const degradationMessage = healthData ? getHealthDegradationMessage(healthData) : null;
 
   /**
    * Check if banner was recently dismissed
@@ -162,8 +163,7 @@ export function ServiceStatusBanner() {
         <div className={styles.message}>
           {isDegraded && (
             <>
-              <strong>Service Degraded:</strong> Some features may be temporarily
-              unavailable.
+              <strong>Service Degraded:</strong> {degradationMessage ?? "Some features may be temporarily unavailable."}
             </>
           )}
           {isDown && (

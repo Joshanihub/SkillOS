@@ -10,10 +10,28 @@ export interface HealthSnapshot {
   status: string;
   database?: string;
   timestamp?: string;
+  degradedServices?: string[];
   services?: {
     database?: string;
     circuitBreaker?: string;
   };
+}
+
+const HEALTH_SERVICE_LABELS: Record<string, string> = {
+  database: "Database",
+  registry: "Skill registry",
+  redis: "Redis cache",
+  "mcp-runtime": "MCP runtime",
+};
+
+/** Turns safe service identifiers from /api/health into actionable UI copy. */
+export function getHealthDegradationMessage(health: HealthSnapshot): string | null {
+  const affectedServices = (health.degradedServices ?? [])
+    .map((service) => HEALTH_SERVICE_LABELS[service])
+    .filter((label): label is string => Boolean(label));
+
+  if (affectedServices.length === 0) return null;
+  return `${affectedServices.join(", ")} need attention.`;
 }
 
 export function getHealthPollInterval(healthStatus: string | undefined): number {

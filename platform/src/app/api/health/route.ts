@@ -111,6 +111,7 @@ export async function GET() {
             status: "degraded",
             database: "unavailable",
             code: "DATABASE_UNAVAILABLE",
+            degradedServices: ["database"],
             timestamp: new Date().toISOString(),
             services: {
               database: "unavailable",
@@ -123,12 +124,16 @@ export async function GET() {
         // usable. Verify the immutable artifact layer without exposing its inventory.
         const registrySkills = await getAllSkills();
         const registryReady = registrySkills.length > 0 && registrySkills.every((skill) => skill.content.trim().length >= 100);
+        const degradedServices: string[] = [];
+        if (circuitState !== "CLOSED") degradedServices.push("database");
+        if (!registryReady) degradedServices.push("registry");
 
         // Public health response — never leak internal metrics to anonymous callers
         const data: Record<string, unknown> = {
-          status: registryReady && circuitState === "CLOSED" ? "healthy" : "degraded",
+          status: degradedServices.length === 0 ? "healthy" : "degraded",
           database: circuitState === "OPEN" ? "circuit_open" : "connected",
           registry: registryReady ? "available" : "unavailable",
+          degradedServices,
           latencyMs: dbHealth.latencyMs,
           timestamp: new Date().toISOString(),
           services: {
@@ -160,15 +165,10 @@ export async function GET() {
           data.mcpRuntime = mcpStatus;
           data.connectors = connectorSummary;
 
-          // Derive overall platform status from sub-system probes
-          const hasDegradedDependency =
-            !registryReady ||
-            redisStatus === "unavailable" ||
-            mcpStatus === "unavailable" ||
-            circuitState !== "CLOSED";
-          if (hasDegradedDependency) {
-            data.status = "degraded";
-          }
+          if (redisStatus === "unavailable") degradedServices.push("redis");
+          if (mcpStatus === "unavailable") degradedServices.push("mcp-runtime");
+          data.degradedServices = degradedServices;
+          data.status = degradedServices.length === 0 ? "healthy" : "degraded";
         }
 
         return data;
@@ -187,6 +187,7 @@ export async function GET() {
       {
         status: "degraded",
         database: "unavailable",
+        degradedServices: ["database"],
         error: "Database connectivity check failed",
         code: "DATABASE_UNAVAILABLE",
         services: {

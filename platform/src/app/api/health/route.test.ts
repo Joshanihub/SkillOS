@@ -16,8 +16,7 @@ test("GET /api/health - returns sanitized operational status without leaking DB 
     assert.equal("memoryRecords" in json, false);
   } else if (res.status === 207) {
     assert.equal(json.status, "degraded");
-    assert.equal(json.database, "unavailable");
-    assert.equal(json.code, "DATABASE_UNAVAILABLE");
+    assert.equal(Array.isArray(json.degradedServices), true);
     assert.equal("skillCount" in json, false);
     assert.equal("memoryRecords" in json, false);
   } else {

@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { X, Sparkle } from '@phosphor-icons/react';
 import { useUpdates } from '@/lib/updates-context';
@@ -18,8 +20,6 @@ interface UpdatesTooltipProps {
   section: string;
   show: boolean;
   onClose: () => void;
-  anchorRef?: React.RefObject<HTMLSpanElement | null>;
-  onMarkRead?: () => void;
 }
 
 /**
@@ -27,10 +27,11 @@ interface UpdatesTooltipProps {
  * Prevents content overflow with proper max-height and scrolling.
  * Uses unified update system for consistent data.
  */
-export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }: UpdatesTooltipProps) {
+export function UpdatesTooltip({ section, show, onClose }: UpdatesTooltipProps) {
   const { data: session } = useSession();
   const userId = session?.user?.id;
   const { markSectionRead } = useUpdates();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const updatesQuery = useQuery({
     queryKey: getSectionUpdatesQueryKey(userId ?? 'anonymous', section, 3),
     queryFn: async (): Promise<Update[]> => {
@@ -54,17 +55,55 @@ export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }
   });
   const updates = updatesQuery.data ?? [];
 
+  useEffect(() => {
+    if (!show) return;
+
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const getFocusableElements = () => Array.from(
+      dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])') ?? []
+    );
+
+    getFocusableElements()[0]?.focus();
+
+    const handleDialogKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const focusableElements = getFocusableElements();
+      const first = focusableElements[0];
+      const last = focusableElements[focusableElements.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleDialogKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleDialogKeyDown);
+      previousFocus?.focus();
+    };
+  }, [onClose, show]);
+
   const handleMarkRead = async () => {
     try {
       await markSectionRead(section);
-      onMarkRead?.();
       onClose();
     } catch (error) {
       console.error('Failed to mark as read:', error);
     }
   };
 
-  if (!show) return null;
+  if (!show || typeof document === 'undefined') return null;
 
   const getSectionTitle = () => {
     switch (section) {
@@ -76,10 +115,10 @@ export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }
     }
   };
 
-  return (
+  return createPortal(
     <>
-      <div className={styles.overlay} onClick={onClose} />
-      <div className={styles.tooltip}>
+      <div className={styles.overlay} onClick={(event) => { event.stopPropagation(); onClose(); }} />
+      <div ref={dialogRef} className={styles.tooltip} role="dialog" aria-modal="true" aria-label={getSectionTitle()} onClick={(event) => event.stopPropagation()}>
         <div className={styles.header}>
           <div className={styles.headerTitle}>
             <Sparkle size={18} weight="fill" />
@@ -144,6 +183,7 @@ export function UpdatesTooltip({ section, show, onClose, anchorRef, onMarkRead }
           </button>
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }

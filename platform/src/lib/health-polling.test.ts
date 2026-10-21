@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   DEGRADED_POLL_INTERVAL_MS,
   fetchHealthSnapshot,
+  getHealthDegradationMessage,
   getHealthPollInterval,
   HEALTHY_POLL_INTERVAL_MS,
 } from "./health-polling";
@@ -16,6 +17,14 @@ test("unknown and degraded states keep a bounded recovery poll", () => {
   assert.equal(getHealthPollInterval("degraded"), DEGRADED_POLL_INTERVAL_MS);
   assert.equal(getHealthPollInterval(undefined), DEGRADED_POLL_INTERVAL_MS);
   assert.equal(DEGRADED_POLL_INTERVAL_MS, 60_000);
+});
+
+test("degraded health details name affected services without exposing unknown identifiers", () => {
+  assert.equal(
+    getHealthDegradationMessage({ status: "degraded", degradedServices: ["redis", "mcp-runtime", "secret-host"] }),
+    "Redis cache, MCP runtime need attention."
+  );
+  assert.equal(getHealthDegradationMessage({ status: "degraded" }), null);
 });
 
 test("a healthy status check performs one request and returns the response", async () => {

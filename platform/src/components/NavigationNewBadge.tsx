@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
-import { usePathname } from 'next/navigation';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { useUpdates, useSectionCount } from '@/lib/updates-context';
 import { UpdatesTooltip } from './UpdatesTooltip';
 import styles from './NavigationNewBadge.module.css';
@@ -19,11 +18,9 @@ interface NavigationNewBadgeProps {
  */
 export function NavigationNewBadge({ section, className }: NavigationNewBadgeProps) {
   const count = useSectionCount(section);
-  const { loading, refreshCounts } = useUpdates();
+  const { loading } = useUpdates();
   const [showTooltip, setShowTooltip] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
-  const pathname = usePathname();
-  const badgeRef = useRef<HTMLSpanElement>(null);
   const hoverTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
 
@@ -47,14 +44,24 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
     };
   }, [isHovering]);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setShowTooltip(false);
     setIsHovering(false);
+  }, []);
+
+  const openTooltip = (event?: React.SyntheticEvent) => {
+    event?.preventDefault();
+    event?.stopPropagation();
+    setShowTooltip(true);
   };
 
-  const handleMarkRead = async () => {
-    // Context will handle the refresh after marking as read
+  const handleBadgeKeyDown = (event: React.KeyboardEvent<HTMLSpanElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      openTooltip(event);
+    }
   };
+
+  const sectionLabel = section.replaceAll('-', ' ');
 
   if (loading || count === 0) {
     return null;
@@ -63,11 +70,16 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
   return (
     <>
       <span
-        ref={badgeRef}
         className={`${styles.badge} ${className || ''}`}
+        role="button"
+        tabIndex={0}
+        aria-haspopup="dialog"
+        aria-expanded={showTooltip}
+        aria-label={`${count} new ${sectionLabel} updates. Open update details.`}
         onMouseEnter={() => setIsHovering(true)}
         onMouseLeave={() => setIsHovering(false)}
-        onClick={() => setShowTooltip(true)}
+        onClick={openTooltip}
+        onKeyDown={handleBadgeKeyDown}
       >
         {count}
       </span>
@@ -76,8 +88,6 @@ export function NavigationNewBadge({ section, className }: NavigationNewBadgePro
         section={section}
         show={showTooltip}
         onClose={handleClose}
-        anchorRef={badgeRef}
-        onMarkRead={handleMarkRead}
       />
     </>
   );

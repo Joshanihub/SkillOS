@@ -8,6 +8,11 @@
 
 Format: newest entries at the top.
 
+## [Unreleased] — 2026-10-21 · Health diagnostics and navigation update access
+
+- **Degraded-service reasons** — The health endpoint now identifies database, registry, Redis, and MCP runtime causes in its response; the status banner names known affected services while retaining a generic fallback. Public checks continue to expose only core dependency reasons.
+- **Navigation update badges** — Badge activation now stops parent navigation, supports keyboard activation, and opens its update dialog in a portal with focus management. Mark-as-read continues to persist through the existing authenticated endpoint.
+
 ## [Unreleased] — 2026-10-21 · MCP trust listing and update-event schema foundation
 
 - **mcprush assessment badge** — Added the publisher-hosted dynamic SkillOS MCP badge to the canonical root README and the MCP integration guide. The guide links to the mcprush listing and explains that its assessment does not certify the full SkillOS platform. The SVG returned HTTP 200 during implementation; production deployment and in-browser rendering remain unverified.
