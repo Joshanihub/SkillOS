@@ -106,6 +106,8 @@ model User {
   
   // Section views for NEW badge system
   sectionViews         UserSectionView[]
+  createdUpdateEvents  UpdateEvent[]      @relation("UpdateEventCreator")
+  updateStates         UserUpdateState[]
 
   @@index([accountStatus])
 }
@@ -1186,6 +1188,70 @@ enum ChangelogVisibility {
 enum ChangelogSource {
   MANUAL
   AUTO_SYNC
+}
+
+enum UpdateAudience {
+  USER
+  ADMIN
+  OWNER
+}
+
+enum UpdateEventKind {
+  NEW
+  IMPROVED
+  FIXED
+  REMOVED
+  NOTICE
+}
+
+enum UpdateEventSourceType {
+  MANUAL
+  CHANGELOG_SYNC
+  SYSTEM
+}
+
+model UpdateEvent {
+  id          String               @id @default(cuid())
+  audience    UpdateAudience       @default(USER)
+  section     String
+  kind        UpdateEventKind
+  title       String               @db.VarChar(120)
+  summary     String               @db.VarChar(500)
+  itemType    String?
+  itemRef     String?
+  href        String?
+  sourceType  UpdateEventSourceType @default(MANUAL)
+  sourceId    String?
+  releaseId   String?
+  publishedAt DateTime?
+  expiresAt   DateTime?
+  createdById String?
+  createdAt   DateTime             @default(now())
+
+  createdBy  User?             @relation("UpdateEventCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  userStates UserUpdateState[]
+
+  @@unique([sourceType, sourceId, kind, section])
+  @@index([audience, section, publishedAt])
+  @@index([expiresAt])
+  @@index([createdById, createdAt])
+  @@map("update_events")
+}
+
+model UserUpdateState {
+  userId    String
+  eventId   String
+  seenAt    DateTime?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event UpdateEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([userId, eventId])
+  @@index([eventId, readAt])
+  @@map("user_update_states")
 }
 
 model ChangelogEntry {
