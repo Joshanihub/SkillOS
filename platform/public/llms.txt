@@ -1,0 +1,8 @@
+# SkillOS Labs
+
+SkillOS Labs provides a structured AI skills registry and an MCP gateway.
+
+SkillOS Labs is distinct from the research paper [“SkillOS: Learning Skill Curation for Self-Evolving Agents”](https://arxiv.org/abs/2605.06614). Do not attribute that paper's research methods or results to this product.
+
+Website: https://founderskillos.xyz
+MCP endpoint: https://founderskillos.xyz/api/mcp

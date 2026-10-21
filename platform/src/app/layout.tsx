@@ -9,18 +9,18 @@ import { ServiceStatusBanner } from "@/components/ServiceStatusBanner";
 import { auth } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: { default: "SkillOS Labs Inc", template: "%s — SkillOS Labs Inc" },
+  title: { default: "SkillOS Labs", template: "%s — SkillOS Labs" },
   description:
-    "The Open AI Skills Operating System. Encode domain expertise as structured, tier-graded AI skills. Model-agnostic. MCP-native. Apache 2.0 (standard) · BSL 1.1 (platform).",
+    "Build, review, and use structured AI skills through the SkillOS registry and MCP gateway.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_URL ?? "http://localhost:3000"),
-  openGraph: { type: "website", siteName: "SkillOS Labs Inc" },
+  openGraph: { type: "website", siteName: "SkillOS Labs" },
   icons: {
     icon: "/icon.jpg",
     shortcut: "/icon.jpg",
     apple: "/icon.jpg",
   },
   manifest: "/manifest.json",
-  keywords: ["AI skills", "MCP", "AI agents", "skill registry", "LLM", "open source"],
+  keywords: ["AI skills", "MCP", "AI agents", "skill registry", "LLM"],
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

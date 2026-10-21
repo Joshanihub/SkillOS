@@ -32,12 +32,12 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "SkillOS Labs Inc — The Open AI Skills Operating System",
+  title: "SkillOS Labs — Structured Skills for AI Workflows",
   description:
-    "Encode any domain expert as a structured, tier-graded AI skill. From software engineering to healthcare, fintech, and legal — SkillOS Labs Inc installs expertise into AI models.",
+    "Build, review, and use structured AI skills through the SkillOS registry and MCP gateway.",
   openGraph: {
-    title: "SkillOS Labs Inc — The Open AI Skills Operating System",
-    description: "Encode any domain expert as a structured, tier-graded AI skill.",
+    title: "SkillOS Labs — Structured Skills for AI Workflows",
+    description: "Build, review, and use structured AI skills through the SkillOS registry and MCP gateway.",
     type: "website",
   },
 };
@@ -117,14 +117,14 @@ export default async function HomePage() {
       {/* ── HERO ─────────────────────────────────────────────────────────────── */}
       <section
         className="hero noise-overlay"
-        aria-label="SkillOS Labs Inc — hero"
+        aria-label="SkillOS Labs — hero"
       >
         <div className="hero__frame">
           <div className="hero__content">
             {/* Eyebrow */}
             <div className="hero__eyebrow">
               <CheckCircle size={12} weight="fill" />
-              SkillOS Labs Inc atlas — skills, evidence, and decisions in one system
+              SkillOS Labs — skills, evidence, and decisions in one system
             </div>
 
             {/* Display headline */}
@@ -134,8 +134,8 @@ export default async function HomePage() {
             </h1>
 
             <p className="hero__subtitle">
-              SkillOS Labs Inc turns expert practice into a structured operating system for agents.
-              Research with receipts, route work safely, and keep a human in control at the moment that matters.
+              SkillOS Labs helps teams structure expert practice into skills for AI workflows.
+              Inspect sources, route work, and keep people involved in consequential decisions.
             </p>
 
             <div className="hero__cta">
@@ -152,11 +152,11 @@ export default async function HomePage() {
             </div>
 
             <div className="hero__proof">
-              <span>Compatible with MCP Clients</span>
+              <span>MCP integration available</span>
               <span>·</span>
               <span>Zero Credit Card Required</span>
               <span>·</span>
-              <span>{allSkills.length > 0 ? `${allSkills.length} Expert Skills` : "54 Expert Skills"}</span>
+              <span>{allSkills.length > 0 ? `${allSkills.length} Skills in Registry` : "Registry status unavailable"}</span>
               <span>·</span>
               <span>MCP-native</span>
             </div>
@@ -166,8 +166,8 @@ export default async function HomePage() {
             <ThreeHeroClient />
             <div className="hero__visual-label hero__visual-label--top">01 / Skill</div>
             <div className="hero__visual-label hero__visual-label--middle">02 / Evidence</div>
-            <div className="hero__visual-label hero__visual-label--bottom">03 / Reviewer-approved next step</div>
-            <div className="hero__visual-caption"><span>LIVE ATLAS</span><strong>Expertise becomes an accountable system.</strong></div>
+            <div className="hero__visual-label hero__visual-label--bottom">03 / Next step for review</div>
+            <div className="hero__visual-caption"><span>SKILL ATLAS</span><strong>Structure expertise. Keep decisions reviewable.</strong></div>
           </div>
         </div>
 
@@ -228,7 +228,7 @@ export default async function HomePage() {
         </div>
       )}
 
-      {/* ── WHAT IS SkillOS Labs Inc ──────────────────────────────────────────────────── */}
+      {/* ── WHAT IS SKILLOS ──────────────────────────────────────────────────────────── */}
       <section className="section">
         <div className="container">
           <RevealSection variant="up">
@@ -240,12 +240,12 @@ export default async function HomePage() {
                   <em>Unreliable at scale.</em>
                 </h2>
                 <p className="lead">
-                  Everyone writes AI prompts differently. Outputs vary wildly.
-                  Skills cannot collaborate. There is no shared quality standard.
-                  No open registry. Nobody has open-sourced the standard.
+                  AI workflows often depend on prompts and procedures that are hard to
+                  inspect or reuse. Shared formats and visible review can make skills
+                  easier to understand and maintain.
                 </p>
               </div>
-              <aside className={styles.problemPanel} aria-label="The operating gap without SkillOS Labs Inc">
+              <aside className={styles.problemPanel} aria-label="The operating gap SkillOS addresses">
                 <span className={styles.problemPanelEyebrow}>Without a shared system</span>
                 <div className={styles.problemPanelRows}>
                   <div className={styles.problemPanelRow}><span>Prompting</span><strong>Inconsistent outputs</strong></div>
@@ -263,32 +263,32 @@ export default async function HomePage() {
                 {
                   icon: <Stack size={22} weight="duotone" />,
                   title: "Structured Skill Standard",
-                  desc: "Every skill follows a 13-component SDS. Skill missing any component fails validation and is not published.",
+                  desc: "The Skill Definition Standard describes 13 components. Validation can surface missing components for review.",
                 },
                 {
                   icon: <TreeStructure size={22} weight="duotone" />,
                   title: "Five-Tier Hierarchy",
-                  desc: "Tier 0 foundation → Tier 4 orchestration. Skills inherit context and pass typed contracts between each other.",
+                  desc: "Skills are organized across five tiers, from foundation through orchestration, to make their intended scope easier to inspect.",
                 },
                 {
                   icon: <ShieldCheck size={22} weight="duotone" />,
                   title: "Built-in Governance",
-                  desc: "Ethics, safety, hallucination guard, and regulatory compliance are encoded into every skill — not bolted on.",
+                  desc: "Skill guidance can include safety, evidence, and oversight requirements. Teams remain responsible for applying relevant policies.",
                 },
                 {
                   icon: <Lightning size={22} weight="duotone" />,
                   title: "MCP-Native Runtime",
-                  desc: "The SkillOS Labs Inc MCP server exposes every skill as an activatable tool. Connects with Antigravity, Claude, Cursor, Windsurf, Zed, and 14+ AI tools via one config.",
+                  desc: "The MCP gateway lets compatible clients discover published skills. Activation depends on access rules and the server configuration.",
                 },
                 {
                   icon: <Brain size={22} weight="duotone" />,
-                  title: "Model-Agnostic",
-                  desc: "No vendor is privileged. Run with Claude, GPT, Gemini, Mistral, Grok, or any capable model. Skills outlive models.",
+                  title: "Provider-Neutral Format",
+                  desc: "The skill format is not tied to one model provider. Client and model compatibility depends on the integrations you use.",
                 },
                 {
                   icon: <Code size={22} weight="duotone" />,
                   title: "Skill Studio",
-                  desc: "Record an expert session, extract the 13 SDS components with AI, review and edit, then submit to the registry.",
+                  desc: "Draft and edit skills in the studio, then submit them through the registry review process.",
                 },
               ].map((f) => (
                 <article key={f.title} className="feature-card">
@@ -556,6 +556,13 @@ export default async function HomePage() {
           </RevealSection>
         </div>
       </section>
+
+      <p className="container" style={{ paddingBlock: "var(--space-4)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>
+        SkillOS Labs is distinct from the research paper{" "}
+        <a href="https://arxiv.org/abs/2605.06614" target="_blank" rel="noreferrer noopener">
+          “SkillOS: Learning Skill Curation for Self-Evolving Agents”
+        </a>.
+      </p>
     </MarketingScrollProvider>
   );
 }
