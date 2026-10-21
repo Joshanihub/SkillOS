@@ -6,6 +6,8 @@
 ![MCP](https://img.shields.io/badge/MCP-Compatible-purple.svg)
 ![Platform](https://img.shields.io/badge/Platform-Next.js%2016-black.svg)
 
+[![SkillOS MCP server](https://mcprush.com/badge/skillos-mcp/card.svg)](https://mcprush.com/to/skillos-mcp?ref=badge)
+
 ### The open standard for AI agent behavior.
 
 ---

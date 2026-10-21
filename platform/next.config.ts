@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "avatars.githubusercontent.com" },
       { protocol: "https", hostname: "github.com" },
+      { protocol: "https", hostname: "mcprush.com" },
     ],
   },
 
@@ -24,7 +25,7 @@ const nextConfig: NextConfig = {
               "script-src 'self' 'unsafe-inline' https://js.stripe.com",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",
-              "img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://*.stripe.com",
+              "img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://mcprush.com https://*.stripe.com",
               "connect-src 'self' https://api.stripe.com https: wss:",
               "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
               "frame-ancestors 'none'",

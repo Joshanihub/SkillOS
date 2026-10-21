@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { Plugs, ArrowLeft, Warning } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = {
@@ -114,6 +115,31 @@ export default function McpIntegrationPage() {
           <p style={{ fontSize: "var(--text-lg)", color: "var(--text-secondary)", lineHeight: 1.7, maxWidth: "54ch", marginBottom: "var(--space-6)" }}>
             SkillOS Labs Inc exposes 45+ tools through the Model Context Protocol (MCP), allowing AI clients like Cursor, Claude Desktop, VS Code, and others to access skills, workflows, agents, and connectors programmatically.
           </p>
+
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-4)", padding: "var(--space-4) var(--space-5)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)", background: "var(--bg-surface)" }}>
+            <a
+              href="https://mcprush.com/to/skillos-mcp?ref=badge"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="View SkillOS MCP's mcprush listing and latest published assessment (opens in a new tab)"
+              style={{ display: "inline-flex", borderRadius: "var(--radius-md)" }}
+            >
+              {/* Publisher-hosted SVG remains dynamic; dimensions reserve layout space. */}
+              <Image
+                src="https://mcprush.com/badge/skillos-mcp/card.svg"
+                width="380"
+                height="200"
+                alt="SkillOS MCP assessment badge from mcprush"
+                loading="lazy"
+                decoding="async"
+                unoptimized
+                style={{ display: "block", width: "min(380px, 100%)", height: "auto" }}
+              />
+            </a>
+            <p style={{ flex: "1 1 280px", maxWidth: "58ch", fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65, margin: 0 }}>
+              SkillOS MCP is listed on mcprush. The badge reflects the publisher's reported grade; review the listing for its assessment scope and findings. It does not certify the entire SkillOS platform or guarantee that it has no vulnerabilities.
+            </p>
+          </div>
 
           {/* Authentication warning */}
           <div style={{ padding: "var(--space-5)", background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: "var(--radius-lg)", marginTop: "var(--space-6)" }}>

@@ -8,6 +8,11 @@
 
 Format: newest entries at the top.
 
+## [Unreleased] — 2026-10-21 · MCP trust listing and update-event schema foundation
+
+- **mcprush assessment badge** — Added the publisher-hosted dynamic SkillOS MCP badge to the canonical root README and the MCP integration guide. The guide links to the mcprush listing and explains that its assessment does not certify the full SkillOS platform. The SVG returned HTTP 200 during implementation; production deployment and in-browser rendering remain unverified.
+- **Update-event storage foundation** — Added `UpdateEvent` and `UserUpdateState` with audience, event kind, source, publication/expiry metadata, uniqueness, and indexes. The additive migration was applied to Docker Postgres and the temporary Neon branch. Existing update endpoints still use their current source records; event-backed delivery is not implemented by this schema change alone.
+
 ## [v7.6.0] — 2026-10-13 · Decentralized Trustee Directory & Enterprise Governance Expansion Phases 6–10
 
 ### The Decision Revisit: Decentralized Quorum Trustee Key Distribution (DID / X.509 PKI)
