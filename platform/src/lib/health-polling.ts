@@ -3,7 +3,7 @@
  * bounded checks; degraded states rely on the manual retry for faster recovery.
  */
 export const HEALTHY_POLL_INTERVAL_MS = 5 * 60 * 1000;
-export const DEGRADED_POLL_INTERVAL_MS = 5 * 60 * 1000;
+export const DEGRADED_POLL_INTERVAL_MS = 60 * 1000;
 export const HEALTH_RETRY_COOLDOWN_MS = 60 * 1000;
 
 export interface HealthSnapshot {

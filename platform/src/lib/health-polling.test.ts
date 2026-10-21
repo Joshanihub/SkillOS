@@ -15,7 +15,7 @@ test("healthy services use the lower-frequency poll interval", () => {
 test("unknown and degraded states keep a bounded recovery poll", () => {
   assert.equal(getHealthPollInterval("degraded"), DEGRADED_POLL_INTERVAL_MS);
   assert.equal(getHealthPollInterval(undefined), DEGRADED_POLL_INTERVAL_MS);
-  assert.equal(DEGRADED_POLL_INTERVAL_MS, 300_000);
+  assert.equal(DEGRADED_POLL_INTERVAL_MS, 60_000);
 });
 
 test("a healthy status check performs one request and returns the response", async () => {

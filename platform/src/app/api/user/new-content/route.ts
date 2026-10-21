@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { redisGet, redisSet } from '@/lib/redis-client';
 import { createUpdatesEtag, ifNoneMatchMatches } from '@/lib/updates-etag';
+import { getMarketplaceUpdateSnapshot } from '@/lib/section-updates';
 
 function privateUpdatesResponse(request: Request, userId: string, body: unknown): NextResponse {
   const etag = createUpdatesEtag(userId, body);
@@ -34,8 +35,8 @@ export async function GET(request: Request) {
 
   const userId = session.user.id;
 
-  // Check Redis cache first (v1 = response shape with newContent + sectionViews)
-  const cacheKey = `new-content:v1:${userId}`;
+  // v2 aligns the marketplace badge with the modal's aggregate marketplace view.
+  const cacheKey = `new-content:v2:${userId}`;
   const cached = await redisGet(cacheKey);
   if (cached) {
     try {
@@ -80,6 +81,7 @@ export async function GET(request: Request) {
     newMcpServersCount,
     newWorkflowsCount,
     newChangelogCount,
+    marketplaceUpdates,
   ] = await Promise.all([
     prisma.skill.count({
       where: {
@@ -111,14 +113,13 @@ export async function GET(request: Request) {
         ...(lastViewedChangelog ? { createdAt: { gt: lastViewedChangelog } } : {}),
       },
     }),
+    getMarketplaceUpdateSnapshot(userId, 1),
   ]);
 
   const newContent = {
     marketplace: {
-      skills: newSkillsCount,
-      connectors: newConnectorsCount,
-      workflows: newWorkflowsCount,
-      total: newSkillsCount + newConnectorsCount + newWorkflowsCount,
+      ...marketplaceUpdates.counts,
+      total: marketplaceUpdates.count,
     },
     skills: newSkillsCount,
     connectors: newConnectorsCount,

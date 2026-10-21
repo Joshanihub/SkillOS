@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
   ));
 
   // Invalidate the new-content cache so counts refresh immediately
-  const cacheKey = `new-content:v1:${session.user.id}`;
+  const cacheKey = `new-content:v2:${session.user.id}`;
   await redisDel(cacheKey);
 
   const updatedView = await prisma.userSectionView.findUnique({

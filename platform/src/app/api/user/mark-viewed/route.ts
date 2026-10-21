@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
       markSectionViewed(session.user.id, sec, prisma)
     )
   );
-  await redisDel(`new-content:v1:${session.user.id}`);
+  await redisDel(`new-content:v2:${session.user.id}`);
 
   return NextResponse.json({
     success: true,

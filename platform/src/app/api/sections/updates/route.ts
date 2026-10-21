@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { mergeMarketplaceUpdates, type SectionUpdate } from '@/lib/section-updates';
+import { getMarketplaceUpdateSnapshot, type SectionUpdate } from '@/lib/section-updates';
 
 /**
  * GET /api/sections/updates?section=marketplace&limit=3
@@ -33,6 +33,30 @@ export async function GET(request: NextRequest) {
   try {
     let updates: SectionUpdate[] = [];
 
+    if (section === 'marketplace') {
+      const snapshot = await getMarketplaceUpdateSnapshot(session.user.id, limit);
+      const entries = snapshot.entries.map((update) => ({
+        id: update.id,
+        title: update.title,
+        description: update.description.length > 200
+          ? `${update.description.substring(0, 200)}...`
+          : update.description,
+        link: update.link,
+        date: update.createdAt.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        }),
+      }));
+
+      return NextResponse.json({
+        entries,
+        section,
+        count: snapshot.count,
+        hasMore: snapshot.count > entries.length,
+      });
+    }
+
     // Get user's last viewed timestamp for this section
     const sectionView = await prisma.userSectionView.findUnique({
       where: {
@@ -46,53 +70,6 @@ export async function GET(request: NextRequest) {
     const lastViewed = sectionView?.lastViewedAt;
 
     switch (section) {
-      case 'marketplace': {
-        const [skills, connectors, workflows] = await Promise.all([
-          prisma.skill.findMany({
-            where: { featureFlag: true, ...(lastViewed ? { createdAt: { gt: lastViewed } } : {}) },
-            orderBy: { createdAt: 'desc' },
-            take: limit,
-            select: { id: true, displayName: true, domain: true, createdAt: true },
-          }),
-          prisma.connector.findMany({
-            where: { status: 'active', ...(lastViewed ? { createdAt: { gt: lastViewed } } : {}) },
-            orderBy: { createdAt: 'desc' },
-            take: limit,
-            select: { id: true, name: true, description: true, createdAt: true },
-          }),
-          prisma.workflowTemplate.findMany({
-            where: { archived: false, ...(lastViewed ? { createdAt: { gt: lastViewed } } : {}) },
-            orderBy: { createdAt: 'desc' },
-            take: limit,
-            select: { id: true, name: true, description: true, createdAt: true },
-          }),
-        ]);
-        updates = mergeMarketplaceUpdates([
-          skills.map((skill) => ({
-            id: `skill:${skill.id}`,
-            title: `New Skill: ${skill.displayName}`,
-            description: `A new ${skill.domain} skill has been added to the marketplace.`,
-            createdAt: skill.createdAt,
-            link: `/marketplace/skills/${skill.id}`,
-          })),
-          connectors.map((connector) => ({
-            id: `connector:${connector.id}`,
-            title: `New Connector: ${connector.name}`,
-            description: connector.description || 'A new connector has been added to the marketplace.',
-            createdAt: connector.createdAt,
-            link: `/marketplace/connectors/${connector.id}`,
-          })),
-          workflows.map((workflow) => ({
-            id: `workflow:${workflow.id}`,
-            title: `New Workflow: ${workflow.name}`,
-            description: workflow.description || 'A new workflow template has been added.',
-            createdAt: workflow.createdAt,
-            link: `/marketplace/workflows/${workflow.id}`,
-          })),
-        ], limit);
-        break;
-      }
-
       case 'marketplace-skills':
       case 'skills': {
         const skills = await prisma.skill.findMany({
