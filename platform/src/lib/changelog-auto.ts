@@ -2,6 +2,7 @@ import { execFileSync, execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { prisma } from "./prisma";
+import { publishChangelogUpdateEvents } from "./changelog-update-events";
 
 export type ChangeType = "FEATURE" | "FIX" | "SECURITY" | "BREAKING" | "IMPROVEMENT" | "GOVERNANCE" | "DOCS";
 export type ChangelogVisibility = "PUBLIC" | "INTERNAL";
@@ -322,22 +323,26 @@ export async function syncChangelogFromGit(options: {
   const created = [];
   for (const c of newCommits) {
     try {
-      const entry = await prisma.changelogEntry.create({
-        data: {
-          version: effectiveVersion,
-          releaseDate: c.date,
-          type: c.type,
-          title: c.title,
-          description: c.description,
-          affectedSections: c.affectedSections,
-          repairRef: c.repairRef,
-          buildRef: c.buildRef,
-          isBreaking: c.isBreaking,
-          commitHash: c.hash,
-          // SECURITY and GOVERNANCE are always INTERNAL until an operator explicitly promotes them.
-          visibility: c.visibility,
-          source: "AUTO_SYNC",
-        },
+      const entry = await prisma.$transaction(async (transaction) => {
+        const createdEntry = await transaction.changelogEntry.create({
+          data: {
+            version: effectiveVersion,
+            releaseDate: c.date,
+            type: c.type,
+            title: c.title,
+            description: c.description,
+            affectedSections: c.affectedSections,
+            repairRef: c.repairRef,
+            buildRef: c.buildRef,
+            isBreaking: c.isBreaking,
+            commitHash: c.hash,
+            // SECURITY and GOVERNANCE are always INTERNAL until an operator explicitly promotes them.
+            visibility: c.visibility,
+            source: "AUTO_SYNC",
+          },
+        });
+        await publishChangelogUpdateEvents(transaction, createdEntry, "AUTO_SYNC");
+        return createdEntry;
       });
       created.push({
         version: entry.version,

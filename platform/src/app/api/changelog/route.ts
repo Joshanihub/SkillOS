@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { withCircuitBreaker } from "@/lib/db-circuit-breaker";
 import { createErrorResponse, classifyError, logServerError } from "@/lib/api-response";
+import { publishChangelogUpdateEvents } from "@/lib/changelog-update-events";
 
 export const dynamic = "force-dynamic";
 
@@ -133,9 +134,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const entry = await withCircuitBreaker(() =>
-      prisma.changelogEntry.create({ data: { ...parsedBody.data, source: "MANUAL" } })
-    );
+    const entry = await withCircuitBreaker(() => prisma.$transaction(async (transaction) => {
+      const createdEntry = await transaction.changelogEntry.create({
+        data: { ...parsedBody.data, source: "MANUAL" },
+      });
+      await publishChangelogUpdateEvents(transaction, createdEntry, "MANUAL", session.user.id);
+      return createdEntry;
+    }));
     return NextResponse.json({ entry }, { status: 201 });
   } catch (error) {
     const classified = classifyError(error);
