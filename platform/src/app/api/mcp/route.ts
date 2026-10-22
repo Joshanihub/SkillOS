@@ -17,6 +17,17 @@ import { metrics, METRICS } from "@/lib/metrics";
 import { errorTracker } from "@/lib/error-tracker";
 import { checkPassport } from "@/lib/agent-passport/middleware";
 import { isWorkflowMcpSkillAllowed, isWorkflowMcpToolAllowed, matchesActiveWorkflowMcpRun, verifyWorkflowMcpToken, type WorkflowMcpClaims } from "@/lib/workflow-mcp-auth";
+import {
+  AgentCoordinatorError,
+  createAgentSeat,
+  getExecutionStatus,
+  listAgentSeats,
+  pauseExecution,
+  resumeExecution,
+  startExecution,
+  terminateExecution,
+} from "@/lib/agent-coordinator";
+import { sanitizeAgentExecutionLogs, sanitizeAgentExecutionMetadata } from "@/lib/agent-execution-lifecycle";
 
 export const dynamic = "force-dynamic";
 const MCP_PROTOCOL_VERSION = "2025-03-26";
@@ -227,7 +238,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "execute_agent",
-    description: "Start a new execution on an agent seat. Returns execution ID for status tracking.",
+    description: "Start an owner-scoped background execution on an agent seat. Returns its pending execution ID for status tracking.",
     inputSchema: {
       type: "object",
       properties: {
@@ -246,7 +257,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "get_agent_status",
-    description: "Query the current status of an agent execution (pending, running, paused, success, failed, terminated).",
+    description: "Query the current status of an owner-scoped agent execution (pending, running, paused, success, failed, terminated).",
     inputSchema: {
       type: "object",
       properties: {
@@ -264,7 +275,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "pause_agent",
-    description: "Pause a running agent execution. Can be resumed later.",
+    description: "Request a pause for a running agent execution. The current model-provider call may finish before the worker observes the pause.",
     inputSchema: {
       type: "object",
       properties: {
@@ -283,7 +294,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "resume_agent",
-    description: "Resume a paused agent execution from where it left off.",
+    description: "Restart a paused agent execution from its original input. No execution checkpoint is stored, so completed model work may be repeated.",
     inputSchema: {
       type: "object",
       properties: {
@@ -301,7 +312,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "terminate_agent",
-    description: "Terminate a running or paused agent execution. Cannot be resumed after termination.",
+    description: "Terminate a pending, running, or paused agent execution. An in-flight model-provider call may finish before cancellation is observed.",
     inputSchema: {
       type: "object",
       properties: {
@@ -320,7 +331,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "get_agent_logs",
-    description: "Retrieve execution logs, outputs, and metadata for an agent execution.",
+    description: "Retrieve owner-scoped, redacted execution logs and metadata. Full model output is omitted unless include_full_output is true.",
     inputSchema: {
       type: "object",
       properties: {
@@ -3414,32 +3425,29 @@ export async function POST(req: NextRequest) {
 
       // ── create_agent ──────────────────────────────────────────────────────────
       if (toolName === "create_agent") {
-        // Schema uses seat_code + skill_name (singular). Support legacy name/skills as fallback.
-        const name = args.seat_code || args.name;
-        const skillName = args.skill_name || args.skillName;
-        const skills = skillName
-          ? [skillName]
-          : Array.isArray(args.skills) ? args.skills : [];
-        const trigger = args.trigger || "manual";
-
-        if (!name || name.length < 3) {
-          return toolError(id, "INVALID_PARAMS", "seat_code must be at least 3 characters.");
+        const seatCode = args.seat_code;
+        const skillName = args.skill_name;
+        const config = args.config;
+        if (typeof seatCode !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}$/.test(seatCode)) {
+          return toolError(id, "INVALID_PARAMS", "seat_code must be 3-64 characters using letters, numbers, dots, underscores, or hyphens.");
         }
-        if (skills.length === 0) {
-          return toolError(id, "INVALID_PARAMS", "At least one skill_name is required.");
+        if (typeof skillName !== "string" || !skillName.trim()) {
+          return toolError(id, "INVALID_PARAMS", "skill_name is required.");
+        }
+        if (config !== undefined && (!config || typeof config !== "object" || Array.isArray(config))) {
+          return toolError(id, "INVALID_PARAMS", "config must be a JSON object.");
         }
 
         try {
-          const agent = await prisma.workflow.create({
-            data: {
-              userId: caller.userId,
-              name,
-              description: args.description || `Agent seat '${name}' assigned skill: ${skills.join(", ")}`,
-              status: "ready",
-              triggerType: trigger,
-              definition: JSON.stringify({ skills, trigger }),
-              requiresApproval: false,
-            },
+          const skills = await getAllSkills();
+          const skill = skills.find((item) => item.skillName === skillName);
+          if (!skill) return toolError(id, "SKILL_NOT_FOUND", `Skill '${skillName}' is not available in the registry.`, 404);
+
+          const agent = await createAgentSeat({
+            userId: caller.userId,
+            seatCode,
+            skillName: skill.skillName,
+            config: config as Record<string, unknown> | undefined,
           });
 
           return NextResponse.json({
@@ -3450,15 +3458,18 @@ export async function POST(req: NextRequest) {
                 type: "text",
                 text: JSON.stringify({
                   agent_id: agent.id,
-                  seat_code: name,
-                  skill_name: skills[0] || null,
-                  status: "ready",
+                  seat_code: agent.seatCode,
+                  skill_name: agent.skillName,
+                  status: "created",
                   created_at: agent.createdAt.toISOString(),
                 }, null, 2),
               }],
             },
           });
         } catch (error) {
+          if (error instanceof AgentCoordinatorError && error.code === "SEAT_CODE_EXISTS") {
+            return toolError(id, error.code, error.message, 409);
+          }
           console.error("[mcp] create_agent failed", error);
           return toolError(id, "AGENT_CREATION_FAILED", "Failed to create agent seat.", 500, requestId);
         }
@@ -3467,33 +3478,18 @@ export async function POST(req: NextRequest) {
       // ── list_agents ───────────────────────────────────────────────────────────
       if (toolName === "list_agents") {
         try {
-          const agents = await prisma.workflow.findMany({
-            where: { userId: caller.userId },
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              status: true,
-              triggerType: true,
-              createdAt: true,
-              updatedAt: true,
-              _count: { select: { runs: true } },
-            },
-            orderBy: { createdAt: "desc" },
-            take: 50,
-          });
+          const agents = await listAgentSeats(caller.userId);
 
           const text = agents.length === 0
             ? "No agents found. Create one with create_agent."
-            : JSON.stringify(agents.map(a => ({
-              agent_id: a.id,
-              name: a.name,
-              description: a.description,
-              status: a.status,
-              trigger: a.triggerType,
-              total_runs: a._count.runs,
-              created_at: a.createdAt.toISOString(),
-              updated_at: a.updatedAt.toISOString(),
+            : JSON.stringify(agents.map((agent) => ({
+              agent_id: agent.id,
+              seat_code: agent.seatCode,
+              skill_name: agent.skillName,
+              last_execution_status: agent.lastExecutionStatus,
+              last_execution_at: agent.lastExecutionAt?.toISOString() ?? null,
+              total_executions: agent.executionCount,
+              created_at: agent.createdAt.toISOString(),
             })), null, 2);
 
           return NextResponse.json({
@@ -3510,29 +3506,20 @@ export async function POST(req: NextRequest) {
       // ── execute_agent ─────────────────────────────────────────────────────────
       if (toolName === "execute_agent") {
         const agentId = args.agent_id;
-        const input = args.input || {};
+        const input = args.input ?? {};
 
-        if (!agentId) {
+        if (typeof agentId !== "string" || !agentId) {
           return toolError(id, "INVALID_PARAMS", "agent_id is required.");
+        }
+        if (!input || typeof input !== "object" || Array.isArray(input)) {
+          return toolError(id, "INVALID_PARAMS", "input must be a JSON object.");
         }
 
         try {
-          const agent = await prisma.workflow.findUnique({
-            where: { id: agentId, userId: caller.userId },
-          });
-
-          if (!agent) {
-            return toolError(id, "NOT_FOUND", `Agent '${agentId}' not found.`);
-          }
-
-          const run = await prisma.workflowRun.create({
-            data: {
-              workflowId: agent.id,
-              initiatedBy: caller.userId,
-              status: "running",
-              input: JSON.stringify(input),
-              startedAt: new Date(),
-            },
+          const execution = await startExecution({
+            agentId,
+            userId: caller.userId,
+            input: input as Record<string, unknown>,
           });
 
           return NextResponse.json({
@@ -3542,10 +3529,10 @@ export async function POST(req: NextRequest) {
               content: [{
                 type: "text",
                 text: JSON.stringify({
-                  execution_id: run.id,
+                  execution_id: execution.id,
                   agent_id: agentId,
-                  status: "running",
-                  started_at: run.startedAt?.toISOString(),
+                  status: execution.status,
+                  started_at: execution.startedAt.toISOString(),
                 }, null, 2),
               }],
             },
@@ -3560,21 +3547,12 @@ export async function POST(req: NextRequest) {
       if (toolName === "get_agent_status") {
         const executionId = args.execution_id;
 
-        if (!executionId) {
+        if (typeof executionId !== "string" || !executionId) {
           return toolError(id, "INVALID_PARAMS", "execution_id is required.");
         }
 
         try {
-          const run = await prisma.workflowRun.findUnique({
-            where: { id: executionId },
-            include: {
-              workflow: { select: { name: true, userId: true } },
-            },
-          });
-
-          if (!run || run.workflow.userId !== caller.userId) {
-            return toolError(id, "NOT_FOUND", `Execution '${executionId}' not found.`);
-          }
+          const execution = await getExecutionStatus(executionId, caller.userId);
 
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -3583,17 +3561,22 @@ export async function POST(req: NextRequest) {
               content: [{
                 type: "text",
                 text: JSON.stringify({
-                  execution_id: run.id,
-                  agent_name: run.workflow.name,
-                  status: run.status,
-                  started_at: run.startedAt?.toISOString(),
-                  finished_at: run.finishedAt?.toISOString(),
-                  error: run.error,
+                  execution_id: execution.id,
+                  agent_seat_code: execution.agentSeatCode,
+                  skill_name: execution.skillName,
+                  status: execution.status,
+                  started_at: execution.startedAt.toISOString(),
+                  finished_at: execution.completedAt?.toISOString() ?? null,
+                  paused_reason: execution.pausedReason?.slice(0, 160) ?? null,
+                  metadata: sanitizeAgentExecutionMetadata(execution.metadata),
                 }, null, 2),
               }],
             },
           });
         } catch (error) {
+          if (error instanceof AgentCoordinatorError && error.code === "EXECUTION_NOT_FOUND") {
+            return toolError(id, error.code, error.message, 404);
+          }
           console.error("[mcp] get_agent_status failed", error);
           return toolError(id, "STATUS_CHECK_FAILED", "Failed to get agent status.", 500, requestId);
         }
@@ -3602,24 +3585,14 @@ export async function POST(req: NextRequest) {
       // ── get_agent_logs ────────────────────────────────────────────────────────
       if (toolName === "get_agent_logs") {
         const executionId = args.execution_id;
+        const includeFullOutput = args.include_full_output === true;
 
-        if (!executionId) {
+        if (typeof executionId !== "string" || !executionId) {
           return toolError(id, "INVALID_PARAMS", "execution_id is required.");
         }
 
         try {
-          const run = await prisma.workflowRun.findUnique({
-            where: { id: executionId },
-            include: {
-              workflow: { select: { userId: true } },
-            },
-          });
-
-          if (!run || run.workflow.userId !== caller.userId) {
-            return toolError(id, "NOT_FOUND", `Execution '${executionId}' not found.`);
-          }
-
-          const logs = run.output ? JSON.parse(run.output) : { message: "No logs available yet." };
+          const execution = await getExecutionStatus(executionId, caller.userId);
 
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -3627,39 +3600,39 @@ export async function POST(req: NextRequest) {
             result: {
               content: [{
                 type: "text",
-                text: JSON.stringify({ execution_id: executionId, logs }, null, 2),
+                text: JSON.stringify({
+                  execution_id: executionId,
+                  logs: sanitizeAgentExecutionLogs(execution.logs),
+                  output_available: execution.output !== null,
+                  ...(includeFullOutput ? { output: execution.output } : {}),
+                  metadata: sanitizeAgentExecutionMetadata(execution.metadata),
+                }, null, 2),
               }],
             },
           });
         } catch (error) {
+          if (error instanceof AgentCoordinatorError && error.code === "EXECUTION_NOT_FOUND") {
+            return toolError(id, error.code, error.message, 404);
+          }
           console.error("[mcp] get_agent_logs failed", error);
           return toolError(id, "LOGS_FETCH_FAILED", "Failed to get agent logs.", 500, requestId);
         }
       }
 
       // ── pause_agent ───────────────────────────────────────────────────────────
-      // Schema uses execution_id (the active run to pause). Support agent_id as fallback.
       if (toolName === "pause_agent") {
-        const executionId = args.execution_id || args.agent_id;
+        const executionId = args.execution_id;
 
-        if (!executionId) {
+        if (typeof executionId !== "string" || !executionId) {
           return toolError(id, "INVALID_PARAMS", "execution_id is required.");
         }
 
         try {
-          const run = await prisma.workflowRun.findUnique({
-            where: { id: executionId },
-            include: { workflow: { select: { userId: true, name: true } } },
-          });
-
-          if (!run || run.workflow.userId !== caller.userId) {
-            return toolError(id, "NOT_FOUND", `Execution '${executionId}' not found.`);
-          }
-
-          await prisma.workflowRun.update({
-            where: { id: executionId },
-            data: { status: "cancelled", error: args.reason || "Paused via MCP tool call." },
-          });
+          const execution = await pauseExecution(
+            executionId,
+            caller.userId,
+            typeof args.reason === "string" ? args.reason : undefined,
+          );
 
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -3667,39 +3640,35 @@ export async function POST(req: NextRequest) {
             result: {
               content: [{
                 type: "text",
-                text: JSON.stringify({ execution_id: executionId, status: "paused", agent: run.workflow.name }, null, 2),
+                text: JSON.stringify({
+                  execution_id: execution.id,
+                  agent_id: execution.agentId,
+                  status: execution.status,
+                  pause_effective_after: "current_model_provider_call",
+                }, null, 2),
               }],
             },
           });
         } catch (error) {
+          if (error instanceof AgentCoordinatorError) {
+            const status = error.code === "EXECUTION_NOT_FOUND" ? 404 : 409;
+            return toolError(id, error.code, error.message, status);
+          }
           console.error("[mcp] pause_agent failed", error);
           return toolError(id, "PAUSE_FAILED", "Failed to pause agent execution.", 500, requestId);
         }
       }
 
       // ── resume_agent ──────────────────────────────────────────────────────────
-      // Schema uses execution_id. Support agent_id as fallback.
       if (toolName === "resume_agent") {
-        const executionId = args.execution_id || args.agent_id;
+        const executionId = args.execution_id;
 
-        if (!executionId) {
+        if (typeof executionId !== "string" || !executionId) {
           return toolError(id, "INVALID_PARAMS", "execution_id is required.");
         }
 
         try {
-          const run = await prisma.workflowRun.findUnique({
-            where: { id: executionId },
-            include: { workflow: { select: { userId: true, name: true } } },
-          });
-
-          if (!run || run.workflow.userId !== caller.userId) {
-            return toolError(id, "NOT_FOUND", `Execution '${executionId}' not found.`);
-          }
-
-          await prisma.workflowRun.update({
-            where: { id: executionId },
-            data: { status: "queued", error: null },
-          });
+          const execution = await resumeExecution(executionId, caller.userId);
 
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -3707,39 +3676,39 @@ export async function POST(req: NextRequest) {
             result: {
               content: [{
                 type: "text",
-                text: JSON.stringify({ execution_id: executionId, status: "queued", agent: run.workflow.name }, null, 2),
+                text: JSON.stringify({
+                  execution_id: execution.id,
+                  status: execution.status,
+                  restart_mode: "original_input",
+                  checkpoint_restored: false,
+                }, null, 2),
               }],
             },
           });
         } catch (error) {
+          if (error instanceof AgentCoordinatorError) {
+            const status = error.code === "EXECUTION_NOT_FOUND" ? 404 : 409;
+            return toolError(id, error.code, error.message, status);
+          }
           console.error("[mcp] resume_agent failed", error);
           return toolError(id, "RESUME_FAILED", "Failed to resume agent execution.", 500, requestId);
         }
       }
 
       // ── terminate_agent ───────────────────────────────────────────────────────
-      // Schema uses execution_id. Support agent_id as fallback.
       if (toolName === "terminate_agent") {
-        const executionId = args.execution_id || args.agent_id;
+        const executionId = args.execution_id;
 
-        if (!executionId) {
+        if (typeof executionId !== "string" || !executionId) {
           return toolError(id, "INVALID_PARAMS", "execution_id is required.");
         }
 
         try {
-          const run = await prisma.workflowRun.findUnique({
-            where: { id: executionId },
-            include: { workflow: { select: { userId: true, name: true } } },
-          });
-
-          if (!run || run.workflow.userId !== caller.userId) {
-            return toolError(id, "NOT_FOUND", `Execution '${executionId}' not found.`);
-          }
-
-          await prisma.workflowRun.update({
-            where: { id: executionId },
-            data: { status: "cancelled", error: args.reason || "Terminated via MCP tool call.", finishedAt: new Date() },
-          });
+          const execution = await terminateExecution(
+            executionId,
+            caller.userId,
+            typeof args.reason === "string" ? args.reason : undefined,
+          );
 
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -3747,11 +3716,15 @@ export async function POST(req: NextRequest) {
             result: {
               content: [{
                 type: "text",
-                text: JSON.stringify({ execution_id: executionId, status: "terminated", agent: run.workflow.name }, null, 2),
+                text: JSON.stringify({ execution_id: execution.id, status: execution.status }, null, 2),
               }],
             },
           });
         } catch (error) {
+          if (error instanceof AgentCoordinatorError) {
+            const status = error.code === "EXECUTION_NOT_FOUND" ? 404 : 409;
+            return toolError(id, error.code, error.message, status);
+          }
           console.error("[mcp] terminate_agent failed", error);
           return toolError(id, "TERMINATE_FAILED", "Failed to terminate agent execution.", 500, requestId);
         }

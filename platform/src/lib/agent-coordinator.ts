@@ -11,6 +11,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
+import { isAgentPauseAcknowledged } from "@/lib/agent-execution-lifecycle";
+import { Prisma } from "@prisma/client";
 import type { AgentSeat, AgentExecution } from "@prisma/client";
 
 export class AgentCoordinatorError extends Error {
@@ -189,7 +191,7 @@ export async function startExecution(
   const existingExecution = await prisma.agentExecution.findFirst({
     where: {
       agentId: params.agentId,
-      status: { in: ["pending", "running"] },
+      status: { in: ["pending", "running", "paused"] },
     },
   });
 
@@ -364,18 +366,26 @@ export async function pauseExecution(
     );
   }
 
-  return await prisma.agentExecution.update({
-    where: { id: executionId },
+  const changed = await prisma.agentExecution.updateMany({
+    where: { id: executionId, status: "running" },
     data: {
       status: "paused",
       pausedReason: reason || "User-initiated pause",
+      metadata: {
+        ...(execution.metadata as Record<string, unknown> | null || {}),
+        pauseRequestedAt: new Date().toISOString(),
+      } as any,
     },
   });
+  if (!changed.count) {
+    throw new AgentCoordinatorError("Execution changed state before the pause request was applied.", "INVALID_EXECUTION_STATUS");
+  }
+  return await prisma.agentExecution.findUniqueOrThrow({ where: { id: executionId } });
 }
 
 /**
- * Resume a paused execution.
- * Changes status back to "running" - the executor will continue processing.
+ * Restart a paused execution from its original input.
+ * No per-provider checkpoint exists, so completed model work may be repeated.
  */
 export async function resumeExecution(
   executionId: string,
@@ -385,7 +395,7 @@ export async function resumeExecution(
     where: { id: executionId },
     include: {
       agent: {
-        select: { userId: true },
+        select: { id: true, userId: true, skillName: true, config: true },
       },
     },
   });
@@ -404,13 +414,59 @@ export async function resumeExecution(
     );
   }
 
-  return await prisma.agentExecution.update({
-    where: { id: executionId },
+  const metadata = execution.metadata && typeof execution.metadata === "object" && !Array.isArray(execution.metadata)
+    ? execution.metadata as Record<string, unknown>
+    : {};
+  if (!isAgentPauseAcknowledged(execution.status, metadata)) {
+    throw new AgentCoordinatorError(
+      "The worker has not confirmed that this execution is paused yet. Check status again before restarting it.",
+      "PAUSE_NOT_ACKNOWLEDGED"
+    );
+  }
+  const resumeMetadata = { ...metadata };
+  delete resumeMetadata.pauseAcknowledgedAt;
+
+  const changed = await prisma.agentExecution.updateMany({
+    where: { id: executionId, status: "paused" },
     data: {
-      status: "running",
+      status: "pending",
       pausedReason: null,
+      completedAt: null,
+      output: Prisma.DbNull,
+      metadata: {
+        ...resumeMetadata,
+        resumeRequestedAt: new Date().toISOString(),
+      } as any,
     },
   });
+  if (!changed.count) {
+    throw new AgentCoordinatorError("Execution changed state before the restart was queued.", "INVALID_EXECUTION_STATUS");
+  }
+
+  try {
+    await inngest.send({
+      name: "agent/execution.start",
+      data: {
+        executionId: execution.id,
+        agentSeatId: execution.agent.id,
+        skillName: execution.agent.skillName,
+        input: (execution.input as Record<string, unknown> | null) ?? {},
+        config: (execution.agent.config as Record<string, unknown> | null) ?? {},
+      },
+    });
+  } catch {
+    await prisma.agentExecution.updateMany({
+      where: { id: executionId, status: "pending" },
+      data: {
+        status: "paused",
+        pausedReason: "Restart could not be queued. Retry after the worker connection recovers.",
+        metadata: metadata as any,
+      },
+    });
+    throw new AgentCoordinatorError("The paused execution could not be queued for restart.", "JOB_DISPATCH_FAILED");
+  }
+
+  return await prisma.agentExecution.findUniqueOrThrow({ where: { id: executionId } });
 }
 
 /**
@@ -446,8 +502,8 @@ export async function terminateExecution(
     );
   }
 
-  return await prisma.agentExecution.update({
-    where: { id: executionId },
+  const changed = await prisma.agentExecution.updateMany({
+    where: { id: executionId, status: { in: ["pending", "running", "paused"] } },
     data: {
       status: "terminated",
       completedAt: new Date(),
@@ -457,4 +513,17 @@ export async function terminateExecution(
       } as any,
     },
   });
+  if (!changed.count) {
+    throw new AgentCoordinatorError("Execution changed state before termination was applied.", "INVALID_EXECUTION_STATUS");
+  }
+
+  try {
+    await inngest.send({ name: "agent/execution.cancel", data: { executionId } });
+  } catch {
+    // The persisted terminal state remains authoritative. The worker also checks
+    // it after the provider call, so a missed event cannot overwrite termination.
+    console.error(`[Agent Coordinator] Cancellation event could not be sent for execution ${executionId}.`);
+  }
+
+  return await prisma.agentExecution.findUniqueOrThrow({ where: { id: executionId } });
 }

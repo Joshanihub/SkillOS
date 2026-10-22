@@ -21,6 +21,7 @@ live. Features fail closed when their corresponding entries are absent.
 | Evidence-backed web research | Tavily | `TAVILY_API_KEY` | MCP `research_query` returns real evidence for a test question |
 | Photo analysis and voice transcription | OpenAI | `OPENAI_API_KEY`, optional `OPENAI_VISION_MODEL` | One private photo and one short voice note reach `ready` |
 | Skill Studio extraction and workflow model steps | OpenAI, Anthropic, Gemini, Mistral, or OpenRouter | At least one provider key with available quota | A manually approved test run completes without a simulated response |
+| Agent-seat execution | Inngest and Anthropic | Production Inngest event/signing keys and `ANTHROPIC_API_KEY` | Create an owner-scoped agent seat, dispatch one run, verify terminal status and output; pause takes effect after the current provider call, and resume restarts from original input because no checkpoint is stored |
 | Durable workflow execution | Inngest | production event key/signing configuration and sufficient plan limits | A queued run reaches a terminal state once, with no duplicate execution |
 | Billing | Stripe | `BILLING_ENABLED=true`, Stripe secret/webhook keys, price IDs | Checkout, webhook, and customer portal succeed in Stripe test mode before live mode |
 | Billing | Paystack | Live secret key, currency, and matching plan codes plus minor-unit amounts | A test payment is independently verified before `PAYSTACK_BILLING_ENABLED=true` |

@@ -2,8 +2,8 @@
  * SkillOS Agent Executor
  *
  * Runtime engine for executing AI agents with skills from the registry.
- * Handles skill loading, model invocation, streaming output, pause/resume signals,
- * and error recovery.
+ * Handles skill loading, one model invocation, pause/termination checks, and
+ * error recovery. Execution output is stored when the provider call completes.
  *
  * This module is called by Inngest background jobs for long-running executions.
  */
@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
 import { AnthropicAdapter } from "@/lib/adapters/anthropic";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
+import { AGENT_EXECUTION_CLAIMABLE_STATUSES } from "@/lib/agent-execution-lifecycle";
 
 export class AgentExecutionError extends Error {
   constructor(
@@ -22,7 +23,6 @@ export class AgentExecutionError extends Error {
     this.name = "AgentExecutionError";
   }
 }
-
 export interface ExecuteAgentWorkflowParams {
   executionId: string;
   agentSeatId: string;
@@ -36,6 +36,21 @@ interface ExecutionLog {
   level: "info" | "warn" | "error" | "debug";
   message: string;
   metadata?: Record<string, unknown>;
+}
+
+function safeExecutionErrorMessage(errorCode: string): string {
+  switch (errorCode) {
+    case "SKILL_NOT_FOUND":
+      return "The assigned skill is not available in the registry.";
+    case "SKILL_INVALID":
+      return "The assigned skill artifact could not be loaded.";
+    case "MODEL_PROVIDER_NOT_CONFIGURED":
+      return "The Anthropic provider is not configured for agent execution.";
+    case "MODEL_INVOCATION_FAILED":
+      return "The model provider call failed. Check provider availability and configuration before retrying.";
+    default:
+      return "Agent execution failed. Review platform logs for the failure.";
+  }
 }
 
 /**
@@ -82,30 +97,6 @@ async function checkExecutionStatus(executionId: string): Promise<string> {
 }
 
 /**
- * Update execution status and optionally set completion time.
- */
-async function updateExecutionStatus(
-  executionId: string,
-  status: string,
-  metadata?: Record<string, unknown>
-): Promise<void> {
-  const updates: any = { status };
-
-  if (metadata) {
-    updates.metadata = metadata;
-  }
-
-  if (["success", "failed", "terminated"].includes(status)) {
-    updates.completedAt = new Date();
-  }
-
-  await prisma.agentExecution.update({
-    where: { id: executionId },
-    data: updates,
-  });
-}
-
-/**
  * Main agent workflow executor.
  * Loads skill, invokes model, streams output, handles pause/resume.
  */
@@ -115,14 +106,17 @@ export async function executeAgentWorkflow(
   const { executionId, agentSeatId, skillName, input, config } = params;
 
   try {
+    const claimed = await prisma.agentExecution.updateMany({
+      where: { id: executionId, status: { in: [...AGENT_EXECUTION_CLAIMABLE_STATUSES] } },
+      data: { status: "running", pausedReason: null, completedAt: null },
+    });
+    if (claimed.count === 0) return;
+
     await addLog(executionId, "info", "Execution starting", {
       agentSeatId,
       skillName,
       inputKeys: Object.keys(input),
     });
-
-    // Update status to running
-    await updateExecutionStatus(executionId, "running");
 
     // ── Step 1: Load skill from registry ────────────────────────────────────
     await addLog(executionId, "info", `Loading skill: ${skillName}`);
@@ -228,8 +222,8 @@ export async function executeAgentWorkflow(
         };
       }
 
-      await prisma.agentExecution.update({
-        where: { id: executionId },
+      const completed = await prisma.agentExecution.updateMany({
+        where: { id: executionId, status: "running" },
         data: {
           output: structuredOutput as any,
           status: "success",
@@ -241,86 +235,51 @@ export async function executeAgentWorkflow(
           } as any,
         },
       });
+      if (completed.count === 0) {
+        // Pause or termination won the race with completion. Keep that state.
+        return;
+      }
 
       await addLog(executionId, "info", "Execution completed successfully");
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Unknown model error";
-      await addLog(executionId, "error", `Model invocation failed: ${errorMessage}`, {
+      await addLog(executionId, "error", "Model invocation failed.", {
+        errorCode: "MODEL_INVOCATION_FAILED",
         errorType: error instanceof Error ? error.constructor.name : "Unknown",
       });
 
       throw new AgentExecutionError(
-        `Model invocation failed: ${errorMessage}`,
+        safeExecutionErrorMessage("MODEL_INVOCATION_FAILED"),
         "MODEL_INVOCATION_FAILED"
       );
     }
   } catch (error) {
-    // Handle execution errors
-    const errorMessage =
-      error instanceof Error ? error.message : "Unknown execution error";
     const errorCode =
       error instanceof AgentExecutionError ? error.code : "EXECUTION_FAILED";
+    const safeErrorMessage = safeExecutionErrorMessage(errorCode);
 
-    await addLog(executionId, "error", `Execution failed: ${errorMessage}`, {
+    await addLog(executionId, "error", "Execution failed.", {
       errorCode,
       errorType: error instanceof Error ? error.constructor.name : "Unknown",
     });
 
-    await prisma.agentExecution.update({
-      where: { id: executionId },
+    const failed = await prisma.agentExecution.updateMany({
+      where: { id: executionId, status: "running" },
       data: {
         status: "failed",
         completedAt: new Date(),
         metadata: {
-          error: errorMessage,
+          error: safeErrorMessage,
           errorCode,
-          stackTrace:
-            error instanceof Error ? error.stack?.split("\n").slice(0, 5) : undefined,
         },
       },
     });
 
+    if (failed.count === 0) {
+      const latestStatus = await checkExecutionStatus(executionId);
+      if (latestStatus === "paused" || latestStatus === "terminated") return;
+    }
+
     // Re-throw for Inngest retry logic
     throw error;
   }
-}
-
-/**
- * Resume a paused execution.
- * Currently re-invokes from scratch; TODO: add checkpoint/resume support.
- */
-export async function resumeAgentExecution(executionId: string): Promise<void> {
-  const execution = await prisma.agentExecution.findUnique({
-    where: { id: executionId },
-    include: {
-      agent: {
-        select: {
-          id: true,
-          skillName: true,
-          config: true,
-        },
-      },
-    },
-  });
-
-  if (!execution) {
-    throw new AgentExecutionError("Execution not found", "EXECUTION_NOT_FOUND");
-  }
-
-  if (execution.status !== "paused") {
-    throw new AgentExecutionError(
-      `Cannot resume execution with status: ${execution.status}`,
-      "INVALID_STATUS"
-    );
-  }
-
-  // Re-invoke the workflow
-  await executeAgentWorkflow({
-    executionId: execution.id,
-    agentSeatId: execution.agent.id,
-    skillName: execution.agent.skillName,
-    input: (execution.input as Record<string, unknown>) || {},
-    config: (execution.agent.config as Record<string, unknown>) || {},
-  });
 }

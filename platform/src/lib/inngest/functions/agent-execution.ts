@@ -8,6 +8,7 @@
 
 import { inngest } from "@/lib/inngest/client";
 import { executeAgentWorkflow } from "@/lib/agent-executor";
+import { isAgentExecutionClaimable } from "@/lib/agent-execution-lifecycle";
 import { prisma } from "@/lib/prisma";
 
 export const agentExecutionJob = inngest.createFunction(
@@ -32,8 +33,8 @@ export const agentExecutionJob = inngest.createFunction(
       select: { status: true },
     });
 
-    if (execution?.status === "terminated") {
-      return { status: "cancelled", message: "Execution was terminated before starting" };
+    if (!execution || !isAgentExecutionClaimable(execution.status)) {
+      return { status: execution?.status ?? "not_found", skipped: true };
     }
 
     // Execute the agent workflow with step wrapping for durability
@@ -48,10 +49,24 @@ export const agentExecutionJob = inngest.createFunction(
     });
 
     // Get final status
-    const finalExecution = await prisma.agentExecution.findUnique({
+    let finalExecution = await prisma.agentExecution.findUnique({
       where: { id: executionId },
-      select: { status: true, output: true },
+      select: { status: true, output: true, metadata: true },
     });
+
+    if (finalExecution?.status === "paused") {
+      const metadata = finalExecution.metadata && typeof finalExecution.metadata === "object" && !Array.isArray(finalExecution.metadata)
+        ? finalExecution.metadata as Record<string, unknown>
+        : {};
+      await prisma.agentExecution.updateMany({
+        where: { id: executionId, status: "paused" },
+        data: { metadata: { ...metadata, pauseAcknowledgedAt: new Date().toISOString() } as any },
+      });
+      finalExecution = await prisma.agentExecution.findUnique({
+        where: { id: executionId },
+        select: { status: true, output: true, metadata: true },
+      });
+    }
 
     return {
       executionId,
