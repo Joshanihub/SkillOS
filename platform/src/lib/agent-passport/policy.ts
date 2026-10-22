@@ -9,6 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { verifyPassport, hasCapability, isResourceInScope, requiresApproval } from './verify';
 import { generateSecureId, sha256, signJWT } from './crypto';
 import { isKillSwitchActive } from './kill-switch';
+import { isIpInRange, isWithinTimeWindow } from './constraints';
 import type {
   AuthorizationRequest,
   AuthorizationResponse,
@@ -224,10 +225,7 @@ async function evaluateConstraints(
       return { allowed: false, reason: 'IP address required but not provided' };
     }
 
-    const ipAllowed = constraints.allowedIpRanges.some(range => {
-      // Simplified check - full implementation would use CIDR matching
-      return context.requestIp === range || range === '0.0.0.0/0';
-    });
+    const ipAllowed = constraints.allowedIpRanges.some(range => isIpInRange(context.requestIp!, range));
 
     if (!ipAllowed) {
       return { allowed: false, reason: 'Request IP not in allowed ranges' };
@@ -291,39 +289,6 @@ async function evaluateConstraints(
 /**
  * Check if time is within allowed window
  */
-function isWithinTimeWindow(
-  now: Date,
-  window: { startTime: string; endTime: string },
-  timezone: string
-): boolean {
-  try {
-    const timeStr = now.toLocaleTimeString('en-US', {
-      timeZone: timezone,
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    const [hours, minutes] = timeStr.split(':').map(Number);
-    const currentMinutes = hours * 60 + minutes;
-
-    const [startHours, startMinutes] = window.startTime.split(':').map(Number);
-    const startTotalMinutes = startHours * 60 + startMinutes;
-
-    const [endHours, endMinutes] = window.endTime.split(':').map(Number);
-    const endTotalMinutes = endHours * 60 + endMinutes;
-
-    // Handle overnight windows
-    if (endTotalMinutes < startTotalMinutes) {
-      return currentMinutes >= startTotalMinutes || currentMinutes <= endTotalMinutes;
-    }
-
-    return currentMinutes >= startTotalMinutes && currentMinutes <= endTotalMinutes;
-  } catch {
-    return true; // Fail open for time window errors
-  }
-}
-
 /**
  * Calculate total spent amount for passport
  */

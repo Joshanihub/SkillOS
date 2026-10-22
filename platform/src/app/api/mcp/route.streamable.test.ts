@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { NextRequest } from "next/server";
+import { prisma } from "../../../lib/prisma";
+import { POST, GET } from "./route";
+
+test("/api/mcp completes a Streamable HTTP handshake and tools/list with the MCP SDK", async () => {
+  const endpoint = new URL("https://skillos.example/api/mcp");
+  const transport = new StreamableHTTPClientTransport(endpoint, {
+    fetch: async (input, init) => {
+      const request = new NextRequest(input, {
+        method: init?.method,
+        headers: init?.headers,
+        body: init?.body,
+        signal: init?.signal ?? undefined,
+      });
+      return request.method === "GET" ? GET(request) : POST(request);
+    },
+  });
+  const client = new Client({ name: "workflow-transport-test", version: "1.0.0" }, { capabilities: {} });
+
+  try {
+    await client.connect(transport);
+    const result = await client.listTools();
+    assert.ok(result.tools.some((tool) => tool.name === "activate_skill"));
+
+    const optionalEventStream = await GET(new NextRequest(endpoint, {
+      method: "GET",
+      headers: { Accept: "text/event-stream" },
+    }));
+    assert.equal(optionalEventStream.status, 405);
+    assert.equal(optionalEventStream.headers.get("allow"), "POST");
+  } finally {
+    await transport.close();
+  }
+});
+
+test("workflow authorization rejects another tenant and skills outside the workflow", async () => {
+  const originalAuthSecret = process.env.AUTH_SECRET;
+  const originalPublicUrl = process.env.NEXT_PUBLIC_URL;
+  const originalNextAuthSecret = process.env.NEXTAUTH_SECRET;
+  process.env.AUTH_SECRET = "workflow-mcp-route-test-secret-with-at-least-32-bytes";
+  process.env.NEXT_PUBLIC_URL = "https://skillos.example";
+
+  type TestLookupDelegate = { findUnique: (...args: unknown[]) => Promise<unknown> };
+  const workflowRunDelegate = prisma.workflowRun as unknown as TestLookupDelegate;
+  const userDelegate = prisma.user as unknown as TestLookupDelegate;
+  const originalRunLookup = workflowRunDelegate.findUnique;
+  const originalUserLookup = userDelegate.findUnique;
+  let workflowOwnerId = "owner-a";
+  let userLookupCount = 0;
+  workflowRunDelegate.findUnique = async (..._args: unknown[]) => ({
+    status: "running",
+    workflow: { id: "workflow-a", userId: workflowOwnerId },
+  });
+  userDelegate.findUnique = async (..._args: unknown[]) => {
+    userLookupCount += 1;
+    return {
+      role: "user",
+      accountStatus: "active",
+      platformOwnership: null,
+      founderSubscriptionSelection: null,
+      subscription: null,
+      accessOverrides: [],
+    };
+  };
+
+  try {
+    const { createWorkflowMcpToken } = await import("../../../lib/workflow-mcp-auth");
+    const token = await createWorkflowMcpToken({
+      userId: "owner-a",
+      workflowId: "workflow-a",
+      runId: "run-a",
+      allowedSkillNames: ["software_architect"],
+    });
+
+    const callTool = async (name: string, arguments_: Record<string, unknown>) => POST(new NextRequest("https://skillos.example/api/mcp", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2025-03-26",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "workflow-auth-test",
+        method: "tools/call",
+        params: { name, arguments: arguments_ },
+      }),
+    }));
+
+    const unrelatedToolResponse = await callTool("workflow_list", {});
+    const unrelatedToolBody = await unrelatedToolResponse.json();
+    assert.equal(unrelatedToolResponse.status, 200);
+    assert.match(unrelatedToolBody.error.message, /permits only activation/i);
+
+    const unrelatedSkillResponse = await callTool("activate_skill", { skill_name: "admin_publish" });
+    const unrelatedSkillBody = await unrelatedSkillResponse.json();
+    assert.equal(unrelatedSkillResponse.status, 200);
+    assert.match(unrelatedSkillBody.error.message, /skill in the active workflow/i);
+
+    workflowOwnerId = "owner-b";
+    const crossTenantResponse = await callTool("activate_skill", { skill_name: "software_architect" });
+    const crossTenantBody = await crossTenantResponse.json();
+    assert.equal(crossTenantResponse.status, 401);
+    assert.equal(crossTenantBody.result.isError, true);
+    assert.equal(crossTenantBody.result.error.code, "AUTH_REQUIRED");
+  } finally {
+    workflowRunDelegate.findUnique = originalRunLookup;
+    userDelegate.findUnique = originalUserLookup;
+    if (originalAuthSecret === undefined) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = originalAuthSecret;
+    if (originalNextAuthSecret === undefined) delete process.env.NEXTAUTH_SECRET;
+    else process.env.NEXTAUTH_SECRET = originalNextAuthSecret;
+    if (originalPublicUrl === undefined) delete process.env.NEXT_PUBLIC_URL;
+    else process.env.NEXT_PUBLIC_URL = originalPublicUrl;
+  }
+
+  assert.ok(userLookupCount >= 1);
+});

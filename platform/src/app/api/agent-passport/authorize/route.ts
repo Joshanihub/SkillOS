@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorize } from "@/lib/agent-passport/policy";
 import type { AuthorizationRequest } from "@/lib/agent-passport/types";
+import { getTrustedRequestIp } from "@/lib/agent-passport/constraints";
 
 export const dynamic = "force-dynamic";
 
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   };
 
   const policyContext = {
-    requestIp: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? undefined,
+    requestIp: getTrustedRequestIp(request.headers),
     userAgent: request.headers.get("user-agent") ?? undefined,
     timestamp: new Date(),
   };

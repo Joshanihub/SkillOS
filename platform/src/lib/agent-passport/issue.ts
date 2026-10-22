@@ -18,6 +18,7 @@ import type {
 import type { Ed25519KeyPair } from '@prisma/client';
 import { verifyPassport, hasCapability, isResourceInScope } from './verify';
 import type { PublicKeyLookup, RevocationCheck } from './verify';
+import { isIpRangeSubset } from './constraints';
 
 /**
  * Issue a new Agent Passport
@@ -404,24 +405,6 @@ function mergeConstraints(
   }
 
   return merged;
-}
-
-/**
- * Check if child IP range is subset of parent range
- * 
- * Simplified check - full CIDR math would require ip-address library
- * For now, require exact match or parent is superset
- */
-function isIpRangeSubset(child: string, parent: string): boolean {
-  // Exact match
-  if (child === parent) return true;
-
-  // Parent allows all
-  if (parent === '0.0.0.0/0' || parent === '::/0') return true;
-
-  // TODO: Implement proper CIDR subset checking
-  // For MVP, require exact match
-  return false;
 }
 
 /**

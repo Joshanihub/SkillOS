@@ -1,11 +1,11 @@
 /**
  * SkillOS Labs Inc Platform — Workflow Execution Engine
  *
- * Connects to the SkillOS Labs Inc MCP Runtime over HTTP/SSE (not stdio) and
+ * Connects to the SkillOS Labs Inc MCP endpoint over Streamable HTTP and
  * sequentially executes the skills defined in a workflow definition.
  *
- * Architecture (Railway two-service):
- *   platform ──HTTP/SSE──► mcp-runtime (MCP_SERVER_URL)
+ * Architecture (stateless Vercel endpoint):
+ *   workflow worker ──Streamable HTTP──► /api/mcp (MCP_SERVER_URL)
  *
  * Fail-fast contract:
  *   - Missing MCP_SERVER_URL → WorkflowExecutionError at client construction
@@ -20,13 +20,14 @@
 import "server-only";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { decryptConnectorConfig } from "./connector-crypto";
 import { prisma } from "./prisma";
 import type { ExecutorResult, WorkflowArtifact } from "./grounded-types";
 import { callLLM } from "./llm";
 import { matchesGitHubSignature } from "./workflow-signature";
 import { knowledgeLayer } from "./knowledge";
+import { createWorkflowMcpToken, isWorkflowMcpSigningKeyConfigured, type WorkflowMcpAuthorizationContext } from "./workflow-mcp-auth";
 
 // ─── Named Error Class ──────────────────────────────────────────────────────────
 
@@ -44,7 +45,14 @@ if (!process.env.MCP_SERVER_URL) {
   console.error(
     "[SkillOS Labs Inc Executor] WARNING: MCP_SERVER_URL is not set.\n" +
     "  Workflow execution will fail when triggered.\n" +
-    "  Set MCP_SERVER_URL to the internal URL of the mcp-runtime service.\n"
+    "  Set MCP_SERVER_URL to the absolute HTTPS MCP endpoint ending in /api/mcp.\n"
+  );
+}
+if (!isWorkflowMcpSigningKeyConfigured()) {
+  console.error(
+    "[SkillOS Labs Inc Executor] WARNING: AUTH_SECRET or NEXTAUTH_SECRET is missing or too short.\n" +
+    "  Workflow execution will fail when triggered.\n" +
+    "  Configure a high-entropy Auth.js signing secret of at least 32 bytes.\n"
   );
 }
 if (!process.env.OPENAI_API_KEY) {
@@ -71,30 +79,79 @@ function approxTokens(text: string): number {
 
 // ─── MCP Client Factory ─────────────────────────────────────────────────────────
 
-function buildMcpClient(): { client: Client; transport: SSEClientTransport } {
-  const mcpUrl = process.env.MCP_SERVER_URL;
-  if (!mcpUrl) {
+function getWorkflowMcpEndpoint(): URL {
+  const configuredUrl = process.env.MCP_SERVER_URL;
+  if (!configuredUrl) {
     throw new WorkflowExecutionError(
       "MCP_SERVER_URL is not configured. " +
-      "Set it to the internal URL of the mcp-runtime Railway service (e.g. http://mcp-runtime:8080)."
+      "Set it to the absolute HTTPS MCP endpoint ending in /api/mcp."
     );
   }
 
-  const authToken = process.env.MCP_AUTH_TOKEN;
-  if (!authToken) {
+  let endpoint: URL;
+  try {
+    endpoint = new URL(configuredUrl);
+  } catch {
     throw new WorkflowExecutionError(
-      "MCP_AUTH_TOKEN is not configured. " +
-      "This token must match the one set on the mcp-runtime service."
+      "MCP_SERVER_URL must be an absolute URL ending in /api/mcp."
     );
   }
 
-  const transport = new SSEClientTransport(new URL(`${mcpUrl}/sse`), {
-    requestInit: {
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-      },
-    },
-  });
+  const isLocalHost = ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
+  if (endpoint.protocol !== "https:" && !(endpoint.protocol === "http:" && isLocalHost)) {
+    throw new WorkflowExecutionError("MCP_SERVER_URL must use HTTPS; plain HTTP is allowed only for localhost development.");
+  }
+
+  if (!isLocalHost) {
+    const applicationOrigin = new URL(process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz").origin;
+    if (endpoint.origin !== applicationOrigin) {
+      throw new WorkflowExecutionError("MCP_SERVER_URL must use the SkillOS application origin so workflow authorization tokens stay within the trusted service.");
+    }
+  }
+
+  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new WorkflowExecutionError("MCP_SERVER_URL must not contain credentials, a query string, or a fragment.");
+  }
+
+  endpoint.pathname = endpoint.pathname.replace(/\/+$/, "");
+  if (endpoint.pathname !== "/api/mcp") {
+    throw new WorkflowExecutionError("MCP_SERVER_URL must point directly to the /api/mcp endpoint.");
+  }
+
+  return endpoint;
+}
+
+function buildMcpClient(
+  authorizationContext: WorkflowMcpAuthorizationContext
+): { client: Client; transport: StreamableHTTPClientTransport } {
+  const endpoint = getWorkflowMcpEndpoint();
+  const authorizedFetch: typeof fetch = async (input, init) => {
+    const requestUrl = input instanceof Request
+      ? new URL(input.url)
+      : new URL(input instanceof URL ? input.href : input, endpoint);
+
+    if (
+      requestUrl.origin !== endpoint.origin ||
+      requestUrl.pathname !== endpoint.pathname ||
+      requestUrl.search ||
+      requestUrl.hash
+    ) {
+      throw new WorkflowExecutionError("The MCP transport attempted to contact an unexpected URL.");
+    }
+
+    const headers = new Headers(input instanceof Request ? input.headers : undefined);
+    new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
+    const token = await createWorkflowMcpToken(authorizationContext);
+    headers.set("Authorization", `Bearer ${token}`);
+
+    return fetch(input, {
+      ...init,
+      headers,
+      redirect: "error",
+    });
+  };
+
+  const transport = new StreamableHTTPClientTransport(endpoint, { fetch: authorizedFetch });
 
   const client = new Client(
     { name: "skillos-platform", version: "1.0.0" },
@@ -343,16 +400,16 @@ export async function executeWorkflowSkillStep(
 ): Promise<SkillStepExecutionResult> {
   const { workflowId, userId, workflowName, skillName, currentContext, cumulativeTokens } = params;
 
-  // If caller passes a pre-connected client, reuse it across all skill steps to avoid
-  // opening a new SSE connection per step (O(N) connections → O(1) per workflow run).
+  // If caller passes a pre-connected client, reuse the Streamable HTTP client across
+  // skill steps. Its fetch wrapper mints a fresh owner-scoped token per request.
   const ownConnection = !params.mcpClient;
   let mcpClient: Client;
-  let transport: SSEClientTransport | undefined;
+  let transport: StreamableHTTPClientTransport | undefined;
 
   if (params.mcpClient) {
     mcpClient = params.mcpClient;
   } else {
-    const built = buildMcpClient();
+    const built = buildMcpClient({ runId: params.runId, workflowId, userId, allowedSkillNames: [skillName] });
     mcpClient = built.client;
     transport = built.transport;
   }
@@ -362,27 +419,37 @@ export async function executeWorkflowSkillStep(
       await mcpClient.connect(transport);
     }
 
-    const [toolResult, groundingResult] = await Promise.allSettled([
-      mcpClient.callTool({
+    let toolResult;
+    try {
+      toolResult = await mcpClient.callTool({
         name: "activate_skill",
         arguments: { skill_name: skillName },
-      }),
-      knowledgeLayer.retrieveAndTag(
-        `${workflowName} ${skillName} ${currentContext.slice(0, 300)}`,
-        [],
-        { maxResults: 6 }
-      ),
-    ]);
-
-    if (toolResult.status === "rejected") {
+      });
+    } catch (error) {
       throw new WorkflowExecutionError(
-        `MCP tool call failed for skill '${skillName}': ${toolResult.reason instanceof Error ? toolResult.reason.message : toolResult.reason}`,
+        `MCP tool call failed for skill '${skillName}': ${error instanceof Error ? error.message : "unknown transport error"}`,
         { workflowId, step: skillName }
       );
     }
 
-    const systemContent = (toolResult.value.content as Array<{ type: string; text: string }>)
-      .find((c) => c.type === "text")?.text ?? "";
+    const toolResponse = toolResult as { content?: unknown; isError?: unknown };
+    const contentItems = Array.isArray(toolResponse.content)
+      ? toolResponse.content.filter((content): content is { type: string; text?: string } =>
+        typeof content === "object" && content !== null &&
+        "type" in content && typeof content.type === "string"
+      )
+      : [];
+    const systemContent = contentItems.find((content) => content.type === "text")?.text ?? "";
+
+    if (toolResponse.isError === true) {
+      const rejection = typeof systemContent === "string"
+        ? systemContent.slice(0, 240)
+        : "MCP server marked the tool result as an error.";
+      throw new WorkflowExecutionError(
+        `MCP rejected skill activation for '${skillName}': ${rejection}`,
+        { workflowId, step: skillName }
+      );
+    }
 
     if (!systemContent) {
       throw new WorkflowExecutionError(
@@ -390,6 +457,16 @@ export async function executeWorkflowSkillStep(
         { workflowId, step: skillName }
       );
     }
+
+    // Do not retrieve tenant knowledge or call the model unless skill activation was
+    // authorized and returned usable content.
+    const [groundingResult] = await Promise.allSettled([
+      knowledgeLayer.retrieveAndTag(
+        `${workflowName} ${skillName} ${currentContext.slice(0, 300)}`,
+        [],
+        { maxResults: 6 }
+      ),
+    ]);
 
     let groundedSystemContent = systemContent;
     if (groundingResult.status === "fulfilled" && groundingResult.value.items.length > 0) {
@@ -523,18 +600,19 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
   let currentContext = initialContext;
   let cumulativeTokens = 0;
 
-  // Open a single MCP connection and reuse it across all skill steps in this run.
-  // This reduces SSE handshake overhead from O(N skills) to O(1) per run.
+  // Open a single Streamable HTTP client and reuse it across all skill steps in this run.
+  // The transport fetch wrapper issues a new short-lived owner token for each request.
   let sharedMcpClient: Client | undefined;
-  let sharedTransport: SSEClientTransport | undefined;
+  let sharedTransport: StreamableHTTPClientTransport | undefined;
   try {
-    const built = buildMcpClient();
+    const built = buildMcpClient({ runId, workflowId, userId, allowedSkillNames: skillsToRun });
     sharedMcpClient = built.client;
     sharedTransport = built.transport;
     await sharedMcpClient.connect(sharedTransport);
   } catch (connErr) {
     const message = connErr instanceof Error ? connErr.message : "MCP connection failed.";
     console.error(`[SkillOS Labs Inc Executor] MCP connection failed for run=${runId}: ${message}\n`);
+    try { await sharedTransport?.close(); } catch { }
     await prisma.$transaction([
       prisma.workflowRun.update({ where: { id: runId }, data: { status: "failed", error: message, finishedAt: new Date() } }),
       prisma.workflowRunAttempt.update({ where: { runId_attempt: { runId, attempt } }, data: { status: "failed", error: message, finishedAt: new Date() } }),
