@@ -94,3 +94,56 @@ allowing an overage.
   Streamable HTTP protocol. Modern-only clients using `2026-07-28` are not
   verified by this implementation; do not describe all MCP client versions as
   compatible until the dual-era protocol path is implemented and tested.
+
+## Current release checkpoint
+
+**Status:** `INCONCLUSIVE` for production release
+
+**Owner:** Joshua Amani
+
+**As of:** 2026-10-22 11:23 UTC
+
+**Source:** local `codex/readiness-hardening` branch at `db1339c`, two commits
+ahead of `origin/codex/readiness-hardening`; not pushed or deployed.
+
+### Verified locally
+
+- `npm run test:all`: 531 Node tests passed, zero failed; SDK checks: 32 passed,
+  zero failed. The SDK activation happy path ran against the local Docker
+  database after the local registry sync.
+- `npm run lint` and `npx tsc --noEmit` passed.
+- The latest local registry sync created 54 canonical skill rows in the
+  loopback Docker database. No production database was modified.
+- MCP UI configuration examples and the browser's workflow/skill callers use
+  `/api/mcp`. The background workflow client now uses Streamable HTTP with a
+  short-lived workflow-owner token; local contract tests cover handshake,
+  tool listing, wrong-owner rejection, and skill-scope rejection.
+
+### Observed in production, without credentials
+
+At `2026-10-22T11:23:14.915Z`, `GET /api/health` returned `healthy`, with the
+database connected, registry available, and no degraded services. The public
+`GET /api/mcp` discovery response reported Streamable HTTP, 49 tools, zero
+skills, and protocol `2025-03-26`. `GET /api/skills` returned an empty array.
+These are anonymous discovery checks only; they do not verify activation,
+owner authorization, tenant isolation, or workflow execution.
+
+### Release blockers
+
+- Production skill rows have not been inspected directly. The empty public API
+  response does not prove that the database has no hidden or manually managed
+  rows. `sync:registry` performs creates and updates, can replace canonical
+  fields for matching skill names, preserves selected operational fields, and
+  does not delete rows. Inspect the target database before any production sync.
+- No authenticated production MCP call or negative cross-tenant authorization
+  check has been completed. `MCP_SERVER_URL` was not changed in this work. After
+  deploying the readiness branch, confirm it points to the same-origin
+  `/api/mcp`, then run the authenticated owner and cross-tenant checks before
+  claiming workflows are live. Changing this setting requires the builder's
+  explicit approval because workflow authorization tokens are sent to it.
+- Production Inngest, OAuth/account linking, billing-provider transactions,
+  founder entitlements, and third-party connectors still require their own
+  authenticated or provider-backed checks. Local tests do not certify them.
+- Durable assistant-feedback storage and agent checkpoint/resume remain
+  limited as described above; these must stay visibly unavailable or be
+  implemented and verified before relying on them operationally.
