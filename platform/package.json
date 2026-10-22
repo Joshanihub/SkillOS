@@ -55,7 +55,7 @@
     "changelog:auto": "tsx scripts/auto-changelog.ts",
     "docs:propose": "tsx scripts/documentation-propagation.ts",
     "docs:propose:check": "tsx scripts/documentation-propagation.ts --check",
-    "sync:registry": "tsx scripts/sync-registry.ts",
+    "sync:registry": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/with-local-database.ps1 sync-registry",
     "eval:cross-model": "tsx scripts/cross-model-eval.ts",
     "connect:claude": "npm run --prefix ../cli build && node ../cli/dist/index.js install --claude --with-connectors",
     "doctor:mcp": "node ../cli/dist/index.js doctor",

@@ -9,12 +9,12 @@ repository-owned commands rather than evaluating a caller-provided command.
 The URLs are scoped to the child process and never written to an environment file.
 
 .PARAMETER Task
-The repository-owned command to run: dev, build, migrate, seed, test-all, test-mcp, or verify.
+The repository-owned command to run: dev, build, migrate, seed, sync-registry, test-all, test-mcp, or verify.
 ##>
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet("dev", "build", "migrate", "seed", "test-all", "test-mcp", "verify")]
+  [ValidateSet("dev", "build", "migrate", "seed", "sync-registry", "test-all", "test-mcp", "verify")]
   [string]$Task
 )
 
@@ -36,6 +36,7 @@ switch ($Task) {
   }
   "migrate" { npx.cmd prisma migrate deploy }
   "seed" { npx.cmd prisma db seed }
+  "sync-registry" { npx.cmd tsx scripts/sync-registry.ts }
   "test-all" {
     $testFiles = Get-ChildItem -Path src -Recurse -Filter "*.test.ts" |
       Where-Object { $_.FullName -notlike "*\__tests__\sdk.test.ts" } |
