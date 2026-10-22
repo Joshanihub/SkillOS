@@ -121,8 +121,9 @@ function getWorkflowMcpEndpoint(): URL {
   return endpoint;
 }
 
-function buildMcpClient(
-  authorizationContext: WorkflowMcpAuthorizationContext
+export function buildWorkflowMcpClient(
+  authorizationContext: WorkflowMcpAuthorizationContext,
+  fetchImplementation: typeof fetch = fetch,
 ): { client: Client; transport: StreamableHTTPClientTransport } {
   const endpoint = getWorkflowMcpEndpoint();
   const authorizedFetch: typeof fetch = async (input, init) => {
@@ -144,7 +145,7 @@ function buildMcpClient(
     const token = await createWorkflowMcpToken(authorizationContext);
     headers.set("Authorization", `Bearer ${token}`);
 
-    return fetch(input, {
+    return fetchImplementation(input, {
       ...init,
       headers,
       redirect: "error",
@@ -409,7 +410,7 @@ export async function executeWorkflowSkillStep(
   if (params.mcpClient) {
     mcpClient = params.mcpClient;
   } else {
-    const built = buildMcpClient({ runId: params.runId, workflowId, userId, allowedSkillNames: [skillName] });
+    const built = buildWorkflowMcpClient({ runId: params.runId, workflowId, userId, allowedSkillNames: [skillName] });
     mcpClient = built.client;
     transport = built.transport;
   }
@@ -605,7 +606,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
   let sharedMcpClient: Client | undefined;
   let sharedTransport: StreamableHTTPClientTransport | undefined;
   try {
-    const built = buildMcpClient({ runId, workflowId, userId, allowedSkillNames: skillsToRun });
+    const built = buildWorkflowMcpClient({ runId, workflowId, userId, allowedSkillNames: skillsToRun });
     sharedMcpClient = built.client;
     sharedTransport = built.transport;
     await sharedMcpClient.connect(sharedTransport);

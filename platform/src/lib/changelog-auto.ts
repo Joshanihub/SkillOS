@@ -86,6 +86,7 @@ export function parseCommitMessage(hash: string, rawSubject: string, rawBody: st
   let type: ChangeType = "IMPROVEMENT";
   let affectedSections: string[] = [];
   let isBreaking = false;
+  let isSensitiveChange = false;
   let title = subject;
 
   if (match) {
@@ -95,6 +96,7 @@ export function parseCommitMessage(hash: string, rawSubject: string, rawBody: st
     const rawDesc = match[4];
 
     type = mapPrefixToChangeType(rawType);
+    isSensitiveChange = type === "SECURITY" || type === "GOVERNANCE";
     if (rawExclamation === "!" || rawBody.includes("BREAKING CHANGE:")) {
       isBreaking = true;
       type = "BREAKING";
@@ -117,6 +119,8 @@ export function parseCommitMessage(hash: string, rawSubject: string, rawBody: st
     if (/fix\b/i.test(subject)) type = "FIX";
     else if (/feat|add\b/i.test(subject)) type = "FEATURE";
     else if (/security|vuln/i.test(subject)) type = "SECURITY";
+    else if (/\b(?:governance|gov)\b/i.test(subject)) type = "GOVERNANCE";
+    isSensitiveChange = type === "SECURITY" || type === "GOVERNANCE";
   }
 
   const combined = `${rawSubject}\n${rawBody}`;
@@ -135,7 +139,7 @@ export function parseCommitMessage(hash: string, rawSubject: string, rawBody: st
 
   const description = rawBody.trim() ? `${title}\n\n${rawBody.trim()}` : title;
 
-  const isInternal =
+  const isInternal = isSensitiveChange ||
     /\[internal\]|\[embargo\]|vulnerability|secret/i.test(subject) ||
     /\[internal\]|\[embargo\]/i.test(rawBody);
 

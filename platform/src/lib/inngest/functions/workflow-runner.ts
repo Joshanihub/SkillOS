@@ -20,6 +20,10 @@ export const workflowRunner = inngest.createFunction(
     id: "workflow-runner",
     name: "Execute Queued Workflow Run",
     retries: 2,
+    singleton: {
+      key: "event.data.runId",
+      mode: "skip",
+    },
     concurrency: {
       limit: 5,
     },
@@ -28,15 +32,17 @@ export const workflowRunner = inngest.createFunction(
       const runId = (event.data.event.data as { runId: string }).runId;
       console.error(`[Inngest Worker] Workflow run ${runId} permanently failed: ${error.message}\n`);
       try {
-        await prisma.$transaction([
-          prisma.workflowRun.update({
-            where: { id: runId },
+        await prisma.$transaction(async (transaction) => {
+          const changed = await transaction.workflowRun.updateMany({
+            where: { id: runId, status: { in: ["queued", "running"] } },
             data: { status: "failed", error: error.message, finishedAt: new Date() },
-          }),
-          prisma.workflowEvent.create({
+          });
+          if (changed.count === 0) return;
+
+          await transaction.workflowEvent.create({
             data: { runId, type: "status_changed", message: `Workflow run failed in Inngest worker: ${error.message}` },
-          }),
-        ]);
+          });
+        });
       } catch (err) {
         console.error(`[Inngest Worker] Failed to update permanent failure state for ${runId}: ${err}\n`);
       }

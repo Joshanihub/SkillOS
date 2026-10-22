@@ -24,6 +24,9 @@ import { inngest } from "./inngest/client";
 import { validateApiKey, checkEntitlement as dbCheckEntitlement, type Plan } from "./entitlements";
 import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "./decision-accountability";
 import { getSkill } from "./skill-reader";
+import { isWorkflowExecutionEnabled } from "./workflow-execution";
+import { checkUserRunQuota } from "./workflow-executor";
+import { dispatchWorkflowQueueEvent, type WorkflowQueueDispatchResult } from "./workflow-queue";
 
 // ─── Error Type ───────────────────────────────────────────────────────────────
 
@@ -108,6 +111,7 @@ export interface WorkflowRunResponse {
   workflowId: string;
   status: string;
   queuedAt: string;
+  dispatchState?: WorkflowQueueDispatchResult["state"];
 }
 
 export interface IngestKnowledgeOptions {
@@ -320,53 +324,105 @@ try {
   /**
    * Enqueue a workflow execution run.
    *
-   * Creates a WorkflowRun record in "queued" state, then fires the Inngest
-   * `workflow/run.queued` event for durable, serialized step execution.
-   * Returns immediately — callers should poll the run status via the REST API.
+   * Creates a WorkflowRun record in "queued" or "awaiting_approval" state,
+   * then fires the Inngest `workflow/run.queued` event for approved runs. Runs
+   * owned by another user are not visible, and approval-gated workflows remain
+   * awaiting approval until an owner explicitly approves the run.
+   * Returns the persisted status — callers should poll via the REST API.
    *
    * Failure modes:
    *   - Workflow not found → WORKFLOW_NOT_FOUND
-   *   - Inngest dispatch failure → QUEUE_DISPATCH_FAILED (run record is still created)
+   *   - Execution disabled → EXECUTION_DISABLED
+   *   - Workflow is archived → WORKFLOW_ARCHIVED
+   *   - Quota exceeded → RUN_QUOTA_EXCEEDED
+   *   - Queue dispatch failure → returned run status is failed or dispatch_unconfirmed
    */
   async runWorkflow(options: RunWorkflowOptions): Promise < WorkflowRunResponse > {
-  const workflow = await prisma.workflow.findFirst({
-    where: { id: options.workflowId },
-  });
+    if (!isWorkflowExecutionEnabled()) {
+      throw new SkillOSError("Workflow execution is not enabled in this environment.", "EXECUTION_DISABLED");
+    }
 
-  if(!workflow) {
-    throw new SkillOSError(
-      `Workflow '${options.workflowId}' not found.`,
-      "WORKFLOW_NOT_FOUND"
-    );
-  }
+    const workflow = await prisma.workflow.findFirst({
+      where: { id: options.workflowId, userId: options.userId },
+      select: { id: true, status: true, requiresApproval: true },
+    });
 
+    if (!workflow) {
+      throw new SkillOSError(`Workflow '${options.workflowId}' not found.`, "WORKFLOW_NOT_FOUND");
+    }
+    if (workflow.status === "archived") {
+      throw new SkillOSError("Archived workflows cannot be run.", "WORKFLOW_ARCHIVED");
+    }
+    if (workflow.status !== "draft" && workflow.status !== "ready") {
+      throw new SkillOSError("This workflow is not in a runnable state.", "WORKFLOW_NOT_READY");
+    }
+
+    const quota = await checkUserRunQuota(options.userId);
+    if (!quota.allowed) {
+      throw new SkillOSError(quota.reason ?? "Daily workflow run quota exceeded.", "RUN_QUOTA_EXCEEDED");
+    }
+
+    if (workflow.status === "draft") {
+      const promoted = await prisma.workflow.updateMany({
+        where: { id: workflow.id, userId: options.userId, status: "draft" },
+        data: { status: "ready" },
+      });
+      if (promoted.count !== 1) {
+        throw new SkillOSError("Workflow state changed before the run was created. Refresh and try again.", "WORKFLOW_STATE_CHANGED");
+      }
+    }
+
+    const status = workflow.requiresApproval ? "awaiting_approval" : "queued";
     const run = await prisma.workflowRun.create({
-    data: {
+      data: {
+        workflowId: workflow.id,
+        initiatedBy: options.userId,
+        status,
+        input: options.input ? JSON.stringify(options.input) : "{}",
+        events: {
+          create: {
+            type: status === "queued" ? "queued" : "approval_requested",
+            message: status === "queued"
+              ? "Run queued for a future executor."
+              : "Approval is required before this run can execute.",
+          },
+        },
+      },
+    });
+
+    if (status === "awaiting_approval") {
+      return {
+        runId: run.id,
+        workflowId: workflow.id,
+        status,
+        queuedAt: run.createdAt.toISOString(),
+      };
+    }
+
+    const dispatch = await dispatchWorkflowQueueEvent(run.id);
+    if (dispatch.state === "dispatched") {
+      return { runId: run.id, workflowId: workflow.id, status: "queued", queuedAt: run.createdAt.toISOString() };
+    }
+
+    console.error("[SkillOSClient] workflow queue dispatch did not complete", {
+      runId: run.id,
+      state: dispatch.state,
+      errorType: dispatch.errorType,
+      runStatus: dispatch.state === "already_claimed" ? dispatch.runStatus : undefined,
+    });
+
+    return {
+      runId: run.id,
       workflowId: workflow.id,
-      initiatedBy: options.userId,
-      status: "queued",
-      input: options.input ? JSON.stringify(options.input) : "{}",
-    },
-  });
-
-  // Fire-and-forget Inngest event — the durable runner picks it up asynchronously.
-  inngest.send({
-    name: "workflow/run.queued",
-    data: { runId: run.id, workflowId: workflow.id },
-  }).catch((error: unknown) => {
-    console.error(
-      `[SkillOSClient] Inngest dispatch failed for run=${run.id}: ` +
-      `${error instanceof Error ? error.message : "unknown"}\n`
-    );
-  });
-
-  return {
-    runId: run.id,
-    workflowId: workflow.id,
-    status: "queued",
-    queuedAt: run.createdAt.toISOString(),
-  };
-}
+      status: dispatch.state === "failed"
+        ? "failed"
+        : dispatch.state === "already_claimed"
+          ? dispatch.runStatus ?? "dispatch_unconfirmed"
+          : "dispatch_unconfirmed",
+      queuedAt: run.createdAt.toISOString(),
+      dispatchState: dispatch.state,
+    };
+  }
 
   // ─── 5. Ingest Knowledge ───────────────────────────────────────────────────
 

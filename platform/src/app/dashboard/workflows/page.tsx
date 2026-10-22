@@ -13,8 +13,10 @@ type WorkflowWithRunCount = {
   name: string;
   status: string;
   triggerType: string;
+  requiresApproval: boolean;
   updatedAt: Date;
   _count: { runs: number };
+  runs: Array<{ id: string; status: string }>;
 };
 
 export default async function WorkflowsPage() {
@@ -25,11 +27,24 @@ export default async function WorkflowsPage() {
     workflows = await prisma.workflow.findMany({
       where: { userId: session.user.id, status: { not: "archived" } },
       orderBy: { updatedAt: "desc" },
-      include: { _count: { select: { runs: true } } },
+      include: {
+        _count: { select: { runs: true } },
+        runs: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true } },
+      },
     });
   } catch {
     console.error("[SkillOS Labs Inc Workflows] Workflow storage is unavailable.\n");
   }
-  const initialWorkflows = (workflows ?? []).map((workflow) => ({ id: workflow.id, name: workflow.name, status: workflow.status, triggerType: workflow.triggerType, updatedAt: workflow.updatedAt.toISOString(), runCount: workflow._count.runs }));
+  const initialWorkflows = (workflows ?? []).map((workflow) => ({
+    id: workflow.id,
+    name: workflow.name,
+    status: workflow.status,
+    triggerType: workflow.triggerType,
+    requiresApproval: workflow.requiresApproval,
+    updatedAt: workflow.updatedAt.toISOString(),
+    runCount: workflow._count.runs,
+    lastRunId: workflow.runs[0]?.id,
+    lastRunStatus: workflow.runs[0]?.status,
+  }));
   return <div className="page-body workflow-page"><div className="container section"><WorkflowBuilder initialWorkflows={initialWorkflows} dataAvailable={workflows !== null} /></div></div>;
 }

@@ -6,13 +6,23 @@ import { calculateAddonCost, getActiveAddons } from "@/lib/usage-addons";
 
 export const dynamic = "force-dynamic";
 
+async function resolveBillingSession() {
+  try {
+    return await auth();
+  } catch {
+    // Auth.js may throw synchronously when request context is unavailable.
+    // Treat both sync and async session failures as unauthenticated.
+    return null;
+  }
+}
+
 /**
  * GET /api/billing/portal
  * Returns comprehensive billing dashboard data for authenticated user.
  * Includes subscription, invoices, add-ons, usage, and payment methods.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const session = await auth().catch(() => null);
+  const session = await resolveBillingSession();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
   }

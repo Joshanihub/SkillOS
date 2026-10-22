@@ -5,7 +5,7 @@ import { isAccountActive } from "@/lib/account-status";
 import { auth } from "@/lib/auth";
 import { checkEntitlement, describeEffectiveEntitlements, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
 import { resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-registry";
-import { inngest } from "@/lib/inngest/client";
+import { dispatchWorkflowQueueEvent } from "@/lib/workflow-queue";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { validateDeploymentConstitution } from "@/lib/dcs/validator";
@@ -2923,20 +2923,20 @@ export async function POST(req: NextRequest) {
             result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: runStatus, nextStep: "Call workflow_approve with this workflow_id to clear the approval gate, then call workflow_trigger again." }, null, 2) }] },
           });
         }
-        try {
-          await inngest.send({ name: "workflow/run.queued", data: { runId: workflowRun.id } });
-        } catch (error) {
-          await prisma.$transaction([
-            prisma.workflowRun.update({
-              where: { id: workflowRun.id },
-              data: { status: "failed", error: "The execution queue was unavailable; no worker received this run.", finishedAt: new Date() },
-            }),
-            prisma.workflowEvent.create({
-              data: { runId: workflowRun.id, type: "status_changed", message: "Queue dispatch failed. No worker received this run." },
-            }),
-          ]).catch(() => null);
-          console.error("[mcp] workflow queue dispatch failed", error instanceof Error ? error.message : "unknown");
-          return toolError(id, "QUEUE_DISPATCH_FAILED", "The execution queue was unavailable. The run was marked failed; no worker received it.", 503);
+        const dispatch = await dispatchWorkflowQueueEvent(workflowRun.id);
+        if (dispatch.state !== "dispatched") {
+          console.error("[mcp] workflow queue dispatch did not complete", {
+            runId: workflowRun.id,
+            state: dispatch.state,
+            errorType: dispatch.errorType,
+            runStatus: dispatch.state === "already_claimed" ? dispatch.runStatus : undefined,
+          });
+          const message = dispatch.state === "failed"
+            ? "The execution queue rejected this run; the run was marked failed."
+            : dispatch.state === "already_claimed"
+              ? "Queue acknowledgement failed after a worker claimed this run. Check run status before retrying."
+              : "Queue dispatch could not be confirmed. Check run status before retrying.";
+          return toolError(id, "QUEUE_DISPATCH_FAILED", message, 503);
         }
         return NextResponse.json({
           jsonrpc: "2.0",
@@ -4663,20 +4663,20 @@ export async function POST(req: NextRequest) {
             result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: runStatus, nextStep: "Call workflow_approve with this workflow_id to clear the approval gate, then call workflow_trigger again." }, null, 2) }] },
           });
         }
-        try {
-          await inngest.send({ name: "workflow/run.queued", data: { runId: workflowRun.id } });
-        } catch (error) {
-          await prisma.$transaction([
-            prisma.workflowRun.update({
-              where: { id: workflowRun.id },
-              data: { status: "failed", error: "The execution queue was unavailable; no worker received this run.", finishedAt: new Date() },
-            }),
-            prisma.workflowEvent.create({
-              data: { runId: workflowRun.id, type: "status_changed", message: "Queue dispatch failed. No worker received this run." },
-            }),
-          ]).catch(() => null);
-          console.error("[mcp] workflow queue dispatch failed", error instanceof Error ? error.message : "unknown");
-          return toolError(id, "QUEUE_DISPATCH_FAILED", "The execution queue was unavailable. The run was marked failed; no worker received it.", 503);
+        const dispatch = await dispatchWorkflowQueueEvent(workflowRun.id);
+        if (dispatch.state !== "dispatched") {
+          console.error("[mcp] workflow queue dispatch did not complete", {
+            runId: workflowRun.id,
+            state: dispatch.state,
+            errorType: dispatch.errorType,
+            runStatus: dispatch.state === "already_claimed" ? dispatch.runStatus : undefined,
+          });
+          const message = dispatch.state === "failed"
+            ? "The execution queue rejected this run; the run was marked failed."
+            : dispatch.state === "already_claimed"
+              ? "Queue acknowledgement failed after a worker claimed this run. Check run status before retrying."
+              : "Queue dispatch could not be confirmed. Check run status before retrying.";
+          return toolError(id, "QUEUE_DISPATCH_FAILED", message, 503);
         }
         return NextResponse.json({
           jsonrpc: "2.0",

@@ -3,8 +3,8 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
-import { inngest } from "@/lib/inngest/client";
 import { checkUserRunQuota } from "@/lib/workflow-executor";
+import { dispatchWorkflowQueueEvent } from "@/lib/workflow-queue";
 
 const RunSchema = z.object({ input: z.record(z.string(), z.unknown()).default({}) });
 
@@ -86,12 +86,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
   });
 
   if (status === "queued") {
-    await inngest.send({
-      name: "workflow/run.queued",
-      data: { runId: run.id },
-    }).catch((err) => {
-      console.warn(`[Inngest] Failed to dispatch workflow/run.queued for run=${run.id}:`, err);
-    });
+    const dispatch = await dispatchWorkflowQueueEvent(run.id);
+    if (dispatch.state !== "dispatched") {
+      console.error("[workflows] queue dispatch did not complete", {
+        runId: run.id,
+        state: dispatch.state,
+        errorType: dispatch.errorType,
+        runStatus: dispatch.state === "already_claimed" ? dispatch.runStatus : undefined,
+      });
+      const message = dispatch.state === "failed"
+        ? "The execution queue rejected this run; the run was marked failed."
+        : dispatch.state === "already_claimed"
+          ? "Queue acknowledgement failed after a worker claimed this run. Check run status before retrying."
+          : "Queue dispatch could not be confirmed. Check run status before retrying.";
+      return errorResponse(503, message, "QUEUE_DISPATCH_FAILED");
+    }
   }
 
   return NextResponse.json({ run }, { status: 201 });

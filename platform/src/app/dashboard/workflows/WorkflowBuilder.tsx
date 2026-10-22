@@ -21,6 +21,13 @@ import {
 import { WorkflowDagVisualizer, type WorkflowStage } from "@/components/WorkflowDagVisualizer";
 
 type Template = "issue" | "research" | "review";
+const RUN_STATUS_POLL_INTERVAL_MS = 2_000;
+const RUN_STATUS_POLL_LIMIT = 15;
+const RUN_STATUS_MAX_WAIT_MS = RUN_STATUS_POLL_INTERVAL_MS * RUN_STATUS_POLL_LIMIT;
+const RUN_STATUS_REQUEST_TIMEOUT_MS = 8_000;
+const ACTIVE_RUN_STATUSES = new Set(["queued", "running"]);
+const TERMINAL_RUN_STATUSES = new Set(["succeeded", "failed", "cancelled"]);
+
 type TriggerType =
   | "manual"
   | "github_issue"
@@ -37,8 +44,31 @@ type StoredWorkflow = {
   triggerType: string;
   updatedAt: string;
   runCount: number;
-  requiresApproval?: boolean;
+  requiresApproval: boolean;
+  lastRunId?: string;
+  lastRunStatus?: string;
 };
+
+type WorkflowRunStatusPayload = {
+  run?: { id: string; status: string; error?: string | null };
+  error?: string;
+};
+
+async function fetchWorkflowRunStatus(
+  workflowId: string,
+  runId: string,
+  timeoutMs = RUN_STATUS_REQUEST_TIMEOUT_MS,
+): Promise<{ status: string; error: string | null }> {
+  const response = await fetch(`/api/workflows/${workflowId}/runs/${runId}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const payload = await response.json().catch(() => ({})) as WorkflowRunStatusPayload;
+  if (!response.ok || !payload.run) {
+    throw new Error(payload.error ?? "Unable to retrieve workflow run status.");
+  }
+  return { status: payload.run.status, error: payload.run.error ?? null };
+}
 
 /** Minimal shape returned by create_workflow MCP tool */
 interface AiWorkflowProposal {
@@ -173,6 +203,7 @@ export function WorkflowBuilder({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
   const [workflows, setWorkflows] = useState(initialWorkflows);
+  const [runActionIds, setRunActionIds] = useState<Set<string>>(() => new Set());
   const headingId = useId();
 
   // Custom workflow builder state
@@ -337,7 +368,7 @@ export function WorkflowBuilder({
       });
 
       const payload = (await response.json()) as {
-        workflow?: { id: string; name: string; status: string; triggerType: string; updatedAt: string; requiresApproval?: boolean };
+        workflow?: { id: string; name: string; status: string; triggerType: string; updatedAt: string; requiresApproval: boolean };
         error?: string;
       };
 
@@ -400,24 +431,107 @@ export function WorkflowBuilder({
     }
   }
 
-  async function handleTriggerWorkflow(id: string, name: string, requiresApproval?: boolean) {
-    // ADVERSARY: Guard — approval-gated workflows must not fire without explicit review confirmation.
-    if (requiresApproval) {
-      setNotice({
-        type: "info",
-        text: `"${name}" requires peer review approval before execution. Open the workflow settings to submit an approval request or disable the approval gate.`,
-      });
-      return;
+  function setRunActionPending(id: string, pending: boolean) {
+    setRunActionIds((current) => {
+      const next = new Set(current);
+      if (pending) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function updateLatestRun(id: string, runId: string, status: string) {
+    setWorkflows((current) => current.map((workflow) =>
+      workflow.id === id ? { ...workflow, lastRunId: runId, lastRunStatus: status } : workflow
+    ));
+  }
+
+  async function watchWorkflowRun(id: string, name: string, runId: string, initialStatus: string) {
+    let lastStatus = initialStatus;
+    const deadline = Date.now() + RUN_STATUS_MAX_WAIT_MS;
+
+    for (let attempt = 0; attempt < RUN_STATUS_POLL_LIMIT; attempt++) {
+      const delayMs = Math.min(RUN_STATUS_POLL_INTERVAL_MS, deadline - Date.now());
+      if (delayMs <= 0) break;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) break;
+      try {
+        const current = await fetchWorkflowRunStatus(id, runId, Math.min(RUN_STATUS_REQUEST_TIMEOUT_MS, remainingMs));
+        lastStatus = current.status;
+        updateLatestRun(id, runId, current.status);
+
+        if (TERMINAL_RUN_STATUSES.has(current.status)) {
+          setNotice(current.status === "succeeded"
+            ? { type: "success", text: `Run for "${name}" completed successfully.` }
+            : { type: "error", text: current.error ? `Run for "${name}" failed: ${current.error}` : `Run for "${name}" ${current.status}.` });
+          return;
+        }
+        if (current.status === "awaiting_approval") {
+          setNotice({ type: "info", text: `Run for "${name}" is waiting for your approval.` });
+          return;
+        }
+      } catch (error) {
+        setNotice({
+          type: "info",
+          text: `Run for "${name}" is ${lastStatus}. Status refresh failed: ${error instanceof Error ? error.message : "network error"}. Use Refresh status to check again.`,
+        });
+        return;
+      }
     }
 
+    setNotice({
+      type: "info",
+      text: `Run for "${name}" is still ${lastStatus}. Automatic status checks stopped after ${Math.round(RUN_STATUS_MAX_WAIT_MS / 1000)} seconds; use Refresh status to check again.`,
+    });
+  }
+
+  async function handleRefreshWorkflowRun(id: string, name: string, runId: string) {
+    setRunActionPending(id, true);
+    try {
+      const current = await fetchWorkflowRunStatus(id, runId);
+      updateLatestRun(id, runId, current.status);
+      setNotice({
+        type: current.status === "failed" || current.status === "cancelled" ? "error" : "info",
+        text: current.error ? `Run for "${name}" is ${current.status}: ${current.error}` : `Run for "${name}" is ${current.status}.`,
+      });
+    } catch (error) {
+      setNotice({ type: "error", text: error instanceof Error ? error.message : "Could not refresh workflow run status." });
+    } finally {
+      setRunActionPending(id, false);
+    }
+  }
+
+  async function handleApproveWorkflowRun(id: string, name: string, runId: string) {
+    setRunActionPending(id, true);
+    try {
+      const response = await fetch(`/api/workflows/${id}/runs/${runId}/approve`, { method: "POST" });
+      const payload = await response.json().catch(() => ({})) as { run?: { id: string; status: string }; error?: string };
+      if (!response.ok || !payload.run) throw new Error(payload.error ?? "Could not approve this workflow run.");
+
+      updateLatestRun(id, runId, payload.run.status);
+      setNotice({ type: "info", text: `Run for "${name}" approved and queued.` });
+      await watchWorkflowRun(id, name, runId, payload.run.status);
+    } catch (error) {
+      setNotice({ type: "error", text: error instanceof Error ? error.message : "Could not approve workflow run." });
+    } finally {
+      setRunActionPending(id, false);
+    }
+  }
+
+  async function handleTriggerWorkflow(id: string, name: string) {
+    if (runActionIds.has(id)) return;
+    setRunActionPending(id, true);
     try {
       const current = workflows.find((w) => w.id === id);
       if (current && current.status === "draft") {
-        await fetch(`/api/workflows/${id}`, {
+        const updateResponse = await fetch(`/api/workflows/${id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: "ready" }),
         });
+        if (!updateResponse.ok) throw new Error("Could not mark the draft workflow ready.");
       }
 
       const res = await fetch(`/api/workflows/${id}/runs`, {
@@ -425,24 +539,31 @@ export function WorkflowBuilder({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ input: { source: "workflow-studio", triggeredAt: new Date().toISOString() } }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => ({})) as { run?: { id: string; status: string }; error?: string };
       if (!res.ok) {
         throw new Error(data.error ?? "Failed to trigger workflow run");
       }
       setWorkflows((list) =>
         list.map((w) =>
-          w.id === id ? { ...w, status: "ready", runCount: w.runCount + 1 } : w
+          w.id === id ? { ...w, status: "ready", runCount: w.runCount + 1, lastRunId: data.run?.id, lastRunStatus: data.run?.status } : w
         )
       );
-      setNotice({
-        type: "success",
-        text: `Triggered run for "${name}" (Status: ${data.run?.status ?? "queued"}). Execution logged.`,
-      });
+      const runStatus = data.run?.status ?? "queued";
+      if (data.run?.id && ACTIVE_RUN_STATUSES.has(runStatus)) {
+        setNotice({ type: "info", text: `Run for "${name}" is queued. Checking its status for up to ${Math.round(RUN_STATUS_POLL_INTERVAL_MS * RUN_STATUS_POLL_LIMIT / 1000)} seconds.` });
+        await watchWorkflowRun(id, name, data.run.id, runStatus);
+      } else if (runStatus === "awaiting_approval") {
+        setNotice({ type: "info", text: `Run for "${name}" is waiting for your approval.` });
+      } else {
+        setNotice({ type: "success", text: `Run for "${name}" was created with status ${runStatus}.` });
+      }
     } catch (err) {
       setNotice({
         type: "error",
         text: err instanceof Error ? err.message : "Could not trigger workflow",
       });
+    } finally {
+      setRunActionPending(id, false);
     }
   }
 
@@ -950,6 +1071,9 @@ export function WorkflowBuilder({
           <div style={{ display: "grid", gap: "var(--space-3)", marginTop: "var(--space-6)" }}>
             {workflows.map((wf) => {
               const isApprovalGated = Boolean(wf.requiresApproval);
+              const isAwaitingRunApproval = wf.lastRunStatus === "awaiting_approval" && Boolean(wf.lastRunId);
+              const isRunActive = Boolean(wf.lastRunStatus && ACTIVE_RUN_STATUSES.has(wf.lastRunStatus));
+              const isActionPending = runActionIds.has(wf.id);
               return (
                 <div
                   key={wf.id}
@@ -972,6 +1096,11 @@ export function WorkflowBuilder({
                         </span>
                       )}
                     </p>
+                    {wf.lastRunStatus && (
+                      <p role="status" style={{ color: "var(--text-secondary)", fontSize: "var(--text-xs)", marginTop: "var(--space-1)" }}>
+                        Latest run: {wf.lastRunStatus.replace(/_/g, " ")}
+                      </p>
+                    )}
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
                     <button
@@ -991,20 +1120,43 @@ export function WorkflowBuilder({
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleTriggerWorkflow(wf.id, wf.name, wf.requiresApproval)}
+                      onClick={() => void handleTriggerWorkflow(wf.id, wf.name)}
                       className="btn btn--secondary btn--sm"
+                      disabled={!dataAvailable || isActionPending || isRunActive || isAwaitingRunApproval}
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
                         gap: "4px",
                         padding: "4px 8px",
-                        opacity: isApprovalGated ? 0.65 : 1,
+                        opacity: isApprovalGated ? 0.85 : 1,
                       }}
-                      title={isApprovalGated ? "This workflow requires peer review approval before it can run" : "Trigger workflow run"}
+                      title={isApprovalGated ? "Create a run request, then explicitly approve it before execution" : "Trigger workflow run"}
                     >
                       {isApprovalGated ? <LockKey size={14} weight="fill" color="#eab308" /> : <Play size={14} weight="fill" />}
-                      <span>{isApprovalGated ? "Gated" : "Run"}</span>
+                      <span>{isActionPending ? "Working…" : isRunActive ? `${wf.lastRunStatus}…` : isAwaitingRunApproval ? "Approval pending" : isApprovalGated ? "Request run" : "Run"}</span>
                     </button>
+                    {isAwaitingRunApproval && wf.lastRunId && (
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--sm"
+                        disabled={!dataAvailable || isActionPending}
+                        onClick={() => void handleApproveWorkflowRun(wf.id, wf.name, wf.lastRunId!)}
+                        title="Approve this run and enqueue it for execution"
+                      >
+                        {isActionPending ? "Approving…" : "Approve & execute"}
+                      </button>
+                    )}
+                    {isRunActive && wf.lastRunId && (
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        disabled={isActionPending}
+                        onClick={() => void handleRefreshWorkflowRun(wf.id, wf.name, wf.lastRunId!)}
+                        title="Refresh this workflow run status"
+                      >
+                        Refresh status
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleDeleteWorkflow(wf.id, wf.name)}

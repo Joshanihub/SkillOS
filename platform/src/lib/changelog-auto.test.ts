@@ -30,6 +30,24 @@ test("parseCommitMessage detects breaking changes with exclamation", () => {
   assert.deepEqual(result.affectedSections, ["api"]);
 });
 
+test("security and governance commits stay internal even when marked breaking", () => {
+  const security = parseCommitMessage(
+    "security-breaking",
+    "sec(auth)!: rotate signing keys",
+    "BREAKING CHANGE: clients must refresh credentials."
+  );
+  const governance = parseCommitMessage(
+    "governance-breaking",
+    "gov(policy)!: change data retention rules",
+    "BREAKING CHANGE: old retention settings are no longer accepted."
+  );
+
+  assert.equal(security?.type, "BREAKING");
+  assert.equal(security?.visibility, "INTERNAL");
+  assert.equal(governance?.type, "BREAKING");
+  assert.equal(governance?.visibility, "INTERNAL");
+});
+
 test("parseCommitMessage handles repair references and non-conventional commits", () => {
   const result = parseCommitMessage(
     "fedcba987654",
