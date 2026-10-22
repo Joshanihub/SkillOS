@@ -1506,18 +1506,7 @@ export async function GET(request: NextRequest) {
     return new NextResponse(null, { status: 405, headers: { Allow: "POST" } });
   }
 
-  let skillCount: number | null = null;
-  if (process.env.DATABASE_URL) {
-    try {
-      skillCount = await prisma.skill.count();
-    } catch {
-      const fsSkills = await getAllSkills();
-      skillCount = fsSkills.length || 54;
-    }
-  } else {
-    const fsSkills = await getAllSkills();
-    skillCount = fsSkills.length || 54;
-  }
+  const skillCount = (await getAllSkills()).length;
   const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
 
   return NextResponse.json({

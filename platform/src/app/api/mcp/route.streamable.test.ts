@@ -8,6 +8,11 @@ import { POST, GET } from "./route";
 
 test("/api/mcp completes a Streamable HTTP handshake and tools/list with the MCP SDK", async () => {
   const endpoint = new URL("https://skillos.example/api/mcp");
+  const discoveryResponse = await GET(new NextRequest(endpoint));
+  const discoveryBody = await discoveryResponse.json();
+  assert.equal(discoveryResponse.status, 200);
+  assert.ok(discoveryBody.skillsCount > 0, "discovery reports the filtered canonical registry count");
+
   const transport = new StreamableHTTPClientTransport(endpoint, {
     fetch: async (input, init) => {
       const request = new NextRequest(input, {
