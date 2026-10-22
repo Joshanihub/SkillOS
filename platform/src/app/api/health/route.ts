@@ -49,13 +49,29 @@ async function probeMcpRuntime(): Promise<"connected" | "unavailable" | "not_con
   if (!mcpUrl) return "not_configured";
 
   try {
+    const endpoint = new URL(mcpUrl);
+    const isLocalHost = ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
+    endpoint.pathname = endpoint.pathname.replace(/\/+$/, "");
+    if (
+      endpoint.pathname !== "/api/mcp" || endpoint.search || endpoint.hash || endpoint.username || endpoint.password ||
+      (endpoint.protocol !== "https:" && !(endpoint.protocol === "http:" && isLocalHost))
+    ) {
+      return "unavailable";
+    }
+    if (!isLocalHost && endpoint.origin !== new URL(process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz").origin) {
+      return "unavailable";
+    }
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3_000);
-    const res = await fetch(`${mcpUrl}/health`, {
+    const res = await fetch(endpoint, {
+      headers: { Accept: "application/json" },
       signal: controller.signal,
       cache: "no-store",
     }).finally(() => clearTimeout(timeout));
-    return res.ok ? "connected" : "unavailable";
+    if (!res.ok) return "unavailable";
+    const data = await res.json() as { status?: string; transport?: string };
+    return data.status === "ok" && data.transport === "stateless-streamable-http" ? "connected" : "unavailable";
   } catch {
     return "unavailable";
   }

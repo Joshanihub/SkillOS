@@ -16,8 +16,10 @@ import { logger } from "@/lib/logger";
 import { metrics, METRICS } from "@/lib/metrics";
 import { errorTracker } from "@/lib/error-tracker";
 import { checkPassport } from "@/lib/agent-passport/middleware";
+import { isWorkflowMcpSkillAllowed, isWorkflowMcpToolAllowed, matchesActiveWorkflowMcpRun, verifyWorkflowMcpToken, type WorkflowMcpClaims } from "@/lib/workflow-mcp-auth";
 
 export const dynamic = "force-dynamic";
+const MCP_PROTOCOL_VERSION = "2025-03-26";
 
 interface McpToolAnnotation {
   readOnlyHint: boolean;
@@ -1018,6 +1020,37 @@ interface McpCaller {
   plan: Plan;
   orgId: string | null;
   scope: string;
+  workflowExecution?: Pick<WorkflowMcpClaims, "runId" | "workflowId" | "userId" | "allowedSkillNames">;
+}
+
+function isAllowedMcpOrigin(request: NextRequest): boolean {
+  const originHeader = request.headers.get("origin");
+  if (!originHeader) return true;
+  if (originHeader === "null") return false;
+
+  let origin: URL;
+  try {
+    origin = new URL(originHeader);
+  } catch {
+    return false;
+  }
+  if (origin.origin !== originHeader || !["http:", "https:"].includes(origin.protocol)) return false;
+
+  const configuredOrigins = [
+    process.env.NEXT_PUBLIC_URL,
+    process.env.NEXTAUTH_URL,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    ...(process.env.MCP_ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean),
+  ];
+
+  return configuredOrigins.some((configuredOrigin) => {
+    if (!configuredOrigin) return false;
+    try {
+      return new URL(configuredOrigin).origin === origin.origin;
+    } catch {
+      return false;
+    }
+  });
 }
 
 function toolError(id: unknown, code: string, message: string, status = 200, requestId?: string): NextResponse {
@@ -1261,6 +1294,68 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
   const rawBearer = headerValue.replace(/^Bearer\s+/i, "").trim();
 
   if (rawBearer) {
+    // Workflow tokens are minted server-side for one active run. Re-check both
+    // ownership and run state on every request so an expired or transferred run
+    // cannot keep using the owner's MCP permissions.
+    const workflowClaims = await verifyWorkflowMcpToken(rawBearer);
+    if (workflowClaims) {
+      try {
+        const [run, currentUser] = await Promise.all([
+          prisma.workflowRun.findUnique({
+            where: { id: workflowClaims.runId },
+            select: { status: true, workflow: { select: { id: true, userId: true } } },
+          }),
+          prisma.user.findUnique({
+            where: { id: workflowClaims.userId },
+            select: {
+              role: true,
+              accountStatus: true,
+              platformOwnership: { select: { id: true } },
+              founderSubscriptionSelection: { select: { selectedPlan: true, startsAt: true, endsAt: true } },
+              subscription: { select: { id: true, plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } },
+              accessOverrides: {
+                where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+                orderBy: { createdAt: "desc" }, take: 1, select: { plan: true },
+              },
+            },
+          }),
+        ]);
+
+        if (!matchesActiveWorkflowMcpRun(workflowClaims, run) || !currentUser || !isAccountActive(currentUser.accountStatus)) {
+          return null;
+        }
+
+        await expireOneOffPaystackPeriodIfNeeded(currentUser.subscription);
+        const overridePlan = currentUser.accessOverrides[0]?.plan;
+        const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(currentUser.subscription);
+        const currentRole = currentUser.platformOwnership ? "platform_owner" : currentUser.role;
+        const plan = currentRole === "platform_owner"
+          ? resolveFounderSelectedPlan(purchasedPlan, overridePlan, currentUser.founderSubscriptionSelection
+            ? { plan: currentUser.founderSubscriptionSelection.selectedPlan, startsAt: currentUser.founderSubscriptionSelection.startsAt, endsAt: currentUser.founderSubscriptionSelection.endsAt }
+            : null)
+          : resolveEffectivePlan(purchasedPlan, overridePlan);
+
+        return {
+          userId: workflowClaims.userId,
+          role: currentRole ?? "user",
+          plan: plan as Plan,
+          orgId: null,
+          scope: workflowClaims.scope,
+          workflowExecution: {
+            runId: workflowClaims.runId,
+            workflowId: workflowClaims.workflowId,
+            userId: workflowClaims.userId,
+            allowedSkillNames: workflowClaims.allowedSkillNames,
+          },
+        };
+      } catch (error) {
+        console.error("[mcp] workflow-scoped authorization lookup failed", {
+          errorType: error instanceof Error ? error.name : "unknown",
+        });
+        return null;
+      }
+    }
+
     // ── 1. Try OAuth JWT (issued by /api/oauth/token) ──────────────────────
     // JWTs are compact (3 dot-separated base64url segments)
     if (rawBearer.split(".").length === 3) {
@@ -1279,6 +1374,8 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
           issuer: base,
           audience: `${base}/api/mcp`,
         });
+        // A malformed workflow token must never fall through to the broader OAuth path.
+        if (payload.token_use === "workflow_execution") return null;
         const userId = typeof payload.sub === "string" ? payload.sub : null;
         if (userId) {
           const tokenRole = typeof payload.role === "string" ? payload.role : "user";
@@ -1388,8 +1485,16 @@ const AVAILABLE_CONNECTORS = [
   { slug: "notion", name: "Notion", category: "Productivity" },
 ];
 
-/** GET /api/mcp — Protocol Discovery & Gateway Health */
-export async function GET() {
+/** GET /api/mcp — Streamable HTTP event stream or protocol discovery */
+export async function GET(request: NextRequest) {
+  if (!isAllowedMcpOrigin(request)) {
+    return NextResponse.json({ error: "Origin is not allowed." }, { status: 403 });
+  }
+
+  if (request.headers.get("accept")?.toLowerCase().includes("text/event-stream")) {
+    return new NextResponse(null, { status: 405, headers: { Allow: "POST" } });
+  }
+
   let skillCount: number | null = null;
   if (process.env.DATABASE_URL) {
     try {
@@ -1408,7 +1513,7 @@ export async function GET() {
     status: "ok",
     service: "skillos-mcp-gateway",
     version: "3.1.0",
-    protocolVersion: "2024-11-05",
+    protocolVersion: MCP_PROTOCOL_VERSION,
     description: "SkillOS Labs Inc Model Context Protocol (MCP) Cloud Gateway",
     toolsCount: MCP_TOOLS.length,
     skillsCount: skillCount,
@@ -1420,7 +1525,7 @@ export async function GET() {
       config: "/api/mcp/config",
       skills: "/api/skills",
     },
-    transport: "stateless-json-rpc-over-http",
+    transport: "stateless-streamable-http",
     // OAuth discovery — consumed by Claude, Cursor, Windsurf, Zed when adding as remote connector
     oauth: {
       authorizationServer: `${base}/.well-known/oauth-authorization-server`,
@@ -1445,6 +1550,13 @@ export async function GET() {
 /** POST /api/mcp — JSON-RPC 2.0 MCP Message Handler */
 export async function POST(req: NextRequest) {
   const requestId = req.headers.get("x-request-id")?.trim() || randomUUID();
+  if (!isAllowedMcpOrigin(req)) {
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32003, message: "Origin is not allowed." } },
+      { status: 403 }
+    );
+  }
+
   // API keys in URLs leak through browser history, reverse proxies, and access logs.
   // Discovery methods remain public; stateful calls must use Authorization instead.
   if (req.nextUrl.searchParams.has("api_key")) {
@@ -1474,13 +1586,21 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const requestedProtocolVersion = req.headers.get("mcp-protocol-version");
+  if (requestedProtocolVersion && requestedProtocolVersion !== MCP_PROTOCOL_VERSION) {
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: id ?? null, error: { code: -32600, message: `Unsupported MCP protocol version '${requestedProtocolVersion}'.` } },
+      { status: 400 }
+    );
+  }
+
   // 1. Initialize
   if (method === "initialize") {
     return NextResponse.json({
       jsonrpc: "2.0",
       id,
       result: {
-        protocolVersion: "2024-11-05",
+        protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: {
           tools: { listChanged: false },
         },
@@ -1494,7 +1614,15 @@ export async function POST(req: NextRequest) {
 
   // 2. Notifications (initialized)
   if (method === "notifications/initialized") {
-    return new NextResponse(null, { status: 204 });
+    return new NextResponse(null, { status: 202 });
+  }
+
+  if (typeof method === "string" && method.startsWith("notifications/") && !Object.prototype.hasOwnProperty.call(body, "id")) {
+    return new NextResponse(null, { status: 202 });
+  }
+
+  if (method === undefined && Object.prototype.hasOwnProperty.call(body, "id") && ("result" in body || "error" in body)) {
+    return new NextResponse(null, { status: 202 });
   }
 
   // 3. Ping
@@ -1519,6 +1647,25 @@ export async function POST(req: NextRequest) {
     const args = params?.arguments || {};
 
     const caller = await resolveMcpCaller(req);
+
+    if (toolName === "activate_skill" && !caller) {
+      return toolError(id, "AUTH_REQUIRED", "Authentication is required to activate a skill.", 401, requestId);
+    }
+
+    const requestedSkillName = args?.skill_name ?? args?.skillName;
+    if (caller?.workflowExecution && (
+      !isWorkflowMcpToolAllowed(String(toolName)) ||
+      !isWorkflowMcpSkillAllowed(caller.workflowExecution, requestedSkillName)
+    )) {
+      return NextResponse.json({
+        jsonrpc: "2.0",
+        id,
+        error: {
+          code: -32003,
+          message: "Workflow-scoped authorization permits only activation of a skill in the active workflow.",
+        },
+      });
+    }
 
     // Agent Passport Interceptor: Enforce capability authorization when passport token is attached
     const passportToken = req.headers.get("x-agent-passport") || (typeof args?.passport === "string" ? args.passport : undefined);

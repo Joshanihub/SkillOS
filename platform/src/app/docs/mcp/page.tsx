@@ -222,7 +222,7 @@ export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
               It exposes 45+ tools across 8 capability domains: skills, agents, workflows, connectors, knowledge, research, governance, and system health.
             </p>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
-              All requests require authentication via <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>Authorization: Bearer sk-os_...</code> header.
+              Skill activation and user-scoped tools require an authenticated <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>Authorization: Bearer sk-os_...</code> header. Discovery calls such as <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>tools/list</code> are public.
               MCP clients reference the API key using environment variable syntax (e.g., <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>\${`{env:SKILLOS_API_KEY}`}</code> in Cursor).
             </p>
 
@@ -233,13 +233,16 @@ export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
                 <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#FF5F57", display: "inline-block" }} />
                 <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#FFBD2E", display: "inline-block" }} />
                 <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#28C840", display: "inline-block" }} />
-                <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: "rgba(255,255,255,0.3)" }}>https + SSE</span>
+                <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 11, color: "rgba(255,255,255,0.3)" }}>Streamable HTTP</span>
               </div>
               <pre style={{ padding: "var(--space-5) var(--space-6)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0", lineHeight: 1.7, margin: 0, overflowX: "auto" }}>{`→ Client sends:   POST /api/mcp (Authorization: Bearer sk-os_...)
+                  Accept: application/json, text/event-stream
+                  MCP-Protocol-Version: 2025-03-26
                   { "jsonrpc": "2.0", "method": "tools/list", "id": 1 }
 
-← Server responds: { "jsonrpc": "2.0", "id": 1, 
-                     "result": { "tools": [...45 tools...] } }
+← Server responds: Content-Type: application/json
+                  { "jsonrpc": "2.0", "id": 1,
+                    "result": { "tools": [...45 tools...] } }
 
 → Client sends:   { "jsonrpc": "2.0", "method": "tools/call",
                      "params": { "name": "activate_skill", 

@@ -22,6 +22,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isWorkflowMcpSigningKeyConfigured } from "@/lib/workflow-mcp-auth";
 import { getAllSkills } from "@/lib/skill-reader";
 
 export const dynamic = "force-dynamic";
@@ -390,12 +391,12 @@ async function checkMcpRuntime(): Promise<LayerResult> {
     }
   }
 
-  // MCP auth token
-  const mcpToken = process.env.MCP_AUTH_TOKEN;
+  // Workflow MCP requests use short-lived, owner-scoped tokens signed by Auth.js.
+  const workflowMcpSigningReady = isWorkflowMcpSigningKeyConfigured();
   checks.push({
-    name: "MCP auth token",
-    status: mcpToken && mcpToken.length >= 32 ? "ok" : "warn",
-    detail: mcpToken ? `Token configured (${mcpToken.length} chars)` : "MCP_AUTH_TOKEN not set",
+    name: "Workflow-scoped MCP authorization",
+    status: workflowMcpSigningReady ? "ok" : process.env.WORKFLOW_EXECUTION_ENABLED === "true" ? "error" : "warn",
+    detail: workflowMcpSigningReady ? "Auth.js signing secret is configured" : "AUTH_SECRET or NEXTAUTH_SECRET must contain at least 32 bytes",
   });
 
   return {
