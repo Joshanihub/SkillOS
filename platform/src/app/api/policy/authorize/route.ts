@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorize } from '@/lib/agent-passport/policy';
 import type { AuthorizationRequest } from '@/lib/agent-passport/types';
 import { z } from 'zod';
+import { getTrustedRequestIp } from '@/lib/agent-passport/constraints';
 
 const AuthorizeRequestSchema = z.object({
   passport: z.string().min(1),
@@ -42,9 +43,7 @@ export async function POST(request: NextRequest) {
     const authRequest: AuthorizationRequest = validationResult.data;
 
     // Extract context
-    const requestIp = request.headers.get('x-forwarded-for') || 
-                      request.headers.get('x-real-ip') || 
-                      undefined;
+    const requestIp = getTrustedRequestIp(request.headers);
     const userAgent = request.headers.get('user-agent') || undefined;
 
     // Evaluate authorization

@@ -14,6 +14,7 @@ import type {
   PassportConstraints,
   AuthorizationRequest,
 } from './types';
+import { isWithinTimeWindow } from './constraints';
 
 /**
  * Verification configuration
@@ -310,41 +311,6 @@ function validateConstraints(
 /**
  * Check if current time is within allowed window
  */
-function isWithinTimeWindow(
-  now: Date,
-  window: { startTime: string; endTime: string },
-  timezone: string
-): boolean {
-  try {
-    // Convert to target timezone
-    const timeStr = now.toLocaleTimeString('en-US', {
-      timeZone: timezone,
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    
-    const [hours, minutes] = timeStr.split(':').map(Number);
-    const currentMinutes = hours * 60 + minutes;
-    
-    const [startHours, startMinutes] = window.startTime.split(':').map(Number);
-    const startTotalMinutes = startHours * 60 + startMinutes;
-    
-    const [endHours, endMinutes] = window.endTime.split(':').map(Number);
-    const endTotalMinutes = endHours * 60 + endMinutes;
-    
-    // Handle overnight windows (e.g., 22:00 - 06:00)
-    if (endTotalMinutes < startTotalMinutes) {
-      return currentMinutes >= startTotalMinutes || currentMinutes <= endTotalMinutes;
-    }
-    
-    return currentMinutes >= startTotalMinutes && currentMinutes <= endTotalMinutes;
-  } catch {
-    // If timezone parsing fails, allow access (fail open for time windows)
-    return true;
-  }
-}
-
 /**
  * Check if capability is allowed by passport
  */
