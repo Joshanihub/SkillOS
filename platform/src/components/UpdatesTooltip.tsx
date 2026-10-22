@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -34,6 +34,8 @@ export function UpdatesTooltip({ section, show, onClose }: UpdatesTooltipProps) 
   const userId = session?.user?.id;
   const { markSectionRead } = useUpdates();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [isMarkingRead, setIsMarkingRead] = useState(false);
+  const [markReadError, setMarkReadError] = useState<string | null>(null);
   const updatesQuery = useQuery({
     queryKey: getSectionUpdatesQueryKey(userId ?? 'anonymous', section, 3),
     queryFn: async (): Promise<Update[]> => {
@@ -97,11 +99,17 @@ export function UpdatesTooltip({ section, show, onClose }: UpdatesTooltipProps) 
   }, [onClose, show]);
 
   const handleMarkRead = async () => {
+    if (isMarkingRead) return;
+    setIsMarkingRead(true);
+    setMarkReadError(null);
     try {
       await markSectionRead(section);
       onClose();
     } catch (error) {
       console.error('Failed to mark as read:', error);
+      setMarkReadError('Updates could not be marked as read. Check your connection and try again.');
+    } finally {
+      setIsMarkingRead(false);
     }
   };
 
@@ -187,10 +195,12 @@ export function UpdatesTooltip({ section, show, onClose }: UpdatesTooltipProps) 
             type="button"
             onClick={handleMarkRead}
             className={styles.markReadButton}
+            disabled={isMarkingRead}
           >
-            Mark as read
+            {isMarkingRead ? 'Marking as read…' : 'Mark as read'}
           </button>
         </div>
+        {markReadError && <p className={styles.actionError} role="alert">{markReadError}</p>}
       </div>
     </>,
     document.body,

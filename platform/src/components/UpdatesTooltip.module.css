@@ -222,6 +222,18 @@
   border-color: var(--text-tertiary, #9ca3af);
 }
 
+.markReadButton:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.actionError {
+  margin: 0;
+  padding: 0 20px 12px;
+  color: var(--error, #b42318);
+  font-size: 12px;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
