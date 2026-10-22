@@ -10,10 +10,12 @@ import { getSectionUpdatesQueryKey } from '@/lib/updates-query-policy';
 import styles from './UpdatesTooltip.module.css';
 
 interface Update {
+  id?: string;
   title: string;
   description: string;
   link?: string;
   date?: string;
+  isRead?: boolean;
 }
 
 interface UpdatesTooltipProps {
@@ -153,8 +155,15 @@ export function UpdatesTooltip({ section, show, onClose }: UpdatesTooltipProps) 
           ) : (
             <div className={styles.updatesList}>
               {updates.map((update, index) => (
-                <div key={index} className={styles.updateItem}>
-                  <h4 className={styles.updateTitle}>{update.title}</h4>
+                <div key={update.id ?? `${update.title}-${index}`} className={styles.updateItem}>
+                  <div className={styles.updateHeading}>
+                    <h4 className={styles.updateTitle}>{update.title}</h4>
+                    {update.isRead !== undefined && (
+                      <span className={update.isRead ? styles.readState : styles.unreadState}>
+                        {update.isRead ? 'Read' : 'New'}
+                      </span>
+                    )}
+                  </div>
                   <p className={styles.updateDescription}>{update.description}</p>
                   {update.date && (
                     <span className={styles.updateDate}>{update.date}</span>

@@ -6,6 +6,8 @@ export interface SectionUpdate {
   description: string;
   createdAt: Date;
   link?: string;
+  readAt?: Date | null;
+  itemRef?: string | null;
 }
 
 export interface MarketplaceUpdateSnapshot {

@@ -35,8 +35,8 @@ export async function GET(request: Request) {
 
   const userId = session.user.id;
 
-  // v2 aligns the marketplace badge with the modal's aggregate marketplace view.
-  const cacheKey = `new-content:v2:${userId}`;
+  // v3 includes unread event-backed announcements in section badge counts.
+  const cacheKey = `new-content:v3:${userId}`;
   const cached = await redisGet(cacheKey);
   if (cached) {
     try {
@@ -81,6 +81,7 @@ export async function GET(request: Request) {
     newMcpServersCount,
     newWorkflowsCount,
     newChangelogCount,
+    unreadUpdateEvents,
     marketplaceUpdates,
   ] = await Promise.all([
     prisma.skill.count({
@@ -107,25 +108,50 @@ export async function GET(request: Request) {
         ...(lastViewedWorkflows ? { createdAt: { gt: lastViewedWorkflows } } : {}),
       },
     }),
-    prisma.changelogEntry.count({
+    prisma.$queryRaw<{ count: number }[]>`
+      SELECT COUNT(*)::int AS count
+      FROM "ChangelogEntry" AS entry
+      WHERE entry.visibility = 'PUBLIC'::"ChangelogVisibility"
+        AND (${lastViewedChangelog}::timestamp IS NULL OR entry."createdAt" > ${lastViewedChangelog})
+        AND NOT EXISTS (
+          SELECT 1
+          FROM update_events AS event
+          WHERE event."itemType" = 'changelog'
+            AND event."itemRef" = entry.id
+            AND event."audience" = 'USER'::"UpdateAudience"
+        )
+    `.then((rows) => rows[0]?.count ?? 0),
+    prisma.updateEvent.groupBy({
+      by: ['section'],
       where: {
-        visibility: 'PUBLIC',
-        ...(lastViewedChangelog ? { createdAt: { gt: lastViewedChangelog } } : {}),
+        audience: 'USER',
+        publishedAt: { lte: new Date() },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        userStates: { none: { userId, readAt: { not: null } } },
       },
+      _count: { _all: true },
     }),
     getMarketplaceUpdateSnapshot(userId, 1),
   ]);
 
+  const eventCountBySection = new Map(unreadUpdateEvents.map((group) => [group.section, group._count._all]));
+  const eventSkillCount = eventCountBySection.get('skills') ?? 0;
+  const eventConnectorCount = eventCountBySection.get('connectors') ?? 0;
+  const eventWorkflowCount = eventCountBySection.get('workflows') ?? 0;
+  const marketplaceEventCount = eventCountBySection.get('marketplace') ?? 0;
+
   const newContent = {
     marketplace: {
-      ...marketplaceUpdates.counts,
-      total: marketplaceUpdates.count,
+      skills: marketplaceUpdates.counts.skills + eventSkillCount,
+      connectors: marketplaceUpdates.counts.connectors + eventConnectorCount,
+      workflows: marketplaceUpdates.counts.workflows + eventWorkflowCount,
+      total: marketplaceUpdates.count + marketplaceEventCount + eventSkillCount + eventConnectorCount + eventWorkflowCount,
     },
-    skills: newSkillsCount,
-    connectors: newConnectorsCount,
-    mcpServers: newMcpServersCount,
-    workflows: newWorkflowsCount,
-    changelog: newChangelogCount,
+    skills: newSkillsCount + eventSkillCount,
+    connectors: newConnectorsCount + eventConnectorCount,
+    mcpServers: newMcpServersCount + (eventCountBySection.get('mcp-servers') ?? 0),
+    workflows: newWorkflowsCount + eventWorkflowCount,
+    changelog: newChangelogCount + (eventCountBySection.get('changelog') ?? 0),
     knowledge: 0, // Placeholder as before
     admin: 0, // Placeholder as before
   };

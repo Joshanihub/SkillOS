@@ -14,7 +14,7 @@ const publicEntry = {
 
 test("public changelog events are section-scoped and deduplicated", () => {
   const events = buildChangelogUpdateEvents(publicEntry, "MANUAL", "admin-1");
-  assert.deepEqual(events.map((event) => event.section), ["workflows", "dashboard"]);
+  assert.deepEqual(events.map((event) => event.section), ["changelog", "workflows", "dashboard"]);
   assert.ok(events.every((event) => event.kind === "NEW"));
   assert.ok(events.every((event) => event.audience === "USER"));
   assert.ok(events.every((event) => event.sourceId === publicEntry.id));

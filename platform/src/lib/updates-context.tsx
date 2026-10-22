@@ -134,6 +134,7 @@ export function UpdatesProvider({
       // Invalidate and refetch the query to get updated counts
       if (userId) {
         await queryClient.invalidateQueries({ queryKey: getUpdatesQueryKey(userId), exact: true });
+        await queryClient.invalidateQueries({ queryKey: ['user', userId, 'section-updates'] });
       }
     } catch (err) {
       console.error('Failed to mark section as read:', err);

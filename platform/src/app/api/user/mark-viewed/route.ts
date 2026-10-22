@@ -4,6 +4,7 @@ import { markSectionViewed } from '@/lib/new-badge';
 import { prisma } from '@/lib/prisma';
 import { redisDel } from '@/lib/redis-client';
 import { getSectionsToMarkRead } from '@/lib/updates-query-policy';
+import { markUpdateEventsRead } from '@/lib/update-event-state';
 
 /**
  * POST /api/user/mark-viewed
@@ -66,13 +67,15 @@ export async function POST(request: NextRequest) {
 
   const sectionsToMark = getSectionsToMarkRead(section);
 
-  // Mark all sections as viewed
-  await Promise.all(
-    sectionsToMark.map((sec) =>
-      markSectionViewed(session.user.id, sec, prisma)
-    )
-  );
-  await redisDel(`new-content:v2:${session.user.id}`);
+  const readAt = new Date();
+  await prisma.$transaction(async (transaction) => {
+    await Promise.all(sectionsToMark.map((sec) =>
+      markSectionViewed(session.user.id, sec, transaction)
+    ));
+
+    await markUpdateEventsRead(transaction, session.user.id, sectionsToMark, readAt);
+  });
+  await redisDel(`new-content:v3:${session.user.id}`);
 
   return NextResponse.json({
     success: true,

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { markSectionViewed } from '@/lib/new-badge';
 import { redisDel } from '@/lib/redis-client';
 import { getSectionsToMarkRead } from '@/lib/updates-query-policy';
+import { markUpdateEventsRead } from '@/lib/update-event-state';
 
 /**
  * GET /api/user/section-views
@@ -89,12 +90,16 @@ export async function POST(request: NextRequest) {
   }
 
   const sectionsToMark = getSectionsToMarkRead(section);
-  await Promise.all(sectionsToMark.map((sectionToMark) =>
-    markSectionViewed(session.user.id, sectionToMark, prisma)
-  ));
+  const readAt = new Date();
+  await prisma.$transaction(async (transaction) => {
+    await Promise.all(sectionsToMark.map((sectionToMark) =>
+      markSectionViewed(session.user.id, sectionToMark, transaction)
+    ));
+    await markUpdateEventsRead(transaction, session.user.id, sectionsToMark, readAt);
+  });
 
   // Invalidate the new-content cache so counts refresh immediately
-  const cacheKey = `new-content:v2:${session.user.id}`;
+  const cacheKey = `new-content:v3:${session.user.id}`;
   await redisDel(cacheKey);
 
   const updatedView = await prisma.userSectionView.findUnique({

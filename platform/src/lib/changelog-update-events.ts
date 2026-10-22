@@ -36,8 +36,10 @@ export function buildChangelogUpdateEvents(
 ) {
   if (entry.visibility !== "PUBLIC") return [];
 
-  const sections = [...new Set(entry.affectedSections.map((section) => section.trim()).filter(Boolean))];
-  if (sections.length === 0) sections.push("changelog");
+  const sections = [...new Set([
+    "changelog",
+    ...entry.affectedSections.map((section) => section.trim()).filter(Boolean),
+  ])];
   const publishedAt = new Date();
 
   return sections.map((section) => ({

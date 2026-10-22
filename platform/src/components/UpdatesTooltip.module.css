@@ -127,6 +127,32 @@
   line-height: 1.4;
 }
 
+.updateHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.readState,
+.unreadState {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.readState {
+  background: var(--surface-subtle, #f3f4f6);
+  color: var(--text-tertiary, #6b7280);
+}
+
+.unreadState {
+  background: #fff1e8;
+  color: #b54708;
+}
+
 .updateDescription {
   font-size: 13px;
   line-height: 1.5;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { publishChangelogUpdateEvents } from "@/lib/changelog-update-events";
 
 export const dynamic = "force-dynamic";
 
@@ -48,10 +49,41 @@ export async function PATCH(
   }
 
   try {
-    const entry = await prisma.changelogEntry.update({
-      where: { id: resolvedParams.data.id },
-      data: { visibility: parsedBody.data.visibility },
-      select: { id: true, title: true, visibility: true, type: true },
+    const entry = await prisma.$transaction(async (transaction) => {
+      const updatedEntry = await transaction.changelogEntry.update({
+        where: { id: resolvedParams.data.id },
+        data: { visibility: parsedBody.data.visibility },
+        select: {
+          id: true,
+          version: true,
+          title: true,
+          description: true,
+          affectedSections: true,
+          visibility: true,
+          type: true,
+          source: true,
+        },
+      });
+
+      if (updatedEntry.visibility === "PUBLIC") {
+        await publishChangelogUpdateEvents(
+          transaction,
+          updatedEntry,
+          updatedEntry.source === "MANUAL" ? "MANUAL" : "AUTO_SYNC",
+          session.user.id,
+        );
+        await transaction.updateEvent.updateMany({
+          where: { audience: "USER", itemType: "changelog", itemRef: updatedEntry.id },
+          data: { publishedAt: new Date() },
+        });
+      } else {
+        await transaction.updateEvent.updateMany({
+          where: { audience: "USER", itemType: "changelog", itemRef: updatedEntry.id },
+          data: { publishedAt: null },
+        });
+      }
+
+      return updatedEntry;
     });
     return NextResponse.json({ entry });
   } catch (error: unknown) {

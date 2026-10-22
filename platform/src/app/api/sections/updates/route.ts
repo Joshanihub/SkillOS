@@ -32,28 +32,68 @@ export async function GET(request: NextRequest) {
 
   try {
     let updates: SectionUpdate[] = [];
+    const now = new Date();
+    const eventWhere = {
+      audience: 'USER' as const,
+      section: section === 'marketplace'
+        ? { in: ['marketplace', 'skills', 'connectors', 'workflows'] }
+        : section,
+      publishedAt: { lte: now },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    };
+    const [updateEvents, updateEventCount] = await Promise.all([prisma.updateEvent.findMany({
+      where: eventWhere,
+      orderBy: { publishedAt: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        title: true,
+        summary: true,
+        itemRef: true,
+        href: true,
+        publishedAt: true,
+        userStates: {
+          where: { userId: session.user.id },
+          select: { readAt: true },
+          take: 1,
+        },
+      },
+    }), prisma.updateEvent.count({ where: eventWhere })]);
+    const eventUpdates: SectionUpdate[] = updateEvents.flatMap((event) => event.publishedAt ? [{
+      id: `event:${event.id}`,
+      title: event.title,
+      description: event.summary,
+      createdAt: event.publishedAt,
+      readAt: event.userStates[0]?.readAt ?? null,
+      itemRef: event.itemRef,
+      ...(event.href ? { link: event.href } : {}),
+    }] : []);
 
     if (section === 'marketplace') {
       const snapshot = await getMarketplaceUpdateSnapshot(session.user.id, limit);
-      const entries = snapshot.entries.map((update) => ({
-        id: update.id,
-        title: update.title,
-        description: update.description.length > 200
-          ? `${update.description.substring(0, 200)}...`
-          : update.description,
-        link: update.link,
-        date: update.createdAt.toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        }),
+      const entries = [...snapshot.entries, ...eventUpdates]
+        .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())
+        .slice(0, limit)
+        .map((update) => ({
+          id: update.id,
+          title: update.title,
+          description: update.description.length > 200
+            ? `${update.description.substring(0, 200)}...`
+            : update.description,
+          link: update.link,
+          date: update.createdAt.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+          ...(update.readAt !== undefined ? { isRead: update.readAt !== null } : {}),
       }));
 
       return NextResponse.json({
         entries,
         section,
-        count: snapshot.count,
-        hasMore: snapshot.count > entries.length,
+        count: snapshot.count + updateEventCount,
+        hasMore: snapshot.count + updateEventCount > entries.length,
       });
     }
 
@@ -193,6 +233,11 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const eventItemRefs = new Set(eventUpdates.map((event) => event.itemRef).filter((id): id is string => Boolean(id)));
+    updates = [...updates.filter((update) => !eventItemRefs.has(update.id)), ...eventUpdates]
+      .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())
+      .slice(0, limit);
+
     // Transform to the expected format
     const formattedUpdates = updates.map(update => ({
       id: update.id,
@@ -206,6 +251,7 @@ export async function GET(request: NextRequest) {
         day: 'numeric',
         year: 'numeric',
       }),
+      ...(update.readAt !== undefined ? { isRead: update.readAt !== null } : {}),
     }));
 
     return NextResponse.json({

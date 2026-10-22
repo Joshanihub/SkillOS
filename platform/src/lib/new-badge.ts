@@ -1,5 +1,5 @@
 import 'server-only';
-import { type PrismaClient } from '@prisma/client';
+import { type Prisma, type PrismaClient } from '@prisma/client';
 
 /**
  * Returns the count of new items in a section for a user.
@@ -45,7 +45,7 @@ export async function getNewItemsCount(
 export async function markSectionViewed(
   userId: string,
   section: string,
-  prisma: PrismaClient
+  prisma: Pick<Prisma.TransactionClient, 'userSectionView'>
 ): Promise<void> {
   await prisma.userSectionView.upsert({
     where: {
