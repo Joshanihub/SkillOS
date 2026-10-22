@@ -29,7 +29,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 // ─── Configuration ─────────────────────────────────────────────────────────────
 
-const PORT = parseInt(process.env.PORT ?? "8080", 10);
+const PORT = parseInt(process.env.MCP_RUNTIME_PORT ?? process.env.PORT ?? "8080", 10);
 const REGISTRY_ROOT =
   process.env.REGISTRY_PATH ?? path.resolve(__dirname, "..", "..", "registry");
 const AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
