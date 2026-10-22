@@ -101,23 +101,28 @@ allowing an overage.
 
 **Owner:** Joshua Amani
 
-**As of:** 2026-10-22 11:23 UTC
+**As of:** 2026-10-22 11:32 UTC
 
-**Source:** local `codex/readiness-hardening` branch at `db1339c`, two commits
-ahead of `origin/codex/readiness-hardening`; not pushed or deployed.
+**Source:** implementation commit `1c0fde2` on local
+`codex/readiness-hardening`; not pushed or deployed.
 
 ### Verified locally
 
-- `npm run test:all`: 531 Node tests passed, zero failed; SDK checks: 32 passed,
+- `npm run test:all`: 534 Node tests passed, zero failed; SDK checks: 32 passed,
   zero failed. The SDK activation happy path ran against the local Docker
   database after the local registry sync.
-- `npm run lint` and `npx tsc --noEmit` passed.
+- `npx eslint` on the changed health files and `npx tsc --noEmit` passed.
+- `npm run build:local` passed, including Next production compilation and all
+  112 static pages.
 - The latest local registry sync created 54 canonical skill rows in the
   loopback Docker database. No production database was modified.
 - MCP UI configuration examples and the browser's workflow/skill callers use
   `/api/mcp`. The background workflow client now uses Streamable HTTP with a
   short-lived workflow-owner token; local contract tests cover handshake,
   tool listing, wrong-owner rejection, and skill-scope rejection.
+- Public health now reports an empty or unavailable database-backed skill
+  catalog as degraded; admin health treats an unconfigured MCP runtime as
+  degraded. The response exposes service state, not row counts.
 
 ### Observed in production, without credentials
 
