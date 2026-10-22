@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { getMarketplaceUpdateSnapshot, type SectionUpdate } from '@/lib/section-updates';
+import { countMarketplaceUpdateEvents, getMarketplaceUpdateSnapshot, type SectionUpdate } from '@/lib/section-updates';
+import { deduplicateUpdateEvents, getSectionViewKey, getUpdateEventSections } from '@/lib/updates-query-policy';
 
 /**
  * GET /api/sections/updates?section=marketplace&limit=3
@@ -33,11 +34,10 @@ export async function GET(request: NextRequest) {
   try {
     let updates: SectionUpdate[] = [];
     const now = new Date();
+    const eventSections = getUpdateEventSections(section);
     const eventWhere = {
       audience: 'USER' as const,
-      section: section === 'marketplace'
-        ? { in: ['marketplace', 'skills', 'connectors', 'workflows'] }
-        : section,
+      section: eventSections.length > 1 ? { in: eventSections } : eventSections[0],
       publishedAt: { lte: now },
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
     };
@@ -47,6 +47,7 @@ export async function GET(request: NextRequest) {
       take: limit,
       select: {
         id: true,
+        itemType: true,
         title: true,
         summary: true,
         itemRef: true,
@@ -58,9 +59,12 @@ export async function GET(request: NextRequest) {
           take: 1,
         },
       },
-    }), prisma.updateEvent.count({ where: eventWhere })]);
+    }), section === 'marketplace'
+      ? countMarketplaceUpdateEvents(now)
+      : prisma.updateEvent.count({ where: eventWhere })]);
     const eventUpdates: SectionUpdate[] = updateEvents.flatMap((event) => event.publishedAt ? [{
       id: `event:${event.id}`,
+      itemType: event.itemType,
       title: event.title,
       description: event.summary,
       createdAt: event.publishedAt,
@@ -71,7 +75,7 @@ export async function GET(request: NextRequest) {
 
     if (section === 'marketplace') {
       const snapshot = await getMarketplaceUpdateSnapshot(session.user.id, limit);
-      const entries = [...snapshot.entries, ...eventUpdates]
+      const entries = [...snapshot.entries, ...deduplicateUpdateEvents(eventUpdates)]
         .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())
         .slice(0, limit)
         .map((update) => ({
@@ -102,7 +106,7 @@ export async function GET(request: NextRequest) {
       where: {
         userId_section: {
           userId: session.user.id,
-          section,
+          section: getSectionViewKey(section),
         },
       },
     });

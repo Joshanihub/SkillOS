@@ -3,8 +3,11 @@ import test from "node:test";
 import { QueryClient } from "@tanstack/react-query";
 import {
   DEFAULT_UPDATES_POLL_INTERVAL_MS,
+  deduplicateUpdateEvents,
   getSectionUpdatesQueryKey,
+  getSectionViewKey,
   getSectionsToMarkRead,
+  getUpdateEventSections,
   getUpdatesQueryKey,
   getUpdatesQueryPolicy,
 } from "./updates-query-policy";
@@ -40,6 +43,25 @@ test("marking the aggregate marketplace read clears every contributing badge", (
 test("marking a marketplace subsection read preserves other subsection counts", () => {
   assert.deepEqual(getSectionsToMarkRead("marketplace-connectors"), ["connectors"]);
   assert.deepEqual(getSectionsToMarkRead("skills"), ["skills"]);
+});
+
+test("marketplace subsection queries use the same section key as read state", () => {
+  assert.equal(getSectionViewKey("marketplace-skills"), "skills");
+  assert.equal(getSectionViewKey("marketplace-connectors"), "connectors");
+  assert.deepEqual(getUpdateEventSections("marketplace-workflows"), ["workflows"]);
+  assert.deepEqual(getUpdateEventSections("marketplace"), ["marketplace", "skills", "connectors", "workflows"]);
+});
+
+test("marketplace event feeds de-duplicate a changelog item published to several sections", () => {
+  const events = [
+    { id: "event-a", itemType: "changelog", itemRef: "entry-a", section: "skills", readAt: new Date("2026-10-21T10:00:00Z") },
+    { id: "event-b", itemType: "changelog", itemRef: "entry-a", section: "connectors", readAt: null },
+    { id: "event-c", itemType: "workflow", itemRef: "entry-a", section: "workflows" },
+    { id: "event-d", itemType: null, itemRef: null },
+    { id: "event-e", itemType: null, itemRef: null },
+  ];
+
+  assert.deepEqual(deduplicateUpdateEvents(events), [events[1], events[2], events[3], events[4]]);
 });
 
 test("simultaneous reads for one user share a single request", async () => {

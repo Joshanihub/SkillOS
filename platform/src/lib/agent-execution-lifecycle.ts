@@ -4,6 +4,11 @@ export function isAgentExecutionClaimable(status: string): boolean {
   return AGENT_EXECUTION_CLAIMABLE_STATUSES.some((claimableStatus) => claimableStatus === status);
 }
 
+/** A retry after an unclean worker exit must close a stale running record without replaying provider work. */
+export function isInterruptedAgentExecutionRetry(status: string, attempt: number): boolean {
+  return status === "running" && Number.isInteger(attempt) && attempt > 0;
+}
+
 export function isAgentPauseAcknowledged(status: string, metadata: unknown): boolean {
   if (status !== "paused" || !metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
     return false;

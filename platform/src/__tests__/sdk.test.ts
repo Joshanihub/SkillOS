@@ -2,10 +2,10 @@
  * SDK Unit Tests — SkillOSClient (v1.1.0)
  *
  * Tests the 8 SDK methods using real Prisma seeded data.
- * Run with: npx tsx platform/src/__tests__/sdk.test.ts
+ * Run with: npm run test:mcp (or `npm run test:all` for the full local suite)
  *
  * Requires:
- *   - DATABASE_URL + DIRECT_URL in .env (Neon PostgreSQL)
+ *   - Local Docker Postgres (set by the repository test:mcp wrapper)
  *   - At least one skill seeded in the Skill table
  *   - A valid userId for memory/decision tests (can be non-existent; returns empty arrays)
  */

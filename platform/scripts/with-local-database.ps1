@@ -9,12 +9,12 @@ repository-owned commands rather than evaluating a caller-provided command.
 The URLs are scoped to the child process and never written to an environment file.
 
 .PARAMETER Task
-The repository-owned command to run: dev, build, migrate, seed, or verify.
+The repository-owned command to run: dev, build, migrate, seed, test-all, test-mcp, or verify.
 ##>
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet("dev", "build", "migrate", "seed", "verify")]
+  [ValidateSet("dev", "build", "migrate", "seed", "test-all", "test-mcp", "verify")]
   [string]$Task
 )
 
@@ -36,6 +36,15 @@ switch ($Task) {
   }
   "migrate" { npx.cmd prisma migrate deploy }
   "seed" { npx.cmd prisma db seed }
+  "test-all" {
+    $testFiles = Get-ChildItem -Path src -Recurse -Filter "*.test.ts" |
+      Where-Object { $_.FullName -notlike "*\__tests__\sdk.test.ts" } |
+      ForEach-Object { $_.FullName }
+    node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test $testFiles
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    node.exe --import tsx --import ./scripts/register-server-only-test.cjs src/__tests__/sdk.test.ts
+  }
+  "test-mcp" { node.exe --import tsx --import ./scripts/register-server-only-test.cjs src/__tests__/sdk.test.ts }
   "verify" {
     $databaseHost = ([uri]$env:DATABASE_URL).Host
     $directHost = ([uri]$env:DIRECT_URL).Host

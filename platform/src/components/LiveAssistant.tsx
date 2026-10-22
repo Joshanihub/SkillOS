@@ -37,6 +37,7 @@ export function LiveAssistant({
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [status, setStatus] = useState<string>("");
+  const [feedbackError, setFeedbackError] = useState<{ messageIndex: number; message: string } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const sessionId = useRef<string>(`session_${Date.now()}_${Math.random().toString(36).slice(2)}`);
@@ -202,7 +203,8 @@ export function LiveAssistant({
 
   const giveFeedback = async (messageIndex: number, rating: "positive" | "negative") => {
     try {
-      await fetch("/api/skillos-assistant/feedback", {
+      setFeedbackError(null);
+      const response = await fetch("/api/skillos-assistant/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -211,6 +213,9 @@ export function LiveAssistant({
           rating
         })
       });
+      if (!response.ok) {
+        throw new Error(`Feedback request failed with status ${response.status}`);
+      }
 
       // Update message to show feedback was given
       setMessages(prev => prev.map((msg, idx) => 
@@ -220,6 +225,10 @@ export function LiveAssistant({
       ));
     } catch (err) {
       console.warn("Failed to record feedback:", err);
+      setFeedbackError({
+        messageIndex,
+        message: "Feedback could not be saved. Please try again later.",
+      });
     }
   };
 
@@ -333,6 +342,7 @@ export function LiveAssistant({
                       </button>
                     </>
                   )}
+                  {feedbackError?.messageIndex === idx && <span role="alert">{feedbackError.message}</span>}
                 </div>
               )}
             </div>

@@ -81,6 +81,12 @@ allowing an overage.
   reconciled as cancellation, and SkillOS does not retain the provider email
   token required by enable/disable calls. Billing settings report these actions
   as unavailable; do not write local-only paused state.
+- An agent execution left `running` after an unclean worker exit is marked
+  failed on the Inngest retry and is not replayed automatically, because the
+  provider call may already have completed. The owner must start a new run.
+- SkillOS Assistant feedback currently writes to a runtime-local log file. A
+  successful write is not durable across serverless instances or deployments;
+  add database-backed storage before relying on feedback for product decisions.
 - Billing preference updates are unavailable until they have durable storage.
   The API returns `PREFERENCES_NOT_SUPPORTED` rather than reporting a no-op as
   saved. Invoice list downloads use text; PDF generation is not ready.

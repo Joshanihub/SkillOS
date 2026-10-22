@@ -3,7 +3,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { redisGet, redisSet } from '@/lib/redis-client';
 import { createUpdatesEtag, ifNoneMatchMatches } from '@/lib/updates-etag';
-import { getMarketplaceUpdateSnapshot } from '@/lib/section-updates';
+import { countMarketplaceUpdateEvents, getMarketplaceUpdateSnapshot } from '@/lib/section-updates';
 
 function privateUpdatesResponse(request: Request, userId: string, body: unknown): NextResponse {
   const etag = createUpdatesEtag(userId, body);
@@ -74,6 +74,7 @@ export async function GET(request: Request) {
   const lastViewedChangelog = getLastViewed('changelog');
   const lastViewedKnowledge = getLastViewed('knowledge');
   const lastViewedAdmin = getLastViewed('admin');
+  const now = new Date();
 
   const [
     newSkillsCount,
@@ -83,6 +84,7 @@ export async function GET(request: Request) {
     newChangelogCount,
     unreadUpdateEvents,
     marketplaceUpdates,
+    marketplaceUnreadUpdateCount,
   ] = await Promise.all([
     prisma.skill.count({
       where: {
@@ -125,27 +127,27 @@ export async function GET(request: Request) {
       by: ['section'],
       where: {
         audience: 'USER',
-        publishedAt: { lte: new Date() },
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        publishedAt: { lte: now },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
         userStates: { none: { userId, readAt: { not: null } } },
       },
       _count: { _all: true },
     }),
     getMarketplaceUpdateSnapshot(userId, 1),
+    countMarketplaceUpdateEvents(now, userId),
   ]);
 
   const eventCountBySection = new Map(unreadUpdateEvents.map((group) => [group.section, group._count._all]));
   const eventSkillCount = eventCountBySection.get('skills') ?? 0;
   const eventConnectorCount = eventCountBySection.get('connectors') ?? 0;
   const eventWorkflowCount = eventCountBySection.get('workflows') ?? 0;
-  const marketplaceEventCount = eventCountBySection.get('marketplace') ?? 0;
 
   const newContent = {
     marketplace: {
       skills: marketplaceUpdates.counts.skills + eventSkillCount,
       connectors: marketplaceUpdates.counts.connectors + eventConnectorCount,
       workflows: marketplaceUpdates.counts.workflows + eventWorkflowCount,
-      total: marketplaceUpdates.count + marketplaceEventCount + eventSkillCount + eventConnectorCount + eventWorkflowCount,
+      total: marketplaceUpdates.count + marketplaceUnreadUpdateCount,
     },
     skills: newSkillsCount + eventSkillCount,
     connectors: newConnectorsCount + eventConnectorCount,

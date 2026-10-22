@@ -1,7 +1,11 @@
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
+
+const MARKETPLACE_UPDATE_EVENT_SECTIONS = ["marketplace", "skills", "connectors", "workflows"] as const;
 
 export interface SectionUpdate {
   id: string;
+  itemType?: string | null;
   title: string;
   description: string;
   createdAt: Date;
@@ -24,6 +28,35 @@ export interface MarketplaceUpdateRow extends SectionUpdate {
   workflowCount: number;
 }
 
+/** Counts one active announcement once even when it was published to several sections. */
+export async function countMarketplaceUpdateEvents(
+  at: Date,
+  unreadForUserId?: string,
+): Promise<number> {
+  const unreadFilter = unreadForUserId
+    ? Prisma.sql`AND NOT EXISTS (
+        SELECT 1
+        FROM user_update_states AS state
+        WHERE state."eventId" = event.id
+          AND state."userId" = ${unreadForUserId}
+          AND state."readAt" IS NOT NULL
+      )`
+    : Prisma.empty;
+
+  const rows = await prisma.$queryRaw<{ count: number }[]>(Prisma.sql`
+    SELECT COUNT(DISTINCT COALESCE(event."itemType", '') || ':' || COALESCE(event."itemRef", event.id))::int AS count
+    FROM update_events AS event
+    WHERE event."audience" = 'USER'::"UpdateAudience"
+      AND event.section IN (${Prisma.join(MARKETPLACE_UPDATE_EVENT_SECTIONS)})
+      AND event."publishedAt" IS NOT NULL
+      AND event."publishedAt" <= ${at}
+      AND (event."expiresAt" IS NULL OR event."expiresAt" > ${at})
+      ${unreadFilter}
+  `);
+
+  return rows[0]?.count ?? 0;
+}
+
 export function toMarketplaceUpdateSnapshot(rows: MarketplaceUpdateRow[]): MarketplaceUpdateSnapshot {
   const first = rows[0];
   return {
@@ -38,9 +71,9 @@ export function toMarketplaceUpdateSnapshot(rows: MarketplaceUpdateRow[]): Marke
 }
 
 /**
- * Loads the marketplace badge count and modal feed from the same item set and
- * the same `marketplace` read timestamp. The single SQL statement keeps those
- * two surfaces consistent without fetching every matching record.
+ * Loads the marketplace badge count and modal feed from the same item set.
+ * Each subsection uses its own read timestamp, falling back to the aggregate
+ * marketplace timestamp for users with legacy view records.
  */
 export async function getMarketplaceUpdateSnapshot(
   userId: string,
@@ -50,11 +83,15 @@ export async function getMarketplaceUpdateSnapshot(
     throw new RangeError("Marketplace update limit must be an integer from 1 to 10.");
   }
 
-  const sectionView = await prisma.userSectionView.findUnique({
-    where: { userId_section: { userId, section: "marketplace" } },
-    select: { lastViewedAt: true },
+  const sectionViews = await prisma.userSectionView.findMany({
+    where: { userId, section: { in: [...MARKETPLACE_UPDATE_EVENT_SECTIONS] } },
+    select: { section: true, lastViewedAt: true },
   });
-  const lastViewedAt = sectionView?.lastViewedAt ?? new Date(0);
+  const viewsBySection = new Map(sectionViews.map((view) => [view.section, view.lastViewedAt]));
+  const legacyMarketplaceView = viewsBySection.get("marketplace") ?? new Date(0);
+  const skillsLastViewedAt = viewsBySection.get("skills") ?? legacyMarketplaceView;
+  const connectorsLastViewedAt = viewsBySection.get("connectors") ?? legacyMarketplaceView;
+  const workflowsLastViewedAt = viewsBySection.get("workflows") ?? legacyMarketplaceView;
 
   const rows = await prisma.$queryRaw<MarketplaceUpdateRow[]>`
     WITH marketplace_updates AS (
@@ -66,7 +103,7 @@ export async function getMarketplaceUpdateSnapshot(
         '/marketplace/skills/' || id::text AS link,
         'skill'::text AS source
       FROM "Skill"
-      WHERE "featureFlag" = true AND "createdAt" > ${lastViewedAt}
+      WHERE "featureFlag" = true AND "createdAt" > ${skillsLastViewedAt}
 
       UNION ALL
 
@@ -78,7 +115,7 @@ export async function getMarketplaceUpdateSnapshot(
         '/marketplace/connectors/' || id::text AS link,
         'connector'::text AS source
       FROM "Connector"
-      WHERE status = 'active' AND "createdAt" > ${lastViewedAt}
+      WHERE status = 'active' AND "createdAt" > ${connectorsLastViewedAt}
 
       UNION ALL
 
@@ -90,7 +127,7 @@ export async function getMarketplaceUpdateSnapshot(
         '/marketplace/workflows/' || id::text AS link,
         'workflow'::text AS source
       FROM "WorkflowTemplate"
-      WHERE archived = false AND "createdAt" > ${lastViewedAt}
+      WHERE archived = false AND "createdAt" > ${workflowsLastViewedAt}
     ), counted_updates AS (
       SELECT
         *,

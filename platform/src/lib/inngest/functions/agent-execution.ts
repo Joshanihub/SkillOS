@@ -8,7 +8,7 @@
 
 import { inngest } from "@/lib/inngest/client";
 import { executeAgentWorkflow } from "@/lib/agent-executor";
-import { isAgentExecutionClaimable } from "@/lib/agent-execution-lifecycle";
+import { isAgentExecutionClaimable, isInterruptedAgentExecutionRetry } from "@/lib/agent-execution-lifecycle";
 import { prisma } from "@/lib/prisma";
 
 export const agentExecutionJob = inngest.createFunction(
@@ -24,7 +24,7 @@ export const agentExecutionJob = inngest.createFunction(
     ],
     triggers: [{ event: "agent/execution.start" }],
   },
-  async ({ event, step }) => {
+  async ({ event, step, attempt }) => {
     const { executionId, agentSeatId, skillName, input, config } = event.data;
 
     // Check if execution was cancelled before starting
@@ -33,7 +33,33 @@ export const agentExecutionJob = inngest.createFunction(
       select: { status: true },
     });
 
-    if (!execution || !isAgentExecutionClaimable(execution.status)) {
+    if (!execution) {
+      return { status: "not_found", skipped: true };
+    }
+
+    if (isInterruptedAgentExecutionRetry(execution.status, attempt)) {
+      const recovered = await prisma.agentExecution.updateMany({
+        where: { id: executionId, status: "running" },
+        data: {
+          status: "failed",
+          completedAt: new Date(),
+          pausedReason: "Worker restarted before completion. Start a new run; the previous model call may already have completed.",
+          metadata: { errorCode: "WORKER_INTERRUPTED" },
+        },
+      });
+
+      if (recovered.count > 0) {
+        return { executionId, status: "failed", recovered: true, requiresManualRetry: true };
+      }
+
+      const latestExecution = await prisma.agentExecution.findUnique({
+        where: { id: executionId },
+        select: { status: true },
+      });
+      return { status: latestExecution?.status ?? "unknown", skipped: true };
+    }
+
+    if (!isAgentExecutionClaimable(execution.status)) {
       return { status: execution?.status ?? "not_found", skipped: true };
     }
 

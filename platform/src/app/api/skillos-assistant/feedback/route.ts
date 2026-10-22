@@ -5,17 +5,17 @@ import { join } from "path";
 import { auth } from "@/lib/auth";
 
 const feedbackSchema = z.object({
-  sessionId: z.string().min(1),
-  messageIndex: z.number().int().min(0),
+  sessionId: z.string().trim().min(1).max(128),
+  messageIndex: z.number().int().min(0).max(10_000),
   rating: z.enum(["positive", "negative"]),
-  comment: z.string().optional(),
+  comment: z.string().trim().max(1000).optional(),
 });
 
 export async function POST(req: NextRequest) {
   try {
     // Auth guard - session required
     const session = await auth();
-    if (!session) {
+    if (!session?.user?.id) {
       return NextResponse.json(
         { error: "Authentication required" },
         { status: 401 }
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
     // Create feedback log entry
     const feedbackEntry = {
       timestamp: new Date().toISOString(),
-      userId: session.user?.id || "anonymous",
+      userId: session.user.id,
       sessionId,
       messageIndex,
       rating,
@@ -62,9 +62,12 @@ export async function POST(req: NextRequest) {
     } catch (writeErr) {
       console.warn(
         "[API/skillos-assistant/feedback] Failed to write feedback log:",
-        writeErr instanceof Error ? writeErr.message : "unknown"
+        writeErr instanceof Error ? writeErr.name : "unknown"
       );
-      // Continue anyway - don't fail the request for logging issues
+      return NextResponse.json(
+        { error: "Feedback could not be saved. Please try again later.", code: "FEEDBACK_STORAGE_UNAVAILABLE" },
+        { status: 503 }
+      );
     }
 
     return NextResponse.json({

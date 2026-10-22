@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   isAgentExecutionClaimable,
+  isInterruptedAgentExecutionRetry,
   isAgentPauseAcknowledged,
   sanitizeAgentExecutionLogs,
   sanitizeAgentExecutionMetadata,
@@ -14,6 +15,14 @@ test("agent execution can be claimed only when pending or retryable after failur
   assert.equal(isAgentExecutionClaimable("paused"), false);
   assert.equal(isAgentExecutionClaimable("success"), false);
   assert.equal(isAgentExecutionClaimable("terminated"), false);
+});
+
+test("only an Inngest retry with a running record is treated as an interrupted worker", () => {
+  assert.equal(isInterruptedAgentExecutionRetry("running", 0), false);
+  assert.equal(isInterruptedAgentExecutionRetry("running", 1), true);
+  assert.equal(isInterruptedAgentExecutionRetry("running", 2), true);
+  assert.equal(isInterruptedAgentExecutionRetry("failed", 1), false);
+  assert.equal(isInterruptedAgentExecutionRetry("paused", 1), false);
 });
 
 test("agent execution restart requires a worker-acknowledged pause", () => {
