@@ -11,6 +11,7 @@ export interface HealthSnapshot {
   database?: string;
   timestamp?: string;
   degradedServices?: string[];
+  skillCatalog?: "available" | "empty" | "unavailable";
   services?: {
     database?: string;
     circuitBreaker?: string;
@@ -20,6 +21,7 @@ export interface HealthSnapshot {
 const HEALTH_SERVICE_LABELS: Record<string, string> = {
   database: "Database",
   registry: "Skill registry",
+  "skill-catalog": "Public skill catalog",
   redis: "Redis cache",
   "mcp-runtime": "MCP runtime",
 };

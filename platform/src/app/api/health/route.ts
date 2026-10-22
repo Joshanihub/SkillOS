@@ -5,7 +5,8 @@ import { redisGet } from "@/lib/redis-client";
 import { getAllSkills } from "@/lib/skill-reader";
 import { healthCache, cacheKeys, withCache } from "@/lib/cache";
 import { checkDatabaseHealth } from "@/lib/db-optimizer";
-import { getCircuitBreaker } from "@/lib/db-circuit-breaker";
+import { getCircuitBreaker, withCircuitBreaker } from "@/lib/db-circuit-breaker";
+import { classifyPublicSkillCatalogCount } from "@/lib/health-catalog";
 
 /**
  * REPAIR 7 / Phase 5: System Health & Connectivity Endpoint
@@ -94,6 +95,29 @@ async function connectorFleetSummary(): Promise<{
   return { totalActive, probedLast24h, neverProbed };
 }
 
+/** Probe the DB-backed catalog visible to anonymous free-plan callers. */
+async function probePublicSkillCatalog(): Promise<"available" | "empty" | "unavailable"> {
+  try {
+    const visibleSkillCount = await withCircuitBreaker(() =>
+      prisma.skill.count({
+        where: {
+          featureFlag: true,
+          status: { not: "deprecated" },
+          accessLevel: "ordinary",
+        },
+      })
+    );
+    return classifyPublicSkillCatalogCount(visibleSkillCount);
+  } catch (error) {
+    console.warn("[Health API] Public skill catalog probe failed", {
+      component: "skill-catalog",
+      check: "visible-row-count",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return classifyPublicSkillCatalogCount(null);
+  }
+}
+
 export async function GET() {
   try {
     let isAdmin = false;
@@ -138,22 +162,28 @@ export async function GET() {
 
         // A database-only probe cannot establish that governed skill activation is
         // usable. Verify the immutable artifact layer without exposing its inventory.
-        const registrySkills = await getAllSkills();
+        const [registrySkills, publicSkillCatalog] = await Promise.all([
+          getAllSkills(),
+          probePublicSkillCatalog(),
+        ]);
         const registryReady = registrySkills.length > 0 && registrySkills.every((skill) => skill.content.trim().length >= 100);
         const degradedServices: string[] = [];
         if (circuitState !== "CLOSED") degradedServices.push("database");
         if (!registryReady) degradedServices.push("registry");
+        if (publicSkillCatalog !== "available") degradedServices.push("skill-catalog");
 
         // Public health response — never leak internal metrics to anonymous callers
         const data: Record<string, unknown> = {
           status: degradedServices.length === 0 ? "healthy" : "degraded",
           database: circuitState === "OPEN" ? "circuit_open" : "connected",
           registry: registryReady ? "available" : "unavailable",
+          skillCatalog: publicSkillCatalog,
           degradedServices,
           latencyMs: dbHealth.latencyMs,
           timestamp: new Date().toISOString(),
           services: {
             database: circuitState === "CLOSED" ? "operational" : "unavailable",
+            skillCatalog: publicSkillCatalog === "available" ? "operational" : publicSkillCatalog,
             circuitBreaker: circuitState.toLowerCase(),
           },
         };
@@ -182,7 +212,7 @@ export async function GET() {
           data.connectors = connectorSummary;
 
           if (redisStatus === "unavailable") degradedServices.push("redis");
-          if (mcpStatus === "unavailable") degradedServices.push("mcp-runtime");
+          if (mcpStatus !== "connected") degradedServices.push("mcp-runtime");
           data.degradedServices = degradedServices;
           data.status = degradedServices.length === 0 ? "healthy" : "degraded";
         }

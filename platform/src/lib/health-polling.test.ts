@@ -21,8 +21,8 @@ test("unknown and degraded states keep a bounded recovery poll", () => {
 
 test("degraded health details name affected services without exposing unknown identifiers", () => {
   assert.equal(
-    getHealthDegradationMessage({ status: "degraded", degradedServices: ["redis", "mcp-runtime", "secret-host"] }),
-    "Redis cache, MCP runtime need attention."
+    getHealthDegradationMessage({ status: "degraded", degradedServices: ["skill-catalog", "redis", "mcp-runtime", "secret-host"] }),
+    "Public skill catalog, Redis cache, MCP runtime need attention."
   );
   assert.equal(getHealthDegradationMessage({ status: "degraded" }), null);
 });
