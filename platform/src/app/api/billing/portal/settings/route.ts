@@ -52,8 +52,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       availableActions: {
         changePlan: subscription?.status === "active" && subscription.plan !== "free",
         changeBillingInterval: subscription?.paymentProvider === "paystack" && subscription.status === "active",
-        pause: subscription?.status === "active" && subscription.plan !== "free",
-        resume: subscription?.status === "paused",
+        pause: false,
+        resume: false,
         cancel: subscription?.status === "active" && subscription.plan !== "free",
       },
     });
@@ -97,25 +97,8 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  try {
-    // In a real implementation, we would store preferences in a separate table
-    // For now, just acknowledge the update
-    const prefs = preferences as Record<string, unknown>;
-
-    return NextResponse.json({
-      message: "Billing preferences updated successfully.",
-      preferences: {
-        invoiceDelivery: prefs.invoiceDelivery || "email",
-        receiptNotifications: prefs.receiptNotifications !== false,
-        usageAlerts: prefs.usageAlerts !== false,
-        marketingEmails: prefs.marketingEmails === true,
-      },
-    });
-  } catch (error) {
-    console.error(`[Billing Settings] Update failed userId=${session.user.id}\n`);
-    return NextResponse.json(
-      { error: "Failed to update billing settings.", code: "SETTINGS_UPDATE_FAILED" },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json(
+    { error: "Billing preferences are not persisted yet. No changes were made.", code: "PREFERENCES_NOT_SUPPORTED" },
+    { status: 501 }
+  );
 }

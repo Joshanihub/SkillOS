@@ -11,6 +11,7 @@ live. Features fail closed when their corresponding entries are absent.
 | Authentication | Auth secret plus GitHub/Google OAuth callback configuration | Sign-in succeeds for a consented test account |
 | Connector credentials | A 64-hex-character `CONNECTOR_ENCRYPTION_KEY` | Store then explicitly test one connector credential |
 | MCP client configuration | User signs in through supported MCP OAuth, or configures a user-scoped SkillOS Labs Inc API key in the client | Imported configuration contains no service secret and a real client completes an authenticated `list_skills` call |
+| MCP protocol compatibility | Current workflow client and `/api/mcp` use the `2025-03-26` handshake-based Streamable HTTP revision | The checked-in SDK handshake and `tools/list` test passes; the `2026-07-28` stateless protocol still needs a separate compatibility test before claiming support for modern-only clients |
 | Workflow safety gate | `WORKFLOW_EXECUTION_ENABLED=true`, `WORKER_SECRET`, `MCP_SERVER_URL=https://<deployment>/api/mcp`, Auth.js signing secret, `OPENAI_API_KEY`, and production Inngest event/signing keys | An approval-required workflow records `awaiting_approval`; a worker run is tested with the owning user's entitlement and a cross-tenant denial |
 | Private media storage | Cloudflare R2 bucket, bucket-scoped Object Read/Write token, and documented CORS | A small JPEG uploads and remains owner-bound |
 
@@ -25,6 +26,7 @@ live. Features fail closed when their corresponding entries are absent.
 | Durable workflow execution | Inngest | production event key/signing configuration and sufficient plan limits | A queued run reaches a terminal state once, with no duplicate execution |
 | Billing | Stripe | `BILLING_ENABLED=true`, Stripe secret/webhook keys, price IDs | Checkout, webhook, and customer portal succeed in Stripe test mode before live mode |
 | Billing | Paystack | Live secret key, currency, and matching plan codes plus minor-unit amounts | A test payment is independently verified before `PAYSTACK_BILLING_ENABLED=true` |
+| Paystack payment-method management | Paystack recurring subscription and hosted management link | The owner reaches Paystack's page; SkillOS does not claim a payment method changed before provider confirmation |
 | AI cost attribution | SkillOS Labs Inc database | `AI_COST_TRACKING_ENABLED=true`; verified per-model rates before enforcement | Admin AI Costs shows completed calls, with unknown prices labelled unpriced |
 | Durable evaluation evidence | SkillOS Labs Inc database; apply migration `20260929190000_add_evaluation_run_evidence` through `prisma migrate deploy` | Admin evaluation history loads and a real-provider evaluation records a receipt with `auditLogStatus: "recorded"` |
 | Email | Resend | `RESEND_API_KEY` and a verified sending domain | A transactional email is accepted and delivered |
@@ -75,3 +77,14 @@ allowing an overage.
   benchmark packs and durable evidence are available through that surface.
 - `memory_search` is authenticated and owner-scoped. It is not a public MCP
   discovery capability, including for seeded operational records.
+- Paystack pause/resume is unavailable. The provider disable operation is
+  reconciled as cancellation, and SkillOS does not retain the provider email
+  token required by enable/disable calls. Billing settings report these actions
+  as unavailable; do not write local-only paused state.
+- Billing preference updates are unavailable until they have durable storage.
+  The API returns `PREFERENCES_NOT_SUPPORTED` rather than reporting a no-op as
+  saved. Invoice list downloads use text; PDF generation is not ready.
+- MCP workflow execution is verified against the `2025-03-26` handshake-based
+  Streamable HTTP protocol. Modern-only clients using `2026-07-28` are not
+  verified by this implementation; do not describe all MCP client versions as
+  compatible until the dual-era protocol path is implemented and tested.

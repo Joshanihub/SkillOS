@@ -33,7 +33,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         issuedAt: invoice.issuedAt.toISOString(),
         periodStart: invoice.periodStart.toISOString(),
         periodEnd: invoice.periodEnd.toISOString(),
-        downloadUrl: `/api/billing/invoices/${invoice.id}?format=pdf`,
+        downloadUrl: `/api/billing/invoices/${invoice.id}?format=text`,
+        downloadFormat: "text",
       })),
       pagination: {
         total: result.total,

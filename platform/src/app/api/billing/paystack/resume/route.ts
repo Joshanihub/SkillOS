@@ -1,15 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { PaystackApiError, PaystackConfigurationError } from "@/lib/paystack";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Resume a paused Paystack recurring subscription.
- * Billing will restart on the next cycle.
+ * Paystack resume is intentionally unavailable until provider state can be
+ * confirmed and reconciled for legacy local paused records.
  */
-export async function POST(request: NextRequest): Promise<NextResponse> {
+export async function POST(): Promise<NextResponse> {
   const session = await auth().catch(() => null);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
@@ -27,45 +26,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }, { status: 409 });
   }
 
-  try {
-    // Resume subscription
-    const updated = await prisma.subscription.update({
-      where: { userId: session.user.id },
-      data: {
-        status: "active",
-        pausedAt: null,
-      },
-      select: {
-        plan: true,
-        currentPeriodEnd: true,
-        paymentProvider: true,
-      },
-    });
-
-    return NextResponse.json({
-      status: "active",
-      message: "Your subscription has been resumed.",
-      plan: updated.plan,
-      nextBillingDate: updated.currentPeriodEnd?.toISOString() || null,
-      resumedAt: new Date().toISOString(),
-    });
-  } catch (error) {
-    if (error instanceof PaystackConfigurationError) {
-      return NextResponse.json(
-        { error: "Paystack is not configured.", code: "PAYSTACK_CONFIGURATION_ERROR" },
-        { status: 503 }
-      );
-    }
-    if (error instanceof PaystackApiError) {
-      return NextResponse.json(
-        { error: "Paystack API error. Subscription may not have been resumed.", code: "PAYSTACK_API_ERROR" },
-        { status: 502 }
-      );
-    }
-    console.error(`[Paystack resume] Unexpected error userId=${session.user.id}\n`);
-    return NextResponse.json(
-      { error: "Failed to resume subscription.", code: "RESUME_FAILED" },
-      { status: 500 }
-    );
-  }
+  // A legacy local "paused" status does not prove that Paystack stopped
+  // charging. Enabling at Paystack also requires its email token, which this
+  // platform does not store. Never claim renewal resumed from a DB-only write.
+  return NextResponse.json({
+    error: "This legacy paused state cannot be safely resumed from SkillOS. Contact support to reconcile the provider subscription. No state was changed.",
+    code: "PAYSTACK_RESUME_UNAVAILABLE",
+  }, { status: 409 });
 }

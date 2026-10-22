@@ -1,25 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getPaystackSubscriptionManagementLink, PaystackApiError, PaystackConfigurationError } from "@/lib/paystack";
 
 export const dynamic = "force-dynamic";
 
-interface PaymentMethod {
-  id: string;
-  type: "card" | "bank" | "ussd";
-  lastFour: string;
-  brand?: string;
-  expiryMonth?: number;
-  expiryYear?: number;
-  bankName?: string;
-  isDefault: boolean;
-  createdAt: string;
-}
-
 /**
  * GET /api/billing/portal/payment-methods
- * Retrieve all payment methods for the user.
- * Currently returns mock data; integrate with Paystack API for real payment methods.
+ * Payment credentials are managed by the payment provider and are not stored by SkillOS.
+ * This endpoint returns a provider handoff when the account has a recurring Paystack plan.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await auth().catch(() => null);
@@ -32,26 +21,30 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       where: { userId: session.user.id },
       select: {
         paymentProvider: true,
-        paymentCustomerId: true,
+        paymentSubscriptionId: true,
+        plan: true,
+        status: true,
       },
     });
 
     if (!subscription?.paymentProvider) {
       return NextResponse.json({
         paymentMethods: [],
-        message: "No payment methods configured.",
+        message: "No payment provider is linked to this account.",
       });
     }
 
-    // TODO: Fetch actual payment methods from Paystack API
-    // For now, return template structure
+    const hasManagedPaystackSubscription =
+      subscription.paymentProvider === "paystack" &&
+      subscription.status === "active" &&
+      subscription.plan !== "free" &&
+      subscription.paymentSubscriptionId?.startsWith("SUB_");
 
     return NextResponse.json({
-      paymentMethods: [] as PaymentMethod[],
-      message: "Payment methods will be available after first successful payment.",
-      addPaymentMethodUrl: subscription.paymentProvider === "paystack"
-        ? "/api/billing/paystack/manage"
-        : null,
+      paymentMethods: [],
+      paymentMethodsExposed: false,
+      message: "SkillOS does not store or expose payment credentials. Use the payment provider to view or update them.",
+      managePaymentMethodEndpoint: hasManagedPaystackSubscription ? "/api/billing/paystack/manage" : null,
     });
   } catch (error) {
     console.error(`[Payment Methods] Fetch failed userId=${session.user.id}\n`);
@@ -64,8 +57,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
 /**
  * POST /api/billing/portal/payment-methods
- * Add a new payment method for recurring charges.
- * Currently returns instructions; actual tokenization happens in checkout.
+ * Return the owner's hosted Paystack management link. The provider controls
+ * which payment methods can be added; this endpoint does not claim a method
+ * was added until the provider confirms it.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const session = await auth().catch(() => null);
@@ -96,25 +90,37 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const subscription = await prisma.subscription.findUnique({
       where: { userId: session.user.id },
-      select: { id: true, plan: true, status: true },
+      select: { plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true },
     });
 
-    if (!subscription || subscription.status !== "active") {
+    if (
+      subscription?.paymentProvider !== "paystack" ||
+      subscription.status !== "active" ||
+      subscription.plan === "free" ||
+      !subscription.paymentSubscriptionId?.startsWith("SUB_")
+    ) {
       return NextResponse.json(
-        { error: "Active subscription required to add payment method.", code: "SUBSCRIPTION_REQUIRED" },
+        { error: "An active recurring Paystack subscription is required for hosted payment method management.", code: "SUBSCRIPTION_REQUIRED" },
         { status: 409 }
       );
     }
 
-    // Redirect to managed payment URL on Paystack
-    // Real implementation would tokenize here
+    const management = await getPaystackSubscriptionManagementLink(subscription.paymentSubscriptionId);
     return NextResponse.json({
-      message: `Payment method addition initiated via ${paymentChannel}.`,
-      next_step: "Redirect user to Paystack management portal.",
-      managementUrl: "/api/billing/paystack/manage",
-      supportedMethods: ["card", "bank", "ussd", "qr"],
+      status: "action_required",
+      provider: "paystack",
+      requestedPaymentChannel: paymentChannel,
+      requestedPaymentChannelApplied: false,
+      message: "Open the hosted Paystack page to update payment details. Paystack determines the available methods; no payment method has been added yet.",
+      managementUrl: management.url,
     });
   } catch (error) {
+    if (error instanceof PaystackConfigurationError) {
+      return NextResponse.json({ error: "Paystack payment management is not configured.", code: "PAYSTACK_CONFIGURATION_ERROR" }, { status: 503 });
+    }
+    if (error instanceof PaystackApiError) {
+      return NextResponse.json({ error: "Paystack could not open payment management. No payment method was changed.", code: "PAYSTACK_MANAGEMENT_ERROR" }, { status: 502 });
+    }
     console.error(`[Payment Methods] Addition failed userId=${session.user.id}\n`);
     return NextResponse.json(
       { error: "Failed to add payment method.", code: "PAYMENT_METHOD_ADDITION_FAILED" },

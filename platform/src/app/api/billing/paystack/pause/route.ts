@@ -1,15 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { PaystackApiError, PaystackConfigurationError } from "@/lib/paystack";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Pause a Paystack recurring subscription temporarily.
- * No charge will be applied until resumed.
+ * Paystack pause is intentionally unavailable until provider and webhook state
+ * can be reconciled without treating a pause as cancellation.
  */
-export async function POST(request: NextRequest): Promise<NextResponse> {
+export async function POST(): Promise<NextResponse> {
   const session = await auth().catch(() => null);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
@@ -20,42 +19,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     select: { plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true },
   });
 
-  if (subscription?.paymentProvider !== "paystack" || subscription.status !== "active" || subscription.plan === "free") {
+  if (
+    subscription?.paymentProvider !== "paystack" ||
+    subscription.status !== "active" ||
+    subscription.plan === "free" ||
+    !subscription.paymentSubscriptionId?.startsWith("SUB_")
+  ) {
     return NextResponse.json({
-      error: "This account does not have an active Paystack subscription to pause.",
+      error: "This account does not have an active recurring Paystack subscription to manage.",
       code: "SUBSCRIPTION_UNAVAILABLE",
     }, { status: 409 });
   }
 
-  try {
-    // Update subscription status to paused
-    await prisma.subscription.update({
-      where: { userId: session.user.id },
-      data: { status: "paused", pausedAt: new Date() },
-    });
-
-    return NextResponse.json({
-      status: "paused",
-      message: "Your subscription has been paused. You will not be charged until you resume it.",
-      resumeLink: `${process.env.NEXT_PUBLIC_URL}/dashboard/billing?action=resume`,
-    });
-  } catch (error) {
-    if (error instanceof PaystackConfigurationError) {
-      return NextResponse.json(
-        { error: "Paystack is not configured.", code: "PAYSTACK_CONFIGURATION_ERROR" },
-        { status: 503 }
-      );
-    }
-    if (error instanceof PaystackApiError) {
-      return NextResponse.json(
-        { error: "Paystack API error. Subscription may not have been paused.", code: "PAYSTACK_API_ERROR" },
-        { status: 502 }
-      );
-    }
-    console.error(`[Paystack pause] Unexpected error userId=${session.user.id}\n`);
-    return NextResponse.json(
-      { error: "Failed to pause subscription.", code: "PAUSE_FAILED" },
-      { status: 500 }
-    );
-  }
+  // Paystack's disable operation also emits subscription.disable, which this
+  // platform reconciles as cancellation. A database-only pause would falsely
+  // tell the owner that recurring charges stopped, so keep this unavailable.
+  return NextResponse.json({
+    error: "Pausing Paystack subscriptions is not supported yet. No provider or local subscription state was changed.",
+    code: "PAYSTACK_PAUSE_UNAVAILABLE",
+  }, { status: 409 });
 }

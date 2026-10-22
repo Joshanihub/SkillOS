@@ -120,7 +120,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           ? "/api/billing/paystack/manage"
           : null,
         upgradeUrl: subscription?.plan === "free" ? "/billing/upgrade" : null,
-        managePaymentMethod: subscription?.paymentProvider === "paystack" ? "/api/billing/portal/payment-methods" : null,
+        managePaymentMethod: subscription?.paymentProvider === "paystack" ? "/api/billing/paystack/manage" : null,
       },
     });
   } catch (error) {

@@ -55,6 +55,8 @@ export class PaystackApiError extends Error {
 }
 
 const PAYSTACK_API_URL = "https://api.paystack.co";
+// Bound provider latency so network stalls cannot hold a route open indefinitely.
+const PAYSTACK_REQUEST_TIMEOUT_MS = 10_000;
 const validPlans = new Set<PaystackPlan>(["pro", "team"]);
 const validIntervals = new Set<PaystackInterval>(["monthly", "annual"]);
 
@@ -191,7 +193,11 @@ function parseVerifiedTransaction(rawResponse: unknown): PaystackVerifiedTransac
 }
 
 async function paystackRequest(path: string, init: RequestInit): Promise<unknown> {
+  const requestController = new AbortController();
+  const timeoutHandle = setTimeout(() => requestController.abort(), PAYSTACK_REQUEST_TIMEOUT_MS);
   let response: Response;
+  let payload: unknown;
+  let requestStage: "fetch" | "body" = "fetch";
   try {
     response = await fetch(`${PAYSTACK_API_URL}${path}`, {
       ...init,
@@ -201,16 +207,20 @@ async function paystackRequest(path: string, init: RequestInit): Promise<unknown
         ...init.headers,
       },
       cache: "no-store",
+      signal: requestController.signal,
     });
-  } catch {
-    throw new PaystackApiError("Paystack could not be reached. No payment status changed.");
-  }
-
-  let payload: unknown;
-  try {
+    requestStage = "body";
     payload = await response.json();
   } catch {
-    throw new PaystackApiError("Paystack returned a non-JSON response.");
+    if (requestController.signal.aborted) {
+      throw new PaystackApiError("Paystack request timed out. Check provider status before retrying.");
+    }
+    if (requestStage === "body") {
+      throw new PaystackApiError("Paystack returned a non-JSON response.");
+    }
+    throw new PaystackApiError("Paystack could not be reached. Check provider status before retrying.");
+  } finally {
+    clearTimeout(timeoutHandle);
   }
 
   const responseObject = readObject(payload);
