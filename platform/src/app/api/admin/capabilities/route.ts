@@ -31,7 +31,10 @@ export async function GET(): Promise<NextResponse> {
 
   try {
     const users = await prisma.user.findMany({
-      where: { role: "admin" },
+      // Ownership is its own authorization boundary. A founder may retain an
+      // old `admin` role value in the database, but must never appear as an
+      // operational administrator eligible for capability grants.
+      where: { role: "admin", platformOwnership: null },
       select: {
         id: true,
         role: true,
