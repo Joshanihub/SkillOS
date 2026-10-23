@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeMarketplaceUpdates, toMarketplaceUpdateSnapshot, type MarketplaceUpdateRow, type SectionUpdate } from "./section-updates";
+import {
+  mergeMarketplaceUpdates,
+  selectPublicMarketplaceSkillUpdates,
+  toMarketplaceUpdateSnapshot,
+  type MarketplaceUpdateRow,
+  type SectionUpdate,
+} from "./section-updates";
 
 const update = (id: string, minutesAgo: number): SectionUpdate => ({
   id,
@@ -67,4 +73,38 @@ test("empty marketplace snapshot reports zero for both badge and modal", () => {
     counts: { skills: 0, connectors: 0, workflows: 0 },
     entries: [],
   });
+});
+
+test("marketplace skill updates only announce skills that resolve through the public catalog", () => {
+  const candidates = [
+    {
+      id: "published-row",
+      skillName: "agentic-orchestrator",
+      displayName: "Untrusted database title",
+      domain: "Untrusted domain",
+      createdAt: new Date("2026-10-20T12:00:00Z"),
+    },
+    {
+      id: "unreviewed-row",
+      skillName: "unreviewed_submission",
+      displayName: "Unreviewed submission",
+      domain: "Testing",
+      createdAt: new Date("2026-10-20T12:00:00Z"),
+    },
+  ];
+  const publicCatalog = [{
+    skillName: "agentic_orchestrator",
+    slug: "agentic-orchestrator",
+    displayName: "Agentic Orchestrator",
+    domain: "Workflow Automation",
+    status: "stable" as const,
+  }];
+
+  assert.deepEqual(selectPublicMarketplaceSkillUpdates(candidates, publicCatalog), [{
+    id: "published-row",
+    skillName: "agentic_orchestrator",
+    displayName: "Agentic Orchestrator",
+    domain: "Workflow Automation",
+    createdAt: new Date("2026-10-20T12:00:00Z"),
+  }]);
 });

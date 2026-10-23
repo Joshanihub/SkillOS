@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getMarketplaceUpdateHref, type MarketplaceUpdateSource } from "@/lib/marketplace-update-links";
+import { getAllSkills, type SkillMeta } from "@/lib/skill-reader";
 
 const MARKETPLACE_UPDATE_EVENT_SECTIONS = ["marketplace", "skills", "connectors", "workflows"] as const;
 
@@ -28,6 +29,91 @@ export interface MarketplaceUpdateRow extends Omit<SectionUpdate, "link"> {
   skillCount: number;
   connectorCount: number;
   workflowCount: number;
+}
+
+export interface MarketplaceSkillUpdateCandidate {
+  id: string;
+  skillName: string;
+  displayName: string;
+  domain: string;
+  createdAt: Date;
+}
+
+/**
+ * Skill routes accept underscore and hyphen aliases. Use the same stable key
+ * while matching a database announcement to the executable public catalog.
+ */
+export function normalizeMarketplaceSkillIdentifier(value: string): string {
+  return value.trim().toLowerCase().replace(/[-_]/g, "_");
+}
+
+/**
+ * Drops database records that are not present in the catalog returned by the
+ * public skill reader. This prevents an unreviewed DB-only record from being
+ * announced before its canonical artifact is available at its detail route.
+ */
+export function selectPublicMarketplaceSkillUpdates(
+  candidates: readonly MarketplaceSkillUpdateCandidate[],
+  publicCatalog: readonly Pick<SkillMeta, "skillName" | "slug" | "displayName" | "domain" | "status">[],
+): MarketplaceSkillUpdateCandidate[] {
+  const catalogByIdentifier = new Map<string, Pick<SkillMeta, "skillName" | "slug" | "displayName" | "domain" | "status">>();
+
+  for (const skill of publicCatalog) {
+    if (skill.status === "deprecated") continue;
+    for (const identifier of [skill.skillName, skill.slug]) {
+      catalogByIdentifier.set(normalizeMarketplaceSkillIdentifier(identifier), skill);
+    }
+  }
+
+  return candidates.flatMap((candidate) => {
+    const publicSkill = catalogByIdentifier.get(normalizeMarketplaceSkillIdentifier(candidate.skillName));
+    if (!publicSkill) return [];
+
+    return [{
+      ...candidate,
+      skillName: publicSkill.skillName,
+      displayName: publicSkill.displayName,
+      domain: publicSkill.domain,
+    }];
+  });
+}
+
+/**
+ * Lists only database records that resolve through the public, executable
+ * catalog. The catalog lookup is cached by the reader, while the database
+ * query remains scoped to the catalog's known aliases and the caller's window.
+ */
+export async function listPublicMarketplaceSkillUpdates(
+  createdAfter?: Date | null,
+): Promise<MarketplaceSkillUpdateCandidate[]> {
+  const publicCatalog = (await getAllSkills()).filter((skill) => skill.status !== "deprecated");
+  const catalogIdentifiers = [...new Set(publicCatalog.flatMap((skill) => [
+    skill.skillName,
+    skill.slug,
+    skill.skillName.replace(/_/g, "-"),
+    skill.skillName.replace(/-/g, "_"),
+  ]))];
+
+  if (catalogIdentifiers.length === 0) return [];
+
+  const candidates = await prisma.skill.findMany({
+    where: {
+      featureFlag: true,
+      status: { not: "deprecated" },
+      skillName: { in: catalogIdentifiers },
+      ...(createdAfter ? { createdAt: { gt: createdAfter } } : {}),
+    },
+    select: {
+      id: true,
+      skillName: true,
+      displayName: true,
+      domain: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return selectPublicMarketplaceSkillUpdates(candidates, publicCatalog);
 }
 
 /** Counts one active announcement once even when it was published to several sections. */
@@ -98,56 +184,66 @@ export async function getMarketplaceUpdateSnapshot(
   const connectorsLastViewedAt = viewsBySection.get("connectors") ?? legacyMarketplaceView;
   const workflowsLastViewedAt = viewsBySection.get("workflows") ?? legacyMarketplaceView;
 
-  const rows = await prisma.$queryRaw<MarketplaceUpdateRow[]>`
-    WITH marketplace_updates AS (
-      SELECT
-        'skill:' || id::text AS id,
-        'New Skill: ' || "displayName" AS title,
-        'A new ' || "domain" || ' skill has been added to the marketplace.' AS description,
-        "createdAt" AS "createdAt",
-        "skillName" AS "routeRef",
-        'skill'::text AS source
-      FROM "Skill"
-      WHERE "featureFlag" = true AND "createdAt" > ${skillsLastViewedAt}
+  const [skills, connectors, workflows] = await Promise.all([
+    listPublicMarketplaceSkillUpdates(skillsLastViewedAt),
+    prisma.connector.findMany({
+      where: { status: "active", createdAt: { gt: connectorsLastViewedAt } },
+      select: { id: true, name: true, description: true, slug: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.workflowTemplate.findMany({
+      where: { archived: false, createdAt: { gt: workflowsLastViewedAt } },
+      select: { id: true, name: true, description: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
 
-      UNION ALL
-
-      SELECT
-        'connector:' || id::text AS id,
-        'New Connector: ' || name AS title,
-        COALESCE(description, 'A new connector has been added to the marketplace.') AS description,
-        "createdAt" AS "createdAt",
-        slug AS "routeRef",
-        'connector'::text AS source
-      FROM "Connector"
-      WHERE status = 'active' AND "createdAt" > ${connectorsLastViewedAt}
-
-      UNION ALL
-
-      SELECT
-        'workflow:' || id::text AS id,
-        'New Workflow: ' || name AS title,
-        COALESCE(description, 'A new workflow template has been added.') AS description,
-        "createdAt" AS "createdAt",
-        id::text AS "routeRef",
-        'workflow'::text AS source
-      FROM "WorkflowTemplate"
-      WHERE archived = false AND "createdAt" > ${workflowsLastViewedAt}
-    ), counted_updates AS (
-      SELECT
-        *,
-        COUNT(*) OVER ()::int AS "totalCount",
-        COUNT(*) FILTER (WHERE source = 'skill') OVER ()::int AS "skillCount",
-        COUNT(*) FILTER (WHERE source = 'connector') OVER ()::int AS "connectorCount",
-        COUNT(*) FILTER (WHERE source = 'workflow') OVER ()::int AS "workflowCount"
-      FROM marketplace_updates
-    )
-    SELECT id, title, description, "createdAt", "routeRef", source,
-      "totalCount", "skillCount", "connectorCount", "workflowCount"
-    FROM counted_updates
-    ORDER BY "createdAt" DESC
-    LIMIT ${limit}
-  `;
+  const counts = {
+    skills: skills.length,
+    connectors: connectors.length,
+    workflows: workflows.length,
+  };
+  const totalCount = counts.skills + counts.connectors + counts.workflows;
+  const rows: MarketplaceUpdateRow[] = [
+    ...skills.map((skill) => ({
+      id: `skill:${skill.id}`,
+      title: `New Skill: ${skill.displayName}`,
+      description: `A new ${skill.domain} skill has been added to the marketplace.`,
+      createdAt: skill.createdAt,
+      routeRef: skill.skillName,
+      source: "skill" as const,
+      totalCount,
+      skillCount: counts.skills,
+      connectorCount: counts.connectors,
+      workflowCount: counts.workflows,
+    })),
+    ...connectors.map((connector) => ({
+      id: `connector:${connector.id}`,
+      title: `New Connector: ${connector.name}`,
+      description: connector.description || "A new connector has been added to the marketplace.",
+      createdAt: connector.createdAt,
+      routeRef: connector.slug,
+      source: "connector" as const,
+      totalCount,
+      skillCount: counts.skills,
+      connectorCount: counts.connectors,
+      workflowCount: counts.workflows,
+    })),
+    ...workflows.map((workflow) => ({
+      id: `workflow:${workflow.id}`,
+      title: `New Workflow: ${workflow.name}`,
+      description: workflow.description || "A new workflow template has been added.",
+      createdAt: workflow.createdAt,
+      routeRef: workflow.id,
+      source: "workflow" as const,
+      totalCount,
+      skillCount: counts.skills,
+      connectorCount: counts.connectors,
+      workflowCount: counts.workflows,
+    })),
+  ]
+    .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())
+    .slice(0, limit);
 
   return toMarketplaceUpdateSnapshot(rows);
 }

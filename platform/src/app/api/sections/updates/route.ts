@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { countMarketplaceUpdateEvents, getMarketplaceUpdateSnapshot, type SectionUpdate } from '@/lib/section-updates';
+import { countMarketplaceUpdateEvents, getMarketplaceUpdateSnapshot, listPublicMarketplaceSkillUpdates, type SectionUpdate } from '@/lib/section-updates';
 import { deduplicateUpdateEvents, getSectionViewKey, getUpdateEventSections } from '@/lib/updates-query-policy';
 import { getMarketplaceUpdateHref } from '@/lib/marketplace-update-links';
 
@@ -117,21 +117,7 @@ export async function GET(request: NextRequest) {
     switch (section) {
       case 'marketplace-skills':
       case 'skills': {
-        const skills = await prisma.skill.findMany({
-          where: {
-            featureFlag: true,
-            ...(lastViewed ? { createdAt: { gt: lastViewed } } : {}),
-          },
-          orderBy: { createdAt: 'desc' },
-          take: limit,
-          select: {
-            id: true,
-            skillName: true,
-            displayName: true,
-            domain: true,
-            createdAt: true,
-          },
-        });
+        const skills = (await listPublicMarketplaceSkillUpdates(lastViewed)).slice(0, limit);
 
         updates = skills.map(skill => ({
           id: skill.id,

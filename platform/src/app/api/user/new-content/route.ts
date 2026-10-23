@@ -3,7 +3,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { redisGet, redisSet } from '@/lib/redis-client';
 import { createUpdatesEtag, ifNoneMatchMatches } from '@/lib/updates-etag';
-import { countMarketplaceUpdateEvents, getMarketplaceUpdateSnapshot } from '@/lib/section-updates';
+import { countMarketplaceUpdateEvents, getMarketplaceUpdateSnapshot, listPublicMarketplaceSkillUpdates } from '@/lib/section-updates';
 
 function privateUpdatesResponse(request: Request, userId: string, body: unknown): NextResponse {
   const etag = createUpdatesEtag(userId, body);
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
   const userId = session.user.id;
 
   // v3 includes unread event-backed announcements in section badge counts.
-  const cacheKey = `new-content:v4:${userId}`;
+  const cacheKey = `new-content:v5:${userId}`;
   const cached = await redisGet(cacheKey);
   if (cached) {
     try {
@@ -90,12 +90,7 @@ export async function GET(request: Request) {
     newKnowledgeCount,
     unreadAdminUpdateCount,
   ] = await Promise.all([
-    prisma.skill.count({
-      where: {
-        featureFlag: true,
-        ...(lastViewedSkills ? { createdAt: { gt: lastViewedSkills } } : {}),
-      },
-    }),
+    listPublicMarketplaceSkillUpdates(lastViewedSkills).then((skills) => skills.length),
     prisma.connector.count({
       where: {
         status: 'active',
