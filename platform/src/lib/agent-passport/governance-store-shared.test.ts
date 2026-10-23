@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   getConsortiumGovernanceReadiness,
   loadTrusteeSnapshot,
+  countEligibleCurrentVotes,
+  fingerprintPublicKey,
   type GovernanceDatabase,
 } from "./governance-store-shared";
 
@@ -69,6 +71,37 @@ test("governance readiness stays false when fewer verified active trustees than 
   assert.equal(readiness.available, false);
   assert.equal(readiness.activeTrusteeCount, 1);
   assert.equal(readiness.reason, "trustee_quorum_incomplete");
+});
+
+test("governance readiness and quorum snapshots count distinct registered keys, not duplicate trustee aliases", async () => {
+  const duplicateTrustees = [
+    { did: "did:web:one.example", publicKeyHex: validPublicKey },
+    { did: "did:web:alias.example", publicKeyHex: validPublicKey },
+  ];
+  const database = fakeDatabase({ trustees: duplicateTrustees });
+  const readiness = await getConsortiumGovernanceReadiness(database, "consortium-test");
+
+  assert.equal(readiness.available, false);
+  assert.equal(readiness.activeTrusteeCount, 1);
+  assert.equal(readiness.reason, "trustee_quorum_incomplete");
+  await assert.rejects(loadTrusteeSnapshot(database, "consortium-test", "activation"), /duplicate public keys/i);
+});
+
+test("eligible vote counting prevents one registered key from satisfying multiple trustee seats", () => {
+  const fingerprint = fingerprintPublicKey(validPublicKey);
+  const count = countEligibleCurrentVotes({
+    votes: [
+      { trusteeDid: "did:web:one.example", publicKeyFingerprint: fingerprint },
+      { trusteeDid: "did:web:alias.example", publicKeyFingerprint: fingerprint },
+    ],
+    currentlyActiveTrustees: [
+      { did: "did:web:one.example", publicKeyHex: validPublicKey, expiresAt: 2_100_000_000 },
+      { did: "did:web:alias.example", publicKeyHex: validPublicKey, expiresAt: 2_100_000_000 },
+    ],
+    eligibleTrusteeDids: ["did:web:one.example", "did:web:alias.example"],
+  });
+
+  assert.equal(count, 1);
 });
 
 test("governance readiness rejects missing and structurally invalid policies", async () => {

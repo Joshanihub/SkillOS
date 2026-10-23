@@ -12,6 +12,12 @@ import {
 
 const MAX_ACTIVE_ORDER_CANDIDATES = 1_000;
 const MAX_KILL_SWITCH_REASON_LENGTH = 1_000;
+const GOVERNANCE_TRANSACTION_MAX_WAIT_MS = 10_000;
+const GOVERNANCE_TRANSACTION_TIMEOUT_MS = 15_000;
+const GOVERNANCE_TRANSACTION_OPTIONS = {
+  maxWait: GOVERNANCE_TRANSACTION_MAX_WAIT_MS,
+  timeout: GOVERNANCE_TRANSACTION_TIMEOUT_MS,
+} as const;
 
 export type KillSwitchScope = "GLOBAL" | "CAPABILITY" | "AGENT" | "TENANT";
 
@@ -300,7 +306,7 @@ export async function createDurableKillSwitchOrder(input: CreateKillSwitchOrderI
       },
       include: orderRelations,
     });
-  });
+  }, GOVERNANCE_TRANSACTION_OPTIONS);
   return orderView(order);
 }
 
@@ -334,12 +340,16 @@ export async function submitDurableKillSwitchVote(input: {
 }): Promise<{ order: KillSwitchOrderView; approved: boolean; validSignatureCount: number; requiredSignatures: number; remainingNeeded: number }> {
   const result = await prisma.$transaction(async (transaction) => {
     await transaction.$queryRaw`SELECT "orderId" FROM "agent_kill_switch_orders" WHERE "orderId" = ${input.orderId} FOR UPDATE`;
-    const order = await transaction.agentKillSwitchOrder.findUnique({ where: { orderId: input.orderId } });
+    const order = await transaction.agentKillSwitchOrder.findUnique({
+      where: { orderId: input.orderId },
+      include: orderRelations,
+    });
     if (!order) throw new GovernanceStoreError("KILL_SWITCH_ORDER_NOT_FOUND", 404, "Kill-switch order was not found.");
     if (!order.consensusRequired || order.status !== "PENDING_CONSENSUS") {
       throw new GovernanceStoreError("KILL_SWITCH_ORDER_NOT_PENDING", 409, "This order is not awaiting activation votes.");
     }
-    if (!order.proposalExpiresAt || order.proposalExpiresAt <= new Date()) {
+    const now = new Date();
+    if (!order.proposalExpiresAt || order.proposalExpiresAt <= now) {
       throw new GovernanceStoreError("KILL_SWITCH_PROPOSAL_EXPIRED", 410, "This activation proposal expired; create a fresh proposal.");
     }
     if (!order.consortiumId) {
@@ -347,12 +357,12 @@ export async function submitDurableKillSwitchVote(input: {
     }
 
     const eligibleTrusteeDids = parseEligibleTrusteeDids(order.eligibleTrusteeDids);
-    const existingVote = await transaction.agentKillSwitchActivationVote.findUnique({
-      where: { orderId_trusteeDid: { orderId: input.orderId, trusteeDid: input.trusteeDid } },
-    });
-    if (existingVote) throw new GovernanceStoreError("TRUSTEE_ALREADY_VOTED", 409, "This trustee already voted on this order.");
+    if (order.activationVotes.some((vote) => vote.trusteeDid === input.trusteeDid)) {
+      throw new GovernanceStoreError("TRUSTEE_ALREADY_VOTED", 409, "This trustee already voted on this order.");
+    }
 
     const signaturePayload = serializeDurableKillSwitchPayload(order);
+    const trustees = await currentEligibleTrustees(transaction, order.consortiumId, eligibleTrusteeDids, now);
     const verified = await verifyRegisteredTrusteeSignature({
       database: transaction,
       consortiumId: order.consortiumId,
@@ -360,32 +370,35 @@ export async function submitDurableKillSwitchVote(input: {
       trusteeDid: input.trusteeDid,
       signatureHex: input.signatureHex,
       payload: signaturePayload,
+      now,
+      registeredTrustee: trustees.find((trustee) => trustee.did === input.trusteeDid) ?? null,
     });
-    await transaction.agentKillSwitchActivationVote.create({
+    const newVote = await transaction.agentKillSwitchActivationVote.create({
       data: {
         orderId: order.orderId,
         trusteeDid: input.trusteeDid,
         signature: input.signatureHex.toLowerCase(),
         publicKeyFingerprint: verified.publicKeyFingerprint,
+        signedAt: now,
       },
     });
 
-    const [votes, trustees] = await Promise.all([
-      transaction.agentKillSwitchActivationVote.findMany({ where: { orderId: order.orderId } }),
-      currentEligibleTrustees(transaction, order.consortiumId, eligibleTrusteeDids, new Date()),
-    ]);
+    const votes = [...order.activationVotes, newVote];
     const validSignatureCount = countEligibleCurrentVotes({ votes, currentlyActiveTrustees: trustees, eligibleTrusteeDids });
     const approved = validSignatureCount >= order.threshold;
     if (approved) {
       await transaction.agentKillSwitchOrder.update({
         where: { orderId: order.orderId },
-        data: { status: "ACTIVE", activatedAt: new Date(), proposalExpiresAt: null },
+        data: { status: "ACTIVE", activatedAt: now, proposalExpiresAt: null },
       });
     }
-    const updatedOrder = await transaction.agentKillSwitchOrder.findUniqueOrThrow({
-      where: { orderId: order.orderId },
-      include: orderRelations,
-    });
+    const updatedOrder = {
+      ...order,
+      status: approved ? "ACTIVE" : order.status,
+      activatedAt: approved ? now : order.activatedAt,
+      proposalExpiresAt: approved ? null : order.proposalExpiresAt,
+      activationVotes: votes,
+    };
     return {
       order: orderView(updatedOrder),
       approved,
@@ -393,7 +406,7 @@ export async function submitDurableKillSwitchVote(input: {
       requiredSignatures: order.threshold,
       remainingNeeded: Math.max(0, order.threshold - validSignatureCount),
     };
-  });
+  }, GOVERNANCE_TRANSACTION_OPTIONS);
   return result;
 }
 
@@ -456,10 +469,9 @@ export async function proposeDurableKillSwitchDeactivation(input: {
         include: { votes: { orderBy: { signedAt: "asc" } } },
       });
     })();
-    const updatedOrder = await transaction.agentKillSwitchOrder.findUniqueOrThrow({
-      where: { orderId: order.orderId },
-      include: orderRelations,
-    });
+    const updatedOrder = existing
+      ? order
+      : { ...order, deactivationProposals: [proposal, ...order.deactivationProposals] };
     const proposalView = {
       proposalId: proposal.proposalId,
       orderId: proposal.orderId,
@@ -490,7 +502,7 @@ export async function proposeDurableKillSwitchDeactivation(input: {
       requiresConsensus: true,
       status: "PENDING_CONSENSUS",
     };
-  });
+  }, GOVERNANCE_TRANSACTION_OPTIONS);
 }
 
 export async function submitDurableKillSwitchDeactivationVote(input: {
@@ -502,7 +514,10 @@ export async function submitDurableKillSwitchDeactivationVote(input: {
     await transaction.$queryRaw`SELECT "proposalId" FROM "agent_kill_switch_deactivation_proposals" WHERE "proposalId" = ${input.proposalId} FOR UPDATE`;
     const proposal = await transaction.agentKillSwitchDeactivationProposal.findUnique({
       where: { proposalId: input.proposalId },
-      include: { order: true, votes: true },
+      include: {
+        order: { include: orderRelations },
+        votes: { orderBy: { signedAt: "asc" } },
+      },
     });
     if (!proposal) throw new GovernanceStoreError("KILL_SWITCH_DEACTIVATION_NOT_FOUND", 404, "Deactivation proposal was not found.");
     if (proposal.status !== "PENDING_CONSENSUS") {
@@ -517,10 +532,9 @@ export async function submitDurableKillSwitchDeactivationVote(input: {
     }
     await transaction.$queryRaw`SELECT "orderId" FROM "agent_kill_switch_orders" WHERE "orderId" = ${proposal.orderId} FOR UPDATE`;
     const eligibleTrusteeDids = parseEligibleTrusteeDids(proposal.eligibleTrusteeDids);
-    const existingVote = await transaction.agentKillSwitchDeactivationVote.findUnique({
-      where: { proposalId_trusteeDid: { proposalId: proposal.proposalId, trusteeDid: input.trusteeDid } },
-    });
-    if (existingVote) throw new GovernanceStoreError("TRUSTEE_ALREADY_VOTED", 409, "This trustee already voted on this proposal.");
+    if (proposal.votes.some((vote) => vote.trusteeDid === input.trusteeDid)) {
+      throw new GovernanceStoreError("TRUSTEE_ALREADY_VOTED", 409, "This trustee already voted on this proposal.");
+    }
 
     const signaturePayload = serializeDurableDeactivationPayload({
       proposalId: proposal.proposalId,
@@ -532,6 +546,7 @@ export async function submitDurableKillSwitchDeactivationVote(input: {
       createdAt: proposal.createdAt,
       expiresAt: proposal.expiresAt,
     });
+    const trustees = await currentEligibleTrustees(transaction, proposal.order.consortiumId, eligibleTrusteeDids, now);
     const verified = await verifyRegisteredTrusteeSignature({
       database: transaction,
       consortiumId: proposal.order.consortiumId,
@@ -540,24 +555,25 @@ export async function submitDurableKillSwitchDeactivationVote(input: {
       signatureHex: input.signatureHex,
       payload: signaturePayload,
       now,
+      registeredTrustee: trustees.find((trustee) => trustee.did === input.trusteeDid) ?? null,
     });
-    await transaction.agentKillSwitchDeactivationVote.create({
+    const newVote = await transaction.agentKillSwitchDeactivationVote.create({
       data: {
         proposalId: proposal.proposalId,
         trusteeDid: input.trusteeDid,
         signature: input.signatureHex.toLowerCase(),
         publicKeyFingerprint: verified.publicKeyFingerprint,
+        signedAt: now,
       },
     });
 
-    const [votes, trustees] = await Promise.all([
-      transaction.agentKillSwitchDeactivationVote.findMany({ where: { proposalId: proposal.proposalId } }),
-      currentEligibleTrustees(transaction, proposal.order.consortiumId, eligibleTrusteeDids, now),
-    ]);
+    const votes = [...proposal.votes, newVote];
     const validSignatureCount = countEligibleCurrentVotes({ votes, currentlyActiveTrustees: trustees, eligibleTrusteeDids });
     const approved = validSignatureCount >= proposal.threshold;
+    const effectiveAt = approved
+      ? new Date(now.getTime() + proposal.timelockSeconds * 1000)
+      : null;
     if (approved) {
-      const effectiveAt = new Date(now.getTime() + proposal.timelockSeconds * 1000);
       await transaction.agentKillSwitchDeactivationProposal.update({
         where: { proposalId: proposal.proposalId },
         data: { status: "APPROVED", approvedAt: now },
@@ -565,24 +581,45 @@ export async function submitDurableKillSwitchDeactivationVote(input: {
       await transaction.agentKillSwitchOrder.update({
         where: { orderId: proposal.orderId },
         data: {
-          status: effectiveAt > now ? "DEACTIVATION_SCHEDULED" : "DEACTIVATED",
+          status: proposal.timelockSeconds > 0 ? "DEACTIVATION_SCHEDULED" : "DEACTIVATED",
           deactivatedAt: effectiveAt,
         },
       });
     }
 
-    const order = await transaction.agentKillSwitchOrder.findUniqueOrThrow({
-      where: { orderId: proposal.orderId },
-      include: orderRelations,
-    });
+    const updatedProposal = {
+      proposalId: proposal.proposalId,
+      orderId: proposal.orderId,
+      reason: proposal.reason,
+      initiatedBy: proposal.initiatedBy,
+      status: approved ? "APPROVED" : proposal.status,
+      threshold: proposal.threshold,
+      totalTrustees: proposal.totalTrustees,
+      eligibleTrusteeDids: proposal.eligibleTrusteeDids,
+      expiresAt: proposal.expiresAt,
+      timelockSeconds: proposal.timelockSeconds,
+      approvedAt: approved ? now : proposal.approvedAt,
+      createdAt: proposal.createdAt,
+      votes,
+    };
+    const updatedOrder = {
+      ...proposal.order,
+      status: approved
+        ? proposal.timelockSeconds > 0 ? "DEACTIVATION_SCHEDULED" : "DEACTIVATED"
+        : proposal.order.status,
+      deactivatedAt: effectiveAt ?? proposal.order.deactivatedAt,
+      deactivationProposals: proposal.order.deactivationProposals.map((existingProposal) =>
+        existingProposal.proposalId === proposal.proposalId ? updatedProposal : existingProposal,
+      ),
+    };
     return {
-      order: orderView(order),
+      order: orderView(updatedOrder),
       approved,
       validSignatureCount,
       requiredSignatures: proposal.threshold,
       remainingNeeded: Math.max(0, proposal.threshold - validSignatureCount),
     };
-  });
+  }, GOVERNANCE_TRANSACTION_OPTIONS);
 }
 
 export async function getDurableKillSwitchStatus(params: {

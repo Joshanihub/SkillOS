@@ -40,15 +40,20 @@ const dynamicTrusteeMap = new Map<string, TrusteeDocument>();
 /**
  * Looks up a previously enrolled DID string in the process-local test map.
  */
-export async function resolveTrusteeDID(did: string, consortiumId?: string): Promise<QuorumTrustee | null> {
+export async function resolveTrusteeDID(did: string, consortiumId?: string): Promise<TrusteeDocument | null> {
   try {
     const persisted = await loadActiveTrustee({ did, consortiumId });
     if (persisted) {
       return {
-        trusteeId: persisted.did,
+        did: persisted.did,
         name: persisted.name,
-        publicKey: persisted.publicKeyHex,
         role: persisted.role,
+        publicKeyHex: persisted.publicKeyHex,
+        enrolledAt: 0,
+        expiresAt: persisted.expiresAt,
+        status: "ACTIVE",
+        signerType: "ED25519_RAW",
+        algorithm: "Ed25519",
       };
     }
   } catch {
@@ -61,18 +66,16 @@ export async function resolveTrusteeDID(did: string, consortiumId?: string): Pro
   if (!trustee || trustee.status !== "ACTIVE") {
     return null;
   }
+  if (consortiumId && trustee.tenantId !== consortiumId) {
+    return null;
+  }
 
   const now = Math.floor(Date.now() / 1000);
   if (trustee.expiresAt <= now) {
     return null;
   }
 
-  return {
-    trusteeId: trustee.did,
-    name: trustee.name,
-    publicKey: trustee.publicKeyHex,
-    role: trustee.role,
-  };
+  return { ...trustee };
 }
 
 /**
@@ -82,8 +85,21 @@ export function validateTrusteeEnrollment(doc: Omit<TrusteeDocument, "enrolledAt
   if (!doc.did.startsWith("did:") || !doc.name.trim() || !doc.role.trim()) {
     throw new Error("Trustee records require a DID-shaped identifier, name, and role.");
   }
-  if (!/^[0-9a-f]{64}$/i.test(doc.publicKeyHex) || /^0{64}$/i.test(doc.publicKeyHex)) {
-    throw new Error("Trustee public keys must be exactly 32 bytes of hexadecimal data.");
+  const keyHex = doc.publicKeyHex;
+  const isEd25519Key = /^[0-9a-f]{64}$/i.test(keyHex) && !/^0{64}$/i.test(keyHex);
+  const isRawP256Key = doc.signerType === "WEBAUTHN_FIDO2" && /^04[0-9a-f]{128}$/i.test(keyHex);
+  if (!isEd25519Key && !isRawP256Key) {
+    throw new Error("Trustee keys must be a non-zero 32-byte Ed25519 key or a 65-byte uncompressed P-256 key registered for WebAuthn.");
+  }
+  if ((doc.signerType === "PQC_MLDSA" || doc.signerType === "HYBRID_COMPOSITE") &&
+      (!doc.pqcPublicKeyHex || !/^(?:[0-9a-f]{2})+$/i.test(doc.pqcPublicKeyHex))) {
+    throw new Error("PQC trustee records require a registered hexadecimal ML-DSA public key.");
+  }
+  if (doc.signerType === "CLOUD_HSM" && !doc.hsmKeyArn?.trim()) {
+    throw new Error("Cloud HSM trustee records require a registered key identifier.");
+  }
+  if (doc.signerType === "WEBAUTHN_FIDO2" && doc.publicKeyHex.length !== 130) {
+    throw new Error("WebAuthn trustee records require a raw 65-byte P-256 public key.");
   }
   if (!Number.isSafeInteger(doc.expiresAt) || doc.expiresAt <= Math.floor(Date.now() / 1000)) {
     throw new Error("Trustee expiry must be a future Unix timestamp in seconds.");

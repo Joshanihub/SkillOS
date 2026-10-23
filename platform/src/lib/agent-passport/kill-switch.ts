@@ -20,7 +20,7 @@
  */
 
 import { getOrCreateSigningKey, sha256, verifySignature } from "./crypto";
-import { resolveTrusteeDID } from "./trustee-directory";
+import { resolveTrusteeDID, type TrusteeDocument } from "./trustee-directory";
 import { ledgerEventBroker } from "./ledger-stream";
 import { getActivationQuorum, getDeactivationQuorum } from "./consortium-registry";
 import { inngest } from "../inngest/client";
@@ -35,6 +35,8 @@ export interface KillSwitchSignature {
   trusteeId: string;
   signature: string;
   timestamp: number;
+  /** Internal deduplication key; derived from the registered public key. */
+  registeredKeyFingerprint?: string;
   signerType?: SignerType;
   userPresent?: boolean;
   userVerified?: boolean;
@@ -69,7 +71,8 @@ export interface KillSwitchOrder {
   reason: string;
   activatedAt: number;
   activatedBy: string;
-  signature: string;
+  /** Present only for a narrow single-key order; consensus orders start unsigned. */
+  signature?: string;
   active: boolean;
 
   // Decentralized Multi-Signature Consensus Properties
@@ -117,6 +120,80 @@ export interface DeactivationConsensusResult {
 // durable shared store and verified trustee signatures are integrated.
 const activeOrders = new Map<string, KillSwitchOrder>();
 
+async function fingerprintRegisteredKey(publicKeyHex: string): Promise<string> {
+  return sha256(publicKeyHex.toLowerCase());
+}
+
+function normalizeRegisteredTrusteeProof(
+  proofInput: string | TrusteeSignatureProof,
+  trustee: TrusteeDocument,
+): string | TrusteeSignatureProof {
+  let proof: unknown = proofInput;
+  if (typeof proofInput === "string" && proofInput.trim().startsWith("{")) {
+    try {
+      proof = JSON.parse(proofInput);
+    } catch {
+      return proofInput;
+    }
+  }
+
+  if (typeof proof === "string") {
+    if ((trustee.signerType ?? "ED25519_RAW") !== "ED25519_RAW") {
+      throw new Error("A raw Ed25519 signature cannot vote for a trustee registered with a different signer type.");
+    }
+    return proof;
+  }
+  if (!proof || typeof proof !== "object" || !("signerType" in proof)) {
+    throw new Error("Trustee proof format is invalid.");
+  }
+
+  const structuredProof = proof as TrusteeSignatureProof;
+  const registeredSignerType = trustee.signerType ?? "ED25519_RAW";
+  if (structuredProof.signerType !== registeredSignerType) {
+    throw new Error("The submitted signer type does not match the active trustee's registered signer type.");
+  }
+
+  const registeredKey = trustee.publicKeyHex.toLowerCase();
+  switch (structuredProof.signerType) {
+    case "ED25519_RAW":
+    case "WEBAUTHN_FIDO2":
+      if (typeof structuredProof.publicKeyHex !== "string" ||
+          structuredProof.publicKeyHex.toLowerCase() !== registeredKey) {
+        throw new Error("The signature proof key does not match the active trustee's registered key.");
+      }
+      return { ...structuredProof, publicKeyHex: registeredKey };
+    case "CLOUD_HSM":
+      if (typeof structuredProof.publicKeyHex !== "string" ||
+          structuredProof.publicKeyHex.toLowerCase() !== registeredKey ||
+          !trustee.hsmKeyArn || structuredProof.hsm?.keyArn !== trustee.hsmKeyArn) {
+        throw new Error("The cloud signer proof does not match the trustee's registered key and HSM identifier.");
+      }
+      return { ...structuredProof, publicKeyHex: registeredKey };
+    case "PQC_MLDSA":
+      if (!trustee.pqcPublicKeyHex ||
+          typeof structuredProof.pqc?.publicKeyHex !== "string" ||
+          structuredProof.pqc.publicKeyHex.toLowerCase() !== trustee.pqcPublicKeyHex.toLowerCase()) {
+        throw new Error("The ML-DSA proof key does not match the trustee's registered post-quantum key.");
+      }
+      return structuredProof;
+    case "HYBRID_COMPOSITE":
+      if (!trustee.pqcPublicKeyHex ||
+          typeof structuredProof.pqc?.classicalPublicKeyHex !== "string" ||
+          structuredProof.pqc.classicalPublicKeyHex.toLowerCase() !== registeredKey ||
+          typeof structuredProof.pqc.pqcPublicKeyHex !== "string" ||
+          structuredProof.pqc.pqcPublicKeyHex.toLowerCase() !== trustee.pqcPublicKeyHex.toLowerCase()) {
+        throw new Error("The hybrid proof keys do not match the trustee's registered classical and post-quantum keys.");
+      }
+      return structuredProof;
+    case "PKCS11":
+      throw new Error("PKCS#11 trustee verification is not implemented by this runtime.");
+    default: {
+      const exhaustive: never = structuredProof.signerType;
+      throw new Error(`Unsupported registered trustee signer type: ${exhaustive}`);
+    }
+  }
+}
+
 /**
  * Serializes the canonical kill switch activation payload that trustees sign.
  */
@@ -151,10 +228,10 @@ export function isConsensusRequiredForOrder(params: {
   scope: KillSwitchOrder["scope"];
   consensusRequired?: boolean;
 }): boolean {
-  if (params.consensusRequired !== undefined) {
-    return params.consensusRequired;
+  if (params.scope === "TENANT" || params.scope === "GLOBAL") {
+    return true;
   }
-  return params.scope === "TENANT" || params.scope === "GLOBAL";
+  return params.consensusRequired ?? false;
 }
 
 /**
@@ -210,50 +287,19 @@ export async function proposeKillSwitchConsensus(params: {
   initiatedBy: string;
   tenantId?: string;
   consortiumId?: string;
-  threshold?: number;
-  totalTrustees?: number;
   expiresInSeconds?: number;
-  initialSignature?: string;
 }): Promise<KillSwitchOrder> {
   const timestamp = Date.now();
   const orderId = `kill_${params.scope.toLowerCase()}_${timestamp}`;
+  const tenantId = params.tenantId ?? (params.scope === "TENANT" ? params.target : undefined);
+  const consortiumId = params.consortiumId ?? tenantId ?? "__global__";
 
-  // Prefer caller-supplied params; fall back to tenant-specific consortium registry
-  const quorum = getActivationQuorum(params.consortiumId ?? params.tenantId);
-  const threshold = params.threshold ?? quorum.threshold;
-  const totalTrustees = params.totalTrustees ?? quorum.totalTrustees;
+  // The registry is the quorum source of truth; proposal callers cannot lower it.
+  const quorum = getActivationQuorum(consortiumId);
+  const threshold = quorum.threshold;
+  const totalTrustees = quorum.totalTrustees;
   const expiresAt = timestamp + (params.expiresInSeconds ?? quorum.expiresInSeconds) * 1000;
 
-  const signatures: KillSwitchSignature[] = [];
-  if (params.initialSignature) {
-    const offloadResult = await offloadLargeSignatureProof(params.initialSignature, 512);
-    signatures.push({
-      trusteeId: params.initiatedBy,
-      signature: offloadResult.serializedSignature,
-      timestamp,
-      casUri: offloadResult.casUri,
-      casDigest: offloadResult.casDigest,
-      casByteSize: offloadResult.byteSize,
-    });
-  } else {
-    // Generate initiator cryptographic attestation
-    const signingKey = await getOrCreateSigningKey();
-    const payload = serializeKillSwitchPayload({
-      orderId,
-      scope: params.scope,
-      target: params.target,
-      reason: params.reason,
-      createdAt: timestamp,
-    });
-    const sig = await sha256(payload + signingKey.keyId);
-    signatures.push({
-      trusteeId: params.initiatedBy,
-      signature: sig,
-      timestamp,
-    });
-  }
-
-  const isApproved = signatures.length >= threshold;
   const order: KillSwitchOrder = {
     orderId,
     scope: params.scope,
@@ -261,16 +307,17 @@ export async function proposeKillSwitchConsensus(params: {
     reason: params.reason,
     activatedAt: timestamp,
     activatedBy: params.initiatedBy,
-    signature: signatures[0].signature,
-    active: isApproved,
-    status: isApproved ? "ACTIVE" : "PENDING_CONSENSUS",
+    active: false,
+    status: "PENDING_CONSENSUS",
     consensusRequired: true,
     threshold,
     totalTrustees,
-    signatures,
+    // Only submitKillSwitchConsensusVote adds a signature after verifying a
+    // unique, active trustee against the key registered for this consortium.
+    signatures: [],
     expiresAt,
-    tenantId: params.tenantId,
-    consortiumId: params.consortiumId,
+    tenantId,
+    consortiumId,
     requireHardwareSigners: quorum.requireHardwareSigners,
     requireQuantumResistance: quorum.requireQuantumResistance,
     quantumPosture: quorum.quantumPosture,
@@ -302,7 +349,7 @@ export async function proposeKillSwitchConsensus(params: {
         initiatedBy: params.initiatedBy,
         threshold,
         totalTrustees,
-        currentSignatureCount: order.signatures?.length ?? 1,
+        currentSignatureCount: order.signatures?.length ?? 0,
         expiresAt,
         tenantId: params.tenantId,
         consortiumId: params.consortiumId,
@@ -367,27 +414,24 @@ export async function submitKillSwitchConsensusVote(params: {
   });
 
   const trusteeDoc = await resolveTrusteeDID(params.trusteeId, order.consortiumId ?? order.tenantId);
-  if (params.publicKey && params.publicKey !== trusteeDoc?.publicKey) {
+  if (!trusteeDoc) {
+    throw new Error("An active trustee with a registered key is required to vote on this order.");
+  }
+  const resolvedPubKey = trusteeDoc.publicKeyHex;
+  if (params.publicKey && params.publicKey.toLowerCase() !== resolvedPubKey.toLowerCase()) {
     throw new Error("Caller-supplied trustee public keys are not authoritative; use the registered key.");
   }
-  const resolvedPubKey = trusteeDoc?.publicKey;
+  const registeredKeyFingerprint = await fingerprintRegisteredKey(resolvedPubKey);
+  if (order.signatures.some((signature) => signature.registeredKeyFingerprint === registeredKeyFingerprint)) {
+    throw new Error("A trustee with this registered public key has already voted on this kill switch order.");
+  }
 
-  const proofInput = params.signatureProof ?? params.signature;
+  const proofInput = normalizeRegisteredTrusteeProof(params.signatureProof ?? params.signature, trusteeDoc);
   const verification = await verifyTrusteeSignatureProof({
     canonicalPayload: payload,
     signature: proofInput,
     publicKeyHex: resolvedPubKey,
-    trusteeDoc: trusteeDoc
-      ? {
-          did: trusteeDoc.trusteeId,
-          name: trusteeDoc.name,
-          role: trusteeDoc.role,
-          publicKeyHex: resolvedPubKey || "",
-          enrolledAt: 0,
-          expiresAt: 2100000000,
-          status: "ACTIVE",
-        }
-      : null,
+    trusteeDoc,
     requireHardwareSigners: order.requireHardwareSigners,
     requireQuantumResistance: order.requireQuantumResistance,
     pqcSunsetEpoch: order.pqcSunsetEpoch,
@@ -405,6 +449,7 @@ export async function submitKillSwitchConsensusVote(params: {
     trusteeId: params.trusteeId,
     signature: offloadResult.serializedSignature,
     timestamp: now,
+    registeredKeyFingerprint,
     signerType: verification.signerType,
     userPresent: verification.userPresent,
     userVerified: verification.userVerified,
@@ -455,7 +500,6 @@ export async function activateKillSwitch(params: {
   reason: string;
   activatedBy: string;
   consensusRequired?: boolean;
-  threshold?: number;
   signatures?: KillSwitchSignature[];
   tenantId?: string;
   consortiumId?: string;
@@ -466,46 +510,16 @@ export async function activateKillSwitch(params: {
     consensusRequired: params.consensusRequired,
   });
 
-  const threshold = params.threshold ?? 2;
   const timestamp = Date.now();
   const orderId = `kill_${params.scope.toLowerCase()}_${timestamp}`;
 
   if (requiresConsensus) {
-    const providedSigs = params.signatures || [];
-    if (providedSigs.length >= threshold) {
-      // Threshold satisfied upfront with multi-signatures
-      const order: KillSwitchOrder = {
-        orderId,
-        scope: params.scope,
-        target: params.target,
-        reason: params.reason,
-        activatedAt: timestamp,
-        activatedBy: params.activatedBy,
-        signature: providedSigs[0].signature,
-        active: true,
-        status: "ACTIVE",
-        consensusRequired: true,
-        threshold,
-        totalTrustees: 3,
-        signatures: providedSigs,
-        tenantId: params.tenantId || (params.scope === "TENANT" ? params.target : undefined),
-        consortiumId: params.consortiumId,
-        deactivationTimelockSeconds: params.deactivationTimelockSeconds,
-      };
-      activeOrders.set(orderId, order);
-
-      ledgerEventBroker.publish("DECISION_RECORDED", {
-        action: "KILL_SWITCH_ACTIVATED",
-        orderId,
-        scope: params.scope,
-        target: params.target,
-        signatures: providedSigs.map((s) => s.trusteeId),
-      });
-
-      return order;
+    if (params.signatures?.length) {
+      throw new Error("Caller-supplied signatures cannot activate a consensus kill switch; submit verified registered-trustee votes.");
     }
 
-    // Insufficient signatures: create in PENDING_CONSENSUS (does NOT block yet)
+    // Consensus orders always start pending. The initiator creates the
+    // proposal but is not counted as a trustee vote without a verified key.
     return await proposeKillSwitchConsensus({
       scope: params.scope,
       target: params.target,
@@ -513,9 +527,6 @@ export async function activateKillSwitch(params: {
       initiatedBy: params.activatedBy,
       tenantId: params.tenantId || (params.scope === "TENANT" ? params.target : undefined),
       consortiumId: params.consortiumId,
-      threshold,
-      totalTrustees: 3,
-      initialSignature: providedSigs[0]?.signature,
     });
   }
 
@@ -564,7 +575,6 @@ export async function proposeKillSwitchDeactivation(params: {
   orderId: string;
   reason: string;
   initiatedBy: string;
-  initialSignature?: string;
   expiresInSeconds?: number;
 }): Promise<KillSwitchDeactivationProposal> {
   const order = activeOrders.get(params.orderId);
@@ -581,31 +591,9 @@ export async function proposeKillSwitchDeactivation(params: {
 
   // Use the consortium registry's deactivation quorum for this order's tenant/consortium
   const deactQuorum = getDeactivationQuorum(order.consortiumId ?? order.tenantId);
-  const threshold = order.threshold ?? deactQuorum.threshold;
-  const totalTrustees = order.totalTrustees ?? deactQuorum.totalTrustees;
+  const threshold = deactQuorum.threshold;
+  const totalTrustees = deactQuorum.totalTrustees;
   const expiresAt = timestamp + (params.expiresInSeconds ?? deactQuorum.expiresInSeconds) * 1000;
-
-  let initialSig = params.initialSignature;
-  let casUri: string | undefined;
-  let casDigest: string | undefined;
-  let casByteSize: number | undefined;
-
-  if (initialSig) {
-    const offloadResult = await offloadLargeSignatureProof(initialSig, 512);
-    initialSig = offloadResult.serializedSignature;
-    casUri = offloadResult.casUri;
-    casDigest = offloadResult.casDigest;
-    casByteSize = offloadResult.byteSize;
-  } else {
-    const signingKey = await getOrCreateSigningKey();
-    const payload = serializeDeactivationPayload({
-      proposalId,
-      orderId: order.orderId,
-      reason: params.reason,
-      createdAt: timestamp,
-    });
-    initialSig = await sha256(payload + signingKey.keyId);
-  }
 
   const proposal: KillSwitchDeactivationProposal = {
     proposalId,
@@ -616,16 +604,9 @@ export async function proposeKillSwitchDeactivation(params: {
     expiresAt,
     threshold,
     totalTrustees,
-    signatures: [
-      {
-        trusteeId: params.initiatedBy,
-        signature: initialSig,
-        timestamp,
-        casUri,
-        casDigest,
-        casByteSize,
-      },
-    ],
+    // A request to lift a freeze is not a trustee vote. Only verified votes
+    // submitted through submitDeactivationConsensusVote count toward quorum.
+    signatures: [],
     status: "PENDING_CONSENSUS",
     timelockExpiry: order.deactivationTimelockSeconds
       ? timestamp + order.deactivationTimelockSeconds * 1000
@@ -658,7 +639,7 @@ export async function proposeKillSwitchDeactivation(params: {
         initiatedBy: params.initiatedBy,
         threshold,
         totalTrustees,
-        currentSignatureCount: 1, // initiator's signature already collected
+        currentSignatureCount: 0,
         expiresAt,
         tenantId: order.tenantId,
         consortiumId: order.consortiumId,
@@ -721,27 +702,24 @@ export async function submitDeactivationConsensusVote(params: {
   });
 
   const trusteeDoc = await resolveTrusteeDID(params.trusteeId, order.consortiumId ?? order.tenantId);
-  if (params.publicKey && params.publicKey !== trusteeDoc?.publicKey) {
+  if (!trusteeDoc) {
+    throw new Error("An active trustee with a registered key is required to vote on this proposal.");
+  }
+  const resolvedPubKey = trusteeDoc.publicKeyHex;
+  if (params.publicKey && params.publicKey.toLowerCase() !== resolvedPubKey.toLowerCase()) {
     throw new Error("Caller-supplied trustee public keys are not authoritative; use the registered key.");
   }
-  const resolvedPubKey = trusteeDoc?.publicKey;
+  const registeredKeyFingerprint = await fingerprintRegisteredKey(resolvedPubKey);
+  if (proposal.signatures.some((signature) => signature.registeredKeyFingerprint === registeredKeyFingerprint)) {
+    throw new Error("A trustee with this registered public key has already voted on this deactivation proposal.");
+  }
 
-  const proofInput = params.signatureProof ?? params.signature;
+  const proofInput = normalizeRegisteredTrusteeProof(params.signatureProof ?? params.signature, trusteeDoc);
   const verification = await verifyTrusteeSignatureProof({
     canonicalPayload: payload,
     signature: proofInput,
     publicKeyHex: resolvedPubKey,
-    trusteeDoc: trusteeDoc
-      ? {
-          did: trusteeDoc.trusteeId,
-          name: trusteeDoc.name,
-          role: trusteeDoc.role,
-          publicKeyHex: resolvedPubKey || "",
-          enrolledAt: 0,
-          expiresAt: 2100000000,
-          status: "ACTIVE",
-        }
-      : null,
+    trusteeDoc,
     requireHardwareSigners: order.requireHardwareSigners,
     requireQuantumResistance: proposal.requireQuantumResistance ?? order.requireQuantumResistance,
     pqcSunsetEpoch: proposal.pqcSunsetEpoch ?? order.pqcSunsetEpoch,
@@ -759,6 +737,7 @@ export async function submitDeactivationConsensusVote(params: {
     trusteeId: params.trusteeId,
     signature: offloadResult.serializedSignature,
     timestamp: now,
+    registeredKeyFingerprint,
     signerType: verification.signerType,
     userPresent: verification.userPresent,
     userVerified: verification.userVerified,
@@ -855,29 +834,16 @@ export async function deactivateKillSwitch(
   }
 
   // 2. Consensus-governed orders mandate 2-of-3 multi-signature consensus to lift
-  const threshold = order.threshold ?? 2;
-  const providedSigs = params?.signatures || [];
-
-  if (providedSigs.length >= threshold) {
-    // Threshold satisfied upfront with multi-signatures
-    order.active = false;
-    order.status = "DEACTIVATED";
-
-    ledgerEventBroker.publish("DECISION_RECORDED", {
-      action: "KILL_SWITCH_DEACTIVATED",
-      orderId,
-      signatures: providedSigs.map((s) => s.trusteeId),
-    });
-
-    return { success: true, requiresConsensus: true, status: "DEACTIVATED", order };
+  if (params?.signatures?.length) {
+    throw new Error("Caller-supplied signatures cannot deactivate a consensus kill switch; submit verified registered-trustee votes.");
   }
 
-  // Insufficient signatures: Initiate deactivation proposal (order remains ACTIVE and frozen!)
+  // The order remains active and frozen until distinct registered trustees
+  // submit cryptographically verified votes for this proposal.
   const proposal = await proposeKillSwitchDeactivation({
     orderId,
     reason: params?.reason || "Administrative request to lift emergency freeze",
     initiatedBy: params?.deactivatedBy || "admin",
-    initialSignature: providedSigs[0]?.signature,
   });
 
   return {

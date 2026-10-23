@@ -11,6 +11,7 @@
  */
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import {
   computeMerkleRoot,
@@ -33,7 +34,8 @@ import {
   type BaselineProfile,
 } from "./agent-passport/anomaly-sentry";
 import { encryptVaultSecret, decryptVaultSecret } from "./security/vault-client";
-import { resolveTrusteeDID, enrollTrustee } from "./agent-passport/trustee-directory";
+import { resolveTrusteeDID, enrollTrustee, type TrusteeDocument } from "./agent-passport/trustee-directory";
+import { prisma } from "./prisma";
 import { ledgerEventBroker } from "./agent-passport/ledger-stream";
 import { evaluateAbacPolicy } from "./agent-passport/abac-engine";
 import {
@@ -320,6 +322,8 @@ test("[kill-switch] Sub-millisecond global and capability freeze enforcement", a
 
 test("[kill-switch-consensus] Tenant-wide freeze mandates 2-of-3 multi-signature consensus to prevent single-operator compromise", async () => {
   resetKillSwitchOrdersForTesting();
+  const trustee1 = await createTestTrustee("tenant-freeze-1", { tenantId: "org_consortium_prime" });
+  const trustee2 = await createTestTrustee("tenant-freeze-2", { tenantId: "org_consortium_prime" });
 
   // Step 1: Single operator account attempts to unilaterally freeze an entire tenant
   const order = await activateKillSwitch({
@@ -334,14 +338,8 @@ test("[kill-switch-consensus] Tenant-wide freeze mandates 2-of-3 multi-signature
   assert.equal(order.active, false);
   assert.equal(order.consensusRequired, true);
   assert.equal(order.threshold, 2);
-  assert.equal(order.signatures?.length, 1);
+  assert.equal(order.signatures?.length, 0, "The operator who opened a proposal is not counted as a trustee vote.");
 
-  // Tenant operations remain active while pending consensus
-  const pendingCheck = isKillSwitchActive({ capability: "consortium.workflow.execute", tenantId: "org_consortium_prime" });
-  assert.equal(pendingCheck.blocked, false, "Single-operator key cannot freeze tenant without consensus");
-
-  // Step 2: Second authorized security trustee evaluates payload and cryptographically signs
-  const trusteeKey2 = await generateKeyPair("trustee_director_2");
   const payload = serializeKillSwitchPayload({
     orderId: order.orderId,
     scope: order.scope,
@@ -349,13 +347,27 @@ test("[kill-switch-consensus] Tenant-wide freeze mandates 2-of-3 multi-signature
     reason: order.reason,
     createdAt: order.activatedAt,
   });
-  const sig2 = await signPayload(payload, trusteeKey2.privateKey);
 
+  // Tenant operations remain active while pending consensus
+  const pendingCheck = isKillSwitchActive({ capability: "consortium.workflow.execute", tenantId: "org_consortium_prime" });
+  assert.equal(pendingCheck.blocked, false, "Single-operator key cannot freeze tenant without consensus");
+
+  // A single valid trustee vote leaves the order pending.
+  const firstSignature = await signPayload(payload, trustee1.keyPair.privateKey);
+  const firstVote = await submitKillSwitchConsensusVote({
+    orderId: order.orderId,
+    trusteeId: trustee1.trusteeId,
+    signature: firstSignature,
+  });
+  assert.equal(firstVote.approved, false);
+  assert.equal(firstVote.validSignatureCount, 1);
+  assert.equal(firstVote.order.active, false);
+
+  const secondSignature = await signPayload(payload, trustee2.keyPair.privateKey);
   const voteResult = await submitKillSwitchConsensusVote({
     orderId: order.orderId,
-    trusteeId: "trustee_director_2",
-    signature: sig2,
-    publicKey: Buffer.from(trusteeKey2.publicKey).toString("hex"),
+    trusteeId: trustee2.trusteeId,
+    signature: secondSignature,
   });
 
   // 2-of-3 threshold reached
@@ -374,57 +386,89 @@ test("[kill-switch-consensus] Tenant-wide freeze mandates 2-of-3 multi-signature
   assert.equal(otherTenantCheck.blocked, false);
 });
 
-test("[kill-switch-consensus] Direct multi-signature activation with threshold signatures succeeds immediately", async () => {
-  const trustee1 = await generateKeyPair("t1");
-  const trustee2 = await generateKeyPair("t2");
+test("[kill-switch-consensus] Rejects caller-supplied threshold signatures before a registered trustee vote", async () => {
+  await assert.rejects(
+    () => activateKillSwitch({
+      scope: "TENANT",
+      target: "org_multisig_immediate",
+      reason: "Caller-supplied signatures are not an authorization proof",
+      activatedBy: "unverified-operator",
+      signatures: [
+        { trusteeId: "attacker-one", signature: "dummy_sig1", timestamp: Date.now() },
+        { trusteeId: "attacker-two", signature: "dummy_sig2", timestamp: Date.now() },
+      ],
+    }),
+    /Caller-supplied signatures cannot activate/,
+  );
+});
 
-  const orderIdDummy = "pre_auth_check";
-  const dummyPayload = serializeKillSwitchPayload({
-    orderId: orderIdDummy,
+test("[kill-switch-consensus] Global and tenant freezes cannot disable mandatory consensus", async () => {
+  resetKillSwitchOrdersForTesting();
+  const globalOrder = await activateKillSwitch({
+    scope: "GLOBAL",
+    target: "*",
+    reason: "A caller cannot disable the global consensus requirement.",
+    activatedBy: "unverified-operator",
+    consensusRequired: false,
+  });
+  const tenantId = `org-consensus-required-${randomUUID()}`;
+  const tenantOrder = await activateKillSwitch({
     scope: "TENANT",
-    target: "org_multisig_immediate",
-    reason: "Consortium verified emergency freeze",
-    createdAt: 1700000000,
+    target: tenantId,
+    reason: "A caller cannot disable the tenant consensus requirement.",
+    activatedBy: "unverified-operator",
+    consensusRequired: false,
   });
 
-  const sig1 = await signPayload(dummyPayload, trustee1.privateKey);
-  const sig2 = await signPayload(dummyPayload, trustee2.privateKey);
-
-  const directOrder = await activateKillSwitch({
-    scope: "TENANT",
-    target: "org_multisig_immediate",
-    reason: "Consortium verified emergency freeze",
-    activatedBy: "t1",
-    signatures: [
-      { trusteeId: "t1", signature: sig1, timestamp: Date.now() },
-      { trusteeId: "t2", signature: sig2, timestamp: Date.now() },
-    ],
-  });
-
-  assert.equal(directOrder.active, true);
-  assert.equal(directOrder.status, "ACTIVE");
-  assert.equal(directOrder.signatures?.length, 2);
-
-  const check = isKillSwitchActive({ capability: "cloud.deploy", tenantId: "org_multisig_immediate" });
-  assert.equal(check.blocked, true);
+  for (const order of [globalOrder, tenantOrder]) {
+    assert.equal(order.consensusRequired, true);
+    assert.equal(order.status, "PENDING_CONSENSUS");
+    assert.equal(order.active, false);
+    assert.equal(order.signatures?.length, 0);
+  }
+  resetKillSwitchOrdersForTesting();
 });
 
 test("[kill-switch-consensus] Rejects duplicate votes and invalid cryptographic signatures", async () => {
+  const consortiumId = `org-integrity-${randomUUID()}`;
+  const trustee1 = await createTestTrustee("duplicate-vote-1", { tenantId: consortiumId });
+  const trustee2 = await createTestTrustee("invalid-vote-2", { tenantId: consortiumId });
   const proposal = await proposeKillSwitchConsensus({
     scope: "TENANT",
-    target: "org_integrity_test",
+    target: consortiumId,
     reason: "Integrity check under adversarial test",
     initiatedBy: "trustee_lead",
   });
 
   assert.equal(proposal.status, "PENDING_CONSENSUS");
+  assert.equal(proposal.signatures?.length, 0, "The proposal initiator must not count as a verified trustee.");
+  const payload = serializeKillSwitchPayload({
+    orderId: proposal.orderId,
+    scope: proposal.scope,
+    target: proposal.target,
+    reason: proposal.reason,
+    createdAt: proposal.activatedAt,
+  });
+  const validSignature = await signPayload(payload, trustee1.keyPair.privateKey);
+  await submitKillSwitchConsensusVote({ orderId: proposal.orderId, trusteeId: trustee1.trusteeId, signature: validSignature });
+
+  const trustee2ValidSignature = await signPayload(payload, trustee2.keyPair.privateKey);
+  await assert.rejects(
+    () => submitKillSwitchConsensusVote({
+      orderId: proposal.orderId,
+      trusteeId: trustee2.trusteeId,
+      signature: trustee2ValidSignature,
+      publicKey: trustee1.trustee.publicKeyHex,
+    }),
+    /Caller-supplied trustee public keys are not authoritative/,
+  );
 
   // Re-submitting vote from same trustee should fail
   await assert.rejects(
     async () => {
       await submitKillSwitchConsensusVote({
         orderId: proposal.orderId,
-        trusteeId: "trustee_lead",
+        trusteeId: trustee1.trusteeId,
         signature: "dummy_sig",
       });
     },
@@ -432,38 +476,95 @@ test("[kill-switch-consensus] Rejects duplicate votes and invalid cryptographic 
   );
 
   // Submitting invalid Ed25519 signature with valid public key format should fail
-  const key3 = await generateKeyPair("trustee_3");
   await assert.rejects(
     async () => {
       await submitKillSwitchConsensusVote({
         orderId: proposal.orderId,
-        trusteeId: "trustee_3",
+        trusteeId: trustee2.trusteeId,
         signature: "00".repeat(64), // invalid signature
-        publicKey: Buffer.from(key3.publicKey).toString("hex"),
       });
     },
     /signature verification failed/
   );
 });
 
+test("[kill-switch-consensus] Duplicate registered public keys cannot count as independent trustee votes", async () => {
+  resetKillSwitchOrdersForTesting();
+  const consortiumId = `org-duplicate-key-${randomUUID()}`;
+  const trustee = await createTestTrustee("duplicate-key-primary", { tenantId: consortiumId });
+  const aliasDid = `did:skillos:test:duplicate-key-alias:${randomUUID()}`;
+  enrollTrustee({
+    did: aliasDid,
+    name: "duplicate-key-alias",
+    role: "Security Trustee",
+    publicKeyHex: trustee.trustee.publicKeyHex,
+    expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    tenantId: consortiumId,
+  });
+  const proposal = await proposeKillSwitchConsensus({
+    scope: "GLOBAL",
+    target: "*",
+    reason: "Ensure aliased registered keys cannot inflate consensus.",
+    initiatedBy: "security-operator",
+    consortiumId,
+  });
+  const payload = serializeKillSwitchPayload({
+    orderId: proposal.orderId,
+    scope: proposal.scope,
+    target: proposal.target,
+    reason: proposal.reason,
+    createdAt: proposal.activatedAt,
+  });
+  await submitKillSwitchConsensusVote({
+    orderId: proposal.orderId,
+    trusteeId: trustee.trusteeId,
+    signature: await signPayload(payload, trustee.keyPair.privateKey),
+  });
+
+  const aliasedSignature = await signPayload(payload, trustee.keyPair.privateKey);
+  await assert.rejects(
+    () => submitKillSwitchConsensusVote({
+      orderId: proposal.orderId,
+      trusteeId: aliasDid,
+      signature: aliasedSignature,
+    }),
+    /registered public key has already voted/,
+  );
+  assert.equal(proposal.signatures?.length, 1);
+  assert.equal(proposal.active, false);
+});
+
 test("[kill-switch-deactivation] Consortium deactivation mandates 2-of-3 multi-signature consensus preventing single-compromised-operator reactivation", async () => {
   resetKillSwitchOrdersForTesting();
 
-  // 1. Setup an active 2-of-3 tenant-wide kill switch
-  const trustee1 = await generateKeyPair("trustee_alpha");
-  const trustee2 = await generateKeyPair("trustee_beta");
+  const trustee1 = await createTestTrustee("tenant-deactivation-1", { tenantId: "org_high_security_consortium" });
+  const trustee2 = await createTestTrustee("tenant-deactivation-2", { tenantId: "org_high_security_consortium" });
 
+  // Consensus orders are activated only after two registered trustee votes.
   const order = await activateKillSwitch({
     scope: "TENANT",
     target: "org_high_security_consortium",
     reason: "Severe zero-day exploit containment",
-    activatedBy: "trustee_alpha",
-    signatures: [
-      { trusteeId: "trustee_alpha", signature: "dummy_sig1", timestamp: Date.now() },
-      { trusteeId: "trustee_beta", signature: "dummy_sig2", timestamp: Date.now() },
-    ],
+    activatedBy: "security-operator",
   });
 
+  const activationPayload = serializeKillSwitchPayload({
+    orderId: order.orderId,
+    scope: order.scope,
+    target: order.target,
+    reason: order.reason,
+    createdAt: order.activatedAt,
+  });
+  await submitKillSwitchConsensusVote({
+    orderId: order.orderId,
+    trusteeId: trustee1.trusteeId,
+    signature: await signPayload(activationPayload, trustee1.keyPair.privateKey),
+  });
+  await submitKillSwitchConsensusVote({
+    orderId: order.orderId,
+    trusteeId: trustee2.trusteeId,
+    signature: await signPayload(activationPayload, trustee2.keyPair.privateKey),
+  });
   assert.equal(order.active, true);
   assert.equal(order.status, "ACTIVE");
 
@@ -483,6 +584,18 @@ test("[kill-switch-deactivation] Consortium deactivation mandates 2-of-3 multi-s
   assert.equal(rogueDeactivationResult.status, "PENDING_CONSENSUS");
   assert.ok(rogueDeactivationResult.proposal);
 
+  await assert.rejects(
+    () => deactivateKillSwitch(order.orderId, {
+      deactivatedBy: "compromised_admin@skillos.corp",
+      reason: "Unverified direct threshold attempt",
+      signatures: [
+        { trusteeId: "attacker-one", signature: "dummy_sig1", timestamp: Date.now() },
+        { trusteeId: "attacker-two", signature: "dummy_sig2", timestamp: Date.now() },
+      ],
+    }),
+    /Caller-supplied signatures cannot deactivate/,
+  );
+
   // Tenant MUST remain safely frozen!
   const stillFrozen = isKillSwitchActive({ capability: "financial.transfer", tenantId: "org_high_security_consortium" });
   assert.equal(stillFrozen.blocked, true, "Adversary cannot lift tenant freeze with single compromised key");
@@ -495,13 +608,20 @@ test("[kill-switch-deactivation] Consortium deactivation mandates 2-of-3 multi-s
     reason: rogueDeactivationResult.proposal.reason,
     createdAt: rogueDeactivationResult.proposal.createdAt,
   });
-  const deactSig2 = await signPayload(deactPayload, trustee2.privateKey);
+  const deactSig2 = await signPayload(deactPayload, trustee2.keyPair.privateKey);
+  const deactSig1 = await signPayload(deactPayload, trustee1.keyPair.privateKey);
+  const firstDeactivationVote = await submitDeactivationConsensusVote({
+    orderId: order.orderId,
+    trusteeId: trustee1.trusteeId,
+    signature: deactSig1,
+  });
+  assert.equal(firstDeactivationVote.approved, false);
+  assert.equal(order.active, true);
 
   const voteResult = await submitDeactivationConsensusVote({
     orderId: order.orderId,
-    trusteeId: "trustee_beta",
+    trusteeId: trustee2.trusteeId,
     signature: deactSig2,
-    publicKey: Buffer.from(trustee2.publicKey).toString("hex"),
   });
 
   // 2-of-3 threshold reached for deactivation
@@ -557,6 +677,7 @@ import {
 import {
   resolveTrusteeContactEmail,
   resolveDidWebEmail,
+  persistTrusteeRecord,
 } from "./agent-passport/consortium-registry-store";
 import {
   verifyTrusteeSignatureProof,
@@ -566,6 +687,26 @@ import {
   createMockWebAuthnAssertion,
   createMockCloudHSMSignature,
 } from "./agent-passport/hardware-signer.test-helpers";
+
+type TestTrusteeMetadata = Partial<Pick<
+  TrusteeDocument,
+  "publicKeyHex" | "signerType" | "algorithm" | "tenantId" | "hsmKeyArn" |
+  "requireUserVerification" | "pqcPublicKeyHex" | "quantumSecurityLevel"
+>>;
+
+async function createTestTrustee(label: string, metadata: TestTrusteeMetadata = {}) {
+  const keyPair = await generateKeyPair(`${label}-${randomUUID()}`);
+  const trusteeId = `did:skillos:test:${label}:${randomUUID()}`;
+  const trustee = enrollTrustee({
+    did: trusteeId,
+    name: label,
+    role: "Security Trustee",
+    publicKeyHex: metadata.publicKeyHex ?? Buffer.from(keyPair.publicKey).toString("hex"),
+    expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    ...metadata,
+  });
+  return { trusteeId, keyPair, trustee };
+}
 
 test("[consortium-registry] getEffectivePolicy falls back to global defaults for unknown consortiums", () => {
   resetConsortiumRegistryForTesting();
@@ -699,11 +840,13 @@ test("[consortium-registry] removeConsortiumPolicy reverts tenant to global defa
 
 test("[consortium-registry] enrollConsortiumTrustee adds DID to roster and auto-increments totalTrustees if needed", async () => {
   resetConsortiumRegistryForTesting();
+  const consortiumId = `consortium-delta-${randomUUID()}`;
+  const trusteeDid = `did:web:delta.corp:security-${randomUUID()}`;
 
   const { policy, configured, warnings } = await enrollConsortiumTrustee({
-    consortiumId: "consortium-delta",
+    consortiumId,
     trustee: {
-      did: "did:web:delta.corp:security",
+      did: trusteeDid,
       name: "Delta Corp CISO",
       role: "CISO",
       publicKeyHex: "aabbcc112233aabbcc112233aabbcc112233aabbcc112233aabbcc112233aabb",
@@ -712,37 +855,51 @@ test("[consortium-registry] enrollConsortiumTrustee adds DID to roster and auto-
     updatedBy: "admin@delta.com",
   });
 
-  assert.equal(configured.did, "did:web:delta.corp:security");
+  assert.equal(configured.did, trusteeDid);
   assert.equal(configured.status, "PENDING_VERIFICATION");
-  assert.ok(policy.trusteeDids.includes("did:web:delta.corp:security"));
+  assert.ok(!policy.trusteeDids.includes(trusteeDid), "Pending keys stay outside the active trustee roster.");
+  assert.ok(warnings.some((warning) => warning.includes("remains pending")));
 });
 
 test("[consortium-registry] removeConsortiumTrustee removes DID from roster", async () => {
   resetConsortiumRegistryForTesting();
+  const consortiumId = `consortium-epsilon-${randomUUID()}`;
+  const trusteeDid = `did:skillos:test:revoke:${randomUUID()}`;
+  const keyPair = await generateKeyPair(`remove-${randomUUID()}`);
 
   // Set up a 3-trustee policy
   await setConsortiumPolicy({
-    consortiumId: "consortium-epsilon",
+    consortiumId,
     name: "Epsilon",
     activationThreshold: 2,
     deactivationThreshold: 2,
     totalTrustees: 3,
-    trusteeDids: ["did:key:E1", "did:key:E2", "did:key:E3"],
+    trusteeDids: ["did:key:E1", "did:key:E2", trusteeDid],
     activationWindowSeconds: 3600,
     deactivationWindowSeconds: 3600,
     deactivationTimelockSeconds: 0,
     updatedAt: 0,
     updatedBy: "admin",
   });
+  await persistTrusteeRecord(prisma as never, {
+    consortiumId,
+    did: trusteeDid,
+    name: "Epsilon trustee",
+    role: "Security Trustee",
+    publicKeyHex: Buffer.from(keyPair.publicKey).toString("hex"),
+    expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    status: "ACTIVE",
+  });
 
   const { policy } = await removeConsortiumTrustee({
-    consortiumId: "consortium-epsilon",
-    trusteeDid: "did:key:E3",
+    consortiumId,
+    trusteeDid,
     updatedBy: "admin",
   });
 
-  assert.ok(!policy.trusteeDids.includes("did:key:E3"), "Removed DID should no longer be in roster");
+  assert.ok(!policy.trusteeDids.includes(trusteeDid), "Removed DID should no longer be in roster");
   assert.ok(policy.trusteeDids.includes("did:key:E1") && policy.trusteeDids.includes("did:key:E2"), "Other trustees should be intact");
+  assert.equal(await resolveTrusteeDID(trusteeDid, consortiumId), null, "Revoked trustee must no longer resolve as an active signer.");
 });
 
 test("[consortium-registry] getActivationQuorum returns tenant-specific thresholds over global defaults", async () => {
@@ -796,33 +953,108 @@ test("[consortium-registry] proposeKillSwitchConsensus uses registry thresholds 
     updatedBy: "admin",
   });
 
-  const order = await proposeKillSwitchConsensus({
+  const untrustedProposalInput = {
     scope: "GLOBAL",
     target: "*",
     reason: "Critical security incident requires full consortium lockdown",
     initiatedBy: "ciso@omega.com",
     consortiumId: "consortium-omega",
-    // No explicit threshold — should be inferred from registry (4)
-  });
+    threshold: 1,
+    totalTrustees: 1,
+  } as unknown as Parameters<typeof proposeKillSwitchConsensus>[0];
+  const order = await proposeKillSwitchConsensus(untrustedProposalInput);
 
   // The order should reflect the registry's 4-of-7 quorum, not the hardcoded 2-of-3
   assert.equal(order.threshold, 4, "Should use registry-configured activation threshold of 4");
   assert.equal(order.totalTrustees, 7, "Should use registry-configured totalTrustees of 7");
-  assert.equal(order.status, "PENDING_CONSENSUS", "Order with 1 sig out of 4 required is PENDING");
+  assert.equal(order.status, "PENDING_CONSENSUS", "An order remains pending until registered votes reach the policy threshold.");
   assert.equal(order.active, false, "Order must NOT be active until 4-of-7 consensus is reached");
 
   resetKillSwitchOrdersForTesting();
   resetConsortiumRegistryForTesting();
 });
 
+test("[kill-switch-deactivation] Deactivation uses the registry's distinct threshold and registered trustee votes", async () => {
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+  const consortiumId = `consortium-asymmetric-deactivation-${randomUUID()}`;
+  await setConsortiumPolicy({
+    consortiumId,
+    name: "Asymmetric deactivation test",
+    activationThreshold: 2,
+    deactivationThreshold: 3,
+    totalTrustees: 3,
+    trusteeDids: [],
+    activationWindowSeconds: 3600,
+    deactivationWindowSeconds: 3600,
+    deactivationTimelockSeconds: 0,
+    updatedAt: 0,
+    updatedBy: "test",
+  });
+  const trustees = await Promise.all([
+    createTestTrustee("asymmetric-deactivation-1", { tenantId: consortiumId }),
+    createTestTrustee("asymmetric-deactivation-2", { tenantId: consortiumId }),
+    createTestTrustee("asymmetric-deactivation-3", { tenantId: consortiumId }),
+  ]);
+  const order = await proposeKillSwitchConsensus({
+    scope: "GLOBAL",
+    target: "*",
+    reason: "Activate under the configured trustee quorum.",
+    initiatedBy: "operator",
+    consortiumId,
+  });
+  const activationPayload = serializeKillSwitchPayload({
+    orderId: order.orderId,
+    scope: order.scope,
+    target: order.target,
+    reason: order.reason,
+    createdAt: order.activatedAt,
+  });
+  for (const trustee of trustees.slice(0, 2)) {
+    await submitKillSwitchConsensusVote({
+      orderId: order.orderId,
+      trusteeId: trustee.trusteeId,
+      signature: await signPayload(activationPayload, trustee.keyPair.privateKey),
+    });
+  }
+  assert.equal(order.active, true);
+
+  const deactivation = await proposeKillSwitchDeactivation({
+    orderId: order.orderId,
+    reason: "Lift the emergency freeze after review.",
+    initiatedBy: "operator",
+  });
+  assert.equal(deactivation.threshold, 3);
+  const deactivationPayload = serializeDeactivationPayload({
+    proposalId: deactivation.proposalId,
+    orderId: order.orderId,
+    reason: deactivation.reason,
+    createdAt: deactivation.createdAt,
+  });
+  for (const trustee of trustees) {
+    const result = await submitDeactivationConsensusVote({
+      orderId: order.orderId,
+      trusteeId: trustee.trusteeId,
+      signature: await signPayload(deactivationPayload, trustee.keyPair.privateKey),
+    });
+    if (trustee !== trustees[2]) assert.equal(result.approved, false);
+    else assert.equal(result.approved, true);
+  }
+  assert.equal(order.active, false);
+  assert.equal(order.status, "DEACTIVATED");
+  resetKillSwitchOrdersForTesting();
+  resetConsortiumRegistryForTesting();
+});
+
 test("[consortium-registry-store] resolveTrusteeContactEmail resolves per-DID env var and staging fallback", async () => {
-  const testDid = "did:skillos:trustee:ops-lead";
+  const testDid = `did:skillos:trustee:ops-lead:${randomUUID()}`;
+  const consortiumId = `consortium-email-${randomUUID()}`;
   const sanitized = testDid.toUpperCase().replace(/[^A-Z0-9]/g, "_");
   const envKey = `TRUSTEE_EMAIL_${sanitized}`;
 
   // Test per-DID env override
   process.env[envKey] = "ops-director@enterprise.com";
-  const resolvedDirect = await resolveTrusteeContactEmail(testDid);
+  const resolvedDirect = await resolveTrusteeContactEmail(testDid, consortiumId);
   assert.equal(resolvedDirect, "ops-director@enterprise.com");
 
   // Clean up per-DID env var
@@ -830,12 +1062,12 @@ test("[consortium-registry-store] resolveTrusteeContactEmail resolves per-DID en
 
   // Test global fallback
   process.env.KILL_SWITCH_TRUSTEE_EMAILS = "staging-trustee@enterprise.com,other@enterprise.com";
-  const resolvedFallback = await resolveTrusteeContactEmail(testDid);
+  const resolvedFallback = await resolveTrusteeContactEmail(testDid, consortiumId);
   assert.equal(resolvedFallback, "staging-trustee@enterprise.com");
 
   // Clean up
   delete process.env.KILL_SWITCH_TRUSTEE_EMAILS;
-  const resolvedNull = await resolveTrusteeContactEmail("did:key:unconfigured");
+  const resolvedNull = await resolveTrusteeContactEmail("did:key:unconfigured", consortiumId);
   assert.equal(resolvedNull, null);
 });
 
@@ -999,8 +1231,6 @@ test("[signature-verifier] kill-switch records a WebAuthn-claiming signature wit
     target: "tenant-bank-alpha",
     reason: "Suspicious API access patterns detected",
     initiatedBy: "security-auditor@bank.com",
-    threshold: 2,
-    totalTrustees: 3,
   });
 
   assert.equal(order.status, "PENDING_CONSENSUS");
@@ -1019,21 +1249,27 @@ test("[signature-verifier] kill-switch records a WebAuthn-claiming signature wit
     userPresent: true,
     userVerified: true,
   });
+  const trustee = await createTestTrustee("webauthn-vote", {
+    publicKeyHex,
+    tenantId: order.consortiumId,
+    signerType: "WEBAUTHN_FIDO2",
+    algorithm: "ES256",
+    requireUserVerification: true,
+  });
 
   // Submit the vote with the WebAuthn proof
   const voteResult = await submitKillSwitchConsensusVote({
     orderId: order.orderId,
-    trusteeId: "did:skillos:trustee:security-lead",
+    trusteeId: trustee.trusteeId,
     signature: proof,
-    publicKey: publicKeyHex,
   });
 
-  assert.equal(voteResult.approved, true);
-  assert.equal(voteResult.order.status, "ACTIVE");
-  assert.equal(voteResult.order.active, true);
+  assert.equal(voteResult.approved, false, "One verified trustee vote cannot satisfy a two-trustee quorum.");
+  assert.equal(voteResult.order.status, "PENDING_CONSENSUS");
+  assert.equal(voteResult.order.active, false);
 
   // Verify the record names the asserted mechanism without claiming hardware backing.
-  const lastSig = voteResult.order.signatures?.find((s) => s.trusteeId === "did:skillos:trustee:security-lead");
+  const lastSig = voteResult.order.signatures?.find((s) => s.trusteeId === trustee.trusteeId);
   assert.ok(lastSig !== undefined);
   assert.equal(lastSig.signerType, "WEBAUTHN_FIDO2");
   assert.equal(lastSig.hardwareBacked, false);
@@ -1045,10 +1281,11 @@ test("[signature-verifier] kill-switch records a WebAuthn-claiming signature wit
 test("[hardware-signer] Consortium policy with requireHardwareSigners rejects legacy Ed25519 software keys", async () => {
   resetKillSwitchOrdersForTesting();
   resetConsortiumRegistryForTesting();
+  const consortiumId = `consortium-strict-defense-${randomUUID()}`;
 
   // Register strict consortium policy requiring hardware signers
   await setConsortiumPolicy({
-    consortiumId: "consortium-strict-defense",
+    consortiumId,
     name: "Strict Defense Consortium",
     activationThreshold: 2,
     deactivationThreshold: 2,
@@ -1067,8 +1304,10 @@ test("[hardware-signer] Consortium policy with requireHardwareSigners rejects le
     target: "*",
     reason: "Strict defense lockdown",
     initiatedBy: "ciso@strict.gov",
-    consortiumId: "consortium-strict-defense",
+    consortiumId,
   });
+
+  const trustee = await createTestTrustee("software-only-under-hardware-policy", { tenantId: consortiumId });
 
   assert.equal(order.requireHardwareSigners, true);
 
@@ -1077,7 +1316,7 @@ test("[hardware-signer] Consortium policy with requireHardwareSigners rejects le
     async () => {
       await submitKillSwitchConsensusVote({
         orderId: order.orderId,
-        trusteeId: "did:skillos:trustee:security-lead",
+        trusteeId: trustee.trusteeId,
         signature: "aabbcc112233aabbcc112233aabbcc112233aabbcc112233aabbcc112233aabbcc112233aabbcc112233aabbcc112233aabbcc112233aabbcc112233aabbcc112233",
       });
     },
@@ -1228,9 +1467,10 @@ test("[pqc-cold-ledger] Quantum-Resistant Merkle Tree with SHA3-256 computes det
 test("[pqc-consensus] Consortium policy with requireQuantumResistance mandates hybrid or strict PQC votes and rejects pure classical signatures", async () => {
   resetKillSwitchOrdersForTesting();
   resetConsortiumRegistryForTesting();
+  const consortiumId = `consortium-quantum-strict-${randomUUID()}`;
 
   await setConsortiumPolicy({
-    consortiumId: "consortium-quantum-strict",
+    consortiumId,
     name: "Quantum Strict Consortium",
     activationThreshold: 2,
     deactivationThreshold: 2,
@@ -1250,8 +1490,10 @@ test("[pqc-consensus] Consortium policy with requireQuantumResistance mandates h
     target: "*",
     reason: "Quantum defense quarantine",
     initiatedBy: "ciso@quantum.gov",
-    consortiumId: "consortium-quantum-strict",
+    consortiumId,
   });
+
+  const classicalTrustee = await createTestTrustee("classical-only-under-pqc-policy", { tenantId: consortiumId });
 
   assert.equal(order.requireQuantumResistance, true);
 
@@ -1260,7 +1502,7 @@ test("[pqc-consensus] Consortium policy with requireQuantumResistance mandates h
     async () => {
       await submitKillSwitchConsensusVote({
         orderId: order.orderId,
-        trusteeId: "trustee_classical_only",
+        trusteeId: classicalTrustee.trusteeId,
         signature: "11223344".repeat(16),
       });
     },
@@ -1279,9 +1521,10 @@ test("[pqc-consensus] Consortium policy with requireQuantumResistance mandates h
 test("[pqc-consensus] Accepts valid hybrid dual-signature vote and records quantumSafe=true in consensus order", async () => {
   resetKillSwitchOrdersForTesting();
   resetConsortiumRegistryForTesting();
+  const consortiumId = `consortium-quantum-verified-${randomUUID()}`;
 
   await setConsortiumPolicy({
-    consortiumId: "consortium-quantum-verified",
+    consortiumId,
     name: "Quantum Verified Consortium",
     activationThreshold: 2,
     deactivationThreshold: 2,
@@ -1301,7 +1544,7 @@ test("[pqc-consensus] Accepts valid hybrid dual-signature vote and records quant
     target: "*",
     reason: "Quantum lockdown test",
     initiatedBy: "lead@quantum.gov",
-    consortiumId: "consortium-quantum-verified",
+    consortiumId,
   });
 
   const payload = serializeKillSwitchPayload({
@@ -1318,9 +1561,17 @@ test("[pqc-consensus] Accepts valid hybrid dual-signature vote and records quant
     hybridKeyPair: hybridPair,
   });
 
+  const trustee = await createTestTrustee("hybrid-pqc-lead", {
+    tenantId: consortiumId,
+    publicKeyHex: hybridPair.classicalPublicKeyHex,
+    signerType: "HYBRID_COMPOSITE",
+    algorithm: "HYBRID_ED25519_MLDSA44",
+    pqcPublicKeyHex: hybridPair.pqcPublicKeyHex,
+  });
+
   const voteResult = await submitKillSwitchConsensusVote({
     orderId: order.orderId,
-    trusteeId: "did:skillos:trustee:pqc-lead",
+    trusteeId: trustee.trusteeId,
     signature: {
       signerType: "HYBRID_COMPOSITE",
       signatureHex: proof.signatureHex,
@@ -1329,8 +1580,9 @@ test("[pqc-consensus] Accepts valid hybrid dual-signature vote and records quant
     },
   });
 
-  assert.equal(voteResult.order.signatures?.length, 2);
-  const recordedSig = voteResult.order.signatures?.find((s) => s.trusteeId === "did:skillos:trustee:pqc-lead");
+  assert.equal(voteResult.order.signatures?.length, 1);
+  assert.equal(voteResult.approved, false, "A verified vote is not approval until the registered two-trustee threshold is met.");
+  const recordedSig = voteResult.order.signatures?.find((s) => s.trusteeId === trustee.trusteeId);
   assert.ok(recordedSig);
   assert.equal(recordedSig?.quantumSafe, true);
   assert.equal(recordedSig?.signerType, "HYBRID_COMPOSITE");
@@ -1467,9 +1719,10 @@ test("[cas-kill-switch] submitKillSwitchConsensusVote transparently offloads lar
   clearCasMemoryCacheForTesting();
   resetKillSwitchOrdersForTesting();
   resetConsortiumRegistryForTesting();
+  const consortiumId = `cas-consortium-test-${randomUUID()}`;
 
   await setConsortiumPolicy({
-    consortiumId: "cas-consortium-test",
+    consortiumId,
     name: "CAS Consortium Test Org",
     activationThreshold: 2,
     deactivationThreshold: 2,
@@ -1489,7 +1742,7 @@ test("[cas-kill-switch] submitKillSwitchConsensusVote transparently offloads lar
     target: "*",
     reason: "CAS High-Density Proof Storage Verification",
     initiatedBy: "security_director@consortium.org",
-    consortiumId: "cas-consortium-test",
+    consortiumId,
   });
 
   const payload = serializeKillSwitchPayload({
@@ -1503,10 +1756,15 @@ test("[cas-kill-switch] submitKillSwitchConsensusVote transparently offloads lar
   // Submit large PQC signature
   const mlDsaPair = await generateMLDSAKeyPair({ algorithm: "ML-DSA-44" });
   const mlDsaSigHex = await signMLDSA(payload, mlDsaPair.privateKeyHex, "ML-DSA-44");
+  const trustee = await createTestTrustee("cas-pqc-tester", {
+    tenantId: consortiumId,
+    signerType: "PQC_MLDSA",
+    pqcPublicKeyHex: mlDsaPair.publicKeyHex,
+  });
 
   const voteResult = await submitKillSwitchConsensusVote({
     orderId: order.orderId,
-    trusteeId: "did:skillos:trustee:cas-tester",
+    trusteeId: trustee.trusteeId,
     signature: {
       signerType: "PQC_MLDSA",
       signatureHex: mlDsaSigHex,
@@ -1520,8 +1778,9 @@ test("[cas-kill-switch] submitKillSwitchConsensusVote transparently offloads lar
     },
   });
 
-  assert.equal(voteResult.order.signatures?.length, 2);
-  const recordedVote = voteResult.order.signatures?.find((s) => s.trusteeId === "did:skillos:trustee:cas-tester");
+  assert.equal(voteResult.order.signatures?.length, 1);
+  assert.equal(voteResult.approved, false);
+  const recordedVote = voteResult.order.signatures?.find((s) => s.trusteeId === trustee.trusteeId);
   assert.ok(recordedVote);
 
   // Must have offloaded to CAS: signature is the cas:// URI and casUri is set
@@ -1538,12 +1797,13 @@ test("[cas-kill-switch] submitKillSwitchConsensusVote transparently offloads lar
 test("[pqc-sunset] Future sunset epoch permits classical signatures while tracking sunset metadata", async () => {
   resetKillSwitchOrdersForTesting();
   resetConsortiumRegistryForTesting();
+  const consortiumId = `consortium-future-sunset-${randomUUID()}`;
 
   // Sunset scheduled 1 year in the future
   const futureSunsetEpoch = Math.floor(Date.now() / 1000) + 31536000;
 
   await setConsortiumPolicy({
-    consortiumId: "consortium-future-sunset",
+    consortiumId,
     name: "Future Sunset Consortium",
     activationThreshold: 2,
     deactivationThreshold: 2,
@@ -1563,12 +1823,12 @@ test("[pqc-sunset] Future sunset epoch permits classical signatures while tracki
     target: "*",
     reason: "Future PQC Sunset Test",
     initiatedBy: "security_director@consortium.org",
-    consortiumId: "consortium-future-sunset",
+    consortiumId,
   });
 
   assert.equal(order.pqcSunsetEpoch, futureSunsetEpoch);
 
-  const keyPair = await generateKeyPair("t_classical");
+  const trustee = await createTestTrustee("future-sunset-classical", { tenantId: consortiumId });
   const payload = serializeKillSwitchPayload({
     orderId: order.orderId,
     scope: order.scope,
@@ -1576,18 +1836,18 @@ test("[pqc-sunset] Future sunset epoch permits classical signatures while tracki
     reason: order.reason,
     createdAt: order.activatedAt,
   });
-  const sig = await signPayload(payload, keyPair.privateKey);
+  const sig = await signPayload(payload, trustee.keyPair.privateKey);
 
   // Voting with classical signature should succeed because sunset epoch is in the future
   const voteResult = await submitKillSwitchConsensusVote({
     orderId: order.orderId,
-    trusteeId: "t_classical",
+    trusteeId: trustee.trusteeId,
     signature: sig,
-    publicKey: Buffer.from(keyPair.publicKey).toString("hex"),
   });
 
-  assert.equal(voteResult.order.signatures?.length, 2);
-  const recorded = voteResult.order.signatures?.find((s) => s.trusteeId === "t_classical");
+  assert.equal(voteResult.order.signatures?.length, 1);
+  assert.equal(voteResult.approved, false);
+  const recorded = voteResult.order.signatures?.find((s) => s.trusteeId === trustee.trusteeId);
   assert.ok(recorded);
 
   resetKillSwitchOrdersForTesting();
@@ -1597,12 +1857,13 @@ test("[pqc-sunset] Future sunset epoch permits classical signatures while tracki
 test("[pqc-sunset] Elapsed sunset epoch strictly rejects classical software signatures even if requireQuantumResistance is false", async () => {
   resetKillSwitchOrdersForTesting();
   resetConsortiumRegistryForTesting();
+  const consortiumId = `consortium-sunset-elapsed-${randomUUID()}`;
 
   // Sunset epoch set in the past (e.g. yesterday)
   const elapsedSunsetEpoch = Math.floor(Date.now() / 1000) - 86400;
 
   await setConsortiumPolicy({
-    consortiumId: "consortium-sunset-elapsed",
+    consortiumId,
     name: "Sunset Elapsed Consortium",
     activationThreshold: 2,
     deactivationThreshold: 2,
@@ -1622,12 +1883,12 @@ test("[pqc-sunset] Elapsed sunset epoch strictly rejects classical software sign
     target: "*",
     reason: "Elapsed PQC Sunset Enforcement Test",
     initiatedBy: "security_director@consortium.org",
-    consortiumId: "consortium-sunset-elapsed",
+    consortiumId,
   });
 
   assert.equal(order.pqcSunsetEpoch, elapsedSunsetEpoch);
 
-  const keyPair = await generateKeyPair("t_classical_legacy");
+  const trustee = await createTestTrustee("elapsed-sunset-classical", { tenantId: consortiumId });
   const payload = serializeKillSwitchPayload({
     orderId: order.orderId,
     scope: order.scope,
@@ -1635,16 +1896,15 @@ test("[pqc-sunset] Elapsed sunset epoch strictly rejects classical software sign
     reason: order.reason,
     createdAt: order.activatedAt,
   });
-  const sig = await signPayload(payload, keyPair.privateKey);
+  const sig = await signPayload(payload, trustee.keyPair.privateKey);
 
   // Attempting to submit classical software signature must be rejected due to elapsed sunset epoch
   await assert.rejects(
     async () => {
       await submitKillSwitchConsensusVote({
         orderId: order.orderId,
-        trusteeId: "t_classical_legacy",
+        trusteeId: trustee.trusteeId,
         signature: sig,
-        publicKey: Buffer.from(keyPair.publicKey).toString("hex"),
       });
     },
     (err: Error) => {

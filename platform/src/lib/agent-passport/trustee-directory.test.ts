@@ -17,7 +17,7 @@ test("trustee enrollment accepts a well-shaped future Ed25519 key record", () =>
 test("trustee enrollment rejects the all-zero key that the old UI fallback submitted", () => {
   assert.throws(
     () => validateTrusteeEnrollment({ ...validTrustee, publicKeyHex: "0".repeat(64) }),
-    /32 bytes of hexadecimal/
+    /non-zero 32-byte Ed25519 key/
   );
 });
 

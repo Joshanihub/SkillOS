@@ -1,9 +1,11 @@
 # SkillOS CI Failure Remediation Report
 
-**Status:** Implemented locally; targeted checks passed; full GitHub Actions run not yet performed
+**Status:** CI remediation implemented locally; targeted checks passed; full GitHub Actions run remains pending. The temporary Neon migration chain was applied later after explicit builder approval.
 **Owner:** SkillOS builder
 **Date:** 2026-10-23
 **Version:** 1.0
+
+**Current state as of the follow-up below:** all 32 Prisma migrations are applied to the approved temporary Neon database; read-only verification found 54 skill rows and the expected trustee status transition (one pending, zero active). The migration was explicitly approved by the builder. The application changes are not yet merged or deployed. The full authenticated 54-skill sweep and GitHub Actions runs remain unverified.
 
 ## Executive summary
 
@@ -76,23 +78,37 @@ No GitHub Actions logs were retrieved, so these are code-level root causes, not 
 
 **Runner note:** The first direct `tsx --test` invocation omitted the repository's `server-only` test loader and failed during test bootstrap. Re-running with `register-server-only-test.cjs`, the project's test setup, passed all 5 MCP/telemetry tests.
 
-**Not verified:**
+**Not verified at report creation:**
 
 - The complete 54-skill authenticated sweep did not finish against temporary Neon. Earlier attempts were interrupted by intermittent pooler connection errors and request timeouts; the per-call limit has since been aligned with the SDK’s 60-second default, and a one-skill retry passed. The 54-skill sweep remains enabled in the workflow but its remote run is pending.
 - Neither GitHub Actions workflow was dispatched against this unpushed working tree.
 - No production-domain probe, production database change, deployment, push, or merge was made.
 
-## Database and release decisions
+## Database and release decisions at report creation
 
 - The temporary Neon branch is the authorized production-like target for local data-backed checks. The skill catalog was imported there; the previously empty catalog reflected missing database rows, not an empty packaged registry.
 - The preexisting account, subscription, API key, trustee, and other user data were preserved. Only synthetic conformance records were created and cleaned up.
 - Eleven schema migrations remain pending on the temporary database as of the last read-only inspection. They were not applied: the trustee migration changes the existing active trustee to pending verification. Applying that security-state change requires explicit review and approval.
 - The reset-bound production database and production domain were not changed.
-- All current worktree changes are committed locally per the builder's request. They have not been pushed, merged, or deployed.
+- At report creation, the then-current worktree changes had been committed locally per the builder's request. Later trustee-consensus changes are tracked in the follow-up below.
 
-## Remaining work
+## Remaining work after report creation
 
 1. Run the two updated workflows on GitHub after these changes are pushed, then inspect uploaded evidence rather than treating the workflow definition itself as proof.
 2. Re-run the full authenticated 54-skill sweep when the temporary Neon pooler is stable; require 54 artifact proofs and exactly one persisted activation event per success.
-3. Review and explicitly approve or reject the pending trustee migration before applying the migration chain to the temporary production-like database.
+3. Complete the existing trustee's proof-of-possession flow after the reviewed application version is deployed; keep the trustee pending until proof succeeds.
 4. Configure and probe CAS storage if full overall health is required; the current local health result remains degraded without it.
+
+## Follow-up — 2026-10-23
+
+After the builder explicitly approved applying the 11 pending migrations, `npx prisma migrate deploy --schema=prisma/schema.prisma` completed against the configured temporary Neon database. `npx prisma migrate status` now reports all 32 migrations applied. Read-only counts after migration show 54 skill rows, zero active trustees, and one trustee pending verification; the trustee transition was expected and approved. The database migration was not accompanied by an application deployment, environment-variable change, push, or merge. Runtime compatibility against the migrated database, the full authenticated 54-skill sweep, and the GitHub Actions runs remain unverified.
+
+## Follow-up — trustee consensus hardening — 2026-10-23
+
+The builder approved changing kill-switch consensus so activation and deactivation require unique active trustees' cryptographically verified votes against registered keys. Local code and regression tests now enforce mandatory global/tenant quorums, ignore caller-supplied thresholds and signatures, reject duplicate trustee DIDs and duplicate registered public keys, and honor the separate deactivation quorum. The durable production store now uses bounded transaction waits and avoids a redundant post-write database read.
+
+Verification on the feature branch: governance expansion 155/155; shared governance store 7/7; complete local platform suite 739 passed, 0 failed, 2 environment-gated skips (741 total); SDK 32/32; changed-file ESLint, TypeScript, local production build, and `git diff --check` passed. The local build compiled, type-checked, and generated all 116 static pages.
+
+The temporary Neon migration status check reported 32/32 migrations applied. The hosted governance E2E is **not verified**: one run reached cleanup but failed after an interactive transaction exceeded the default 5-second limit; the code was changed to use a bounded 15-second transaction timeout and 10-second acquisition limit. A subsequent attempt failed at initial fixture creation with Prisma unable to connect to the temporary Neon pooler. A scoped cleanup of the previous disposable fixtures was verified at zero before that attempt, but the latest attempt's database state could not be re-read after the connection failure. Do not claim hosted E2E success or merge/deploy readiness from the local checks alone.
+
+The approved merge to `main` is held until the temporary-Neon E2E passes and its test fixtures are confirmed removed. No push or deployment was made in this follow-up.

@@ -73,9 +73,9 @@ export async function getConsortiumGovernanceReadiness(
       database.agentKillSwitchOrder.findFirst({ select: { orderId: true } }),
       database.agentGovernanceQuorumProposal.findFirst({ select: { proposalId: true } }),
     ]);
-    const activeTrusteeCount = trustees.filter((trustee) =>
-      /^[a-f0-9]{64}$/.test(trustee.publicKeyHex.toLowerCase()) && !/^0+$/.test(trustee.publicKeyHex),
-    ).length;
+    const activeTrusteeCount = new Set(trustees
+      .filter((trustee) => /^[a-f0-9]{64}$/.test(trustee.publicKeyHex.toLowerCase()) && !/^0+$/.test(trustee.publicKeyHex))
+      .map((trustee) => fingerprintPublicKey(trustee.publicKeyHex))).size;
     if (!policy) {
       return {
         available: false,
@@ -215,6 +215,15 @@ export async function loadTrusteeSnapshot(
     }
   }
 
+  const distinctRegisteredKeys = new Set(eligibleTrustees.map((trustee) => fingerprintPublicKey(trustee.publicKeyHex)));
+  if (distinctRegisteredKeys.size !== eligibleTrustees.length) {
+    throw new GovernanceStoreError(
+      "TRUSTEE_KEY_DUPLICATE",
+      409,
+      "The active trustee set contains duplicate public keys; each quorum seat must have a distinct registered key.",
+    );
+  }
+
   return {
     threshold,
     totalTrustees,
@@ -264,6 +273,7 @@ export async function verifyRegisteredTrusteeSignature(params: {
   signatureHex: string;
   payload: string;
   now?: Date;
+  registeredTrustee?: EligibleTrustee | null;
 }): Promise<{ publicKeyFingerprint: string }> {
   if (!/^[a-f0-9]{128}$/i.test(params.signatureHex)) {
     throw new GovernanceStoreError(
@@ -280,13 +290,15 @@ export async function verifyRegisteredTrusteeSignature(params: {
     );
   }
 
-  const trustee = await loadActiveTrustee(
-    params.database,
-    params.consortiumId,
-    params.trusteeDid,
-    params.now,
-  );
-  if (!trustee) {
+  const trustee = params.registeredTrustee === undefined
+    ? await loadActiveTrustee(params.database, params.consortiumId, params.trusteeDid, params.now)
+    : params.registeredTrustee;
+  const now = params.now ?? new Date();
+  if (
+    !trustee ||
+    trustee.did !== params.trusteeDid ||
+    Number(trustee.expiresAt) <= Math.floor(now.getTime() / 1000)
+  ) {
     throw new GovernanceStoreError(
       "TRUSTEE_NOT_ACTIVE",
       403,
@@ -323,11 +335,12 @@ export function countEligibleCurrentVotes<T extends {
   const currentFingerprints = new Map(
     params.currentlyActiveTrustees.map((trustee) => [trustee.did, fingerprintPublicKey(trustee.publicKeyHex)]),
   );
-  const counted = new Set<string>();
+  const countedKeys = new Set<string>();
   for (const vote of params.votes) {
     if (!params.eligibleTrusteeDids.includes(vote.trusteeDid)) continue;
-    if (currentFingerprints.get(vote.trusteeDid) !== vote.publicKeyFingerprint) continue;
-    counted.add(vote.trusteeDid);
+    const currentFingerprint = currentFingerprints.get(vote.trusteeDid);
+    if (currentFingerprint !== vote.publicKeyFingerprint) continue;
+    countedKeys.add(currentFingerprint);
   }
-  return counted.size;
+  return countedKeys.size;
 }

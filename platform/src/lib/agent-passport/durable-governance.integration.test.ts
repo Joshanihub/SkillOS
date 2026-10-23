@@ -326,7 +326,7 @@ test("durable governance persists, verifies, enforces, deactivates, and isolates
         await transaction.agentGovernanceQuorumProposal.deleteMany({ where: { consortiumId } });
         await transaction.agentKillSwitchOrder.deleteMany({ where: { consortiumId } });
         await transaction.consortiumPolicy.deleteMany({ where: { consortiumId } });
-      });
+      }, { maxWait: 15_000, timeout: 30_000 });
       const [remainingPolicies, remainingTrustees, remainingOrders, remainingProposals] = await Promise.all([
         prisma.consortiumPolicy.count({ where: { consortiumId } }),
         prisma.consortiumTrustee.count({ where: { consortiumId } }),
