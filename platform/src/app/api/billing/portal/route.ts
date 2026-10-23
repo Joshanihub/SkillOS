@@ -3,6 +3,10 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PLAN_PRICING } from "@/lib/plan-pricing";
 import { calculateAddonCost, getActiveAddons } from "@/lib/usage-addons";
+import { isStripePortalEnabled } from "@/lib/billing-availability";
+import { createStripeBillingPortalUrl, getStripePortalReturnUrl } from "@/lib/stripe-billing-portal";
+import { getStripeClient } from "@/lib/stripe-client";
+import { randomUUID } from "node:crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +139,93 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json(
       { error: "Failed to fetch billing dashboard.", code: "DASHBOARD_FETCH_FAILED" },
       { status: 500 }
+    );
+  }
+}
+
+/**
+ * POST /api/billing/portal
+ * Creates a short-lived Stripe portal session for the authenticated account's
+ * server-stored customer. The request never accepts a customer ID or return URL.
+ */
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const requestId = randomUUID();
+  const session = await resolveBillingSession();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
+  }
+
+  if (!isStripePortalEnabled()) {
+    return NextResponse.json(
+      { error: "Stripe billing management is not enabled in this environment.", code: "STRIPE_PORTAL_DISABLED" },
+      { status: 503 },
+    );
+  }
+
+  let subscription: { paymentProvider: string | null; paymentCustomerId: string | null } | null;
+  try {
+    subscription = await prisma.subscription.findUnique({
+      where: { userId: session.user.id },
+      select: { paymentProvider: true, paymentCustomerId: true },
+    });
+  } catch (error) {
+    console.error("[Billing Portal] Could not load the signed-in account's Stripe customer.", {
+      component: "stripe-billing-portal",
+      check: "owner-subscription-read",
+      requestId,
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return NextResponse.json(
+      { error: "Billing details could not be checked. No portal session was created.", code: "BILLING_STATE_UNAVAILABLE", requestId },
+      { status: 503 },
+    );
+  }
+
+  if (subscription?.paymentProvider !== "stripe" || !subscription.paymentCustomerId?.startsWith("cus_")) {
+    return NextResponse.json(
+      { error: "A linked Stripe customer is required to manage billing.", code: "STRIPE_CUSTOMER_REQUIRED" },
+      { status: 409 },
+    );
+  }
+
+  const returnUrl = getStripePortalReturnUrl({
+    publicUrl: process.env.NEXT_PUBLIC_URL,
+    vercelUrl: process.env.VERCEL_URL,
+    environment: process.env.NODE_ENV,
+    requestOrigin: request.nextUrl.origin,
+  });
+  if (!returnUrl) {
+    console.error("[Billing Portal] Stripe return URL is not configured safely.", {
+      component: "stripe-billing-portal",
+      check: "trusted-return-origin",
+      requestId,
+    });
+    return NextResponse.json(
+      { error: "Billing return URL is not configured. Contact the platform operator.", code: "STRIPE_RETURN_URL_NOT_CONFIGURED", requestId },
+      { status: 503 },
+    );
+  }
+
+  try {
+    const portalUrl = await createStripeBillingPortalUrl(
+      getStripeClient(),
+      subscription.paymentCustomerId,
+      returnUrl,
+    );
+    return NextResponse.json(
+      { url: portalUrl },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (error) {
+    console.error("[Billing Portal] Stripe did not create a valid hosted portal session.", {
+      component: "stripe-billing-portal",
+      check: "stripe-portal-session-create",
+      requestId,
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return NextResponse.json(
+      { error: "Stripe could not open billing management. No payment or subscription change was made.", code: "STRIPE_PORTAL_UNAVAILABLE", requestId },
+      { status: 502 },
     );
   }
 }

@@ -31,7 +31,7 @@
     "test:approvals": "tsx --test src/lib/dcs/behavioral-monitor.test.ts",
     "test:ai-costs": "tsx --test src/lib/ai-cost-tracker.test.ts",
     "test:pricing": "tsx --test src/lib/plan-pricing.test.ts",
-    "test:billing-portal": "tsx --test src/lib/plan-pricing.test.ts",
+    "test:billing-portal": "node --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/plan-pricing.test.ts src/lib/billing-availability.test.ts src/lib/stripe-billing-portal.test.ts src/app/api/billing/portal/route.test.ts",
     "test:refunds:postgres": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-paystack-refund-postgres.ps1",
     "test:changelog": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/with-local-database.ps1 test-changelog",
     "test:entitlements-quota": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/with-local-database.ps1 test-entitlements-quota",

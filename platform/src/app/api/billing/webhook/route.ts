@@ -23,6 +23,7 @@ import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { sendUpgradeReceiptEmail, sendPaymentFailedEmail } from "@/lib/email";
 import { runWebhookEvent } from "@/lib/webhook-idempotency";
+import { getStripeClient } from "@/lib/stripe-client";
 
 // ── Plan resolution ──────────────────────────────────────────────────────────
 
@@ -82,14 +83,6 @@ function maskId(id: string | null | undefined): string {
   return `${id.slice(0, 4)}...${id.slice(-4)}`;
 }
 
-// ── Stripe singleton ─────────────────────────────────────────────────────────
-
-function getStripe(): Stripe {
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) throw new Error("STRIPE_SECRET_KEY is not set.");
-  return new Stripe(key, { apiVersion: "2026-08-26.dahlia" });
-}
-
 // ── Event handlers ───────────────────────────────────────────────────────────
 
 async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
@@ -109,7 +102,7 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
     throw new Error("Missing subscription ID in checkout session");
   }
 
-  const stripe = getStripe();
+  const stripe = getStripeClient();
   const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionId);
   if (stripeSubscription.status !== "active" && stripeSubscription.status !== "trialing") {
     console.error(`[Webhook] Checkout session subscription is not entitled yet status=${stripeSubscription.status}; entitlement was not changed.\n`);
@@ -300,7 +293,7 @@ export async function POST(req: NextRequest) {
 
   let event: Stripe.Event;
   try {
-    const stripe = getStripe();
+    const stripe = getStripeClient();
     event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
   } catch (err) {
     console.error(`[Webhook] Signature verification failed: ${err}\n`);

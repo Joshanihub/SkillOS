@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getBillingProvider } from "@/lib/billing-availability";
+import { getBillingProvider, isStripePortalEnabled } from "@/lib/billing-availability";
 import { buildPlanPresentation } from "@/lib/plan-presentation";
 import { loadPlanQuotaMatrix } from "@/lib/entitlements";
 import { isPlan } from "@/lib/plan-registry";
@@ -147,6 +147,7 @@ export default async function SubscriptionPage(props: PageProps) {
       subscription={serializedSubscription}
       planPresentation={planPresentation}
       billingProvider={billingProvider}
+      stripePortalEnabled={isStripePortalEnabled()}
       searchParams={searchParams}
       quotaMetrics={quotaMetrics}
       quotaMatrix={quotaMatrix}

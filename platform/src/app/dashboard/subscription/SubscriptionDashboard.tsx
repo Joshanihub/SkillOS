@@ -71,6 +71,7 @@ interface SubscriptionDashboardProps {
   subscription: SubscriptionData | null;
   planPresentation: PlanPresentation;
   billingProvider: "stripe" | "paystack" | null;
+  stripePortalEnabled: boolean;
   searchParams: {
     success?: string;
     cancelled?: string;
@@ -116,6 +117,7 @@ export default function SubscriptionDashboard({
   subscription,
   planPresentation,
   billingProvider,
+  stripePortalEnabled,
   searchParams,
   quotaMetrics,
   quotaMatrix,
@@ -151,9 +153,10 @@ export default function SubscriptionDashboard({
     (subscriptionStatus === "active" || subscriptionStatus === "past_due") &&
     purchasedPlan !== "free" && subscription.canManagePaystackSubscription;
   const hasPaystackPaymentIssue = canManagePaystackSubscription && subscriptionStatus === "past_due";
-  const hasManageableStripeSubscription = subscription?.paymentProvider === "stripe" &&
+  const hasStripeSubscription = subscription?.paymentProvider === "stripe" &&
     ["active", "trialing", "past_due", "paused"].includes(subscriptionStatus) &&
     purchasedPlan !== "free";
+  const hasManageableStripeSubscription = hasStripeSubscription && Boolean(subscription?.paymentCustomerId) && stripePortalEnabled;
   const hasPurchasedPro = purchasedPlan === "pro" && ["active", "trialing"].includes(subscriptionStatus);
   const hasPurchasedTeam = purchasedPlan === "team" && ["active", "trialing"].includes(subscriptionStatus);
   const planDetails = PLAN_INFO[currentPlan] ?? PLAN_INFO.free;
@@ -280,18 +283,10 @@ export default function SubscriptionDashboard({
 
   const handleOpenPortal = async () => {
     setErrorNotice(null);
-    if (!billingEnabled) {
+    if (!stripePortalEnabled) {
       setErrorNotice({
         message: "Customer portal is not enabled in this environment.",
         code: "BILLING_DISABLED",
-      });
-      return;
-    }
-
-    if (billingProvider !== "stripe") {
-      setErrorNotice({
-        message: "Self-service billing management is not available for this payment rail yet. Contact support to change or cancel a Paystack subscription.",
-        code: "PORTAL_UNAVAILABLE",
       });
       return;
     }
@@ -481,11 +476,11 @@ export default function SubscriptionDashboard({
           </div>
 
           <div className={styles.planActions}>
-            {subscription?.paymentCustomerId && billingProvider === "stripe" ? (
+            {subscription?.paymentCustomerId && subscription.paymentProvider === "stripe" && stripePortalEnabled ? (
               <button
                 type="button"
                 onClick={handleOpenPortal}
-                disabled={portalLoading || !billingEnabled}
+                disabled={portalLoading}
                 className="btn btn--secondary"
                 id="manage-billing-portal-btn"
               >
@@ -724,6 +719,8 @@ export default function SubscriptionDashboard({
                 <button type="button" onClick={handleOpenPortal} disabled={portalLoading} className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>
                   {portalLoading ? "Opening Stripe…" : "Manage plan in Stripe"}
                 </button>
+              ) : hasStripeSubscription ? (
+                <Link href="/contact?topic=billing" className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>Contact Billing Support</Link>
               ) : hasPurchasedPro ? (
                 <button type="button" disabled className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnDisabled}`}>
                   <ShieldCheck size={16} weight="fill" aria-hidden="true" />
@@ -809,6 +806,8 @@ export default function SubscriptionDashboard({
                 <button type="button" onClick={handleOpenPortal} disabled={portalLoading} className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>
                   {portalLoading ? "Opening Stripe…" : "Manage plan in Stripe"}
                 </button>
+              ) : hasStripeSubscription ? (
+                <Link href="/contact?topic=billing" className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>Contact Billing Support</Link>
               ) : hasPurchasedTeam ? (
                 <button type="button" disabled className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnDisabled}`}>
                   <ShieldCheck size={16} weight="fill" aria-hidden="true" />

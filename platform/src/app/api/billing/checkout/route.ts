@@ -11,11 +11,11 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import Stripe from "stripe";
 import { auth } from "@/lib/auth";
 import { isBillingEnabled } from "@/lib/billing-availability";
 import { requiresBillingReconciliationBeforeCheckout } from "@/lib/billing-checkout-policy";
 import { prisma } from "@/lib/prisma";
+import { getStripeClient } from "@/lib/stripe-client";
 
 // ── Stripe price map ─────────────────────────────────────────────────────────
 // Set these in .env.local after creating products in the Stripe Dashboard.
@@ -41,14 +41,8 @@ function parseCheckoutBody(value: unknown): { plan: "pro" | "team"; interval: "m
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function getStripe(): Stripe {
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) throw new Error("STRIPE_SECRET_KEY is not set in environment variables.");
-  return new Stripe(key, { apiVersion: "2026-08-26.dahlia" });
-}
-
 async function getOrCreateStripeCustomer(
-  stripe: Stripe,
+  stripe: ReturnType<typeof getStripeClient>,
   userId: string,
   email: string | null | undefined,
   name: string | null | undefined,
@@ -139,7 +133,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const stripe = getStripe();
+    const stripe = getStripeClient();
 
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
