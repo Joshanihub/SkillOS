@@ -3,7 +3,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { redisGet, redisSet } from '@/lib/redis-client';
 import { createUpdatesEtag, ifNoneMatchMatches } from '@/lib/updates-etag';
-import { countMarketplaceUpdateEvents, getMarketplaceUpdateSnapshot, listPublicMarketplaceSkillUpdates } from '@/lib/section-updates';
+import { countMarketplaceUpdateEvents, countPublicMarketplaceSkillUpdates, getMarketplaceUpdateSnapshot } from '@/lib/section-updates';
 
 function privateUpdatesResponse(request: Request, userId: string, body: unknown): NextResponse {
   const etag = createUpdatesEtag(userId, body);
@@ -90,7 +90,7 @@ export async function GET(request: Request) {
     newKnowledgeCount,
     unreadAdminUpdateCount,
   ] = await Promise.all([
-    listPublicMarketplaceSkillUpdates(lastViewedSkills).then((skills) => skills.length),
+    countPublicMarketplaceSkillUpdates(lastViewedSkills),
     prisma.connector.count({
       where: {
         status: 'active',

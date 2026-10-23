@@ -1,4 +1,5 @@
 export const LATEST_CHANGELOG_STALE_TIME_MS = 5 * 60_000;
+export const PUBLIC_CHANGELOG_PAGE_SIZE = 50;
 
 export const LATEST_CHANGELOG_QUERY_KEY = ["public", "changelog", "latest"] as const;
 

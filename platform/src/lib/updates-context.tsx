@@ -91,6 +91,7 @@ export function UpdatesProvider({
   // Replace manual fetch + useState + useEffect with TanStack Query useQuery hook
   const {
     data,
+    dataUpdatedAt,
     isLoading: loading,
     error: queryError,
     refetch,
@@ -113,7 +114,7 @@ export function UpdatesProvider({
   const counts = data?.newContent || defaultCounts;
   const sectionViews = data?.sectionViews || [];
   const error = queryError instanceof Error ? queryError.message : null;
-  const lastRefresh = data ? new Date() : null;
+  const lastRefresh = dataUpdatedAt > 0 ? new Date(dataUpdatedAt) : null;
 
   const refreshCounts = useCallback(async () => {
     await refetch();

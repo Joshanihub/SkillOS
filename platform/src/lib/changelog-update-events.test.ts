@@ -19,6 +19,7 @@ test("public changelog events are section-scoped and deduplicated", () => {
   assert.ok(events.every((event) => event.audience === "USER"));
   assert.ok(events.every((event) => event.sourceId === publicEntry.id));
   assert.ok(events.every((event) => event.createdById === "admin-1"));
+  assert.ok(events.every((event) => event.href === "/changelog/entry-1"));
 });
 
 test("internal changelog entries never produce user update events", () => {

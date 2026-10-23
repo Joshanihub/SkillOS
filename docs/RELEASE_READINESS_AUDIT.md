@@ -3,11 +3,25 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-23
-**Version:** 0.6
+**Version:** 0.7
 
 ## Purpose and scope
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
+
+## Latest follow-up checkpoint — 2026-10-23
+
+**Source-control state:** current inspection found `main` and `origin/main` at `f20c668`; `codex/readiness-hardening` contains this changelog fix as one local commit ahead of the remote readiness ref. The workflow and marketplace commits in this audit are already ancestors of `main`; `codex/local-health-containment` and `codex/workflow-mcp-streamable` also have no commits missing from `main`. This is a source-control observation only. The new changelog commit has not been pushed or deployed.
+
+**Marketplace update eligibility, written and verified locally:** the feed now matches feature-flagged database skill rows against the public catalog returned by the canonical skill reader, excludes deprecated or ambiguous slug aliases, and uses that same eligible set for subsection badges. Feed reads are bounded to the requested maximum of 10 entries while counts remain exact. This prevents an unreviewed database-only contribution from being announced as a public skill whose detail route cannot resolve. No database records were changed.
+
+**Changelog navigation and archive, written and verified locally:** update cards now route to a published entry detail page, including old persisted changelog events whose stored `href` points only at `/changelog`. The public index no longer fabricates release entries from repository commits or assigns them the fixed version `1.4.0`; the admin auto-sync flow remains the mechanism that writes commit-derived records into the changelog ledger. The index now pages through all public entries in bounded batches of 50, with accurate range and total labels. Internal entries remain excluded from public detail routes.
+
+**Update failure state, written and verified locally:** a failed count request now produces an actionable navigation indicator and retries on activation instead of hiding the badge as if the count were zero. `lastRefresh` now derives from the query's actual data update timestamp.
+
+**Verification, executed 2026-10-23:** focused marketplace, changelog-link/event, workflow-owner authorization, approval fingerprint, and Streamable HTTP tests passed 21/21; ESLint passed on the changed files; `npx tsc --noEmit` passed; `npm run build:local` passed on the committed implementation and registered `/changelog/[entryId]` while generating all 116 static pages; `git diff --check` passed. The local build uses the loopback database wrapper and did not run migrations, seed, or sync commands. No Neon data, production settings, or deployments were changed. Authenticated production click-through remains unverified.
+
+**Still open:** billing portal POST behavior, Stripe delinquency and invoice persistence, executable workflow DAG semantics (the current visual modes still need to match the stored/executed graph), agent run streaming/checkpoint-resume, and end-to-end provider verification remain in the broader audit. The changelog and marketplace checkpoint does not establish full-project release readiness.
 
 ## Current decisions
 
@@ -29,7 +43,7 @@ Track verified release-readiness findings across the SkillOS web platform, MCP r
 
 **Temporary Neon verification, latest run 2026-10-23:** `npm run test:durable-governance:e2e` passed 1/1 in 181.2 seconds against the explicitly marked temporary-Neon target. The test exercised registered-key trustee votes, mandatory quorum, activation/deactivation, timelock timing, concurrent deactivation, scoped capability behavior, tenant isolation, and durable quorum voting. Its `finally` cleanup used a separately verified direct endpoint for the same database project and asserted zero remaining policy, trustee, kill-switch-order, and quorum-proposal fixtures. The migration status check reported all 32 migrations applied. Earlier E2E failures from pooler loss and default transaction timeouts are historical and were addressed by bounded transaction settings, fewer round trips, and direct-endpoint cleanup; they do not describe the latest passing run.
 
-**Release gate:** local verification and temporary-Neon E2E now pass. The builder approved the trustee-consensus change and the merge to `main`. The follow-up is committed as `78c5c3b` on `codex/readiness-hardening`; at this report checkpoint, merge/push and any resulting production deployment are not yet confirmed.
+**Release gate:** local verification and temporary-Neon E2E passed. The builder approved the trustee-consensus change and merge to `main`. Commit `78c5c3b` is included in the current `main` history at `f20c668`; the newer workflow and marketplace commits are also on `main`. This does not confirm a production deployment.
 
 ### Marketplace update links
 
@@ -182,12 +196,11 @@ The current admin health path also reports `mcp-runtime-auth-unverified` as degr
 
 ## Next actions
 
-1. When the approved temporary Neon database accepts Prisma queries again, rerun `SKILLOS_GOVERNANCE_E2E=1` with `SKILLOS_GOVERNANCE_E2E_TARGET=temporary-neon`; require a passing activation, deactivation, execution-block, and cleanup assertion.
-2. After that E2E passes and fixture counts are zero, merge the reviewed feature branch into `main`, push it, then inspect GitHub Actions and the resulting deployment commit.
-3. Complete the authenticated 54-skill sweep; require 54 artifact proofs and exactly one persisted activation event per successful run.
-4. Add an isolated PostgreSQL integration test for refund webhook persistence, duplicate delivery, concurrent partial refunds, mismatched currency, and over-refund.
-5. Continue the MCP owner/tenant authorization audit, the trustee proof-of-possession flow, and the persisted update-tooltip click-through check.
-6. After a reviewed deployment, verify the legacy path redirects successfully and the deployed commit matches the reviewed commit.
+1. Implement and verify the Stripe billing portal POST path, then exercise it with provider test credentials and confirm session ownership and return URL validation.
+2. Make saved workflow topology match execution semantics; test concurrent and conditional graphs through create, reload, approval, run, and failure paths.
+3. Complete Stripe delinquency and invoice persistence, then exercise webhook replay, duplicate delivery, and provider/database partial failure against an isolated test setup.
+4. Complete agent execution streaming and checkpoint/resume semantics, or make the exposed controls execute those behaviors end to end; test cancellation while a provider call is in flight.
+5. Finish authenticated MCP, all-skill, CLI/runtime, and page/API verification against temporary Neon, record provider prerequisites, and only then review production cutover and deployment evidence.
 
 ## Assumptions ledger
 

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { countMarketplaceUpdateEvents, getMarketplaceUpdateSnapshot, listPublicMarketplaceSkillUpdates, type SectionUpdate } from '@/lib/section-updates';
 import { deduplicateUpdateEvents, getSectionViewKey, getUpdateEventSections } from '@/lib/updates-query-policy';
 import { getMarketplaceUpdateHref } from '@/lib/marketplace-update-links';
+import { getChangelogEntryHref } from '@/lib/changelog-links';
 
 /**
  * GET /api/sections/updates?section=marketplace&limit=3
@@ -71,7 +72,9 @@ export async function GET(request: NextRequest) {
       createdAt: event.publishedAt,
       readAt: event.userStates[0]?.readAt ?? null,
       itemRef: event.itemRef,
-      ...(event.href ? { link: event.href } : {}),
+      ...(event.itemType === 'changelog' && event.itemRef
+        ? { link: getChangelogEntryHref(event.itemRef) }
+        : event.href ? { link: event.href } : {}),
     }] : []);
 
     if (section === 'marketplace') {
@@ -117,7 +120,7 @@ export async function GET(request: NextRequest) {
     switch (section) {
       case 'marketplace-skills':
       case 'skills': {
-        const skills = (await listPublicMarketplaceSkillUpdates(lastViewed)).slice(0, limit);
+        const skills = await listPublicMarketplaceSkillUpdates(lastViewed, limit);
 
         updates = skills.map(skill => ({
           id: skill.id,
@@ -199,7 +202,7 @@ export async function GET(request: NextRequest) {
           title: entry.title,
           description: entry.description,
           createdAt: entry.createdAt,
-          link: '/changelog',
+          link: getChangelogEntryHref(entry.id),
         }));
         break;
       }
@@ -221,7 +224,7 @@ export async function GET(request: NextRequest) {
           title: entry.title,
           description: entry.description,
           createdAt: entry.createdAt,
-          link: '/changelog',
+          link: getChangelogEntryHref(entry.id),
         }));
       }
     }

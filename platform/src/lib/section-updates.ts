@@ -39,12 +39,75 @@ export interface MarketplaceSkillUpdateCandidate {
   createdAt: Date;
 }
 
+interface PublicMarketplaceSkill {
+  skillName: string;
+  slug: string;
+  displayName: string;
+  domain: string;
+  status: SkillMeta["status"];
+}
+
+interface PublicMarketplaceSkillDirectory {
+  byIdentifier: Map<string, PublicMarketplaceSkill | null>;
+  databaseNames: string[];
+}
+
+export interface PublicMarketplaceSkillUpdateFeed {
+  count: number;
+  entries: MarketplaceSkillUpdateCandidate[];
+}
+
+const MAX_MARKETPLACE_UPDATES_PER_REQUEST = 10;
+const SKILL_UPDATE_DATABASE_SELECTION = {
+  id: true,
+  skillName: true,
+  displayName: true,
+  domain: true,
+  createdAt: true,
+} as const;
+
 /**
  * Skill routes accept underscore and hyphen aliases. Use the same stable key
  * while matching a database announcement to the executable public catalog.
  */
 export function normalizeMarketplaceSkillIdentifier(value: string): string {
   return value.trim().toLowerCase().replace(/[-_]/g, "_");
+}
+
+function marketplaceSkillAliases(skill: PublicMarketplaceSkill): string[] {
+  return [...new Set([
+    skill.skillName,
+    skill.slug,
+    skill.skillName.replace(/_/g, "-"),
+    skill.skillName.replace(/-/g, "_"),
+  ])];
+}
+
+function createPublicMarketplaceSkillDirectory(
+  publicCatalog: readonly PublicMarketplaceSkill[],
+): PublicMarketplaceSkillDirectory {
+  const byIdentifier = new Map<string, PublicMarketplaceSkill | null>();
+
+  for (const skill of publicCatalog) {
+    if (skill.status === "deprecated") continue;
+    const aliases = marketplaceSkillAliases(skill);
+    for (const alias of aliases) {
+      const identifier = normalizeMarketplaceSkillIdentifier(alias);
+      const current = byIdentifier.get(identifier);
+      if (current && current.skillName !== skill.skillName) {
+        byIdentifier.set(identifier, null);
+      } else if (!byIdentifier.has(identifier)) {
+        byIdentifier.set(identifier, skill);
+      }
+    }
+  }
+
+  // Query canonical stored names only. Public routes accept aliases, but
+  // counting those aliases could count duplicate DB rows as separate skills.
+  const databaseNames = [...new Set([...byIdentifier.values()]
+    .flatMap((skill) => skill ? [skill.skillName] : []))];
+
+  return { byIdentifier, databaseNames: [...new Set(databaseNames)] };
 }
 
 /**
@@ -54,19 +117,12 @@ export function normalizeMarketplaceSkillIdentifier(value: string): string {
  */
 export function selectPublicMarketplaceSkillUpdates(
   candidates: readonly MarketplaceSkillUpdateCandidate[],
-  publicCatalog: readonly Pick<SkillMeta, "skillName" | "slug" | "displayName" | "domain" | "status">[],
+  publicCatalog: readonly PublicMarketplaceSkill[],
 ): MarketplaceSkillUpdateCandidate[] {
-  const catalogByIdentifier = new Map<string, Pick<SkillMeta, "skillName" | "slug" | "displayName" | "domain" | "status">>();
-
-  for (const skill of publicCatalog) {
-    if (skill.status === "deprecated") continue;
-    for (const identifier of [skill.skillName, skill.slug]) {
-      catalogByIdentifier.set(normalizeMarketplaceSkillIdentifier(identifier), skill);
-    }
-  }
+  const { byIdentifier } = createPublicMarketplaceSkillDirectory(publicCatalog);
 
   return candidates.flatMap((candidate) => {
-    const publicSkill = catalogByIdentifier.get(normalizeMarketplaceSkillIdentifier(candidate.skillName));
+    const publicSkill = byIdentifier.get(normalizeMarketplaceSkillIdentifier(candidate.skillName));
     if (!publicSkill) return [];
 
     return [{
@@ -79,41 +135,64 @@ export function selectPublicMarketplaceSkillUpdates(
 }
 
 /**
- * Lists only database records that resolve through the public, executable
- * catalog. The catalog lookup is cached by the reader, while the database
- * query remains scoped to the catalog's known aliases and the caller's window.
+ * Loads a bounded feed only for database records that resolve through the
+ * public catalog, while returning an exact count from the same filtered set.
  */
+export async function getPublicMarketplaceSkillUpdateFeed(
+  createdAfter?: Date | null,
+  limit = MAX_MARKETPLACE_UPDATES_PER_REQUEST,
+): Promise<PublicMarketplaceSkillUpdateFeed> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_MARKETPLACE_UPDATES_PER_REQUEST) {
+    throw new RangeError(`Marketplace skill update limit must be an integer from 1 to ${MAX_MARKETPLACE_UPDATES_PER_REQUEST}.`);
+  }
+
+  const publicCatalog = (await getAllSkills()).filter((skill) => skill.status !== "deprecated") as PublicMarketplaceSkill[];
+  const { databaseNames } = createPublicMarketplaceSkillDirectory(publicCatalog);
+
+  if (databaseNames.length === 0) return { count: 0, entries: [] };
+
+  const where = {
+    featureFlag: true,
+    status: { not: "deprecated" },
+    skillName: { in: databaseNames },
+    ...(createdAfter ? { createdAt: { gt: createdAfter } } : {}),
+  };
+  const [candidateRows, count] = await Promise.all([
+    prisma.skill.findMany({
+      where,
+      select: SKILL_UPDATE_DATABASE_SELECTION,
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    }),
+    prisma.skill.count({ where }),
+  ]);
+
+  return {
+    count,
+    entries: selectPublicMarketplaceSkillUpdates(candidateRows, publicCatalog),
+  };
+}
+
 export async function listPublicMarketplaceSkillUpdates(
   createdAfter?: Date | null,
+  limit = MAX_MARKETPLACE_UPDATES_PER_REQUEST,
 ): Promise<MarketplaceSkillUpdateCandidate[]> {
-  const publicCatalog = (await getAllSkills()).filter((skill) => skill.status !== "deprecated");
-  const catalogIdentifiers = [...new Set(publicCatalog.flatMap((skill) => [
-    skill.skillName,
-    skill.slug,
-    skill.skillName.replace(/_/g, "-"),
-    skill.skillName.replace(/-/g, "_"),
-  ]))];
+  return (await getPublicMarketplaceSkillUpdateFeed(createdAfter, limit)).entries;
+}
 
-  if (catalogIdentifiers.length === 0) return [];
+export async function countPublicMarketplaceSkillUpdates(createdAfter?: Date | null): Promise<number> {
+  const publicCatalog = (await getAllSkills()).filter((skill) => skill.status !== "deprecated") as PublicMarketplaceSkill[];
+  const { databaseNames } = createPublicMarketplaceSkillDirectory(publicCatalog);
+  if (databaseNames.length === 0) return 0;
 
-  const candidates = await prisma.skill.findMany({
+  return prisma.skill.count({
     where: {
       featureFlag: true,
       status: { not: "deprecated" },
-      skillName: { in: catalogIdentifiers },
+      skillName: { in: databaseNames },
       ...(createdAfter ? { createdAt: { gt: createdAfter } } : {}),
     },
-    select: {
-      id: true,
-      skillName: true,
-      displayName: true,
-      domain: true,
-      createdAt: true,
-    },
-    orderBy: { createdAt: "desc" },
   });
-
-  return selectPublicMarketplaceSkillUpdates(candidates, publicCatalog);
 }
 
 /** Counts one active announcement once even when it was published to several sections. */
@@ -170,8 +249,8 @@ export async function getMarketplaceUpdateSnapshot(
   userId: string,
   limit: number,
 ): Promise<MarketplaceUpdateSnapshot> {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 10) {
-    throw new RangeError("Marketplace update limit must be an integer from 1 to 10.");
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_MARKETPLACE_UPDATES_PER_REQUEST) {
+    throw new RangeError(`Marketplace update limit must be an integer from 1 to ${MAX_MARKETPLACE_UPDATES_PER_REQUEST}.`);
   }
 
   const sectionViews = await prisma.userSectionView.findMany({
@@ -184,28 +263,34 @@ export async function getMarketplaceUpdateSnapshot(
   const connectorsLastViewedAt = viewsBySection.get("connectors") ?? legacyMarketplaceView;
   const workflowsLastViewedAt = viewsBySection.get("workflows") ?? legacyMarketplaceView;
 
-  const [skills, connectors, workflows] = await Promise.all([
-    listPublicMarketplaceSkillUpdates(skillsLastViewedAt),
+  const connectorWhere = { status: "active", createdAt: { gt: connectorsLastViewedAt } };
+  const workflowWhere = { archived: false, createdAt: { gt: workflowsLastViewedAt } };
+  const [skillFeed, connectors, connectorCount, workflows, workflowCount] = await Promise.all([
+    getPublicMarketplaceSkillUpdateFeed(skillsLastViewedAt, limit),
     prisma.connector.findMany({
-      where: { status: "active", createdAt: { gt: connectorsLastViewedAt } },
+      where: connectorWhere,
       select: { id: true, name: true, description: true, slug: true, createdAt: true },
       orderBy: { createdAt: "desc" },
+      take: limit,
     }),
+    prisma.connector.count({ where: connectorWhere }),
     prisma.workflowTemplate.findMany({
-      where: { archived: false, createdAt: { gt: workflowsLastViewedAt } },
+      where: workflowWhere,
       select: { id: true, name: true, description: true, createdAt: true },
       orderBy: { createdAt: "desc" },
+      take: limit,
     }),
+    prisma.workflowTemplate.count({ where: workflowWhere }),
   ]);
 
   const counts = {
-    skills: skills.length,
-    connectors: connectors.length,
-    workflows: workflows.length,
+    skills: skillFeed.count,
+    connectors: connectorCount,
+    workflows: workflowCount,
   };
   const totalCount = counts.skills + counts.connectors + counts.workflows;
   const rows: MarketplaceUpdateRow[] = [
-    ...skills.map((skill) => ({
+    ...skillFeed.entries.map((skill) => ({
       id: `skill:${skill.id}`,
       title: `New Skill: ${skill.displayName}`,
       description: `A new ${skill.domain} skill has been added to the marketplace.`,

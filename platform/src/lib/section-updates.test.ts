@@ -108,3 +108,31 @@ test("marketplace skill updates only announce skills that resolve through the pu
     createdAt: new Date("2026-10-20T12:00:00Z"),
   }]);
 });
+
+test("ambiguous hyphen and underscore aliases are excluded instead of linking to the wrong skill", () => {
+  const publicCatalog = [
+    {
+      skillName: "agentic_orchestrator",
+      slug: "agentic-orchestrator",
+      displayName: "Agentic Orchestrator",
+      domain: "Workflow Automation",
+      status: "stable" as const,
+    },
+    {
+      skillName: "agentic-orchestrator",
+      slug: "agentic-orchestrator",
+      displayName: "Second Skill",
+      domain: "Testing",
+      status: "stable" as const,
+    },
+  ];
+  const candidates = [{
+    id: "ambiguous-row",
+    skillName: "agentic-orchestrator",
+    displayName: "Database title",
+    domain: "Database domain",
+    createdAt: new Date("2026-10-20T12:00:00Z"),
+  }];
+
+  assert.deepEqual(selectPublicMarketplaceSkillUpdates(candidates, publicCatalog), []);
+});

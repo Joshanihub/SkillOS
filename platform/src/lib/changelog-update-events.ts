@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { getChangelogEntryHref } from "@/lib/changelog-links";
 
 type PublicChangelogEntry = {
   id: string;
@@ -50,7 +51,7 @@ export function buildChangelogUpdateEvents(
     summary: entry.description.slice(0, MAX_UPDATE_SUMMARY_LENGTH),
     itemType: "changelog",
     itemRef: entry.id,
-    href: "/changelog",
+    href: getChangelogEntryHref(entry.id),
     sourceType: source === "MANUAL" ? "MANUAL" as const : "CHANGELOG_SYNC" as const,
     sourceId: entry.id,
     releaseId: entry.version,

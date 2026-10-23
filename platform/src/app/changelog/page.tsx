@@ -1,24 +1,37 @@
 import type { Metadata } from "next";
 import { Warning } from "@phosphor-icons/react/dist/ssr";
 import { prisma } from "@/lib/prisma";
-import { getRecentGitCommits } from "@/lib/changelog-auto";
+import { PUBLIC_CHANGELOG_PAGE_SIZE } from "@/lib/changelog-query-policy";
 import styles from "./Changelog.module.css";
 import { ChangelogClient, SerializedChangelogEntry } from "./ChangelogClient";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Changelog — SkillOS Labs Inc",
-  description: "Every significant, operator-authored change to SkillOS Labs Inc.",
+  description: "Published release notes and admin-synced commit summaries from SkillOS Labs Inc.",
 };
 
-export default async function ChangelogPage(): Promise<React.JSX.Element> {
+export default async function ChangelogPage(props: {
+  searchParams: Promise<{ page?: string }>;
+}): Promise<React.JSX.Element> {
+  const searchParams = await props.searchParams;
+  const requestedPage = typeof searchParams.page === "string" && /^\d+$/.test(searchParams.page)
+    ? Number.parseInt(searchParams.page, 10)
+    : 1;
+  const pageNumber = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   let entries: Awaited<ReturnType<typeof prisma.changelogEntry.findMany>> = [];
+  let totalEntries = 0;
   let unavailable = false;
+  let safePageNumber = pageNumber;
   try {
+    totalEntries = await prisma.changelogEntry.count({ where: { visibility: "PUBLIC" } });
+    const pageCount = Math.max(1, Math.ceil(totalEntries / PUBLIC_CHANGELOG_PAGE_SIZE));
+    safePageNumber = Math.min(pageNumber, pageCount);
     entries = await prisma.changelogEntry.findMany({
       where: { visibility: "PUBLIC" }, // INTERNAL entries (security, infra) are never surfaced here
-      orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
-      take: 200,
+      orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }, { id: "asc" }],
+      skip: (safePageNumber - 1) * PUBLIC_CHANGELOG_PAGE_SIZE,
+      take: PUBLIC_CHANGELOG_PAGE_SIZE,
     });
   } catch (error) {
     unavailable = true;
@@ -40,35 +53,7 @@ export default async function ChangelogPage(): Promise<React.JSX.Element> {
     commitHash: null, // Commit IDs are hidden from public display
   }));
 
-  // Resilient fallback: If database is empty or unavailable, populate from real git history
-  if (serializedEntries.length === 0) {
-    try {
-      const gitCommits = getRecentGitCommits(50);
-      for (const gc of gitCommits) {
-        if (gc.visibility === "PUBLIC") {
-          serializedEntries.push({
-            id: gc.hash.slice(0, 12),
-            version: "1.4.0",
-            releaseDate: gc.date.toISOString(),
-            type: gc.type as SerializedChangelogEntry["type"],
-            title: gc.title,
-            description: gc.description,
-            technicalDetails: undefined,
-            affectedSections: gc.affectedSections,
-            repairRef: gc.repairRef,
-            buildRef: gc.buildRef,
-            isBreaking: gc.isBreaking,
-            commitHash: null,
-          });
-        }
-      }
-      if (serializedEntries.length > 0) {
-        unavailable = false;
-      }
-    } catch {
-      // non-fatal
-    }
-  }
+  const pageCount = Math.max(1, Math.ceil(totalEntries / PUBLIC_CHANGELOG_PAGE_SIZE));
 
   return (
     <div className="container section">
@@ -76,7 +61,7 @@ export default async function ChangelogPage(): Promise<React.JSX.Element> {
         <p className={styles.eyebrow}>Release history</p>
         <h1>Changelog</h1>
         <p>
-          Every significant security, product, governance, and documentation change recorded by an operator. This is a public impact ledger, not inferred commit history.
+          Published release notes include manually authored entries and summaries created by the admin-triggered Git sync. Synced summaries are automated commit parsing, not semantic review or a complete commit history.
         </p>
       </header>
 
@@ -86,7 +71,13 @@ export default async function ChangelogPage(): Promise<React.JSX.Element> {
           <p>The changelog is temporarily unavailable. No release claim can be made from this page right now.</p>
         </div>
       ) : (
-        <ChangelogClient entries={serializedEntries} />
+        <ChangelogClient
+          entries={serializedEntries}
+          currentPage={safePageNumber}
+          pageCount={pageCount}
+          pageSize={PUBLIC_CHANGELOG_PAGE_SIZE}
+          totalEntries={totalEntries}
+        />
       )}
     </div>
   );

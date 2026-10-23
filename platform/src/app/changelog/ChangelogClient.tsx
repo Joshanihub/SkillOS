@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { Clock, FileText, Gavel, Lightbulb, ShieldCheck, Warning, Wrench, ArrowRight, ArrowLeft } from "@phosphor-icons/react";
 import styles from "./Changelog.module.css";
 
@@ -34,7 +35,15 @@ function formatDate(dateStr: string): string {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(date);
 }
 
-export function ChangelogClient({ entries }: { entries: SerializedChangelogEntry[] }): React.JSX.Element {
+interface ChangelogClientProps {
+  entries: SerializedChangelogEntry[];
+  currentPage: number;
+  pageCount: number;
+  pageSize: number;
+  totalEntries: number;
+}
+
+export function ChangelogClient({ entries, currentPage, pageCount, pageSize, totalEntries }: ChangelogClientProps): React.JSX.Element {
   const [viewMode, setViewMode] = useState<"latest" | "all">("latest");
 
   if (entries.length === 0) {
@@ -49,6 +58,8 @@ export function ChangelogClient({ entries }: { entries: SerializedChangelogEntry
   const latestEntries = entries.slice(0, 5);
   const totalVersions = new Set(entries.map((e) => e.version)).size;
   const hasMore = entries.length > 5;
+  const firstEntryNumber = totalEntries === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const lastEntryNumber = Math.min(currentPage * pageSize, totalEntries);
 
   const entriesByVersion = entries.reduce<Record<string, SerializedChangelogEntry[]>>((groups, entry) => {
     (groups[entry.version] ??= []).push(entry);
@@ -62,7 +73,7 @@ export function ChangelogClient({ entries }: { entries: SerializedChangelogEntry
     const refs = [entry.repairRef, entry.buildRef].filter(Boolean);
 
     return (
-      <li key={entry.id} className={styles.entry}>
+      <li key={entry.id} id={`entry-${entry.id}`} className={styles.entry}>
         <div className={styles.entryType}>
           <Icon size={18} weight="duotone" aria-hidden="true" />
           <span>{typeConfig.label}</span>
@@ -98,11 +109,11 @@ export function ChangelogClient({ entries }: { entries: SerializedChangelogEntry
         <span className={styles.filterStatus}>
           {viewMode === "latest" ? (
             <>
-              Showing <strong>{latestEntries.length}</strong> most recent platform updates
+              Showing <strong>{latestEntries.length}</strong> of {entries.length} updates on this page · {firstEntryNumber}–{lastEntryNumber} of {totalEntries} published updates
             </>
           ) : (
             <>
-              Showing complete version archive: <strong>{entries.length}</strong> updates across <strong>{totalVersions}</strong> releases
+              Showing <strong>{entries.length}</strong> updates across <strong>{totalVersions}</strong> releases on this page · {firstEntryNumber}–{lastEntryNumber} of {totalEntries} published updates
             </>
           )}
         </span>
@@ -143,6 +154,18 @@ export function ChangelogClient({ entries }: { entries: SerializedChangelogEntry
             </ol>
           </section>
         ))
+      )}
+
+      {pageCount > 1 && (
+        <nav className={styles.pagination} aria-label="Changelog pages">
+          {currentPage > 1 ? (
+            <Link href={`/changelog?page=${currentPage - 1}`} rel="prev">← Previous page</Link>
+          ) : <span aria-disabled="true">← Previous page</span>}
+          <span aria-current="page">Page {currentPage} of {pageCount}</span>
+          {currentPage < pageCount ? (
+            <Link href={`/changelog?page=${currentPage + 1}`} rel="next">Next page →</Link>
+          ) : <span aria-disabled="true">Next page →</span>}
+        </nav>
       )}
     </div>
   );
