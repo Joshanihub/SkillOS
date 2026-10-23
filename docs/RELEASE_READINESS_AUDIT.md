@@ -3,7 +3,7 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-23
-**Version:** 0.8
+**Version:** 0.9
 
 ## Purpose and scope
 
@@ -11,7 +11,7 @@ Track verified release-readiness findings across the SkillOS web platform, MCP r
 
 ## Latest follow-up checkpoint — 2026-10-23
 
-**Source-control state, updated after the workflow graph merge:** the graph implementation was fast-forwarded to local `main` in `c68e9c9`; the source-control report was committed locally afterward. `main` is now four commits ahead of `origin/main` at `f20c668`. It includes the changelog detail route, owner-scoped Stripe portal, and persisted workflow graph implementation from the readiness branch. Trustee-consensus hardening (`78c5c3b`) is already an ancestor of `main`; the builder's approval was applied to that change, so no duplicate implementation was made. Nothing was pushed or deployed. `codex/local-health-containment` and `codex/workflow-mcp-streamable` have no commits missing from `main`.
+**Source-control state before this follow-up:** local `main` was at `d0b8183`, four commits ahead of `origin/main`. It includes the changelog detail route, owner-scoped Stripe portal, persisted workflow graph, and trustee-consensus hardening (`6789942`, `78c5c3b`). The current billing follow-up is being prepared on `codex/readiness-hardening-next`; after its verified commit is fast-forwarded, local `main` will be five commits ahead. Nothing has been pushed or deployed.
 
 **Marketplace update eligibility, written and verified locally:** the feed now matches feature-flagged database skill rows against the public catalog returned by the canonical skill reader, excludes deprecated or ambiguous slug aliases, and uses that same eligible set for subsection badges. Feed reads are bounded to the requested maximum of 10 entries while counts remain exact. This prevents an unreviewed database-only contribution from being announced as a public skill whose detail route cannot resolve. No database records were changed.
 
@@ -25,7 +25,7 @@ Track verified release-readiness findings across the SkillOS web platform, MCP r
 
 **Verification, executed 2026-10-23:** focused marketplace, changelog-link/event, workflow-owner authorization, approval fingerprint, and Streamable HTTP tests passed 21/21; ESLint passed on the changed files; `npx tsc --noEmit` passed; `npm run build:local` passed on the committed implementation and registered `/changelog/[entryId]` while generating all 116 static pages; `git diff --check` passed. The local build uses the loopback database wrapper and did not run migrations, seed, or sync commands. No Neon data, production settings, or deployments were changed. Authenticated production click-through remains unverified.
 
-**Still open:** authenticated Stripe test-mode round trip and webhook reconciliation, Stripe delinquency and invoice persistence, temporary-Neon persistence verification for the workflow graph code now merged locally to `main`, agent run streaming/checkpoint-resume, and end-to-end provider verification remain in the broader audit. The changelog, marketplace, and portal checkpoint does not establish full-project release readiness. See the workflow graph follow-up at the end of this document for the implementation and exact test scope.
+**Still open:** authenticated Stripe test-mode checkout/portal/webhook round trip, duplicate-event and provider/database partial-failure verification; temporary-Neon persistence verification for workflow graphs after rotating the exposed database credential; agent run streaming/checkpoint-resume; and the full authenticated MCP, CLI/runtime, page/API, and production audit. Invoice persistence and current-state reconciliation are now implemented and locally tested, but provider behavior remains unverified. This checkpoint does not establish full-project release readiness.
 
 ## Current decisions
 
@@ -200,11 +200,11 @@ The current admin health path also reports `mcp-runtime-auth-unverified` as degr
 
 ## Next actions
 
-1. Exercise the implemented Stripe portal path with an authenticated test account and Stripe test-mode credentials; verify owner-specific portal session creation, return to `/dashboard/subscription`, and webhook reconciliation without changing a live subscription.
-2. Rotate the temporary Neon credential and run `npm run test:workflow-graph:e2e` with `SKILLOS_WORKFLOW_GRAPH_E2E=1` and `SKILLOS_WORKFLOW_GRAPH_E2E_TARGET=temporary-neon`; then verify graph persistence, conditional routing, and cleanup against the temporary database.
-3. Complete Stripe delinquency and invoice persistence, then exercise webhook replay, duplicate delivery, and provider/database partial failure against an isolated test setup.
-4. Complete agent execution streaming and checkpoint/resume semantics, or make the exposed controls execute those behaviors end to end; test cancellation while a provider call is in flight.
-5. Finish authenticated MCP, all-skill, CLI/runtime, and page/API verification against temporary Neon, record provider prerequisites, and only then review production cutover and deployment evidence.
+1. After the builder rotates the exposed temporary-Neon credential, run `npm run test:workflow-graph:e2e` with `SKILLOS_WORKFLOW_GRAPH_E2E=1` and `SKILLOS_WORKFLOW_GRAPH_E2E_TARGET=temporary-neon`; verify graph persistence, conditional routing, and fixture cleanup.
+2. Run an authenticated Stripe test-mode checkout/portal/webhook round trip; verify duplicate delivery, out-of-order events, and provider/database partial failure without touching a live subscription.
+3. Complete agent execution streaming and checkpoint/resume end to end, including cancellation while a provider call is in flight, or remove any UI claim that suggests those controls already do so.
+4. Finish authenticated MCP, all-skill, CLI/runtime, and page/API verification against the current temporary production-like database; record provider prerequisites and results by surface.
+5. Review push/deployment and later primary-database cutover as separate release gates after provider checks, with rollback and a deliberate data-transfer plan.
 
 ## Assumptions ledger
 
@@ -226,3 +226,15 @@ Inngest v4's current TypeScript reference documents independent `step.run()` cal
 **Verification, executed 2026-10-23:** graph tests passed 15/15; the updated workflow suite passed 49/49; full `npm run test:all` passed 767 tests, failed 0, with 3 environment-gated skips, and the SDK suite passed 32/32. Changed-file ESLint, `npx tsc --noEmit`, `git diff --check`, and `npm run build:local` passed; the build generated all 116 static pages and registered the workflow API and dashboard routes. The graph persistence test was one of the gated skips. The full build and suite use the repository's loopback database wrapper.
 
 **Hosted verification not run:** one explicit temporary-Neon graph test attempt was stopped by the repository's Neon guard before any test fixture was written. During local environment inspection, a command printed the temporary database connection URI in tool output. No URI or password is recorded here or in source; treat the credential as exposed and rotate it before the next hosted database test. The graph integration test is guarded by both an explicit test flag and an exact `temporary-neon` target check. After verifying those checks and matching pooled/direct Neon project URLs, the test temporarily sets `NODE_ENV=production` for importing the application modules so the repository guard permits this production-like test, then restores the original value. It uses uniquely named fixtures and asserts cleanup. It has not yet been executed successfully, so persistence and cleanup on Neon remain unverified. No production settings or deployment were changed.
+
+## Follow-up — Stripe invoice lifecycle and final local verification — 2026-10-23
+
+**Finding:** Stripe webhook handling previously marked every subscription for a customer `past_due` on an invoice failure and did not persist Stripe invoices. This could update an unrelated subscription and left invoice history, service periods, and annual/monthly billing interval out of sync with the provider.
+
+**Implementation:** checkout and subscription updates now resolve string or expanded Stripe IDs, verify customer ownership, map configured recurring prices to a SkillOS plan and interval, and derive subscription periods from current subscription items. The webhook handles finalized, payment-failed, paid, voided, and marked-uncollectible invoice events by retrieving current Stripe invoice/subscription state, validating the customer and owner, resolving the service period from matching subscription invoice lines (with bounded pagination), and persisting a `stripe:<invoice-id>` record. Invoice writes are owner-scoped and serializable; stale updates cannot downgrade paid/refunded/cancelled history. Dunning notifications are sent only for a payment-failed event whose current provider invoice is open. The schema change only clarifies the existing invoice-status comment; no migration was needed.
+
+**Trustee approval:** the builder reconfirmed approval for trustee-consensus hardening. That implementation is already in local `main` (`6789942`, `78c5c3b`) and the current full suite exercised its duplicate-vote, invalid-signature, duplicate-key, activation-quorum, and deactivation-quorum regressions. Global/tenant and explicitly consensus-governed orders require registered-key trustee votes; the existing narrow agent/capability emergency path remains immediate by design. No duplicate code change was made.
+
+**Verification, executed locally:** Stripe invoice unit/reconciliation tests and focused governance/kill-switch tests passed 27/27; disposable PostgreSQL billing integration passed 2/2 after all 32 migrations were applied to an isolated no-volume container; `npm run test:all` passed 783 with 0 failures and 4 environment-gated skips (787 total); the SDK suite passed 32/32; changed-file ESLint and `npx tsc --noEmit` passed; `npm run build:local` passed, compiled and type-checked the production bundle, and generated all 116 static pages and API routes; `git diff --check` passed. A direct focused-test invocation initially stopped at the production-database guard because the shell inherited a Neon URL; it was rerun with loopback-only database URLs and passed. The guard stopped that first invocation before any database write.
+
+**Hosted/provider status:** no Stripe provider round trip, Neon read/write, environment change, push, or deployment was performed in this follow-up. The builder plans to rotate the previously exposed temporary-Neon credential after this run; until that rotation is complete, hosted database tests remain blocked. Local success does not establish Stripe dashboard configuration or production webhook behavior.

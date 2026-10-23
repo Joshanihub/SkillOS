@@ -8,7 +8,8 @@
  *   checkout.session.completed      → activate paid plan
  *   customer.subscription.updated   → sync plan changes / renewals
  *   customer.subscription.deleted   → downgrade to free
- *   invoice.payment_failed          → set status past_due
+ *   invoice.finalized / paid / voided / marked_uncollectible → persist invoice lifecycle
+ *   invoice.payment_failed          → persist invoice, reconcile current subscription, notify owner
  *
  * IMPORTANT: This route must be excluded from CSRF / body-parsing middleware.
  * In Next.js App Router, raw body is available via req.text() — do not call
@@ -24,20 +25,35 @@ import { prisma } from "@/lib/prisma";
 import { sendUpgradeReceiptEmail, sendPaymentFailedEmail } from "@/lib/email";
 import { runWebhookEvent } from "@/lib/webhook-idempotency";
 import { getStripeClient } from "@/lib/stripe-client";
+import {
+  persistStripeInvoiceRecord,
+  reconcileStripeInvoiceEvent,
+  resolveStripeSubscriptionPriceConfiguration,
+  stripeInvoicePeriod,
+  stripeResourceId,
+  stripeSubscriptionPeriod,
+  type SkillOSBillingInterval,
+  type SkillOSPaidPlan,
+  type StripeInvoiceEventType,
+  type StripePlanPriceConfiguration,
+} from "@/lib/stripe-invoice-reconciliation";
+
+const MAX_STRIPE_INVOICE_LINE_ITEM_PAGES = 10;
+const STRIPE_INVOICE_LINE_ITEM_PAGE_SIZE = 100;
 
 // ── Plan resolution ──────────────────────────────────────────────────────────
 
-/** Map a Stripe price ID to a SkillOS Labs Inc plan name. */
-function planFromPriceId(priceId: string | null | undefined): string | null {
-  if (!priceId) return null;
-  const proMonthly = process.env.STRIPE_PRICE_PRO_MONTHLY;
-  const proAnnual = process.env.STRIPE_PRICE_PRO_ANNUAL;
-  const teamMonthly = process.env.STRIPE_PRICE_TEAM_MONTHLY;
-  const teamAnnual = process.env.STRIPE_PRICE_TEAM_ANNUAL;
+function configuredStripePlanPrices(): StripePlanPriceConfiguration[] {
+  return [
+    { priceId: process.env.STRIPE_PRICE_PRO_MONTHLY, plan: "pro", interval: "monthly" },
+    { priceId: process.env.STRIPE_PRICE_PRO_ANNUAL, plan: "pro", interval: "annual" },
+    { priceId: process.env.STRIPE_PRICE_TEAM_MONTHLY, plan: "team", interval: "monthly" },
+    { priceId: process.env.STRIPE_PRICE_TEAM_ANNUAL, plan: "team", interval: "annual" },
+  ];
+}
 
-  if (priceId === proMonthly || priceId === proAnnual) return "pro";
-  if (priceId === teamMonthly || priceId === teamAnnual) return "team";
-  return null;
+function currentBillingInterval(value: string | null): SkillOSBillingInterval | null {
+  return value === "monthly" || value === "annual" ? value : null;
 }
 
 function unixSecondsToDate(value: unknown): Date | undefined {
@@ -56,10 +72,14 @@ async function assertStripeSubscriptionMatchesCurrentOwner(userId: string, subsc
   throw new Error("This Stripe event does not match the account's current billing subscription.");
 }
 
-async function resolveStripeSubscriptionOwner(subscription: Stripe.Subscription): Promise<{ userId: string | null; currentPlan: string | null }> {
+async function resolveStripeSubscriptionOwner(subscription: Stripe.Subscription): Promise<{
+  userId: string | null;
+  currentPlan: string | null;
+  currentBillingInterval: string | null;
+}> {
   const persistedSubscription = await prisma.subscription.findFirst({
     where: { paymentProvider: "stripe", paymentSubscriptionId: subscription.id },
-    select: { userId: true, plan: true },
+    select: { userId: true, plan: true, billingInterval: true },
   });
   const metadataUserId = extractUserId(subscription.metadata);
   if (persistedSubscription && metadataUserId && metadataUserId !== persistedSubscription.userId) {
@@ -68,6 +88,7 @@ async function resolveStripeSubscriptionOwner(subscription: Stripe.Subscription)
   return {
     userId: persistedSubscription?.userId ?? metadataUserId,
     currentPlan: persistedSubscription?.plan ?? null,
+    currentBillingInterval: persistedSubscription?.billingInterval ?? null,
   };
 }
 
@@ -97,7 +118,7 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
     throw new Error("Missing skillos_user_id in checkout session metadata");
   }
 
-  const subscriptionId = session.subscription as string | null;
+  const subscriptionId = stripeResourceId(session.subscription);
   if (!subscriptionId) {
     throw new Error("Missing subscription ID in checkout session");
   }
@@ -108,14 +129,16 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
     console.error(`[Webhook] Checkout session subscription is not entitled yet status=${stripeSubscription.status}; entitlement was not changed.\n`);
     return;
   }
-  const priceId = stripeSubscription.items.data[0]?.price?.id;
-  const plan = planFromPriceId(priceId);
-  if (!plan) throw new Error("Checkout subscription uses an unconfigured Stripe price.");
+  const billingPrice = resolveStripeSubscriptionPriceConfiguration(stripeSubscription, configuredStripePlanPrices());
+  if (!billingPrice) throw new Error("Checkout subscription uses an unconfigured Stripe price.");
+  const customerId = stripeResourceId(session.customer);
+  const subscriptionCustomerId = stripeResourceId(stripeSubscription.customer);
+  if (!customerId || customerId !== subscriptionCustomerId) {
+    throw new Error("Checkout session customer does not match the retrieved Stripe subscription.");
+  }
+  const { periodStart, periodEnd } = stripeSubscriptionPeriod(stripeSubscription);
+  const { plan, interval } = billingPrice;
   await assertStripeSubscriptionMatchesCurrentOwner(userId, subscriptionId);
-
-  const stripeSubAny = stripeSubscription as any;
-  const periodStart = unixSecondsToDate(stripeSubAny.current_period_start);
-  const periodEnd = unixSecondsToDate(stripeSubAny.current_period_end);
 
   await prisma.subscription.upsert({
     where: { userId },
@@ -123,8 +146,9 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
       userId,
       plan,
       status: stripeSubscription.status,
+      billingInterval: interval,
       paymentProvider: "stripe",
-      paymentCustomerId: session.customer as string,
+      paymentCustomerId: customerId,
       paymentSubscriptionId: subscriptionId,
       currentPeriodStart: periodStart,
       currentPeriodEnd: periodEnd,
@@ -132,7 +156,8 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
     update: {
       plan,
       status: stripeSubscription.status,
-      paymentCustomerId: session.customer as string,
+      billingInterval: interval,
+      paymentCustomerId: customerId,
       paymentSubscriptionId: subscriptionId,
       currentPeriodStart: periodStart,
       currentPeriodEnd: periodEnd,
@@ -175,8 +200,7 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
   const userId = owner.userId;
   if (!userId) throw new Error("No persisted or metadata account owner matches this Stripe subscription.");
 
-  const priceId = subscription.items.data[0]?.price?.id;
-  const configuredPlan = planFromPriceId(priceId);
+  const configuredPrice = resolveStripeSubscriptionPriceConfiguration(subscription, configuredStripePlanPrices());
 
   const statusByProvider: Record<string, "active" | "trialing" | "past_due" | "paused"> = {
     active: "active",
@@ -189,13 +213,14 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
   if (!status) throw new Error(`Unsupported Stripe subscription status: ${subscription.status}`);
   const plan = subscription.status === "unpaid" || subscription.status === "paused"
     ? "free"
-    : configuredPlan ?? (status === "past_due" ? owner.currentPlan : null);
+    : configuredPrice?.plan ?? (status === "past_due" ? owner.currentPlan : null);
   if (!plan) throw new Error("Subscription uses an unconfigured Stripe price.");
+  const interval = configuredPrice?.interval ?? currentBillingInterval(owner.currentBillingInterval) ?? "monthly";
   await assertStripeSubscriptionMatchesCurrentOwner(userId, subscription.id);
 
-  const stripeSubAny = subscription as any;
-  const periodStart = unixSecondsToDate(stripeSubAny.current_period_start);
-  const periodEnd = unixSecondsToDate(stripeSubAny.current_period_end);
+  const { periodStart, periodEnd } = stripeSubscriptionPeriod(subscription);
+  const customerId = stripeResourceId(subscription.customer);
+  if (!customerId) throw new Error("Stripe subscription does not contain a customer ID.");
 
   await prisma.subscription.upsert({
     where: { userId },
@@ -203,8 +228,9 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
       userId,
       plan,
       status,
+      billingInterval: interval,
       paymentProvider: "stripe",
-      paymentCustomerId: subscription.customer as string,
+      paymentCustomerId: customerId,
       paymentSubscriptionId: subscription.id,
       currentPeriodStart: periodStart,
       currentPeriodEnd: periodEnd,
@@ -213,6 +239,7 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
     update: {
       plan,
       status,
+      billingInterval: interval,
       ...(periodStart ? { currentPeriodStart: periodStart } : {}),
       ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
       cancelAtPeriodEnd: subscription.cancel_at_period_end,
@@ -231,47 +258,72 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
   console.error(`[Webhook] subscription.deleted: subscriptionId=${maskId(subscription.id)} downgraded to free\n`);
 }
 
-async function handlePaymentFailed(invoice: Stripe.Invoice) {
-  const customerId = invoice.customer as string | null;
-  if (!customerId) return;
-
-  await prisma.subscription.updateMany({
-    where: { paymentProvider: "stripe", paymentCustomerId: customerId },
-    data: { status: "past_due" },
-  });
-
-  // Dunning email — look up user and send payment-failed notification.
-  // Fire-and-forget: a transient email failure must NOT cause the webhook to
-  // return 500 (which would trigger Stripe retries for a successfully-processed event).
-  prisma.subscription.findFirst({
-    where: { paymentProvider: "stripe", paymentCustomerId: customerId },
-    select: { userId: true, plan: true },
-  }).then((sub) => {
-    if (!sub) return;
-    return prisma.user.findUnique({
-      where: { id: sub.userId },
-      select: { email: true, name: true },
-    }).then((user) => {
-      if (user) {
-        const invoiceAny = invoice as any;
-        const nextAttemptTs: number | null = invoiceAny.next_payment_attempt ?? null;
-        sendPaymentFailedEmail(
-          { email: user.email, name: user.name },
-          {
-            plan: sub.plan ?? "pro",
-            nextAttemptAt: nextAttemptTs ? new Date(nextAttemptTs * 1000).toISOString() : null,
-            portalUrl: null, // Portal URL requires an API call; omit to keep handler fast
-          },
-        ).catch((err) =>
-          console.error(`[Webhook] Dunning email error customerId=${maskId(customerId)}: ${err}\n`)
-        );
-      }
+function handlePaymentFailed(invoice: Stripe.Invoice, userId: string, plan: SkillOSPaidPlan): void {
+  const nextAttemptAt = unixSecondsToDate(invoice.next_payment_attempt)?.toISOString() ?? null;
+  void prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, name: true },
+  }).then((user) => {
+    if (!user) return;
+    return sendPaymentFailedEmail(
+      { email: user.email, name: user.name },
+      { plan, nextAttemptAt, portalUrl: null },
+    );
+  }).catch((error) => {
+    console.error("[Webhook] Payment failure notification could not be sent", {
+      userId: maskId(userId),
+      errorType: error instanceof Error ? error.name : "unknown",
     });
-  }).catch((err) =>
-    console.error(`[Webhook] Failed to look up user for dunning email customerId=${maskId(customerId)}: ${err}\n`)
-  );
+  });
+}
 
-  console.error(`[Webhook] invoice.payment_failed: customerId=${maskId(customerId)}\n`);
+async function retrieveAllStripeInvoiceLines(
+  stripe: Stripe,
+  invoice: Stripe.Invoice,
+  subscriptionId: string,
+): Promise<Stripe.InvoiceLineItem[]> {
+  const lines = [...invoice.lines.data];
+  if (stripeInvoicePeriod(lines, subscriptionId) || !invoice.lines.has_more) return lines;
+
+  let hasMore = true;
+  let pageCount = 0;
+  let lastLineId = lines.at(-1)?.id;
+  while (hasMore && pageCount < MAX_STRIPE_INVOICE_LINE_ITEM_PAGES) {
+    if (!lastLineId) throw new Error("Stripe invoice line pagination is missing its cursor.");
+    const page = await stripe.invoices.listLineItems(invoice.id, {
+      limit: STRIPE_INVOICE_LINE_ITEM_PAGE_SIZE,
+      starting_after: lastLineId,
+    });
+    lines.push(...page.data);
+    hasMore = page.has_more;
+    lastLineId = page.data.at(-1)?.id ?? lastLineId;
+    pageCount += 1;
+  }
+  if (hasMore) throw new Error("Stripe invoice has more line pages than the configured reconciliation bound.");
+  return lines;
+}
+
+async function handleStripeInvoiceEvent(
+  eventInvoice: Stripe.Invoice,
+  eventType: StripeInvoiceEventType,
+): Promise<void> {
+  const stripe = getStripeClient();
+  const result = await reconcileStripeInvoiceEvent(eventInvoice, eventType, {
+    configuredPrices: configuredStripePlanPrices(),
+    provider: {
+      retrieveInvoice: (invoiceId) => stripe.invoices.retrieve(invoiceId),
+      retrieveSubscription: (subscriptionId) => stripe.subscriptions.retrieve(subscriptionId),
+      retrieveLines: (invoice, subscriptionId) => retrieveAllStripeInvoiceLines(stripe, invoice, subscriptionId),
+    },
+    resolveOwner: resolveStripeSubscriptionOwner,
+    assertOwner: assertStripeSubscriptionMatchesCurrentOwner,
+    synchronizeSubscription: handleSubscriptionUpdated,
+    persistInvoice: persistStripeInvoiceRecord,
+    onPaymentFailed: handlePaymentFailed,
+  });
+  if (result === "ignored_non_subscription_invoice") {
+    console.info("[Webhook] Ignoring Stripe invoice without an app subscription", { eventType });
+  }
 }
 
 // ── Route handler ─────────────────────────────────────────────────────────────
@@ -321,8 +373,12 @@ export async function POST(req: NextRequest) {
             await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
             break;
 
+          case "invoice.finalized":
           case "invoice.payment_failed":
-            await handlePaymentFailed(event.data.object as Stripe.Invoice);
+          case "invoice.paid":
+          case "invoice.voided":
+          case "invoice.marked_uncollectible":
+            await handleStripeInvoiceEvent(event.data.object as Stripe.Invoice, event.type);
             break;
 
           default:

@@ -290,7 +290,7 @@ model Invoice {
   tax      Int? // minor currency unit
   total    Int // minor currency unit
 
-  status      String    @default("issued") // draft | issued | paid | partially_refunded | refunded | cancelled
+  status      String    @default("issued") // draft | issued | paid | uncollectible | partially_refunded | refunded | cancelled
   pdfUrl      String? // CDN URL for downloaded PDF
   emailSentAt DateTime?
 

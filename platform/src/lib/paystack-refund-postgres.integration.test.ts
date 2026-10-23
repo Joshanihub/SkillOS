@@ -18,8 +18,8 @@ function assertDedicatedLoopbackDatabase(): void {
   }
 
   if (!(["127.0.0.1", "localhost"].includes(parsedUrl.hostname)) ||
-      decodeURIComponent(parsedUrl.pathname) !== "/skillos_refund_test") {
-    throw new Error("Refund integration writes require the dedicated skillos_refund_test database on loopback.");
+      decodeURIComponent(parsedUrl.pathname) !== "/skillos_billing_test") {
+    throw new Error("Refund integration writes require the dedicated skillos_billing_test database on loopback.");
   }
 }
 

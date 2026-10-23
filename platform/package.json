@@ -33,6 +33,7 @@
     "test:pricing": "tsx --test src/lib/plan-pricing.test.ts",
     "test:billing-portal": "node --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/plan-pricing.test.ts src/lib/billing-availability.test.ts src/lib/stripe-billing-portal.test.ts src/app/api/billing/portal/route.test.ts",
     "test:refunds:postgres": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-paystack-refund-postgres.ps1",
+    "test:billing:postgres": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-billing-postgres.ps1",
     "test:changelog": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/with-local-database.ps1 test-changelog",
     "test:entitlements-quota": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/with-local-database.ps1 test-entitlements-quota",
     "test:passport-redteam": "tsx --test src/lib/passport-redteam.test.ts",
