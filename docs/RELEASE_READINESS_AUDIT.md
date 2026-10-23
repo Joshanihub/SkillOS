@@ -3,13 +3,43 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-23
-**Version:** 1.4
+**Version:** 1.6
 
 ## Purpose and scope
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
 
-## Latest follow-up checkpoint — 2026-10-23 19:28 UTC
+## Latest follow-up checkpoint — 2026-10-23 20:33 UTC
+
+### Database target correction and state
+
+The 19:47 UTC note incorrectly described `SKILLOS_INTEGRATION_DATABASE_URL` as Neon. It currently points to loopback integration Postgres at `127.0.0.1:54329`; the failed table-count query was against that local database and did not indicate Neon schema drift. A corrected read-only check cleared process-level `DATABASE_URL`/`DIRECT_URL`, loaded the two `.env` values, confirmed the pooled and direct Neon URLs target the same `neondb`, and reported **32 migrations found; database schema is up to date**.
+
+A fresh read-only Neon snapshot found **54 skills**, **0 connectors**, **5 workflow templates**, **1 workflow**, **0 update events**, **0 changelog entries**, **3 trustees** (1 revoked, 2 pending verification, 0 active), and **9 kill-switch orders** (5 active, 4 deactivated). One active order targets `billing.*`. Existing orders were not changed or deleted. The workflow graph E2E passed **1/1** and the durable governance E2E passed **1/1**; both removed their uniquely identified fixture records, and the post-test query found no leftover workflow-graph or governance fixtures. These tests performed temporary writes and cleanup; they did not alter the nine existing orders.
+
+### Dependency and application verification
+
+`npm audit` initially found Next.js and `ip-address` advisories in platform, plus MCP SDK, `proxy-addr`, `ip-address`, and Hono advisories in CLI/runtime. The manifests and locks now pin Next.js and `eslint-config-next` to 16.4.3; MCP SDK to 1.32.1 in platform and 1.32.2 in CLI/runtime; `ip-address` to 10.7.4; `proxy-addr` to 2.0.8; and Hono to patched lock versions (platform 4.13.11; CLI/runtime 4.13.13). Clean installs and follow-up audits report **0 vulnerabilities** for platform, CLI, and runtime. References: [Next.js security advisory](https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw), [MCP SDK advisories](https://github.com/modelcontextprotocol/typescript-sdk/security/advisories), [proxy-addr critical advisory](https://github.com/advisories/GHSA-jqcg-44mw-7w3h), [Hono advisory](https://github.com/honojs/hono/security/advisories/GHSA-5r4p-p66f-jhc7), and [ip-address advisory](https://github.com/beaugunderson/ip-address/security/advisories/GHSA-rxp7-6hxx-x8q5).
+
+The isolated `npm run build:local` passed with Next 16.4.3, loopback Docker Postgres, successful TypeScript/route validation, and **116/116** generated static pages. Build logs correctly warned that this isolated environment lacked `AUTH_SECRET`, `MCP_SERVER_URL`, and `OPENAI_API_KEY`; those execution paths were not proven operational by the build. A dynamic-filesystem tracing warning remains for CAS storage. Platform tests passed **848**, failed **0**, skipped **5**; SDK **32/32**; lint and typecheck passed. CLI clean install/test/build passed (**28/28**); runtime clean install/build/test passed (**66/66**), with mirror checks **2/2** and **65/65** files matching.
+
+### Current production evidence and open gates
+
+At `2026-10-23T20:21:03Z`, anonymous `/api/health` returned HTTP 207 `degraded` for `cas-storage`; it has no public MCP runtime field. `/api/mcp` GET returned HTTP 200 with status `ok`, 49 tools, and 54 advertised skills. This is reachability/discovery evidence only; authenticated MCP calls and the signed-in banner remain unverified. `/skills/agentic-orchestrator` returned the expected skill page (HTTP 200). The old `/marketplace/skills/agentic-orchestrator` path also returned HTTP 200, but the body was the generic home page, not the skill detail. Local code has a compatibility redirect; it is not deployed. `/changelog` returned HTTP 200, but the queried page did not contain “Agentic Orchestrator.” The exact authenticated tooltip href remains unverified.
+
+The active billing wildcard and lack of any active verified trustees remain operationally significant. No existing control rows were deleted; that exact-row cleanup still requires the previously identified explicit checkpoint. CAS object writes/reads, billing-provider round trips, authenticated MCP and banner checks, the all-pages/API/mock/duplicate/accessibility/security/scale audit, and reviewed merge/deploy gates remain open. `platform/next-env.d.ts` is unrelated generated-file noise and stays excluded. The dependency/docs changes are not yet committed; no local-main merge, push, provider-setting change, or deployment occurred at this checkpoint.
+
+## Latest follow-up checkpoint — 2026-10-23 19:47 UTC
+
+The isolated Next production build now passes. It exposed and fixed three classes of compile errors: a global-only CSS-module selector was moved to the global marquee stylesheet; the client admin-capability UI now imports capability metadata from a pure module rather than pulling server authorization and `node:crypto` into the browser bundle; and helper exports were moved out of four Next route modules while the health `GET` signature was made route-compatible. Behavior remains available through the shared library modules and the current UI/API callers. Next compiled, passed TypeScript and route-export validation, and generated **116/116 static pages** plus the app/API route manifest. The build used an isolated worktree, separate `.next`, shared installed dependencies, and loopback Docker Postgres so the active dev server was not touched.
+
+The complete platform suite passed **848**, failed **0**, skipped **5** (853 total); the SDK suite passed **32/32**. Full lint and typecheck passed. Focused health tests passed **20/20**, changelog tests **12/12**, and new MCP config/content tests **4/4**. CLI tests/build passed (**28/28**); runtime tests/build passed (**66/66**), with registry mirror tests **2/2** and an exact **65-file** mirror match. These use local code and Docker Postgres; they do not prove hosted billing, CAS, or authenticated production MCP behavior.
+
+The rotated integration credential still reports all **32 Prisma migrations applied**. The default `.env` URL failed with a Prisma schema-engine error, while the explicit `SKILLOS_INTEGRATION_DATABASE_URL` succeeded. No database write was needed because there was no pending migration. Fresh anonymous production checks still show `/api/health` HTTP 207 degraded for `cas-storage` and `/api/mcp` HTTP 200 with Streamable HTTP metadata, 49 tools, and 54 advertised skills. Authenticated MCP/banner behavior is unverified. No Neon rows, provider or Vercel settings, production artifacts, or deployments changed.
+
+The code is committed on `codex/readiness-hardening-next` through `790baac` (`bb425ba`, `4a9af04`, `469498b`, `790baac`). `main` and `origin/main` remain at `5330636`. The nine historical governance-test orders remain in temporary Neon, including the active `billing.*` control; their cleanup has not been performed. The full cross-project audit is still in progress; no merge or production release occurred.
+
+## Prior follow-up checkpoint — 2026-10-23 19:28 UTC
 
 The builder confirmed temporary-Neon credential rotation and authorized treating that database as the active production-like target during development. A read-only `prisma migrate status` through `SKILLOS_INTEGRATION_DATABASE_URL` reports **32 migrations found; database schema is up to date**. The default `.env` `DATABASE_URL` path failed with a Prisma schema-engine error, so local database configuration sources still need reconciliation. No migration or row change was made in this checkpoint because no migration was pending.
 
