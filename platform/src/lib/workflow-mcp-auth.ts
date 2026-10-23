@@ -12,10 +12,13 @@ export interface WorkflowMcpAuthorizationContext {
   runId: string;
   workflowId: string;
   userId: string;
+  /** Null means a personal workflow; a value is an organization tenancy boundary. */
+  orgId?: string | null;
   allowedSkillNames: string[];
 }
 
-export interface WorkflowMcpClaims extends WorkflowMcpAuthorizationContext {
+export interface WorkflowMcpClaims extends Omit<WorkflowMcpAuthorizationContext, "orgId"> {
+  orgId: string | null;
   scope: typeof WORKFLOW_MCP_SCOPE;
   issuedAt: number;
   expiresAt: number;
@@ -26,6 +29,8 @@ export interface WorkflowMcpRunRecord {
   workflow: {
     id: string;
     userId: string;
+    orgId: string | null;
+    status: string;
   };
 }
 
@@ -62,7 +67,9 @@ function getAudience(): string {
 }
 
 export async function createWorkflowMcpToken(context: WorkflowMcpAuthorizationContext): Promise<string> {
-  if ([context.runId, context.workflowId, context.userId].some((value) => value.length === 0 || value.length > 128)) {
+  const orgId = context.orgId ?? null;
+  if ([context.runId, context.workflowId, context.userId].some((value) => value.length === 0 || value.length > 128) ||
+    (orgId !== null && (orgId.length === 0 || orgId.length > 128))) {
     throw new Error("Workflow MCP authorization requires valid workflow, run, and user identifiers.");
   }
 
@@ -78,6 +85,7 @@ export async function createWorkflowMcpToken(context: WorkflowMcpAuthorizationCo
     scope: WORKFLOW_MCP_SCOPE,
     workflow_id: context.workflowId,
     workflow_run_id: context.runId,
+    organization_id: orgId,
     allowed_skill_names: allowedSkillNames,
   })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
@@ -105,6 +113,7 @@ export async function verifyWorkflowMcpToken(token: string): Promise<WorkflowMcp
     const runId = payload.workflow_run_id;
     const workflowId = payload.workflow_id;
     const userId = payload.sub;
+    const orgId = payload.organization_id;
     const allowedSkillNames = payload.allowed_skill_names;
     const validSkillNames = Array.isArray(allowedSkillNames) &&
       allowedSkillNames.length > 0 &&
@@ -122,6 +131,7 @@ export async function verifyWorkflowMcpToken(token: string): Promise<WorkflowMcp
       typeof runId !== "string" || runId.length === 0 || runId.length > 128 ||
       typeof workflowId !== "string" || workflowId.length === 0 || workflowId.length > 128 ||
       typeof userId !== "string" || userId.length === 0 || userId.length > 128 ||
+      (orgId !== null && (typeof orgId !== "string" || orgId.length === 0 || orgId.length > 128)) ||
       !validSkillNames
     ) {
       return null;
@@ -131,6 +141,7 @@ export async function verifyWorkflowMcpToken(token: string): Promise<WorkflowMcp
       runId,
       workflowId,
       userId,
+      orgId: orgId as string | null,
       allowedSkillNames: allowedSkillNames as string[],
       scope: WORKFLOW_MCP_SCOPE,
       issuedAt,
@@ -149,7 +160,9 @@ export function matchesActiveWorkflowMcpRun(
     run &&
     run.status === "running" &&
     run.workflow.id === claims.workflowId &&
-    run.workflow.userId === claims.userId
+    run.workflow.userId === claims.userId &&
+    run.workflow.orgId === claims.orgId &&
+    run.workflow.status === "ready"
   );
 }
 

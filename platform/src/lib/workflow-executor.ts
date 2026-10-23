@@ -298,6 +298,7 @@ export interface InitializedWorkflowRun {
   workflowId: string;
   workflowName: string;
   userId: string;
+  orgId: string | null;
   tenantId: string;
   definition: {
     trigger?: string;
@@ -396,6 +397,7 @@ export async function initializeWorkflowRun(runId: string): Promise<InitializedW
     workflowId: run.workflow.id,
     workflowName: run.workflow.name,
     userId: run.workflow.userId,
+    orgId: run.workflow.orgId,
     tenantId: run.workflow.orgId ?? run.workflow.userId,
     definition,
     skillsToRun,
@@ -408,6 +410,7 @@ export interface SkillStepExecutionParams {
   runId: string;
   workflowId: string;
   userId: string;
+  orgId?: string | null;
   tenantId?: string;
   workflowName: string;
   skillName: string;
@@ -458,7 +461,13 @@ export async function executeWorkflowSkillStep(
   if (params.mcpClient) {
     mcpClient = params.mcpClient;
   } else {
-    const built = buildWorkflowMcpClient({ runId: params.runId, workflowId, userId, allowedSkillNames: [skillName] });
+    const built = buildWorkflowMcpClient({
+      runId: params.runId,
+      workflowId,
+      userId,
+      orgId: params.orgId ?? null,
+      allowedSkillNames: [skillName],
+    });
     mcpClient = built.client;
     transport = built.transport;
   }
@@ -691,7 +700,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
     return { status: "failed", artifacts: [], error: message };
   }
 
-  const { workflowId, workflowName, userId, tenantId, definition, skillsToRun, initialContext, attempt } = initialized;
+  const { workflowId, workflowName, userId, orgId, tenantId, definition, skillsToRun, initialContext, attempt } = initialized;
   const artifacts: WorkflowArtifact[] = [];
   let currentContext = initialContext;
   let cumulativeTokens = 0;
@@ -701,7 +710,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
   let sharedMcpClient: Client | undefined;
   let sharedTransport: StreamableHTTPClientTransport | undefined;
   try {
-    const built = buildWorkflowMcpClient({ runId, workflowId, userId, allowedSkillNames: skillsToRun });
+    const built = buildWorkflowMcpClient({ runId, workflowId, userId, orgId, allowedSkillNames: skillsToRun });
     sharedMcpClient = built.client;
     sharedTransport = built.transport;
     await sharedMcpClient.connect(sharedTransport);
@@ -734,6 +743,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
         runId,
         workflowId,
         userId,
+        orgId,
         tenantId,
         workflowName,
         skillName,

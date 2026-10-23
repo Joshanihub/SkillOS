@@ -22,7 +22,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ wo
   const run = await prisma.workflowRun.findFirst({
     where: { id: runId, workflowId, workflow: { userId: session.user.id } },
     include: {
-      workflow: { select: { definition: true, requiresApproval: true, triggerType: true, githubRepository: true, status: true } },
+      workflow: { select: { userId: true, orgId: true, definition: true, requiresApproval: true, triggerType: true, githubRepository: true, status: true } },
       events: {
         where: { type: { in: ["queued", "approval_requested"] } },
         orderBy: { createdAt: "asc" },

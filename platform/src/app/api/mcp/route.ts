@@ -1047,7 +1047,7 @@ interface McpCaller {
   orgId: string | null;
   scope: string;
   authorizationMethod: "workflow_token" | "oauth" | "api_key" | "session";
-  workflowExecution?: Pick<WorkflowMcpClaims, "runId" | "workflowId" | "userId" | "allowedSkillNames">;
+  workflowExecution?: Pick<WorkflowMcpClaims, "runId" | "workflowId" | "userId" | "orgId" | "allowedSkillNames">;
 }
 
 function isAllowedMcpOrigin(request: NextRequest): boolean {
@@ -1328,10 +1328,10 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
     const workflowClaims = await verifyWorkflowMcpToken(rawBearer);
     if (workflowClaims) {
       try {
-        const [run, currentUser] = await Promise.all([
+        const [run, currentUser, organizationMembership] = await Promise.all([
           prisma.workflowRun.findUnique({
             where: { id: workflowClaims.runId },
-            select: { status: true, workflow: { select: { id: true, userId: true } } },
+            select: { status: true, workflow: { select: { id: true, userId: true, orgId: true, status: true } } },
           }),
           prisma.user.findUnique({
             where: { id: workflowClaims.userId },
@@ -1347,9 +1347,16 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
               },
             },
           }),
+          workflowClaims.orgId
+            ? prisma.orgMembership.findUnique({
+              where: { userId_orgId: { userId: workflowClaims.userId, orgId: workflowClaims.orgId } },
+              select: { joinedAt: true },
+            })
+            : Promise.resolve(null),
         ]);
 
-        if (!matchesActiveWorkflowMcpRun(workflowClaims, run) || !currentUser || !isAccountActive(currentUser.accountStatus)) {
+        if (!matchesActiveWorkflowMcpRun(workflowClaims, run) || !currentUser || !isAccountActive(currentUser.accountStatus) ||
+          (workflowClaims.orgId !== null && !organizationMembership?.joinedAt)) {
           return null;
         }
 
@@ -1367,13 +1374,14 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
           userId: workflowClaims.userId,
           role: currentRole ?? "user",
           plan: plan as Plan,
-          orgId: null,
+          orgId: workflowClaims.orgId,
           scope: workflowClaims.scope,
           authorizationMethod: "workflow_token",
           workflowExecution: {
             runId: workflowClaims.runId,
             workflowId: workflowClaims.workflowId,
             userId: workflowClaims.userId,
+            orgId: workflowClaims.orgId,
             allowedSkillNames: workflowClaims.allowedSkillNames,
           },
         };
@@ -2775,7 +2783,7 @@ export async function POST(req: NextRequest) {
         const statusFilter = typeof args.status === "string" ? args.status : undefined;
         const workflows = await prisma.workflow.findMany({
           where: { userId: caller.userId, ...(statusFilter ? { status: statusFilter } : {}) },
-          select: { id: true, name: true, status: true, triggerType: true, requiresApproval: true, definition: true, updatedAt: true },
+          select: { id: true, userId: true, orgId: true, name: true, status: true, triggerType: true, requiresApproval: true, definition: true, updatedAt: true },
           orderBy: { updatedAt: "desc" },
           take: 25,
         });
@@ -4271,7 +4279,7 @@ export async function POST(req: NextRequest) {
               ...(caller.role === "platform_owner" ? {} : { workflow: { userId: caller.userId } }),
             },
             include: {
-              workflow: { select: { definition: true, requiresApproval: true, triggerType: true, githubRepository: true, status: true } },
+              workflow: { select: { userId: true, orgId: true, definition: true, requiresApproval: true, triggerType: true, githubRepository: true, status: true } },
               events: {
                 where: { type: { in: ["queued", "approval_requested"] } },
                 orderBy: { createdAt: "asc" },

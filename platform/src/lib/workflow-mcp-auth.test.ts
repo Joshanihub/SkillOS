@@ -28,6 +28,7 @@ describe("workflow-scoped MCP authorization", () => {
 
     const token = await createWorkflowMcpToken({
       userId: "owner-a",
+      orgId: "org-a",
       workflowId: "workflow-a",
       runId: "run-a",
       allowedSkillNames: ["software_architect", "security-specialist"],
@@ -38,6 +39,7 @@ describe("workflow-scoped MCP authorization", () => {
     assert.equal(claims.userId, "owner-a");
     assert.equal(claims.workflowId, "workflow-a");
     assert.equal(claims.runId, "run-a");
+    assert.equal(claims.orgId, "org-a");
     assert.equal(claims.expiresAt - claims.issuedAt, 120);
     assert.deepEqual(claims.allowedSkillNames, ["software_architect", "security_specialist"]);
     assert.equal(isWorkflowMcpToolAllowed("activate_skill"), true);
@@ -53,6 +55,7 @@ describe("workflow-scoped MCP authorization", () => {
 
     const token = await createWorkflowMcpToken({
       userId: "owner-a",
+      orgId: "org-a",
       workflowId: "workflow-a",
       runId: "run-a",
       allowedSkillNames: ["software_architect"],
@@ -65,10 +68,12 @@ describe("workflow-scoped MCP authorization", () => {
     assert.equal(await verifyWorkflowMcpToken(token), null);
 
     process.env.AUTH_SECRET = signingSecret;
-    const activeOwnedRun = { status: "running", workflow: { id: "workflow-a", userId: "owner-a" } };
+    const activeOwnedRun = { status: "running", workflow: { id: "workflow-a", userId: "owner-a", orgId: "org-a", status: "ready" } };
     assert.equal(matchesActiveWorkflowMcpRun(claims, activeOwnedRun), true);
     assert.equal(matchesActiveWorkflowMcpRun(claims, { ...activeOwnedRun, workflow: { ...activeOwnedRun.workflow, userId: "owner-b" } }), false);
     assert.equal(matchesActiveWorkflowMcpRun(claims, { ...activeOwnedRun, workflow: { ...activeOwnedRun.workflow, id: "workflow-b" } }), false);
+    assert.equal(matchesActiveWorkflowMcpRun(claims, { ...activeOwnedRun, workflow: { ...activeOwnedRun.workflow, orgId: "org-b" } }), false);
+    assert.equal(matchesActiveWorkflowMcpRun(claims, { ...activeOwnedRun, workflow: { ...activeOwnedRun.workflow, status: "archived" } }), false);
     assert.equal(matchesActiveWorkflowMcpRun(claims, { ...activeOwnedRun, status: "succeeded" }), false);
     assert.equal(matchesActiveWorkflowMcpRun(claims, null), false);
   });

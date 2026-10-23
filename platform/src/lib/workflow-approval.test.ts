@@ -10,7 +10,7 @@ import {
   revokeWorkflowApproval,
 } from "./workflow-approval";
 
-const executionIdentity = { requiresApproval: true, triggerType: "manual" };
+const executionIdentity = { userId: "owner-a", orgId: null, requiresApproval: true, triggerType: "manual" };
 const originalDefinition = JSON.stringify({ skills: ["software_architect"], outcome: "Review safely", delivery: "none" });
 
 test("approval remains valid when only JSON property order differs", () => {
@@ -25,7 +25,7 @@ test("approval remains valid when only JSON property order differs", () => {
   assert.equal(isWorkflowApprovalCurrent(JSON.stringify({ delivery: "none", outcome: "Review safely", skills: ["software_architect"], approvalGate: JSON.parse(approvedDefinition).approvalGate }), executionIdentity), true);
 });
 
-test("a changed skill, outcome, approval requirement, or trigger invalidates approval", () => {
+test("a changed skill, outcome, approval requirement, trigger, owner, or organization invalidates approval", () => {
   const approvedDefinition = createWorkflowApprovalDefinition(originalDefinition, executionIdentity, {
     approvedAt: "2026-10-22T00:00:00.000Z",
     approvedBy: "mcp:api_key:user-1",
@@ -36,6 +36,8 @@ test("a changed skill, outcome, approval requirement, or trigger invalidates app
   assert.equal(isWorkflowApprovalCurrent(JSON.stringify({ ...JSON.parse(approvedDefinition), skills: ["security_auditor"] }), executionIdentity), false);
   assert.equal(isWorkflowApprovalCurrent(approvedDefinition, { ...executionIdentity, requiresApproval: false }), false);
   assert.equal(isWorkflowApprovalCurrent(approvedDefinition, { ...executionIdentity, triggerType: "pull_request" }), false);
+  assert.equal(isWorkflowApprovalCurrent(approvedDefinition, { ...executionIdentity, userId: "owner-b" }), false);
+  assert.equal(isWorkflowApprovalCurrent(approvedDefinition, { ...executionIdentity, orgId: "org-b" }), false);
 });
 
 test("old boolean-only approvals fail closed and approval can be revoked", () => {

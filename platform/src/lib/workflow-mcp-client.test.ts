@@ -34,7 +34,7 @@ test("workflow MCP client connects to the Streamable HTTP route with fresh owner
   const originalUserLookup = userDelegate.findUnique;
   runDelegate.findUnique = async () => ({
     status: "running",
-    workflow: { id: "workflow-client-test", userId: "owner-client-test" },
+    workflow: { id: "workflow-client-test", userId: "owner-client-test", orgId: null, status: "ready" },
   });
   userDelegate.findUnique = async () => ({
     role: "user",
@@ -65,6 +65,7 @@ test("workflow MCP client connects to the Streamable HTTP route with fresh owner
     runId: "run-client-test",
     workflowId: "workflow-client-test",
     userId: "owner-client-test",
+    orgId: null,
     allowedSkillNames: ["software_architect"],
   }, clientFetch);
 

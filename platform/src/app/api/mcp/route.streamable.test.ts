@@ -58,7 +58,7 @@ test("workflow authorization rejects another tenant and skills outside the workf
   let userLookupCount = 0;
   workflowRunDelegate.findUnique = async (..._args: unknown[]) => ({
     status: "running",
-    workflow: { id: "workflow-a", userId: workflowOwnerId },
+    workflow: { id: "workflow-a", userId: workflowOwnerId, orgId: null, status: "ready" },
   });
   userDelegate.findUnique = async (..._args: unknown[]) => {
     userLookupCount += 1;
@@ -76,6 +76,7 @@ test("workflow authorization rejects another tenant and skills outside the workf
     const { createWorkflowMcpToken } = await import("../../../lib/workflow-mcp-auth");
     const token = await createWorkflowMcpToken({
       userId: "owner-a",
+      orgId: null,
       workflowId: "workflow-a",
       runId: "run-a",
       allowedSkillNames: ["software_architect"],

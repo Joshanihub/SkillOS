@@ -5,6 +5,10 @@ interface WorkflowDefinitionRecord {
 }
 
 export interface WorkflowExecutionIdentity {
+  /** The current owner is part of the reviewed execution authority. */
+  userId: string;
+  /** Organization ownership determines the quota and tenancy boundary. */
+  orgId?: string | null;
   requiresApproval: boolean;
   triggerType: string;
   githubRepository?: string | null;
@@ -51,8 +55,22 @@ export function getWorkflowExecutionFingerprint(
 ): string {
   const definition = definitionWithoutApproval(serializedDefinition);
   const fingerprintInput = definition
-    ? { definition, requiresApproval: identity.requiresApproval, triggerType: identity.triggerType, githubRepository: identity.githubRepository ?? null }
-    : { rawDefinition: serializedDefinition, requiresApproval: identity.requiresApproval, triggerType: identity.triggerType, githubRepository: identity.githubRepository ?? null };
+    ? {
+      definition,
+      userId: identity.userId,
+      orgId: identity.orgId ?? null,
+      requiresApproval: identity.requiresApproval,
+      triggerType: identity.triggerType,
+      githubRepository: identity.githubRepository ?? null,
+    }
+    : {
+      rawDefinition: serializedDefinition,
+      userId: identity.userId,
+      orgId: identity.orgId ?? null,
+      requiresApproval: identity.requiresApproval,
+      triggerType: identity.triggerType,
+      githubRepository: identity.githubRepository ?? null,
+    };
 
   return createHash("sha256").update(canonicalJson(fingerprintInput)).digest("hex");
 }

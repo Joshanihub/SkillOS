@@ -174,7 +174,7 @@ export async function POST(request: NextRequest) {
       triggerType: githubEvent.eventType === "issues" ? "github_issue" : "pull_request",
       githubRepository: githubEvent.repository,
     },
-    select: { id: true, userId: true, definition: true, requiresApproval: true, triggerType: true, githubRepository: true },
+    select: { id: true, userId: true, orgId: true, definition: true, requiresApproval: true, triggerType: true, githubRepository: true },
   });
 
   const payloadHash = createHash("sha256").update(raw).digest("hex");

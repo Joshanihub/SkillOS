@@ -214,22 +214,41 @@ export async function DELETE(
   const { workflowId } = await params;
 
   try {
-    const existing = await prisma.workflow.findFirst({
-      where: { id: workflowId, userId: session.user.id },
+    const archived = await prisma.$transaction(async (transaction) => {
+      const finalizingRuns = await transaction.workflowRun.count({
+        where: { workflowId, status: "finalizing" },
+      });
+      if (finalizingRuns > 0) return { state: "finalizing" as const, cancelledRuns: 0 };
+
+      const changed = await transaction.workflow.updateMany({
+        where: { id: workflowId, userId: session.user.id, status: { not: "archived" } },
+        data: { status: "archived" },
+      });
+      if (changed.count !== 1) return { state: "missing" as const, cancelledRuns: 0 };
+
+      const cancellation = await cancelWorkflowRunsBeforePause(
+        transaction,
+        workflowId,
+        "Workflow was archived. This run was cancelled before completion.",
+      );
+      if (cancellation.alreadyFinalizingCount > 0) {
+        throw new Error("WORKFLOW_FINALIZATION_IN_PROGRESS");
+      }
+      return { state: "archived" as const, cancelledRuns: cancellation.cancelledCount };
     });
 
-    if (!existing) {
+    if (archived.state === "missing") {
       return errorResponse(404, "Workflow not found", "NOT_FOUND");
     }
+    if (archived.state === "finalizing") {
+      return errorResponse(409, "This workflow has a delivery finalizing. Wait for it to finish before archiving.", "WORKFLOW_FINALIZATION_IN_PROGRESS");
+    }
 
-    // Soft delete by updating status to archived
-    await prisma.workflow.update({
-      where: { id: workflowId },
-      data: { status: "archived" },
-    });
-
-    return NextResponse.json({ success: true, id: workflowId });
+    return NextResponse.json({ success: true, id: workflowId, cancelledRuns: archived.cancelledRuns });
   } catch (error) {
+    if (error instanceof Error && error.message === "WORKFLOW_FINALIZATION_IN_PROGRESS") {
+      return errorResponse(409, "This workflow started finalization while archiving. Wait for it to finish before retrying.", "WORKFLOW_FINALIZATION_IN_PROGRESS");
+    }
     console.error("[workflows] Error archiving workflow:", error);
     return errorResponse(500, "Failed to archive workflow", "SERVER_ERROR");
   }

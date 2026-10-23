@@ -341,7 +341,7 @@ try {
 
     const workflow = await prisma.workflow.findFirst({
       where: { id: options.workflowId, userId: options.userId },
-      select: { id: true, status: true, requiresApproval: true, definition: true, triggerType: true, githubRepository: true },
+      select: { id: true, userId: true, orgId: true, status: true, requiresApproval: true, definition: true, triggerType: true, githubRepository: true },
     });
 
     if (!workflow) {
