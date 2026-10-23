@@ -1,12 +1,15 @@
 import { prisma } from "@/lib/prisma";
 import { isConfiguredAdminUser } from "@/lib/admin-access";
+import {
+  OPERATIONAL_ADMIN_CAPABILITIES,
+  type OperationalAdminCapability,
+} from "./platform-capabilities";
+
+export { OPERATIONAL_ADMIN_CAPABILITIES } from "./platform-capabilities";
+export type { OperationalAdminCapability } from "./platform-capabilities";
 
 /** Platform-wide role predicates. Subscription plans never grant these roles. */
 export type PlatformRole = "user" | "admin" | "platform_owner";
-export const OPERATIONAL_ADMIN_CAPABILITIES = [
-  "support.manage",
-] as const;
-export type OperationalAdminCapability = typeof OPERATIONAL_ADMIN_CAPABILITIES[number];
 
 export function isOperationalAdminCapability(value: unknown): value is OperationalAdminCapability {
   return typeof value === "string" && OPERATIONAL_ADMIN_CAPABILITIES.includes(value as OperationalAdminCapability);

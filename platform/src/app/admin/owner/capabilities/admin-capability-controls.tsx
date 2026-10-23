@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { OPERATIONAL_ADMIN_CAPABILITIES, type OperationalAdminCapability } from "@/lib/platform-authorization";
+import { OPERATIONAL_ADMIN_CAPABILITIES, type OperationalAdminCapability } from "@/lib/platform-capabilities";
 
 interface Administrator {
   id: string;
