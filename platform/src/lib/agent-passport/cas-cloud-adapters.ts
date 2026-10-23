@@ -81,7 +81,7 @@ export class CasCloudBlobNotFoundError extends Error {
 }
 
 export class CasCloudAdapterError extends Error {
-  constructor(driver: string, operation: string, cause: string) {
+  constructor(readonly driver: string, readonly operation: string, cause: string) {
     super(`[CAS-CLOUD:${driver}] ${operation} failed: ${cause}`);
     this.name = "CasCloudAdapterError";
   }
@@ -623,10 +623,15 @@ export async function probeCasCloudStorageHealth(
     await adapter.checkHealth();
     return "reachable";
   } catch (error) {
+    const adapterError = error instanceof CasCloudAdapterError ? error : null;
+    const httpStatus = adapterError?.message.match(/\bHTTP (\d{3})\b/)?.[1];
     console.warn("[CAS-CLOUD] Health probe failed", {
       component: "cas-storage",
       check: "list-objects-v2",
-      errorType: error instanceof Error ? error.name : "unknown",
+      driver: adapter.driverName,
+      operation: adapterError?.operation ?? "unknown",
+      errorType: adapterError ? "CasCloudAdapterError" : error instanceof Error ? "Error" : "unknown",
+      ...(httpStatus ? { httpStatus: Number(httpStatus) } : {}),
     });
     return "unavailable";
   }

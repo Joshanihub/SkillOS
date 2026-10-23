@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { probeCasCloudStorageHealth, type CasCloudAdapter } from "./cas-cloud-adapters";
+import { CasCloudAdapterError, probeCasCloudStorageHealth, type CasCloudAdapter } from "./cas-cloud-adapters";
 
 function createHealthAdapter(
   driverName: string,
@@ -25,8 +25,47 @@ test("CAS cloud health reports reachable only after a successful provider check"
 
 test("CAS cloud health reports provider failures as unavailable", async () => {
   const adapter = createHealthAdapter("CloudflareR2", async () => {
-    throw new Error("Access denied");
+    throw new CasCloudAdapterError("CloudflareR2", "HEALTH", "HTTP 403");
   });
 
-  assert.equal(await probeCasCloudStorageHealth(adapter), "unavailable");
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...fields: unknown[]) => warnings.push(fields);
+  try {
+    assert.equal(await probeCasCloudStorageHealth(adapter), "unavailable");
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  assert.equal(warnings.length, 1);
+  const fields = warnings[0]?.[1] as Record<string, unknown>;
+  assert.equal(fields.component, "cas-storage");
+  assert.equal(fields.driver, "CloudflareR2");
+  assert.equal(fields.operation, "HEALTH");
+  assert.equal(fields.httpStatus, 403);
+  assert.doesNotMatch(JSON.stringify(fields), /HTTP 403/);
+});
+
+test("CAS cloud health logs only safe metadata for unexpected provider errors", async () => {
+  const adapter = createHealthAdapter("CloudflareR2", async () => {
+    const error = new Error("secret-like provider response");
+    error.name = "secret-like provider error name";
+    throw error;
+  });
+
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...fields: unknown[]) => warnings.push(fields);
+  try {
+    assert.equal(await probeCasCloudStorageHealth(adapter), "unavailable");
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  const fields = warnings[0]?.[1] as Record<string, unknown>;
+  assert.equal(fields.driver, "CloudflareR2");
+  assert.equal(fields.operation, "unknown");
+  assert.equal(fields.errorType, "Error");
+  assert.equal("httpStatus" in fields, false);
+  assert.doesNotMatch(JSON.stringify(fields), /secret-like provider/);
 });
