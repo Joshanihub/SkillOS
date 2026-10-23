@@ -11,7 +11,7 @@ Track verified release-readiness findings across the SkillOS web platform, MCP r
 
 ## Delivery update — 2026-10-23 20:39 UTC
 
-The user's approved branch was fast-forwarded into local `main` at `3ab20a7` (`fix(deps): patch workspace security advisories`). `origin/main` remains at `5330636`; no push, deployment, Vercel setting change, or production database mutation occurred. The only remaining working-tree change is generated `platform/next-env.d.ts`, excluded from the merge. This local merge does not clear the production release gate: public health is still degraded for CAS storage, and authenticated MCP execution and the signed-in banner have not been verified.
+The user's approved branch was fast-forwarded into local `main` at `3ab20a7` (`fix(deps): patch workspace security advisories`); this report update is committed on local `main`. `origin/main` remains at `5330636`; no push, deployment, Vercel setting change, or production database mutation occurred. The only remaining working-tree change is generated `platform/next-env.d.ts`, excluded from the merge. This local merge does not clear the production release gate: public health is still degraded for CAS storage, and authenticated MCP execution and the signed-in banner have not been verified.
 
 ## Latest follow-up checkpoint — 2026-10-23 20:33 UTC
 
