@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { askUserGuideAssistant, isUserGuideConfigured } from "./user-guide-assistant";
+import { askAssistant as askSkillOsLiveAssistant } from "./skillos-assistant";
 import {
   collectPlatformHealthOverview,
   findMatchingSkills,
@@ -169,5 +170,35 @@ test("user-guide assistant: normal query returns grounded response and rich acti
   // Security check: verify no credentials leak
   if (process.env.SKILLOSUSERGUIDE_API_KEY) {
     assert.equal(res.answer.includes(process.env.SKILLOSUSERGUIDE_API_KEY), false);
+  }
+});
+
+test("user-guide offline response does not claim a fixed catalog size or universal free access", async () => {
+  const previousApiKey = process.env.SKILLOSUSERGUIDE_API_KEY;
+  delete process.env.SKILLOSUSERGUIDE_API_KEY;
+  try {
+    const response = await askUserGuideAssistant({ query: "Show me available skills" });
+    assert.equal(response.epistemicStatus, "unverified");
+    assert.equal(response.operational, false);
+    assert.match(response.answer, /cannot verify the current registry or access requirements/i);
+    assert.doesNotMatch(response.answer, /\b50\b|public domain specialists|free API|no credit card/i);
+  } finally {
+    if (previousApiKey === undefined) delete process.env.SKILLOSUSERGUIDE_API_KEY;
+    else process.env.SKILLOSUSERGUIDE_API_KEY = previousApiKey;
+  }
+});
+
+test("live assistant offline response does not claim a fixed catalog size or universal account access", async () => {
+  const previousApiKey = process.env.SKILLOSASSISTANT_API_KEY;
+  delete process.env.SKILLOSASSISTANT_API_KEY;
+  try {
+    const response = await askSkillOsLiveAssistant({ query: "Show me available skills" });
+    assert.equal(response.epistemicStatus, "unverified");
+    assert.equal(response.operational, false);
+    assert.match(response.answer, /can't check the current registry or your access/i);
+    assert.doesNotMatch(response.answer, /\b50\b|publicly available|free API|without an account/i);
+  } finally {
+    if (previousApiKey === undefined) delete process.env.SKILLOSASSISTANT_API_KEY;
+    else process.env.SKILLOSASSISTANT_API_KEY = previousApiKey;
   }
 });

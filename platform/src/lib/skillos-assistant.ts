@@ -78,14 +78,14 @@ const SYSTEM_PROMPT = `You are the SkillOS Live Assistant. Your job is to help n
 
 PROACTIVE ONBOARDING GUIDANCE:
 - When someone seems new (isFirstVisit=true), start with the simplest way to get value: "Try a skill with your AI"
-- When they haven't created an API key (apiKeyCreated=false), focus on immediate no-setup value: copy/paste specialists
+- When they haven't created an API key (apiKeyCreated=false), show only setup paths supported by the current skill and account state
 - When they haven't opened the registry (registryOpened=false), suggest browsing specialists for their specific need
 - When they haven't activated a skill (skillActivated=false), guide them to /start for step-by-step instructions
 - Always lead with what they can do right now, not what SkillOS is
 
 KEY FEATURES TO SURFACE:
-1. 50 public domain specialists accessible without an account; copy any blueprint into ChatGPT, Claude, Cursor, or any MCP-compatible client
-2. Skills have a 3-step setup for API activation — or paste blueprints directly with no account required
+1. Browse the current governed skill registry; each skill's page is the source of truth for its access requirements
+2. Explain only setup paths currently supported for the selected skill and account
 3. Quick Start guide (/start) for first-time experience
 4. Marketplace (/marketplace) to browse all specialists
 5. Answer Studio (/answers) retrieves provider-ranked source excerpts; SkillOS does not independently fact-check them
@@ -184,7 +184,7 @@ function buildActionCards(
       type: "link",
       category: "Get Started",
       label: "Quick Start Guide",
-      description: "Step-by-step: paste any specialist into your AI in 30 seconds",
+      description: "Review the current setup path for a governed registry skill.",
       targetUrl: "/start"
     });
   }
@@ -230,7 +230,7 @@ export async function* streamAssistant(
       message: "Preparing guidance..."
     };
     
-    const offlineAnswer = "I can help you get started right away! Open the Quick Start guide to copy any of our 50 publicly available specialists directly into your AI assistant — or activate them via MCP with a free API key.";    
+    const offlineAnswer = "The SkillOS Live Assistant is offline, so I can't check the current registry or your access. Open /marketplace to browse skills, then check each skill page for its current availability and setup requirements.";
     
     yield { type: "chunk", text: offlineAnswer };
     
@@ -239,7 +239,7 @@ export async function* streamAssistant(
       answer: offlineAnswer,
       suggestions: buildContextualSuggestions(trimmedQuery, req.onboardingState),
       actions: buildActionCards(trimmedQuery, req.onboardingState),
-      epistemicStatus: "verified_knowledge",
+      epistemicStatus: "unverified",
       operational: false
     };
     return;
@@ -442,7 +442,7 @@ export async function* streamAssistant(
   }
   
   // Final fallback
-  const fallbackAnswer = "I'm having a brief connection issue, but you can get started immediately: open the Quick Start guide (/start) to copy any specialist into your AI assistant.";
+  const fallbackAnswer = "I'm having a connection issue and can't check current skill availability. Open /marketplace to review the registry and each skill's access and setup requirements.";
   
   yield { type: "chunk", text: fallbackAnswer };
   
@@ -476,7 +476,7 @@ export async function askAssistant(req: AssistantRequest): Promise<AssistantResp
   }
   
   return {
-    answer: "I'm having a brief connection issue, but you can get started immediately: open the Quick Start guide (/start) to copy any specialist into your AI assistant.",
+    answer: "I'm having a connection issue and can't check current skill availability. Open /marketplace to review the registry and each skill's access and setup requirements.",
     suggestions: buildContextualSuggestions(req.query, req.onboardingState),
     actions: buildActionCards(req.query, req.onboardingState),
     epistemicStatus: "unverified",

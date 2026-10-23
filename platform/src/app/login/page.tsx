@@ -115,7 +115,9 @@ export default async function LoginPage({
           <Link href="/terms" style={{ color: "var(--text-secondary)" }}>Terms of Service</Link>{" "}
           and{" "}
           <Link href="/privacy" style={{ color: "var(--text-secondary)" }}>Privacy Policy</Link>.
-          <br />Free tier includes 10 activations/day. No credit card required.
+          <br />Free-plan activation limits depend on skill access; see{" "}
+          <Link href="/pricing" style={{ color: "var(--text-secondary)" }}>current plan details</Link>.
+          You can create an account without entering payment details.
         </p>
       </div>
     </div>

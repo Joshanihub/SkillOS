@@ -2217,7 +2217,7 @@ export async function POST(req: NextRequest) {
             "- **Status:** `NO_MATCH`",
             "- **Verdict:** No matching governed skill found in registry.",
             "- **Explanation:** The SkillOS Labs Inc registry specializes in software architecture, security, compliance, financial technology, AI governance, and mission-critical engineering verticals.",
-            "- **Next Steps:** Call `list_skills` to view all 54 active governed skills, or rephrase with technical/domain terms.",
+            "- **Next Steps:** Call `list_skills` to browse the current active registry, or rephrase with technical/domain terms.",
           ].join("\n");
 
           return NextResponse.json({
@@ -2267,7 +2267,7 @@ export async function POST(req: NextRequest) {
           `4. For OAuth token issuance: use ${base}/api/oauth/token`,
           "",
           "### Available Public Discovery Tools (No Auth Required):",
-          "- `list_skills`: Browse all 54 governed skills in the registry",
+          "- `list_skills`: Browse the current governed registry; check each skill's access requirements",
           "- `get_skill_routing`: Route a task or question to the best specialist skill",
           "- `get_skill_info`: View complete skill SDS specification, failure modes, and SHA-256 fingerprint",
           "- `skill_version_history`: View provenance and contribution audit ledger",

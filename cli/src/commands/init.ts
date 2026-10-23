@@ -8,6 +8,8 @@
 import chalk from "chalk";
 import { installMcpIntegration, getClientTargets } from "../installer";
 
+const cliPackage = require("../../package.json") as { version: string };
+
 // Dynamic imports for ESM modules
 async function getInquirer() {
   const inquirer = await import("inquirer");
@@ -66,14 +68,18 @@ export async function initCommand(opts: InitOptions = {}) {
   }
 }
 
+export function getWelcomeMessage(): string {
+  return chalk.bold.cyan("Welcome to SkillOS Labs Inc!") +
+    "\n\n" +
+    "Connect compatible AI clients to the SkillOS MCP server\n" +
+    "and browse the current governed skill registry. Skill\n" +
+    "availability depends on each skill's access requirements.\n\n" +
+    chalk.gray(`Version ${cliPackage.version}`);
+}
+
 function displayWelcome(boxen: any) {
   const welcome = boxen(
-    chalk.bold.cyan("Welcome to SkillOS Labs Inc!") +
-    "\n\n" +
-    "The Model Context Protocol server that gives AI agents\n" +
-    "access to 50+ specialized skills across software,\n" +
-    "healthcare, fintech, legal, and more.\n\n" +
-    chalk.gray("Version 1.3.3"),
+    getWelcomeMessage(),
     {
       padding: 1,
       margin: 1,

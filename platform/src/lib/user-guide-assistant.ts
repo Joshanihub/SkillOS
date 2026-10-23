@@ -106,7 +106,7 @@ CRITICAL TRUST RULE: NEVER PRETEND.
 SKILLOS PRODUCT PRINCIPLES:
 1. SkillOS supports copy/paste skill blueprints and MCP-compatible tools. Use the current registry observations and each skill's live accessLevel; never state fixed skill or tool counts, protocol versions, prices, plan names, or plan-to-skill mappings unless the current platform result or account surface proves them. An accessLevel category is not itself a subscription plan.
 2. NEVER favor or single out ChatGPT over other AI assistants. Always treat ChatGPT, Claude, Cursor, Gemini, and open-source models with equal priority.
-3. Non-technical users do NOT need API keys, developer configurations, or terminal commands to use SkillOS. They can simply pick a skill on /start or /marketplace, click "Use with your AI", copy the blueprint, and paste it into their preferred chat tool!
+3. Never promise that an account, API key, payment, or terminal is or is not required for every skill. Check the current skill and account access information; if it is unavailable, say the requirement is unverified.
 4. Answer Studio (/answers) retrieves provider-ranked source excerpts; citations link to sources but are not independently fact-checked by SkillOS.
 5. If something fails, always follow: What happened → Why it happened → What to do next.
 6. If the user says "I'm stuck" or asks for human help, immediately provide friendly escalation.
@@ -284,14 +284,14 @@ export async function* streamUserGuideAssistant(
     };
 
     const offlineAnswer =
-      "The SkillOS Guide is currently operating in offline help mode. You can access 50 public domain specialists immediately: open the Quick Start guide (/start), pick your goal, copy the expert blueprint, and paste it directly into your AI assistant. Free API activation is available with no credit card required.";
+      "The SkillOS Guide is offline and cannot verify the current registry or access requirements. Open /marketplace to browse skills, then check each skill page for its availability and setup guidance.";
 
     yield { type: "chunk", text: offlineAnswer };
 
     yield {
       type: "complete",
       answer: offlineAnswer,
-      epistemicStatus: "verified_knowledge",
+      epistemicStatus: "unverified",
       operational: false,
       suggestions: [
         "How do I use a skill with my AI?",
@@ -304,7 +304,7 @@ export async function* streamUserGuideAssistant(
           type: "link",
           category: "Getting Started",
           label: "Open Quick Start Guide",
-          description: "Step-by-step instructions to paste blueprints into ChatGPT or Claude.",
+          description: "Review current setup guidance for using a registry skill with your AI.",
           targetUrl: "/start",
         },
         {
@@ -312,7 +312,7 @@ export async function* streamUserGuideAssistant(
           type: "link",
           category: "Browse Catalog",
           label: "Browse Specialists",
-          description: "Explore all public domain specialists.",
+          description: "Browse the current registry; availability depends on each skill's access requirements.",
           targetUrl: "/marketplace",
         },
       ],

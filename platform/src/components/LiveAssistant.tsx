@@ -179,7 +179,7 @@ export function LiveAssistant({
       
       const errorMessage: MessageWithFeedback = {
         role: "assistant",
-        content: "I'm having trouble connecting right now. You can still get started by opening the Quick Start guide (/start) to copy any specialist into your AI assistant."
+        content: "I'm having trouble connecting and can't check current skill availability. Open /marketplace to review the registry and each skill's access and setup requirements."
       };
       
       setMessages(prev => {
