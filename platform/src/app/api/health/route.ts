@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { redisGet } from "@/lib/redis-client";
@@ -7,7 +7,8 @@ import { healthCache, cacheKeys, withCache } from "@/lib/cache";
 import { checkDatabaseHealth } from "@/lib/db-optimizer";
 import { getCircuitBreaker, withCircuitBreaker } from "@/lib/db-circuit-breaker";
 import { classifyPublicSkillCatalogCount, isPublicSkillCatalogProbeDegraded } from "@/lib/health-catalog";
-import { isCasCloudStorageConfigured } from "@/lib/agent-passport/cas-cloud-adapters";
+import { probeCasCloudStorageHealth } from "@/lib/agent-passport/cas-cloud-adapters";
+import { getMcpRuntimeDegradedService, probeMcpRuntime } from "@/lib/mcp-health-probe";
 
 /**
  * REPAIR 7 / Phase 5: System Health & Connectivity Endpoint
@@ -18,7 +19,7 @@ import { isCasCloudStorageConfigured } from "@/lib/agent-passport/cas-cloud-adap
  *   - Database connectivity and row counts
  *   - Redis/Upstash availability (ping probe)
  *   - Connector fleet health summary (total / healthy / degraded last 24h)
- *   - MCP endpoint reachability (does not authenticate a tool call)
+ *   - MCP Streamable HTTP reachability and an authenticated read-only tool call
  *
  * Database connectivity failures return HTTP 503 with standardized RULE 7 error contract
  * and zero leaked credentials or raw SQLSTATE exceptions.
@@ -40,40 +41,6 @@ async function probeRedis(): Promise<"connected" | "unavailable" | "not_configur
     // A lightweight read is enough to confirm connectivity
     await redisGet("__health_probe__");
     return "connected";
-  } catch {
-    return "unavailable";
-  }
-}
-
-/** Probe public MCP endpoint reachability — this does not verify authenticated tool execution. */
-async function probeMcpEndpoint(): Promise<"reachable_unverified" | "unavailable" | "not_configured"> {
-  const mcpUrl = process.env.MCP_SERVER_URL;
-  if (!mcpUrl) return "not_configured";
-
-  try {
-    const endpoint = new URL(mcpUrl);
-    const isLocalHost = ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
-    endpoint.pathname = endpoint.pathname.replace(/\/+$/, "");
-    if (
-      endpoint.pathname !== "/api/mcp" || endpoint.search || endpoint.hash || endpoint.username || endpoint.password ||
-      (endpoint.protocol !== "https:" && !(endpoint.protocol === "http:" && isLocalHost))
-    ) {
-      return "unavailable";
-    }
-    if (!isLocalHost && endpoint.origin !== new URL(process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz").origin) {
-      return "unavailable";
-    }
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3_000);
-    const res = await fetch(endpoint, {
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-      cache: "no-store",
-    }).finally(() => clearTimeout(timeout));
-    if (!res.ok) return "unavailable";
-    const data = await res.json() as { status?: string; transport?: string };
-    return data.status === "ok" && data.transport === "stateless-streamable-http" ? "reachable_unverified" : "unavailable";
   } catch {
     return "unavailable";
   }
@@ -119,12 +86,14 @@ async function probePublicSkillCatalog(): Promise<"available" | "empty" | "unava
   }
 }
 
-export async function GET() {
+export async function GET(request?: NextRequest) {
   try {
     let isAdmin = false;
+    let adminUserId: string | null = null;
     try {
       const session = await auth();
       isAdmin = (session?.user?.role === "admin" || session?.user?.role === "platform_owner");
+      adminUserId = isAdmin ? session?.user?.id ?? null : null;
     } catch {
       // Unauthenticated or test context — default to public mode
       isAdmin = false;
@@ -136,7 +105,7 @@ export async function GET() {
 
     const responseData = await withCache(
       healthCache,
-      cacheKey + (isAdmin ? ':admin' : ':public'),
+      cacheKey + (isAdmin ? `:admin:${adminUserId ?? "unknown"}` : ":public"),
       cacheTtl,
       async () => {
         // Get circuit breaker state first
@@ -163,22 +132,22 @@ export async function GET() {
 
         // A database-only probe cannot establish that governed skill activation is
         // usable. Verify the immutable artifact layer without exposing its inventory.
-        const [registrySkills, publicSkillCatalog] = await Promise.all([
+        const [registrySkills, publicSkillCatalog, casStorageProbe] = await Promise.all([
           getAllSkills(),
           probePublicSkillCatalog(),
+          process.env.NODE_ENV === "production"
+            ? probeCasCloudStorageHealth()
+            : Promise.resolve("local_only" as const),
         ]);
         const registryReady = registrySkills.length > 0 && registrySkills.every((skill) => skill.content.trim().length >= 100);
-        const casStorageConfigured = isCasCloudStorageConfigured();
-        const casStorage = casStorageConfigured
-          ? "configured"
-          : process.env.NODE_ENV === "production" ? "unavailable" : "local_only";
+        const casStorage = casStorageProbe;
         const degradedServices: string[] = [];
         if (circuitState !== "CLOSED") degradedServices.push("database");
         if (!registryReady) degradedServices.push("registry");
         // No rows is a valid data state (for example, a fresh temporary DB).
         // Keep it visible in skillCatalog without conflating it with an outage.
         if (isPublicSkillCatalogProbeDegraded(publicSkillCatalog)) degradedServices.push("skill-catalog");
-        if (casStorage === "unavailable") degradedServices.push("cas-storage");
+        if (casStorage !== "reachable" && casStorage !== "local_only") degradedServices.push("cas-storage");
 
         // Public health response — never leak internal metrics to anonymous callers
         const data: Record<string, unknown> = {
@@ -200,12 +169,17 @@ export async function GET() {
 
         if (isAdmin) {
           // Run extended probes concurrently — individual failures must not crash the endpoint
-          const [skillCount, memoryCount, redisStatus, mcpEndpointStatus, connectorSummary] =
+          const [skillCount, memoryCount, redisStatus, mcpRuntimeStatus, connectorSummary] =
             await Promise.all([
               prisma.skill.count().catch(() => null),
               prisma.memoryRecord.count().catch(() => null),
               probeRedis().catch(() => "unavailable" as const),
-              probeMcpEndpoint().catch(() => "unavailable" as const),
+              probeMcpRuntime({
+                mcpServerUrl: process.env.MCP_SERVER_URL,
+                publicBaseUrl: process.env.NEXT_PUBLIC_URL,
+                requestOrigin: request?.nextUrl.origin,
+                cookie: request?.headers.get("cookie"),
+              }).catch(() => "unavailable" as const),
               connectorFleetSummary().catch(() => null),
             ]);
 
@@ -214,13 +188,15 @@ export async function GET() {
           data.skillsInRegistry = registrySkills.length;
           data.memoryRecords = memoryCount;
           data.redis = redisStatus;
-          data.mcpEndpointReachability = mcpEndpointStatus;
-          data.mcpRuntime = "authenticated_tool_execution_unverified";
+          data.mcpEndpointReachability = mcpRuntimeStatus === "unavailable" || mcpRuntimeStatus === "not_configured"
+            ? mcpRuntimeStatus
+            : "reachable";
+          data.mcpRuntime = mcpRuntimeStatus;
           data.connectors = connectorSummary;
 
           if (redisStatus === "unavailable") degradedServices.push("redis");
-          if (mcpEndpointStatus !== "reachable_unverified") degradedServices.push("mcp-runtime");
-          if (mcpEndpointStatus === "reachable_unverified") degradedServices.push("mcp-runtime-auth-unverified");
+          const mcpDegradedService = getMcpRuntimeDegradedService(mcpRuntimeStatus);
+          if (mcpDegradedService) degradedServices.push(mcpDegradedService);
           if (skillCount === null || memoryCount === null) degradedServices.push("database-counts");
           if (connectorSummary === null) degradedServices.push("connector-fleet");
           data.degradedServices = degradedServices;

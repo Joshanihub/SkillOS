@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildStudioSdsArtifact,
   validateExternalSdsMarkdown,
   validateStudioSdsComponents,
   type StudioSdsValidationInput,
@@ -33,6 +34,32 @@ function makeValidMarkdown(): string {
   ].join("\n");
   const body = sectionHeadings.map((heading) => `${heading}\nDescribe the operating scope, failure conditions, checks, and recovery steps for this component.`).join("\n\n");
   return `${frontmatter}\n\n${body}`;
+}
+
+function makeValidStudioComponents(): StudioSdsValidationInput & { skillName: string; displayName: string } {
+  return {
+    skillName: "audit_specialist",
+    displayName: "Audit Specialist",
+    metadata: [
+      "skill_name: audit_specialist",
+      "display_name: Audit Specialist",
+      "version: 1.2.3",
+      "tier: 2",
+      "domain: Software assurance",
+    ].join("\n"),
+    professional_identity: "Defines the intended role, scope, limits, and operating environment for this skill.",
+    knowledge_taxonomy: "Maps domain topics, subdomains, sources, and the boundaries where the skill must defer.",
+    capability_boundaries: "Lists allowed operations, prohibited operations, approval needs, and human escalation paths.",
+    decision_engine: "Explains how evidence, uncertainty, constraints, and competing objectives shape each decision.",
+    constraint_matrix: "Enumerates requirements and hard limits that must be checked before a consequential action.",
+    failure_modes: "Identifies common failures with detection signals, mitigation steps, and recovery actions.",
+    quality_gates: "Defines review checks, acceptance thresholds, and conditions that make output inconclusive.",
+    output_templates: "Provides named output formats and explains which audience and decisions each one supports.",
+    ethical_constraints: "Defines consent, fairness, privacy, and accountability constraints for the skill's domain.",
+    safety_layer: "Sets risk-based stop conditions, escalation requirements, and safe handling of uncertainty.",
+    collaboration_contract: "Clarifies tool use, handoffs, approval boundaries, and information required from the user.",
+    validation_record: "Records reproducible scenarios, expected outcomes, failure cases, and the reviewer decision.",
+  };
 }
 
 describe("SDS submission validation", () => {
@@ -122,5 +149,32 @@ describe("SDS submission validation", () => {
 
     studioComponents.validation_record = "TBD";
     assert.equal(validateStudioSdsComponents(studioComponents).valid, false);
+  });
+
+  it("composes and validates the exact Studio artifact from the reviewed fields", () => {
+    const built = buildStudioSdsArtifact(makeValidStudioComponents());
+    assert.ok(built.artifact);
+    assert.equal(built.report.valid, true);
+    assert.equal(built.report.componentsVerified, 13);
+    assert.equal(built.metadata?.skillName, "audit_specialist");
+    const reparsed = validateExternalSdsMarkdown(built.artifact!);
+    assert.equal(reparsed.report.valid, true);
+    assert.equal(reparsed.metadata?.displayName, "Audit Specialist");
+    assert.match(built.artifact!, /skill_name: audit_specialist/);
+    assert.match(built.artifact!, /## Component 13 — Validation Record/);
+  });
+
+  it("does not create a publishable artifact when metadata is malformed or mismatches the Studio identity", () => {
+    const validComponents = makeValidStudioComponents();
+    const malformed = buildStudioSdsArtifact({ ...validComponents, metadata: "skill_name: [broken" });
+    assert.equal(malformed.artifact, null);
+    assert.equal(malformed.report.valid, false);
+
+    const mismatch = buildStudioSdsArtifact({
+      ...validComponents,
+      metadata: validComponents.metadata.replace("skill_name: audit_specialist", "skill_name: different_skill"),
+    });
+    assert.equal(mismatch.artifact, null);
+    assert.ok(mismatch.report.metadataErrors.some((message) => message.includes("must match the Studio skill name")));
   });
 });

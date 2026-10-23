@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Clock, FileText, Gavel, Lightbulb, ShieldCheck, Warning, Wrench, ArrowRight, ArrowLeft } from "@phosphor-icons/react";
+import { getChangelogEntryHref } from "@/lib/changelog-links";
 import styles from "./Changelog.module.css";
 
 export interface SerializedChangelogEntry {
@@ -80,7 +81,11 @@ export function ChangelogClient({ entries, currentPage, pageCount, pageSize, tot
           {entry.isBreaking && <span className={styles.breaking}>Breaking</span>}
         </div>
         <div>
-          <h3>{entry.title}</h3>
+          <h3>
+            <Link href={getChangelogEntryHref(entry.id)} prefetch={false}>
+              {entry.title}
+            </Link>
+          </h3>
           <p>{entry.description}</p>
           {entry.technicalDetails && (
             <details>

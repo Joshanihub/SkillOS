@@ -18,6 +18,7 @@ import {
   WelcomeEmailPayload,
   SkillSubmittedPayload,
   SkillApprovedPayload,
+  SkillApprovedPendingReleasePayload,
   SkillRejectedPayload,
   UpgradeReceiptPayload,
   PaymentFailedPayload,
@@ -167,18 +168,48 @@ export function skillApprovedTemplate(p: SkillApprovedPayload): RenderedEmail {
   };
 }
 
+// ── 3a. Skill approved pending a reviewed source release ──────────────────────
+export function skillApprovedPendingReleaseTemplate(p: SkillApprovedPendingReleasePayload): RenderedEmail {
+  const bodyHtml = `
+    <h1 style="font-size: 22px; font-weight: 700; color: #0F172A; margin: 0 0 16px 0;">
+      ${escapeHtml(p.skillName)} is approved for source release
+    </h1>
+    <p>
+      The review decision for <strong>${escapeHtml(p.skillName)}</strong> is approved. It is not live in the public registry yet. A reviewed source change and deployment are still required before users can access it.
+    </p>
+    ${specTable([
+      { label: "Skill Name", value: p.skillName },
+      { label: "Registry Slug", value: p.slug, isCode: true },
+      { label: "Publication State", value: "Awaiting reviewed source release" },
+    ])}
+    ${primaryButton("View submission status", p.reviewUrl)}
+  `;
+
+  return {
+    subject: `Approved for source release: ${p.skillName}`,
+    previewText: `${p.skillName} is approved, but is not public until a reviewed source release is deployed.`,
+    html: renderEnterpriseEmailShell({
+      title: "Approved — source release required",
+      bodyHtml,
+    }),
+  };
+}
+
 // ── 4. Skill Review Changes Requested ─────────────────────────────────────────
 export function skillRejectedTemplate(p: SkillRejectedPayload): RenderedEmail {
+  const wasRejected = p.decision === "rejected";
   const violationsList = p.sdsViolations && p.sdsViolations.length > 0
     ? `<ul style="padding-left: 20px; margin: 10px 0;">${p.sdsViolations.map((v) => `<li>${escapeHtml(v)}</li>`).join("")}</ul>`
     : "";
 
   const bodyHtml = `
     <h1 style="font-size: 22px; font-weight: 700; color: #0F172A; margin: 0 0 16px 0;">
-      Updates Required: ${escapeHtml(p.skillName)}
+      ${wasRejected ? "Submission not approved" : "Updates Required"}: ${escapeHtml(p.skillName)}
     </h1>
     <p>
-      Our evaluation team reviewed your submission for <strong>${escapeHtml(p.skillName)}</strong>. Before this skill can be published to the public registry, a few changes are required:
+      ${wasRejected
+        ? `The submission for <strong>${escapeHtml(p.skillName)}</strong> was not approved.`
+        : `Our evaluation team reviewed your submission for <strong>${escapeHtml(p.skillName)}</strong>. Changes are required before it can be reconsidered for publication:`}
     </p>
 
     ${calloutBlock("alert", `
@@ -188,10 +219,12 @@ export function skillRejectedTemplate(p: SkillRejectedPayload): RenderedEmail {
     `)}
 
     <p>
-      You can edit the skill manifest directly in Skill Studio and re-submit for automated re-validation at any time.
+      ${wasRejected
+        ? "Review the decision and any feedback in Skill Studio. A new submission can be made when the issues have been addressed."
+        : "You can edit the skill manifest directly in Skill Studio and resubmit it for review."}
     </p>
 
-    ${primaryButton("Open Skill in Studio", p.editUrl)}
+    ${primaryButton(wasRejected ? "Review submission" : "Open Skill in Studio", p.editUrl)}
 
     <p style="font-size: 13px; color: #64748B;">
       Have questions regarding SDS specifications? Join our community or reply directly to our engineering support team.
@@ -199,8 +232,8 @@ export function skillRejectedTemplate(p: SkillRejectedPayload): RenderedEmail {
   `;
 
   return {
-    subject: `[Action Required] Updates requested for ${p.skillName}`,
-    previewText: `Changes requested on your SkillOS skill submission.`,
+    subject: wasRejected ? `Decision: ${p.skillName} was not approved` : `[Action Required] Updates requested for ${p.skillName}`,
+    previewText: wasRejected ? `The SkillOS review decision for ${p.skillName} is available.` : `Changes requested on your SkillOS skill submission.`,
     html: renderEnterpriseEmailShell({
       title: "Skill Review Feedback",
       bodyHtml,

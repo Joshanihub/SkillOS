@@ -15,6 +15,7 @@ import {
   welcomeTemplate,
   skillSubmittedTemplate,
   skillApprovedTemplate,
+  skillApprovedPendingReleaseTemplate,
   skillRejectedTemplate,
   upgradeReceiptTemplate,
   paymentFailedTemplate,
@@ -44,6 +45,7 @@ export async function dispatchDirectEmail(
     case "welcome": rendered = welcomeTemplate(base); break;
     case "skill_submitted": rendered = skillSubmittedTemplate(base); break;
     case "skill_approved": rendered = skillApprovedTemplate(base); break;
+    case "skill_approved_pending_release": rendered = skillApprovedPendingReleaseTemplate(base); break;
     case "skill_changes_requested": rendered = skillRejectedTemplate(base); break;
     case "upgrade_receipt": rendered = upgradeReceiptTemplate(base); break;
     case "payment_failed": rendered = paymentFailedTemplate(base); break;

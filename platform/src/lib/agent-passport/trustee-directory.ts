@@ -1,9 +1,10 @@
 /**
- * Process-local trustee directory prototype for isolated rule tests.
+ * Trustee lookup plus a process-local enrollment map for isolated rule tests.
  *
- * This does not resolve DID documents, verify X.509 chains, or persist across
- * instances. The public trustee and quorum API routes remain unavailable until
- * those trust and durability requirements are implemented.
+ * Production resolution reads the durable consortium registry and fails closed
+ * when that lookup is unavailable. This module still does not resolve external
+ * DID documents, verify X.509 chains, or establish hardware-backed custody.
+ * Production trustee and quorum routes use their durable stores, not this map.
  */
 import type { QuorumTrustee } from "./quorum";
 import { loadActiveTrustee } from "./consortium-registry-store";

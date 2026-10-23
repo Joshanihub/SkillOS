@@ -253,13 +253,14 @@ export async function checkDatabaseHealth(timeoutMs = 5000): Promise<{
   error?: string;
 }> {
   const start = Date.now();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
 
   try {
     await Promise.race([
       prisma.$queryRaw`SELECT 1`,
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Database timeout")), timeoutMs)
-      ),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("Database timeout")), timeoutMs);
+      }),
     ]);
 
     return {
@@ -271,5 +272,7 @@ export async function checkDatabaseHealth(timeoutMs = 5000): Promise<{
       healthy: false,
       error: error instanceof Error ? error.message : "Unknown error",
     };
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
 }

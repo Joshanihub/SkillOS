@@ -17,6 +17,7 @@ const GENERATE = path.resolve(__dirname, "sds-generate.mjs");
 const OUTPUTS = [
   path.resolve(__dirname, "../runtime/src/sds-spec-generated.ts"),
   path.resolve(__dirname, "../platform/src/lib/sds-spec-generated.ts"),
+  path.resolve(__dirname, "../cli/src/commands/sds-spec-generated.ts"),
 ];
 
 // Read current committed content

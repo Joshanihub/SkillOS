@@ -1,8 +1,8 @@
 import "server-only";
 
 import { guardGroundedAnswer, extractiveClaims } from "./hallucination-guard";
-import { TavilyResearchProvider } from "./research";
 import type { GroundedAnswer } from "./grounded-types";
+import { retrieveResearchEvidence } from "./research-evidence";
 
 import { hasPremiseNotFoundInResults } from "./research-premise-presence";
 
@@ -19,7 +19,7 @@ export async function answerQuestion(question: string, industry?: string): Promi
 
   let evidence: GroundedAnswer["evidence"];
   try {
-    evidence = await new TavilyResearchProvider().search([question, industry].filter(Boolean).join(" — "));
+    evidence = await retrieveResearchEvidence(question, industry);
   } catch {
     throw new Error("Research could not retrieve evidence. No answer was generated.");
   }

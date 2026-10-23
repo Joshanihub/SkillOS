@@ -2,10 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { askUserGuideAssistant, isUserGuideConfigured } from "./user-guide-assistant";
 import {
+  collectPlatformHealthOverview,
   findMatchingSkills,
+  formatPlatformHealthObservation,
   getPlatformHealthOverview,
   searchHelpTopics,
 } from "./assistant-tools";
+import type { SkillMeta } from "./skill-reader";
+import { MCP_PROTOCOL_VERSION } from "./mcp-protocol";
 import {
   getSupportChannels,
   formatSupportHandoffMessage,
@@ -52,7 +56,7 @@ test("support channels: formatSupportHandoffMessage produces structured text wit
   assert.ok(text.includes("Steps Attempted:"));
 });
 
-test("assistant tools: findMatchingSkills discovers skills from 54 canonical registry", async () => {
+test("assistant tools: findMatchingSkills discovers skills from the current canonical registry", async () => {
   const legalMatches = await findMatchingSkills("legal contract compliance", 2);
   assert.ok(legalMatches.length > 0, "Must match legal specialists");
   assert.ok(legalMatches.some((m) => m.skillName.includes("legal") || m.domain.toLowerCase().includes("legal")));
@@ -61,11 +65,60 @@ test("assistant tools: findMatchingSkills discovers skills from 54 canonical reg
   assert.ok(financeMatches.length > 0, "Must match financial specialists");
 });
 
-test("assistant tools: getPlatformHealthOverview reports healthy status and 54 skills", async () => {
+test("assistant health observation reports live database and registry signals without claiming global health", async () => {
+  const skill = (skillName: string, accessLevel: SkillMeta["accessLevel"], status: SkillMeta["status"] = "stable") => ({
+    skillName,
+    accessLevel,
+    status,
+  }) as unknown as SkillMeta;
+  const observedAt = new Date("2026-10-23T12:00:00.000Z");
+  const health = await collectPlatformHealthOverview({
+    checkDatabase: async () => ({ healthy: true }),
+    loadSkills: async () => [skill("open_skill", "ordinary"), skill("paid_skill", "premium")],
+    now: () => observedAt,
+  });
+
+  assert.equal(health.observedAt, observedAt.toISOString());
+  assert.equal(health.database, "connected");
+  assert.equal(health.skillRegistry, "available");
+  assert.equal(health.skillsAvailable, 2);
+  assert.deepEqual(health.skillsByAccess, { ordinary: 1, premium: 1, enterprise_only: 0 });
+  assert.equal(health.mcpProtocolVersion, MCP_PROTOCOL_VERSION);
+
+  const formatted = formatPlatformHealthObservation(health);
+  assert.match(formatted, /does not verify authenticated MCP execution/);
+  assert.match(formatted, /plan names/);
+  assert.doesNotMatch(formatted, /Status: healthy/);
+});
+
+test("assistant health observation keeps independent failures visible and treats empty registry as ambiguous", async () => {
+  const databaseFailure = await collectPlatformHealthOverview({
+    checkDatabase: async () => ({ healthy: false }),
+    loadSkills: async () => [],
+    now: () => new Date("2026-10-23T12:00:00.000Z"),
+  });
+  assert.equal(databaseFailure.database, "unavailable");
+  assert.equal(databaseFailure.skillRegistry, "empty_or_unavailable");
+  assert.equal(databaseFailure.skillsAvailable, 0);
+
+  const registryFailure = await collectPlatformHealthOverview({
+    checkDatabase: async () => ({ healthy: true }),
+    loadSkills: async () => { throw new Error("private loader detail"); },
+    now: () => new Date("2026-10-23T12:00:00.000Z"),
+  });
+  assert.equal(registryFailure.database, "connected");
+  assert.equal(registryFailure.skillRegistry, "unavailable");
+  assert.equal(registryFailure.skillsAvailable, null);
+  assert.doesNotMatch(formatPlatformHealthObservation(registryFailure), /private loader detail/);
+});
+
+test("assistant tools: current health overview returns a bounded observation shape", async () => {
   const health = await getPlatformHealthOverview();
-  assert.equal(health.status, "healthy");
-  assert.equal(health.skillsAvailable >= 50, true);
-  assert.equal(health.registryVersion, "SDS 1.0");
+  assert.equal(typeof health.observedAt, "string");
+  assert.ok(["connected", "unavailable"].includes(health.database));
+  assert.ok(["available", "empty_or_unavailable", "unavailable"].includes(health.skillRegistry));
+  assert.ok(health.skillsAvailable === null || (Number.isSafeInteger(health.skillsAvailable) && health.skillsAvailable >= 0));
+  assert.equal(health.mcpProtocolVersion, MCP_PROTOCOL_VERSION);
 });
 
 test("assistant tools: searchHelpTopics returns quick start and documentation topics", () => {

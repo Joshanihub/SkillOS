@@ -28,6 +28,7 @@ export interface ReviewContribution {
   sourceContent: string | null;
   artifactSha256: string | null;
   securityReport: string | null;
+  sourceReleasePending?: boolean;
   user: { name: string | null; email: string | null; githubHandle: string | null };
   canonicalContent?: string;
 }
@@ -269,6 +270,7 @@ export function ReviewQueue({
   canonicalSkillMap: Record<string, string>;
 }) {
   const [contributions, setContributions] = useState(initialContributions);
+  const [reviewedContributions, setReviewedContributions] = useState(recentlyReviewed);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isLoading = isSubmitting;
@@ -286,12 +288,15 @@ export function ReviewQueue({
 
   async function handleAction(
     id: string,
-    action: "approve" | "reject" | "changes_requested",
+    action: "approve" | "reject" | "changes_requested" | "publish",
     notes?: string
   ) {
-    // Optimistic removal — card vanishes immediately
-    setContributions((prev) => prev.filter((c) => c.id !== id));
+    if (action !== "publish") {
+      // Pending cards disappear optimistically; the response determines publication state.
+      setContributions((prev) => prev.filter((c) => c.id !== id));
+    }
     setIsSubmitting(true);
+    let responseReceived = false;
 
     try {
       const res = await fetch(`/api/admin/contributions/${id}`, {
@@ -299,19 +304,55 @@ export function ReviewQueue({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, review_notes: notes }),
       });
+      responseReceived = true;
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || `HTTP ${res.status}`);
       }
 
-      const label = action === "approve" ? "Approved" : action === "reject" ? "Rejected" : "Changes requested";
-      addToast("success", `${label} successfully. Contributor notified.`);
+      const data = await res.json().catch(() => null) as {
+        publicationStatus?: "published" | "already_published" | "source_release_required" | "source_release_verified" | "not_applicable";
+        notificationStatus?: "accepted" | "unconfigured" | "failed" | "not_applicable";
+      } | null;
+      const label = action === "approve" ? "Approved" : action === "reject" ? "Rejected" : action === "publish" ? "Release verification" : "Changes requested";
+      if (!data) {
+        addToast("success", `${label} saved. Refresh the queue to confirm its final publication state.`);
+        return;
+      }
+
+      if (action === "publish" && data.publicationStatus === "source_release_verified") {
+        setReviewedContributions((prev) => prev.filter((contribution) => contribution.id !== id));
+      }
+
+      const publicationMessage = action !== "approve" && action !== "publish"
+        ? ""
+        : data.publicationStatus === "published"
+          ? " The skill is published in the database-backed registry."
+          : data.publicationStatus === "already_published"
+            ? " The skill was already published."
+            : data.publicationStatus === "source_release_required"
+              ? " A reviewed source release and deployment are still required; it is not live yet."
+              : data.publicationStatus === "source_release_verified"
+                ? " The deployed packaged artifact matches the approved contribution and its integrity manifest."
+              : " The review was saved; publication was not applicable to this contribution.";
+      const notificationMessage = data.notificationStatus === "accepted"
+        ? " A notification request was accepted; final delivery is not confirmed."
+        : data.notificationStatus === "unconfigured"
+          ? " Email notification is not configured in this environment."
+          : data.notificationStatus === "failed"
+            ? " The review succeeded, but the notification request failed."
+            : "";
+      addToast("success", `${label} successfully.${publicationMessage}${notificationMessage}`);
     } catch (err: unknown) {
-      // Roll back the optimistic removal
-      const original = initialContributions.find((c) => c.id === id);
-      if (original) setContributions((prev) => [original, ...prev]);
-      addToast("error", err instanceof Error ? err.message : "Action failed. Try again.");
+      if (action !== "publish") {
+        const original = initialContributions.find((c) => c.id === id);
+        if (original) setContributions((prev) => [original, ...prev]);
+      }
+      const message = responseReceived
+        ? (err instanceof Error ? err.message : "Action failed. Try again.")
+        : "The server did not confirm the outcome. Refresh the queue before retrying.";
+      addToast("error", message);
     } finally {
       setIsSubmitting(false);
     }
@@ -328,7 +369,7 @@ export function ReviewQueue({
           <p className={styles.emptyQueueDesc}>All contributions have been reviewed. Nothing pending.</p>
         </div>
         <ToastBar toasts={toasts} dismiss={dismissToast} />
-        {recentlyReviewed.length > 0 && <RecentTable rows={recentlyReviewed} />}
+        {reviewedContributions.length > 0 && <RecentTable rows={reviewedContributions} onVerify={handleAction} />}
       </>
     );
   }
@@ -344,20 +385,26 @@ export function ReviewQueue({
           />
         ))}
       </div>
-      {recentlyReviewed.length > 0 && <RecentTable rows={recentlyReviewed} />}
+      {reviewedContributions.length > 0 && <RecentTable rows={reviewedContributions} onVerify={handleAction} />}
       <ToastBar toasts={toasts} dismiss={dismissToast} />
     </>
   );
 }
 
-function RecentTable({ rows }: { rows: ReviewContribution[] }) {
+function RecentTable({
+  rows,
+  onVerify,
+}: {
+  rows: ReviewContribution[];
+  onVerify: (id: string, action: "publish", notes?: string) => Promise<void>;
+}) {
   return (
     <>
       <h2 className={styles.cardTitle} style={{ marginTop: "2rem" }}>Recently Reviewed</h2>
       <div className={`card ${styles.tableContainer}`}>
         <table className={styles.dataTable}>
           <thead>
-            <tr>{["Skill", "Type", "By", "Status", "Updated"].map((h) => <th key={h} scope="col">{h}</th>)}</tr>
+            <tr>{["Skill", "Type", "By", "Status", "Updated", "Release"].map((h) => <th key={h} scope="col">{h}</th>)}</tr>
           </thead>
           <tbody>
             {rows.map((c) => {
@@ -374,6 +421,18 @@ function RecentTable({ rows }: { rows: ReviewContribution[] }) {
                   </td>
                   <td style={{ color: "var(--text-tertiary)" }}>
                     {new Date(c.updatedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                  </td>
+                  <td>
+                    {c.sourceReleasePending && (
+                      <button
+                        className="btn btn--secondary btn--sm"
+                        type="button"
+                        onClick={() => void onVerify(c.id, "publish")}
+                        aria-label={`Verify deployed source release for ${c.skillName}`}
+                      >
+                        <ArrowClockwise size={14} aria-hidden="true" /> Verify release
+                      </button>
+                    )}
                   </td>
                 </tr>
               );

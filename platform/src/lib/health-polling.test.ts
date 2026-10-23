@@ -22,9 +22,20 @@ test("unknown and degraded states keep a bounded recovery poll", () => {
 test("degraded health details name affected services without exposing unknown identifiers", () => {
   assert.equal(
     getHealthDegradationMessage({ status: "degraded", degradedServices: ["skill-catalog", "redis", "mcp-runtime", "secret-host"] }),
-    "Public skill catalog, Redis cache, MCP runtime need attention."
+    "Affected services: Public skill catalog, Redis cache, MCP runtime (unavailable or unconfigured)."
   );
   assert.equal(getHealthDegradationMessage({ status: "degraded" }), null);
+});
+
+test("MCP degradation copy distinguishes reachability, authentication, and execution states", () => {
+  assert.equal(
+    getHealthDegradationMessage({ status: "degraded", degradedServices: ["mcp-runtime-auth-unverified"] }),
+    "Affected services: MCP authenticated tool execution (unverified)."
+  );
+  assert.equal(
+    getHealthDegradationMessage({ status: "degraded", degradedServices: ["mcp-runtime-auth-failed", "mcp-runtime-tool-failed"] }),
+    "Affected services: MCP authentication (failed), MCP tool execution (failed)."
+  );
 });
 
 test("a healthy status check performs one request and returns the response", async () => {

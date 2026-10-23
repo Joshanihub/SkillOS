@@ -158,7 +158,7 @@
           "description": "Component 7 should contain at least 15 documented failure modes.",
           "type": "min_items",
           "count": 15,
-          "marker": "- **",
+          "pattern": "^\\s*(?:[-*]|\\d+\\.)\\s+\\*\\*(?:FM-\\d+|Failure\\s+\\d+)\\b",
           "enforced_at": null
         }
       ]
@@ -317,7 +317,7 @@
           "description": "Component 13 should contain at least 3 documented test scenarios.",
           "type": "min_items",
           "count": 3,
-          "marker": "**Scenario",
+          "pattern": "^\\s*(?:(?:[-*]|\\d+\\.)\\s+)?\\*\\*Scenario\\s+\\d+|^\\s*test_\\d+_[A-Za-z0-9_-]+\\s*:",
           "enforced_at": null
         }
       ]

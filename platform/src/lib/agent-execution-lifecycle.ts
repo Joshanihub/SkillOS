@@ -1,6 +1,7 @@
 export const AGENT_EXECUTION_CLAIMABLE_STATUSES = ["pending", "failed"] as const;
 export const AGENT_EXECUTION_ACTIVE_STATUSES = ["pending", "running", "pausing", "paused", "terminating"] as const;
 export const AGENT_EXECUTION_POLLABLE_STATUSES = AGENT_EXECUTION_ACTIVE_STATUSES;
+export const AGENT_EXECUTION_TERMINATABLE_STATUSES = ["pending", "running", "pausing", "paused"] as const;
 
 export type InterruptedAgentExecutionRecoveryStatus = "failed" | "paused" | "terminated";
 
@@ -10,6 +11,18 @@ export function isAgentExecutionClaimable(status: string): boolean {
 
 export function isAgentExecutionPollable(status: string | null | undefined): boolean {
   return typeof status === "string" && (AGENT_EXECUTION_POLLABLE_STATUSES as readonly string[]).includes(status);
+}
+
+export function canPauseAgentExecution(status: string): boolean {
+  return status === "running";
+}
+
+export function canResumeAgentExecution(status: string): boolean {
+  return status === "paused";
+}
+
+export function canTerminateAgentExecution(status: string): boolean {
+  return (AGENT_EXECUTION_TERMINATABLE_STATUSES as readonly string[]).includes(status);
 }
 
 /** A retry after an unclean worker exit must close stale in-progress state without replaying provider work. */

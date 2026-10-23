@@ -29,6 +29,7 @@ import {
   welcomeTemplate,
   skillSubmittedTemplate,
   skillApprovedTemplate,
+  skillApprovedPendingReleaseTemplate,
   skillRejectedTemplate,
   upgradeReceiptTemplate,
   paymentFailedTemplate,
@@ -158,6 +159,8 @@ function dispatchEmail(
       return skillSubmittedTemplate(base);
     case "skill_approved":
       return skillApprovedTemplate(base);
+    case "skill_approved_pending_release":
+      return skillApprovedPendingReleaseTemplate(base);
     case "skill_changes_requested":
       return skillRejectedTemplate(base);
     case "upgrade_receipt":

@@ -1,4 +1,4 @@
-import { parseMarkdownFrontmatter } from "./markdown-frontmatter";
+import { parseMarkdownFrontmatter, stringifyMarkdownFrontmatter } from "./markdown-frontmatter";
 import {
   BODY_COMPONENT_KEYS,
   COMPONENT_KEYS,
@@ -59,6 +59,18 @@ export interface StudioSdsValidationInput {
   validation_record: string;
 }
 
+export interface StudioSdsArtifactInput extends StudioSdsValidationInput {
+  skillName: string;
+  displayName: string;
+}
+
+export interface StudioSdsArtifactBuild {
+  artifact: string | null;
+  metadata: ExternalSdsMetadata | null;
+  frontmatter: Record<string, unknown> | null;
+  report: SdsSubmissionReport;
+}
+
 function containsSubstance(text: string): boolean {
   const normalized = text.trim().replace(/^\s*#+[^\r\n]*\r?\n/, "").trim();
   return normalized.length >= MINIMUM_BODY_CHARACTERS && !HOLLOW_CONTENT_PATTERN.test(normalized);
@@ -110,7 +122,7 @@ function finishReport(
 ): SdsSubmissionReport {
   report.warnings = WARN_RULES.flatMap((rule) => {
     const content = componentContents[rule.componentKey] ?? "";
-    const observedCount = content.split(rule.marker).length - 1;
+    const observedCount = (content.match(new RegExp(rule.pattern, "gim")) ?? []).length;
     return observedCount < rule.count
       ? [`${rule.description} Observed ${observedCount}; recommendation is report-only and does not block submission.`]
       : [];
@@ -149,6 +161,71 @@ function checkMetadata(metadata: Record<string, unknown>, report: SdsSubmissionR
   if (errors.length > 0) return null;
   report.componentsFound.push(COMPONENT_LABELS.metadata);
   return { skillName, displayName, version, tier, domain };
+}
+
+function parseStudioMetadataBlock(metadataBlock: string): Record<string, unknown> {
+  let normalized = metadataBlock.trim();
+  const codeFence = normalized.match(/^```(?:yaml|yml)?\s*\r?\n([\s\S]*?)\r?\n```$/i);
+  if (codeFence) normalized = codeFence[1].trim();
+  if (!normalized.startsWith("---")) normalized = `---\n${normalized}\n---`;
+
+  const parsed = parseMarkdownFrontmatter(normalized);
+  if (!parsed.frontmatterText.trim() || parsed.content.trim().length > 0) {
+    throw new TypeError("Metadata must be one YAML mapping, optionally wrapped in frontmatter or a YAML code fence.");
+  }
+  return parsed.data;
+}
+
+/** Compose an exact canonical Markdown artifact from Studio's separately edited fields. */
+export function buildStudioSdsArtifact(input: StudioSdsArtifactInput): StudioSdsArtifactBuild {
+  let metadataFields: Record<string, unknown>;
+  try {
+    metadataFields = parseStudioMetadataBlock(input.metadata);
+  } catch {
+    const report = baseReport();
+    report.metadataErrors.push("Component 1 metadata must be valid YAML frontmatter with required SDS fields.");
+    report.missingComponents.push(...BODY_COMPONENT_KEYS.map((key) => COMPONENT_LABELS[key]));
+    return { artifact: null, metadata: null, frontmatter: null, report: finishReport(report) };
+  }
+
+  const metadataReport = baseReport();
+  const metadata = checkMetadata(metadataFields, metadataReport);
+  if (metadata && metadata.skillName !== input.skillName) {
+    metadataReport.metadataErrors.push("skill_name must match the Studio skill name being submitted.");
+  }
+  if (metadata && metadata.displayName !== input.displayName) {
+    metadataReport.metadataErrors.push("display_name must match the Studio display name being submitted.");
+  }
+  if (!metadata || metadataReport.metadataErrors.length > 0) {
+    metadataReport.missingComponents.push(...BODY_COMPONENT_KEYS.map((key) => COMPONENT_LABELS[key]));
+    return { artifact: null, metadata, frontmatter: metadataFields, report: finishReport(metadataReport) };
+  }
+
+  const studioComponents: Record<BodyComponentKey, string> = {
+    identity: input.professional_identity,
+    knowledge_taxonomy: input.knowledge_taxonomy,
+    capability_boundaries: input.capability_boundaries,
+    decision_engine: input.decision_engine,
+    constraint_matrix: input.constraint_matrix,
+    failure_mode_library: input.failure_modes,
+    quality_gates: input.quality_gates,
+    output_templates: input.output_templates,
+    ethical_constraints: input.ethical_constraints,
+    safety_layer: input.safety_layer,
+    collaboration_contract: input.collaboration_contract,
+    validation_record: input.validation_record,
+  };
+
+  const markdownBody = BODY_COMPONENT_KEYS.map((key) => {
+    const contentLines = (studioComponents[key] ?? "").trim().split(/\r?\n/);
+    if (SDS_COMPONENT_HEADERS[key].test(contentLines[0] ?? "")) contentLines.shift();
+    const componentBody = contentLines.join("\n").trim();
+    return `## ${COMPONENT_LABELS[key]}\n\n${componentBody}`;
+  }).join("\n\n");
+
+  const artifact = stringifyMarkdownFrontmatter(markdownBody, metadataFields);
+  const validated = validateExternalSdsMarkdown(artifact);
+  return { artifact, metadata, frontmatter: metadataFields, report: validated.report };
 }
 
 /** Check component presence, duplicates, non-placeholder substance, and required metadata fields. */

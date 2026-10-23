@@ -1,5 +1,6 @@
 import {
   findMatchingSkills,
+  formatPlatformHealthObservation,
   getPlatformHealthOverview,
   searchHelpTopics,
   type SkillSummaryResult,
@@ -103,7 +104,7 @@ CRITICAL TRUST RULE: NEVER PRETEND.
   "I need human assistance" (when the user should contact the SkillOS team).
 
 SKILLOS PRODUCT PRINCIPLES:
-1. SkillOS is strictly AI-agnostic. It equips MCP-compatible AI assistants (including Claude, Cursor, and Antigravity) with 50 publicly accessible canonical domain specialist blueprints (SDS 1.0); 4 additional specialist skills require a Pro or Team account.
+1. SkillOS supports copy/paste skill blueprints and MCP-compatible tools. Use the current registry observations and each skill's live accessLevel; never state fixed skill or tool counts, protocol versions, prices, plan names, or plan-to-skill mappings unless the current platform result or account surface proves them. An accessLevel category is not itself a subscription plan.
 2. NEVER favor or single out ChatGPT over other AI assistants. Always treat ChatGPT, Claude, Cursor, Gemini, and open-source models with equal priority.
 3. Non-technical users do NOT need API keys, developer configurations, or terminal commands to use SkillOS. They can simply pick a skill on /start or /marketplace, click "Use with your AI", copy the blueprint, and paste it into their preferred chat tool!
 4. Answer Studio (/answers) retrieves provider-ranked source excerpts; citations link to sources but are not independently fact-checked by SkillOS.
@@ -341,18 +342,18 @@ export async function* streamUserGuideAssistant(
 
   let contextualData = "";
   if (matchedSkills.length > 0) {
-    contextualData += `\n<verified_matching_skills>\n` +
+    contextualData += `\n<skills_found_in_registry>\n` +
       matchedSkills
         .map(
           (s) =>
-            `- ${s.displayName} (${s.skillName}): Domain=${s.domain}, Tier=${s.tier}. Summary: ${s.description}`
+            `- ${s.displayName} (${s.skillName}): Domain=${s.domain}, Tier=${s.tier}, Access=${s.accessLevel}. Summary: ${s.description}`
         )
         .join("\n") +
-      `\n</verified_matching_skills>\n`;
+      `\n</skills_found_in_registry>\n`;
   }
 
   if (healthInfo) {
-    contextualData += `\n<verified_platform_status>\nStatus: ${healthInfo.status}, Canonical Skills: ${healthInfo.skillsAvailable}, Spec: ${healthInfo.registryVersion}\n</verified_platform_status>\n`;
+    contextualData += `\n${formatPlatformHealthObservation(healthInfo)}\n`;
   }
 
   // Assemble Provider-Neutral Multi-Model Payload

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { SignJWT } from "jose";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { NextRequest } from "next/server";
@@ -39,6 +40,95 @@ test("/api/mcp completes a Streamable HTTP handshake and tools/list with the MCP
     assert.equal(optionalEventStream.headers.get("allow"), "POST");
   } finally {
     await transport.close();
+  }
+});
+
+test("/api/mcp executes the read-only system_health tool with the authenticated caller over Streamable HTTP", async () => {
+  const originalAuthSecret = process.env.AUTH_SECRET;
+  const originalPublicUrl = process.env.NEXT_PUBLIC_URL;
+  const secret = "mcp-health-route-test-secret-with-at-least-32-bytes";
+  process.env.AUTH_SECRET = secret;
+  process.env.NEXT_PUBLIC_URL = "https://skillos.example";
+
+  type TestLookupDelegate = { findUnique: (...args: unknown[]) => Promise<unknown> };
+  type TestReadDelegate = {
+    findMany: (...args: unknown[]) => Promise<unknown>;
+    count: (...args: unknown[]) => Promise<unknown>;
+  };
+  const userDelegate = prisma.user as unknown as TestLookupDelegate;
+  const skillDelegate = prisma.skill as unknown as TestReadDelegate;
+  const connectorDelegate = prisma.connector as unknown as Pick<TestReadDelegate, "count">;
+  const memoryDelegate = prisma.memoryRecord as unknown as Pick<TestReadDelegate, "count">;
+  const rawPrisma = prisma as unknown as { $queryRaw: (...args: unknown[]) => Promise<unknown> };
+  const originalUserLookup = userDelegate.findUnique;
+  const originalSkillFindMany = skillDelegate.findMany;
+  const originalSkillCount = skillDelegate.count;
+  const originalConnectorCount = connectorDelegate.count;
+  const originalMemoryCount = memoryDelegate.count;
+  const originalRawQuery = rawPrisma.$queryRaw;
+
+  userDelegate.findUnique = async () => ({
+    role: "admin",
+    accountStatus: "active",
+    platformOwnership: null,
+    founderSubscriptionSelection: null,
+    subscription: null,
+    accessOverrides: [],
+  });
+  skillDelegate.findMany = async () => [];
+  skillDelegate.count = async () => 0;
+  connectorDelegate.count = async () => 0;
+  memoryDelegate.count = async () => 0;
+  rawPrisma.$queryRaw = async () => [];
+
+  const endpoint = new URL("https://skillos.example/api/mcp");
+  const transport = new StreamableHTTPClientTransport(endpoint, {
+    requestInit: {
+      headers: {
+        Authorization: `Bearer ${await new SignJWT({ role: "admin", scope: "full" })
+          .setProtectedHeader({ alg: "HS256" })
+          .setIssuer("https://skillos.example")
+          .setAudience("https://skillos.example/api/mcp")
+          .setSubject("health-probe-admin")
+          .setIssuedAt()
+          .setExpirationTime("5m")
+          .sign(new TextEncoder().encode(secret))}`,
+      },
+    },
+    fetch: async (input, init) => {
+      const request = new NextRequest(input, {
+        method: init?.method,
+        headers: init?.headers,
+        body: init?.body,
+        signal: init?.signal ?? undefined,
+      });
+      return request.method === "GET" ? GET(request) : POST(request);
+    },
+  });
+  const client = new Client({ name: "mcp-health-route-test", version: "1.0.0" }, { capabilities: {} });
+
+  try {
+    await client.connect(transport);
+    const result = await client.callTool({ name: "system_health", arguments: {} });
+    const content = result.content as Array<{ type?: unknown; text?: unknown }> | undefined;
+    const report = (content ?? [])
+      .filter((block) => block.type === "text" && typeof block.text === "string")
+      .map((block) => block.text as string)
+      .join("\n");
+    assert.notEqual(result.isError, true);
+    assert.match(report, /\*\*Authentication:\*\* authenticated \(role: admin,/);
+  } finally {
+    await transport.close();
+    userDelegate.findUnique = originalUserLookup;
+    skillDelegate.findMany = originalSkillFindMany;
+    skillDelegate.count = originalSkillCount;
+    connectorDelegate.count = originalConnectorCount;
+    memoryDelegate.count = originalMemoryCount;
+    rawPrisma.$queryRaw = originalRawQuery;
+    if (originalAuthSecret === undefined) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = originalAuthSecret;
+    if (originalPublicUrl === undefined) delete process.env.NEXT_PUBLIC_URL;
+    else process.env.NEXT_PUBLIC_URL = originalPublicUrl;
   }
 });
 

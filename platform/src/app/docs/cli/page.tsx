@@ -61,16 +61,14 @@ const COMMANDS = [
   {
     cmd: "skillos validate",
     usage: "skillos validate <path>",
-    desc: "Validates a local SDS YAML or Markdown file against the SDS v1.1 schema and admission tests. Prints pass/fail for each of the 13 gates.",
+    desc: "Checks YAML or Markdown syntax, required metadata, each of the 13 canonical SDS components, declared-tool tier rules, and configured risk signatures. This static validation does not run model-behavior tests, prove safety, or approve publication.",
     flags: [
       { flag: "--strict", desc: "Fail on warnings in addition to errors" },
       { flag: "--json", desc: "Output results as JSON" },
     ],
     example: `$ skillos validate my-skill.sds.yml
-  ✓ schema valid
-  ✓ tier requirements satisfied
-  ✓ all 3 admission tests passed
-  ✓ Skill is ready to submit`,
+  # Results are computed from this file and vary by its contents.
+  # Add --json to emit a machine-readable validation report.`,
   },
   {
     cmd: "skillos serve",

@@ -6,23 +6,35 @@ const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDirectory, "../..");
 const canonicalRegistryDirectory = path.join(repositoryRoot, "registry");
 const runtimeRegistryDirectory = path.join(repositoryRoot, "runtime", "registry");
-const shouldSync = process.argv.includes("--sync");
-const shouldCheck = process.argv.includes("--check");
+const SYNC_FLAG = "--sync";
+const CHECK_FLAG = "--check";
 
-if (shouldSync === shouldCheck) {
-  console.error("Usage: node platform/scripts/registry-mirror.mjs --check|--sync");
-  process.exitCode = 2;
-} else {
-  const listFiles = async (directory, relativeDirectory = "") => {
-    const entries = await readdir(path.join(directory, relativeDirectory), { withFileTypes: true });
-    const nested = await Promise.all(entries.map(async (entry) => {
-      const relativePath = path.posix.join(relativeDirectory.replaceAll(path.sep, "/"), entry.name);
-      if (entry.isDirectory()) return listFiles(directory, relativePath);
-      if (entry.isFile()) return [relativePath];
-      return [];
-    }));
-    return nested.flat().sort();
-  };
+/** Compare text artifacts independently of the checkout's CRLF/LF convention. */
+export function registryContentsMatch(canonicalContent, runtimeContent) {
+  const normalizeLineEndings = (content) => content.toString("utf8").replace(/\r\n?/g, "\n");
+  return normalizeLineEndings(canonicalContent) === normalizeLineEndings(runtimeContent);
+}
+
+async function listFiles(directory, relativeDirectory = "") {
+  const entries = await readdir(path.join(directory, relativeDirectory), { withFileTypes: true });
+  const nested = await Promise.all(entries.map(async (entry) => {
+    const relativePath = path.posix.join(relativeDirectory.replaceAll(path.sep, "/"), entry.name);
+    if (entry.isDirectory()) return listFiles(directory, relativePath);
+    if (entry.isFile()) return [relativePath];
+    return [];
+  }));
+  return nested.flat().sort();
+}
+
+async function runRegistryMirror(arguments_) {
+  const shouldSync = arguments_.includes(SYNC_FLAG);
+  const shouldCheck = arguments_.includes(CHECK_FLAG);
+
+  if (shouldSync === shouldCheck) {
+    console.error(`Usage: node platform/scripts/registry-mirror.mjs ${CHECK_FLAG}|${SYNC_FLAG}`);
+    process.exitCode = 2;
+    return;
+  }
 
   const canonicalFiles = await listFiles(canonicalRegistryDirectory);
   const runtimeFiles = await listFiles(runtimeRegistryDirectory);
@@ -36,7 +48,7 @@ if (shouldSync === shouldCheck) {
     if (!runtimeSet.has(relativePath)) continue;
     const canonicalContent = await readFile(path.join(canonicalRegistryDirectory, relativePath));
     const runtimeContent = await readFile(path.join(runtimeRegistryDirectory, relativePath));
-    if (!canonicalContent.equals(runtimeContent)) differingFiles.push(relativePath);
+    if (!registryContentsMatch(canonicalContent, runtimeContent)) differingFiles.push(relativePath);
   }
 
   let remainingMismatches = [...missingInRuntime, ...differingFiles];
@@ -62,7 +74,7 @@ if (shouldSync === shouldCheck) {
       }
       const canonicalContent = await readFile(path.join(canonicalRegistryDirectory, relativePath));
       const runtimeContent = await readFile(path.join(runtimeRegistryDirectory, relativePath));
-      if (!canonicalContent.equals(runtimeContent)) remainingMismatches.push(relativePath);
+      if (!registryContentsMatch(canonicalContent, runtimeContent)) remainingMismatches.push(relativePath);
     }
   }
 
@@ -77,4 +89,9 @@ if (shouldSync === shouldCheck) {
   } else {
     console.log(`Registry mirror matches canonical source (${canonicalFiles.length} files).`);
   }
+}
+
+const invokedScript = process.argv[1];
+if (invokedScript && path.resolve(invokedScript) === fileURLToPath(import.meta.url)) {
+  await runRegistryMirror(process.argv.slice(2));
 }

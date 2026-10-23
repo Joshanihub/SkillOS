@@ -23,8 +23,10 @@ const HEALTH_SERVICE_LABELS: Record<string, string> = {
   registry: "Skill registry",
   "skill-catalog": "Public skill catalog",
   redis: "Redis cache",
-  "mcp-runtime": "MCP runtime",
-  "mcp-runtime-auth-unverified": "MCP authenticated tool execution",
+  "mcp-runtime": "MCP runtime (unavailable or unconfigured)",
+  "mcp-runtime-auth-unverified": "MCP authenticated tool execution (unverified)",
+  "mcp-runtime-auth-failed": "MCP authentication (failed)",
+  "mcp-runtime-tool-failed": "MCP tool execution (failed)",
   "database-counts": "Database health metrics",
   "connector-fleet": "Connector fleet metrics",
 };
@@ -36,7 +38,7 @@ export function getHealthDegradationMessage(health: HealthSnapshot): string | nu
     .filter((label): label is string => Boolean(label));
 
   if (affectedServices.length === 0) return null;
-  return `${affectedServices.join(", ")} need attention.`;
+  return `Affected services: ${affectedServices.join(", ")}.`;
 }
 
 export function getHealthPollInterval(healthStatus: string | undefined): number {

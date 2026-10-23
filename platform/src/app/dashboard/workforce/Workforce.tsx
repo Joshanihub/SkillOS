@@ -26,7 +26,12 @@ import styles from "./Workforce.module.css";
 import type { OrgUsageStats } from "@/lib/aggregated-stats";
 import { getOrgUsageQueryKey, getOrgUsageQueryPolicy } from "@/lib/org-usage-query-policy";
 import { AGENT_EXECUTION_MAX_INPUT_CHARACTERS } from "@/lib/agent-execution-policy";
-import { isAgentExecutionPollable } from "@/lib/agent-execution-lifecycle";
+import {
+  canPauseAgentExecution,
+  canResumeAgentExecution,
+  canTerminateAgentExecution,
+  isAgentExecutionPollable,
+} from "@/lib/agent-execution-lifecycle";
 
 export interface OrgMember {
   id: string;
@@ -176,6 +181,8 @@ export function Workforce({
   const [agentTasks, setAgentTasks] = useState<Record<string, string>>({});
   const [externalProcessingConsent, setExternalProcessingConsent] = useState<Record<string, boolean>>({});
   const [expandedAgentId, setExpandedAgentId] = useState<string | null>(null);
+  const [confirmTerminateExecutionId, setConfirmTerminateExecutionId] = useState<string | null>(null);
+  const [pendingExecutionControlId, setPendingExecutionControlId] = useState<string | null>(null);
   const agentHistoryQuery = useQuery({
     queryKey: ["organization-agent-executions", currentUserId, activeOrgId || "none", expandedAgentId || "none"],
     enabled: Boolean(activeOrgId && expandedAgentId),
@@ -383,6 +390,56 @@ export function Workforce({
         setNotification({ type: "success", message: `Run ${payload.executionId} was queued with status ${payload.status}. Worker completion is not yet confirmed.` });
       } catch (error) {
         setNotification({ type: "error", message: error instanceof Error ? error.message : "The agent run was not queued." });
+      }
+    });
+  }
+
+  async function handleExecutionControl(execution: WorkforceExecution, action: "pause" | "resume" | "terminate") {
+    if (!activeOrg || !expandedAgentId) return;
+    setNotification(null);
+    setPendingExecutionControlId(execution.id);
+    startTransition(async () => {
+      try {
+        const response = await fetch(`/api/orgs/${encodeURIComponent(activeOrg.id)}/agents/${encodeURIComponent(expandedAgentId)}/executions/${encodeURIComponent(execution.id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action }),
+        });
+        const payload = await response.json().catch(() => null) as {
+          error?: string;
+          status?: string;
+          message?: string;
+          actionOutcome?: "applied" | "rejected" | "unknown" | "not_applied";
+          auditOutcomeRecorded?: boolean;
+          auditWarning?: string;
+        } | null;
+        if (payload?.actionOutcome === "unknown") {
+          payload.error = "Action outcome is unknown. Refresh execution status before retrying. " +
+            (payload.error ?? "Execution control is temporarily unavailable.");
+        }
+        if (!response.ok || !payload?.status) {
+          const auditNotice = payload?.auditOutcomeRecorded === false
+            ? " The request is recorded, but its outcome could not be written to the organization audit history."
+            : "";
+          setNotification({ type: "error", message: `${payload?.error ?? "Execution control was not applied."}${auditNotice}` });
+          return;
+        }
+        setConfirmTerminateExecutionId(null);
+        const [historyRefresh, rosterRefresh] = await Promise.all([agentHistoryQuery.refetch(), agentRosterQuery.refetch()]);
+        if (payload.auditOutcomeRecorded === false) {
+          setNotification({
+            type: "error",
+            message: `${payload.auditWarning ?? "Execution control was applied, but its audit outcome was not recorded."} Refresh the status before acting again.`,
+          });
+        } else if (historyRefresh.isError || rosterRefresh.isError) {
+          setNotification({ type: "error", message: `Request accepted with status ${payload.status}, but dashboard data could not be refreshed. Refresh workforce data before acting again.` });
+        } else {
+          setNotification({ type: "success", message: payload.message ?? `Execution status is ${payload.status}.` });
+        }
+      } catch (error) {
+        setNotification({ type: "error", message: error instanceof Error ? error.message : "Execution control was not applied." });
+      } finally {
+        setPendingExecutionControlId(null);
       }
     });
   }
@@ -869,6 +926,36 @@ export function Workforce({
                           <details key={execution.id}>
                             <summary>{execution.status === "pausing" ? "Pause requested; waiting for the current provider call" : execution.status === "terminating" ? "Termination requested; waiting for the current provider call" : execution.status} · {new Date(execution.startedAt).toLocaleString()}</summary>
                             {execution.pausedReason ? <p>{execution.pausedReason}</p> : null}
+                            {isOwnerOrAdmin && (canPauseAgentExecution(execution.status) || canResumeAgentExecution(execution.status) || canTerminateAgentExecution(execution.status)) ? (
+                              <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
+                                {canPauseAgentExecution(execution.status) ? (
+                                  <button type="button" className="btn btn--secondary btn--sm" onClick={() => void handleExecutionControl(execution, "pause")} disabled={isPending}>
+                                    Request pause
+                                  </button>
+                                ) : null}
+                                {canResumeAgentExecution(execution.status) ? (
+                                  <button type="button" className="btn btn--secondary btn--sm" onClick={() => void handleExecutionControl(execution, "resume")} disabled={isPending}>
+                                    Restart from original input
+                                  </button>
+                                ) : null}
+                                {canTerminateAgentExecution(execution.status) ? confirmTerminateExecutionId === execution.id ? (
+                                  <>
+                                    <span role="alert">{execution.status === "running" || execution.status === "pausing" ? "The current provider call may finish before termination." : "This execution cannot be resumed after termination."}</span>
+                                  <button type="button" className="btn btn--secondary btn--sm" onClick={() => void handleExecutionControl(execution, "terminate")} disabled={isPending}>
+                                      Confirm termination
+                                    </button>
+                                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirmTerminateExecutionId(null)} disabled={isPending}>
+                                      Keep execution
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirmTerminateExecutionId(execution.id)} disabled={isPending}>
+                                    Terminate
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : null}
+                            {pendingExecutionControlId === execution.id ? <p role="status">Updating execution status…</p> : null}
                             <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 280, overflow: "auto" }}>{JSON.stringify({ input: execution.input, output: execution.output, logs: execution.logs }, null, 2)}</pre>
                           </details>
                         )) : <p>No executions are recorded for this seat.</p>}

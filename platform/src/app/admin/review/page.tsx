@@ -28,7 +28,7 @@ export default async function AdminReviewPage(props: {
   let canonicalSkillMap: Record<string, string> = {};
 
   try {
-    const [pendingRows, reviewedRows, skills] = await Promise.all([
+    const [pendingRows, reviewedRows, sourceReleaseRows, skills] = await Promise.all([
       prisma.contribution.findMany({
         where: { status: { in: ["pending", "changes_requested"] } },
         orderBy: { createdAt: "desc" },
@@ -40,6 +40,12 @@ export default async function AdminReviewPage(props: {
         take: 10,
         include: { user: { select: { name: true, email: true, githubHandle: true } } },
       }),
+      prisma.contribution.findMany({
+        where: { status: "approved", skillId: null, sourceContent: { not: null } },
+        orderBy: { updatedAt: "desc" },
+        take: 100,
+        include: { user: { select: { name: true, email: true, githubHandle: true } } },
+      }),
       getAllSkills().catch(() => []),
     ]);
 
@@ -49,11 +55,28 @@ export default async function AdminReviewPage(props: {
       createdAt: c.createdAt.toISOString(),
       updatedAt: c.updatedAt.toISOString(),
     }));
+    const packagedNames = new Set(skills
+      .filter((skill) => /^(?:\.\.\/)*registry\/tier-[0-4]\//.test(skill.filePath.replace(/\\/g, "/")))
+      .map((skill) => skill.skillName.trim().toLowerCase().replace(/-/g, "_")));
+    const sourceReleaseCandidates = sourceReleaseRows
+      .filter((contribution) => packagedNames.has(contribution.skillName.trim().toLowerCase().replace(/-/g, "_")))
+      .map((c) => ({
+        ...c,
+        createdAt: c.createdAt.toISOString(),
+        updatedAt: c.updatedAt.toISOString(),
+        sourceReleasePending: true,
+      }));
     recentlyReviewed = reviewedRows.map((c) => ({
       ...c,
       createdAt: c.createdAt.toISOString(),
       updatedAt: c.updatedAt.toISOString(),
+      sourceReleasePending: false,
     }));
+    const recentIds = new Set(recentlyReviewed.map((contribution) => contribution.id));
+    recentlyReviewed = [
+      ...sourceReleaseCandidates.filter((contribution) => !recentIds.has(contribution.id)),
+      ...recentlyReviewed.map((contribution) => sourceReleaseCandidates.find((candidate) => candidate.id === contribution.id) ?? contribution),
+    ];
     canonicalSkillMap = Object.fromEntries(skills.map((s) => [s.skillName, s.content]));
   } catch {
     dataAvailable = false;

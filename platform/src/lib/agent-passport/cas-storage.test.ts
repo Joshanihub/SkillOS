@@ -91,6 +91,7 @@ test("cloud read failures stay distinguishable from a missing blob", async () =>
   resetCasCloudAdaptersForTesting();
   registerCasCloudAdapter("broken-read", {
     driverName: "BrokenRead",
+    async checkHealth() { throw new Error("remote timeout"); },
     async put() { return "broken://object"; },
     async get() { throw new Error("remote timeout"); },
     async has() { return false; },

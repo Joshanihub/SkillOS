@@ -115,9 +115,9 @@ export interface DeactivationConsensusResult {
   order: KillSwitchOrder;
 }
 
-// Development-only prototype state. It does not survive restarts or propagate
-// across serverless instances; production API routes are disabled until a
-// durable shared store and verified trustee signatures are integrated.
+// Development-only prototype state. These library helpers do not survive
+// restarts or propagate across serverless instances. Production API routes use
+// durable-kill-switch-store and do not consult this process-local Map.
 const activeOrders = new Map<string, KillSwitchOrder>();
 
 async function fingerprintRegisteredKey(publicKeyHex: string): Promise<string> {

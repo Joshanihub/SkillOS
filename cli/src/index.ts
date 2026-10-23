@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command } from "commander";
 import { spawn } from "child_process";
+import { readFileSync } from "node:fs";
 import path from "path";
 import chalk from "chalk";
 import { installMcpIntegration, testMcpHandshake, getClientTargets } from "./installer";
@@ -14,10 +15,17 @@ import { initCommand } from "./commands/init";
 import { displayEnhancedHelp, displayCommandExamples } from "./commands/help";
 
 const program = new Command();
+const cliPackageManifest = JSON.parse(
+  readFileSync(path.resolve(__dirname, "../package.json"), "utf8"),
+) as { version?: unknown };
+if (typeof cliPackageManifest.version !== "string" || !cliPackageManifest.version.trim()) {
+  throw new Error("The CLI package manifest must declare a version.");
+}
+
 program
   .name("skillos")
   .description("SkillOS Labs Inc Command Line Interface & Automated MCP Connector")
-  .version("1.3.3")
+  .version(cliPackageManifest.version)
   .configureHelp({
     subcommandTerm: (cmd) => chalk.cyan(cmd.name()),
   })
@@ -106,7 +114,7 @@ program
 /* ── validate ── */
 program
   .command("validate <path>")
-  .description("Validate a local SDS YAML or Markdown file against the SDS v1.1 schema and admission tests")
+  .description("Check a local SDS YAML or Markdown file against the canonical component, metadata, and tier rules")
   .option("-s, --strict", "Fail on warnings in addition to errors", false)
   .option("--json", "Output results as JSON", false)
   .action(async (filePath, opts) => {
@@ -252,6 +260,10 @@ export { createMcpSession, executeMcpTool, McpSession } from "./mcp-client";
 
 // Global error handler for better error messages
 program.exitOverride((err) => {
+  if (err.code === "commander.version" || err.code === "commander.helpDisplayed") {
+    process.exit(err.exitCode);
+  }
+
   if (err.code === "commander.unknownCommand") {
     const suggested = program.commands
       .map((cmd) => cmd.name())

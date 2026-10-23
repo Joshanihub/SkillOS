@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
+import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { X, Sparkle } from '@phosphor-icons/react';
@@ -188,9 +189,9 @@ export function UpdatesTooltip({ section, show, onClose }: UpdatesTooltipProps) 
         </div>
 
         <div className={styles.footer}>
-          <a href="/changelog" className={styles.viewAllLink}>
+          <Link href="/changelog" className={styles.viewAllLink}>
             See full release →
-          </a>
+          </Link>
           <button
             type="button"
             onClick={handleMarkRead}

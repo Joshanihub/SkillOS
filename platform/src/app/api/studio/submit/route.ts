@@ -5,11 +5,15 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { validateStudioSdsComponents } from "@/lib/sds-submission-validation";
+import { buildStudioSdsArtifact } from "@/lib/sds-submission-validation";
+import { validateSdsArtifact } from "@/lib/sds-artifact-validation";
+import { inspectExternalSkillForAdmission } from "@/lib/security/external-skill-admission";
 
 const componentValue = z.string().trim().min(1).max(40_000);
+const MAX_STUDIO_ARTIFACT_BYTES = 100_000;
 const submitDraftSchema = z.object({
   sessionId: z.string().trim().min(1).max(128),
   skillName: z.string().trim().regex(/^[a-z][a-z0-9_]{1,62}$/),
@@ -33,6 +37,11 @@ const submitDraftSchema = z.object({
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
   return NextResponse.json({ error, code }, { status });
+}
+
+function stringList(candidate: unknown): string[] {
+  if (!Array.isArray(candidate)) return [];
+  return candidate.filter((entry): entry is string => typeof entry === "string").slice(0, 50);
 }
 
 export async function POST(req: NextRequest) {
@@ -64,12 +73,24 @@ export async function POST(req: NextRequest) {
     );
   }
   const { sessionId, skillName, displayName, components } = parsedBody.data;
-  const sdsReport = validateStudioSdsComponents(components);
-  if (!sdsReport.valid) {
+  const artifactBuild = buildStudioSdsArtifact({ skillName, displayName, ...components });
+  if (!artifactBuild.artifact || !artifactBuild.metadata || !artifactBuild.report.valid) {
     return NextResponse.json({
-      error: "Each of the 13 draft components must contain substantive text, not an empty or placeholder value.",
-      code: "SDS_DRAFT_INCOMPLETE",
-      validationReport: sdsReport,
+      error: "The Studio draft must have valid matching metadata and all thirteen substantive SDS components.",
+      code: "SDS_ARTIFACT_INVALID",
+      validationReport: artifactBuild.report,
+    }, { status: 422 });
+  }
+  const artifact = artifactBuild.artifact;
+  if (Buffer.byteLength(artifact, "utf8") > MAX_STUDIO_ARTIFACT_BYTES) {
+    return errorResponse(413, `The composed SDS artifact must be ${MAX_STUDIO_ARTIFACT_BYTES.toLocaleString("en-US")} bytes or smaller.`, "ARTIFACT_TOO_LARGE");
+  }
+  const artifactValidation = validateSdsArtifact(artifact);
+  if (!artifactValidation.valid) {
+    return NextResponse.json({
+      error: "The composed SDS artifact did not pass the configured structural and static checks.",
+      code: "SDS_STATIC_CHECKS_FAILED",
+      validationReport: artifactValidation,
     }, { status: 422 });
   }
 
@@ -78,6 +99,37 @@ export async function POST(req: NextRequest) {
   if (!recording || recording.userId !== session.user.id) {
     return errorResponse(404, "Recording not found", "NOT_FOUND");
   }
+
+  const requestId = randomUUID();
+  let admissionReport: Awaited<ReturnType<typeof inspectExternalSkillForAdmission>>;
+  try {
+    admissionReport = await inspectExternalSkillForAdmission({
+      skillName: artifactBuild.metadata.skillName,
+      version: artifactBuild.metadata.version,
+      tier: artifactBuild.metadata.tier,
+      content: artifact,
+      declaredTools: stringList(artifactBuild.frontmatter?.tools),
+    });
+  } catch (error) {
+    console.error("[api/studio/submit] admission screening unavailable", {
+      requestId,
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return errorResponse(503, "Automated admission screening is unavailable. The draft was not submitted; retry after the screening service recovers.", "ADMISSION_SCREENING_UNAVAILABLE");
+  }
+  if (admissionReport.decision === "block") {
+    return NextResponse.json({
+      error: "The draft was blocked by configured automated admission checks. It was not added to the review queue.",
+      code: "ADMISSION_BLOCKED",
+      requestId,
+      securityReport: {
+        findings: admissionReport.staticFindings,
+        behavioralIntegrity: admissionReport.behavioralIntegrity,
+        warnings: admissionReport.warnings,
+      },
+    }, { status: 422 });
+  }
+  const artifactSha256 = admissionReport.artifactSha256;
 
   // The recording, draft, contribution, and audit event commit together. A
   // partial write must not leave a recording marked pending without a review item.
@@ -99,7 +151,10 @@ export async function POST(req: NextRequest) {
 
   const contributionData = {
     skillName,
-    description: `Studio submission: ${displayName}. Recorded via Skill Studio guided interview. Awaiting human review and SDS validation.`,
+    description: `Studio submission: ${displayName} (v${artifactBuild.metadata.version}, Tier ${artifactBuild.metadata.tier}, ${artifactBuild.metadata.domain}). Automated structural and admission checks passed; human semantic and security review remains required.`,
+    sourceContent: artifact,
+    artifactSha256,
+    securityReport: JSON.stringify(admissionReport),
   };
   let contribution: Awaited<ReturnType<typeof prisma.contribution.create>> | null = null;
   try {
@@ -166,10 +221,18 @@ export async function POST(req: NextRequest) {
     recordingId:    sessionId,
     status: "pending_review",
     validationReport: {
-      ...sdsReport,
-      validationLevel: "substantive_structure_only",
+      ...artifactValidation,
+      validationLevel: "structural_and_configured_static_checks",
       publicationApproved: false,
+      semanticQualityReviewed: false,
     },
-    message: `${displayName} draft passed the non-placeholder presence check and is pending human SDS and security review. It is not published or approved.`,
+    securityReport: {
+      artifactSha256,
+      trustState: admissionReport.trustState,
+      findings: admissionReport.staticFindings,
+      behavioralIntegrity: admissionReport.behavioralIntegrity,
+      warnings: admissionReport.warnings,
+    },
+    message: `${displayName} is stored as an immutable untrusted artifact and queued for human review. It is not approved, published, or executable.`,
   });
 }

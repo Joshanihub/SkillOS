@@ -14,7 +14,7 @@
  * tab interactions without a full round-trip. No DB or auth needed.
  */
 
-import React, { useState, useCallback, useRef, useEffect } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import {
   Terminal,
@@ -35,14 +35,11 @@ import {
   Wrench,
   Star,
   CaretRight,
-  GitMerge,
-  NotionLogo,
-  Kanban,
-  SlackLogo,
-  CheckSquareOffset,
-  GoogleDriveLogo,
 } from "@phosphor-icons/react";
 import styles from "./GettingStarted.module.css";
+import { parsePublicSkillCatalogResponse } from "@/lib/public-skill-catalog";
+import { parsePublicConnectorCatalogResponse } from "@/lib/public-connector-catalog";
+import { useApiCatalog } from "@/hooks/use-api-catalog";
 
 /* ── Types ────────────────────────────────────────────────────────────────── */
 
@@ -238,7 +235,7 @@ function ChapterInstall({ onDone }: { onDone: () => void }) {
       <p className={styles.stepDesc} style={{ marginBottom: "var(--space-6)" }}>
         SkillOS Labs Inc ships as a single npm package. You need Node.js ≥ 18 and npm.
         One command installs the CLI and makes{" "}
-        <code className={styles.inlineCode}>SkillOS Labs Inc</code> available globally.
+        <code className={styles.inlineCode}>skillos</code> available globally.
       </p>
 
       <TerminalBlock
@@ -247,19 +244,16 @@ function ChapterInstall({ onDone }: { onDone: () => void }) {
         lines={[
           { type: "comment", text: "Install globally" },
           { type: "cmd", text: "npm install -g skillos-cli" },
-          { type: "output", text: "" },
-          { type: "output", text: "added 1 package in 3s" },
-          { type: "success", text: "skillos-cli installed" },
+          { type: "comment", text: "npm prints installation details for your environment" },
         ]}
       />
 
       <TerminalBlock
         label="shell"
-        copyText="SkillOS Labs Inc --version"
+        copyText="skillos --version"
         lines={[
-          { type: "comment", text: "Verify" },
-          { type: "cmd", text: "SkillOS Labs Inc --version" },
-          { type: "output", text: "1.2.0" },
+          { type: "comment", text: "Prints the version of the installed CLI package" },
+          { type: "cmd", text: "skillos --version" },
         ]}
       />
 
@@ -318,50 +312,10 @@ function ChapterInstall({ onDone }: { onDone: () => void }) {
 
 /* ── Chapter 2 — Registry ─────────────────────────────────────────────────── */
 
-const REGISTRY_SKILLS = [
-  {
-    slug: "senior-rails-engineer",
-    name: "Senior Rails Engineer",
-    tier: 2,
-    vertical: "Software Engineering",
-    desc: "Full Rails 7 expertise — generators, Hotwire, ActionCable, and deployment.",
-  },
-  {
-    slug: "medical-triage-nurse",
-    name: "Medical Triage Nurse",
-    tier: 1,
-    vertical: "Healthcare",
-    desc: "Structured clinical reasoning for patient prioritisation workflows.",
-  },
-  {
-    slug: "fintech-compliance",
-    name: "Fintech Compliance Analyst",
-    tier: 3,
-    vertical: "Fintech",
-    desc: "AML, KYC, GDPR, and PSD2 policy analysis with traceable citations.",
-  },
-  {
-    slug: "ui-design-critic",
-    name: "UI Design Critic",
-    tier: 2,
-    vertical: "Design",
-    desc: "Heuristic evaluation, accessibility audits, and design system review.",
-  },
-  {
-    slug: "devops-sre",
-    name: "DevOps / SRE",
-    tier: 3,
-    vertical: "Software Engineering",
-    desc: "Incident response playbooks, runbooks, and reliability engineering.",
-  },
-  {
-    slug: "legal-contract",
-    name: "Contract Analyst",
-    tier: 1,
-    vertical: "Legal",
-    desc: "Clause extraction, risk scoring, and jurisdiction-aware summarisation.",
-  },
-];
+const CLI_SKILL_SAMPLE_LIMIT = 3;
+const CLI_SKILL_NAME_COLUMN_WIDTH = 26;
+const CONNECTOR_SAMPLE_LIMIT = 3;
+const CLI_CONNECTOR_NAME_COLUMN_WIDTH = 20;
 
 const TIER_COLORS: Record<number, string> = {
   0: "#F59E0B",
@@ -381,11 +335,53 @@ const TIER_NAMES: Record<number, string> = {
 
 function ChapterRegistry({ onDone }: { onDone: () => void }) {
   const [query, setQuery] = useState("");
-  const filtered = REGISTRY_SKILLS.filter(
+  const { state: catalogState, retry } = useApiCatalog({
+    endpoint: "/api/skills",
+    catalogName: "public skill catalog",
+    credentials: "omit",
+    parse: parsePublicSkillCatalogResponse,
+  });
+
+  const skills = catalogState.status === "loaded" ? catalogState.items : [];
+  const normalizedQuery = query.trim().toLowerCase();
+  const filtered = skills.filter(
     (s) =>
-      s.name.toLowerCase().includes(query.toLowerCase()) ||
-      s.vertical.toLowerCase().includes(query.toLowerCase())
+      s.name.toLowerCase().includes(normalizedQuery) ||
+      s.slug.toLowerCase().includes(normalizedQuery) ||
+      s.vertical.toLowerCase().includes(normalizedQuery)
   );
+
+  const terminalLines: TermLine[] = [
+    { type: "cmd", text: "skillos list" },
+    { type: "output", text: "Fetching skills from the public registry …" },
+    { type: "output", text: "" },
+  ];
+
+  if (catalogState.status === "loading") {
+    terminalLines.push({ type: "comment", text: "Loading the current public catalog…" });
+  } else if (catalogState.status === "error") {
+    terminalLines.push({ type: "output", text: "Unable to load the current registry response." });
+  } else if (skills.length === 0) {
+    terminalLines.push({ type: "output", text: "⚠️  No skills found matching filter criteria." });
+  } else {
+    terminalLines.push({
+      type: "success",
+      text: `Loaded ${skills.length} skills from the public registry`,
+    });
+    for (const skill of skills.slice(0, CLI_SKILL_SAMPLE_LIMIT)) {
+      terminalLines.push({
+        type: "output",
+        text: `  ${skill.slug.padEnd(CLI_SKILL_NAME_COLUMN_WIDTH)} tier:${skill.tier}  ${skill.vertical}`,
+      });
+    }
+    if (skills.length > CLI_SKILL_SAMPLE_LIMIT) {
+      terminalLines.push({
+        type: "output",
+        text: `  … ${skills.length - CLI_SKILL_SAMPLE_LIMIT} more skills`,
+      });
+    }
+    terminalLines.push({ type: "success", text: `✓ ${skills.length} skills available` });
+  }
 
   return (
     <>
@@ -393,32 +389,51 @@ function ChapterRegistry({ onDone }: { onDone: () => void }) {
         className={styles.stepDesc}
         style={{ marginBottom: "var(--space-6)" }}
       >
-        The SkillOS Labs Inc Registry is public. You can browse, search, and preview any
-        skill without an account. Use the CLI or the web UI below.
+        This chapter shows the current public skill list used by <code className={styles.inlineCode}>skillos list</code>.
+        Search the returned entries or open one to see its registry details.
       </p>
 
       <TerminalBlock
-        label="shell"
+        label="current public registry snapshot"
         copyText="skillos list"
-        lines={[
-          { type: "cmd", text: "skillos list" },
-          { type: "output", text: "Fetching registry from founderskillos.xyz …" },
-          { type: "output", text: "" },
-          { type: "output", text: "  senior-rails-engineer    tier:2  Software Engineering" },
-          { type: "output", text: "  medical-triage-nurse     tier:1  Healthcare" },
-          { type: "output", text: "  fintech-compliance       tier:3  Fintech" },
-          { type: "output", text: "  … 51 more skills" },
-          { type: "output", text: "" },
-          { type: "success", text: "54 skills available" },
-        ]}
+        lines={terminalLines}
       />
 
       <p
         className={styles.stepDesc}
         style={{ marginBottom: "var(--space-4)" }}
       >
-        Or search interactively below — this mirrors the live registry:
+        Search the loaded public registry snapshot:
       </p>
+
+      {catalogState.status === "loading" && (
+        <p role="status" aria-live="polite" className={styles.stepDesc}>
+          Loading public skills…
+        </p>
+      )}
+
+      {catalogState.status === "error" && (
+        <div role="alert" className={styles.callout} style={{ marginBottom: "var(--space-4)" }}>
+          <Warning size={18} weight="duotone" />
+          <div>
+            <p>{catalogState.message}</p>
+            <button
+              type="button"
+              className={styles.ctaSecondary}
+              onClick={retry}
+              style={{ marginTop: "var(--space-2)" }}
+            >
+              Retry loading skills
+            </button>
+          </div>
+        </div>
+      )}
+
+      {catalogState.status === "loaded" && skills.length > 0 && (
+        <p className={styles.stepDesc} aria-live="polite">
+          Showing {filtered.length} of {skills.length} public skills.
+        </p>
+      )}
 
       {/* Interactive search */}
       <div
@@ -474,7 +489,15 @@ function ChapterRegistry({ onDone }: { onDone: () => void }) {
           marginBottom: "var(--space-6)",
         }}
       >
-        {filtered.length === 0 ? (
+        {catalogState.status === "loading" || catalogState.status === "error" ? null : skills.length === 0 ? (
+          <p
+            role="status"
+            className={styles.stepDesc}
+            style={{ gridColumn: "1/-1", textAlign: "center", padding: "var(--space-8) 0" }}
+          >
+            No public skills are currently available in this environment.
+          </p>
+        ) : filtered.length === 0 ? (
           <p
             style={{
               gridColumn: "1/-1",
@@ -490,7 +513,7 @@ function ChapterRegistry({ onDone }: { onDone: () => void }) {
           filtered.map((skill) => (
             <Link
               key={skill.slug}
-              href={`/skills/${skill.slug}`}
+              href={`/skills/${encodeURIComponent(skill.slug)}`}
               className={styles.featureCard}
               style={{ display: "block", textDecoration: "none" }}
             >
@@ -528,7 +551,7 @@ function ChapterRegistry({ onDone }: { onDone: () => void }) {
               >
                 {skill.vertical}
               </div>
-              <div className={styles.featureCardDesc}>{skill.desc}</div>
+              <div className={styles.featureCardDesc}>Open registry details <ArrowRight size={12} /></div>
             </Link>
           ))
         )}
@@ -647,26 +670,18 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
 
       {/* Auto-install path */}
       <TerminalBlock
-        label="shell"
+        label="run in your terminal"
         copyText="skillos install"
         lines={[
-          { type: "comment", text: "One command — auto-detects Claude, Antigravity, Cursor, Zed, Windsurf" },
+          { type: "comment", text: "Run this on the device where your AI client is installed" },
           { type: "cmd", text: "skillos install" },
-          { type: "output", text: "" },
-          { type: "output", text: "  Detected: Claude Desktop, Antigravity, Cursor" },
-          { type: "output", text: "  Writing MCP config…" },
-          { type: "output", text: "" },
-          { type: "success", text: "Installed for Claude Desktop" },
-          { type: "success", text: "Installed for Antigravity" },
-          { type: "success", text: "Installed for Cursor" },
-          { type: "output", text: "" },
-          { type: "output", text: "  Restart your AI client to load SkillOS Labs Inc tools." },
         ]}
       />
 
       <Callout type="info">
-        Prefer manual config? Select your client below and paste the JSON
-        directly into your config file.
+        This page does not detect or configure software on your device. The CLI prints the clients it finds
+        and reports each configuration update. Prefer manual setup? Select your client below and paste the JSON
+        into its config file.
       </Callout>
 
       {/* Tab selector */}
@@ -713,7 +728,7 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
           },
           {
             title: "Try a skill",
-            desc: 'Ask: "Activate the senior-rails-engineer skill" or invoke @skillos in your IDE.',
+            desc: 'Ask: "Activate a skill from the registry" or invoke @skillos in your IDE.',
           },
         ].map((s, i) => (
           <div key={i} className={styles.step}>
@@ -740,56 +755,88 @@ function ChapterActivate({ onDone }: { onDone: () => void }) {
 
 /* ── Chapter 4 — Connectors ───────────────────────────────────────────────── */
 
-const CONNECTORS: Array<{ name: string; icon: React.ReactNode; scope: string; use: string }> = [
-  {
-    name: "GitHub",
-    icon: <GitMerge size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
-    scope: "repo, issues, pull requests",
-    use: "Code review, PR summaries, issue triage",
-  },
-  {
-    name: "Notion",
-    icon: <NotionLogo size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
-    scope: "pages, databases",
-    use: "Knowledge search, page drafting, database queries",
-  },
-  {
-    name: "Jira",
-    icon: <Kanban size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
-    scope: "projects, issues, sprints",
-    use: "Sprint planning, ticket creation, velocity tracking",
-  },
-  {
-    name: "Slack",
-    icon: <SlackLogo size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
-    scope: "channels, messages (read)",
-    use: "Thread summarisation, decision archaeology",
-  },
-  {
-    name: "Linear",
-    icon: <CheckSquareOffset size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
-    scope: "issues, teams, cycles",
-    use: "Issue management, roadmap queries",
-  },
-  {
-    name: "Google Drive",
-    icon: <GoogleDriveLogo size={28} weight="duotone" style={{ color: "var(--accent)" }} />,
-    scope: "files, sheets (read/write)",
-    use: "Document retrieval, spreadsheet analysis",
-  },
-];
-
 function ChapterConnectors({ onDone }: { onDone: () => void }) {
+  const { state: connectorState, retry } = useApiCatalog({
+    endpoint: "/api/connectors",
+    catalogName: "connector catalog",
+    credentials: "same-origin",
+    parse: parsePublicConnectorCatalogResponse,
+  });
+  const connectors = connectorState.status === "loaded" ? connectorState.items : [];
+  const terminalLines: TermLine[] = [
+    { type: "cmd", text: "skillos connectors list" },
+    { type: "output", text: "Fetching the live connector catalog …" },
+    { type: "output", text: "" },
+  ];
+
+  if (connectorState.status === "loading") {
+    terminalLines.push({ type: "comment", text: "Loading current connector metadata and account state…" });
+  } else if (connectorState.status === "error") {
+    terminalLines.push({ type: "output", text: "Unable to load the current connector response." });
+  } else if (connectors.length === 0) {
+    terminalLines.push({ type: "output", text: "No connectors are listed by this environment." });
+  } else {
+    terminalLines.push({
+      type: "success",
+      text: `Loaded ${connectors.length} connectors from the live platform catalog`,
+    });
+    for (const connector of connectors.slice(0, CONNECTOR_SAMPLE_LIMIT)) {
+      const connectionLabel = connector.connectionStatus === "connected"
+        ? "connected"
+        : connector.connectionStatus === "not_connected"
+          ? "not connected"
+          : "status unknown";
+      terminalLines.push({
+        type: "output",
+        text: `  ${connector.slug.padEnd(CLI_CONNECTOR_NAME_COLUMN_WIDTH)} ${connectionLabel}  (${connector.category})`,
+      });
+    }
+    if (connectors.length > CONNECTOR_SAMPLE_LIMIT) {
+      terminalLines.push({
+        type: "output",
+        text: `  … ${connectors.length - CONNECTOR_SAMPLE_LIMIT} more connectors`,
+      });
+    }
+  }
+
+  const exampleConnector = connectors.find(
+    (connector) => connector.status === "active" && connector.authType.toLowerCase() !== "oauth2",
+  );
+
   return (
     <>
       <p
         className={styles.stepDesc}
         style={{ marginBottom: "var(--space-6)" }}
       >
-        Connectors give skills access to your real-world data sources. They use
-        OAuth 2.0 — SkillOS Labs Inc never stores your credentials. Authorization is
-        scoped to exactly what each skill needs.
+        Connectors give skills access to external data sources. The list and connection state below come
+        from the current platform catalog and your signed-in account, when available.
       </p>
+
+      <TerminalBlock label="live connector catalog" copyText="skillos connectors list" lines={terminalLines} />
+
+      {connectorState.status === "loading" && (
+        <p role="status" aria-live="polite" className={styles.stepDesc}>
+          Loading connector catalog…
+        </p>
+      )}
+
+      {connectorState.status === "error" && (
+        <div role="alert" className={styles.callout} style={{ marginBottom: "var(--space-4)" }}>
+          <Warning size={18} weight="duotone" />
+          <div>
+            <p>{connectorState.message}</p>
+            <button
+              type="button"
+              className={styles.ctaSecondary}
+              onClick={retry}
+              style={{ marginTop: "var(--space-2)" }}
+            >
+              Retry loading connectors
+            </button>
+          </div>
+        </div>
+      )}
 
       <div
         style={{
@@ -799,10 +846,14 @@ function ChapterConnectors({ onDone }: { onDone: () => void }) {
           marginBottom: "var(--space-6)",
         }}
       >
-        {CONNECTORS.map((c) => (
+        {connectorState.status === "loading" || connectorState.status === "error" ? null : connectors.length === 0 ? (
+          <p role="status" className={styles.stepDesc} style={{ gridColumn: "1/-1", textAlign: "center" }}>
+            No connectors are currently listed in this environment.
+          </p>
+        ) : connectors.map((connector) => (
           <Link
-            key={c.name}
-            href="/connectors"
+            key={connector.slug}
+            href={`/connectors#connector-${encodeURIComponent(connector.slug)}`}
             className={styles.featureCard}
             style={{ display: "block", textDecoration: "none" }}
           >
@@ -813,9 +864,9 @@ function ChapterConnectors({ onDone }: { onDone: () => void }) {
                 lineHeight: 1,
               }}
             >
-              {c.icon}
+              <Plug size={28} weight="duotone" style={{ color: "var(--accent)" }} />
             </div>
-            <div className={styles.featureCardTitle}>{c.name}</div>
+            <div className={styles.featureCardTitle}>{connector.name}</div>
             <div
               style={{
                 fontSize: "var(--text-xs)",
@@ -823,41 +874,45 @@ function ChapterConnectors({ onDone }: { onDone: () => void }) {
                 marginBottom: "var(--space-2)",
               }}
             >
-              Scope: {c.scope}
+              {connector.oauthScopes ? `Scopes: ${connector.oauthScopes}` : `Auth type: ${connector.authType}`}
             </div>
-            <div className={styles.featureCardDesc}>{c.use}</div>
+            <div className={styles.featureCardDesc}>
+              {connector.description || "Open connector settings to review configuration details."}
+              <br />
+              Category: {connector.category} · Region: {connector.region}
+              <br />
+              Availability: {connector.status.replace(/_/g, " ")} · Connection: {connector.connectionStatus.replace(/_/g, " ")}
+            </div>
           </Link>
         ))}
       </div>
 
-      <Callout type="warn">
-        Connector access tokens are stored encrypted per-user in the SkillOS Labs Inc
-        vault. They are never written to your local filesystem or sent to any
-        third party other than the connector&apos;s own API.
+      <Callout type="info">
+        When credential storage is configured, SkillOS encrypts saved connector secrets before persisting them.
+        A saved credential is not proof that the provider accepted it. The CLI&apos;s test command reports whether
+        a provider check ran or only a format check was possible.
       </Callout>
 
-      <TerminalBlock
-        label="shell"
-        copyText="skillos connectors list"
-        lines={[
-          { type: "cmd", text: "skillos connectors list" },
-          { type: "output", text: "" },
-          { type: "output", text: "  github      ● connected  (repo, issues)" },
-          { type: "output", text: "  notion      ○ not connected" },
-          { type: "output", text: "  jira        ○ not connected" },
-        ]}
-      />
-
-      <TerminalBlock
-        label="shell"
-        copyText="skillos connectors connect notion"
-        lines={[
-          { type: "cmd", text: "skillos connectors connect notion" },
-          { type: "output", text: "  Opening browser for OAuth …" },
-          { type: "output", text: "  Waiting for authorization …" },
-          { type: "success", text: "Notion connected — scope: pages, databases" },
-        ]}
-      />
+      {exampleConnector && (
+        <>
+          <TerminalBlock
+            label="CLI account setup"
+            copyText={`skillos connectors connect ${exampleConnector.slug}`}
+            lines={[
+              { type: "cmd", text: `skillos connectors connect ${exampleConnector.slug}` },
+              { type: "comment", text: "Prints the account setup link; it does not store or test a credential." },
+            ]}
+          />
+          <TerminalBlock
+            label="CLI credential test"
+            copyText={`skillos connectors test ${exampleConnector.slug}`}
+            lines={[
+              { type: "cmd", text: `skillos connectors test ${exampleConnector.slug}` },
+              { type: "comment", text: "Requires a saved credential and full-scope API key; output identifies the verification level." },
+            ]}
+          />
+        </>
+      )}
 
       <button
         className={styles.ctaPrimary}
@@ -881,8 +936,9 @@ function ChapterStudio({ onDone }: { onDone: () => void }) {
         style={{ marginBottom: "var(--space-6)" }}
       >
         Skill Studio is the browser-based authoring environment. Skills are
-        described in the Skill Definition Schema (SDS) — a structured YAML
-        format that encodes tier, tools, prompt templates, and admission tests.
+        described in the Skill Definition Standard (SDS). The CLI checks the
+        local file structure, required metadata, component content, declared
+        tier boundaries, and configured risk signatures before submission.
       </p>
 
       <div className={styles.steps} style={{ marginBottom: "var(--space-8)" }}>
@@ -901,11 +957,11 @@ function ChapterStudio({ onDone }: { onDone: () => void }) {
           },
           {
             title: "Run validation",
-            desc: 'Hit "Validate". The SDS validator checks schema, admission tests, and tier compliance.',
+            desc: 'Run `skillos validate <file>`. It checks YAML/frontmatter syntax, required metadata, the 13 SDS components, declared-tool tier rules, and known risk signatures. It does not run model-behavior tests or certify safety.',
           },
           {
             title: "Submit for review",
-            desc: "Governance picks it up. You&apos;ll receive feedback within 48 h. Approved skills go live immediately.",
+            desc: "Submissions enter the human review queue. Review status and notes are recorded; publication depends on the artifact type and the completed review path.",
           },
         ].map((s, i) => (
           <div key={i} className={styles.step}>
@@ -922,14 +978,9 @@ function ChapterStudio({ onDone }: { onDone: () => void }) {
         label="shell — CLI alternative"
         copyText="skillos validate my-skill.sds.yml"
         lines={[
-          { type: "comment", text: "Validate a local SDS file before submitting" },
+          { type: "comment", text: "Run local structural and static checks; the report is generated from this file" },
           { type: "cmd", text: "skillos validate my-skill.sds.yml" },
-          { type: "output", text: "" },
-          { type: "output", text: "  ✓ schema valid" },
-          { type: "output", text: "  ✓ tier requirements satisfied" },
-          { type: "output", text: "  ✓ all 3 admission tests passed" },
-          { type: "output", text: "" },
-          { type: "success", text: "Skill is ready to submit" },
+          { type: "comment", text: "Use --json for a machine-readable report. Passing local checks is not publication approval." },
         ]}
       />
 
@@ -943,7 +994,7 @@ function ChapterStudio({ onDone }: { onDone: () => void }) {
           {
             icon: <Wrench size={18} />,
             title: "SDS Validator",
-            desc: "Schema + semantic validation catches errors before submission.",
+            desc: "Local structure and declared-tier checks catch missing, duplicate, hollow, or invalid fields. Human review remains required.",
           },
           {
             icon: <Star size={18} />,
@@ -952,8 +1003,8 @@ function ChapterStudio({ onDone }: { onDone: () => void }) {
           },
           {
             icon: <Globe size={18} />,
-            title: "Instant publish",
-            desc: "Approved skills appear in the registry within minutes — no redeploy needed.",
+            title: "Instant publish for eligible submissions",
+            desc: "After human approval, eligible new database-backed skills appear in the registry without a redeploy. Updates to packaged registry skills still require a reviewed source change and deployment.",
           },
         ].map((f) => (
           <div key={f.title} className={styles.featureCard}>

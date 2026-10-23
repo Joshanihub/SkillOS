@@ -102,3 +102,34 @@ test("S3 listing caps pagination and does not return a partial success", async (
   await assert.rejects(() => adapter.list(), (error: unknown) => error instanceof CasCloudAdapterError && /bounded limit/.test(error.message));
   assert.equal(adapter.requests.length, 10);
 });
+
+test("CAS health probe makes one non-mutating ListObjectsV2 request bounded to one key", async () => {
+  const adapter = new ScriptedS3CasAdapter([
+    listResponse("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>"),
+  ]);
+
+  await adapter.checkHealth();
+
+  assert.equal(adapter.requests.length, 1);
+  assert.equal(adapter.requests[0]?.["list-type"], "2");
+  assert.equal(adapter.requests[0]?.["max-keys"], "1");
+  assert.equal(adapter.requests[0]?.prefix, "cas/");
+});
+
+test("CAS health probe fails closed when the provider denies access", async () => {
+  const adapter = new ScriptedS3CasAdapter([listResponse("", 403)]);
+
+  await assert.rejects(
+    () => adapter.checkHealth(),
+    (error: unknown) => error instanceof CasCloudAdapterError && /HEALTH.*HTTP 403/.test(error.message),
+  );
+});
+
+test("CAS health probe rejects malformed provider responses", async () => {
+  const adapter = new ScriptedS3CasAdapter([listResponse("<ListBucketResult></ListBucketResult>")]);
+
+  await assert.rejects(
+    () => adapter.checkHealth(),
+    (error: unknown) => error instanceof CasCloudAdapterError && /HEALTH.*IsTruncated/.test(error.message),
+  );
+});

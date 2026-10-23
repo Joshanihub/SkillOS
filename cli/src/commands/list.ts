@@ -23,6 +23,63 @@ export interface SkillListItem {
   status?: string;
 }
 
+const MIN_SKILL_TIER = 0;
+const MAX_SKILL_TIER = 4;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function firstNonEmptyString(...values: unknown[]): string | null {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+
+  return null;
+}
+
+/** Normalize both the platform API fields and the CLI's historical field aliases. */
+export function normalizeSkillListResponse(payload: unknown): SkillListItem[] {
+  const records = Array.isArray(payload)
+    ? payload
+    : isRecord(payload) && Array.isArray(payload.skills)
+      ? payload.skills
+      : null;
+
+  if (!records) {
+    throw new Error("Registry returned an unsupported skill list response.");
+  }
+
+  return records.map((record, index) => {
+    if (!isRecord(record)) {
+      throw new Error(`Registry skill at index ${index} is invalid.`);
+    }
+
+    const slug = firstNonEmptyString(record.slug, record.skillName);
+    const name = firstNonEmptyString(record.name, record.displayName, slug);
+    const vertical = firstNonEmptyString(record.vertical, record.domain) ?? "Cross-vertical";
+    const tier = record.tier;
+
+    if (!slug || !name) {
+      throw new Error(`Registry skill at index ${index} is missing its name or slug.`);
+    }
+
+    if (
+      typeof tier !== "number"
+      || !Number.isInteger(tier)
+      || tier < MIN_SKILL_TIER
+      || tier > MAX_SKILL_TIER
+    ) {
+      throw new Error(`Registry skill at index ${index} has an invalid tier.`);
+    }
+
+    const status = firstNonEmptyString(record.status);
+    return status
+      ? { slug, name, tier, vertical, status }
+      : { slug, name, tier, vertical };
+  });
+}
+
 const DEFAULT_REGISTRY_URL = process.env.SKILLOS_REGISTRY_URL || "https://founderskillos.xyz";
 
 function findLocalRegistryDir(): string | null {
@@ -92,20 +149,28 @@ export async function listSkillsCommand(opts: ListOptions): Promise<void> {
 
   const spinner = ora("Fetching skills from registry...").start();
 
+  let remoteResponse: Response | null = null;
   try {
-    const res = await fetch(`${registryUrl}/api/skills`, {
+    remoteResponse = await fetch(`${registryUrl}/api/skills`, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(4000),
     });
-
-    if (res.ok) {
-      const data = await res.json();
-      skills = Array.isArray(data) ? data : data.skills || [];
-      spinner.succeed(`Loaded ${skills.length} skills from ${registryUrl}`);
-    } else {
-      throw new Error(`HTTP ${res.status}`);
-    }
   } catch {
+    // A transport failure can use the packaged local registry fallback.
+  }
+
+  if (remoteResponse?.ok) {
+    try {
+      const payload: unknown = await remoteResponse.json();
+      skills = normalizeSkillListResponse(payload);
+    } catch {
+      spinner.fail("Registry returned an invalid skill list");
+      console.error(chalk.red("\n❌ The registry response could not be read."));
+      console.error(chalk.gray("Update the CLI or retry after the registry is available.\n"));
+      process.exit(1);
+    }
+    spinner.succeed(`Loaded ${skills.length} skills from ${registryUrl}`);
+  } else {
     // Fallback to local registry directory if available
     const localDir = findLocalRegistryDir();
     if (localDir) {

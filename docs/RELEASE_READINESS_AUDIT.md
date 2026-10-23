@@ -3,17 +3,35 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-23
-**Version:** 1.0
+**Version:** 1.4
 
 ## Purpose and scope
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
 
+## Latest follow-up checkpoint — 2026-10-23 19:28 UTC
+
+The builder confirmed temporary-Neon credential rotation and authorized treating that database as the active production-like target during development. A read-only `prisma migrate status` through `SKILLOS_INTEGRATION_DATABASE_URL` reports **32 migrations found; database schema is up to date**. The default `.env` `DATABASE_URL` path failed with a Prisma schema-engine error, so local database configuration sources still need reconciliation. No migration or row change was made in this checkpoint because no migration was pending.
+
+Runtime verification passed: `npm test` exited 0 with **66/66 runtime tests**, **2/2 registry-mirror normalization tests**, and an exact 65-file mirror match; `npm run build` passed. CLI verification passed **28/28 tests** and `npm run build`. Platform suites previously passed in this continuation: `test:truthfulness` 44 passed/0 failed/1 opt-in Redis skip; `test:health` 20/20; full `test:all` exited 0 and SDK 32/32 (aggregate platform count was not retained); full lint and typecheck passed. The complete current Next production build is still unverified because the active development process shares `.next`.
+
+Fresh anonymous production checks at about 19:27 UTC returned `/api/health` HTTP 207 degraded for `cas-storage` and `/api/mcp` HTTP 200 with Streamable HTTP metadata, 49 tools, and 54 advertised skills. The public health response did not include MCP runtime status. Neither result proves authenticated MCP execution, banner correctness, CAS object reads/writes, or tenant isolation. No database rows, Vercel settings, provider settings, production artifacts, push, or deployment changed in this checkpoint.
+
+Nine historical governance-test kill-switch rows remain in temporary Neon, including one active `billing.*` order that blocks `billing.refund` and `billing.portal`. The E2E cleanup fix is local and prevents future runs from adding residue; the older exact rows have not been deleted. The user authorized temporary-Neon development writes, but deletion of these existing security-control rows remains a specific data-cleanup checkpoint. The current source and reports remain uncommitted on `codex/readiness-hardening-next`; no merge or production release occurred.
+
+**Feature-preservation spot check:** the SDS validator and contribution publication logic were extracted into shared modules and the MCP/Studio/admin callers use those modules; `validateCommand` remains exported in the CLI; `getBenchmarkEvidence` remains a compatibility export but delegates to live research retrieval. The old hardcoded benchmark snippets were removed because they were unsupported or stale source claims, while the dynamic retrieval path remains. This targeted symbol/caller check is not a repository-wide proof that every claimed capability is implemented.
+
 ## Latest follow-up checkpoint — 2026-10-23
+
+**CAS health false-positive gap, implemented locally (19:18 UTC):** the old health handler reported CAS as configured if an adapter was registered without checking the remote store. S3-compatible adapters now perform one bounded, non-mutating `ListObjectsV2` check (`max-keys=1`, 10-second request timeout); health reports not configured, reachable, or unavailable. `npm run test:truthfulness` passed 44, failed 0, skipped 1 (opt-in Redis); `npm run test:health` passed 20/20; `npm run test:all` exited 0 (aggregate count was not retained from truncated console output; SDK 32/32); focused ESLint, typecheck, and diff check passed. The probe proves bucket listing reachability only, not object writes/reads or durable persistence; no live CAS/provider check, setting change, database change, or deployment occurred. Production remains degraded for CAS until configuration and provider-backed checks are resolved.
+
+**Changelog detail navigation, implemented locally:** changelog entry titles now link to the existing public entry detail route using the URL-encoding helper. Keyboard focus has a visible outline, and link prefetch is disabled to avoid extra requests for long historical lists. The render-level regression is part of `npm run test:changelog`; that suite passed 12/12, focused ESLint and `npx tsc --noEmit` passed, and `git diff --check` passed with prior CRLF warnings. The current production `/api/changelog` response contains zero entries, so this fixes navigation for populated entries but does not create release notes. No database changes, deployment, or authenticated tooltip click-through occurred.
+
+**Prior checkpoint, 2026-10-23 15:51 UTC:** credential rotation was confirmed. Temporary Neon reported all 32 migrations applied and 54 skills. Workflow-graph and durable-governance E2E tests passed. The governance test cleanup defect left 9 old test-marked kill-switch orders, including an active billing wildcard order; the local test fix was verified in the later 19:07 checkpoint. No production deployment or hosted setting change occurred.
 
 **Redis circuit-transition subscription, implemented locally:** the adapter now uses a dedicated duplicated ioredis subscriber connection, validates incoming event size and field bounds, catches listener failures, and exposes awaitable subscription cleanup. A disposable loopback Redis integration run verified lease contention and release, a concurrent epoch compare-and-swap (exactly one winner), circuit-state persistence, and Pub/Sub delivery between separate ioredis connections; the container was stopped and removed after the test. The adapter identifies itself as `redis-pubsub-best-effort`: Redis Pub/Sub does not replay events missed while a subscriber is disconnected, so this does not establish durable delivery or distributed consensus. The process default remains unavailable and no runtime is silently switched to Redis. Focused adapter tests passed 9/9 with the integration target enabled. `npm run test:all` passed 788 tests with 0 failures and 5 environment-gated skips (793 total); the SDK suite passed 32/32. ESLint and `npx tsc --noEmit` passed, and `npm run build:local` compiled successfully and generated all 116 pages/routes. The full suite and build used the repository's loopback Docker Postgres wrapper; the opt-in Redis check ran against a disposable loopback container. No Neon data, hosted Redis setting, or production deployment was changed.
 
-**Hosted database gate:** the builder said they will rotate the exposed temporary-Neon credential after this run. I did not verify that rotation or access hosted Neon in this checkpoint; Neon persistence and workflow-graph E2E remain gated until rotation is confirmed.
+**Historical hosted database gate (superseded 15:51 UTC):** at this earlier checkpoint the builder had not yet confirmed rotation, so hosted Neon reads and E2E were held. The latest checkpoint above records the confirmed connection and fresh E2E results.
 
 **Agent execution lifecycle, implemented locally:** pause and termination now use visible `pausing` and `terminating` states while a provider request is active. Pending or already-paused executions terminate immediately; running requests transition only after the worker observes the control request at the provider-step boundary. Interrupted retries recover `pausing` to acknowledged `paused` and `terminating` to `terminated`; active states remain visible to workforce polling and block a second run. The previous `cancelOn` event was removed from this worker because Inngest documents that cancellation stops work between steps and does not interrupt a step already executing ([Inngest cancellation documentation](https://www.inngest.com/docs/durable-execution/guides-and-advanced/cancellation), accessed 2026-10-23). No schema migration was needed. This does not abort an in-flight provider request or add token streaming/checkpoint resume; resume still restarts the original input and may repeat model work. The exact behavior against hosted Neon remains unverified pending credential rotation.
 
@@ -202,13 +220,13 @@ The current admin health path also reports `mcp-runtime-auth-unverified` as degr
 ## Production and data controls
 
 - Per the builder, the live production domain is currently using the temporary Neon database. Before migration, a read-only comparison found its 54 skill rows matched the 54 packaged skills. After explicit approval, all 11 pending migrations were applied; Prisma reports the schema up to date and read-only checks confirm 54 skill rows and the intended trustee transition. The reset-bound primary database was not queried or modified.
-- The refund ledger migration is now applied. It creates an empty ledger table with a unique provider refund reference and restricts invoice deletion when refund evidence exists; persistence behavior still needs its isolated PostgreSQL integration run.
+- The refund ledger migration is applied. It creates an empty ledger table with a unique provider refund reference and restricts invoice deletion when refund evidence exists. Local isolated PostgreSQL billing integration passed 2/2 in the 2026-10-23 follow-up; hosted provider behavior and a live refund round trip remain unverified.
 - No production deploy or environment-variable change was made. Do not claim the legacy link fix, refund reconciliation, or current source changes are live in production.
 - The additive schema can remain during an application-code rollback. Do not drop the refund table or rows as a rollback shortcut. Do not manually restore the trustee to `ACTIVE`; require the proof-of-possession flow.
 
 ## Next actions
 
-1. After the builder rotates the exposed temporary-Neon credential, run `npm run test:workflow-graph:e2e` with `SKILLOS_WORKFLOW_GRAPH_E2E=1` and `SKILLOS_WORKFLOW_GRAPH_E2E_TARGET=temporary-neon`; verify graph persistence, conditional routing, and fixture cleanup.
+1. Reconcile the failing default `.env` `DATABASE_URL` with the working rotated `SKILLOS_INTEGRATION_DATABASE_URL` without exposing credentials; then re-run read-only migration status and any database-backed test that has changed since its last successful Neon run. All 32 migrations are currently applied, and the earlier workflow-graph and durable-governance E2Es passed with fixture cleanup.
 2. Run an authenticated Stripe test-mode checkout/portal/webhook round trip; verify duplicate delivery, out-of-order events, and provider/database partial failure without touching a live subscription.
 3. Add token streaming and durable checkpoints to agent execution, or keep the existing one-call mode and implement a verified provider-abort path; test pause, termination, worker interruption, and resume against a disposable database before claiming checkpointed execution.
 4. Finish authenticated MCP, all-skill, CLI/runtime, and page/API verification against the current temporary production-like database; record provider prerequisites and results by surface.
@@ -219,7 +237,7 @@ The current admin health path also reports `mcp-runtime-auth-unverified` as degr
 | Assumption | Evidence | Revisit trigger |
 |---|---|---|
 | The temporary Neon database contains the complete packaged skill catalog. | Read-only comparison found 54 packaged skills and 54 matching database rows; no sync was needed. | Recheck after any registry or database migration. |
-| Existing update-event `href` values may use legacy marketplace paths. | Production legacy route currently returns 404; historical DB values were not inspected. | Inspect the actual event rows and verify after deployment. |
+| Existing update-event `href` values may use legacy marketplace paths. | Latest anonymous production probe returned HTTP 200 for both the legacy marketplace path and canonical skill path; historical event rows and authenticated click-through were not inspected. | Read event hrefs and verify detail content/click-through after a reviewed deployment. |
 
 ## Follow-up — executable workflow graphs — 2026-10-23
 

@@ -35,6 +35,9 @@ export interface CasCloudAdapter {
   /** Adapter identifier for log attribution */
   readonly driverName: string;
 
+  /** Performs a bounded, non-mutating remote connectivity check. */
+  checkHealth(): Promise<void>;
+
   /**
    * Stores a blob. The key MUST be the hex digest.
    * Returns the canonical public URL or storage path on success.
@@ -135,6 +138,7 @@ export function listRegisteredAdapters(): string[] {
  */
 const nullAdapter: CasCloudAdapter = {
   driverName: "NullAdapter",
+  async checkHealth() { throw new CasCloudAdapterError("NullAdapter", "HEALTH", "No cloud CAS adapter is configured."); },
   async put() { throw new CasCloudAdapterError("NullAdapter", "PUT", "No cloud CAS adapter is configured."); },
   async get(digest) {
     throw new CasCloudBlobNotFoundError(digest, "NullAdapter");
@@ -507,6 +511,39 @@ export class S3CasAdapter implements CasCloudAdapter {
       `Listing exceeded the bounded limit of ${S3_MAX_LIST_PAGES * S3_LIST_PAGE_SIZE} objects; narrow the prefix and retry.`,
     );
   }
+
+  /** Checks bucket reachability with one bounded ListObjectsV2 request. */
+  async checkHealth(): Promise<void> {
+    let response: { status: number; body: Buffer };
+    try {
+      response = await this._s3ListRequest({
+        "list-type": "2",
+        "encoding-type": "url",
+        "max-keys": "1",
+        prefix: this.cfg.keyPrefix,
+      });
+    } catch (error) {
+      throw new CasCloudAdapterError(
+        this.driverName,
+        "HEALTH",
+        error instanceof Error ? error.name : "Request failed",
+      );
+    }
+
+    if (response.status < 200 || response.status >= 300) {
+      throw new CasCloudAdapterError(this.driverName, "HEALTH", `HTTP ${response.status}`);
+    }
+
+    try {
+      parseS3ListPage(response.body);
+    } catch (error) {
+      throw new CasCloudAdapterError(
+        this.driverName,
+        "HEALTH",
+        error instanceof Error ? error.message : "Invalid ListObjectsV2 response",
+      );
+    }
+  }
 }
 
 // ── Cloudflare R2 Adapter ─────────────────────────────────────────────────────
@@ -573,6 +610,26 @@ export class MinIOCasAdapter extends S3CasAdapter {
 /** True only when a remote object store has been explicitly configured. */
 export function isCasCloudStorageConfigured(): boolean {
   return getCasCloudAdapter().driverName !== "NullAdapter";
+}
+
+export type CasCloudStorageHealth = "not_configured" | "reachable" | "unavailable";
+
+/** Verifies configured cloud storage with one bounded, non-mutating provider request. */
+export async function probeCasCloudStorageHealth(
+  adapter: Pick<CasCloudAdapter, "driverName" | "checkHealth"> = getCasCloudAdapter(),
+): Promise<CasCloudStorageHealth> {
+  if (adapter.driverName === "NullAdapter") return "not_configured";
+  try {
+    await adapter.checkHealth();
+    return "reachable";
+  } catch (error) {
+    console.warn("[CAS-CLOUD] Health probe failed", {
+      component: "cas-storage",
+      check: "list-objects-v2",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return "unavailable";
+  }
 }
 
 function configureCasCloudAdapterFromEnvironment(): void {
@@ -688,6 +745,8 @@ export function resetCasCloudAdaptersForTesting(): void {
 export class InMemoryCasAdapter implements CasCloudAdapter {
   readonly driverName = "InMemory";
   private readonly _store = new Map<string, Buffer>();
+
+  async checkHealth(): Promise<void> {}
 
   async put(digestHex: string, data: Buffer): Promise<string> {
     this._store.set(digestHex, data);

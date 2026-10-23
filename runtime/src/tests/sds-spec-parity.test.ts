@@ -216,6 +216,16 @@ test("negative fixture: rule_c13_min_scenarios fires when scenarios < 3", () => 
   assert.equal(c13Finding.expectedCount, 3);
 });
 
+test("positive fixture: failure-mode IDs and scenario names satisfy canonical count rules", () => {
+  const fixturePath = path.join(FIXTURES_DIR, "positive-all-rules.md");
+  assert.ok(fs.existsSync(fixturePath), `Fixture file must exist at ${fixturePath}`);
+  const content = fs.readFileSync(fixturePath, "utf-8");
+  const findings = evaluateSDSRules(content);
+
+  assert.equal(findings.some((finding) => finding.ruleId === "rule_c7_min_items"), false);
+  assert.equal(findings.some((finding) => finding.ruleId === "rule_c13_min_scenarios"), false);
+});
+
 test("positive fixture: positive-all-rules passes with 0 rule findings", () => {
   const fixturePath = path.join(FIXTURES_DIR, "positive-all-rules.md");
   assert.ok(fs.existsSync(fixturePath), `Fixture file must exist at ${fixturePath}`);

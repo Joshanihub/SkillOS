@@ -11,7 +11,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
-import { AGENT_EXECUTION_ACTIVE_STATUSES, isAgentPauseAcknowledged } from "@/lib/agent-execution-lifecycle";
+import { AGENT_EXECUTION_ACTIVE_STATUSES, AGENT_EXECUTION_TERMINATABLE_STATUSES, isAgentPauseAcknowledged } from "@/lib/agent-execution-lifecycle";
 import { Prisma } from "@prisma/client";
 import type { AgentSeat, AgentExecution } from "@prisma/client";
 import { consumeEntitlement, EntitlementQuotaUnavailableError, recordConsumedEntitlementSideEffects, type Plan, type QuotaCheckContext } from "@/lib/entitlements";
@@ -713,7 +713,7 @@ export async function terminateExecution(
     );
   }
 
-  if (!["pending", "running", "pausing", "paused"].includes(execution.status)) {
+  if (!(AGENT_EXECUTION_TERMINATABLE_STATUSES as readonly string[]).includes(execution.status)) {
     throw new AgentCoordinatorError(
       `Cannot terminate execution with status "${execution.status}". Only pending/running/pausing/paused executions can be terminated.`,
       "INVALID_EXECUTION_STATUS"

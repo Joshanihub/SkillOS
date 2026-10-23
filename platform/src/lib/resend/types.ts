@@ -40,12 +40,20 @@ export interface SkillApprovedPayload {
   mcpCommand: string;
 }
 
+export interface SkillApprovedPendingReleasePayload {
+  recipient: EmailRecipient;
+  skillName: string;
+  slug: string;
+  reviewUrl: string;
+}
+
 export interface SkillRejectedPayload {
   recipient: EmailRecipient;
   skillName: string;
   slug: string;
   reason: string;
   editUrl: string;
+  decision?: "rejected" | "changes_requested";
   sdsViolations?: string[];
 }
 

@@ -5,6 +5,7 @@
  * Reads sds/spec/1.0/sds-1.0.json and emits committed TypeScript constants into:
  *   runtime/src/sds-spec-generated.ts
  *   platform/src/lib/sds-spec-generated.ts
+ *   cli/src/commands/sds-spec-generated.ts
  *
  * Rules:
  *   - No runtime/platform imports of sds/ directory (Vercel deploy safety, D2)
@@ -22,6 +23,7 @@ const SPEC_PATH = path.resolve(__dirname, "../sds/spec/1.0/sds-1.0.json");
 const OUTPUTS = [
   path.resolve(__dirname, "../runtime/src/sds-spec-generated.ts"),
   path.resolve(__dirname, "../platform/src/lib/sds-spec-generated.ts"),
+  path.resolve(__dirname, "../cli/src/commands/sds-spec-generated.ts"),
 ];
 
 const spec = JSON.parse(fs.readFileSync(SPEC_PATH, "utf-8"));
@@ -64,7 +66,7 @@ const warnRules = bodyComponents
     componentLabel: c.runtime_label,
     type: r.type,
     count: r.count,
-    marker: r.marker,
+    pattern: r.pattern,
     description: r.description,
   })));
 const warnRulesJson = JSON.stringify(warnRules, null, 2)

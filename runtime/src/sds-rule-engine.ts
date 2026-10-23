@@ -140,10 +140,11 @@ export const minItemsEvaluator: RuleEvaluatorFn = (rule, context) => {
   const section = context.sections.get(rule.componentKey);
   if (!section) return findings; // Missing component handled by validateSDS
 
-  if (rule.marker && typeof rule.count === "number") {
-    const escapedMarker = rule.marker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const markerRx = new RegExp(escapedMarker, "g");
-    const matches = section.match(markerRx);
+  if ((rule.pattern || rule.marker) && typeof rule.count === "number") {
+    const itemRx = rule.pattern
+      ? new RegExp(rule.pattern, "gim")
+      : new RegExp(rule.marker!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
+    const matches = section.match(itemRx);
     const count = matches ? matches.length : 0;
 
     if (count < rule.count) {
@@ -454,7 +455,7 @@ export function evaluateSDSRules(
         severity: "warn" as const,
         description: r.description,
         count: r.count,
-        marker: r.marker,
+        pattern: r.pattern,
       }));
 
   const context = buildEvaluationContext(rawContent);
@@ -479,7 +480,7 @@ export async function evaluateSDSRulesAsync(
         severity: "warn" as const,
         description: r.description,
         count: r.count,
-        marker: r.marker,
+        pattern: r.pattern,
       }));
 
   const context = buildEvaluationContext(rawContent);

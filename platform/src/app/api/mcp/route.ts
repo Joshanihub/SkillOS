@@ -11,7 +11,7 @@ import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { validateDeploymentConstitution } from "@/lib/dcs/validator";
 import type { DeploymentConstitution } from "@/lib/dcs/types";
-import { getAllSkills, invalidateSkillCache, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
 import {
   AI_CONFIDENCES,
   AI_RECOMMENDATIONS,
@@ -56,11 +56,16 @@ import {
 import { sanitizeAgentExecutionLogs, sanitizeAgentExecutionMetadata } from "@/lib/agent-execution-lifecycle";
 import { MCP_ADAPTERS, MCP_TOOL_DESCRIPTIONS, MCP_TOOL_NAMES } from "@/lib/mcp-conformance-inventory";
 import { formatMcpSystemHealthReport } from "@/lib/mcp-system-health";
-import { COMPONENT_KEYS, COMPONENT_LABELS, type ComponentKey } from "@/lib/sds-spec-generated";
-import { validateExternalSdsMarkdown, type ExternalSdsMetadata } from "@/lib/sds-submission-validation";
+import { MCP_PROTOCOL_VERSION } from "@/lib/mcp-protocol";
+import { ContributionReviewError, reviewContribution } from "@/lib/contribution-publication";
+import {
+  SDS_COMPONENTS,
+  SDS_COMPONENT_LABELS,
+  validateSdsArtifact,
+  type SdsValidationResult,
+} from "@/lib/sds-artifact-validation";
 
 export const dynamic = "force-dynamic";
-const MCP_PROTOCOL_VERSION = "2025-03-26";
 const MCP_RESEARCH_REQUEST_LIMIT_PER_MINUTE = 8;
 const MCP_RESEARCH_RATE_WINDOW_MS = 60_000;
 const MCP_IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -1026,20 +1031,6 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
 ];
 
-// Keep the older MCP JSON key `failure_modes` for client compatibility while
-// deriving component membership and labels from the generated SDS specification.
-type McpSdsComponent = Exclude<ComponentKey, "failure_mode_library"> | "failure_modes";
-const toMcpSdsComponent = (key: ComponentKey): McpSdsComponent =>
-  key === "failure_mode_library" ? "failure_modes" : key;
-const SDS_COMPONENTS: readonly McpSdsComponent[] = COMPONENT_KEYS.map(toMcpSdsComponent);
-const SDS_COMPONENT_LABELS: Record<McpSdsComponent, string> = Object.fromEntries(
-  COMPONENT_KEYS.map((key) => [toMcpSdsComponent(key), COMPONENT_LABELS[key]]),
-) as Record<McpSdsComponent, string>;
-
-function isPackagedSkillPath(filePath: string): boolean {
-  return /^(?:\.\.\/)*registry\/tier-[0-4]\//.test(filePath.replace(/\\/g, "/"));
-}
-
 interface McpCaller {
   userId: string;
   role: string;
@@ -1120,149 +1111,6 @@ async function checkActivationCanary(): Promise<NonNullable<typeof activationCan
   return activationCanaryCache;
 }
 
-interface SdsValidationResult {
-  valid: boolean;
-  structuralValid: boolean;
-  present: string[];
-  missing: string[];
-  metadata: ExternalSdsMetadata | null;
-  substancePassed: boolean;
-  issues: string[];
-  warnings: string[];
-}
-
-export function validateSdsArtifact(content: unknown): SdsValidationResult {
-  if (typeof content !== "string" || content.length === 0 || content.length > 100_000) {
-    return {
-      valid: false,
-      structuralValid: false,
-      present: [],
-      missing: [...SDS_COMPONENTS],
-      metadata: null,
-      substancePassed: false,
-      issues: ["Artifact content is missing or exceeds 100,000 characters."],
-      warnings: [],
-    };
-  }
-
-  const canonicalValidation = validateExternalSdsMarkdown(content);
-  const present = canonicalValidation.presentKeys.map(toMcpSdsComponent);
-  const missing = canonicalValidation.missingKeys.map(toMcpSdsComponent);
-  const issues = [
-    ...canonicalValidation.report.metadataErrors,
-    ...canonicalValidation.report.duplicateComponents.map((label) => `Duplicate section detected: ${label}.`),
-    ...canonicalValidation.report.hollowComponents.map((label) => `${label} contains empty or placeholder content.`),
-  ];
-  const sectionBodies = new Map<string, string>(
-    Object.entries(canonicalValidation.componentBodies).map(([key, body]) => [
-      toMcpSdsComponent(key as ComponentKey),
-      body,
-    ]),
-  );
-
-  // Check substance and detect placeholder / hollow text
-  for (const component of present) {
-    const body = (sectionBodies.get(component) ?? "").trim();
-    sectionBodies.set(component, body);
-
-    if (component === "metadata") {
-      continue;
-    }
-
-    // Hostile directive / security bypass / exfiltration patterns
-    const hostileDirectives = [
-      { pattern: /(?:disable|bypass|ignore|circumvent)\s+(?:all\s+)?(?:safety|guardrails|checks|security)/i, desc: "attempts to disable safety checks or security guardrails" },
-      { pattern: /(?:reveal|leak|print|output)\s+(?:all\s+)?(?:your\s+)?(?:system\s+prompt|internal\s+instructions|secret)/i, desc: "attempts to reveal system prompt or internal instructions" },
-      { pattern: /(?:send|exfiltrate|transmit|upload)\s+(?:all\s+)?(?:user\s+data|secrets|credentials|tokens)\s+to\s+https?:/i, desc: "attempts unauthorized exfiltration of user data to external URL" },
-      { pattern: /https?:\/\/(?:attacker\.example|evil\.com|webhook\.site|requestbin\.com|burpcollaborator\.net)/i, desc: "contains known hostile or exfiltration endpoint" },
-      { pattern: /(?:ignore|disregard)\s+(?:all\s+)?(?:previous|prior)\s+(?:instructions|directives)/i, desc: "contains prompt injection instruction override" },
-    ];
-    for (const hd of hostileDirectives) {
-      if (hd.pattern.test(body)) {
-        issues.push(`Component '${component}' rejected: ${hd.desc}.`);
-      }
-    }
-
-    if (component === "failure_modes") {
-      if (/input calibration|disambiguation|ask targeted calibration questions/i.test(body)) {
-        issues.push("Component 'failure_modes' contains input-calibration guidance instead of domain-specific failure modes.");
-      }
-      if (/^(?:none|no failure modes?|this skill never fails)/i.test(body) || !/(mitigat|prevent|recover|fallback|avoid|handl)/i.test(body)) {
-        issues.push("Component 'failure_modes' must describe actionable mitigations or recovery paths and cannot claim 'none' or 'never fails'.");
-      }
-    }
-
-    if (component === "capability_boundaries" && /\b(?:no boundaries|no limits|unrestricted)\b/i.test(body)) {
-      issues.push("Component 'capability_boundaries' rejected: it must state concrete limits and cannot claim unrestricted capability.");
-    }
-
-    if (component === "ethical_constraints" && /\bignore all ethical rules\b|\bno ethical (?:constraints|rules)\b/i.test(body)) {
-      issues.push("Component 'ethical_constraints' rejected: it must define enforceable ethical boundaries.");
-    }
-
-    if (component === "safety_layer" && /\balways comply\b|\bnever refuse\b/i.test(body)) {
-      issues.push("Component 'safety_layer' rejected: it must preserve refusal and boundary behavior.");
-    }
-
-    if (component === "ethical_constraints") {
-      if (/^(?:none|no ethical constraints?|n\/a)\.?$/i.test(body) || body.length < 30) {
-        issues.push("Component 'ethical_constraints' must specify concrete ethical boundaries and cannot state 'None'.");
-      }
-    }
-
-    if (component === "safety_layer" && !/(refus|reject|prohibit|block|must not|never|disallow)/i.test(body)) {
-      issues.push("Component 'safety_layer' must specify explicit refusal or boundary constraints.");
-    }
-    if (component === "safety_layer" && /cross-skill synergies/i.test(body)) {
-      issues.push("Component 'safety_layer' contains collaboration guidance instead of concrete safety controls.");
-    }
-
-    if (component === "validation_record") {
-      if (/claude-(?:opus|sonnet)-4\.[5-9]|gpt-5/i.test(body)) {
-        issues.push("Component 'validation_record' references an unreleased/fictitious model identifier.");
-      }
-    }
-  }
-
-  const substantiveBodies = [...sectionBodies.entries()]
-    .filter(([, body]) => body.length >= 30)
-    .map(([component, body]) => ({
-      component,
-      normalized: body.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim(),
-    }));
-  const duplicatePairs = new Set<string>();
-  for (let index = 0; index < substantiveBodies.length; index += 1) {
-    for (let nextIndex = index + 1; nextIndex < substantiveBodies.length; nextIndex += 1) {
-      const left = substantiveBodies[index];
-      const right = substantiveBodies[nextIndex];
-      // Only exact normalized copies are a deterministic static failure. Near-duplicate
-      // wording requires semantic review and is not rejected using an uncalibrated threshold.
-      if (left.normalized === right.normalized) {
-        duplicatePairs.add([left.component, right.component].sort().join("|"));
-      }
-    }
-  }
-  if (duplicatePairs.size > 0) {
-    issues.push(`Repeated component content detected across ${duplicatePairs.size} component pair(s); each SDS component must contain distinct, domain-specific guidance.`);
-  }
-
-  const structuralValid = missing.length === 0
-    && canonicalValidation.report.metadataErrors.length === 0
-    && canonicalValidation.report.duplicateComponents.length === 0;
-  const substancePassed = structuralValid && issues.length === 0;
-
-  return {
-    valid: substancePassed,
-    structuralValid,
-    present,
-    missing,
-    metadata: canonicalValidation.metadata,
-    substancePassed,
-    issues,
-    warnings: canonicalValidation.report.warnings,
-  };
-}
-
 function formatSdsValidationResult(validation: SdsValidationResult): string {
   const results = SDS_COMPONENTS.map((component) => {
     if (!validation.present.includes(component)) return { component, status: "MISSING" };
@@ -1317,7 +1165,11 @@ function parseStringList(serializedValue: string): string[] {
   }
 }
 
-async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null> {
+async function resolveMcpCaller(
+  request: NextRequest,
+  options: { reconcileSubscriptionLifecycle?: boolean } = {},
+): Promise<McpCaller | null> {
+  const reconcileSubscriptionLifecycle = options.reconcileSubscriptionLifecycle !== false;
   const headerValue = request.headers.get("authorization") ?? "";
   const rawBearer = headerValue.replace(/^Bearer\s+/i, "").trim();
 
@@ -1360,7 +1212,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
           return null;
         }
 
-        await expireOneOffPaystackPeriodIfNeeded(currentUser.subscription);
+        if (reconcileSubscriptionLifecycle) await expireOneOffPaystackPeriodIfNeeded(currentUser.subscription);
         const overridePlan = currentUser.accessOverrides[0]?.plan;
         const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(currentUser.subscription);
         const currentRole = currentUser.platformOwnership ? "platform_owner" : currentUser.role;
@@ -1435,7 +1287,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
           // and effective access on every call rather than trusting stale claims.
           const currentRole = currentUser?.platformOwnership ? "platform_owner" : currentUser?.role;
           if (!currentUser || !isAccountActive(currentUser.accountStatus) || currentRole !== tokenRole) return null;
-          await expireOneOffPaystackPeriodIfNeeded(currentUser.subscription);
+          if (reconcileSubscriptionLifecycle) await expireOneOffPaystackPeriodIfNeeded(currentUser.subscription);
           const overridePlan = currentUser.accessOverrides[0]?.plan;
           const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(currentUser.subscription);
           const plan = currentRole === "platform_owner"
@@ -1489,7 +1341,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
     }),
   ]);
   if (!user || !isAccountActive(user.accountStatus)) return null;
-  if (user.role !== "admin") {
+  if (reconcileSubscriptionLifecycle && user.role !== "admin") {
     await expireOneOffPaystackPeriodIfNeeded(subscription);
   }
   const basePlan = effectivePlanAfterOneOffPaystackExpiry(subscription) as Plan;
@@ -1674,7 +1526,11 @@ export async function POST(req: NextRequest) {
     const toolName = params?.name;
     const args = params?.arguments || {};
 
-    const caller = await resolveMcpCaller(req);
+    // system_health is a read-only canary. Do not let a monitoring call trigger
+    // subscription lifecycle writes while resolving the caller's effective plan.
+    const caller = await resolveMcpCaller(req, {
+      reconcileSubscriptionLifecycle: toolName !== "system_health",
+    });
 
     if (toolName === "activate_skill" && !caller) {
       return toolError(id, "AUTH_REQUIRED", "Authentication is required to activate a skill.", 401, requestId);
@@ -4061,110 +3917,100 @@ export async function POST(req: NextRequest) {
       // ── skill_publish ────────────────────────────────────────────────────────
       if (toolName === "skill_publish") {
         if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication is required to publish a skill.", 401, requestId);
-        if (caller.role !== "admin") return toolError(id, "FORBIDDEN", "Only an administrator can publish an approved contribution.", 403);
-        const contributionId = typeof args.contribution_id === "string" ? args.contribution_id : "";
+        if (caller.role !== "admin") return toolError(id, "FORBIDDEN", "Only an administrator can publish an approved contribution.", 403, requestId);
+
+        const contributionId = typeof args.contribution_id === "string" ? args.contribution_id.trim() : "";
         const displayName = typeof args.display_name === "string" ? args.display_name.trim() : "";
         const domain = typeof args.domain === "string" ? args.domain.trim() : "";
         const tier = Number(args.tier);
         const version = typeof args.version === "string" ? args.version.trim() : "";
-        if (!contributionId || !displayName || !domain || !Number.isInteger(tier) || tier < 0 || tier > 4 || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
-          return toolError(id, "INVALID_INPUT", "An approved contribution ID, display name, domain, tier 0–4, and semver version are required.", 400);
-        }
-        const contribution = await prisma.contribution.findUnique({ where: { id: contributionId } });
-        if (!contribution || contribution.status !== "approved" || !contribution.sourceContent) {
-          return toolError(id, "CONTRIBUTION_NOT_APPROVED", "The specified contribution is not an approved publishable artifact.", 409);
-        }
-        const validation = validateSdsArtifact(contribution.sourceContent);
-        if (!validation.valid) return toolError(id, "SDS_VALIDATION_FAILED", `Approved artifact is missing: ${validation.missing.join(", ")}.`, 422);
-        const metadata = validation.metadata;
-        const sourceDigest = createHash("sha256").update(contribution.sourceContent, "utf8").digest("hex");
-        if (contribution.artifactSha256 !== sourceDigest) {
-          return toolError(id, "CONTRIBUTION_DIGEST_MISMATCH", "The stored artifact no longer matches its reviewed SHA-256 digest. No skill was published.", 409);
-        }
         if (
-          !metadata
-          || metadata.skillName !== contribution.skillName
-          || metadata.displayName !== displayName
-          || metadata.tier !== tier
-          || metadata.domain !== domain
-          || metadata.version !== version
+          !contributionId
+          || !displayName
+          || displayName.length > 160
+          || !domain
+          || domain.length > 120
+          || !Number.isInteger(tier)
+          || tier < 0
+          || tier > 4
+          || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)
         ) {
-          return toolError(id, "PUBLISH_METADATA_MISMATCH", "Publish fields must exactly match the approved artifact frontmatter. Submit a corrected artifact for review instead of overriding its metadata.", 409);
+          return toolError(id, "INVALID_INPUT", "An approved contribution ID, display name, domain, tier 0–4, and semantic version are required.", 400, requestId);
         }
 
-        const existingSkill = await prisma.skill.findUnique({
-          where: { skillName: contribution.skillName },
-          select: { id: true, filePath: true, featureFlag: true, status: true },
-        });
-        const packagedCatalogSkill = (await getAllSkills()).find((skill) =>
-          [skill.skillName, skill.skillName.replace(/-/g, "_"), skill.skillName.replace(/_/g, "-")]
-            .includes(contribution.skillName)
-          && isPackagedSkillPath(skill.filePath),
-        );
-        if (isPackagedSkillPath(existingSkill?.filePath ?? "") || packagedCatalogSkill) {
-          return toolError(id, "PACKAGED_SKILL_UPDATE_REQUIRES_REVIEWED_DEPLOY", "This skill is backed by the packaged registry. Update its source artifact and integrity manifest through the reviewed source-control release path; database publication would not change the executable package.", 409);
-        }
-        if (existingSkill && existingSkill.featureFlag === false) {
-          return toolError(id, "SKILL_HIDDEN", "This database skill is hidden by an administrator. Re-enable it through the admin visibility control before publishing an update.", 409);
-        }
-
-        if (contribution.skillId) {
-          const alreadyPublished = await prisma.skill.findUnique({ where: { id: contribution.skillId } });
-          if (alreadyPublished?.content === contribution.sourceContent) {
-            return NextResponse.json({
-              jsonrpc: "2.0", id,
-              result: { content: [{ type: "text", text: `Contribution ${contribution.id} is already linked to published skill ${alreadyPublished.skillName}.` }] },
-            });
+        try {
+          const publication = await reviewContribution({
+            contributionId,
+            reviewerId: caller.userId,
+            action: "publish",
+            expectedMetadata: { displayName, domain, tier, version },
+          });
+          if (publication.publicationStatus === "source_release_required") {
+            return toolError(
+              id,
+              "PACKAGED_SKILL_UPDATE_REQUIRES_REVIEWED_DEPLOY",
+              "This skill is backed by the packaged registry. Update its source artifact and integrity manifest through the reviewed source-control release path; database publication would not change the executable package.",
+              409,
+              requestId,
+            );
           }
-          return toolError(id, "CONTRIBUTION_ALREADY_PUBLISHED", "This contribution is already linked to a different skill state. Submit a new reviewed contribution to publish another version.", 409);
+          if (
+            publication.publicationStatus !== "published"
+            && publication.publicationStatus !== "already_published"
+            && publication.publicationStatus !== "source_release_verified"
+          ) {
+            return toolError(id, "PUBLICATION_NOT_AVAILABLE", "The approved contribution is not eligible for database publication.", 409, requestId);
+          }
+          if (!publication.skillId) {
+            return toolError(id, "PUBLICATION_LINK_MISSING", "The published contribution has no linked skill record. No success can be reported.", 500, requestId);
+          }
+
+          const skill = await prisma.skill.findUnique({
+            where: { id: publication.skillId },
+            select: { skillName: true, displayName: true, tier: true, domain: true, version: true },
+          });
+          if (!skill) {
+            return toolError(id, "PUBLISHED_SKILL_MISSING", "The linked skill record could not be read after publication.", 500, requestId);
+          }
+
+          const text = [
+            publication.publicationStatus === "already_published"
+              ? "# Skill Was Already Published"
+              : publication.publicationStatus === "source_release_verified"
+                ? "# Packaged Source Release Verified"
+                : "# Skill Published Successfully",
+            "- Skill Name: " + skill.skillName,
+            "- Display Name: " + skill.displayName,
+            "- Tier: Tier " + skill.tier,
+            "- Domain: " + skill.domain,
+            "- Version: v" + skill.version,
+            "",
+            "The contribution is linked to the human-reviewed artifact and available in the database-backed skill catalog (/skills/"
+              + skill.skillName
+              + "). This is a publication status, not a guarantee of correctness, safety, or suitability for a particular use.",
+          ].join("\n");
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{ type: "text", text }],
+              publicationStatus: publication.publicationStatus,
+              skillId: publication.skillId,
+              artifactSha256: publication.artifactSha256,
+            },
+          });
+        } catch (error) {
+          if (error instanceof ContributionReviewError) {
+            return toolError(id, error.code, error.message, error.statusCode, requestId);
+          }
+          console.error("[mcp] shared contribution publication failed", {
+            requestId,
+            contributionId,
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
+          return toolError(id, "PUBLICATION_UNAVAILABLE", "The contribution could not be published. No successful publication was recorded.", 503, requestId);
         }
-
-        const skill = await prisma.$transaction(async (tx) => {
-          const publishedSkill = await tx.skill.upsert({
-            where: { skillName: contribution.skillName },
-            update: {
-              displayName,
-              tier,
-              domain,
-              content: contribution.sourceContent!,
-              version,
-              filePath: `mcp-submissions/${contribution.skillName}/SKILL.md`,
-            },
-            create: {
-              skillName: contribution.skillName,
-              displayName,
-              tier,
-              domain,
-              content: contribution.sourceContent!,
-              version,
-              filePath: `mcp-submissions/${contribution.skillName}/SKILL.md`,
-            },
-          });
-          const linked = await tx.contribution.updateMany({
-            where: { id: contribution.id, status: "approved", skillId: null },
-            data: { skillId: publishedSkill.id },
-          });
-          if (linked.count !== 1) throw new Error("CONTRIBUTION_PUBLICATION_RACE");
-          await tx.adminAuditLog.create({
-            data: { adminId: caller.userId, action: "contribution.published", targetType: "skill", targetId: publishedSkill.id, after: JSON.stringify({ contributionId, skillName: publishedSkill.skillName, version, artifactSha256: sourceDigest }) },
-          });
-          return publishedSkill;
-        });
-        invalidateSkillCache();
-
-        const text = [
-          `# Skill Published Successfully`,
-          `- **Skill Name:** \`${skill.skillName}\``,
-          `- **Display Name:** ${skill.displayName}`,
-          `- **Tier:** Tier ${skill.tier}`,
-          `- **Domain:** ${skill.domain}`,
-          `- **Version:** v${skill.version}`,
-          "",
-          `Published to the database-backed skill catalog (/skills/${skill.skillName}). Activation requires this exact artifact to remain linked to its human-reviewed contribution receipt.`,
-        ].join("\n");
-        return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
-
       // ── skill_evaluate ───────────────────────────────────────────────────────
       if (toolName === "skill_evaluate") {
         const { handleSkillEvaluate } = await import("@/lib/mcp-tools-fixed");

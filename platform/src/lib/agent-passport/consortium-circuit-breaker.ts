@@ -239,9 +239,9 @@ export class ConsortiumCircuitBreaker {
 
       this.status.activeSlashReceipt = receipt;
 
-      // Publish through the configured state adapter. A successful call does
-      // not prove that other processes received the event; the in-memory
-      // adapter is process-local and Redis subscriptions are not implemented.
+      // Publish through the configured state adapter. A successful call only
+      // confirms adapter acceptance, not subscriber delivery. The in-memory
+      // adapter is process-local; Redis Pub/Sub is best-effort and not replayed.
       const stateAdapter = getDistributedStateAdapter();
       let transitionPublication: CircuitTransitionPublication = "failed";
       try {

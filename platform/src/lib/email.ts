@@ -68,6 +68,7 @@ export interface EmailUser {
 }
 
 export type EmailDeliveryStatus = "sent" | "unconfigured" | "failed";
+export type ReviewNotificationStatus = "accepted" | "unconfigured" | "failed" | "not_applicable";
 
 export interface SalesInquiryDelivery {
   inbox: EmailDeliveryStatus;
@@ -146,28 +147,51 @@ export async function sendWelcomeEmail(user: EmailUser): Promise<void> {
 /** Sent when an admin approves a skill contribution. */
 export async function sendContributionApprovedEmail(
   user: EmailUser,
-  skillName: string
-): Promise<void> {
-  if (!user.email) return;
-  await dispatchEmail("skill_approved", { email: user.email, name: user.name }, {
-    skillName,
-    registryUrl: "https://founderskillos.xyz/skills",
-  });
+  publication: {
+    skillName: string;
+    slug: string;
+    version: string;
+    tier: number;
+    publishedUrl: string;
+    mcpCommand: string;
+  },
+): Promise<ReviewNotificationStatus> {
+  return dispatchReviewNotification(user, "skill_approved", publication);
+}
+
+/** Approval for a packaged registry skill is not publication until source deploy completes. */
+export async function sendContributionApprovedPendingReleaseEmail(
+  user: EmailUser,
+  publication: { skillName: string; slug: string; reviewUrl: string },
+): Promise<ReviewNotificationStatus> {
+  return dispatchReviewNotification(user, "skill_approved_pending_release", publication);
 }
 
 /** Sent when an admin requests changes on a skill contribution. */
 export async function sendContributionRejectedEmail(
   user: EmailUser,
   skillName: string,
-  notes?: string | null
-): Promise<void> {
-  if (!user.email) return;
-  await dispatchEmail("skill_changes_requested", { email: user.email, name: user.name }, {
+  notes?: string | null,
+  decision: "rejected" | "changes_requested" = "changes_requested",
+): Promise<ReviewNotificationStatus> {
+  return dispatchReviewNotification(user, "skill_changes_requested", {
     skillName,
-    reviewNotes: notes ?? null,
-    studioUrl: "https://founderskillos.xyz/studio",
-    contributeUrl: "https://founderskillos.xyz/contribute",
+    slug: skillName,
+    reason: notes?.trim() || "No reviewer notes were provided. Check Skill Studio for the recorded decision.",
+    editUrl: `https://founderskillos.xyz/studio`,
+    decision,
   });
+}
+
+async function dispatchReviewNotification(
+  user: EmailUser,
+  templateKey: string,
+  payload: Record<string, unknown>,
+): Promise<ReviewNotificationStatus> {
+  if (!user.email) return "not_applicable";
+  const accepted = await dispatchEmail(templateKey, { email: user.email, name: user.name }, payload);
+  if (accepted) return "accepted";
+  return process.env.INNGEST_EVENT_KEY || process.env.RESEND_API_KEY ? "failed" : "unconfigured";
 }
 
 /** Sent on Stripe checkout.session.completed. */

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   AGENT_EXECUTION_ACTIVE_STATUSES,
+  canPauseAgentExecution,
+  canResumeAgentExecution,
+  canTerminateAgentExecution,
   getInterruptedAgentExecutionRecoveryStatus,
   isAgentExecutionClaimable,
   isAgentExecutionPollable,
@@ -48,6 +51,12 @@ test("active execution states remain visible and prevent a second run until term
   assert.equal(isAgentExecutionPollable(null), false);
   assert.equal(isAgentExecutionClaimable("pausing"), false);
   assert.equal(isAgentExecutionClaimable("terminating"), false);
+  assert.equal(canPauseAgentExecution("running"), true);
+  assert.equal(canPauseAgentExecution("pending"), false);
+  assert.equal(canResumeAgentExecution("paused"), true);
+  assert.equal(canResumeAgentExecution("pausing"), false);
+  assert.equal(canTerminateAgentExecution("terminating"), false);
+  assert.equal(canTerminateAgentExecution("running"), true);
 });
 
 test("agent execution restart requires a worker-acknowledged pause", () => {

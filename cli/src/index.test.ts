@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+
+const CLI_SMOKE_TIMEOUT_MS = 15_000;
+const cliSourcePath = path.join(__dirname, "index.ts");
+const cliPackageRoot = path.resolve(__dirname, "..");
+const cliPackageManifest = JSON.parse(
+  readFileSync(path.join(cliPackageRoot, "package.json"), "utf8"),
+) as { version: string };
+
+function runCli(...arguments_: string[]) {
+  return spawnSync(
+    process.execPath,
+    ["--import", "tsx", cliSourcePath, ...arguments_],
+    {
+      cwd: cliPackageRoot,
+      encoding: "utf8",
+      timeout: CLI_SMOKE_TIMEOUT_MS,
+    },
+  );
+}
+
+function invocationDetails(invocation: ReturnType<typeof runCli>): string {
+  return JSON.stringify({
+    status: invocation.status,
+    signal: invocation.signal,
+    error: invocation.error?.message,
+    stdout: invocation.stdout,
+    stderr: invocation.stderr,
+  });
+}
+
+test("--version prints the package manifest version and exits successfully", () => {
+  const invocation = runCli("--version");
+
+  assert.equal(invocation.status, 0, invocationDetails(invocation));
+  assert.equal(invocation.stdout.trim(), cliPackageManifest.version);
+});
+
+test("--help prints help and exits successfully", () => {
+  const invocation = runCli("--help");
+
+  assert.equal(invocation.status, 0, invocationDetails(invocation));
+  assert.match(invocation.stdout, /Usage: skillos/);
+});
+
+test("unknown commands preserve a non-zero exit and actionable guidance", () => {
+  const invocation = runCli("unknown-command");
+  const output = `${invocation.stdout}${invocation.stderr}`;
+
+  assert.equal(invocation.status, 1, invocationDetails(invocation));
+  assert.match(output, /Unknown command/);
+  assert.match(output, /skillos --help/);
+});
