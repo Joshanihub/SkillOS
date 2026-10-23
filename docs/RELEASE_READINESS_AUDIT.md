@@ -15,7 +15,7 @@ Track verified release-readiness findings across the SkillOS web platform, MCP r
 
 **Hosted database gate:** the builder said they will rotate the exposed temporary-Neon credential after this run. I did not verify that rotation or access hosted Neon in this checkpoint; Neon persistence and workflow-graph E2E remain gated until rotation is confirmed.
 
-**Source-control state at this checkpoint:** local `main` is at `f210340` and five commits ahead of `origin/main`, including the Stripe invoice lifecycle fix. Redis adapter work is on `codex/readiness-hardening-next`, based on the same `f210340` commit. Checked local and remote readiness/workflow branches have no committed changes missing from `main`; this follow-up still needs its own commit and local fast-forward. Nothing has been pushed or deployed.
+**Source-control state at this checkpoint:** local `main` is at `3911fe7`, one commit ahead of `origin/main`, including the Redis adapter change. Local `main` was fast-forwarded from `codex/readiness-hardening-next` after verification. Checked local and remote health/readiness/workflow branches have no committed changes missing from `main`. Nothing has been pushed or deployed.
 
 **Marketplace update eligibility, written and verified locally:** the feed now matches feature-flagged database skill rows against the public catalog returned by the canonical skill reader, excludes deprecated or ambiguous slug aliases, and uses that same eligible set for subsection badges. Feed reads are bounded to the requested maximum of 10 entries while counts remain exact. This prevents an unreviewed database-only contribution from being announced as a public skill whose detail route cannot resolve. No database records were changed.
 
