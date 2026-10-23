@@ -3,7 +3,7 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-23
-**Version:** 0.9
+**Version:** 1.0
 
 ## Purpose and scope
 
@@ -11,7 +11,11 @@ Track verified release-readiness findings across the SkillOS web platform, MCP r
 
 ## Latest follow-up checkpoint — 2026-10-23
 
-**Source-control state before this follow-up:** local `main` was at `d0b8183`, four commits ahead of `origin/main`. It includes the changelog detail route, owner-scoped Stripe portal, persisted workflow graph, and trustee-consensus hardening (`6789942`, `78c5c3b`). The current billing follow-up is being prepared on `codex/readiness-hardening-next`; after its verified commit is fast-forwarded, local `main` will be five commits ahead. Nothing has been pushed or deployed.
+**Redis circuit-transition subscription, implemented locally:** the adapter now uses a dedicated duplicated ioredis subscriber connection, validates incoming event size and field bounds, catches listener failures, and exposes awaitable subscription cleanup. A disposable loopback Redis integration run verified lease contention and release, a concurrent epoch compare-and-swap (exactly one winner), circuit-state persistence, and Pub/Sub delivery between separate ioredis connections; the container was stopped and removed after the test. The adapter identifies itself as `redis-pubsub-best-effort`: Redis Pub/Sub does not replay events missed while a subscriber is disconnected, so this does not establish durable delivery or distributed consensus. The process default remains unavailable and no runtime is silently switched to Redis. Focused adapter tests passed 9/9 with the integration target enabled. `npm run test:all` passed 788 tests with 0 failures and 5 environment-gated skips (793 total); the SDK suite passed 32/32. ESLint and `npx tsc --noEmit` passed, and `npm run build:local` compiled successfully and generated all 116 pages/routes. The full suite and build used the repository's loopback Docker Postgres wrapper; the opt-in Redis check ran against a disposable loopback container. No Neon data, hosted Redis setting, or production deployment was changed.
+
+**Hosted database gate:** the builder said they will rotate the exposed temporary-Neon credential after this run. I did not verify that rotation or access hosted Neon in this checkpoint; Neon persistence and workflow-graph E2E remain gated until rotation is confirmed.
+
+**Source-control state at this checkpoint:** local `main` is at `f210340` and five commits ahead of `origin/main`, including the Stripe invoice lifecycle fix. Redis adapter work is on `codex/readiness-hardening-next`, based on the same `f210340` commit. Checked local and remote readiness/workflow branches have no committed changes missing from `main`; this follow-up still needs its own commit and local fast-forward. Nothing has been pushed or deployed.
 
 **Marketplace update eligibility, written and verified locally:** the feed now matches feature-flagged database skill rows against the public catalog returned by the canonical skill reader, excludes deprecated or ambiguous slug aliases, and uses that same eligible set for subsection badges. Feed reads are bounded to the requested maximum of 10 entries while counts remain exact. This prevents an unreviewed database-only contribution from being announced as a public skill whose detail route cannot resolve. No database records were changed.
 
@@ -184,7 +188,7 @@ The current admin health path also reports `mcp-runtime-auth-unverified` as degr
 - The branch changes many files across the web platform, CLI, runtime, registry, and documentation. They are committed as requested, but have not received a file-by-file independent review; review the diff before merge or deploy.
 
 - Agent execution is a single non-streaming Anthropic call. Pause/termination can take effect only after the provider call returns; resume starts from the original input and does not use a saved execution checkpoint. MCP descriptions disclose this behavior. End-to-end UI/API behavior and provider billing implications remain under audit.
-- `RedisDistributedAdapter` implements key/value operations but its cross-process event subscription throws `not implemented`; the process default is an unavailable adapter. Distributed circuit-breaker synchronization is therefore not complete unless a supported adapter is explicitly installed.
+- `RedisDistributedAdapter` now implements cross-process transition subscription through best-effort Redis Pub/Sub, but missed events are not replayed after disconnect and this is not durable consensus. The process default remains unavailable; no runtime is silently switched to Redis. Production synchronization still requires an explicitly configured Redis adapter and an operational Redis service.
 - Admin identity resolution has a documented hard-coded bootstrap fallback when `ADMIN_CONFIG_VERSION` is unset. Production admin configuration was not inspected. Whether that fallback is active is unknown; any change would alter a security control and needs an explicit human checkpoint.
 - The full project audit is not complete. Several production-facing integrations and all page states have not been verified end to end.
 - Authenticated production MCP tool execution, production billing webhooks, runtime behavior of the current feature branch against the newly migrated database, and all UI states have not been verified end to end.

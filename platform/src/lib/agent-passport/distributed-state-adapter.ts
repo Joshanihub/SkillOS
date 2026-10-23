@@ -9,6 +9,14 @@
 
 import { EventEmitter } from "events";
 import { randomBytes } from "node:crypto";
+import type Redis from "ioredis";
+
+const CIRCUIT_TRANSITIONS_CHANNEL = "circuit-transitions";
+const MAX_CIRCUIT_TRANSITION_BYTES = 8_192;
+const MAX_CIRCUIT_TRANSITION_TEXT_LENGTH = 2_048;
+const REDIS_SUBSCRIBER_CONNECT_TIMEOUT_MS = 1_500;
+const REDIS_SUBSCRIBER_COMMAND_TIMEOUT_MS = 1_500;
+const REDIS_SUBSCRIBER_MAX_RETRIES = 1;
 
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
 
@@ -21,6 +29,8 @@ export interface CircuitTransitionEvent {
   transitionedAt: number;
   nodeId: string;
 }
+
+export type CircuitTransitionUnsubscribe = () => Promise<void>;
 
 export interface MonotonicLease {
   leaseToken: string;
@@ -41,7 +51,7 @@ export interface DistributedStateAdapter {
   ): Promise<{ success: boolean; newEpoch: number; reason?: string }>;
   getCircuitState(consortiumId: string): Promise<CircuitState | null>;
   publishCircuitTransition(event: CircuitTransitionEvent): Promise<void>;
-  onCircuitTransition(handler: (event: CircuitTransitionEvent) => void): () => void;
+  onCircuitTransition(handler: (event: CircuitTransitionEvent) => void): Promise<CircuitTransitionUnsubscribe>;
   clear(): Promise<void>;
 }
 
@@ -126,9 +136,9 @@ export class InMemoryDistributedAdapter implements DistributedStateAdapter {
     this.emitter.emit("circuit-transition", event);
   }
 
-  onCircuitTransition(handler: (event: CircuitTransitionEvent) => void): () => void {
+  async onCircuitTransition(handler: (event: CircuitTransitionEvent) => void): Promise<CircuitTransitionUnsubscribe> {
     this.emitter.on("circuit-transition", handler);
-    return () => this.emitter.off("circuit-transition", handler);
+    return async () => { this.emitter.off("circuit-transition", handler); };
   }
 
   async clear(): Promise<void> {
@@ -138,13 +148,59 @@ export class InMemoryDistributedAdapter implements DistributedStateAdapter {
   }
 }
 
-// Redis adapter for key/value operations only; event subscription is unavailable.
+function parseCircuitTransitionMessage(message: string): CircuitTransitionEvent | null {
+  if (Buffer.byteLength(message, "utf8") > MAX_CIRCUIT_TRANSITION_BYTES) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(message);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+
+  const candidate = parsed as Record<string, unknown>;
+  const isCircuitState = (value: unknown): value is CircuitState =>
+    value === "CLOSED" || value === "OPEN" || value === "HALF_OPEN";
+  const isBoundedText = (value: unknown, maxLength = MAX_CIRCUIT_TRANSITION_TEXT_LENGTH): value is string =>
+    typeof value === "string" && value.length > 0 && value.length <= maxLength;
+
+  if (
+    !isBoundedText(candidate.consortiumId, 128) ||
+    !isCircuitState(candidate.fromState) ||
+    !isCircuitState(candidate.toState) ||
+    !isBoundedText(candidate.reason, 500) ||
+    !Number.isSafeInteger(candidate.transitionedAt) ||
+    Number(candidate.transitionedAt) < 0 ||
+    !isBoundedText(candidate.nodeId, 128) ||
+    (candidate.slashReceiptUri !== undefined && !isBoundedText(candidate.slashReceiptUri))
+  ) {
+    return null;
+  }
+
+  return {
+    consortiumId: candidate.consortiumId,
+    fromState: candidate.fromState,
+    toState: candidate.toState,
+    reason: candidate.reason,
+    ...(candidate.slashReceiptUri === undefined ? {} : { slashReceiptUri: candidate.slashReceiptUri }),
+    transitionedAt: Number(candidate.transitionedAt),
+    nodeId: candidate.nodeId,
+  };
+}
+
+// Redis adapter uses a dedicated duplicate connection for Pub/Sub so the
+// subscriber never puts the command connection into Redis subscriber mode.
 
 export class RedisDistributedAdapter implements DistributedStateAdapter {
-  public readonly name = "redis-kv-only";
-  private redisClient?: any;
+  public readonly name = "redis-pubsub-best-effort";
+  private redisClient?: Redis;
+  private redisSubscriber?: Redis;
+  private subscriptionReady?: Promise<void>;
+  private transitionHandlers = new Set<(event: CircuitTransitionEvent) => void>();
+  private messageListener?: (channel: string, message: string) => void;
 
-  constructor(redisClient?: any) {
+  constructor(redisClient?: Redis) {
     this.redisClient = redisClient;
   }
 
@@ -152,13 +208,14 @@ export class RedisDistributedAdapter implements DistributedStateAdapter {
     if (!this.redisClient) {
       throw new Error("Redis distributed-state client is not configured");
     }
+    const redisClient = this.redisClient;
     if (!resourceKey || !Number.isSafeInteger(ttlMs) || ttlMs <= 0) {
       throw new Error("Lease resource key and a positive integer TTL are required");
     }
     const token = randomBytes(16).toString("hex");
-    // Redis SET key token NX PX ttlMs
+    // Redis SET key token PX ttlMs NX
     try {
-      const res = await this.redisClient.set(`lock:${resourceKey}`, token, "NX", "PX", ttlMs);
+      const res = await redisClient.set(`lock:${resourceKey}`, token, "PX", ttlMs, "NX");
       if (res !== "OK") return null;
       return {
         leaseToken: token,
@@ -167,7 +224,7 @@ export class RedisDistributedAdapter implements DistributedStateAdapter {
         expiresAt: Date.now() + ttlMs,
         release: async () => {
           // Lua script: if redis.call("get",KEYS[1]) == ARGV[1] then return redis.call("del",KEYS[1]) else return 0 end
-          await this.redisClient.eval(
+          await redisClient.eval(
             'if redis.call("get",KEYS[1]) == ARGV[1] then return redis.call("del",KEYS[1]) else return 0 end',
             1,
             `lock:${resourceKey}`,
@@ -223,7 +280,10 @@ export class RedisDistributedAdapter implements DistributedStateAdapter {
         expectedEpoch.toString(),
         statePayloadHex
       );
-      if (res > 0) return { success: true, newEpoch: res };
+      if (typeof res === "number" && Number.isSafeInteger(res) && res > 0) {
+        return { success: true, newEpoch: res };
+      }
+      if (res !== -1) throw new Error("Redis epoch compare-and-swap returned an invalid response");
       return {
         success: false,
         newEpoch: await this.getMonotonicEpoch(sessionId),
@@ -252,19 +312,119 @@ export class RedisDistributedAdapter implements DistributedStateAdapter {
     if (!this.redisClient) throw new Error("Redis distributed-state client is not configured");
     try {
       await this.redisClient.set(`circuit:${event.consortiumId}`, event.toState);
-      await this.redisClient.publish("circuit-transitions", JSON.stringify(event));
+      await this.redisClient.publish(CIRCUIT_TRANSITIONS_CHANNEL, JSON.stringify(event));
     } catch (error) {
       throw new Error("Redis circuit-transition publish failed; local fallback is disabled", { cause: error });
     }
   }
 
-  onCircuitTransition(handler: (event: CircuitTransitionEvent) => void): () => void {
-    void handler;
-    throw new Error("Redis cross-process event subscription is not implemented");
+  async onCircuitTransition(handler: (event: CircuitTransitionEvent) => void): Promise<CircuitTransitionUnsubscribe> {
+    if (!this.redisClient) throw new Error("Redis distributed-state client is not configured");
+
+    const subscriber = this.getOrCreateSubscriber();
+    const registeredHandler = (event: CircuitTransitionEvent) => handler(event);
+    this.transitionHandlers.add(registeredHandler);
+
+    if (!this.subscriptionReady) {
+      this.subscriptionReady = (async () => {
+        if (subscriber.status === "wait") await subscriber.connect();
+        await subscriber.subscribe(CIRCUIT_TRANSITIONS_CHANNEL);
+      })()
+        .catch((error: unknown) => {
+          this.subscriptionReady = undefined;
+          throw new Error("Redis circuit-transition subscription failed", { cause: error });
+        });
+    }
+
+    try {
+      await this.subscriptionReady;
+    } catch (error) {
+      await this.removeTransitionHandler(registeredHandler, subscriber);
+      throw error;
+    }
+
+    let active = true;
+    return async () => {
+      if (!active) return;
+      active = false;
+      await this.removeTransitionHandler(registeredHandler, subscriber);
+    };
   }
 
   async clear(): Promise<void> {
     throw new Error("Redis adapter clear is unsupported; refusing an unscoped delete");
+  }
+
+  private getOrCreateSubscriber(): Redis {
+    if (this.redisSubscriber) return this.redisSubscriber;
+    if (!this.redisClient) throw new Error("Redis distributed-state client is not configured");
+
+    const subscriber = this.redisClient.duplicate({
+      lazyConnect: true,
+      maxRetriesPerRequest: REDIS_SUBSCRIBER_MAX_RETRIES,
+      connectTimeout: REDIS_SUBSCRIBER_CONNECT_TIMEOUT_MS,
+      commandTimeout: REDIS_SUBSCRIBER_COMMAND_TIMEOUT_MS,
+      enableOfflineQueue: false,
+    });
+    this.messageListener = (channel, message) => {
+      if (channel !== CIRCUIT_TRANSITIONS_CHANNEL) return;
+      const event = parseCircuitTransitionMessage(message);
+      if (!event) {
+        console.warn("[RedisDistributedAdapter] Rejected circuit-transition message", {
+          component: "redis-distributed-state-adapter",
+          check: "transition-payload-validation",
+          reason: "invalid-or-oversized-payload",
+        });
+        return;
+      }
+
+      for (const registeredHandler of this.transitionHandlers) {
+        try {
+          registeredHandler(event);
+        } catch (error) {
+          console.error("[RedisDistributedAdapter] Circuit-transition handler failed", {
+            component: "redis-distributed-state-adapter",
+            check: "transition-handler",
+            errorType: error instanceof Error ? error.name : "UnknownError",
+          });
+        }
+      }
+    };
+    subscriber.on("message", this.messageListener);
+    subscriber.on("error", (error: Error) => {
+      console.warn("[RedisDistributedAdapter] Subscriber connection error", {
+        component: "redis-distributed-state-adapter",
+        check: "subscriber-connection",
+        errorType: error.name,
+      });
+    });
+    this.redisSubscriber = subscriber;
+    return subscriber;
+  }
+
+  private async removeTransitionHandler(
+    handler: (event: CircuitTransitionEvent) => void,
+    subscriber: Redis
+  ): Promise<void> {
+    this.transitionHandlers.delete(handler);
+    if (this.transitionHandlers.size > 0 || this.redisSubscriber !== subscriber) return;
+
+    const wasSubscribed = this.subscriptionReady !== undefined;
+    this.redisSubscriber = undefined;
+    this.subscriptionReady = undefined;
+    if (this.messageListener) subscriber.off("message", this.messageListener);
+    this.messageListener = undefined;
+    try {
+      if (wasSubscribed) await subscriber.unsubscribe(CIRCUIT_TRANSITIONS_CHANNEL);
+    } catch (error) {
+      console.warn("[RedisDistributedAdapter] Subscriber cleanup failed", {
+        component: "redis-distributed-state-adapter",
+        check: "subscriber-unsubscribe",
+        errorType: error instanceof Error ? error.name : "UnknownError",
+      });
+    } finally {
+      subscriber.disconnect();
+    }
   }
 }
 
@@ -301,7 +461,7 @@ class UnavailableDistributedAdapter implements DistributedStateAdapter {
     return this.fail("circuit-transition publishing");
   }
 
-  onCircuitTransition(_handler: (event: CircuitTransitionEvent) => void): () => void {
+  onCircuitTransition(_handler: (event: CircuitTransitionEvent) => void): Promise<CircuitTransitionUnsubscribe> {
     return this.fail("circuit-transition subscriptions");
   }
 

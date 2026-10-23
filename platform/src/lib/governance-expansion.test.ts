@@ -4161,7 +4161,7 @@ test("[revisit-decision] Circuit breakers sync when sharing the in-memory adapte
   });
 
   // Node B listens to distributed state transitions
-  const unsubscribe = nodeB.syncFromDistributedState(adapter);
+  const unsubscribe = await nodeB.syncFromDistributedState(adapter);
 
   assert.equal(nodeA.getStatus().state, "CLOSED");
   assert.equal(nodeB.getStatus().state, "CLOSED");
@@ -4194,7 +4194,7 @@ test("[revisit-decision] Circuit breakers sync when sharing the in-memory adapte
   assert.equal(nodeB.getStatus().state, "OPEN");
   assert.equal(nodeB.getStatus().selectedActiveRoute, "bridge-frankfurt-secondary");
 
-  unsubscribe();
+  await unsubscribe();
 });
 
 // ─── Phase 23: Decentralized Agent Capability Revocation Registry (W3C Bitstring) ──

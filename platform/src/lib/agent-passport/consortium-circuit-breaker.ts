@@ -22,7 +22,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { signMLDSA, verifyMLDSA } from "./pqc-signatures";
 import { signPayload, verifySignature } from "./crypto";
 import { putCasBlob } from "./cas-storage";
-import { getDistributedStateAdapter, type DistributedStateAdapter } from "./distributed-state-adapter";
+import {
+  getDistributedStateAdapter,
+  type CircuitTransitionUnsubscribe,
+  type DistributedStateAdapter,
+} from "./distributed-state-adapter";
 
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
 
@@ -280,7 +284,9 @@ export class ConsortiumCircuitBreaker {
    * Applies transitions delivered by the selected adapter. Adapter scope and
    * delivery guarantees vary; the in-memory adapter is process-local.
    */
-  public syncFromDistributedState(adapter: DistributedStateAdapter = getDistributedStateAdapter()): () => void {
+  public syncFromDistributedState(
+    adapter: DistributedStateAdapter = getDistributedStateAdapter()
+  ): Promise<CircuitTransitionUnsubscribe> {
     return adapter.onCircuitTransition(event => {
       if (event.consortiumId === this.config.bridgeId || event.consortiumId === this.config.targetConsortium) {
         if (event.toState !== this.status.state) {
