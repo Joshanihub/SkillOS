@@ -107,6 +107,35 @@ async function checkExecutionStatus(executionId: string): Promise<string> {
 }
 
 /**
+ * A provider request is one durable Inngest step and cannot be interrupted by
+ * cancelOn. A worker therefore acknowledges lifecycle requests at the step
+ * boundary, preserving truthful status until the active call has ended.
+ */
+async function finalizeExecutionControlRequest(executionId: string, status: string): Promise<boolean> {
+  if (status === "pausing") {
+    const changed = await prisma.agentExecution.updateMany({
+      where: { id: executionId, status: "pausing" },
+      data: { status: "paused", completedAt: null },
+    });
+    if (changed.count > 0) return true;
+    const latestStatus = await checkExecutionStatus(executionId);
+    return latestStatus === status ? false : finalizeExecutionControlRequest(executionId, latestStatus);
+  }
+
+  if (status === "terminating") {
+    const changed = await prisma.agentExecution.updateMany({
+      where: { id: executionId, status: "terminating" },
+      data: { status: "terminated", completedAt: new Date() },
+    });
+    if (changed.count > 0) return true;
+    const latestStatus = await checkExecutionStatus(executionId);
+    return latestStatus === status ? false : finalizeExecutionControlRequest(executionId, latestStatus);
+  }
+
+  return status === "paused" || status === "terminated";
+}
+
+/**
  * Main agent executor.
  * Loads a verified skill, invokes one hosted model call, and records its output.
  */
@@ -222,13 +251,19 @@ export async function executeAgentWorkflow(
       userMessageLength: userMessage.length,
     });
 
+    const statusBeforeProviderCall = await checkExecutionStatus(executionId);
+    if (await finalizeExecutionControlRequest(executionId, statusBeforeProviderCall)) {
+      await addLog(executionId, "info", `Execution control request acknowledged before provider call (${statusBeforeProviderCall}).`);
+      return;
+    }
+
     // ── Step 4: Execute model invocation with pause checks ─────────────────
     let fullResponse = "";
     const startTime = Date.now();
 
     try {
-      // Simple non-streaming invocation for MVP
-      // TODO: Add streaming support with pause/resume checks in Phase 3.2
+      // This is one non-streaming provider request. Inngest cancellation does not
+      // interrupt an active step, so pause/terminate are finalized at its boundary.
       const response = await adapter.execute({
         messages: [
           { role: "system", content: systemPrompt },
@@ -243,12 +278,8 @@ export async function executeAgentWorkflow(
 
       // Check if execution was paused or terminated during model call
       const currentStatus = await checkExecutionStatus(executionId);
-      if (currentStatus === "paused") {
-        await addLog(executionId, "info", "Execution paused during model invocation");
-        return; // Exit without marking as failed
-      }
-      if (currentStatus === "terminated") {
-        await addLog(executionId, "info", "Execution terminated during model invocation");
+      if (await finalizeExecutionControlRequest(executionId, currentStatus)) {
+        await addLog(executionId, "info", `Execution control request acknowledged after provider call (${currentStatus}).`);
         return; // Exit without marking as failed
       }
 
@@ -291,6 +322,12 @@ export async function executeAgentWorkflow(
 
       await addLog(executionId, "info", "Execution completed successfully");
     } catch (error) {
+      const currentStatus = await checkExecutionStatus(executionId);
+      if (await finalizeExecutionControlRequest(executionId, currentStatus)) {
+        await addLog(executionId, "info", `Execution control request acknowledged after provider call ended (${currentStatus}).`);
+        return;
+      }
+
       await addLog(executionId, "error", "Model invocation failed.", {
         errorCode: "MODEL_INVOCATION_FAILED",
         errorType: error instanceof Error ? error.constructor.name : "Unknown",
@@ -325,7 +362,7 @@ export async function executeAgentWorkflow(
 
     if (failed.count === 0) {
       const latestStatus = await checkExecutionStatus(executionId);
-      if (latestStatus === "paused" || latestStatus === "terminated") return;
+      if (await finalizeExecutionControlRequest(executionId, latestStatus)) return;
     }
 
     // Re-throw for Inngest retry logic

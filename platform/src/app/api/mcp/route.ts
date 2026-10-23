@@ -291,7 +291,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "get_agent_status",
-    description: "Query the current status of an owner-scoped agent execution (pending, running, paused, success, failed, terminated).",
+    description: "Query the current status of an owner-scoped agent execution (pending, running, pausing, paused, terminating, success, failed, terminated). pausing and terminating mean the current provider call is still finishing.",
     inputSchema: {
       type: "object",
       properties: {
@@ -309,7 +309,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "pause_agent",
-    description: "Request a pause for a running agent execution. The current model-provider call may finish before the worker observes the pause.",
+    description: "Request a pause for a running agent execution. The execution enters pausing and the current model-provider call may finish before the worker confirms paused status.",
     inputSchema: {
       type: "object",
       properties: {
@@ -346,7 +346,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "terminate_agent",
-    description: "Terminate a pending, running, or paused agent execution. An in-flight model-provider call may finish before cancellation is observed.",
+    description: "Terminate a pending, running, pausing, or paused agent execution. Pending and paused runs terminate immediately; a running run enters terminating and the active provider call may finish before the worker confirms termination.",
     inputSchema: {
       type: "object",
       properties: {
@@ -3847,7 +3847,11 @@ export async function POST(req: NextRequest) {
             result: {
               content: [{
                 type: "text",
-                text: JSON.stringify({ execution_id: execution.id, status: execution.status }, null, 2),
+                text: JSON.stringify({
+                    execution_id: execution.id,
+                    status: execution.status,
+                    termination_effective_after: execution.status === "terminating" ? "current_model_provider_call" : "immediate",
+                  }, null, 2),
               }],
             },
           });

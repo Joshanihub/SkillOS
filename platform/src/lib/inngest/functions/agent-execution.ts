@@ -2,13 +2,13 @@
  * SkillOS Agent Execution Background Job
  *
  * Inngest function for executing agent workflows in the background.
- * Handles long-running executions with automatic retries, cancellation support,
- * and pause/resume via status polling.
+ * Handles long-running executions with automatic retries and explicit
+ * pause/terminate state transitions at provider-call boundaries.
  */
 
 import { inngest } from "@/lib/inngest/client";
 import { executeAgentWorkflow } from "@/lib/agent-executor";
-import { isAgentExecutionClaimable, isInterruptedAgentExecutionRetry } from "@/lib/agent-execution-lifecycle";
+import { getInterruptedAgentExecutionRecoveryStatus, isAgentExecutionClaimable } from "@/lib/agent-execution-lifecycle";
 import { prisma } from "@/lib/prisma";
 
 export const agentExecutionJob = inngest.createFunction(
@@ -16,40 +16,52 @@ export const agentExecutionJob = inngest.createFunction(
     id: "agent-execution",
     name: "Execute Agent Workflow",
     retries: 2,
-    cancelOn: [
-      {
-        event: "agent/execution.cancel",
-        match: "data.executionId",
-      },
-    ],
     triggers: [{ event: "agent/execution.start" }],
   },
   async ({ event, step, attempt }) => {
     const { executionId, agentSeatId, skillName, input, config } = event.data;
 
-    // Check if execution was cancelled before starting
+    // Check whether a prior control request or terminal state prevents a new run.
     const execution = await prisma.agentExecution.findUnique({
       where: { id: executionId },
-      select: { status: true },
+      select: { status: true, metadata: true },
     });
 
     if (!execution) {
       return { status: "not_found", skipped: true };
     }
 
-    if (isInterruptedAgentExecutionRetry(execution.status, attempt)) {
+    const recoveryStatus = getInterruptedAgentExecutionRecoveryStatus(execution.status, attempt);
+    if (recoveryStatus) {
+      const metadata = execution.metadata && typeof execution.metadata === "object" && !Array.isArray(execution.metadata)
+        ? execution.metadata as Record<string, unknown>
+        : {};
+      const recoveryMetadata = recoveryStatus === "failed"
+        ? { ...metadata, errorCode: "WORKER_INTERRUPTED" }
+        : recoveryStatus === "paused"
+          ? { ...metadata, pauseAcknowledgedAt: new Date().toISOString() }
+          : metadata;
       const recovered = await prisma.agentExecution.updateMany({
-        where: { id: executionId, status: "running" },
+        where: { id: executionId, status: execution.status },
         data: {
-          status: "failed",
-          completedAt: new Date(),
-          pausedReason: "Worker restarted before completion. Start a new run; the previous model call may already have completed.",
-          metadata: { errorCode: "WORKER_INTERRUPTED" },
+          status: recoveryStatus,
+          completedAt: recoveryStatus === "paused" ? null : new Date(),
+          pausedReason: recoveryStatus === "paused"
+            ? "Pause acknowledged after worker restart. The previous provider call may have completed, but its output was not checkpointed; resume reruns the original input."
+            : recoveryStatus === "failed"
+              ? "Worker restarted before completion. Start a new run; the previous model call may already have completed."
+              : "Termination acknowledged after worker restart.",
+          metadata: recoveryMetadata as any,
         },
       });
 
       if (recovered.count > 0) {
-        return { executionId, status: "failed", recovered: true, requiresManualRetry: true };
+        return {
+          executionId,
+          status: recoveryStatus,
+          recovered: true,
+          ...(recoveryStatus === "failed" ? { requiresManualRetry: true } : {}),
+        };
       }
 
       const latestExecution = await prisma.agentExecution.findUnique({
@@ -101,14 +113,3 @@ export const agentExecutionJob = inngest.createFunction(
     };
   }
 );
-
-/**
- * Helper function to cancel a running execution.
- * Sends cancellation event to Inngest.
- */
-export async function cancelAgentExecution(executionId: string): Promise<void> {
-  await inngest.send({
-    name: "agent/execution.cancel",
-    data: { executionId },
-  });
-}

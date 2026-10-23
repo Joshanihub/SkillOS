@@ -1,12 +1,30 @@
 export const AGENT_EXECUTION_CLAIMABLE_STATUSES = ["pending", "failed"] as const;
+export const AGENT_EXECUTION_ACTIVE_STATUSES = ["pending", "running", "pausing", "paused", "terminating"] as const;
+export const AGENT_EXECUTION_POLLABLE_STATUSES = AGENT_EXECUTION_ACTIVE_STATUSES;
+
+export type InterruptedAgentExecutionRecoveryStatus = "failed" | "paused" | "terminated";
 
 export function isAgentExecutionClaimable(status: string): boolean {
   return AGENT_EXECUTION_CLAIMABLE_STATUSES.some((claimableStatus) => claimableStatus === status);
 }
 
-/** A retry after an unclean worker exit must close a stale running record without replaying provider work. */
+export function isAgentExecutionPollable(status: string | null | undefined): boolean {
+  return typeof status === "string" && (AGENT_EXECUTION_POLLABLE_STATUSES as readonly string[]).includes(status);
+}
+
+/** A retry after an unclean worker exit must close stale in-progress state without replaying provider work. */
 export function isInterruptedAgentExecutionRetry(status: string, attempt: number): boolean {
-  return status === "running" && Number.isInteger(attempt) && attempt > 0;
+  return ["running", "pausing", "terminating"].includes(status) && Number.isInteger(attempt) && attempt > 0;
+}
+
+export function getInterruptedAgentExecutionRecoveryStatus(
+  status: string,
+  attempt: number,
+): InterruptedAgentExecutionRecoveryStatus | null {
+  if (!isInterruptedAgentExecutionRetry(status, attempt)) return null;
+  if (status === "pausing") return "paused";
+  if (status === "terminating") return "terminated";
+  return "failed";
 }
 
 export function isAgentPauseAcknowledged(status: string, metadata: unknown): boolean {

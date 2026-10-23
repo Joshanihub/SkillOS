@@ -11,7 +11,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
-import { isAgentPauseAcknowledged } from "@/lib/agent-execution-lifecycle";
+import { AGENT_EXECUTION_ACTIVE_STATUSES, isAgentPauseAcknowledged } from "@/lib/agent-execution-lifecycle";
 import { Prisma } from "@prisma/client";
 import type { AgentSeat, AgentExecution } from "@prisma/client";
 import { consumeEntitlement, EntitlementQuotaUnavailableError, recordConsumedEntitlementSideEffects, type Plan, type QuotaCheckContext } from "@/lib/entitlements";
@@ -199,11 +199,11 @@ export async function setAgentSeatStatus(
 
     if (status === "archived") {
       const activeExecution = await transaction.agentExecution.findFirst({
-        where: { agentId, status: { in: ["pending", "running", "paused"] } },
+        where: { agentId, status: { in: [...AGENT_EXECUTION_ACTIVE_STATUSES] } },
         select: { id: true },
       });
       if (activeExecution) {
-        throw new AgentCoordinatorError("Stop or finish active executions before archiving this agent.", "SEAT_HAS_RUNNING_EXECUTIONS");
+        throw new AgentCoordinatorError("Finish, resume, or terminate active executions before archiving this agent.", "SEAT_HAS_RUNNING_EXECUTIONS");
       }
     }
 
@@ -234,13 +234,13 @@ export async function deleteAgentSeat(
   const runningExecution = await prisma.agentExecution.findFirst({
     where: {
       agentId,
-      status: { in: ["pending", "running", "paused"] },
+      status: { in: [...AGENT_EXECUTION_ACTIVE_STATUSES] },
     },
   });
 
   if (runningExecution) {
     throw new AgentCoordinatorError(
-      "Cannot delete agent seat with running executions. Terminate them first.",
+      "Cannot archive this agent while it has active executions. Finish or terminate them first.",
       "SEAT_HAS_RUNNING_EXECUTIONS"
     );
   }
@@ -385,13 +385,13 @@ export async function startExecution(
       const existingExecution = await transaction.agentExecution.findFirst({
         where: {
           agentId: params.agentId,
-          status: { in: ["pending", "running", "paused"] },
+          status: { in: [...AGENT_EXECUTION_ACTIVE_STATUSES] },
         },
         select: { id: true },
       });
       if (existingExecution) {
         throw new AgentCoordinatorError(
-          "Agent already has a pending or running execution. Wait for it to finish or terminate it first.",
+          "Agent already has an active execution. Wait for it to finish, resume it, or terminate it first.",
           "EXECUTION_ALREADY_RUNNING",
         );
       }
@@ -552,8 +552,9 @@ export async function listExecutions(
 // ── Execution Lifecycle Control ──────────────────────────────────────────────
 
 /**
- * Pause a running execution.
- * Sets status to "paused" - the executor checks this status and stops processing.
+ * Request a pause for a running execution.
+ * The active provider call is not interrupted; the worker acknowledges the pause
+ * after that call finishes and transitions the record from "pausing" to "paused".
  */
 export async function pauseExecution(
   executionId: string,
@@ -586,7 +587,7 @@ export async function pauseExecution(
   const changed = await prisma.agentExecution.updateMany({
     where: { id: executionId, status: "running" },
     data: {
-      status: "paused",
+      status: "pausing",
       pausedReason: reason || "User-initiated pause",
       metadata: {
         ...(execution.metadata as Record<string, unknown> | null || {}),
@@ -687,8 +688,8 @@ export async function resumeExecution(
 }
 
 /**
- * Terminate a running or paused execution.
- * Sets status to "terminated" and marks completion time.
+ * Terminate a pending or paused execution immediately. A running execution enters
+ * "terminating" until its current provider call finishes and the worker confirms it.
  * Cannot be resumed after termination.
  */
 export async function terminateExecution(
@@ -712,15 +713,15 @@ export async function terminateExecution(
     );
   }
 
-  if (!["pending", "running", "paused"].includes(execution.status)) {
+  if (!["pending", "running", "pausing", "paused"].includes(execution.status)) {
     throw new AgentCoordinatorError(
-      `Cannot terminate execution with status "${execution.status}". Only pending/running/paused executions can be terminated.`,
+      `Cannot terminate execution with status "${execution.status}". Only pending/running/pausing/paused executions can be terminated.`,
       "INVALID_EXECUTION_STATUS"
     );
   }
 
-  const changed = await prisma.agentExecution.updateMany({
-    where: { id: executionId, status: { in: ["pending", "running", "paused"] } },
+  let changed = await prisma.agentExecution.updateMany({
+    where: { id: executionId, status: { in: ["pending", "paused"] } },
     data: {
       status: "terminated",
       completedAt: new Date(),
@@ -730,16 +731,22 @@ export async function terminateExecution(
       } as any,
     },
   });
+  if (changed.count === 0) {
+    changed = await prisma.agentExecution.updateMany({
+      where: { id: executionId, status: { in: ["running", "pausing"] } },
+      data: {
+        status: "terminating",
+        pausedReason: reason || "User-initiated termination; waiting for the active provider call to finish.",
+        completedAt: null,
+        metadata: {
+          ...(execution.metadata as Record<string, unknown> | null || {}),
+          terminationReason: reason || "User-initiated termination",
+        } as any,
+      },
+    });
+  }
   if (!changed.count) {
     throw new AgentCoordinatorError("Execution changed state before termination was applied.", "INVALID_EXECUTION_STATUS");
-  }
-
-  try {
-    await inngest.send({ name: "agent/execution.cancel", data: { executionId } });
-  } catch {
-    // The persisted terminal state remains authoritative. The worker also checks
-    // it after the provider call, so a missed event cannot overwrite termination.
-    console.error(`[Agent Coordinator] Cancellation event could not be sent for execution ${executionId}.`);
   }
 
   return await prisma.agentExecution.findUniqueOrThrow({ where: { id: executionId } });

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  AGENT_EXECUTION_ACTIVE_STATUSES,
+  getInterruptedAgentExecutionRecoveryStatus,
   isAgentExecutionClaimable,
+  isAgentExecutionPollable,
   isInterruptedAgentExecutionRetry,
   isAgentPauseAcknowledged,
   sanitizeAgentExecutionLogs,
@@ -17,12 +20,34 @@ test("agent execution can be claimed only when pending or retryable after failur
   assert.equal(isAgentExecutionClaimable("terminated"), false);
 });
 
-test("only an Inngest retry with a running record is treated as an interrupted worker", () => {
+test("only an Inngest retry with an in-progress record is treated as an interrupted worker", () => {
   assert.equal(isInterruptedAgentExecutionRetry("running", 0), false);
   assert.equal(isInterruptedAgentExecutionRetry("running", 1), true);
   assert.equal(isInterruptedAgentExecutionRetry("running", 2), true);
+  assert.equal(isInterruptedAgentExecutionRetry("pausing", 1), true);
+  assert.equal(isInterruptedAgentExecutionRetry("terminating", 1), true);
   assert.equal(isInterruptedAgentExecutionRetry("failed", 1), false);
   assert.equal(isInterruptedAgentExecutionRetry("paused", 1), false);
+});
+
+test("interrupted control requests recover to the status the caller requested", () => {
+  assert.equal(getInterruptedAgentExecutionRecoveryStatus("running", 1), "failed");
+  assert.equal(getInterruptedAgentExecutionRecoveryStatus("pausing", 1), "paused");
+  assert.equal(getInterruptedAgentExecutionRecoveryStatus("terminating", 1), "terminated");
+  assert.equal(getInterruptedAgentExecutionRecoveryStatus("pausing", 0), null);
+  assert.equal(getInterruptedAgentExecutionRecoveryStatus("success", 1), null);
+});
+
+test("active execution states remain visible and prevent a second run until terminal", () => {
+  for (const status of AGENT_EXECUTION_ACTIVE_STATUSES) {
+    assert.equal(isAgentExecutionPollable(status), true, `${status} should keep polling active execution state`);
+  }
+  for (const status of ["success", "failed", "terminated"]) {
+    assert.equal(isAgentExecutionPollable(status), false, `${status} should be terminal`);
+  }
+  assert.equal(isAgentExecutionPollable(null), false);
+  assert.equal(isAgentExecutionClaimable("pausing"), false);
+  assert.equal(isAgentExecutionClaimable("terminating"), false);
 });
 
 test("agent execution restart requires a worker-acknowledged pause", () => {

@@ -60,6 +60,7 @@ export async function GET(
     return NextResponse.json({ executions: runs.map((run) => ({
       id: run.id,
       status: run.status,
+      pausedReason: run.pausedReason,
       input: run.input,
       output: run.output,
       logs: run.logs,

@@ -26,6 +26,7 @@ import styles from "./Workforce.module.css";
 import type { OrgUsageStats } from "@/lib/aggregated-stats";
 import { getOrgUsageQueryKey, getOrgUsageQueryPolicy } from "@/lib/org-usage-query-policy";
 import { AGENT_EXECUTION_MAX_INPUT_CHARACTERS } from "@/lib/agent-execution-policy";
+import { isAgentExecutionPollable } from "@/lib/agent-execution-lifecycle";
 
 export interface OrgMember {
   id: string;
@@ -77,6 +78,7 @@ interface WorkforceAgent {
 interface WorkforceExecution {
   id: string;
   status: string;
+  pausedReason: string | null;
   input: unknown;
   output: unknown;
   logs: unknown;
@@ -144,7 +146,7 @@ export function Workforce({
       return { agents: payload.agents, skills: payload.skills, legacyAgentMembershipCount: payload.legacyAgentMembershipCount ?? 0 };
     },
     staleTime: 30_000,
-    refetchInterval: (query) => query.state.data?.agents.some((agent) => ["pending", "running", "paused"].includes(agent.lastExecutionStatus ?? "")) ? 3_000 : false,
+    refetchInterval: (query) => query.state.data?.agents.some((agent) => isAgentExecutionPollable(agent.lastExecutionStatus)) ? 3_000 : false,
   });
   const organizationAuditQuery = useQuery({
     queryKey: ["organization-audit-events", currentUserId, activeOrgId || "none"],
@@ -184,7 +186,7 @@ export function Workforce({
       if (!payload || !Array.isArray(payload.executions)) throw new Error("Execution history response is incomplete.");
       return payload.executions;
     },
-    refetchInterval: (query) => query.state.data?.some((execution) => ["pending", "running", "paused"].includes(execution.status)) ? 3_000 : false,
+    refetchInterval: (query) => query.state.data?.some((execution) => isAgentExecutionPollable(execution.status)) ? 3_000 : false,
   });
 
   // Forms
@@ -844,7 +846,7 @@ export function Workforce({
                           <span>I authorize sending this task and the assigned skill instructions to Anthropic’s hosted API. I will not include confidential or restricted data.</span>
                         </label>
                         <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-                          <button type="button" className="btn btn--primary btn--sm" onClick={() => void handleStartAgent(agent)} disabled={isPending || !agentTasks[agent.id]?.trim() || !externalProcessingConsent[agent.id] || ["pending", "running", "paused"].includes(agent.lastExecutionStatus ?? "")}>
+                          <button type="button" className="btn btn--primary btn--sm" onClick={() => void handleStartAgent(agent)} disabled={isPending || !agentTasks[agent.id]?.trim() || !externalProcessingConsent[agent.id] || isAgentExecutionPollable(agent.lastExecutionStatus)}>
                             {isPending ? "Queueing…" : "Queue skill run"}
                           </button>
                           <button type="button" className="btn btn--secondary btn--sm" onClick={() => setExpandedAgentId(expandedAgentId === agent.id ? null : agent.id)}>
@@ -865,7 +867,8 @@ export function Workforce({
                           <div role="alert"><p>Run history could not be loaded.</p><button type="button" className="btn btn--secondary btn--sm" onClick={() => void agentHistoryQuery.refetch()}>Retry</button></div>
                         ) : agentHistoryQuery.data?.length ? agentHistoryQuery.data.map((execution) => (
                           <details key={execution.id}>
-                            <summary>{execution.status} · {new Date(execution.startedAt).toLocaleString()}</summary>
+                            <summary>{execution.status === "pausing" ? "Pause requested; waiting for the current provider call" : execution.status === "terminating" ? "Termination requested; waiting for the current provider call" : execution.status} · {new Date(execution.startedAt).toLocaleString()}</summary>
+                            {execution.pausedReason ? <p>{execution.pausedReason}</p> : null}
                             <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 280, overflow: "auto" }}>{JSON.stringify({ input: execution.input, output: execution.output, logs: execution.logs }, null, 2)}</pre>
                           </details>
                         )) : <p>No executions are recorded for this seat.</p>}
