@@ -1,0 +1,18 @@
+export const VALID_INDUSTRIES = [
+  "Healthcare",
+  "Finance",
+  "Fintech",
+  "Legal",
+  "Cybersecurity",
+  "Agriculture",
+  "Education",
+  "Manufacturing",
+  "Logistics",
+  "Energy",
+  "Real Estate",
+  "Government",
+  "Retail",
+  "Media",
+  "Technology",
+  "Architecture",
+] as const;

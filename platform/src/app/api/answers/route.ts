@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { answerQuestion } from "@/lib/answer-service";
+import { VALID_INDUSTRIES } from "@/lib/answer-industries";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, createRateLimitExceededResponse, getRateLimitHeaders } from "@/lib/rate-limit";
 
@@ -56,25 +57,6 @@ async function readBoundedJsonBody(request: NextRequest): Promise<ParsedRequestB
     return { status: "invalid" };
   }
 }
-
-export const VALID_INDUSTRIES = [
-  "Healthcare",
-  "Finance",
-  "Fintech",
-  "Legal",
-  "Cybersecurity",
-  "Agriculture",
-  "Education",
-  "Manufacturing",
-  "Logistics",
-  "Energy",
-  "Real Estate",
-  "Government",
-  "Retail",
-  "Media",
-  "Technology",
-  "Architecture",
-] as const;
 
 const schema = z.object({
   question: z.string().trim().min(8).max(MAX_ANSWER_QUESTION_LENGTH)

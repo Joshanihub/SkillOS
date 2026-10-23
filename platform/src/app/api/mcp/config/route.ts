@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { buildRemoteMcpConfig } from "@/lib/remote-mcp-config";
 
 export const dynamic = "force-dynamic";
 
@@ -8,17 +9,6 @@ export const dynamic = "force-dynamic";
  * bearer credential. Local MCP clients complete the authorization flow after
  * import; SkillOS Labs Inc never exports a shared server secret or connector credential.
  */
-export function buildRemoteMcpConfig(baseUrl: string): { mcpServers: Record<string, unknown> } {
-  return {
-    mcpServers: {
-      skillos: {
-        url: `${baseUrl}/api/mcp`,
-        description: "SkillOS Labs Inc cloud MCP gateway — sign in with OAuth or configure a user-scoped API key in your MCP client.",
-      },
-    },
-  };
-}
-
 export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const client = searchParams.get("client") || "claude"; // "claude" | "cursor" | "vscode"

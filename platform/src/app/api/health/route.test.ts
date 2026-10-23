@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { NextRequest } from "next/server";
 import { GET } from "./route";
 
 test("GET /api/health - returns sanitized operational status without leaking DB metrics to anonymous callers", async () => {
-  const res = await GET();
+  const res = await GET(new NextRequest("http://localhost:3000/api/health"));
   assert.equal([200, 207, 503].includes(res.status), true);
 
   const json = await res.json();

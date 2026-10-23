@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildChangelogFeedXml, GET } from "./route";
+import { buildChangelogFeedXml } from "@/lib/changelog-feed";
+import { GET } from "./route";
 
 test("GET /api/changelog/feed.xml returns valid RSS 2.0 XML with headers", async () => {
   const response = await GET();

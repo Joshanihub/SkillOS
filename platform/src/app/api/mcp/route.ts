@@ -57,6 +57,7 @@ import { sanitizeAgentExecutionLogs, sanitizeAgentExecutionMetadata } from "@/li
 import { MCP_ADAPTERS, MCP_TOOL_DESCRIPTIONS, MCP_TOOL_NAMES } from "@/lib/mcp-conformance-inventory";
 import { formatMcpSystemHealthReport } from "@/lib/mcp-system-health";
 import { MCP_PROTOCOL_VERSION } from "@/lib/mcp-protocol";
+import { truncateSkillInfoSection } from "@/lib/mcp-skill-content";
 import { ContributionReviewError, reviewContribution } from "@/lib/contribution-publication";
 import {
   SDS_COMPONENTS,
@@ -1141,19 +1142,6 @@ function formatSdsValidationResult(validation: SdsValidationResult): string {
     results,
     nextStep,
   }, null, 2);
-}
-
-export function truncateSkillInfoSection(text: string, maxLength: number): string {
-  const normalized = text.trim().replace(/^:\s*/, "");
-  if (normalized.length <= maxLength) return normalized;
-
-  const sentenceBoundary = normalized.slice(0, maxLength + 1).search(/[.!?](?=\s|$)[\s\S]*$/);
-  if (sentenceBoundary >= Math.floor(maxLength * 0.5)) {
-    return `${normalized.slice(0, sentenceBoundary + 1).trim()} [truncated]`;
-  }
-
-  const wordBoundary = normalized.slice(0, maxLength + 1).lastIndexOf(" ");
-  return `${normalized.slice(0, Math.max(1, wordBoundary)).trim()} [truncated]`;
 }
 
 function parseStringList(serializedValue: string): string[] {

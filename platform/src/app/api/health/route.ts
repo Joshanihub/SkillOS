@@ -86,7 +86,7 @@ async function probePublicSkillCatalog(): Promise<"available" | "empty" | "unava
   }
 }
 
-export async function GET(request?: NextRequest) {
+export async function GET(request: NextRequest) {
   try {
     let isAdmin = false;
     let adminUserId: string | null = null;
@@ -177,8 +177,8 @@ export async function GET(request?: NextRequest) {
               probeMcpRuntime({
                 mcpServerUrl: process.env.MCP_SERVER_URL,
                 publicBaseUrl: process.env.NEXT_PUBLIC_URL,
-                requestOrigin: request?.nextUrl.origin,
-                cookie: request?.headers.get("cookie"),
+                requestOrigin: request.nextUrl.origin,
+                cookie: request.headers.get("cookie"),
               }).catch(() => "unavailable" as const),
               connectorFleetSummary().catch(() => null),
             ]);
