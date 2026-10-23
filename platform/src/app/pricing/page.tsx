@@ -4,6 +4,7 @@ import { getBillingProvider } from "@/lib/billing-availability";
 import { WaitlistForm } from "@/components/WaitlistForm";
 import { MarketingScrollProvider } from "@/components/MarketingScrollProvider";
 import { PricingClient } from "./PricingClient";
+import { loadPlanQuotaMatrix, type PlanQuotaMatrix } from "@/lib/entitlements";
 import styles from "./Pricing.module.css";
 
 export const metadata: Metadata = {
@@ -29,6 +30,14 @@ const FAQS = [
 
 export default async function PricingPage() {
   const billingProvider = getBillingProvider();
+  let quotaMatrix: PlanQuotaMatrix | null = null;
+  try {
+    quotaMatrix = await loadPlanQuotaMatrix();
+  } catch (error) {
+    console.error("[pricing] live quota policies are unavailable", {
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+  }
   const billingConfigured = billingProvider !== null;
 
   return (
@@ -46,7 +55,7 @@ export default async function PricingPage() {
         </div>
 
         {/* Plan cards with billing toggle — interactive, client-rendered */}
-        <PricingClient billingConfigured={billingConfigured} />
+        <PricingClient billingConfigured={billingConfigured} quotaMatrix={quotaMatrix} />
 
         {/* Vertical Add-ons */}
         <div className={styles.addonsSection}>

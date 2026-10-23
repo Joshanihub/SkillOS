@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Scales, Plus, CheckCircle, XCircle, ArrowsClockwise, ClockCountdown, Warning } from "@phosphor-icons/react";
@@ -11,13 +11,13 @@ type Decision = {
   id: string;
   type: string;
   context: string;
-  aiModel: string;
-  aiRecommendation: string;
-  aiConfidence: string;
+  aiModel: string | null;
+  aiRecommendation: string | null;
+  aiConfidence: string | null;
   humanDecision: string;
   humanDecisionConfidence: string;
   humanStatedReason: string | null;
-  alignedWithAi: boolean;
+  alignedWithAi: boolean | null;
   outcomeDescription: string | null;
   outcomeAiWasCorrect: boolean | null;
   outcomeHumanWasCorrect: boolean | null;
@@ -29,8 +29,10 @@ type Decision = {
 
 type Stats = {
   total: number;
+  comparisons: number;
   aligned: number;
   withOutcome: number;
+  aiWithOutcome: number;
   aiCorrect: number;
 };
 
@@ -55,9 +57,11 @@ export function JudgmentDashboard({
   const [outcomeFor, setOutcomeFor] = useState<Decision | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const pendingDecisionKey = useRef<{ fingerprint: string; key: string } | null>(null);
+  const pendingOutcomeKey = useRef<{ decisionId: string; fingerprint: string; key: string } | null>(null);
 
-  const alignmentPct = stats.total > 0 ? Math.round((stats.aligned / stats.total) * 100) : 0;
-  const aiAccuracyPct = stats.withOutcome > 0 ? Math.round((stats.aiCorrect / stats.withOutcome) * 100) : null;
+  const alignmentPct = stats.comparisons > 0 ? Math.round((stats.aligned / stats.comparisons) * 100) : null;
+  const reportedAiAccuracyPct = stats.aiWithOutcome > 0 ? Math.round((stats.aiCorrect / stats.aiWithOutcome) * 100) : null;
 
   async function submitDecision(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -78,8 +82,7 @@ export function JudgmentDashboard({
       return;
     }
 
-    const body = {
-      idempotencyKey: genKey(),
+    const decisionPayload = {
       type: fd.get("type"),
       context: fd.get("context"),
       aiRecommendation: {
@@ -97,22 +100,33 @@ export function JudgmentDashboard({
         outcomePrediction: (fd.get("outcomePrediction") as string) || undefined,
       },
     };
+    const decisionFingerprint = JSON.stringify(decisionPayload);
+    const decisionKey = pendingDecisionKey.current?.fingerprint === decisionFingerprint
+      ? pendingDecisionKey.current.key
+      : genKey();
+    pendingDecisionKey.current = { fingerprint: decisionFingerprint, key: decisionKey };
+    const body = { ...decisionPayload, idempotencyKey: decisionKey };
 
     startTransition(async () => {
-      const res = await fetch("/api/decisions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
-        setError(j.error || "Failed to save decision.");
-        return;
-      }
-      setShowForm(false);
-      // Refresh list
-      const listRes = await fetch("/api/decisions?limit=50");
-      if (listRes.ok) {
-        const { decisions: fresh } = await listRes.json();
+      let saved = false;
+      try {
+        const response = await fetch("/api/decisions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const responseBody = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(responseBody.error || "Failed to save decision.");
+        saved = true;
+        pendingDecisionKey.current = null;
+        setShowForm(false);
+
+        const listResponse = await fetch("/api/decisions?limit=50");
+        if (!listResponse.ok) throw new Error("Decision saved, but the history list could not be refreshed. Reload this page to see it.");
+        const { decisions: fresh } = await listResponse.json();
         setDecisions(fresh.map((d: Decision & { createdAt: string }) => ({ ...d, createdAt: new Date(d.createdAt).toISOString(), outcomeRecordedAt: d.outcomeRecordedAt ? new Date(d.outcomeRecordedAt).toISOString() : null })));
+        router.refresh();
+      } catch (reason) {
+        setError(reason instanceof Error
+          ? reason.message
+          : saved ? "Decision saved, but the history list could not be refreshed. Reload this page to see it." : "Unable to save the decision.");
       }
-      router.refresh();
     });
   }
 
@@ -122,32 +136,45 @@ export function JudgmentDashboard({
     setError(null);
     const fd = new FormData(e.currentTarget);
 
-    const body = {
-      outcomeIdempotencyKey: genKey(),
+    const outcomePayload = {
       outcomeDescription: fd.get("outcomeDescription"),
-      aiWasCorrect: fd.get("aiWasCorrect") === "true" ? true : fd.get("aiWasCorrect") === "false" ? false : null,
+      aiWasCorrect: outcomeFor.aiRecommendation === null
+        ? null
+        : fd.get("aiWasCorrect") === "true" ? true : fd.get("aiWasCorrect") === "false" ? false : null,
       humanWasCorrect: fd.get("humanWasCorrect") === "true" ? true : fd.get("humanWasCorrect") === "false" ? false : null,
       whatWeLearned: fd.get("whatWeLearned"),
     };
+    const outcomeFingerprint = JSON.stringify(outcomePayload);
+    const outcomeKey = pendingOutcomeKey.current?.decisionId === outcomeFor.id
+      && pendingOutcomeKey.current.fingerprint === outcomeFingerprint
+      ? pendingOutcomeKey.current.key
+      : genKey();
+    pendingOutcomeKey.current = { decisionId: outcomeFor.id, fingerprint: outcomeFingerprint, key: outcomeKey };
+    const body = { ...outcomePayload, outcomeIdempotencyKey: outcomeKey };
 
     startTransition(async () => {
-      const res = await fetch(`/api/decisions/${outcomeFor.id}/outcome`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
-        setError(j.error || "Failed to record outcome.");
-        return;
-      }
-      setOutcomeFor(null);
-      const listRes = await fetch("/api/decisions?limit=50");
-      if (listRes.ok) {
-        const { decisions: fresh } = await listRes.json();
+      let saved = false;
+      try {
+        const response = await fetch(`/api/decisions/${outcomeFor.id}/outcome`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const responseBody = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(responseBody.error || "Failed to record outcome.");
+        saved = true;
+        pendingOutcomeKey.current = null;
+        setOutcomeFor(null);
+        const listResponse = await fetch("/api/decisions?limit=50");
+        if (!listResponse.ok) throw new Error("Outcome saved, but the history list could not be refreshed. Reload this page to see it.");
+        const { decisions: fresh } = await listResponse.json();
         setDecisions(fresh.map((d: Decision & { createdAt: string }) => ({ ...d, createdAt: new Date(d.createdAt).toISOString(), outcomeRecordedAt: d.outcomeRecordedAt ? new Date(d.outcomeRecordedAt).toISOString() : null })));
+        router.refresh();
+      } catch (reason) {
+        setError(reason instanceof Error
+          ? reason.message
+          : saved ? "Outcome saved, but the history list could not be refreshed. Reload this page to see it." : "Unable to record the outcome.");
       }
-      router.refresh();
     });
   }
 
@@ -161,7 +188,7 @@ export function JudgmentDashboard({
           </div>
           <div>
             <h1>Judgment Layer</h1>
-            <p className={styles.subtitle}>Log consequential AI-assisted decisions and track alignment with observed outcomes.</p>
+            <p className={styles.subtitle}>Record caller-reported recommendations, human decisions, and outcomes. SkillOS does not independently verify model execution or outcome correctness.</p>
           </div>
         </div>
         <button className="btn btn--primary" onClick={() => { setShowForm(true); setError(null); }} id="judgment-new-btn">
@@ -185,23 +212,25 @@ export function JudgmentDashboard({
       {/* Stats bar */}
       <div className={styles.statsRow}>
         <div className={styles.statCard}>
-          <div className={styles.statValue}>{stats.total}</div>
+          <div className={styles.statValue}>{dataAvailable ? stats.total : "—"}</div>
           <div className={styles.statLabel}>Total decisions</div>
         </div>
         <div className={styles.statCard}>
-          <div className={styles.statValue}>{alignmentPct}%</div>
-          <div className={styles.statLabel}>Aligned with AI</div>
+          <div className={styles.statValue}>{!dataAvailable || alignmentPct === null ? "—" : `${alignmentPct}%`}</div>
+            <div className={styles.statLabel}>Alignment with caller-reported AI</div>
+          <div className={styles.statLabel}>{dataAvailable ? `${stats.aligned} of ${stats.comparisons} comparisons` : "Comparison data unavailable"}</div>
           <div className={styles.statBar}>
-            <div className={styles.statBarFill} style={{ width: `${alignmentPct}%` }} />
+            <div className={styles.statBarFill} style={{ width: `${dataAvailable ? alignmentPct ?? 0 : 0}%` }} />
           </div>
         </div>
         <div className={styles.statCard}>
-          <div className={styles.statValue}>{stats.withOutcome}</div>
-          <div className={styles.statLabel}>Outcomes recorded</div>
+          <div className={styles.statValue}>{dataAvailable ? stats.withOutcome : "—"}</div>
+            <div className={styles.statLabel}>User-reported outcomes</div>
         </div>
         <div className={styles.statCard}>
-          <div className={styles.statValue}>{aiAccuracyPct !== null ? `${aiAccuracyPct}%` : "—"}</div>
-          <div className={styles.statLabel}>AI accuracy (from outcomes)</div>
+          <div className={styles.statValue}>{!dataAvailable || reportedAiAccuracyPct === null ? "—" : `${reportedAiAccuracyPct}%`}</div>
+            <div className={styles.statLabel}>User-reported AI correctness</div>
+          <div className={styles.statLabel}>{stats.aiCorrect} of {stats.aiWithOutcome} outcome reports</div>
         </div>
       </div>
 
@@ -213,16 +242,18 @@ export function JudgmentDashboard({
       {showForm && (
         <div className={styles.formCard}>
           <h2>Log New Decision</h2>
+          <p role="note">Model name, recommendation, confidence, and outcomes are submitted by the caller. SkillOS does not independently verify model execution or outcome correctness.</p>
           <form onSubmit={submitDecision} className={styles.form}>
             <div className={styles.row2}>
               <label className={styles.field}>
                 <span>Decision Type</span>
-                <select name="type" required>
+                <select name="type" required defaultValue="">
+                  <option value="" disabled>Choose a decision type</option>
                   {DECISION_TYPES.map((t) => <option key={t} value={t}>{t.replace(/_/g, " ")}</option>)}
                 </select>
               </label>
               <label className={styles.field}>
-                <span>AI Model Used</span>
+                <span>Caller-reported AI model</span>
                 <input name="aiModel" placeholder="e.g. claude-sonnet-4-5" required maxLength={200} />
               </label>
             </div>
@@ -234,34 +265,38 @@ export function JudgmentDashboard({
 
             <div className={styles.row2}>
               <label className={styles.field}>
-                <span>AI Recommendation</span>
-                <select name="aiRecommendation" required>
+                <span>Caller-reported AI recommendation</span>
+                <select name="aiRecommendation" required defaultValue="">
+                  <option value="" disabled>Choose a recommendation</option>
                   {AI_RECOMMENDATIONS.map((r) => <option key={r}>{r}</option>)}
                 </select>
               </label>
               <label className={styles.field}>
-                <span>AI Confidence</span>
-                <select name="aiConfidence" required>
+                <span>Caller-reported AI confidence</span>
+                <select name="aiConfidence" required defaultValue="">
+                  <option value="" disabled>Choose a confidence band</option>
                   {AI_CONFIDENCES.map((c) => <option key={c}>{c}</option>)}
                 </select>
               </label>
             </div>
 
             <label className={styles.field}>
-              <span>AI Reasoning <small>(min 20 characters)</small></span>
+                <span>Caller-reported AI reasoning <small>(min 20 characters)</small></span>
               <textarea name="aiReasoning" rows={3} required minLength={20} maxLength={50000} placeholder="What reasoning did the AI provide?" />
             </label>
 
             <div className={styles.row2}>
               <label className={styles.field}>
                 <span>Your Decision</span>
-                <select name="humanDecision" required>
+                <select name="humanDecision" required defaultValue="">
+                  <option value="" disabled>Choose your decision</option>
                   {HUMAN_DECISIONS.map((d) => <option key={d}>{d}</option>)}
                 </select>
               </label>
               <label className={styles.field}>
                 <span>Your Confidence</span>
-                <select name="humanDecisionConfidence" required>
+                <select name="humanDecisionConfidence" required defaultValue="">
+                  <option value="" disabled>Choose a confidence band</option>
                   {AI_CONFIDENCES.map((c) => <option key={c}>{c}</option>)}
                 </select>
               </label>
@@ -294,29 +329,35 @@ export function JudgmentDashboard({
           <p className={styles.outcomeContext}>Decision: <em>{outcomeFor.context.slice(0, 120)}{outcomeFor.context.length > 120 ? "…" : ""}</em></p>
           <form onSubmit={submitOutcome} className={styles.form}>
             <label className={styles.field}>
-              <span>What actually happened? <small>(min 50 characters)</small></span>
+                <span>What outcome are you reporting? <small>(min 50 characters)</small></span>
               <textarea name="outcomeDescription" rows={3} required minLength={50} maxLength={20000} />
             </label>
             <div className={styles.row2}>
               <label className={styles.field}>
-                <span>Was the AI correct?</span>
-                <select name="aiWasCorrect" required>
-                  <option value="">— select —</option>
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
-                </select>
+                <span>Was the reported AI recommendation correct?</span>
+                {outcomeFor.aiRecommendation === null ? (
+                  <p role="note">No AI recommendation was recorded. AI correctness will be saved as not applicable.</p>
+                ) : (
+                  <select name="aiWasCorrect" required defaultValue="">
+                    <option value="" disabled>Choose a response</option>
+                    <option value="true">User reports yes</option>
+                    <option value="false">User reports no</option>
+                    <option value="null">Not known / not measured</option>
+                  </select>
+                )}
               </label>
               <label className={styles.field}>
-                <span>Was your decision correct?</span>
-                <select name="humanWasCorrect" required>
-                  <option value="">— select —</option>
+                <span>Do you report your decision as correct?</span>
+                <select name="humanWasCorrect" required defaultValue="">
+                  <option value="" disabled>Choose a response</option>
                   <option value="true">Yes</option>
                   <option value="false">No</option>
+                  <option value="null">Not known / not measured</option>
                 </select>
               </label>
             </div>
             <label className={styles.field}>
-              <span>What did you learn? <small>(min 20 characters)</small></span>
+              <span>What do you report learning? <small>(min 20 characters)</small></span>
               <textarea name="whatWeLearned" rows={2} required minLength={20} maxLength={20000} />
             </label>
             <div className={styles.formActions}>
@@ -353,7 +394,9 @@ export function JudgmentDashboard({
 }
 
 function DecisionCard({ decision: d, onRecordOutcome }: { decision: Decision; onRecordOutcome: () => void }) {
-  const alignedColor = d.alignedWithAi ? "var(--color-success, #22c55e)" : "var(--color-warning, #f59e0b)";
+  const alignedColor = d.alignedWithAi === null
+    ? "var(--text-tertiary)"
+    : d.alignedWithAi ? "var(--color-success, #22c55e)" : "var(--color-warning, #f59e0b)";
   const hasOutcome = d.outcomeRecordedAt !== null;
 
   return (
@@ -361,9 +404,11 @@ function DecisionCard({ decision: d, onRecordOutcome }: { decision: Decision; on
       <div className={styles.cardHeader}>
         <span className={styles.decisionType}>{d.type.replace(/_/g, " ")}</span>
         <span className={styles.alignBadge} style={{ color: alignedColor }}>
-          {d.alignedWithAi
-            ? <><CheckCircle size={14} weight="fill" aria-hidden="true" /> Aligned</>
-            : <><ArrowsClockwise size={14} weight="bold" aria-hidden="true" /> Override</>}
+          {d.alignedWithAi === null
+            ? <>Human only · not compared</>
+            : d.alignedWithAi
+              ? <><CheckCircle size={14} weight="fill" aria-hidden="true" /> Aligned</>
+              : <><ArrowsClockwise size={14} weight="bold" aria-hidden="true" /> Override</>}
         </span>
         <time className={styles.cardDate} dateTime={d.createdAt}>
           {new Date(d.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}
@@ -373,9 +418,9 @@ function DecisionCard({ decision: d, onRecordOutcome }: { decision: Decision; on
       <p className={styles.cardContext}>{d.context.slice(0, 200)}{d.context.length > 200 ? "…" : ""}</p>
 
       <div className={styles.cardMeta}>
-        <span>AI: <strong>{d.aiRecommendation}</strong> ({d.aiConfidence})</span>
+        <span>{d.aiRecommendation ? <>AI: <strong>{d.aiRecommendation}</strong> ({d.aiConfidence ?? "confidence not recorded"})</> : "No AI recommendation recorded"}</span>
         <span>You: <strong>{d.humanDecision}</strong> ({d.humanDecisionConfidence})</span>
-        <span>Model: {d.aiModel}</span>
+        {d.aiModel && <span>Model: {d.aiModel}</span>}
       </div>
 
       {hasOutcome ? (

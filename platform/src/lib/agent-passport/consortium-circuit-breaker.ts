@@ -26,6 +26,12 @@ import { getDistributedStateAdapter, type DistributedStateAdapter } from "./dist
 
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
 
+export type CircuitTransitionPublication =
+  | "not_attempted"
+  | "local_only"
+  | "adapter_accepted"
+  | "failed";
+
 export type DisruptionReason =
   | "BYZANTINE_DRIFT_DETECTED"
   | "ZK_TELEMETRY_QUORUM_BREACH"
@@ -168,6 +174,9 @@ export class ConsortiumCircuitBreaker {
     stateChanged: boolean;
     currentState: CircuitState;
     slashReceipt?: SlashReceipt;
+    /** Describes adapter publication only; it never claims cross-process delivery. */
+    transitionPublication: CircuitTransitionPublication;
+    stateAdapterName?: string;
   }> {
     this.status.consecutiveFailures++;
     this.status.consecutiveSuccesses = 0;
@@ -226,9 +235,13 @@ export class ConsortiumCircuitBreaker {
 
       this.status.activeSlashReceipt = receipt;
 
-      // Broadcast circuit transition across distributed edge nodes
+      // Publish through the configured state adapter. A successful call does
+      // not prove that other processes received the event; the in-memory
+      // adapter is process-local and Redis subscriptions are not implemented.
+      const stateAdapter = getDistributedStateAdapter();
+      let transitionPublication: CircuitTransitionPublication = "failed";
       try {
-        await getDistributedStateAdapter().publishCircuitTransition({
+        await stateAdapter.publishCircuitTransition({
           consortiumId: this.config.bridgeId,
           fromState: "CLOSED",
           toState: "OPEN",
@@ -237,18 +250,35 @@ export class ConsortiumCircuitBreaker {
           transitionedAt: Date.now(),
           nodeId: `node_${process.pid || 1}`,
         });
-      } catch (err) {
-        console.warn("[CircuitBreaker] Failed to publish distributed state transition:", err);
+        transitionPublication = stateAdapter.name === "in-memory" ? "local_only" : "adapter_accepted";
+      } catch (error) {
+        console.warn("[CircuitBreaker] State transition publication failed", {
+          component: "consortium-circuit-breaker",
+          check: "state-adapter-publish",
+          adapter: stateAdapter.name,
+          errorType: error instanceof Error ? error.name : "UnknownError",
+        });
       }
 
-      return { stateChanged: true, currentState: "OPEN", slashReceipt: receipt };
+      return {
+        stateChanged: true,
+        currentState: "OPEN",
+        slashReceipt: receipt,
+        transitionPublication,
+        stateAdapterName: stateAdapter.name,
+      };
     }
 
-    return { stateChanged: false, currentState: this.status.state };
+    return {
+      stateChanged: false,
+      currentState: this.status.state,
+      transitionPublication: "not_attempted",
+    };
   }
 
   /**
-   * Synchronizes local circuit breaker state with distributed consensus events.
+   * Applies transitions delivered by the selected adapter. Adapter scope and
+   * delivery guarantees vary; the in-memory adapter is process-local.
    */
   public syncFromDistributedState(adapter: DistributedStateAdapter = getDistributedStateAdapter()): () => void {
     return adapter.onCircuitTransition(event => {

@@ -88,7 +88,7 @@ KEY FEATURES TO SURFACE:
 2. Skills have a 3-step setup for API activation — or paste blueprints directly with no account required
 3. Quick Start guide (/start) for first-time experience
 4. Marketplace (/marketplace) to browse all specialists
-5. Answer Studio (/answers) for research with verified sources
+5. Answer Studio (/answers) retrieves provider-ranked source excerpts; SkillOS does not independently fact-check them
 
 RESPONSE STYLE:
 - One paragraph maximum unless asked for more detail
@@ -208,7 +208,7 @@ function buildActionCards(
       type: "link",
       category: "Research",
       label: "Answer Studio",
-      description: "Research questions with verified citations and evidence",
+      description: "Search for source excerpts and links; provider ranking is not fact verification",
       targetUrl: "/answers"
     });
   }

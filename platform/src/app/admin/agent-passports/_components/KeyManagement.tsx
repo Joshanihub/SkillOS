@@ -182,7 +182,7 @@ export default function KeyManagement({ keys: initialKeys }: { keys: SigningKey[
           <div>
             <h2 className="text-lg font-medium text-gray-900">Signing Keys</h2>
             <p className="text-sm text-gray-500">
-              Ed25519 cryptographic keys used to sign Agent Passports and Evidence Receipts
+              Ed25519 keys. Private key bytes are currently stored in the application database; this is not HSM/KMS-backed custody.
             </p>
           </div>
           <button

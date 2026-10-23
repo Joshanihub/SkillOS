@@ -4,7 +4,7 @@ import { StartClient } from "./StartClient";
 export const metadata: Metadata = {
   title: "Get Started — SkillOS Labs Inc",
   description:
-    "The simple, non-technical guide to using SkillOS with ChatGPT, Claude, or any AI assistant. Pick a goal and get instant expert output in seconds.",
+    "Choose a task and copy a structured starter prompt, or open a SkillOS tool. A prompt template does not activate a registry skill or verify an AI response.",
 };
 
 export default function StartPage(): React.JSX.Element {

@@ -22,14 +22,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { sendUpgradeReceiptEmail, sendPaymentFailedEmail } from "@/lib/email";
-import { redisSetNx } from "@/lib/redis-client";
-
-/**
- * Idempotency window for Stripe webhook events.
- * Stripe retries events for up to 3 days; 24 h covers the common retry window
- * and keeps the Redis key store bounded.
- */
-const WEBHOOK_IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
+import { runWebhookEvent } from "@/lib/webhook-idempotency";
 
 // ── Plan resolution ──────────────────────────────────────────────────────────
 
@@ -44,6 +37,37 @@ function planFromPriceId(priceId: string | null | undefined): string | null {
   if (priceId === proMonthly || priceId === proAnnual) return "pro";
   if (priceId === teamMonthly || priceId === teamAnnual) return "team";
   return null;
+}
+
+function unixSecondsToDate(value: unknown): Date | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+  const date = new Date(value * 1_000);
+  return Number.isFinite(date.getTime()) ? date : undefined;
+}
+
+async function assertStripeSubscriptionMatchesCurrentOwner(userId: string, subscriptionId: string): Promise<void> {
+  const current = await prisma.subscription.findUnique({
+    where: { userId },
+    select: { paymentProvider: true, paymentSubscriptionId: true, plan: true, status: true },
+  });
+  if (!current?.paymentProvider || current.paymentProvider === "stripe" && current.paymentSubscriptionId === subscriptionId) return;
+  if (current.plan === "free" && current.status === "cancelled") return;
+  throw new Error("This Stripe event does not match the account's current billing subscription.");
+}
+
+async function resolveStripeSubscriptionOwner(subscription: Stripe.Subscription): Promise<{ userId: string | null; currentPlan: string | null }> {
+  const persistedSubscription = await prisma.subscription.findFirst({
+    where: { paymentProvider: "stripe", paymentSubscriptionId: subscription.id },
+    select: { userId: true, plan: true },
+  });
+  const metadataUserId = extractUserId(subscription.metadata);
+  if (persistedSubscription && metadataUserId && metadataUserId !== persistedSubscription.userId) {
+    throw new Error("Stripe subscription metadata does not match the persisted account owner.");
+  }
+  return {
+    userId: persistedSubscription?.userId ?? metadataUserId,
+    currentPlan: persistedSubscription?.plan ?? null,
+  };
 }
 
 /** Extract the SkillOS Labs Inc user ID from Stripe metadata (subscription or session). */
@@ -69,6 +93,11 @@ function getStripe(): Stripe {
 // ── Event handlers ───────────────────────────────────────────────────────────
 
 async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
+  if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") {
+    console.error("[Webhook] Checkout session completed before payment settlement; entitlement was not changed.\n");
+    return;
+  }
+
   const userId = extractUserId(session.metadata);
   if (!userId) {
     console.error(`[Webhook] checkout.session.completed: missing skillos_user_id in metadata\n`);
@@ -82,36 +111,38 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
 
   const stripe = getStripe();
   const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionId);
+  if (stripeSubscription.status !== "active" && stripeSubscription.status !== "trialing") {
+    console.error(`[Webhook] Checkout session subscription is not entitled yet status=${stripeSubscription.status}; entitlement was not changed.\n`);
+    return;
+  }
   const priceId = stripeSubscription.items.data[0]?.price?.id;
-  const plan = planFromPriceId(priceId) ?? "pro";
+  const plan = planFromPriceId(priceId);
+  if (!plan) throw new Error("Checkout subscription uses an unconfigured Stripe price.");
+  await assertStripeSubscriptionMatchesCurrentOwner(userId, subscriptionId);
 
   const stripeSubAny = stripeSubscription as any;
-  const periodStart = stripeSubAny.current_period_start
-    ? new Date(stripeSubAny.current_period_start * 1000)
-    : null;
-  const periodEnd = stripeSubAny.current_period_end
-    ? new Date(stripeSubAny.current_period_end * 1000)
-    : null;
+  const periodStart = unixSecondsToDate(stripeSubAny.current_period_start);
+  const periodEnd = unixSecondsToDate(stripeSubAny.current_period_end);
 
   await prisma.subscription.upsert({
     where: { userId },
     create: {
       userId,
       plan,
-      status: "active",
+      status: stripeSubscription.status,
       paymentProvider: "stripe",
       paymentCustomerId: session.customer as string,
       paymentSubscriptionId: subscriptionId,
-      currentPeriodStart: periodStart ?? undefined,
-      currentPeriodEnd: periodEnd ?? undefined,
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
     },
     update: {
       plan,
-      status: "active",
+      status: stripeSubscription.status,
       paymentCustomerId: session.customer as string,
       paymentSubscriptionId: subscriptionId,
-      currentPeriodStart: periodStart ?? undefined,
-      currentPeriodEnd: periodEnd ?? undefined,
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
       cancelAtPeriodEnd: false,
     },
   });
@@ -134,17 +165,44 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
 }
 
 async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
-  const userId = extractUserId(subscription.metadata);
-  if (!userId) {
-    throw new Error("Missing skillos_user_id in subscription metadata");
+  if (subscription.status === "canceled" || subscription.status === "incomplete_expired") {
+    await prisma.subscription.updateMany({
+      where: { paymentProvider: "stripe", paymentSubscriptionId: subscription.id },
+      data: { plan: "free", status: "cancelled", cancelAtPeriodEnd: false },
+    });
+    return;
+  }
+  if (subscription.status === "incomplete") {
+    // An initial invoice still needs customer action. The later active event
+    // will grant access after Stripe confirms settlement.
+    return;
   }
 
+  const owner = await resolveStripeSubscriptionOwner(subscription);
+  const userId = owner.userId;
+  if (!userId) throw new Error("No persisted or metadata account owner matches this Stripe subscription.");
+
   const priceId = subscription.items.data[0]?.price?.id;
-  const plan = planFromPriceId(priceId) ?? "pro";
-  const status = subscription.status === "active" ? "active"
-    : subscription.status === "trialing" ? "trialing"
-      : subscription.status === "past_due" ? "past_due"
-        : "active";
+  const configuredPlan = planFromPriceId(priceId);
+
+  const statusByProvider: Record<string, "active" | "trialing" | "past_due" | "paused"> = {
+    active: "active",
+    trialing: "trialing",
+    past_due: "past_due",
+    unpaid: "past_due",
+    paused: "paused",
+  };
+  const status = statusByProvider[subscription.status];
+  if (!status) throw new Error(`Unsupported Stripe subscription status: ${subscription.status}`);
+  const plan = subscription.status === "unpaid" || subscription.status === "paused"
+    ? "free"
+    : configuredPlan ?? (status === "past_due" ? owner.currentPlan : null);
+  if (!plan) throw new Error("Subscription uses an unconfigured Stripe price.");
+  await assertStripeSubscriptionMatchesCurrentOwner(userId, subscription.id);
+
+  const stripeSubAny = subscription as any;
+  const periodStart = unixSecondsToDate(stripeSubAny.current_period_start);
+  const periodEnd = unixSecondsToDate(stripeSubAny.current_period_end);
 
   await prisma.subscription.upsert({
     where: { userId },
@@ -155,15 +213,15 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
       paymentProvider: "stripe",
       paymentCustomerId: subscription.customer as string,
       paymentSubscriptionId: subscription.id,
-      currentPeriodStart: new Date((subscription as any).current_period_start * 1000),
-      currentPeriodEnd: new Date((subscription as any).current_period_end * 1000),
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
       cancelAtPeriodEnd: subscription.cancel_at_period_end,
     },
     update: {
       plan,
       status,
-      currentPeriodStart: new Date((subscription as any).current_period_start * 1000),
-      currentPeriodEnd: new Date((subscription as any).current_period_end * 1000),
+      ...(periodStart ? { currentPeriodStart: periodStart } : {}),
+      ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
       cancelAtPeriodEnd: subscription.cancel_at_period_end,
     },
   });
@@ -172,17 +230,12 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
 }
 
 async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
-  const userId = extractUserId(subscription.metadata);
-  if (!userId) {
-    throw new Error("Missing skillos_user_id in subscription metadata");
-  }
-
-  await prisma.subscription.update({
-    where: { userId },
+  await prisma.subscription.updateMany({
+    where: { paymentProvider: "stripe", paymentSubscriptionId: subscription.id },
     data: { plan: "free", status: "cancelled", cancelAtPeriodEnd: false },
   });
 
-  console.error(`[Webhook] subscription.deleted: userId=${maskId(userId)} downgraded to free\n`);
+  console.error(`[Webhook] subscription.deleted: subscriptionId=${maskId(subscription.id)} downgraded to free\n`);
 }
 
 async function handlePaymentFailed(invoice: Stripe.Invoice) {
@@ -190,7 +243,7 @@ async function handlePaymentFailed(invoice: Stripe.Invoice) {
   if (!customerId) return;
 
   await prisma.subscription.updateMany({
-    where: { paymentCustomerId: customerId },
+    where: { paymentProvider: "stripe", paymentCustomerId: customerId },
     data: { status: "past_due" },
   });
 
@@ -198,7 +251,7 @@ async function handlePaymentFailed(invoice: Stripe.Invoice) {
   // Fire-and-forget: a transient email failure must NOT cause the webhook to
   // return 500 (which would trigger Stripe retries for a successfully-processed event).
   prisma.subscription.findFirst({
-    where: { paymentCustomerId: customerId },
+    where: { paymentProvider: "stripe", paymentCustomerId: customerId },
     select: { userId: true, plan: true },
   }).then((sub) => {
     if (!sub) return;
@@ -254,71 +307,66 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid signature", code: "INVALID_SIGNATURE" }, { status: 400 });
   }
 
-  // ── Idempotency guard ─────────────────────────────────────────────────────
-  // Stripe provides a unique event ID per delivery. We use SET NX to ensure
-  // each event is processed exactly once within a 24-hour window.
-  // Falls back to allow-through when Redis is not configured (fail open).
-  const isNewEvent = await redisSetNx(
-    `stripe:wh:${event.id}`,
-    "1",
-    WEBHOOK_IDEMPOTENCY_TTL_SECONDS,
-  );
-  if (!isNewEvent) {
-    // Already processed — return 200 so Stripe stops retrying
-    return NextResponse.json({ received: true, deduplicated: true, id: event.id }, { status: 200 });
-  }
-
-  // Database-backed idempotency fallback: when Redis is unconfigured, the
-  // SET NX above returns true (fail-open) for every delivery. The unique
-  // constraint on (provider, eventId) in WebhookEventLedger provides a
-  // transactional second line of defence, preventing duplicate processing
-  // even without Redis.
+  let execution;
   try {
-    await prisma.webhookEventLedger.create({
-      data: { provider: "stripe", eventId: event.id },
+    execution = await runWebhookEvent("stripe", event.id, async () => {
+      try {
+        switch (event.type) {
+          case "checkout.session.completed":
+            await handleCheckoutComplete(event.data.object as Stripe.Checkout.Session);
+            break;
+
+          case "checkout.session.async_payment_succeeded":
+            await handleCheckoutComplete(event.data.object as Stripe.Checkout.Session);
+            break;
+
+          case "customer.subscription.updated":
+            await handleSubscriptionUpdated(event.data.object as Stripe.Subscription);
+            break;
+
+          case "customer.subscription.deleted":
+            await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
+            break;
+
+          case "invoice.payment_failed":
+            await handlePaymentFailed(event.data.object as Stripe.Invoice);
+            break;
+
+          default:
+            console.error(`[Webhook] Ignored event type: ${event.type}\n`);
+            return NextResponse.json({ received: true, ignored: true, type: event.type }, { status: 200 });
+        }
+      } catch (err) {
+        const errorName = err instanceof Error ? err.name : typeof err;
+        const errorMessage = err instanceof Error ? err.message : String(err);
+        console.error(`[Webhook] Handler error for ${event.type} (${errorName}): ${errorMessage}\n`);
+        return NextResponse.json(
+          { error: "Webhook event processing failed", code: "PROCESSING_FAILED" },
+          { status: 500 },
+        );
+      }
+
+      return NextResponse.json({ received: true, type: event.type }, { status: 200 });
     });
-  } catch (err: unknown) {
-    // Prisma unique constraint violation (P2002) → duplicate delivery
-    if (err && typeof err === "object" && (err as { code?: string }).code === "P2002") {
-      return NextResponse.json({ received: true, deduplicated: true, id: event.id }, { status: 200 });
-    }
-    // Any other DB error: log and allow through rather than blocking payment events
-    console.error(`[Webhook] WebhookEventLedger insert failed for ${event.id}: ${err}\n`);
-  }
-  // ─────────────────────────────────────────────────────────────────────────
-
-  try {
-    switch (event.type) {
-      case "checkout.session.completed":
-        await handleCheckoutComplete(event.data.object as Stripe.Checkout.Session);
-        break;
-
-      case "customer.subscription.updated":
-        await handleSubscriptionUpdated(event.data.object as Stripe.Subscription);
-        break;
-
-      case "customer.subscription.deleted":
-        await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
-        break;
-
-      case "invoice.payment_failed":
-        await handlePaymentFailed(event.data.object as Stripe.Invoice);
-        break;
-
-      default:
-        // Acknowledged but intentionally ignored event type — return 200 so Stripe does not retry
-        console.error(`[Webhook] Ignored event type: ${event.type}\n`);
-        return NextResponse.json({ received: true, ignored: true, type: event.type }, { status: 200 });
-    }
-  } catch (err) {
-    const errorName = err instanceof Error ? err.name : typeof err;
-    const errorMessage = err instanceof Error ? err.message : String(err);
-    console.error(`[Webhook] Handler error for ${event.type} (${errorName}): ${errorMessage}\n`);
+  } catch (error) {
+    console.error("[Webhook] Could not claim event in the durable ledger", {
+      eventType: event.type,
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
     return NextResponse.json(
-      { error: "Webhook event processing failed", code: "PROCESSING_FAILED" },
-      { status: 500 }
+      { error: "Webhook event could not be safely claimed. Provider retry is required.", code: "LEDGER_UNAVAILABLE" },
+      { status: 503, headers: { "Retry-After": "10" } },
     );
   }
 
-  return NextResponse.json({ received: true, type: event.type }, { status: 200 });
+  if (execution.kind === "duplicate") {
+    return NextResponse.json({ received: true, deduplicated: true, id: event.id }, { status: 200 });
+  }
+  if (execution.kind === "in_progress" || execution.kind === "lease_lost") {
+    return NextResponse.json(
+      { error: "Webhook event is still being processed; provider retry is required.", code: "EVENT_IN_PROGRESS" },
+      { status: 503, headers: { "Retry-After": "10" } },
+    );
+  }
+  return execution.response;
 }

@@ -1,141 +1,206 @@
 /**
  * POST /api/evidence/verify
- * 
- * Verify an evidence receipt signature
- * 
- * Authentication: Not required (public endpoint for external verification)
- * Use case: Third parties verifying exported receipts
+ * Verifies Ed25519 signature integrity. It does not prove an action occurred or
+ * establish key ownership from an untrusted key bundle.
  */
 
-import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { verifyReceiptSignature } from '@/lib/agent-passport/evidence';
-import type { EvidenceReceipt } from '@/lib/agent-passport/types';
-import { z } from 'zod';
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { verifyReceiptSignature } from "@/lib/agent-passport/evidence";
+import type { EvidenceReceipt } from "@/lib/agent-passport/types";
 
-const VerifyReceiptSchema = z.object({
+const MAX_VERIFY_BODY_BYTES = 64 * 1024;
+const LEGACY_OR_ED25519_SIGNATURE = /^(?:[0-9a-f]{64}|[0-9a-f]{128})$/i;
+const ED25519_PUBLIC_KEY = /^[0-9a-f]{64}$/i;
+
+const nullableText = z.string().nullable().optional();
+const portableReceiptSchema = z.object({
+  id: z.string().optional(),
+  signingPublicKeyHex: z.string().regex(ED25519_PUBLIC_KEY).optional(),
   receiptId: z.string().min(1),
-  signature: z.string().min(1),
-  // Optional: provide full receipt for offline verification
-  receipt: z.object({
-    receiptId: z.string(),
-    decisionId: z.string(),
-    passportJti: z.string(),
-    policyHash: z.string(),
-    capability: z.string(),
-    resource: z.string(),
-    requestFingerprint: z.string(),
-    outcome: z.enum(['COMPLETED', 'FAILED', 'NOT_EXECUTED', 'INCONCLUSIVE']),
-    startedAt: z.string(),
-    completedAt: z.string(),
-  }).optional(),
-  publicKey: z.string().optional(), // Hex-encoded public key for offline verification
-});
+  signingKeyId: z.string().min(1),
+  decisionId: z.string().min(1),
+  passportJti: z.string().min(1),
+  policyHash: z.string().min(1),
+  capability: z.string().min(1),
+  resource: z.string().min(1),
+  requestFingerprint: z.string().min(1),
+  requestMethod: nullableText,
+  requestPath: nullableText,
+  modelId: nullableText,
+  modelProvider: nullableText,
+  modelConfigHash: nullableText,
+  resultArtifactHash: nullableText,
+  resultSize: z.number().int().nonnegative().nullable().optional(),
+  approvalId: nullableText,
+  outcome: z.enum(["COMPLETED", "FAILED", "NOT_EXECUTED", "INCONCLUSIVE"]),
+  outcomeReason: nullableText,
+  errorCode: nullableText,
+  cost: z.object({ currency: z.string().length(3), amount: z.string() }).nullable().optional(),
+  startedAt: z.string().datetime(),
+  completedAt: z.string().datetime(),
+  durationMs: z.number().int().nonnegative().nullable().optional(),
+  signature: z.string().regex(LEGACY_OR_ED25519_SIGNATURE).optional(),
+  createdAt: z.string().datetime(),
+  recordSource: z.enum(["LEGACY_UNCLASSIFIED", "SERVER_SIDE_ADAPTER_ASSERTION", "AUTHENTICATED_USER_ASSERTION"]),
+  recordedByUserId: nullableText,
+}).strict();
 
-export async function POST(request: NextRequest) {
+const verifyRequestSchema = z.object({
+  receiptId: z.string().min(1),
+  signature: z.string().regex(LEGACY_OR_ED25519_SIGNATURE),
+  receipt: portableReceiptSchema.optional(),
+  publicKey: z.string().regex(ED25519_PUBLIC_KEY).optional(),
+}).strict();
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    // Parse request
-    const body = await request.json();
-    const validationResult = VerifyReceiptSchema.safeParse(body);
+    const rawBody = await request.text();
+    if (Buffer.byteLength(rawBody, "utf8") > MAX_VERIFY_BODY_BYTES) {
+      return NextResponse.json({ error: "Request body is too large.", code: "BODY_TOO_LARGE" }, { status: 413 });
+    }
 
-    if (!validationResult.success) {
+    let decodedBody: unknown;
+    try {
+      decodedBody = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ error: "Request body must be valid JSON.", code: "INVALID_JSON" }, { status: 400 });
+    }
+
+    const parsed = verifyRequestSchema.safeParse(decodedBody);
+    if (!parsed.success) {
       return NextResponse.json(
-        {
-          error: 'Invalid request format',
-          code: 'VALIDATION_FAILED',
-          details: validationResult.error.errors,
-        },
-        { status: 400 }
+        { error: "Invalid receipt verification request.", code: "VALIDATION_FAILED", details: parsed.error.issues },
+        { status: 400 },
       );
     }
 
-    const { receiptId, signature, receipt: providedReceipt, publicKey } = validationResult.data;
+    const { receiptId, signature, receipt: providedReceipt, publicKey } = parsed.data;
 
-    // Mode 1: Online verification (check database)
     if (!providedReceipt) {
-      const storedReceipt = await prisma.evidenceReceipt.findUnique({
+      const record = await prisma.evidenceReceipt.findUnique({
         where: { receiptId },
-        include: {
-          signingKey: {
-            select: { publicKey: true },
-          },
-        },
+        include: { signingKey: { select: { keyId: true, publicKey: true } } },
       });
 
-      if (!storedReceipt) {
-        return NextResponse.json({
-          valid: false,
-          reason: 'Receipt not found in database',
-        });
+      if (!record) {
+        return NextResponse.json({ signatureValid: false, reason: "Receipt not found." });
+      }
+      if (record.signature !== signature) {
+        return NextResponse.json({ signatureValid: false, reason: "Supplied signature does not match the stored signature." });
       }
 
-      // Check signature matches
-      if (storedReceipt.signature !== signature) {
-        return NextResponse.json({
-          valid: false,
-          reason: 'Signature mismatch',
-        });
+      // The receipt passport JTI is immutable in the database relation; include it
+      // in the signed payload by reading that relation rather than trusting input.
+      const passport = await prisma.agentPassport.findUnique({
+        where: { id: record.passportId },
+        select: { jti: true },
+      });
+      if (!passport) {
+        return NextResponse.json({ signatureValid: false, reason: "Receipt passport reference is missing." });
       }
+
+      const portableReceipt: EvidenceReceipt = {
+        id: record.id,
+        receiptId: record.receiptId,
+        signingKeyId: record.signingKey.keyId,
+        decisionId: record.decisionId,
+        passportJti: passport.jti,
+        policyHash: record.policyHash,
+        capability: record.capability,
+        resource: record.resource,
+        requestFingerprint: record.requestFingerprint,
+        requestMethod: record.requestMethod ?? undefined,
+        requestPath: record.requestPath ?? undefined,
+        modelId: record.modelId ?? undefined,
+        modelProvider: record.modelProvider ?? undefined,
+        modelConfigHash: record.modelConfigHash ?? undefined,
+        resultArtifactHash: record.resultArtifactHash ?? undefined,
+        resultSize: record.resultSize ?? undefined,
+        approvalId: record.approvalId ?? undefined,
+        outcome: record.outcome as EvidenceReceipt["outcome"],
+        outcomeReason: record.outcomeReason ?? undefined,
+        errorCode: record.errorCode ?? undefined,
+        cost: record.costCurrency !== null && record.costAmount !== null
+          ? { currency: record.costCurrency, amount: record.costAmount }
+          : undefined,
+        startedAt: record.startedAt.toISOString(),
+        completedAt: record.completedAt.toISOString(),
+        durationMs: record.durationMs ?? undefined,
+        signature: record.signature,
+        createdAt: record.createdAt.toISOString(),
+        recordSource: record.recordSource as EvidenceReceipt["recordSource"],
+        recordedByUserId: record.recordedByUserId ?? undefined,
+      };
+      const signatureValid = record.signature === signature
+        && await verifyReceiptSignature(portableReceipt, new Uint8Array(record.signingKey.publicKey));
 
       return NextResponse.json({
-        valid: true,
-        receipt: {
-          receiptId: storedReceipt.receiptId,
-          decisionId: storedReceipt.decisionId,
-          capability: storedReceipt.capability,
-          resource: storedReceipt.resource,
-          outcome: storedReceipt.outcome,
-          startedAt: storedReceipt.startedAt.toISOString(),
-          completedAt: storedReceipt.completedAt.toISOString(),
-        },
+        signatureValid,
+        verificationMode: "database-associated-key",
+        keyTrust: "NOT_INDEPENDENTLY_PINNED",
+        verificationScope: "Checks the receipt signature against the public key currently associated with this database record. It does not independently establish key ownership or prove the reported action occurred.",
+        reason: signatureValid ? undefined : "The stored signature does not verify as Ed25519 over the complete receipt payload.",
+        receipt: signatureValid ? portableReceipt : undefined,
         verifiedAt: new Date().toISOString(),
       });
     }
 
-    // Mode 2: Offline verification (with provided receipt and public key)
-    if (!publicKey) {
-      return NextResponse.json({
-        valid: false,
-        reason: 'Public key required for offline verification',
-      });
+    if (providedReceipt.receiptId !== receiptId) {
+      return NextResponse.json({ signatureValid: false, reason: "Receipt ID does not match the signed receipt." });
+    }
+    if (providedReceipt.signature && providedReceipt.signature !== signature) {
+      return NextResponse.json({ signatureValid: false, reason: "Supplied signature does not match the receipt bundle." });
+    }
+    const verificationPublicKey = publicKey ?? providedReceipt.signingPublicKeyHex;
+    if (!verificationPublicKey) {
+      return NextResponse.json({ signatureValid: false, reason: "A public key is required for offline signature verification." });
     }
 
-    const publicKeyBytes = Buffer.from(publicKey, 'hex');
+    const offlineReceipt: EvidenceReceipt = {
+      id: providedReceipt.id ?? "",
+      receiptId: providedReceipt.receiptId,
+      signingKeyId: providedReceipt.signingKeyId,
+      decisionId: providedReceipt.decisionId,
+      passportJti: providedReceipt.passportJti,
+      policyHash: providedReceipt.policyHash,
+      capability: providedReceipt.capability,
+      resource: providedReceipt.resource,
+      requestFingerprint: providedReceipt.requestFingerprint,
+      requestMethod: providedReceipt.requestMethod ?? undefined,
+      requestPath: providedReceipt.requestPath ?? undefined,
+      modelId: providedReceipt.modelId ?? undefined,
+      modelProvider: providedReceipt.modelProvider ?? undefined,
+      modelConfigHash: providedReceipt.modelConfigHash ?? undefined,
+      resultArtifactHash: providedReceipt.resultArtifactHash ?? undefined,
+      resultSize: providedReceipt.resultSize ?? undefined,
+      approvalId: providedReceipt.approvalId ?? undefined,
+      outcome: providedReceipt.outcome,
+      outcomeReason: providedReceipt.outcomeReason ?? undefined,
+      errorCode: providedReceipt.errorCode ?? undefined,
+      cost: providedReceipt.cost ?? undefined,
+      startedAt: providedReceipt.startedAt,
+      completedAt: providedReceipt.completedAt,
+      durationMs: providedReceipt.durationMs ?? undefined,
+      signature,
+      createdAt: providedReceipt.createdAt,
+      recordSource: providedReceipt.recordSource,
+      recordedByUserId: providedReceipt.recordedByUserId ?? undefined,
+    };
 
-    const isValid = await verifyReceiptSignature(
-      {
-        ...providedReceipt,
-        id: '',
-        requestMethod: undefined,
-        requestPath: undefined,
-        modelId: undefined,
-        modelProvider: undefined,
-        modelConfigHash: undefined,
-        resultArtifactHash: undefined,
-        resultSize: undefined,
-        approvalId: undefined,
-        outcomeReason: undefined,
-        errorCode: undefined,
-        cost: undefined,
-        durationMs: undefined,
-        signature,
-        createdAt: new Date().toISOString(),
-      },
-      publicKeyBytes
-    );
-
+    const signatureValid = await verifyReceiptSignature(offlineReceipt, Buffer.from(verificationPublicKey, "hex"));
     return NextResponse.json({
-      valid: isValid,
-      receipt: providedReceipt,
+      signatureValid,
+      verificationMode: "offline",
+      keyTrust: "CALLER_PROVIDED_UNPINNED",
+      verificationScope: "Checks only that this receipt payload verifies under the supplied key. Pin the expected key through a separate trusted channel before relying on signer identity; signature validity does not prove execution occurred.",
+      reason: signatureValid ? undefined : "The signature does not verify as Ed25519 over the complete receipt payload.",
+      receipt: signatureValid ? offlineReceipt : undefined,
       verifiedAt: new Date().toISOString(),
-      verificationMode: 'offline',
     });
-
   } catch (error) {
-    console.error('[evidence-verify] Verification error:', error);
-    return NextResponse.json(
-      { error: 'Internal server error', code: 'INTERNAL_ERROR' },
-      { status: 500 }
-    );
+    console.error("[evidence-verify] Verification error:", error instanceof Error ? error.name : "unknown");
+    return NextResponse.json({ error: "Receipt verification is temporarily unavailable.", code: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

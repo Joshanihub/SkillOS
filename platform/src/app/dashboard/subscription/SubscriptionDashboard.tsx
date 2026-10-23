@@ -20,6 +20,8 @@ import {
 import styles from "./Subscription.module.css";
 import { priceForInterval } from "@/lib/plan-pricing";
 import type { PlanPresentation } from "@/lib/plan-presentation";
+import { API_KEY_LIMITS, type Plan } from "@/lib/plan-registry";
+import type { PlanQuotaMatrix } from "@/lib/entitlements";
 
 export interface SubscriptionData {
   id: string;
@@ -35,10 +37,27 @@ export interface SubscriptionData {
 }
 
 export interface QuotaMetrics {
-  ordinaryUsed: number;
+  ordinaryUsed: number | null;
   ordinaryQuota: number | null;
-  premiumUsed: number;
+  premiumUsed: number | null;
   premiumQuota: number | null;
+  scope: "personal" | "organization";
+  orgName: string | null;
+}
+
+interface BillingUsageSummary {
+  currentBillingPeriod: { start: string; endExclusive: string; source: string };
+  usage: {
+    skillActivations: { count: number };
+    activeApiKeys: { count: number };
+    aiCalls: { completed: number; inputTokens: number; outputTokens: number };
+    allHttpApiRequests: { status: string };
+    mcpServerInstallations: { status: string };
+  };
+  cost: {
+    modelInference: { knownUsd: string | null; status: string; unpricedCompletedCalls: number };
+    invoices: { paid: Array<{ currency: string; totalMinorUnits: number; count: number }> };
+  };
 }
 
 interface SubscriptionDashboardProps {
@@ -60,29 +79,36 @@ interface SubscriptionDashboardProps {
     paystack_reference?: string;
   };
   quotaMetrics: QuotaMetrics;
+  quotaMatrix: PlanQuotaMatrix | null;
 }
 
 const PLAN_INFO: Record<string, { name: string; tag: string; description: string }> = {
   free: {
     name: "Free",
     tag: "Open Access",
-    description: "Open access to ordinary skills, public registry, and MCP runtime integration.",
+    description: "Public registry access and ordinary-skill activations within the configured daily quota.",
   },
   pro: {
     name: "Pro",
     tag: "Individual Practitioner",
-    description: "Full access to premium skills, connectors, Skill Studio, and higher daily quotas.",
+    description: "Ordinary and premium skill access within the configured daily quotas.",
   },
   team: {
     name: "Team",
     tag: "Organization & Collaborative",
-    description: "Pooled organizational quotas, multi-seat admin governance, and shared memory.",
+    description: "Ordinary and premium skill access. Quotas pool when organization membership is configured.",
   },
   enterprise: {
     name: "Enterprise",
     tag: "Sovereign & Dedicated",
-    description: "Dedicated deployment, custom SLAs, unlimited activations, and custom domain skills.",
+    description: "Enterprise-only skill access. Hosting and service commitments require a separate agreement.",
   },
+};
+
+const quotaLabel = (quota: number): string => quota === -1 ? "Unlimited" : quota.toLocaleString();
+const quotaUsageLabel = (used: number | null, quota: number | null): string => {
+  if (used === null || quota === null) return "Unavailable";
+  return `${used.toLocaleString()} / ${quota === -1 ? "∞" : quota.toLocaleString()} / day`;
 };
 
 export default function SubscriptionDashboard({
@@ -92,6 +118,7 @@ export default function SubscriptionDashboard({
   billingProvider,
   searchParams,
   quotaMetrics,
+  quotaMatrix,
 }: SubscriptionDashboardProps) {
   const router = useRouter();
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
@@ -99,12 +126,16 @@ export default function SubscriptionDashboard({
   const [portalLoading, setPortalLoading] = useState(false);
   const [downgradeLoading, setDowngradeLoading] = useState<"free" | "pro" | null>(null);
   const [errorNotice, setErrorNotice] = useState<{ message: string; code?: string } | null>(null);
+  const [billingUsage, setBillingUsage] = useState<BillingUsageSummary | null>(null);
+  const [billingUsageLoading, setBillingUsageLoading] = useState(true);
+  const [billingUsageError, setBillingUsageError] = useState<string | null>(null);
+  const [billingUsageRetry, setBillingUsageRetry] = useState(0);
   const [successNotice, setSuccessNotice] = useState<{
     title: string;
     message: string;
   } | null>(searchParams.success ? {
-    title: "Subscription Updated",
-    message: "Your subscription and plan entitlements have been synchronized with the live ledger.",
+    title: "Checkout returned",
+    message: "This redirect does not confirm payment. Your plan changes only after the provider webhook verifies and records settlement.",
   } : null);
   const [showCancelled, setShowCancelled] = useState(Boolean(searchParams.cancelled || searchParams.canceled));
   const billingEnabled = billingProvider !== null;
@@ -112,10 +143,43 @@ export default function SubscriptionDashboard({
 
   const currentPlan = planPresentation.effectiveAccess.plan;
   const purchasedPlan = planPresentation.purchasedSubscription.plan;
+  const planQuota = (plan: Plan, accessLevel: "ordinary" | "premium"): string =>
+    quotaMatrix ? quotaLabel(quotaMatrix[plan][accessLevel]) : "Unavailable";
   const subscriptionStatus = subscription?.status ?? "active";
   const hasActivePaystackSubscription = subscription?.paymentProvider === "paystack" && subscriptionStatus === "active" && purchasedPlan !== "free";
-  const canManagePaystackSubscription = hasActivePaystackSubscription && subscription?.canManagePaystackSubscription === true;
+  const canManagePaystackSubscription = subscription?.paymentProvider === "paystack" &&
+    (subscriptionStatus === "active" || subscriptionStatus === "past_due") &&
+    purchasedPlan !== "free" && subscription.canManagePaystackSubscription;
+  const hasPaystackPaymentIssue = canManagePaystackSubscription && subscriptionStatus === "past_due";
+  const hasManageableStripeSubscription = subscription?.paymentProvider === "stripe" &&
+    ["active", "trialing", "past_due", "paused"].includes(subscriptionStatus) &&
+    purchasedPlan !== "free";
+  const hasPurchasedPro = purchasedPlan === "pro" && ["active", "trialing"].includes(subscriptionStatus);
+  const hasPurchasedTeam = purchasedPlan === "team" && ["active", "trialing"].includes(subscriptionStatus);
   const planDetails = PLAN_INFO[currentPlan] ?? PLAN_INFO.free;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setBillingUsageLoading(true);
+    setBillingUsageError(null);
+
+    fetch("/api/billing/portal/usage", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const payload = await response.json() as BillingUsageSummary & { error?: string };
+        if (!response.ok) throw new Error(payload.error || "Recorded billing usage could not be loaded.");
+        return payload;
+      })
+      .then((payload) => setBillingUsage(payload))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setBillingUsageError(error instanceof Error ? error.message : "Recorded billing usage could not be loaded.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBillingUsageLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [billingUsageRetry]);
 
   const formatDate = (iso: string | null) => {
     if (!iso) return "—";
@@ -300,7 +364,7 @@ export default function SubscriptionDashboard({
         title: "Plan Downgraded",
         message: `Your access has changed to ${targetName}. The already paid Paystack period was not refunded.`,
       });
-      router.replace("/dashboard/subscription?success=1");
+      router.replace("/dashboard/subscription");
       router.refresh();
     } catch {
       setErrorNotice({ message: "The downgrade could not reach SkillOS Labs Inc. Your plan has not changed.", code: "NETWORK_ERROR" });
@@ -437,7 +501,7 @@ export default function SubscriptionDashboard({
                   </>
                 )}
               </button>
-            ) : hasActivePaystackSubscription ? (
+            ) : canManagePaystackSubscription ? (
               <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", justifyContent: "flex-end" }}>
                 {canManagePaystackSubscription ? (
                   <button type="button" onClick={handlePaystackManagement} disabled={portalLoading} className="btn btn--secondary" aria-busy={portalLoading}>
@@ -469,16 +533,20 @@ export default function SubscriptionDashboard({
         {/* Telemetry / Metadata breakdown */}
         <div className={styles.telemetryGrid}>
           <div className={styles.telemetryItem}>
-            <span className={styles.telemetryLabel}>Ordinary Skills</span>
+            <span className={styles.telemetryLabel}>
+              {quotaMetrics.scope === "organization" ? `Ordinary Skills · ${quotaMetrics.orgName ?? "Team pool"}` : "Ordinary Skills"}
+            </span>
             <span className={styles.telemetryValue}>
-              {quotaMetrics.ordinaryUsed} / {quotaMetrics.ordinaryQuota !== null ? quotaMetrics.ordinaryQuota : "∞"} / day
+              {quotaUsageLabel(quotaMetrics.ordinaryUsed, quotaMetrics.ordinaryQuota)}
             </span>
           </div>
 
           <div className={styles.telemetryItem}>
-            <span className={styles.telemetryLabel}>Premium Skills</span>
+            <span className={styles.telemetryLabel}>
+              {quotaMetrics.scope === "organization" ? `Premium Skills · ${quotaMetrics.orgName ?? "Team pool"}` : "Premium Skills"}
+            </span>
             <span className={styles.telemetryValue}>
-              {quotaMetrics.premiumUsed} / {quotaMetrics.premiumQuota !== null ? quotaMetrics.premiumQuota : "∞"} / day
+              {quotaUsageLabel(quotaMetrics.premiumUsed, quotaMetrics.premiumQuota)}
             </span>
           </div>
 
@@ -513,6 +581,61 @@ export default function SubscriptionDashboard({
         </div>
         {planPresentation.founderAccess.active && <p><Link href="/admin/founder/subscriptions">Manage founder plan selection</Link></p>}
         <p>Founder access provides product entitlements independently. Selecting an effective plan does not change this purchased subscription or create a payment.</p>
+      </section>
+
+      <section className={styles.currentPlanCard} aria-labelledby="recorded-usage-title" style={{ marginTop: "var(--space-4)" }}>
+        <div className={styles.planCardTop}>
+          <div>
+            <h2 id="recorded-usage-title">Recorded usage</h2>
+            <p className={styles.planDescription}>
+              Values come from saved usage and invoice records for this billing period. Missing database rows mean no usage was recorded here.
+            </p>
+          </div>
+          {billingUsageError && (
+            <button type="button" className="btn btn--secondary" onClick={() => setBillingUsageRetry((retry) => retry + 1)} disabled={billingUsageLoading}>
+              {billingUsageLoading ? "Retrying…" : "Retry usage"}
+            </button>
+          )}
+        </div>
+
+        {billingUsageLoading ? (
+          <p role="status" aria-live="polite">Loading recorded usage…</p>
+        ) : billingUsageError ? (
+          <p role="alert">{billingUsageError}</p>
+        ) : billingUsage ? (
+          <>
+            <p className={styles.planDescription}>
+              Period: {formatDate(billingUsage.currentBillingPeriod.start)} through {formatDate(billingUsage.currentBillingPeriod.endExclusive)}
+              {billingUsage.currentBillingPeriod.source === "utc_calendar_month" ? " · calendar month because no subscription period is stored" : " · subscription period"}
+            </p>
+            <div className={styles.telemetryGrid}>
+              <div className={styles.telemetryItem}>
+                <span className={styles.telemetryLabel}>Recorded skill activations</span>
+                <span className={styles.telemetryValue}>{billingUsage.usage.skillActivations.count.toLocaleString()}</span>
+              </div>
+              <div className={styles.telemetryItem}>
+                <span className={styles.telemetryLabel}>Completed AI calls</span>
+                <span className={styles.telemetryValue}>{billingUsage.usage.aiCalls.completed.toLocaleString()}</span>
+              </div>
+              <div className={styles.telemetryItem}>
+                <span className={styles.telemetryLabel}>Active API keys</span>
+                <span className={styles.telemetryValue}>{billingUsage.usage.activeApiKeys.count.toLocaleString()}</span>
+              </div>
+              <div className={styles.telemetryItem}>
+                <span className={styles.telemetryLabel}>Recorded model cost</span>
+                <span className={styles.telemetryValue}>
+                  {billingUsage.cost.modelInference.knownUsd === null
+                    ? `Partial · ${billingUsage.cost.modelInference.unpricedCompletedCalls} unpriced calls`
+                    : `USD ${billingUsage.cost.modelInference.knownUsd}`}
+                </span>
+              </div>
+            </div>
+            <p className={styles.planDescription}>
+              HTTP request totals are not instrumented; MCP server installations are not tracked.
+              {billingUsage.cost.invoices.paid.length > 0 && ` Paid invoices recorded: ${billingUsage.cost.invoices.paid.map((invoice) => `${invoice.count} ${invoice.currency} invoice${invoice.count === 1 ? "" : "s"}`).join(", ")}.`}
+            </p>
+          </>
+        ) : null}
       </section>
 
       {/* ── Plan Switcher / Upgrade Grid ── */}
@@ -552,14 +675,11 @@ export default function SubscriptionDashboard({
 
         <div className={styles.plansGrid}>
           {/* Pro Plan Card */}
-          <div className={`${styles.planCard} ${currentPlan === "free" ? styles.planCardHighlight : ""}`}>
-            {currentPlan === "free" && (
-              <div className={styles.featuredBadge}>Recommended</div>
-            )}
+          <div className={styles.planCard}>
             <div className={styles.cardHeader}>
               <h3 className={styles.cardPlanName}>Pro</h3>
               <p className={styles.cardPlanDesc}>
-                For senior engineers and specialists requiring unmetered access to advanced skills and persistent memory.
+                Ordinary and premium skill access within the configured daily activation quotas.
               </p>
             </div>
 
@@ -575,33 +695,41 @@ export default function SubscriptionDashboard({
             <ul className={styles.featuresList}>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span><strong>200 ordinary</strong> skill activations / day</span>
+                <span><strong>{planQuota("pro", "ordinary")} ordinary</strong> skill activations / day</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span><strong>20 premium</strong> skill activations / day</span>
+                <span><strong>{planQuota("pro", "premium")} premium</strong> skill activations / day</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>Full access to 15+ external database connectors</span>
+                <span>Premium skills are available when enabled in the registry</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>Skill Studio: record, author &amp; validate custom skills</span>
+                <span>Daily activation limits follow the current saved plan policy</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>Up to 5 persistent MCP API keys</span>
+                <span>Up to {API_KEY_LIMITS.pro} active API keys</span>
               </li>
             </ul>
 
             <div className={styles.cardAction}>
-              {currentPlan === "pro" ? (
+              {hasPaystackPaymentIssue ? (
+                <button type="button" onClick={handlePaystackManagement} disabled={portalLoading} className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>
+                  {portalLoading ? "Opening Paystack…" : "Fix Paystack payment"}
+                </button>
+              ) : hasManageableStripeSubscription ? (
+                <button type="button" onClick={handleOpenPortal} disabled={portalLoading} className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>
+                  {portalLoading ? "Opening Stripe…" : "Manage plan in Stripe"}
+                </button>
+              ) : hasPurchasedPro ? (
                 <button type="button" disabled className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnDisabled}`}>
                   <ShieldCheck size={16} weight="fill" aria-hidden="true" />
-                  Current Active Plan
+                  Current Paid Plan
                 </button>
-              ) : hasActivePaystackSubscription && currentPlan === "team" && !canManagePaystackSubscription ? (
+              ) : hasActivePaystackSubscription && purchasedPlan === "team" && !canManagePaystackSubscription ? (
                 <button type="button" onClick={() => handlePaystackDowngrade("pro")} disabled={downgradeLoading !== null} className={`${styles.actionBtn} ${styles.actionBtnSecondary}`} aria-busy={downgradeLoading === "pro"}>
                   {downgradeLoading === "pro" ? <><CircleNotch size={16} className="animate-spin" /> Downgrading…</> : <>Downgrade to Pro <ArrowRight size={16} aria-hidden="true" /></>}
                 </button>
@@ -632,11 +760,11 @@ export default function SubscriptionDashboard({
           </div>
 
           {/* Team Plan Card */}
-          <div className={`${styles.planCard} ${currentPlan === "pro" ? styles.planCardHighlight : ""}`}>
+          <div className={styles.planCard}>
             <div className={styles.cardHeader}>
               <h3 className={styles.cardPlanName}>Team</h3>
               <p className={styles.cardPlanDesc}>
-                For cross-functional teams collaborating with shared quota pools, team memory, and administrative control.
+                Ordinary and premium skill access. Organization quotas pool when membership is configured.
               </p>
             </div>
 
@@ -645,38 +773,46 @@ export default function SubscriptionDashboard({
                 {`$${priceForInterval("team", interval)}`}
               </span>
               <span className={styles.cardInterval}>
-                {interval === "monthly" ? "/ month · 10 seats" : "/ year · 10 seats (2 mo free)"}
+                {interval === "monthly" ? "/ month" : "/ year (2 mo free)"}
               </span>
             </div>
 
             <ul className={styles.featuresList}>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span><strong>500 ordinary</strong> pooled activations / day</span>
+                <span><strong>{planQuota("team", "ordinary")} ordinary</strong> skill activations / day</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span><strong>100 premium</strong> pooled activations / day</span>
+                <span><strong>{planQuota("team", "premium")} premium</strong> skill activations / day</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>Organization-shared connectors &amp; database probes</span>
+                <span>Organization quota pooling applies when organization membership is configured</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>Shared team memory layer &amp; cross-session context</span>
+                <span>Premium skills are available when enabled in the registry</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>Up to 25 programmatic API keys with role scoping</span>
+                <span>Up to {API_KEY_LIMITS.team} active API keys</span>
               </li>
             </ul>
 
             <div className={styles.cardAction}>
-              {currentPlan === "team" ? (
+              {hasPaystackPaymentIssue ? (
+                <button type="button" onClick={handlePaystackManagement} disabled={portalLoading} className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>
+                  {portalLoading ? "Opening Paystack…" : "Fix Paystack payment"}
+                </button>
+              ) : hasManageableStripeSubscription ? (
+                <button type="button" onClick={handleOpenPortal} disabled={portalLoading} className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>
+                  {portalLoading ? "Opening Stripe…" : "Manage plan in Stripe"}
+                </button>
+              ) : hasPurchasedTeam ? (
                 <button type="button" disabled className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnDisabled}`}>
                   <ShieldCheck size={16} weight="fill" aria-hidden="true" />
-                  Current Active Plan
+                  Current Paid Plan
                 </button>
               ) : hasActivePaystackSubscription ? (
                 <Link href="/contact?topic=billing" className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}>
@@ -712,35 +848,35 @@ export default function SubscriptionDashboard({
             <div className={styles.cardHeader}>
               <h3 className={styles.cardPlanName}>Enterprise</h3>
               <p className={styles.cardPlanDesc}>
-                For defense, healthcare, and financial institutions requiring sovereign VPC deployment and custom compliance.
+                Contact us to discuss enterprise access and any hosting, support, or compliance requirements.
               </p>
             </div>
 
             <div className={styles.cardPricing}>
               <span className={styles.cardPrice}>Custom</span>
-              <span className={styles.cardInterval}>Contract &amp; SLA</span>
+              <span className={styles.cardInterval}>Custom plan</span>
             </div>
 
             <ul className={styles.featuresList}>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>Unlimited skill activations &amp; custom domain models</span>
+                <span>Ordinary, premium, and enterprise-only skill access</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>HIPAA, SOC 2 Type II, and NDPA compliance governance</span>
+                <span><strong>{planQuota("enterprise", "ordinary")}</strong> ordinary-skill activations / day</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>On-premises or sovereign cloud tenant isolation</span>
+                <span><strong>{planQuota("enterprise", "premium")}</strong> premium-skill activations / day</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>Dedicated Enterprise Success Engineer &amp; 99.99% SLA</span>
+                <span>Hosting, support, and service levels must be agreed separately</span>
               </li>
               <li className={styles.featureItem}>
                 <CheckCircle size={16} weight="fill" className={styles.featureCheck} aria-hidden="true" />
-                <span>Custom connector integration &amp; private skill registry</span>
+                <span>Up to {API_KEY_LIMITS.enterprise.toLocaleString()} active API keys</span>
               </li>
             </ul>
 
@@ -770,8 +906,13 @@ export default function SubscriptionDashboard({
       <section className={styles.entitlementsSection} aria-labelledby="entitlements-matrix-title">
         <h2 id="entitlements-matrix-title" className={styles.entitlementsTitle}>Platform Entitlements Matrix</h2>
         <p className={styles.entitlementsSubtitle}>
-          Complete structural comparison of execution limits, storage retention, and multi-provider models.
+          Current daily activation policies and active API key limits. Other capabilities depend on registry availability and account configuration.
         </p>
+        {!quotaMatrix && (
+          <p role="status" className={styles.entitlementsSubtitle}>
+            Live quota policies could not be loaded. Quota values are hidden until the policy store is available.
+          </p>
+        )}
 
         <div style={{ overflowX: "auto" }}>
           <table className={styles.entitlementsTable}>
@@ -787,45 +928,26 @@ export default function SubscriptionDashboard({
             <tbody>
               <tr>
                 <td className={styles.featureNameCell}>Daily Ordinary Skill Activations</td>
-                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>10 / day</td>
-                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>200 / day</td>
-                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>500 / day (pooled)</td>
-                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Unlimited</td>
+                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>{planQuota("free", "ordinary")} / day</td>
+                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>{planQuota("pro", "ordinary")} / day</td>
+                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>{planQuota("team", "ordinary")} / day</td>
+                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>{planQuota("enterprise", "ordinary")} / day</td>
               </tr>
               <tr>
                 <td className={styles.featureNameCell}>Daily Premium Skill Activations</td>
-                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>—</td>
-                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>20 / day</td>
-                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>100 / day (pooled)</td>
-                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Unlimited</td>
+                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>{planQuota("free", "premium")} / day</td>
+                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>{planQuota("pro", "premium")} / day</td>
+                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>{planQuota("team", "premium")} / day</td>
+                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>{planQuota("enterprise", "premium")} / day</td>
               </tr>
               <tr>
-                <td className={styles.featureNameCell}>External Database Connectors</td>
-                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>Browse only</td>
-                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>Full access (15+)</td>
-                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>Shared team connectors</td>
-                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Custom VPC connectors</td>
+                <td className={styles.featureNameCell}>Active API key limit</td>
+                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>{API_KEY_LIMITS.free.toLocaleString()}</td>
+                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>{API_KEY_LIMITS.pro.toLocaleString()}</td>
+                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>{API_KEY_LIMITS.team.toLocaleString()}</td>
+                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>{API_KEY_LIMITS.enterprise.toLocaleString()}</td>
               </tr>
               <tr>
-                <td className={styles.featureNameCell}>Skill Studio &amp; Authoring</td>
-                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>View submissions</td>
-                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>Author &amp; validate</td>
-                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>Team private registry</td>
-                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Dedicated air-gapped registry</td>
-              </tr>
-              <tr>
-                <td className={styles.featureNameCell}>Persistent MCP API Keys</td>
-                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>1 key</td>
-                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>5 keys</td>
-                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>25 keys</td>
-                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>Unlimited keys</td>
-              </tr>
-              <tr>
-                <td className={styles.featureNameCell}>Decision Ledger Stream &amp; Webhooks</td>
-                <td className={currentPlan === "free" ? styles.activePlanCol : ""}>Standard logging</td>
-                <td className={currentPlan === "pro" ? styles.activePlanCol : ""}>Signed HMAC stream</td>
-                <td className={currentPlan === "team" ? styles.activePlanCol : ""}>Multi-endpoint audit stream</td>
-                <td className={currentPlan === "enterprise" ? styles.activePlanCol : ""}>SIEM &amp; Splunk / Datadog sync</td>
               </tr>
             </tbody>
           </table>
@@ -836,7 +958,7 @@ export default function SubscriptionDashboard({
       <footer className={styles.envNote}>
         <Sparkle size={14} aria-hidden="true" />
         <span>
-          SkillOS Labs Inc Subscription Gateway · Dual licensed Apache 2.0 / BSL 1.1 · Stripe API 2026-08-26.dahlia
+          SkillOS Labs Inc Subscription Gateway · Billing availability depends on deployment configuration.
         </span>
       </footer>
     </div>

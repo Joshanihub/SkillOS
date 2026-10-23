@@ -7,7 +7,13 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import { verifyPaystackTransaction, type PaystackVerifiedTransaction } from "@/lib/paystack";
+import {
+  getPaystackPlanConfiguration,
+  verifyPaystackTransaction,
+  type PaystackInterval,
+  type PaystackVerifiedTransaction,
+} from "@/lib/paystack";
+import { addPaystackBillingInterval } from "@/lib/paystack-period";
 
 export class PaystackPaymentVerificationError extends Error {
   constructor(message: string, readonly code: string) {
@@ -26,10 +32,36 @@ export interface PaystackSettlement {
 }
 
 function subscriptionPeriod(interval: string, verifiedAt: Date): { start: Date; end: Date } {
-  const end = new Date(verifiedAt);
-  if (interval === "annual") end.setUTCFullYear(end.getUTCFullYear() + 1);
-  else end.setUTCMonth(end.getUTCMonth() + 1);
-  return { start: verifiedAt, end };
+  if (interval !== "monthly" && interval !== "annual") {
+    throw new PaystackPaymentVerificationError("The payment attempt has an unsupported billing interval.", "INVALID_INTERVAL");
+  }
+  return { start: verifiedAt, end: addPaystackBillingInterval(verifiedAt, interval) };
+}
+
+function paidInvoiceData(input: {
+  userId: string;
+  reference: string;
+  plan: string;
+  interval: string;
+  amount: number;
+  currency: string;
+  periodStart: Date;
+  periodEnd: Date;
+}) {
+  return {
+    userId: input.userId,
+    reference: input.reference,
+    plan: input.plan,
+    interval: input.interval,
+    amount: input.amount,
+    currency: input.currency,
+    periodStart: input.periodStart,
+    periodEnd: input.periodEnd,
+    subtotal: input.amount,
+    tax: null,
+    total: input.amount,
+    status: "paid",
+  };
 }
 
 function paymentFailureForProviderStatus(status: string): { code: string; message: string } {
@@ -79,6 +111,26 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
   }
 
   if (paymentAttempt.status === "verified") {
+    const period = subscriptionPeriod(paymentAttempt.interval, paymentAttempt.verifiedAt ?? paymentAttempt.createdAt);
+    const existingInvoice = await prisma.invoice.findUnique({ where: { reference }, select: { userId: true, status: true } });
+    if (existingInvoice && existingInvoice.userId !== paymentAttempt.userId) {
+      throw new PaystackPaymentVerificationError("The payment reference is already associated with another account.", "INVOICE_OWNER_MISMATCH");
+    }
+    const invoiceData = paidInvoiceData({
+      userId: paymentAttempt.userId,
+      reference,
+      plan: paymentAttempt.plan,
+      interval: paymentAttempt.interval,
+      amount: paymentAttempt.expectedAmount,
+      currency: paymentAttempt.currency,
+      periodStart: period.start,
+      periodEnd: period.end,
+    });
+    await prisma.invoice.upsert({
+      where: { reference },
+      create: invoiceData,
+      update: existingInvoice?.status === "refunded" ? {} : invoiceData,
+    });
     return { userId: paymentAttempt.userId, plan: paymentAttempt.plan, interval: paymentAttempt.interval, amount: paymentAttempt.expectedAmount, currency: paymentAttempt.currency, alreadyVerified: true };
   }
 
@@ -89,6 +141,9 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
   const currencyMatches = transaction.currency.toUpperCase() === paymentAttempt.currency;
   const referenceMatches = transaction.reference === paymentAttempt.reference;
   const userMatches = transactionUserId === expectedUserId;
+  const attemptMetadataMatches = transaction.metadata.payment_attempt_id === paymentAttempt.id;
+  const planMetadataMatches = transaction.metadata.plan === paymentAttempt.plan;
+  const intervalMetadataMatches = transaction.metadata.interval === paymentAttempt.interval;
 
   if (transaction.status !== "success") {
     const paymentFailure = paymentFailureForProviderStatus(transaction.status);
@@ -105,20 +160,27 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
     throw new PaystackPaymentVerificationError(paymentFailure.message, paymentFailure.code);
   }
 
-  if (!amountMatches || !currencyMatches || !referenceMatches || !userMatches) {
+  if (!amountMatches || !currencyMatches || !referenceMatches || !userMatches ||
+      !attemptMetadataMatches || !planMetadataMatches || !intervalMetadataMatches) {
     const failureCode = !amountMatches
       ? "amount_mismatch"
       : !currencyMatches
         ? "currency_mismatch"
         : !referenceMatches
           ? "reference_mismatch"
-          : "metadata_user_mismatch";
+          : !userMatches
+            ? "metadata_user_mismatch"
+            : !attemptMetadataMatches
+              ? "metadata_attempt_mismatch"
+              : !planMetadataMatches
+                ? "metadata_plan_mismatch"
+                : "metadata_interval_mismatch";
     await markAttemptFailed(paymentAttempt.id, failureCode);
     throw new PaystackPaymentVerificationError("The Paystack transaction could not be verified for this payment attempt.", failureCode);
   }
 
   const settlement = await prisma.$transaction(async (transactionClient) => {
-    const verifiedAt = new Date();
+    const verifiedAt = transaction.paidAt ?? new Date();
     const period = subscriptionPeriod(paymentAttempt.interval, verifiedAt);
     const claimedAttempt = await transactionClient.paymentAttempt.updateMany({
       where: { id: paymentAttempt.id, status: { in: ["initialized", "pending"] } },
@@ -149,6 +211,7 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
         paymentProvider: "paystack",
         paymentCustomerId: transaction.customerCode,
         paymentSubscriptionId: transaction.subscriptionCode ?? transaction.reference,
+        billingInterval: paymentAttempt.interval,
         currentPeriodStart: period.start,
         currentPeriodEnd: period.end,
         cancelAtPeriodEnd: false,
@@ -159,14 +222,225 @@ export async function settlePaystackPayment(reference: string): Promise<Paystack
         paymentProvider: "paystack",
         paymentCustomerId: transaction.customerCode,
         paymentSubscriptionId: transaction.subscriptionCode ?? transaction.reference,
+        billingInterval: paymentAttempt.interval,
         currentPeriodStart: period.start,
         currentPeriodEnd: period.end,
         cancelAtPeriodEnd: false,
       },
     });
 
+    await transactionClient.invoice.create({
+      data: paidInvoiceData({
+        userId: paymentAttempt.userId,
+        reference,
+        plan: paymentAttempt.plan,
+        interval: paymentAttempt.interval,
+        amount: paymentAttempt.expectedAmount,
+        currency: paymentAttempt.currency,
+        periodStart: period.start,
+        periodEnd: period.end,
+      }),
+    });
+
     return { userId: paymentAttempt.userId, plan: paymentAttempt.plan, interval: paymentAttempt.interval, amount: paymentAttempt.expectedAmount, currency: paymentAttempt.currency, alreadyVerified: false };
   });
 
   return settlement;
+}
+
+export interface PaystackRecurringSettlement extends PaystackSettlement {
+  alreadyProcessed: boolean;
+}
+
+interface PaystackRecurringSubscription {
+  userId: string;
+  plan: string;
+  billingInterval: string;
+  paymentCustomerId: string | null;
+  currentPeriodEnd: Date | null;
+}
+
+function isPaystackPlan(plan: string): plan is "pro" | "team" {
+  return plan === "pro" || plan === "team";
+}
+
+function isPaystackInterval(interval: string): interval is PaystackInterval {
+  return interval === "monthly" || interval === "annual";
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "code" in error &&
+    (error as { code?: unknown }).code === "P2002");
+}
+
+/** Fail closed unless Paystack's verified transaction matches the exact local renewal. */
+export function validatePaystackRecurringTransaction(
+  transaction: PaystackVerifiedTransaction,
+  expected: {
+    reference: string;
+    subscriptionCode: string;
+    customerCode: string;
+    amount: number;
+    currency: string;
+  },
+): void {
+  if (transaction.status !== "success") {
+    const failure = paymentFailureForProviderStatus(transaction.status);
+    throw new PaystackPaymentVerificationError(failure.message, failure.code);
+  }
+  if (transaction.reference !== expected.reference || transaction.subscriptionCode !== expected.subscriptionCode) {
+    throw new PaystackPaymentVerificationError("The verified Paystack transaction does not belong to this subscription event.", "SUBSCRIPTION_MISMATCH");
+  }
+  if (transaction.customerCode !== expected.customerCode) {
+    throw new PaystackPaymentVerificationError("The verified Paystack customer does not match the local subscription owner.", "CUSTOMER_MISMATCH");
+  }
+  if (transaction.amount !== expected.amount || transaction.currency.toUpperCase() !== expected.currency) {
+    throw new PaystackPaymentVerificationError("The verified Paystack renewal amount or currency does not match the subscribed plan.", "AMOUNT_OR_CURRENCY_MISMATCH");
+  }
+}
+
+/**
+ * Verifies and applies a Paystack-managed renewal that has no local checkout
+ * attempt. The provider transaction, local subscription owner, customer,
+ * plan amount and currency must all agree before a paid invoice or entitlement
+ * period is written.
+ */
+export async function settlePaystackRecurringPayment(
+  reference: string,
+  expectedSubscriptionCode: string,
+): Promise<PaystackRecurringSettlement> {
+  if (!/^SUB_[A-Za-z0-9]+$/.test(expectedSubscriptionCode)) {
+    throw new PaystackPaymentVerificationError("The recurring subscription code is invalid.", "INVALID_SUBSCRIPTION_CODE");
+  }
+
+  const existingInvoice = await prisma.invoice.findUnique({
+    where: { reference },
+    select: { userId: true, status: true, plan: true, interval: true, amount: true, currency: true },
+  });
+  if (existingInvoice && (existingInvoice.status === "paid" || existingInvoice.status === "refunded")) {
+    return {
+      userId: existingInvoice.userId,
+      plan: existingInvoice.plan,
+      interval: existingInvoice.interval,
+      amount: existingInvoice.amount,
+      currency: existingInvoice.currency,
+      alreadyVerified: true,
+      alreadyProcessed: true,
+    };
+  }
+
+  const transaction = await verifyPaystackTransaction(reference);
+
+  const subscription = await prisma.subscription.findFirst({
+    where: { paymentProvider: "paystack", paymentSubscriptionId: expectedSubscriptionCode },
+    select: { userId: true, plan: true, billingInterval: true, paymentCustomerId: true, currentPeriodEnd: true },
+  }) as PaystackRecurringSubscription | null;
+  if (!subscription || !isPaystackPlan(subscription.plan) || !isPaystackInterval(subscription.billingInterval)) {
+    throw new PaystackPaymentVerificationError("No matching paid SkillOS subscription exists for this Paystack renewal.", "SUBSCRIPTION_NOT_FOUND");
+  }
+  if (!subscription.paymentCustomerId) {
+    throw new PaystackPaymentVerificationError("The local subscription has no Paystack customer identity for renewal verification.", "CUSTOMER_MISMATCH");
+  }
+
+  const configuredPlan = getPaystackPlanConfiguration(subscription.plan, subscription.billingInterval);
+  validatePaystackRecurringTransaction(transaction, {
+    reference,
+    subscriptionCode: expectedSubscriptionCode,
+    customerCode: subscription.paymentCustomerId,
+    amount: configuredPlan.expectedAmount,
+    currency: configuredPlan.currency,
+  });
+  if (existingInvoice && existingInvoice.userId !== subscription.userId) {
+    throw new PaystackPaymentVerificationError("The payment reference is already associated with another account.", "INVOICE_OWNER_MISMATCH");
+  }
+
+  const paymentTime = transaction.paidAt ?? new Date();
+  const periodStart = subscription.currentPeriodEnd && subscription.currentPeriodEnd > paymentTime
+    ? subscription.currentPeriodEnd
+    : paymentTime;
+  const periodEnd = addPaystackBillingInterval(periodStart, subscription.billingInterval);
+
+  try {
+    const result = await prisma.$transaction(async (transactionClient) => {
+      const persistedInvoice = await transactionClient.invoice.findUnique({
+        where: { reference },
+        select: { userId: true, status: true, plan: true, interval: true, amount: true, currency: true },
+      });
+      if (persistedInvoice && (persistedInvoice.status === "paid" || persistedInvoice.status === "refunded")) {
+        if (persistedInvoice.userId !== subscription.userId) {
+          throw new PaystackPaymentVerificationError("The payment reference is already associated with another account.", "INVOICE_OWNER_MISMATCH");
+        }
+        return { alreadyProcessed: true, invoice: persistedInvoice };
+      }
+
+      const invoiceData = paidInvoiceData({
+        userId: subscription.userId,
+        reference,
+        plan: subscription.plan,
+        interval: subscription.billingInterval,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        periodStart,
+        periodEnd,
+      });
+      if (persistedInvoice) {
+        await transactionClient.invoice.update({ where: { reference }, data: invoiceData });
+      } else {
+        await transactionClient.invoice.create({ data: invoiceData });
+      }
+
+      const updatedSubscription = await transactionClient.subscription.updateMany({
+        where: {
+          userId: subscription.userId,
+          paymentProvider: "paystack",
+          paymentSubscriptionId: expectedSubscriptionCode,
+          plan: subscription.plan,
+          billingInterval: subscription.billingInterval,
+          currentPeriodEnd: subscription.currentPeriodEnd,
+        },
+        data: {
+          status: "active",
+          currentPeriodStart: periodStart,
+          currentPeriodEnd: periodEnd,
+          cancelAtPeriodEnd: false,
+        },
+      });
+      if (updatedSubscription.count !== 1) {
+        throw new Error("Paystack renewal lost the subscription period compare-and-swap; provider retry is required.");
+      }
+      return { alreadyProcessed: false, invoice: invoiceData };
+    });
+
+    return {
+      userId: subscription.userId,
+      plan: subscription.plan,
+      interval: subscription.billingInterval,
+      amount: transaction.amount,
+      currency: transaction.currency,
+      alreadyVerified: false,
+      alreadyProcessed: result.alreadyProcessed,
+    };
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      const racedInvoice = await prisma.invoice.findUnique({
+        where: { reference },
+        select: { userId: true, status: true, plan: true, interval: true, amount: true, currency: true },
+      });
+      if (racedInvoice?.userId === subscription.userId && (racedInvoice.status === "paid" || racedInvoice.status === "refunded")) {
+        return {
+          userId: racedInvoice.userId,
+          plan: racedInvoice.plan,
+          interval: racedInvoice.interval,
+          amount: racedInvoice.amount,
+          currency: racedInvoice.currency,
+          alreadyVerified: true,
+          alreadyProcessed: true,
+        };
+      }
+      if (racedInvoice?.userId === subscription.userId && racedInvoice.status === "issued") {
+        return settlePaystackRecurringPayment(reference, expectedSubscriptionCode);
+      }
+    }
+    throw error;
+  }
 }

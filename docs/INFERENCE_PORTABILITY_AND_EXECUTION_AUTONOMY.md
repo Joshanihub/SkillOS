@@ -1,9 +1,11 @@
 # SkillOS — Inference Portability & Execution Autonomy
 
-**Status:** Approved Architectural Decision Record  
-**Classification:** Foundational Architecture Standard  
-**Decision Record:**  
+**Status:** Proposed architecture; implementation incomplete as of 2026-10-22
+**Classification:** Foundational Architecture Standard
+**Decision Record:**
 > SkillOS will pursue **Inference Portability & Execution Autonomy** rather than migration to WebGPU. Deterministic execution remains the trust foundation; local inference is a progressive capability tier; hosted inference remains the scalable default; enterprise-private inference provides infrastructure sovereignty. Execution mode may change based on capability, performance, availability, and policy, but security classification and egress policy are authoritative and non-bypassable.
+
+> **Implementation correction (2026-10-22):** This document describes design intent, not shipped capability. The browser model runtime, enterprise-private inference router, and measured WebGPU benchmark are unavailable and their prototype code has been removed. Earlier claims of verified physical zero-egress, completed promotion benchmarks, or fully enforced routing are retracted. The current egress helper covers only call paths that invoke it; it is not OS-level network isolation or a production-wide guarantee.
 
 ---
 
@@ -13,14 +15,14 @@ SkillOS is **inference-provider agnostic** and **execution-environment portable*
 
 SkillOS establishes Inference Portability & Execution Autonomy governed by two inviolable architectural laws:
 
-> **Permanent Rule 1:**  
+> **Permanent Rule 1:**
 > **Inference selection is a performance/capability decision. Data egress is a security decision. The former must never override the latter.**
 
-> **Permanent Rule 2:**  
+> **Permanent Rule 2:**
 > **Restricted data MUST NOT cross an unapproved trust boundary, regardless of which execution path, adapter, fallback mechanism, error handler, telemetry system, or future provider is invoked.**
 
 ### The Separation of Authority
-The router decides where something *should* go.  
+The router decides where something *should* go.
 The egress boundary guarantees where something *cannot* go.
 
 ```
@@ -116,40 +118,15 @@ SkillOS enforces defense-in-depth across six distinct containment layers:
 4. **Absence of Security Metadata**: Unclassified or missing metadata is treated as conservative (`internal`) and fails closed on unapproved remote cloud destinations.
 5. **No Implicit Trust Expansion**: A component may not gain broader egress permission merely because execution has moved to another layer, adapter, fallback, worker, agent, tool, or process. Every transition inherits the restriction unless an explicit, policy-authorized transformation occurs.
 
-### P0 Physical Network Zero-Egress Audit Evidence
+### Egress Verification Status
 
-To establish system-level rather than merely application-level security, SkillOS executes an end-to-end physical socket audit (`e2e-network-egress.test.ts`) that intercepts `globalThis.fetch`, `node:http.request`, `node:https.request`, and `node:net.Socket.prototype.connect`:
-
-```
-RESTRICTED INPUT
-      │
-      ▼
-SkillOS Pipeline (Router → Adapters → Fallback → Telemetry)
-      │
-      ├── Anthropic ──────┐
-      ├── OpenAI ─────────┤
-      ├── Gemini ─────────┤
-      ├── Mistral ────────┤──► PHYSICAL OUTBOUND CONNECTIONS = EXACTLY 0
-      └── OpenRouter ─────┘
-      │
-      ▼
-Approved Local/Private Boundary (WebGPU / Private VPC)
-      │
-      └──► PERMITTED & EXECUTED
-```
-
-| Audit Scenario | Tested Execution Path | Physical Socket / HTTP Attempts | Verdict |
-| :--- | :--- | :--- | :--- |
-| **Router Restricted Execution** | `InferenceRouter.routeAndExecute` (Restricted context) | 0 frontier requests | 🟢 VERIFIED ZERO-EGRESS |
-| **Direct Frontier Adapter Calls** | Direct `.execute()` on Anthropic, OpenAI, Gemini, Mistral, OpenRouter | 0 frontier requests | 🟢 VERIFIED ZERO-EGRESS |
-| **Multi-Provider Fallback Chain** | `ResilientFallbackAdapter` over Anthropic → OpenAI → Gemini | 0 frontier requests | 🟢 VERIFIED ZERO-EGRESS |
-| **Absence of Metadata** | Unclassified payload targeted at public hosted cloud | 0 frontier requests | 🟢 VERIFIED ZERO-EGRESS |
-| **Enterprise Private VPC** | Sovereign VPC endpoint (`https://secure-vpc.internal.bank/v1`) | 0 public cloud requests | 🟢 VERIFIED ZERO-EGRESS |
-| **Downstream Hop Transition** | Worker attempting to downgrade `restricted` context to `public` | 0 frontier requests | 🟢 VERIFIED ZERO-EGRESS |
+The earlier physical-egress evidence table was retracted on 2026-10-22. Its tests exercised a prototype router and local request spies; they did not establish production-wide physical network isolation. Current tests cover selected adapter guards only. Production egress coverage remains unverified.
 
 ---
 
-## 4. Multidimensional Promotion Gate
+## 4. Promotion Gate Targets (Not Measured)
+
+The following are proposed evaluation thresholds. They have not been measured against a real local model or representative deployment dataset. The promotion API is disabled until evidence can be collected and independently checked.
 
 Rather than treating WebGPU availability as a single binary threshold (e.g., "75% WebGPU availability"), SkillOS defines a multidimensional promotion gate. A workload is promoted from *Experimental* to *Optional* to *Default Local* only when measured device capabilities satisfy the workload-specific SLO:
 
@@ -172,11 +149,10 @@ $$\text{Promote to Local} \iff \bigwedge_{i} (\text{Metric}_i \ge \text{Workload
 
 SkillOS cleanly decouples **Offline-Capable Execution** from **Fully Offline Product Operation**:
 
-### Offline-Capable Execution (Active & Supported)
-- On-device local inference (Mode 2 via WebGPU/WASM).
-- Deterministic schema validation and SDS 1.0 contract checks (Mode 1).
-- Native mathematical and programmatic execution (Mode 0).
-- Local cached skill blueprints and user guides.
+### Current Availability
+- On-device local inference is unavailable.
+- The deleted router prototype did not establish a general deterministic execution engine.
+- Cached registry and guide behavior must be verified per page and is not evidence of fully offline operation.
 
 ### Fully Offline Product Operation (Long-Term Enterprise Scope)
 A product claim of "completely offline SkillOS" requires enterprise infrastructure synchronization:
@@ -186,7 +162,7 @@ A product claim of "completely offline SkillOS" requires enterprise infrastructu
 - External API connectors and live integrations.
 - Distributed audit log reconciliation and tamper-evident proofs.
 
-SkillOS delivers offline-capable execution today while maintaining clear boundaries regarding distributed cloud capabilities.
+This proposal does not establish that SkillOS currently delivers offline execution.
 
 ---
 
@@ -208,14 +184,10 @@ $$\text{Total Structural Checks} \longrightarrow \text{Executable Deterministica
 
 ## 7. Action Plan & Prioritized Next Steps
 
-1. **🟢 Physical Network Zero-Egress Audit (P0 Completed):**  
-   Verified via `e2e-network-egress.test.ts` intercepting `fetch`, `http.request`, `https.request`, and `net.Socket.connect`. Proved 0 outbound connections to frontier endpoints under restricted classification.
-2. **🟢 Accessibility & Navigation Behavioral Audit (P1 Completed):**  
-   Audited keyboard focus traps, screen-reader semantics, `aria-live="polite"` real-time announcements, and `More ▾` / mobile drawer focus restoration.
-3. **🟢 Workload-Specific WebGPU Benchmark (P1 Completed):**  
-   Benchmarked actual SkillOS workload classes (`CLASSIFICATION`, `EXTRACTION`, `GUIDE_ASSISTANCE`, `SEMANTIC_EVALUATION`) via `webgpu-workload-benchmark.ts` and surfaced inside `/admin/security`.
-4. **🟢 Automated Changelog RSS/JSON Syndication (P2 Completed):**  
-   Live syndicated endpoint `/api/changelog/feed.xml` with RFC 822 / RSS 2.0 XML schema and canonical fallback guarantees for CLI toolchains.
+1. **Production egress verification — NOT COMPLETE:** Adapter-level tests do not cover all network clients or deployment paths.
+2. **Accessibility and navigation audit — NOT VERIFIED:** Re-run against all pages and authenticated states before claiming completion.
+3. **Local inference benchmark — UNAVAILABLE:** No real model runtime or representative dataset is integrated.
+4. **Changelog feed — database-backed only:** The feed reports unavailable if its source cannot be read; it does not substitute hardcoded release claims.
 
 ---
 

@@ -520,8 +520,8 @@ export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewed
             <div>
               <h2 className={styles.ctaBannerTitle}>Ready to encode your domain expertise?</h2>
               <p className={styles.ctaBannerSub}>
-                Use the Skill Creator to generate a fully SDS-compliant skill in minutes.
-                Submit it to the registry. The world uses it — you own it.
+                Use Skill Studio to generate a draft across all 13 SDS components. The submission gate checks required metadata, component presence, duplicates, and placeholder text; human SDS and security review are still required before publication.
+                Submit the draft to the registry review queue.
               </p>
             </div>
             <div className={styles.ctaBannerActions}>

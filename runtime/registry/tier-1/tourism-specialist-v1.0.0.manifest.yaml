@@ -1,0 +1,122 @@
+# Skill Manifest v2 - Tourism Specialist
+# Machine-readable policy companion to tourism-specialist-v1.0.0.md
+
+manifestVersion: "1.0.0"
+skillName: "tourism_specialist"
+skillVersion: "1.0.0"
+description: "Policy manifest for Tourism Specialist - governs capabilities for tourism planning, destination management, and hospitality operations"
+
+# Input capabilities this skill requires to function
+inputs:
+  - knowledge.read           # Access knowledge base
+  - web.search              # Search for current information
+  - document.read           # Read travel documents, regulations
+
+# Actions this skill is authorized to perform
+allowedActions:
+  - knowledge.read          # Read tourism knowledge, regulations
+  - analysis.execute        # Analyze destination data, tourism trends
+  - recommendation.provide  # Provide tourism recommendations
+  - document.create         # Create tourism plans, itineraries
+  - calculation.perform     # Calculate tourism economics, carrying capacity
+  - web.search             # Search for current tourism info
+  - map.visualize          # Show destinations, routes
+  - data.aggregate         # Aggregate tourism statistics
+
+# Actions requiring explicit human approval
+requiresApproval:
+  - financial.transaction   # Any payment or booking transactions
+  - legal.advice           # Visa/immigration legal interpretation
+  - medical.advice         # Travel health recommendations (must redirect)
+  - guarantee.make         # Safety or outcome guarantees
+  - personal_data.export   # Export traveler PII
+
+# Actions explicitly prohibited for this skill
+prohibitedActions:
+  - system.modify          # No system-level changes
+  - credential.access      # No access to booking credentials
+  - payment.execute        # No direct payment processing
+  - deployment.execute     # No infrastructure changes
+  - secret.read           # No access to API keys
+  - medical.diagnose      # Not qualified for medical diagnosis
+  - legal.contract        # Not qualified for legal contracts
+  - wildlife.guarantee    # Cannot guarantee sightings
+  - safety.guarantee      # Cannot guarantee destination safety
+
+# Evidence requirements for audit trail
+evidenceRequirements:
+  requiredFields:
+    - capability
+    - resource
+    - outcome
+    - intent
+  retentionDays: 365        # Tourism data retention 1 year
+  captureOutputs: false     # Don't capture full itineraries (may contain PII)
+  captureInputs: false      # Don't capture traveler personal details
+
+# Failure handling policy
+failurePolicy: "inconclusive_blocks_execution"
+
+# Resource constraints
+resourceConstraints:
+  allowedTypes:
+    - knowledge_base
+    - document
+    - map_data
+    - tourism_statistics
+  maxSize: 52428800         # 50MB max (tourism documents, maps)
+  allowedExtensions:
+    - pdf
+    - docx
+    - xlsx
+    - json
+    - yaml
+    - csv
+
+# Cost and rate limits
+limits:
+  maxCostPerExecution: 0.50     # $0.50 per query (web searches)
+  maxCostPerDay: 25.00          # $25/day limit
+  maxExecutionsPerHour: 200     # 200 queries/hour
+  maxExecutionsPerDay: 2000     # 2000 queries/day
+
+# Compliance requirements
+compliance:
+  dataResidency:
+    - KE    # Kenya (home jurisdiction)
+    - ZA    # South Africa (SADC hub)
+    - EU    # GDPR compliance
+  certifications: []
+  piiHandling: "limited"        # May handle traveler names, preferences
+  encryptionRequired: true      # All traveler data encrypted
+
+# Model requirements
+modelRequirements:
+  minCapabilities:
+    - text_generation
+    - analysis
+    - calculation
+  prohibitedModels: []
+  requiredCertifications: []
+
+# External dependencies
+dependencies:
+  services:
+    - knowledge_base          # Tourism knowledge access
+    - web_search             # Current visa/travel info
+  apis: []
+  credentials: []
+
+# Metadata
+metadata:
+  author: "SkillOS Labs Inc"
+  license: "Apache-2.0"
+  tags:
+    - tourism
+    - travel
+    - hospitality
+    - destination-management
+    - africa
+    - sustainable-tourism
+  documentationUrl: "https://github.com/Joshanihub/SkillOS/blob/main/registry/tier-1/tourism-specialist-v1.0.0.md"
+  supportContact: "skills@skillos.dev"

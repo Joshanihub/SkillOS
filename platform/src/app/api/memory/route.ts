@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getMemoryReadWhere } from "@/lib/memory-access";
+import { getCursorPage } from "@/lib/memory-cursor-page";
 
 const CreateMemorySchema = z.object({
   title: z.string().trim().min(3, "Title must be at least 3 characters").max(200),
@@ -30,12 +32,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const andConditions: any[] = [
-      {
-        OR: [
-          { userId: session.user.id },
-          { userId: null, isSeeded: true },
-        ],
-      },
+      getMemoryReadWhere(session.user.id),
     ];
 
     if (category) {
@@ -63,13 +60,7 @@ export async function GET(req: NextRequest) {
       ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
     });
 
-    let nextCursor: string | null = null;
-    if (records.length > pageSize) {
-      const nextItem = records.pop();
-      nextCursor = nextItem?.id ?? null;
-    }
-
-    return NextResponse.json({ records, nextCursor });
+    return NextResponse.json(getCursorPage(records, pageSize));
   } catch (error) {
     console.error("[api/memory] Error fetching records:", error);
     return errorResponse(500, "Failed to fetch memory records", "SERVER_ERROR");

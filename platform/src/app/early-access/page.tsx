@@ -84,7 +84,7 @@ export default function EarlyAccessPage() {
               MCP-Native Agents
             </h3>
             <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", margin: 0, lineHeight: 1.5 }}>
-              Connect directly to Claude, Cursor, Antigravity, and Zed with 49+ governed tools.
+              Use the MCP endpoint with compatible clients. The available tool set depends on the current deployment and authorization.
             </p>
           </div>
 
@@ -106,7 +106,7 @@ export default function EarlyAccessPage() {
               Egress Monotonicity
             </h3>
             <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", margin: 0, lineHeight: 1.5 }}>
-              Cryptographically verified boundary rules guarantee zero data leaks to frontier models.
+              Authorization and policy checks apply to supported requests. They do not guarantee that no data can ever leave a system.
             </p>
           </div>
 
@@ -128,7 +128,7 @@ export default function EarlyAccessPage() {
               Multi-Skill Orchestration
             </h3>
             <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", margin: 0, lineHeight: 1.5 }}>
-              Chain specialized skills into cohesive, self-healing developer and ops workflows.
+              Chain configured skills into developer and operations workflows. Recovery depends on the workflow steps and runtime configuration.
             </p>
           </div>
         </div>

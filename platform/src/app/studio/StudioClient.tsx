@@ -91,6 +91,7 @@ export default function StudioClient() {
   const [activeComponent, setActiveComponent] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submissionWarnings, setSubmissionWarnings] = useState<string[]>([]);
   const [captureMode, setCaptureMode] = useState<CaptureMode | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -178,7 +179,7 @@ export default function StudioClient() {
     }
 
     setIsTranscribing(true);
-    setMediaStatus("Transcribing securely. Raw media is not retained by SkillOS Labs Inc.");
+    setMediaStatus("Sending the selected media to OpenAI for transcription. SkillOS does not save the original file; review the transcript before submitting it.");
     try {
       const formData = new FormData();
       formData.set("file", mediaFile, mediaFile.name);
@@ -350,10 +351,20 @@ export default function StudioClient() {
           components: editedComponents,
         }),
       });
+      const responseBody = await res.json().catch(() => null) as {
+        error?: string;
+        message?: string;
+        validationReport?: { warnings?: string[]; missingComponents?: string[]; hollowComponents?: string[] };
+      } | null;
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({})) as { error?: string };
-        throw new Error(errData.error ?? `Submit failed: ${res.status}`);
+        const report = responseBody?.validationReport;
+        const affected = [...(report?.missingComponents ?? []), ...(report?.hollowComponents ?? [])];
+        throw new Error([
+          responseBody?.error ?? `Submit failed: ${res.status}`,
+          ...(affected.length ? [`Review these components: ${affected.join(", ")}.`] : []),
+        ].join(" "));
       }
+      setSubmissionWarnings(responseBody?.validationReport?.warnings ?? []);
       setPhase("done");
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Submission failed. Please try again.");
@@ -562,11 +573,17 @@ export default function StudioClient() {
         <div className={styles.landingIcon} style={{ animation: "none", transform: "none" }}><Confetti size={48} weight="duotone" aria-hidden="true" /></div>
         <h2>Skill submitted for review!</h2>
         <p className={styles.extractingSubtitle}>
-          Your skill has been added to the admin review queue. You'll be notified when it's approved and published to the registry.
+          Your 13 component draft passed the non-placeholder presence check and is pending human SDS and security review. It is not published or approved yet.
         </p>
+        {submissionWarnings.length > 0 && (
+          <div className="card" role="status" style={{ maxWidth: 680, margin: "var(--space-5) auto 0", textAlign: "left" }}>
+            <strong>Recommendations for human review</strong>
+            <ul>{submissionWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+          </div>
+        )}
         <div style={{ display: "flex", gap: "var(--space-4)", justifyContent: "center", marginTop: "var(--space-8)", flexWrap: "wrap" }}>
           <Link href="/skills" className="btn btn--primary">Browse Skills</Link>
-          <button className="btn btn--secondary" onClick={() => { setPhase("landing"); setMessages([]); setSessionId(null); setDraft(null); }}>
+          <button className="btn btn--secondary" onClick={() => { setPhase("landing"); setMessages([]); setSessionId(null); setDraft(null); setSubmissionWarnings([]); }}>
             Record Another
           </button>
         </div>
@@ -594,7 +611,7 @@ export default function StudioClient() {
               <Robot size={40} weight="duotone" style={{ margin: "0 auto var(--space-4)", color: "var(--accent)" }} aria-hidden="true" />
               <h3 style={{ fontSize: "var(--text-lg)", marginBottom: "var(--space-2)", color: "var(--text-primary)" }}>Welcome to Skill Studio</h3>
               <p style={{ maxWidth: 540, margin: "0 auto", fontSize: "var(--text-sm)", lineHeight: 1.6 }}>
-                Describe your area of expertise and the specific task you want an AI agent to execute. Your guided answers will automatically be structured into a complete 13-component Skill Definition Standard (SDS).
+                Describe your area of expertise and the specific task you want an AI agent to execute. Guided answers generate a draft across all 13 SDS components; the submission check validates presence and placeholder text, while human SDS and security review decide publication.
               </p>
             </div>
           ) : (
@@ -683,7 +700,9 @@ export default function StudioClient() {
               {mediaStatus}
             </p>
           )}
-          <p className={styles.sourceHint}>Record audio or video, upload a clip (up to 10 MB), or add a plain-text note. You review the resulting text before it enters the skill conversation.</p>
+          <p className={styles.sourceHint}>
+            Audio and video are sent to OpenAI for transcription. SkillOS does not save the original media to its database or filesystem. If you send the transcript, it is then sent to the AI provider configured for Studio. Avoid sensitive recordings unless your policy allows this processing; review the transcript before sending it.
+          </p>
         </div>
       </div>
 

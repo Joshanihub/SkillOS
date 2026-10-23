@@ -112,7 +112,9 @@ export interface DeactivationConsensusResult {
   order: KillSwitchOrder;
 }
 
-// In-memory hot state for <1ms checks
+// Development-only prototype state. It does not survive restarts or propagate
+// across serverless instances; production API routes are disabled until a
+// durable shared store and verified trustee signatures are integrated.
 const activeOrders = new Map<string, KillSwitchOrder>();
 
 /**
@@ -156,8 +158,8 @@ export function isConsensusRequiredForOrder(params: {
 }
 
 /**
- * Checks if an execution request is blocked by an active kill switch order.
- * Evaluates in sub-millisecond memory cache. Orders in PENDING_CONSENSUS do NOT block.
+ * Checks the process-local prototype state. This is not a production control.
+ * Orders in PENDING_CONSENSUS do NOT block.
  */
 export function isKillSwitchActive(params: {
   capability: string;
@@ -364,8 +366,11 @@ export async function submitKillSwitchConsensusVote(params: {
     createdAt: order.activatedAt,
   });
 
-  const trusteeDoc = await resolveTrusteeDID(params.trusteeId);
-  const resolvedPubKey = params.publicKey || trusteeDoc?.publicKey;
+  const trusteeDoc = await resolveTrusteeDID(params.trusteeId, order.consortiumId ?? order.tenantId);
+  if (params.publicKey && params.publicKey !== trusteeDoc?.publicKey) {
+    throw new Error("Caller-supplied trustee public keys are not authoritative; use the registered key.");
+  }
+  const resolvedPubKey = trusteeDoc?.publicKey;
 
   const proofInput = params.signatureProof ?? params.signature;
   const verification = await verifyTrusteeSignatureProof({
@@ -715,8 +720,11 @@ export async function submitDeactivationConsensusVote(params: {
     createdAt: proposal.createdAt,
   });
 
-  const trusteeDoc = await resolveTrusteeDID(params.trusteeId);
-  const resolvedPubKey = params.publicKey || trusteeDoc?.publicKey;
+  const trusteeDoc = await resolveTrusteeDID(params.trusteeId, order.consortiumId ?? order.tenantId);
+  if (params.publicKey && params.publicKey !== trusteeDoc?.publicKey) {
+    throw new Error("Caller-supplied trustee public keys are not authoritative; use the registered key.");
+  }
+  const resolvedPubKey = trusteeDoc?.publicKey;
 
   const proofInput = params.signatureProof ?? params.signature;
   const verification = await verifyTrusteeSignatureProof({

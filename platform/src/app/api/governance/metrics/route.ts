@@ -26,11 +26,11 @@ export async function GET() {
         'Cache-Control': 'public, max-age=60, stale-while-revalidate=120',
       },
     });
-  } catch (error) {
-    console.error('[governance/metrics] Error computing metrics:', error);
+  } catch {
+    console.error('[governance/metrics] data-source query failed');
     return NextResponse.json(
       { error: 'Failed to compute governance metrics telemetry' },
-      { status: 500 }
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 }

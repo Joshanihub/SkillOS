@@ -28,6 +28,9 @@ import { callLLM } from "./llm";
 import { matchesGitHubSignature } from "./workflow-signature";
 import { knowledgeLayer } from "./knowledge";
 import { createWorkflowMcpToken, isWorkflowMcpSigningKeyConfigured, type WorkflowMcpAuthorizationContext } from "./workflow-mcp-auth";
+import { createWorkflowRunQuotaChecker } from "./workflow-run-quota";
+import { getWorkflowExecutionFingerprint, readWorkflowRunRevisionFingerprint } from "./workflow-approval";
+import { getDurableKillSwitchStatus } from "./agent-passport/durable-kill-switch-store";
 
 // ─── Named Error Class ──────────────────────────────────────────────────────────
 
@@ -177,7 +180,6 @@ async function runLLM(
     );
 
     const { output, tokensUsed } = await callLLM(systemPrompt, userPrompt, {
-      temperature: 0.2,
       feature: "workflow_execution",
       userId: context.userId,
     });
@@ -296,10 +298,12 @@ export interface InitializedWorkflowRun {
   workflowId: string;
   workflowName: string;
   userId: string;
+  tenantId: string;
   definition: {
     trigger?: string;
     skills?: string[];
     skillName?: string;
+    steps?: string[];
     outcome?: string;
     delivery?: "slack" | "none";
   };
@@ -311,7 +315,14 @@ export interface InitializedWorkflowRun {
 export async function initializeWorkflowRun(runId: string): Promise<InitializedWorkflowRun> {
   const run = await prisma.workflowRun.findUnique({
     where: { id: runId },
-    include: { workflow: true },
+    include: {
+      workflow: true,
+      events: {
+        where: { type: { in: ["queued", "approval_requested"] } },
+        orderBy: { createdAt: "asc" },
+        take: 1,
+      },
+    },
   });
 
   if (!run) {
@@ -322,22 +333,37 @@ export async function initializeWorkflowRun(runId: string): Promise<InitializedW
     throw new WorkflowExecutionError(`Workflow run '${runId}' already terminated with status '${run.status}'.`);
   }
 
-  // Optimistic lock — mark running
+  if (run.status !== "queued") {
+    throw new WorkflowExecutionError(`Workflow run '${runId}' is '${run.status}' and cannot be claimed.`);
+  }
+
+  // Claim only queued runs. Allowing an already-running row here lets the
+  // Inngest runner and the internal worker endpoint execute the same run twice.
   const claimed = await prisma.workflowRun.updateMany({
-    where: { id: run.id, status: { in: ["queued", "running"] } },
+    where: { id: run.id, status: "queued", workflow: { status: "ready" } },
     data: { status: "running", startedAt: run.startedAt ?? new Date() },
   });
-  if (!claimed.count && run.status !== "running") {
+  if (!claimed.count) {
     throw new WorkflowExecutionError("Run already claimed by another executor.");
   }
 
   const attempt = (await prisma.workflowRunAttempt.count({ where: { runId: run.id } })) + 1;
   await prisma.workflowRunAttempt.create({ data: { runId: run.id, attempt, status: "claimed" } });
 
+  const queuedFingerprint = readWorkflowRunRevisionFingerprint(run.events[0]?.metadata ?? null);
+  const currentFingerprint = getWorkflowExecutionFingerprint(run.workflow.definition, run.workflow);
+  if (!queuedFingerprint || queuedFingerprint !== currentFingerprint) {
+    throw new WorkflowExecutionError(
+      "Workflow execution stopped because its definition changed after this run was requested or its request predates revision checks. Create and review a new run.",
+      { workflowId: run.workflow.id, step: "workflow_revision_check" },
+    );
+  }
+
   let definition: {
     trigger?: string;
     skills?: string[];
     skillName?: string;
+    steps?: string[];
     outcome?: string;
     delivery?: "slack" | "none";
   };
@@ -357,7 +383,7 @@ export async function initializeWorkflowRun(runId: string): Promise<InitializedW
     console.warn(`[SkillOS Labs Inc Executor] Malformed run.input for run=${run.id} — using empty input.`);
   }
 
-  const skillsToRun = definition.skills ?? (definition.skillName ? [definition.skillName] : []);
+  const skillsToRun = definition.skills ?? definition.steps ?? (definition.skillName ? [definition.skillName] : []);
   if (skillsToRun.length === 0) {
     throw new WorkflowExecutionError("Workflow definition does not contain a skill to execute.", {
       workflowId: run.workflow.id,
@@ -370,6 +396,7 @@ export async function initializeWorkflowRun(runId: string): Promise<InitializedW
     workflowId: run.workflow.id,
     workflowName: run.workflow.name,
     userId: run.workflow.userId,
+    tenantId: run.workflow.orgId ?? run.workflow.userId,
     definition,
     skillsToRun,
     initialContext: `Input Variables: ${JSON.stringify(runInput)}`,
@@ -381,6 +408,7 @@ export interface SkillStepExecutionParams {
   runId: string;
   workflowId: string;
   userId: string;
+  tenantId?: string;
   workflowName: string;
   skillName: string;
   stepIndex: number;
@@ -400,6 +428,26 @@ export async function executeWorkflowSkillStep(
   params: SkillStepExecutionParams
 ): Promise<SkillStepExecutionResult> {
   const { workflowId, userId, workflowName, skillName, currentContext, cumulativeTokens } = params;
+
+  let killSwitchStatus;
+  try {
+    killSwitchStatus = await getDurableKillSwitchStatus({
+      capability: [skillName, "workflow.execute"],
+      agentId: workflowId,
+      tenantId: params.tenantId ?? userId,
+    });
+  } catch {
+    throw new WorkflowExecutionError(
+      "Emergency control status could not be verified, so this workflow step was stopped.",
+      { workflowId, step: "kill_switch_check_failed" },
+    );
+  }
+  if (killSwitchStatus.blocked) {
+    throw new WorkflowExecutionError(
+      "Workflow step was stopped by an active administrator emergency control.",
+      { workflowId, step: "kill_switch", orderId: killSwitchStatus.matchingOrder?.orderId ?? "" },
+    );
+  }
 
   // If caller passes a pre-connected client, reuse the Streamable HTTP client across
   // skill steps. Its fetch wrapper mints a fresh owner-scoped token per request.
@@ -530,6 +578,32 @@ export async function finalizeWorkflowExecution(
 ): Promise<ExecutorResult> {
   const { runId, userId, definition, artifacts, currentContext, attempt } = params;
 
+  // Establish a database-ordered point of no return before any external delivery.
+  // Pausing first cancels a running job; finalization first means the side effect
+  // was already committed to begin and the pause response reports it separately.
+  const finalizing = await prisma.workflowRun.updateMany({
+    where: {
+      id: runId,
+      status: "running",
+      workflow: { status: "ready" },
+    },
+    data: { status: "finalizing" },
+  });
+  if (finalizing.count !== 1) {
+    const currentRun = await prisma.workflowRun.findUnique({ where: { id: runId }, select: { status: true } });
+    if (currentRun?.status === "cancelled") {
+      await prisma.workflowRunAttempt.updateMany({
+        where: { runId, attempt, status: "claimed" },
+        data: { status: "failed", error: "Workflow was paused before finalization.", finishedAt: new Date() },
+      });
+      return { status: "skipped", artifacts: [], error: "Workflow was paused before finalization." };
+    }
+    throw new WorkflowExecutionError("Workflow run is no longer eligible for finalization.", {
+      workflowId: params.workflowId,
+      step: "finalization_claim",
+    });
+  }
+
   const finalOutcome: WorkflowArtifact = {
     kind: "slack_draft",
     content: `**Outcome:** ${definition.outcome ?? "Workflow completed."}\n\n${currentContext.slice(0, 2000)}`,
@@ -541,19 +615,25 @@ export async function finalizeWorkflowExecution(
     artifacts.push(await postToSlack(userId, finalOutcome.content));
   }
 
-  await prisma.$transaction([
-    prisma.workflowRun.update({
-      where: { id: runId },
+  await prisma.$transaction(async (transaction) => {
+    const completed = await transaction.workflowRun.updateMany({
+      where: { id: runId, status: "finalizing" },
       data: { status: "succeeded", output: JSON.stringify(artifacts), finishedAt: new Date() },
-    }),
-    prisma.workflowRunAttempt.update({
+    });
+    if (completed.count !== 1) {
+      throw new WorkflowExecutionError("Workflow run left finalizing state before completion was recorded.", {
+        workflowId: params.workflowId,
+        step: "finalization_commit",
+      });
+    }
+    await transaction.workflowRunAttempt.update({
       where: { runId_attempt: { runId, attempt } },
       data: { status: "succeeded", finishedAt: new Date() },
-    }),
-    prisma.workflowEvent.create({
+    });
+    await transaction.workflowEvent.create({
       data: { runId, type: "status_changed", message: "Workflow executed via serialized Inngest steps." },
-    }),
-  ]);
+    });
+  });
 
   return { status: "succeeded", artifacts };
 }
@@ -564,24 +644,33 @@ export async function finalizeWorkflowExecution(
  * Daily per-user queued-run guard. Prevents a single user from flooding the
  * execution queue and starving other tenants' Inngest concurrency slots.
  */
-const MAX_QUEUED_RUNS_PER_USER_PER_DAY = 50;
-
-export async function checkUserRunQuota(userId: string): Promise<{ allowed: boolean; reason?: string }> {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const count = await prisma.workflowRun.count({
+const checkWorkflowRunQuota = createWorkflowRunQuotaChecker((userId, dayStart) =>
+  prisma.workflowRun.count({
     where: {
       initiatedBy: userId,
-      createdAt: { gte: today },
+      createdAt: { gte: dayStart },
     },
-  }).catch(() => 0);
-  if (count >= MAX_QUEUED_RUNS_PER_USER_PER_DAY) {
-    return {
-      allowed: false,
-      reason: `Daily workflow run limit reached (${MAX_QUEUED_RUNS_PER_USER_PER_DAY} runs per day). Resets at midnight UTC.`,
-    };
-  }
-  return { allowed: true };
+  })
+);
+
+export const checkUserRunQuota = checkWorkflowRunQuota;
+
+async function recordWorkflowInitializationFailure(runId: string, message: string): Promise<void> {
+  await prisma.$transaction(async (transaction) => {
+    const runChanged = await transaction.workflowRun.updateMany({
+      where: { id: runId, status: "running" },
+      data: { status: "failed", error: message, finishedAt: new Date() },
+    });
+    const attemptsChanged = await transaction.workflowRunAttempt.updateMany({
+      where: { runId, status: "claimed" },
+      data: { status: "failed", error: message, finishedAt: new Date() },
+    });
+    if (runChanged.count > 0 || attemptsChanged.count > 0) {
+      await transaction.workflowEvent.create({
+        data: { runId, type: "status_changed", message: `Workflow initialization failed: ${message}` },
+      });
+    }
+  });
 }
 
 export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorResult> {
@@ -593,10 +682,16 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
       return { status: "failed", artifacts: [], error: err.message };
     }
     const message = err instanceof Error ? err.message : "Initialization failed.";
+    await recordWorkflowInitializationFailure(runId, message).catch((persistError) => {
+      console.error("[workflow-executor] failed to persist initialization failure", {
+        runId,
+        errorType: persistError instanceof Error ? persistError.name : "unknown",
+      });
+    });
     return { status: "failed", artifacts: [], error: message };
   }
 
-  const { workflowId, workflowName, userId, definition, skillsToRun, initialContext, attempt } = initialized;
+  const { workflowId, workflowName, userId, tenantId, definition, skillsToRun, initialContext, attempt } = initialized;
   const artifacts: WorkflowArtifact[] = [];
   let currentContext = initialContext;
   let cumulativeTokens = 0;
@@ -614,11 +709,19 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
     const message = connErr instanceof Error ? connErr.message : "MCP connection failed.";
     console.error(`[SkillOS Labs Inc Executor] MCP connection failed for run=${runId}: ${message}\n`);
     try { await sharedTransport?.close(); } catch { }
-    await prisma.$transaction([
-      prisma.workflowRun.update({ where: { id: runId }, data: { status: "failed", error: message, finishedAt: new Date() } }),
-      prisma.workflowRunAttempt.update({ where: { runId_attempt: { runId, attempt } }, data: { status: "failed", error: message, finishedAt: new Date() } }),
-      prisma.workflowEvent.create({ data: { runId, type: "status_changed", message: `MCP connection failed: ${message}` } }),
-    ]).catch(() => null);
+    await prisma.$transaction(async (transaction) => {
+      const changed = await transaction.workflowRun.updateMany({
+        where: { id: runId, status: "running" },
+        data: { status: "failed", error: message, finishedAt: new Date() },
+      });
+      const failedAttempt = await transaction.workflowRunAttempt.updateMany({
+        where: { runId, attempt, status: "claimed" },
+        data: { status: "failed", error: message, finishedAt: new Date() },
+      });
+      if (changed.count || failedAttempt.count) {
+        await transaction.workflowEvent.create({ data: { runId, type: "status_changed", message: `MCP connection failed: ${message}` } });
+      }
+    }).catch(() => null);
     return { status: "failed", artifacts: [], error: message };
   }
 
@@ -631,6 +734,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
         runId,
         workflowId,
         userId,
+        tenantId,
         workflowName,
         skillName,
         stepIndex,
@@ -662,19 +766,21 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
       `[SkillOS Labs Inc Executor] Run failed: run=${runId} error="${message}" config_error=${isConfigError}\n`
     );
 
-    await prisma.$transaction([
-      prisma.workflowRun.update({
-        where: { id: runId },
+    await prisma.$transaction(async (transaction) => {
+      const changed = await transaction.workflowRun.updateMany({
+        where: { id: runId, status: { in: ["running", "finalizing"] } },
         data: { status: "failed", error: message, finishedAt: new Date() },
-      }),
-      prisma.workflowRunAttempt.update({
-        where: { runId_attempt: { runId, attempt } },
+      });
+      const failedAttempt = await transaction.workflowRunAttempt.updateMany({
+        where: { runId, attempt, status: "claimed" },
         data: { status: "failed", error: message, finishedAt: new Date() },
-      }),
-      prisma.workflowEvent.create({
-        data: { runId, type: "status_changed", message: `Workflow failed: ${message}` },
-      }),
-    ]);
+      });
+      if (changed.count || failedAttempt.count) {
+        await transaction.workflowEvent.create({
+          data: { runId, type: "status_changed", message: `Workflow failed: ${message}` },
+        });
+      }
+    });
 
     return { status: "failed", artifacts: [], error: message };
   } finally {

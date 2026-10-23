@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { validateApiKey } from "@/lib/entitlements";
+import { createWorkflowApprovalDefinition, revokeWorkflowApproval } from "@/lib/workflow-approval";
 
 const ApproveSchema = z.object({
   reason: z.string().trim().min(10).max(500).optional(),
@@ -20,16 +21,15 @@ function errorResponse(status: number, error: string, code: string): NextRespons
  * triggered by workflow_trigger (MCP) or the Run button in the UI.
  *
  * Auth: session cookie (UI) OR Bearer API key (MCP / external callers).
- * The caller must own the workflow; admins can approve any workflow.
+ * The authenticated caller must own the workflow.
  *
  * Body: { approved?: boolean, reason?: string }
  * - approved defaults to true (grant approval)
  * - Set approved: false to revoke a previously granted approval
  *
- * The `requiresApproval` flag is intentionally NOT cleared on the workflow
- * record itself — that controls whether future runs need approval. Instead
- * we stamp `approvedAt` and `approvedBy` into the definition JSON so the
- * run system can verify the gate was met for this specific trigger attempt.
+ * The `requiresApproval` flag remains intact. Approval is bound to the exact
+ * executable definition, trigger type, and approval policy; changing any of
+ * those inputs invalidates this workflow-level MCP pre-approval.
  */
 export async function POST(
   req: NextRequest,
@@ -69,8 +69,16 @@ export async function POST(
   }
 
   // ── Parse body ────────────────────────────────────────────────────────────
-  const body = await req.json().catch(() => null);
-  const parsed = ApproveSchema.safeParse(body ?? {});
+  const rawBody = await req.text();
+  let body: unknown = {};
+  if (rawBody.trim()) {
+    try {
+      body = JSON.parse(rawBody) as unknown;
+    } catch {
+      return errorResponse(400, "Request body must be valid JSON.", "INVALID_JSON");
+    }
+  }
+  const parsed = ApproveSchema.safeParse(body);
   if (!parsed.success) {
     return errorResponse(
       400,
@@ -93,6 +101,9 @@ export async function POST(
   if (!workflow) {
     return errorResponse(404, "Workflow not found or access denied.", "NOT_FOUND");
   }
+  if (workflow.status === "archived") {
+    return errorResponse(409, "Archived workflows cannot be approved. Restore the workflow before approving it.", "WORKFLOW_ARCHIVED");
+  }
 
   if (!workflow.requiresApproval) {
     return errorResponse(
@@ -103,38 +114,29 @@ export async function POST(
   }
 
   // ── Stamp approval into definition JSON ───────────────────────────────────
-  let definition: Record<string, unknown> = {};
-  try {
-    definition = JSON.parse(workflow.definition) as Record<string, unknown>;
-  } catch {
-    definition = {};
-  }
-
   const now = new Date().toISOString();
-  if (approved) {
-    definition.approvalGate = {
-      approved: true,
-      approvedAt: now,
-      approvedBy: callerLabel,
-      reason: reason ?? null,
-    };
-  } else {
-    delete definition.approvalGate;
-  }
+  const definition = approved
+    ? createWorkflowApprovalDefinition(workflow.definition, workflow, {
+        approvedAt: now,
+        approvedBy: callerLabel,
+        reason: reason ?? null,
+      })
+    : revokeWorkflowApproval(workflow.definition);
+  if (!definition) return errorResponse(409, "Workflow definition is invalid JSON and cannot be approved. Repair it before approving.", "INVALID_WORKFLOW_DEFINITION");
 
   // ── Persist ───────────────────────────────────────────────────────────────
   try {
     const updated = await prisma.workflow.updateMany({
-      where: { id: workflowId, userId: callerId },
+      where: { id: workflowId, userId: callerId, definition: workflow.definition },
       data: {
-        definition: JSON.stringify(definition),
+        definition,
         // Mark workflow as ready when approved, back to draft when revoked
         status: approved ? "ready" : "draft",
       },
     });
 
     if (updated.count === 0) {
-      return errorResponse(404, "Workflow not found or access denied.", "NOT_FOUND");
+      return errorResponse(409, "Workflow changed while approval was being recorded. Refresh and review the current definition.", "WORKFLOW_CHANGED");
     }
   } catch {
     return errorResponse(503, "Workflow storage is temporarily unavailable.", "STORAGE_UNAVAILABLE");

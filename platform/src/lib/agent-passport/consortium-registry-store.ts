@@ -36,6 +36,13 @@
 import { redisGet, redisSet, redisDel } from "../redis-client";
 import { prisma } from "../prisma";
 import type { ConsortiumPolicy } from "./consortium-registry";
+import { randomUUID } from "node:crypto";
+import {
+  createTrusteePossessionChallengeMaterial,
+  matchesTrusteeChallengeNonce,
+  sha256Hex,
+  verifyTrusteePossessionSignature,
+} from "./trustee-possession";
 
 // ── Redis Key Helpers ─────────────────────────────────────────────────────────
 
@@ -72,6 +79,10 @@ function dbRowToPolicy(row: {
   activationWindowSeconds: number;
   deactivationWindowSeconds: number;
   deactivationTimelockSeconds: number;
+  requireHardwareSigners: boolean;
+  requireQuantumResistance: boolean;
+  quantumPosture: string;
+  minimumPqcParameterSet: string | null;
   updatedBy: string;
   updatedAt: Date;
   trustees?: Array<{ did: string }>;
@@ -86,6 +97,10 @@ function dbRowToPolicy(row: {
     activationWindowSeconds: row.activationWindowSeconds,
     deactivationWindowSeconds: row.deactivationWindowSeconds,
     deactivationTimelockSeconds: row.deactivationTimelockSeconds,
+    requireHardwareSigners: row.requireHardwareSigners,
+    requireQuantumResistance: row.requireQuantumResistance,
+    quantumPosture: row.quantumPosture as ConsortiumPolicy["quantumPosture"],
+    minimumPqcParameterSet: row.minimumPqcParameterSet as ConsortiumPolicy["minimumPqcParameterSet"],
     updatedAt: Math.floor(row.updatedAt.getTime() / 1000),
     updatedBy: row.updatedBy,
   };
@@ -122,7 +137,7 @@ export async function loadPolicy(consortiumId: string): Promise<ConsortiumPolicy
     try {
       const row = await (prisma as any).consortiumPolicy.findUnique({
         where: { consortiumId },
-        include: { trustees: { select: { did: true } } },
+        include: { trustees: { where: { status: { not: "REVOKED" } }, select: { did: true } } },
       });
 
       if (row) {
@@ -152,7 +167,7 @@ export async function loadAllPolicies(): Promise<ConsortiumPolicy[]> {
   if ((prisma as any)?.consortiumPolicy?.findMany) {
     try {
       const rows = await (prisma as any).consortiumPolicy.findMany({
-        include: { trustees: { select: { did: true } } },
+        include: { trustees: { where: { status: { not: "REVOKED" } }, select: { did: true } } },
       });
 
       const policies: ConsortiumPolicy[] = rows.map(dbRowToPolicy);
@@ -172,51 +187,76 @@ export async function loadAllPolicies(): Promise<ConsortiumPolicy[]> {
   return Array.from(memoryCache.values());
 }
 
-/**
- * Persists a consortium policy to all three tiers atomically (Postgres last).
- * On Postgres failure, the Redis and memory writes are already committed —
- * the next read will re-sync from Postgres once it recovers.
- */
+/** Persist the durable policy first; caches are updated only after Postgres accepts the write. */
 export async function savePolicy(policy: ConsortiumPolicy): Promise<void> {
-  // Tier 1: memory (instant, always succeeds)
-  memoryCache.set(policy.consortiumId, policy);
+  await persistPolicyRecord(prisma as unknown as PolicyPersistenceClient, policy);
 
-  // Tier 2: Redis
-  await redisSet(policyKey(policy.consortiumId), serialize(policy)).catch((err) => {
-    console.warn(`[ConsortiumStore] Redis write failed for ${policy.consortiumId}:`, err);
+  await redisSet(policyKey(policy.consortiumId), serialize(policy)).catch((error) => {
+    console.warn("[ConsortiumStore] Redis policy cache write failed", {
+      component: "consortium-policy-store",
+      check: "redis-cache-write",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
   });
+  memoryCache.set(policy.consortiumId, policy);
+}
 
-  // Tier 3: Postgres (upsert on consortiumId)
-  if ((prisma as any)?.consortiumPolicy?.upsert) {
-    try {
-      await (prisma as any).consortiumPolicy.upsert({
-        where: { consortiumId: policy.consortiumId },
-        create: {
-          consortiumId: policy.consortiumId,
-          name: policy.name,
-          activationThreshold: policy.activationThreshold,
-          deactivationThreshold: policy.deactivationThreshold,
-          totalTrustees: policy.totalTrustees,
-          activationWindowSeconds: policy.activationWindowSeconds,
-          deactivationWindowSeconds: policy.deactivationWindowSeconds,
-          deactivationTimelockSeconds: policy.deactivationTimelockSeconds,
-          updatedBy: policy.updatedBy,
-        },
-        update: {
-          name: policy.name,
-          activationThreshold: policy.activationThreshold,
-          deactivationThreshold: policy.deactivationThreshold,
-          totalTrustees: policy.totalTrustees,
-          activationWindowSeconds: policy.activationWindowSeconds,
-          deactivationWindowSeconds: policy.deactivationWindowSeconds,
-          deactivationTimelockSeconds: policy.deactivationTimelockSeconds,
-          updatedBy: policy.updatedBy,
-        },
-      });
-    } catch (err) {
-      // Non-fatal for read operations; log warning so operators know Postgres failed while memory/Redis succeed
-      console.warn(`[ConsortiumStore] Postgres upsert failed for ${policy.consortiumId}:`, err);
-    }
+type PolicyPersistenceClient = {
+  consortiumPolicy?: {
+    upsert?: (args: Record<string, unknown>) => Promise<unknown>;
+  };
+};
+
+/** Persist policy data or fail; callers must not treat cache-only state as committed. */
+export async function persistPolicyRecord(
+  client: PolicyPersistenceClient,
+  policy: ConsortiumPolicy
+): Promise<void> {
+  const upsert = client.consortiumPolicy?.upsert;
+  if (typeof upsert !== "function") {
+    throw new Error("CONSORTIUM_POLICY_STORE_UNAVAILABLE: policy storage is not configured.");
+  }
+
+  try {
+    await upsert({
+      where: { consortiumId: policy.consortiumId },
+      create: {
+        consortiumId: policy.consortiumId,
+        name: policy.name,
+        activationThreshold: policy.activationThreshold,
+        deactivationThreshold: policy.deactivationThreshold,
+        totalTrustees: policy.totalTrustees,
+        activationWindowSeconds: policy.activationWindowSeconds,
+        deactivationWindowSeconds: policy.deactivationWindowSeconds,
+        deactivationTimelockSeconds: policy.deactivationTimelockSeconds,
+        requireHardwareSigners: policy.requireHardwareSigners ?? false,
+        requireQuantumResistance: policy.requireQuantumResistance ?? false,
+        quantumPosture: policy.quantumPosture ?? "CLASSICAL",
+        minimumPqcParameterSet: policy.minimumPqcParameterSet ?? null,
+        updatedBy: policy.updatedBy,
+      },
+      update: {
+        name: policy.name,
+        activationThreshold: policy.activationThreshold,
+        deactivationThreshold: policy.deactivationThreshold,
+        totalTrustees: policy.totalTrustees,
+        activationWindowSeconds: policy.activationWindowSeconds,
+        deactivationWindowSeconds: policy.deactivationWindowSeconds,
+        deactivationTimelockSeconds: policy.deactivationTimelockSeconds,
+        requireHardwareSigners: policy.requireHardwareSigners ?? false,
+        requireQuantumResistance: policy.requireQuantumResistance ?? false,
+        quantumPosture: policy.quantumPosture ?? "CLASSICAL",
+        minimumPqcParameterSet: policy.minimumPqcParameterSet ?? null,
+        updatedBy: policy.updatedBy,
+      },
+    });
+  } catch (error) {
+    console.error("[ConsortiumStore] Policy persistence failed", {
+      component: "consortium-policy-store",
+      check: "postgres-upsert",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    throw new Error("CONSORTIUM_POLICY_PERSIST_FAILED: policy changes were not saved.", { cause: error });
   }
 }
 
@@ -225,26 +265,33 @@ export async function savePolicy(policy: ConsortiumPolicy): Promise<void> {
  * Returns true if the policy existed and was removed from at least one tier.
  */
 export async function deletePolicy(consortiumId: string): Promise<boolean> {
-  const existed = memoryCache.has(consortiumId);
-  memoryCache.delete(consortiumId);
-
-  await redisDel(policyKey(consortiumId)).catch((err) => {
-    console.warn(`[ConsortiumStore] Redis delete failed for ${consortiumId}:`, err);
-  });
-
-  if ((prisma as any)?.consortiumPolicy?.deleteMany) {
-    try {
-      const deleted = await (prisma as any).consortiumPolicy.deleteMany({
-        where: { consortiumId },
-      });
-      return existed || deleted.count > 0;
-    } catch (err) {
-      console.warn(`[ConsortiumStore] Postgres delete failed for ${consortiumId}:`, err);
-      return existed;
-    }
+  const deleteMany = (prisma as any)?.consortiumPolicy?.deleteMany;
+  if (typeof deleteMany !== "function") {
+    throw new Error("CONSORTIUM_POLICY_STORE_UNAVAILABLE: policy storage is not configured.");
   }
 
-  return existed;
+  let deletedCount: number;
+  try {
+    const deleted = await deleteMany({ where: { consortiumId } });
+    deletedCount = deleted.count;
+  } catch (error) {
+    console.error("[ConsortiumStore] Policy deletion failed", {
+      component: "consortium-policy-store",
+      check: "postgres-delete",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    throw new Error("CONSORTIUM_POLICY_DELETE_FAILED: policy was not removed.", { cause: error });
+  }
+
+  memoryCache.delete(consortiumId);
+  await redisDel(policyKey(consortiumId)).catch((error) => {
+    console.warn("[ConsortiumStore] Redis policy cache delete failed", {
+      component: "consortium-policy-store",
+      check: "redis-cache-delete",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+  });
+  return deletedCount > 0;
 }
 
 /**
@@ -262,36 +309,399 @@ export async function saveTrustee(params: {
   contactEmail?: string;
   expiresAt: number; // Unix seconds
 }): Promise<void> {
-  if ((prisma as any)?.consortiumTrustee?.upsert) {
-    try {
-      await (prisma as any).consortiumTrustee.upsert({
-        where: { consortiumId_did: { consortiumId: params.consortiumId, did: params.did } },
-        create: {
-          consortiumId: params.consortiumId,
-          did: params.did,
-          name: params.name,
-          role: params.role,
-          publicKeyHex: params.publicKeyHex,
-          certFingerprint: params.certFingerprint ?? null,
-          contactEmail: params.contactEmail ?? null,
-          expiresAt: BigInt(params.expiresAt),
-          status: "ACTIVE",
-        },
-        update: {
-          name: params.name,
-          role: params.role,
-          publicKeyHex: params.publicKeyHex,
-          certFingerprint: params.certFingerprint ?? null,
-          contactEmail: params.contactEmail ?? null,
-          expiresAt: BigInt(params.expiresAt),
-          status: "ACTIVE",
-        },
-      });
-    } catch (err) {
-      console.error(`[ConsortiumStore] Postgres trustee upsert failed for ${params.did}:`, err);
-      throw err;
-    }
+  await persistTrusteeRecord(prisma as unknown as TrusteePersistenceClient, params);
+}
+
+type TrusteePersistenceClient = {
+  consortiumTrustee?: {
+    upsert?: (args: Record<string, unknown>) => Promise<unknown>;
+    findUnique?: (args: Record<string, unknown>) => Promise<{
+      status: string;
+      publicKeyHex: string;
+      expiresAt: bigint;
+    } | null>;
+  };
+};
+
+/** Persist a trustee record or fail explicitly; absence of a Prisma delegate is not success. */
+export async function persistTrusteeRecord(
+  client: TrusteePersistenceClient,
+  params: {
+    consortiumId: string;
+    did: string;
+    name: string;
+    role: string;
+    publicKeyHex: string;
+    certFingerprint?: string;
+    contactEmail?: string;
+    expiresAt: number;
+    status?: "ACTIVE" | "PENDING_VERIFICATION";
   }
+): Promise<void> {
+  const upsert = client.consortiumTrustee?.upsert;
+  if (typeof upsert !== "function") {
+    throw new Error("CONSORTIUM_TRUSTEE_STORE_UNAVAILABLE: trustee storage is not configured.");
+  }
+
+  try {
+    await upsert({
+      where: { consortiumId_did: { consortiumId: params.consortiumId, did: params.did } },
+      create: {
+        consortiumId: params.consortiumId,
+        did: params.did,
+        name: params.name,
+        role: params.role,
+        publicKeyHex: params.publicKeyHex,
+        certFingerprint: params.certFingerprint ?? null,
+        contactEmail: params.contactEmail ?? null,
+        expiresAt: BigInt(params.expiresAt),
+        status: params.status ?? "PENDING_VERIFICATION",
+      },
+      update: {
+        name: params.name,
+        role: params.role,
+        publicKeyHex: params.publicKeyHex,
+        certFingerprint: params.certFingerprint ?? null,
+        contactEmail: params.contactEmail ?? null,
+        expiresAt: BigInt(params.expiresAt),
+        status: params.status ?? "PENDING_VERIFICATION",
+      },
+    });
+  } catch (error) {
+    console.error("[ConsortiumStore] Trustee persistence failed", {
+      component: "consortium-trustee-store",
+      check: "postgres-upsert",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    throw new Error("CONSORTIUM_TRUSTEE_PERSIST_FAILED: trustee enrollment was not saved.", { cause: error });
+  }
+}
+
+type ConsortiumEnrollmentTransaction = PolicyPersistenceClient & TrusteePersistenceClient;
+type TrusteeEnrollmentTransactionHost = {
+  $transaction: <T>(callback: (transaction: ConsortiumEnrollmentTransaction) => Promise<T>) => Promise<T>;
+};
+
+type TrusteeProofTransactionHost = {
+  $transaction: <T>(callback: (transaction: any) => Promise<T>) => Promise<T>;
+};
+
+/** Perform both writes inside the caller-provided Prisma transaction boundary. */
+export async function persistTrusteeEnrollmentTransaction(
+  transactionHost: TrusteeEnrollmentTransactionHost,
+  params: {
+    policy: ConsortiumPolicy;
+    trustee: {
+      consortiumId: string;
+      did: string;
+      name: string;
+      role: string;
+      publicKeyHex: string;
+      certFingerprint?: string;
+      contactEmail?: string;
+      expiresAt: number;
+    };
+  }
+): Promise<"ACTIVE" | "PENDING_VERIFICATION"> {
+  return transactionHost.$transaction(async (transaction) => {
+    if (typeof transaction.consortiumTrustee?.findUnique !== "function") {
+      throw new Error("CONSORTIUM_TRUSTEE_STORE_UNAVAILABLE: trustee storage is not configured.");
+    }
+    const currentTrustee = await transaction.consortiumTrustee.findUnique({
+      where: { consortiumId_did: { consortiumId: params.trustee.consortiumId, did: params.trustee.did } },
+    });
+    const keepVerifiedState = currentTrustee?.status === "ACTIVE" &&
+      currentTrustee.publicKeyHex === params.trustee.publicKeyHex &&
+      currentTrustee.expiresAt > BigInt(Math.floor(Date.now() / 1000));
+    const status = keepVerifiedState ? "ACTIVE" : "PENDING_VERIFICATION";
+    await persistPolicyRecord(transaction, params.policy);
+    await persistTrusteeRecord(transaction, { ...params.trustee, status });
+    return status;
+  });
+}
+
+/** Commit policy and trustee together, then publish the new policy to caches. */
+export async function saveTrusteeEnrollment(params: {
+  policy: ConsortiumPolicy;
+  trustee: {
+    consortiumId: string;
+    did: string;
+    name: string;
+    role: string;
+    publicKeyHex: string;
+    certFingerprint?: string;
+    contactEmail?: string;
+    expiresAt: number;
+  };
+}): Promise<"ACTIVE" | "PENDING_VERIFICATION"> {
+  const transactionHost = prisma as unknown as Partial<TrusteeEnrollmentTransactionHost>;
+  if (typeof transactionHost.$transaction !== "function") {
+    throw new Error("CONSORTIUM_TRANSACTION_UNAVAILABLE: trustee configuration needs transactional storage.");
+  }
+
+  const status = await persistTrusteeEnrollmentTransaction(transactionHost as TrusteeEnrollmentTransactionHost, params);
+
+  await redisSet(policyKey(params.policy.consortiumId), serialize(params.policy)).catch((error) => {
+    console.warn("[ConsortiumStore] Redis policy cache write failed after trustee transaction", {
+      component: "consortium-policy-store",
+      check: "redis-cache-write",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+  });
+  memoryCache.set(params.policy.consortiumId, params.policy);
+  return status;
+}
+
+export async function revokeTrusteeConfiguration(params: {
+  consortiumId: string;
+  did: string;
+  policy: ConsortiumPolicy;
+}): Promise<void> {
+  const database = prisma as any;
+  if (typeof database.$transaction !== "function") {
+    throw new Error("CONSORTIUM_TRANSACTION_UNAVAILABLE: trustee changes need transactional storage.");
+  }
+  await database.$transaction(async (transaction: any) => {
+    const revoked = await transaction.consortiumTrustee.updateMany({
+      where: {
+        consortiumId: params.consortiumId,
+        did: params.did,
+        status: { in: ["ACTIVE", "PENDING_VERIFICATION"] },
+      },
+      data: { status: "REVOKED" },
+    });
+    if (revoked.count !== 1) {
+      throw new Error("TRUSTEE_NOT_CONFIGURED: no active or pending trustee key matches this DID.");
+    }
+    await persistPolicyRecord(transaction, params.policy);
+  });
+
+  await redisSet(policyKey(params.consortiumId), serialize(params.policy)).catch((error) => {
+    console.warn("[ConsortiumStore] Redis policy cache write failed after trustee revocation", {
+      component: "consortium-policy-store",
+      check: "redis-cache-write",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+  });
+  memoryCache.set(params.consortiumId, params.policy);
+}
+
+export async function createTrusteePossessionChallenge(params: {
+  consortiumId: string;
+  did: string;
+}, databaseClient: TrusteeProofTransactionHost = prisma as unknown as TrusteeProofTransactionHost): Promise<{ id: string; nonce: string; message: string; expiresAt: number }> {
+  const database = databaseClient as any;
+  if (typeof database.$transaction !== "function") {
+    throw new Error("CONSORTIUM_TRANSACTION_UNAVAILABLE: trustee verification needs transactional storage.");
+  }
+
+  const id = randomUUID();
+  const challenge = await database.$transaction(async (transaction: any) => {
+    const trustee = await transaction.consortiumTrustee.findUnique({
+      where: { consortiumId_did: { consortiumId: params.consortiumId, did: params.did } },
+    });
+    const now = Math.floor(Date.now() / 1000);
+    if (!trustee || trustee.status !== "PENDING_VERIFICATION" || Number(trustee.expiresAt) <= now) {
+      throw new Error("TRUSTEE_NOT_PENDING: only a current pending trustee key can request proof of possession.");
+    }
+
+    const material = createTrusteePossessionChallengeMaterial({
+      id,
+      consortiumId: params.consortiumId,
+      did: params.did,
+      publicKeyHex: trustee.publicKeyHex,
+      nowSeconds: now,
+    });
+    await transaction.consortiumTrusteeChallenge.deleteMany({
+      where: { consortiumId: params.consortiumId, did: params.did, consumedAt: null },
+    });
+    await transaction.consortiumTrusteeChallenge.create({
+      data: {
+        id,
+        consortiumId: params.consortiumId,
+        did: params.did,
+        nonceHash: material.nonceHash,
+        keyFingerprint: material.keyFingerprint,
+        expiresAt: new Date(material.expiresAt * 1000),
+      },
+    });
+    return material;
+  });
+
+  return { id, ...challenge };
+}
+
+export async function verifyAndActivateTrustee(params: {
+  consortiumId: string;
+  did: string;
+  challengeId: string;
+  nonce: string;
+  signatureHex: string;
+}, databaseClient: TrusteeProofTransactionHost = prisma as unknown as TrusteeProofTransactionHost): Promise<{ consortiumId: string; did: string; status: "ACTIVE" }> {
+  const database = databaseClient as any;
+  if (typeof database.$transaction !== "function") {
+    throw new Error("CONSORTIUM_TRANSACTION_UNAVAILABLE: trustee verification needs transactional storage.");
+  }
+
+  return database.$transaction(async (transaction: any) => {
+    const now = new Date();
+    const challenge = await transaction.consortiumTrusteeChallenge.findUnique({
+      where: { id: params.challengeId },
+    });
+    if (!challenge || challenge.consortiumId !== params.consortiumId || challenge.did !== params.did) {
+      throw new Error("TRUSTEE_CHALLENGE_NOT_FOUND: issue a new challenge for this trustee.");
+    }
+    if (challenge.consumedAt) {
+      throw new Error("TRUSTEE_CHALLENGE_ALREADY_USED: request a fresh challenge.");
+    }
+    if (challenge.expiresAt <= now) {
+      throw new Error("TRUSTEE_CHALLENGE_EXPIRED: issue a new challenge and sign it before expiry.");
+    }
+    if (!matchesTrusteeChallengeNonce(params.nonce, challenge.nonceHash)) {
+      throw new Error("TRUSTEE_CHALLENGE_NONCE_INVALID: the submitted nonce does not match this challenge.");
+    }
+
+    const trustee = await transaction.consortiumTrustee.findUnique({
+      where: { consortiumId_did: { consortiumId: params.consortiumId, did: params.did } },
+    });
+    if (!trustee || trustee.status !== "PENDING_VERIFICATION" || Number(trustee.expiresAt) <= Math.floor(now.getTime() / 1000)) {
+      throw new Error("TRUSTEE_NOT_PENDING: only a current pending trustee key can be activated.");
+    }
+    if (sha256Hex(trustee.publicKeyHex.toLowerCase()) !== challenge.keyFingerprint) {
+      throw new Error("TRUSTEE_KEY_CHANGED: issue a new challenge for the current public key.");
+    }
+
+    const message = JSON.stringify({
+      purpose: "skillos-trustee-possession-v1",
+      challengeId: challenge.id,
+      consortiumId: challenge.consortiumId,
+      trusteeDid: challenge.did,
+      nonce: params.nonce,
+      expiresAt: Math.floor(challenge.expiresAt.getTime() / 1000),
+    });
+    if (!verifyTrusteePossessionSignature({
+      publicKeyHex: trustee.publicKeyHex,
+      signatureHex: params.signatureHex,
+      message,
+    })) {
+      throw new Error("TRUSTEE_SIGNATURE_INVALID: the signature does not prove possession of this trustee key.");
+    }
+
+    const claimedChallenge = await transaction.consortiumTrusteeChallenge.updateMany({
+      where: {
+        id: params.challengeId,
+        consumedAt: null,
+        expiresAt: { gt: now },
+        nonceHash: challenge.nonceHash,
+      },
+      data: { consumedAt: now },
+    });
+    if (claimedChallenge.count !== 1) {
+      throw new Error("TRUSTEE_CHALLENGE_ALREADY_USED: request a fresh challenge.");
+    }
+
+    const activated = await transaction.consortiumTrustee.updateMany({
+      where: {
+        consortiumId: params.consortiumId,
+        did: params.did,
+        status: "PENDING_VERIFICATION",
+        publicKeyHex: trustee.publicKeyHex,
+        expiresAt: { gt: BigInt(Math.floor(now.getTime() / 1000)) },
+      },
+      data: { status: "ACTIVE" },
+    });
+    if (activated.count !== 1) {
+      throw new Error("TRUSTEE_ACTIVATION_CONFLICT: trustee state changed; request a fresh challenge.");
+    }
+
+    return { consortiumId: params.consortiumId, did: params.did, status: "ACTIVE" as const };
+  });
+}
+
+export async function listConsortiumTrusteeStates(consortiumId: string): Promise<Array<{
+  did: string;
+  name: string;
+  role: string;
+  status: string;
+  expiresAt: string;
+}>> {
+  const trusteeModel = (prisma as any)?.consortiumTrustee;
+  if (typeof trusteeModel?.findMany !== "function") {
+    throw new Error("CONSORTIUM_TRUSTEE_STORE_UNAVAILABLE: trustee storage is not configured.");
+  }
+  const trustees = await trusteeModel.findMany({
+    where: { consortiumId },
+    select: { did: true, name: true, role: true, status: true, expiresAt: true },
+    orderBy: { enrolledAt: "asc" },
+  });
+  return trustees.map((trustee: { did: string; name: string; role: string; status: string; expiresAt: bigint }) => ({
+    did: trustee.did,
+    name: trustee.name,
+    role: trustee.role,
+    status: trustee.status,
+    expiresAt: trustee.expiresAt.toString(),
+  }));
+}
+
+export async function listActiveTrusteeRecords(params: { consortiumId?: string }): Promise<Array<{
+  did: string;
+  name: string;
+  role: string;
+  publicKeyHex: string;
+  expiresAt: number;
+}>> {
+  if (!params.consortiumId) return [];
+  const trusteeModel = (prisma as any)?.consortiumTrustee;
+  if (typeof trusteeModel?.findMany !== "function") {
+    throw new Error("CONSORTIUM_TRUSTEE_STORE_UNAVAILABLE: trustee storage is not configured.");
+  }
+  const trustees = await trusteeModel.findMany({
+    where: {
+      consortiumId: params.consortiumId,
+      status: "ACTIVE",
+      expiresAt: { gt: BigInt(Math.floor(Date.now() / 1000)) },
+    },
+    select: { did: true, name: true, role: true, publicKeyHex: true, expiresAt: true },
+    orderBy: { did: "asc" },
+  });
+  return trustees.map((trustee: { did: string; name: string; role: string; publicKeyHex: string; expiresAt: bigint }) => ({
+    did: trustee.did,
+    name: trustee.name,
+    role: trustee.role,
+    publicKeyHex: trustee.publicKeyHex,
+    expiresAt: Number(trustee.expiresAt),
+  }));
+}
+
+export async function loadActiveTrustee(params: { consortiumId?: string; did: string }): Promise<{
+  did: string;
+  name: string;
+  role: string;
+  publicKeyHex: string;
+  expiresAt: number;
+} | null> {
+  // Trustee DIDs are unique only within a consortium. An unscoped lookup would
+  // let an identity registered to one tenant authorize another tenant's order.
+  if (!params.consortiumId) return null;
+  const trusteeModel = (prisma as any)?.consortiumTrustee;
+  if (typeof trusteeModel?.findFirst !== "function") return null;
+  const trustee = await trusteeModel.findFirst({
+    where: {
+      did: params.did,
+      status: "ACTIVE",
+      expiresAt: { gt: BigInt(Math.floor(Date.now() / 1000)) },
+      consortiumId: params.consortiumId,
+    },
+    select: { did: true, name: true, role: true, publicKeyHex: true, expiresAt: true },
+  });
+  if (!trustee) return null;
+  return {
+    did: trustee.did,
+    name: trustee.name,
+    role: trustee.role,
+    publicKeyHex: trustee.publicKeyHex,
+    expiresAt: Number(trustee.expiresAt),
+  };
 }
 
 /**
@@ -361,6 +771,7 @@ export async function resolveTrusteeContactEmail(
   did: string,
   consortiumId?: string
 ): Promise<string | null> {
+  if (!consortiumId) return null;
   // 1. Postgres lookup
   if ((prisma as any)?.consortiumTrustee?.findFirst) {
     try {
@@ -368,7 +779,7 @@ export async function resolveTrusteeContactEmail(
         where: {
           did,
           status: "ACTIVE",
-          ...(consortiumId ? { consortiumId } : {}),
+          consortiumId,
         },
         select: { contactEmail: true },
       });

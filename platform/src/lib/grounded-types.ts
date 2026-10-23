@@ -1,3 +1,4 @@
+/** "cited" means linked to a retrieved source excerpt, not independently fact-checked. */
 export type ClaimStatus = "cited" | "inferred" | "uncited";
 
 export interface EvidenceRecord {
@@ -27,7 +28,6 @@ export interface GroundedAnswer {
   claims: GroundedClaim[];
   /** Evidence records that support each displayed answer section. */
   sectionEvidence: Record<"what" | "why" | "when" | "how", number[]>;
-  confidence: number;
   limitations: string[];
   requiresCaution: boolean;
   createdAt: string;

@@ -1,14 +1,14 @@
 /**
- * Distributed Consensus & State Synchronization Adapter
+ * Explicit process-local, incomplete Redis, and unavailable state adapters.
  *
  * Implements "The One Decision Requiring Revisit As The System Grows":
- * Transitions local in-memory ratchet states and circuit breakers to distributed
- * consensus across horizontally-scaled edge nodes. Supports atomic lease acquisition,
- * monotonic epoch sequencing with CAS, and cross-node circuit trip pub/sub.
+ * The default adapter is unavailable. In-memory state is only for tests and a
+ * single process. Redis key/value operations do not include cross-process
+ * subscriptions, so this module does not claim complete distributed consensus.
  */
 
 import { EventEmitter } from "events";
-import { createHash, randomBytes } from "crypto";
+import { randomBytes } from "node:crypto";
 
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
 
@@ -45,7 +45,8 @@ export interface DistributedStateAdapter {
   clear(): Promise<void>;
 }
 
-// ── In-Memory Implementation with Atomic CAS & Event Emitter ────────────────
+// Process-local state is for isolated tests only; it is not shared between
+// workers, containers, or regions.
 
 export class InMemoryDistributedAdapter implements DistributedStateAdapter {
   public readonly name = "in-memory";
@@ -59,6 +60,9 @@ export class InMemoryDistributedAdapter implements DistributedStateAdapter {
   }
 
   async acquireLease(resourceKey: string, ttlMs = 5000): Promise<MonotonicLease | null> {
+    if (!resourceKey || !Number.isSafeInteger(ttlMs) || ttlMs <= 0) {
+      throw new Error("Lease resource key and a positive integer TTL are required");
+    }
     const now = Date.now();
     const existing = this.leases.get(resourceKey);
 
@@ -134,21 +138,22 @@ export class InMemoryDistributedAdapter implements DistributedStateAdapter {
   }
 }
 
-// ── Redis-Compatible Adapter Interface Mock/Template ───────────────────────
+// Redis adapter for key/value operations only; event subscription is unavailable.
 
 export class RedisDistributedAdapter implements DistributedStateAdapter {
-  public readonly name = "redis-cluster";
-  private fallback: InMemoryDistributedAdapter;
+  public readonly name = "redis-kv-only";
   private redisClient?: any;
 
   constructor(redisClient?: any) {
     this.redisClient = redisClient;
-    this.fallback = new InMemoryDistributedAdapter();
   }
 
   async acquireLease(resourceKey: string, ttlMs = 5000): Promise<MonotonicLease | null> {
     if (!this.redisClient) {
-      return this.fallback.acquireLease(resourceKey, ttlMs);
+      throw new Error("Redis distributed-state client is not configured");
+    }
+    if (!resourceKey || !Number.isSafeInteger(ttlMs) || ttlMs <= 0) {
+      throw new Error("Lease resource key and a positive integer TTL are required");
     }
     const token = randomBytes(16).toString("hex");
     // Redis SET key token NX PX ttlMs
@@ -170,18 +175,21 @@ export class RedisDistributedAdapter implements DistributedStateAdapter {
           );
         },
       };
-    } catch {
-      return this.fallback.acquireLease(resourceKey, ttlMs);
+    } catch (error) {
+      throw new Error("Redis lease acquisition failed; local fallback is disabled", { cause: error });
     }
   }
 
   async getMonotonicEpoch(sessionId: string): Promise<number> {
-    if (!this.redisClient) return this.fallback.getMonotonicEpoch(sessionId);
+    if (!this.redisClient) throw new Error("Redis distributed-state client is not configured");
     try {
       const val = await this.redisClient.get(`epoch:${sessionId}`);
-      return val ? parseInt(val, 10) : 0;
-    } catch {
-      return this.fallback.getMonotonicEpoch(sessionId);
+      if (val === null || val === undefined) return 0;
+      const epoch = Number(val);
+      if (!Number.isSafeInteger(epoch) || epoch < 0) throw new Error("Stored Redis epoch is invalid");
+      return epoch;
+    } catch (error) {
+      throw new Error("Redis epoch read failed; local fallback is disabled", { cause: error });
     }
   }
 
@@ -190,8 +198,9 @@ export class RedisDistributedAdapter implements DistributedStateAdapter {
     expectedEpoch: number,
     statePayloadHex: string
   ): Promise<{ success: boolean; newEpoch: number; reason?: string }> {
-    if (!this.redisClient) {
-      return this.fallback.advanceMonotonicEpoch(sessionId, expectedEpoch, statePayloadHex);
+    if (!this.redisClient) throw new Error("Redis distributed-state client is not configured");
+    if (!sessionId || !Number.isSafeInteger(expectedEpoch) || expectedEpoch < 0) {
+      throw new Error("A session ID and non-negative expected epoch are required");
     }
     // Atomic CAS Lua script
     const lua = `
@@ -220,42 +229,88 @@ export class RedisDistributedAdapter implements DistributedStateAdapter {
         newEpoch: await this.getMonotonicEpoch(sessionId),
         reason: "Epoch conflict under Redis CAS",
       };
-    } catch {
-      return this.fallback.advanceMonotonicEpoch(sessionId, expectedEpoch, statePayloadHex);
+    } catch (error) {
+      throw new Error("Redis epoch compare-and-swap failed; local fallback is disabled", { cause: error });
     }
   }
 
   async getCircuitState(consortiumId: string): Promise<CircuitState | null> {
-    if (!this.redisClient) return this.fallback.getCircuitState(consortiumId);
+    if (!this.redisClient) throw new Error("Redis distributed-state client is not configured");
     try {
-      return (await this.redisClient.get(`circuit:${consortiumId}`)) as CircuitState | null;
-    } catch {
-      return this.fallback.getCircuitState(consortiumId);
+      const value = await this.redisClient.get(`circuit:${consortiumId}`);
+      if (value === null || value === undefined) return null;
+      if (value !== "CLOSED" && value !== "OPEN" && value !== "HALF_OPEN") {
+        throw new Error("Stored Redis circuit state is invalid");
+      }
+      return value;
+    } catch (error) {
+      throw new Error("Redis circuit-state read failed; local fallback is disabled", { cause: error });
     }
   }
 
   async publishCircuitTransition(event: CircuitTransitionEvent): Promise<void> {
-    if (!this.redisClient) return this.fallback.publishCircuitTransition(event);
+    if (!this.redisClient) throw new Error("Redis distributed-state client is not configured");
     try {
       await this.redisClient.set(`circuit:${event.consortiumId}`, event.toState);
       await this.redisClient.publish("circuit-transitions", JSON.stringify(event));
-    } catch {
-      await this.fallback.publishCircuitTransition(event);
+    } catch (error) {
+      throw new Error("Redis circuit-transition publish failed; local fallback is disabled", { cause: error });
     }
   }
 
   onCircuitTransition(handler: (event: CircuitTransitionEvent) => void): () => void {
-    return this.fallback.onCircuitTransition(handler);
+    void handler;
+    throw new Error("Redis cross-process event subscription is not implemented");
   }
 
   async clear(): Promise<void> {
-    return this.fallback.clear();
+    throw new Error("Redis adapter clear is unsupported; refusing an unscoped delete");
   }
 }
 
 // ── Singleton Global Adapter ───────────────────────────────────────────────
 
-let activeAdapter: DistributedStateAdapter = new InMemoryDistributedAdapter();
+class UnavailableDistributedAdapter implements DistributedStateAdapter {
+  public readonly name = "unavailable";
+
+  private fail(operation: string): never {
+    throw new Error(`Distributed state is unavailable: ${operation} requires an explicitly configured shared adapter`);
+  }
+
+  async acquireLease(_resourceKey: string, _ttlMs?: number): Promise<MonotonicLease | null> {
+    return this.fail("lease acquisition");
+  }
+
+  async getMonotonicEpoch(_sessionId: string): Promise<number> {
+    return this.fail("epoch reads");
+  }
+
+  async advanceMonotonicEpoch(
+    _sessionId: string,
+    _expectedEpoch: number,
+    _statePayloadHex: string,
+  ): Promise<{ success: boolean; newEpoch: number; reason?: string }> {
+    return this.fail("epoch compare-and-swap");
+  }
+
+  async getCircuitState(_consortiumId: string): Promise<CircuitState | null> {
+    return this.fail("circuit-state reads");
+  }
+
+  async publishCircuitTransition(_event: CircuitTransitionEvent): Promise<void> {
+    return this.fail("circuit-transition publishing");
+  }
+
+  onCircuitTransition(_handler: (event: CircuitTransitionEvent) => void): () => void {
+    return this.fail("circuit-transition subscriptions");
+  }
+
+  async clear(): Promise<void> {
+    return this.fail("state clearing");
+  }
+}
+
+let activeAdapter: DistributedStateAdapter = new UnavailableDistributedAdapter();
 
 export function setDistributedStateAdapter(adapter: DistributedStateAdapter): void {
   activeAdapter = adapter;

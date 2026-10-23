@@ -8,6 +8,7 @@ export const DECISION_TYPES = [
   "CONSTITUTIONAL_AMENDMENT",
   "SKILL_PUBLICATION",
   "BOARDROOM_VERDICT",
+  "EVIDENCE_REVIEW",
   "OVERRIDE",
 ] as const;
 
@@ -42,7 +43,7 @@ export const createDecisionRecordSchema = z.object({
     confidence: z.enum(AI_CONFIDENCES),
     evidenceCited: z.array(sourceReferenceSchema).max(50),
     warningsIssued: z.array(sourceReferenceSchema).max(50),
-  }).strict(),
+  }).strict().optional(),
   humanDecision: z.object({
     decision: z.enum(HUMAN_DECISIONS),
     confidence: z.enum(AI_CONFIDENCES),
@@ -50,8 +51,11 @@ export const createDecisionRecordSchema = z.object({
     outcomePrediction: z.string().trim().min(1).max(10_000).optional(),
   }).strict(),
 }).strict().superRefine((candidate, context) => {
-  const isAligned = isHumanDecisionAligned(candidate.aiRecommendation.recommendation, candidate.humanDecision.decision);
-  if (!isAligned && (!candidate.humanDecision.statedReason || candidate.humanDecision.statedReason.length < 50)) {
+  const aiRecommendation = candidate.aiRecommendation;
+  const isOverride = aiRecommendation
+    ? !isHumanDecisionAligned(aiRecommendation.recommendation, candidate.humanDecision.decision)
+    : false;
+  if (isOverride && (!candidate.humanDecision.statedReason || candidate.humanDecision.statedReason.length < 50)) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["humanDecision", "statedReason"],
@@ -76,6 +80,13 @@ export type CreateDecisionRecordInput = z.infer<typeof createDecisionRecordSchem
 export type RecordDecisionOutcomeInput = z.infer<typeof recordDecisionOutcomeSchema>;
 export type CompleteDecisionReviewInput = z.infer<typeof completeDecisionReviewSchema>;
 
+/** Restrict private decision history to its owner unless the caller is privileged. */
+export function decisionHistoryVisibilityFilter(caller: { userId: string; role: string }): { humanDecidedById?: string } {
+  return caller.role === "admin" || caller.role === "platform_owner"
+    ? {}
+    : { humanDecidedById: caller.userId };
+}
+
 const humanDecisionByAiRecommendation: Record<AiRecommendation, HumanDecision> = {
   APPROVE: "APPROVED",
   REJECT: "REJECTED",
@@ -99,12 +110,13 @@ export function isHumanDecisionAligned(
  * Failure mode: partial or ambiguous outcome evidence returns INCONCLUSIVE instead of inventing a verdict.
  */
 export function classifyDecisionScenario(input: {
-  alignedWithAi: boolean;
+  alignedWithAi: boolean | null;
   outcomeRecordedAt: Date | null;
   aiWasCorrect: boolean | null;
   humanWasCorrect: boolean | null;
 }): DecisionScenario {
   if (!input.outcomeRecordedAt) return "PENDING_OUTCOME";
+  if (input.alignedWithAi === null) return "INCONCLUSIVE";
 
   if (input.alignedWithAi && input.aiWasCorrect === true && input.humanWasCorrect === true) {
     return "ALIGNED_CORRECT";
@@ -130,53 +142,55 @@ export function classifyDecisionScenario(input: {
  * Failure mode: an unknown correctness value never creates an accountability trigger.
  */
 export function deriveAccountabilityTriggers(input: {
-  alignedWithAi: boolean;
+  alignedWithAi: boolean | null;
   aiWasCorrect: boolean | null;
   humanWasCorrect: boolean | null;
 }): { aiAccountabilityTriggered: boolean; humanAccountabilityTriggered: boolean } {
   return {
     aiAccountabilityTriggered: input.aiWasCorrect === false,
     humanAccountabilityTriggered:
-      !input.alignedWithAi && input.aiWasCorrect === true && input.humanWasCorrect === false,
+      input.alignedWithAi === false && input.aiWasCorrect === true && input.humanWasCorrect === false,
   };
 }
 
-export interface CalibrationInput {
-  aiConfidence: AiConfidence;
-  outcomeAiWasCorrect: boolean | null;
+export const MIN_REPORTED_OUTCOMES_FOR_RATE = 50;
+
+export interface ReportedOutcomeInput {
+  reportedConfidence: AiConfidence;
+  aiWasReportedCorrect: boolean | null;
 }
 
-export interface CalibrationSummary {
-  evaluatedOutcomes: number;
-  correctOutcomes: number;
-  accuracyPercent: number | null;
-  state: "CALIBRATED" | "INSUFFICIENT_EVIDENCE";
+export interface ReportedAccuracySummary {
+  evaluatedReports: number;
+  correctReports: number;
+  reportedAccuracyPercent: number | null;
+  state: "SUFFICIENT_REPORTED_OUTCOMES" | "INSUFFICIENT_REPORTED_OUTCOMES";
 }
 
 /**
- * Summarizes AI calibration by confidence band using the constitutional minimum of 50 evaluated outcomes.
- * Failure mode: fewer than 50 observed outcomes produce INSUFFICIENT_EVIDENCE and no percentage claim.
+ * Summarizes caller-reported AI outcome fields by caller-reported confidence band.
+ * Failure mode: these self-reports are not independently verified; fewer than the
+ * configured minimum produce no percentage.
  */
-export function summarizeCalibration(records: CalibrationInput[]): Record<AiConfidence, CalibrationSummary> {
+export function summarizeReportedOutcomeAccuracy(records: ReportedOutcomeInput[]): Record<AiConfidence, ReportedAccuracySummary> {
   const summaries = Object.fromEntries(
     AI_CONFIDENCES.map((confidence) => [
       confidence,
-      { evaluatedOutcomes: 0, correctOutcomes: 0, accuracyPercent: null, state: "INSUFFICIENT_EVIDENCE" as const },
+      { evaluatedReports: 0, correctReports: 0, reportedAccuracyPercent: null, state: "INSUFFICIENT_REPORTED_OUTCOMES" as const },
     ]),
-  ) as Record<AiConfidence, CalibrationSummary>;
+  ) as Record<AiConfidence, ReportedAccuracySummary>;
 
   for (const record of records) {
-    if (record.outcomeAiWasCorrect === null) continue;
-    const summary = summaries[record.aiConfidence];
-    summary.evaluatedOutcomes += 1;
-    if (record.outcomeAiWasCorrect) summary.correctOutcomes += 1;
+    if (record.aiWasReportedCorrect === null) continue;
+    const summary = summaries[record.reportedConfidence];
+    summary.evaluatedReports += 1;
+    if (record.aiWasReportedCorrect) summary.correctReports += 1;
   }
 
-  for (const confidence of AI_CONFIDENCES) {
-    const summary = summaries[confidence];
-    if (summary.evaluatedOutcomes >= 50) {
-      summary.accuracyPercent = Math.round((summary.correctOutcomes / summary.evaluatedOutcomes) * 100);
-      summary.state = "CALIBRATED";
+  for (const summary of Object.values(summaries)) {
+    if (summary.evaluatedReports >= MIN_REPORTED_OUTCOMES_FOR_RATE) {
+      summary.reportedAccuracyPercent = Math.round((summary.correctReports / summary.evaluatedReports) * 100);
+      summary.state = "SUFFICIENT_REPORTED_OUTCOMES";
     }
   }
 

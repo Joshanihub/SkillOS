@@ -38,20 +38,6 @@ describe("Workflow Runtime Hardening", () => {
     assert.strictEqual(executed.filter(Boolean).length, 2);
   });
 
-  test("checkUserRunQuota logic: at-limit returns allowed=false with reason", () => {
-    const MAX = 50;
-    const check = (count: number): { allowed: boolean; reason?: string } => {
-      if (count >= MAX) return { allowed: false, reason: `Daily workflow run limit reached (${MAX} runs per day). Resets at midnight UTC.` };
-      return { allowed: true };
-    };
-    assert.deepStrictEqual(check(0), { allowed: true });
-    assert.deepStrictEqual(check(49), { allowed: true });
-    const atLimit = check(50);
-    assert.strictEqual(atLimit.allowed, false);
-    assert.ok(atLimit.reason?.includes("50 runs per day"));
-    assert.ok(check(99).reason?.includes("Resets at midnight UTC"));
-  });
-
   test("PATCH TOCTOU fix: updateMany with userId=wrong returns count=0 (NOT_FOUND)", () => {
     const workflows = [
       { id: "wf-1", userId: "user-alice", name: "Alice workflow" },

@@ -14,6 +14,7 @@ function createSkill(overrides: Partial<ParsedSkill> = {}): ParsedSkill {
       domain: "testing",
       subdomain: "validation",
       tier: 0,
+      access_level: "ordinary",
       license: "MIT",
       created: "2026-08-08",
       last_reviewed: "2026-08-08",
@@ -30,6 +31,7 @@ function createSkill(overrides: Partial<ParsedSkill> = {}): ParsedSkill {
     file_path: "/registry/test-skill.md",
     is_archived: false,
     components: {
+      metadata: true,
       identity: true,
       knowledge_taxonomy: true,
       capability_boundaries: true,
@@ -65,6 +67,7 @@ test("reports every missing SDS component and blocks activation", () => {
   const skill = createSkill({
     components: {
       ...createSkill().components,
+      metadata: false,
       decision_engine: false,
       safety_layer: false,
     },
@@ -74,6 +77,7 @@ test("reports every missing SDS component and blocks activation", () => {
 
   assert.equal(result.valid, false);
   assert.deepEqual(result.missing_components, [
+    "Component 1 — Skill Metadata",
     "Component 5 — Decision Engine",
     "Component 11 — Safety Layer",
   ]);
@@ -82,7 +86,7 @@ test("reports every missing SDS component and blocks activation", () => {
     (error: unknown) =>
       error instanceof SDSValidationError &&
       error.skill_name === "test-skill" &&
-      error.missing_components.length === 2,
+      error.missing_components.length === 3,
   );
 });
 

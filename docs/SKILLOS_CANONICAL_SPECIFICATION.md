@@ -1,9 +1,11 @@
-# SkillOS Canonical Project Specification & Source of Truth
+# SkillOS Historical Baseline Specification
 
-**Document Version:** 1.0.0  
-**Status:** Authoritative / Canonical Source of Truth  
-**Last Synchronized:** October 2026  
+**Document Version:** 1.0.0
+**Status:** DRAFT / NOT VERIFIED AS CURRENT SOURCE OF TRUTH
+**Last Synchronized:** October 2026
 **Scope:** Entire SkillOS Project (Platform, Runtime, Registry, CLI, MCP Gateway, APIs, Documentation, UX)
+
+> **Evidence note (2026-10-22):** This imported specification contains historical counts and capability claims. It has not been reconciled against the current code or live deployment. Treat counts, “100% coverage,” enterprise/local inference, and compliance language as unverified until a source-backed audit confirms them.
 
 ---
 

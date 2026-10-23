@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllSkills } from "@/lib/skill-reader";
+import { matchesSkillVertical } from "@/lib/vertical-taxonomy";
 import {
   ArrowRight,
   Bank,
@@ -23,12 +24,10 @@ import {
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Industry Verticals — SkillOS Labs Inc",
-  description:
-    "SkillOS Labs Inc provides SDS v1.1 specialist AI skills for 12 industry verticals — from healthcare and fintech to legal, education, and government.",
+  description: "Browse SkillOS registry coverage across industry and professional domains.",
   openGraph: {
     title: "Industry Verticals — SkillOS Labs Inc",
-    description:
-      "54+ specialist AI skills across healthcare, fintech, legal, cybersecurity, education, government, manufacturing, agriculture, logistics, energy, real estate, tourism, hospitality, and media.",
+    description: "Explore current registry entries by domain and inspect their status and scope.",
   },
 };
 
@@ -37,148 +36,99 @@ const VERTICALS = [
     slug: "software-engineering",
     label: "Software Engineering",
     icon: Gear,
-    description:
-      "Full-stack architecture, frontend, backend, DevOps, mobile, ML/AI, and database skills — tier-structured and SDS-validated.",
-    tierRange: "Tier 2–3",
     accentColor: "#6366f1",
   },
   {
     slug: "healthcare",
     label: "Healthcare",
     icon: FirstAid,
-    description:
-      "HIPAA compliance, HL7 FHIR integration, clinical documentation, patient safety — premium skills for regulated deployment.",
-    tierRange: "Tier 1",
     accentColor: "#ef4444",
   },
   {
     slug: "fintech",
     label: "Fintech & Payments",
     icon: CreditCard,
-    description:
-      "Financial compliance, PCI-DSS review, Stripe, Paystack, M-Pesa, Open Banking, and ISO 20022 — payment rails across every major market.",
-    tierRange: "Tier 1",
     accentColor: "#22c55e",
   },
   {
     slug: "legal",
     label: "Legal",
     icon: Scales,
-    description:
-      "Contract review, legal research, GDPR/NDPR/PDPA data protection, AI Act compliance, and multi-jurisdiction legal framework analysis.",
-    tierRange: "Tier 1",
     accentColor: "#f59e0b",
   },
   {
     slug: "cybersecurity",
     label: "Cybersecurity",
     icon: LockKey,
-    description:
-      "Threat modelling, penetration testing guidance, vulnerability assessment, and OWASP/NIST-aligned security reviews.",
-    tierRange: "Tier 1",
     accentColor: "#8b5cf6",
   },
   {
     slug: "education",
     label: "Education",
     icon: GraduationCap,
-    description:
-      "Curriculum design, learning assessment, adaptive instruction, IB/WAEC/CBC/Common Core, and low-bandwidth EdTech architectures for emerging markets.",
-    tierRange: "Tier 1",
     accentColor: "#0ea5e9",
   },
   {
     slug: "government",
     label: "Government & Public Sector",
     icon: Bank,
-    description:
-      "Policy analysis, public procurement law, Digital Public Infrastructure, FOI compliance, and anti-corruption governance.",
-    tierRange: "Tier 1",
     accentColor: "#64748b",
   },
   {
     slug: "manufacturing",
     label: "Manufacturing",
     icon: Factory,
-    description:
-      "Lean manufacturing, Six Sigma DMAIC, TPM/OEE, root cause analysis, ISO 9001/45001, and Industry 4.0 automation.",
-    tierRange: "Tier 1",
     accentColor: "#f97316",
   },
   {
     slug: "agriculture",
     label: "Agriculture",
     icon: Sun,
-    description:
-      "Crop science, soil nutrition, Integrated Pest Management, smallholder economics, and global agricultural value chains.",
-    tierRange: "Tier 1",
     accentColor: "#84cc16",
   },
   {
     slug: "logistics",
     label: "Logistics & Trade",
     icon: Package,
-    description:
-      "International freight forwarding, Incoterms 2020, HS classification, AfCFTA, cold-chain GDP, and last-mile delivery.",
-    tierRange: "Tier 1",
     accentColor: "#14b8a6",
   },
   {
     slug: "energy",
     label: "Energy",
     icon: Briefcase,
-    description:
-      "Solar PV yield modelling, BESS/LFP chemistry, C&I microgrids, utility tariffs, and global energy transition strategies.",
-    tierRange: "Tier 1",
     accentColor: "#eab308",
   },
   {
     slug: "media",
     label: "Media & Creative",
     icon: Megaphone,
-    description:
-      "Copyright law (Berne Convention), music licensing (sync vs. master), film chain-of-title, and DMCA/DSA platform liability.",
-    tierRange: "Tier 1",
     accentColor: "#ec4899",
   },
   {
     slug: "retail",
     label: "Retail & Commerce",
     icon: ShoppingCart,
-    description:
-      "GMROI, Sell-Through Rate, consumer protection law, PCI-DSS v4.0 tokenization, and mobile money checkout rails.",
-    tierRange: "Tier 1",
     accentColor: "#f43f5e",
   },
   {
     slug: "research",
     label: "Research & Science",
     icon: Flask,
-    description:
-      "Literature synthesis, study design, statistical analysis, peer review guidance, and knowledge mapping specialists.",
-    tierRange: "Tier 1–2",
     accentColor: "#06b6d4",
   },
   {
     slug: "real-estate",
     label: "Real Estate",
     icon: Briefcase,
-    description:
-      "Land tenure (freehold/leasehold/customary), conveyancing due diligence, IVS valuation models, and zoning analysis.",
-    tierRange: "Tier 1",
     accentColor: "#a78bfa",
   },
 ] as const;
 
 export default async function VerticalsPage() {
   const allSkills = await getAllSkills();
-
-  // Count skills per domain
-  const domainCounts = allSkills.reduce<Record<string, number>>((acc, skill) => {
-    const domain = skill.domain?.toLowerCase() ?? "";
-    acc[domain] = (acc[domain] ?? 0) + 1;
-    return acc;
-  }, {});
+  const registryDomainCount = new Set(allSkills.map((skill) => skill.domain.trim()).filter(Boolean)).size;
+  const stableSkillCount = allSkills.filter((skill) => skill.status === "stable").length;
+  const coveredTierCount = new Set(allSkills.map((skill) => skill.tier)).size;
 
   return (
     <div className="page-body">
@@ -202,7 +152,7 @@ export default async function VerticalsPage() {
               marginBottom: "var(--space-4)",
             }}
           >
-            54+ Skills · 12+ Industry Verticals
+            {allSkills.length.toLocaleString()} Registry Entries · {VERTICALS.length} Browse Categories
           </p>
           <h1
             style={{
@@ -212,8 +162,8 @@ export default async function VerticalsPage() {
               lineHeight: 1.15,
             }}
           >
-            Every industry.<br />
-            <em style={{ color: "var(--accent)" }}>Governed AI skills</em> for each.
+            Browse by domain.<br />
+            <em style={{ color: "var(--accent)" }}>Inspect each skill&apos;s scope.</em>
           </h1>
           <p
             style={{
@@ -225,9 +175,7 @@ export default async function VerticalsPage() {
               margin: "0 auto var(--space-8)",
             }}
           >
-            SkillOS Labs Inc provides SDS v1.1 specialist AI skills across every major
-            industry — with domain-specific failure modes, ethical constraints,
-            and quality gates baked in from day one.
+            These categories are matched from registry metadata. Skill scope, status, review level, and availability vary; a structured skill artifact does not certify facts, professional qualifications, or regulatory compliance.
           </p>
           <div style={{ display: "flex", gap: "var(--space-3)", justifyContent: "center", flexWrap: "wrap" }}>
             <Link href="/marketplace" className="btn btn--primary btn--lg">
@@ -250,12 +198,11 @@ export default async function VerticalsPage() {
               gap: "var(--space-4)",
             }}
           >
-            {VERTICALS.map(({ slug, label, icon: Icon, description, tierRange, accentColor }) => {
-              // Find skill count from registry
-              const skillCount = allSkills.filter((s) =>
-                s.domain?.toLowerCase().includes(label.toLowerCase().split(" ")[0].toLowerCase()) ||
-                s.skillName?.toLowerCase().includes(slug.replace("-", "_"))
-              ).length;
+            {VERTICALS.map(({ slug, label, icon: Icon, accentColor }) => {
+              const matchedSkills = allSkills.filter((skill) => matchesSkillVertical(skill, slug));
+              const skillCount = matchedSkills.length;
+              const tiers = [...new Set(matchedSkills.map((skill) => skill.tier))].sort((left, right) => left - right);
+              const tierLabel = tiers.length === 0 ? "No matched tiers" : tiers.length === 1 ? `Tier ${tiers[0]}` : `Tiers ${tiers[0]}–${tiers[tiers.length - 1]}`;
 
               return (
                 <Link
@@ -303,7 +250,7 @@ export default async function VerticalsPage() {
                           borderRadius: "var(--radius-full)",
                         }}
                       >
-                        {tierRange}
+                        {tierLabel}
                       </span>
                     </div>
 
@@ -326,7 +273,7 @@ export default async function VerticalsPage() {
                           lineHeight: 1.6,
                         }}
                       >
-                        {description}
+                        {skillCount} current registry {skillCount === 1 ? "entry" : "entries"} matched by domain, skill name, or vertical tag. Open to inspect each skill&apos;s status and scope.
                       </p>
                     </div>
 
@@ -377,7 +324,7 @@ export default async function VerticalsPage() {
               marginBottom: "var(--space-4)",
             }}
           >
-            Governance built into every skill
+            Registry structure and review
           </h2>
           <p
             style={{
@@ -387,10 +334,7 @@ export default async function VerticalsPage() {
               lineHeight: 1.6,
             }}
           >
-            Every SkillOS Labs Inc skill includes a 15-item failure mode library, domain
-            ethics layer, AOPS v1.0 evidence state tagging, and a 13-component
-            SDS v1.1 validation record. No general-purpose prompts — every skill
-            is purpose-built for its industry.
+            Registry entries are structured artifacts. Automated admission checks cover required metadata and substantive component presence; they do not certify semantic quality, model behavior, factual correctness, or compliance. Review and evidence practices vary by skill.
           </p>
           <div
             style={{
@@ -401,10 +345,10 @@ export default async function VerticalsPage() {
             }}
           >
             {[
-              { value: allSkills.length.toString(), label: "Published Skills" },
-              { value: "13", label: "SDS Components / Skill" },
-              { value: "15", label: "Failure Modes / Skill" },
-              { value: "5", label: "Governance Tiers" },
+              { value: allSkills.length.toString(), label: "Registry Entries" },
+              { value: stableSkillCount.toString(), label: "Marked Stable" },
+              { value: registryDomainCount.toString(), label: "Metadata Domains" },
+              { value: coveredTierCount.toString(), label: "Tiers Represented" },
             ].map(({ value, label }) => (
               <div key={label} style={{ textAlign: "center" }}>
                 <div

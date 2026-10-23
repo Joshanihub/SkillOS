@@ -14,6 +14,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import type { Adapter } from "next-auth/adapters";
 import { isAccountActive } from "@/lib/account-status";
 import { isConfiguredAdminEmail, isConfiguredAdminGitHubHandle, isConfiguredAdminUser, normalizeGitHubHandle } from "@/lib/admin-access";
+import { isSafeRedirect } from "@/lib/auth-redirect-policy";
 import { prisma } from "@/lib/prisma";
 import { isFounderPlanSelectionActive, resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-registry";
 import { sendWelcomeEmail } from "@/lib/email";
@@ -129,13 +130,7 @@ logAuthStage("configuration", {
  * Blocks external domains (CWE-601), protocol-relative schemes (//evil.com),
  * and Windows backslash bypasses (/\evil.com).
  */
-export function isSafeRedirect(value: string | null | undefined): boolean {
-  if (!value) return false;
-  if (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) {
-    return true;
-  }
-  return false;
-}
+export { isSafeRedirect } from "@/lib/auth-redirect-policy";
 
 const prismaAdapter = PrismaAdapter(prisma);
 const suspensionAwareAdapter: Adapter = {

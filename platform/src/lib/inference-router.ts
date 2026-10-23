@@ -1,32 +1,28 @@
 /**
- * SkillOS Labs Inc — Inference Router & Execution Autonomy Engine
- *
- * Implements the Five Canonical Skill Execution Modes:
- * Mode 0 — Native Execution: Pure deterministic code, tools, or local connectors (zero LLM).
- * Mode 1 — Deterministic Intelligence: Static schema, manifest, and contract verification.
- * Mode 2 — Local WebGPU Execution: In-browser / device-level inference for privacy-sensitive documents.
- * Mode 3 — Hosted Execution: Multi-model resilient cloud inference via frontier adapters.
- * Mode 4 — Enterprise Private Execution: Customer-controlled private endpoints with strict zero-egress.
- *
- * Architectural Invariant:
- * "Inference selection is a performance/capability decision. Data egress is a security decision.
- * The former must never override the latter."
+ * Execution routing with truthful evidence and fail-closed egress decisions.
+ * This server-side router does not treat a selected mode as proof that a
+ * provider, private network, or browser isolation boundary was reached.
  */
 
-import { executeClientSideSkillVerification, isWebGPUSupported } from "./web-llm-engine";
-import { getModelAdapter, type ModelResponse } from "./adapters";
+import { generateLocalCompletion, executeClientSideSkillVerification, isWebGPUSupported } from "./web-llm-engine";
+import { getModelAdapter, type ModelAdapter, type ModelResponse } from "./adapters";
 import {
   EgressPolicyBoundary,
   type DataClassification,
   type TrustBoundary,
 } from "./security/egress-policy-boundary";
 
+const MAX_INFERENCE_INPUT_CHARACTERS = 64_000;
+const MAX_ENTERPRISE_RESPONSE_BYTES = 1_000_000;
+const ENTERPRISE_REQUEST_TIMEOUT_MS = 30_000;
+
 export type ExecutionMode =
   | "MODE_0_NATIVE"
   | "DETERMINISTIC"
   | "LOCAL_WEBGPU"
   | "HOSTED"
-  | "ENTERPRISE_PRIVATE";
+  | "ENTERPRISE_PRIVATE"
+  | "UNAVAILABLE";
 
 export type DocumentSensitivity = DataClassification;
 
@@ -41,6 +37,8 @@ export interface EnterpriseExecutionPolicy {
   privateApiKey?: string;
 }
 
+export type NativeExecutor = (input: string) => Promise<string> | string;
+
 export interface InferenceRoutingContext {
   task: string;
   skillName?: string;
@@ -51,249 +49,345 @@ export interface InferenceRoutingContext {
   enterprisePolicy?: EnterpriseExecutionPolicy;
   requiresDeepReasoning?: boolean;
   isNativeCodeExecution?: boolean;
+  nativeExecutor?: NativeExecutor;
 }
 
 export interface InferenceExecutionResult {
-  mode: ExecutionMode;
+  mode: Exclude<ExecutionMode, "UNAVAILABLE">;
   content: string;
-  confidenceScore: number;
-  tokensUsed: number;
+  /** Provider confidence is not supplied or independently calibrated. */
+  confidenceScore: null;
+  /** Zero for deterministic checks; model-reported counts for actual model calls. */
+  tokensUsed: number | null;
   latencyMs: number;
-  privacyEgressBlocked: boolean;
-  attestation: {
+  egress: {
+    destination: TrustBoundary;
+    policyAllowed: true;
+  };
+  evidence: {
     engine: string;
-    deterministicProof: boolean;
-    timestamp: string;
+    type: "native_callback" | "static_structure_check" | "local_model_response" | "provider_response" | "configured_endpoint_response";
+    observedAt: string;
+  };
+}
+
+export class InferenceExecutionUnavailableError extends Error {
+  readonly code = "INFERENCE_EXECUTION_UNAVAILABLE";
+
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "InferenceExecutionUnavailableError";
+  }
+}
+
+export interface InferenceExecutionDependencies {
+  getHostedAdapter?: () => ModelAdapter;
+  fetchEnterpriseEndpoint?: typeof fetch;
+  generateLocalCompletion?: typeof generateLocalCompletion;
+}
+
+function isStructuralValidationTask(task: string): boolean {
+  const normalizedTask = task.toLowerCase();
+  return normalizedTask.includes("validate schema")
+    || normalizedTask.includes("check structure")
+    || normalizedTask.includes("verify manifest");
+}
+
+function normalizeClassification(ctx: InferenceRoutingContext): DocumentSensitivity {
+  // Missing classification remains conservative; it is never promoted to public.
+  return ctx.documentSensitivity ?? "internal";
+}
+
+function resolveAllowlistedEnterpriseEndpoint(ctx: InferenceRoutingContext): URL {
+  const configuredEndpoint = ctx.enterprisePolicy?.privateEndpointUrl;
+  if (!configuredEndpoint) {
+    throw new InferenceExecutionUnavailableError("Enterprise private execution requires an explicitly configured endpoint.");
+  }
+
+  let endpoint: URL;
+  try {
+    endpoint = new URL(configuredEndpoint);
+  } catch (error) {
+    throw new InferenceExecutionUnavailableError("The configured enterprise inference endpoint is not a valid URL.", { cause: error });
+  }
+
+  const localDevelopmentHttp = process.env.NODE_ENV !== "production"
+    && endpoint.protocol === "http:"
+    && ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
+  if (endpoint.protocol !== "https:" && !localDevelopmentHttp) {
+    throw new InferenceExecutionUnavailableError("Enterprise inference endpoint must use HTTPS; HTTP is allowed only for localhost development.");
+  }
+  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new InferenceExecutionUnavailableError("Enterprise inference endpoint cannot include credentials, query parameters, or a fragment.");
+  }
+
+  const allowedOrigins = (process.env.ENTERPRISE_INFERENCE_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+    .map((origin) => {
+      try {
+        return new URL(origin).origin;
+      } catch {
+        return null;
+      }
+    })
+    .filter((origin): origin is string => origin !== null);
+
+  if (!allowedOrigins.includes(endpoint.origin)) {
+    throw new InferenceExecutionUnavailableError("Enterprise inference endpoint origin is not in ENTERPRISE_INFERENCE_ALLOWED_ORIGINS.");
+  }
+
+  if (endpoint.pathname.endsWith("/chat/completions")) return endpoint;
+  endpoint.pathname = `${endpoint.pathname.replace(/\/$/, "")}/chat/completions`;
+  return endpoint;
+}
+
+function makeResult(
+  input: Omit<InferenceExecutionResult, "confidenceScore" | "evidence"> & {
+    engine: string;
+    evidenceType: InferenceExecutionResult["evidence"]["type"];
+  },
+): InferenceExecutionResult {
+  return {
+    mode: input.mode,
+    content: input.content,
+    confidenceScore: null,
+    tokensUsed: input.tokensUsed,
+    latencyMs: input.latencyMs,
+    egress: input.egress,
+    evidence: {
+      engine: input.engine,
+      type: input.evidenceType,
+      observedAt: new Date().toISOString(),
+    },
+  };
+}
+
+async function executeEnterpriseEndpoint(
+  endpoint: URL,
+  ctx: InferenceRoutingContext,
+  input: string,
+  signal: AbortSignal,
+  fetchEnterpriseEndpoint: typeof fetch,
+): Promise<{ content: string; model: string | null; tokensUsed: number | null }> {
+  const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+  if (ctx.enterprisePolicy?.privateApiKey) {
+    headers.Authorization = `Bearer ${ctx.enterprisePolicy.privateApiKey}`;
+  }
+
+  const response = await fetchEnterpriseEndpoint(endpoint, {
+    method: "POST",
+    headers,
+    redirect: "error",
+    signal,
+    body: JSON.stringify({
+      messages: [
+        { role: "system", content: "Execute the supplied task. State uncertainty and do not claim checks that were not performed." },
+        { role: "user", content: input },
+      ],
+      temperature: 0.2,
+    }),
+  });
+
+  const responseText = await response.text();
+  if (responseText.length > MAX_ENTERPRISE_RESPONSE_BYTES) {
+    throw new InferenceExecutionUnavailableError("Enterprise inference endpoint returned a response larger than the configured limit.");
+  }
+  if (!response.ok) {
+    throw new InferenceExecutionUnavailableError(`Enterprise inference endpoint returned HTTP ${response.status}.`);
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(responseText);
+  } catch (error) {
+    throw new InferenceExecutionUnavailableError("Enterprise inference endpoint returned invalid JSON.", { cause: error });
+  }
+
+  if (!payload || typeof payload !== "object") {
+    throw new InferenceExecutionUnavailableError("Enterprise inference endpoint response has an invalid shape.");
+  }
+
+  const body = payload as {
+    model?: unknown;
+    choices?: Array<{ message?: { content?: unknown } }>;
+    usage?: { total_tokens?: unknown };
+  };
+  const content = body.choices?.[0]?.message?.content;
+  if (typeof content !== "string" || content.trim().length === 0) {
+    throw new InferenceExecutionUnavailableError("Enterprise inference endpoint returned no assistant content.");
+  }
+
+  return {
+    content,
+    model: typeof body.model === "string" ? body.model : null,
+    tokensUsed: typeof body.usage?.total_tokens === "number" ? body.usage.total_tokens : null,
   };
 }
 
 export class InferenceRouter {
-  /**
-   * Evaluates routing constraints and selects the optimal Execution Mode
-   */
   static selectExecutionMode(ctx: InferenceRoutingContext): ExecutionMode {
-    // Mode 0: Native deterministic execution (e.g. static calculator or direct API tool)
-    if (ctx.isNativeCodeExecution) {
-      return "MODE_0_NATIVE";
-    }
+    if (ctx.isNativeCodeExecution) return "MODE_0_NATIVE";
+    if (isStructuralValidationTask(ctx.task)) return "DETERMINISTIC";
 
-    // Mode 4: Enterprise private boundary
+    const classification = normalizeClassification(ctx);
+    const isSensitive = classification === "confidential" || classification === "restricted";
+
     if (ctx.enterprisePolicy?.forbidExternalEgress) {
-      if (ctx.enterprisePolicy.privateEndpointUrl) {
-        return "ENTERPRISE_PRIVATE";
-      }
-      return "DETERMINISTIC";
+      return ctx.enterprisePolicy.privateEndpointUrl ? "ENTERPRISE_PRIVATE" : "UNAVAILABLE";
     }
-
-    // Mode 1: Deterministic structural schema validation
-    const isPurelyStructural =
-      ctx.task.toLowerCase().includes("validate schema") ||
-      ctx.task.toLowerCase().includes("check structure") ||
-      ctx.task.toLowerCase().includes("verify manifest");
-    if (isPurelyStructural) {
-      return "DETERMINISTIC";
+    if (isSensitive) {
+      // This server router cannot attest browser isolation; the egress boundary will also deny it.
+      return "UNAVAILABLE";
     }
-
-    // Mode 2: Confidential document or offline context
-    const isConfidential =
-      ctx.documentSensitivity === "confidential" ||
-      ctx.documentSensitivity === "restricted";
-    if (ctx.isOffline || isConfidential) {
+    if (ctx.isOffline) {
       const hasGpu = ctx.clientCapabilities?.hasWebGPU ?? isWebGPUSupported();
-      if (hasGpu) {
-        return "LOCAL_WEBGPU";
-      }
-      // If hardware does not support local inference, fall back to deterministic validation
-      return "DETERMINISTIC";
+      return hasGpu ? "LOCAL_WEBGPU" : "UNAVAILABLE";
     }
-
-    // Mode 3: Standard hosted cloud inference
     return "HOSTED";
   }
 
-  /**
-   * Executes inference through the selected execution mode with authoritative egress enforcement
-   */
   static async routeAndExecute(
     ctx: InferenceRoutingContext,
-    input: string
+    input: string,
+    dependencies: InferenceExecutionDependencies = {},
   ): Promise<InferenceExecutionResult> {
-    const startTime = Date.now();
-    const mode = this.selectExecutionMode(ctx);
-    const sensitivity = ctx.documentSensitivity || "public";
-
-    // 1. Map mode to target trust boundary
-    let targetBoundary: TrustBoundary = "public_hosted_cloud";
-    if (mode === "MODE_0_NATIVE" || mode === "DETERMINISTIC" || mode === "LOCAL_WEBGPU") {
-      targetBoundary = "local_device";
-    } else if (mode === "ENTERPRISE_PRIVATE") {
-      targetBoundary = "enterprise_vpc";
+    if (typeof input !== "string" || input.trim().length === 0) {
+      throw new TypeError("Inference input must be a non-empty string.");
+    }
+    if (input.length > MAX_INFERENCE_INPUT_CHARACTERS) {
+      throw new RangeError(`Inference input must be ${MAX_INFERENCE_INPUT_CHARACTERS} characters or fewer.`);
     }
 
-    // 2. Authoritative Egress Policy Check before ANY execution path
-    EgressPolicyBoundary.assertEgressAllowed(sensitivity, targetBoundary);
+    const startedAt = Date.now();
+    const mode = this.selectExecutionMode(ctx);
+    if (mode === "UNAVAILABLE") {
+      throw new InferenceExecutionUnavailableError("No execution mode satisfies the current privacy, provider, and device constraints.");
+    }
+
+    const sensitivity = normalizeClassification(ctx);
+    let destination: TrustBoundary = "public_hosted_cloud";
+    let enterpriseEndpoint: URL | null = null;
+    let privateEndpointAllowlisted = false;
+
+    if (mode === "MODE_0_NATIVE" || mode === "DETERMINISTIC" || mode === "LOCAL_WEBGPU") {
+      destination = "local_device";
+    } else if (mode === "ENTERPRISE_PRIVATE") {
+      destination = "enterprise_vpc";
+      enterpriseEndpoint = resolveAllowlistedEnterpriseEndpoint(ctx);
+      privateEndpointAllowlisted = true;
+    }
+
+    EgressPolicyBoundary.assertEgressAllowed(sensitivity, destination, { privateEndpointAllowlisted });
 
     switch (mode) {
-      case "MODE_0_NATIVE":
-        return this.executeNative(ctx, input, startTime);
+      case "MODE_0_NATIVE": {
+        if (!ctx.nativeExecutor) {
+          throw new InferenceExecutionUnavailableError("Native execution was selected, but no registered native executor was supplied.");
+        }
+        const content = await ctx.nativeExecutor(input);
+        if (typeof content !== "string" || content.trim().length === 0) {
+          throw new InferenceExecutionUnavailableError("The native executor returned no output.");
+        }
+        return makeResult({
+          mode,
+          content,
+          tokensUsed: 0,
+          latencyMs: Date.now() - startedAt,
+          egress: { destination, policyAllowed: true },
+          engine: "registered-native-executor",
+          evidenceType: "native_callback",
+        });
+      }
 
-      case "DETERMINISTIC":
-        return this.executeDeterministic(ctx, input, startTime);
+      case "DETERMINISTIC": {
+        const validation = await executeClientSideSkillVerification(ctx.skillBlueprint ?? input, ctx.task);
+        const content = validation.validStructure
+          ? `SDS structure check passed (${validation.checksPassed}/${validation.checksTotal} required structural checks). This does not assess meaning, safety, or runtime behavior.`
+          : `SDS structure check failed (${validation.checksPassed}/${validation.checksTotal} required structural checks): ${validation.findings.join(" ")}`;
+        return makeResult({
+          mode,
+          content,
+          tokensUsed: 0,
+          latencyMs: Date.now() - startedAt,
+          egress: { destination, policyAllowed: true },
+          engine: "SkillOS-SDS-structure-check",
+          evidenceType: "static_structure_check",
+        });
+      }
 
-      case "LOCAL_WEBGPU":
-        return this.executeLocalWebGPU(ctx, input, startTime);
+      case "LOCAL_WEBGPU": {
+        const completion = await (dependencies.generateLocalCompletion ?? generateLocalCompletion)(input);
+        return makeResult({
+          mode,
+          content: completion.content,
+          tokensUsed: completion.tokensUsed,
+          latencyMs: Date.now() - startedAt,
+          egress: { destination, policyAllowed: true },
+          engine: completion.modelId,
+          evidenceType: "local_model_response",
+        });
+      }
 
-      case "ENTERPRISE_PRIVATE":
-        return this.executeEnterprisePrivate(ctx, input, startTime);
+      case "ENTERPRISE_PRIVATE": {
+        if (!enterpriseEndpoint) throw new InferenceExecutionUnavailableError("Enterprise endpoint validation did not complete.");
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), ENTERPRISE_REQUEST_TIMEOUT_MS);
+        try {
+          const endpointResult = await executeEnterpriseEndpoint(
+            enterpriseEndpoint,
+            ctx,
+            input,
+            controller.signal,
+            dependencies.fetchEnterpriseEndpoint ?? fetch,
+          );
+          return makeResult({
+            mode,
+            content: endpointResult.content,
+            tokensUsed: endpointResult.tokensUsed,
+            latencyMs: Date.now() - startedAt,
+            egress: { destination, policyAllowed: true },
+            engine: endpointResult.model ?? `allowlisted-endpoint:${enterpriseEndpoint.host}`,
+            evidenceType: "configured_endpoint_response",
+          });
+        } catch (error) {
+          if (controller.signal.aborted) {
+            throw new InferenceExecutionUnavailableError("Enterprise inference request exceeded the 30-second timeout.", { cause: error });
+          }
+          throw error;
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }
 
       case "HOSTED":
-      default:
-        return this.executeHosted(ctx, input, startTime);
-    }
-  }
+      default: {
+        const rawAdapter = (dependencies.getHostedAdapter ?? getModelAdapter)();
+        const guardedAdapter = EgressPolicyBoundary.wrapWithEgressGuard(rawAdapter, "public_hosted_cloud");
+        const response: ModelResponse = await guardedAdapter.execute({
+          messages: [
+            {
+              role: "system",
+              content: "You are the SkillOS execution engine. Follow the supplied skill and task; state uncertainty and do not claim checks that were not performed.",
+            },
+            { role: "user", content: input },
+          ],
+          metadata: { classification: sensitivity },
+          temperature: 0.2,
+          maxTokens: 1_024,
+        });
 
-  private static async executeNative(
-    _ctx: InferenceRoutingContext,
-    input: string,
-    startTime: number
-  ): Promise<InferenceExecutionResult> {
-    return {
-      mode: "MODE_0_NATIVE",
-      content: `[Mode 0: Native Execution] Executed without inference via deterministic platform code: ${input}`,
-      confidenceScore: 100,
-      tokensUsed: 0,
-      latencyMs: Date.now() - startTime,
-      privacyEgressBlocked: false,
-      attestation: {
-        engine: "SkillOS-Native-Executor",
-        deterministicProof: true,
-        timestamp: new Date().toISOString(),
-      },
-    };
-  }
-
-  private static async executeDeterministic(
-    ctx: InferenceRoutingContext,
-    input: string,
-    startTime: number
-  ): Promise<InferenceExecutionResult> {
-    const blueprint = ctx.skillBlueprint || input;
-    const clientResult = await executeClientSideSkillVerification(blueprint, ctx.task);
-
-    return {
-      mode: "DETERMINISTIC",
-      content: clientResult.verified
-        ? `[Deterministic Verification Passed] All static schema contracts, manifest integrity rules, and structural definitions are verified with 100% mathematical reproducibility.`
-        : `[Deterministic Verification Failed] Blueprint did not meet canonical SDS structural requirements: ${clientResult.findings.join(", ")}`,
-      confidenceScore: clientResult.score,
-      tokensUsed: 0,
-      latencyMs: Date.now() - startTime,
-      privacyEgressBlocked: false,
-      attestation: {
-        engine: "SkillOS-SDS-Deterministic-Engine-1.0",
-        deterministicProof: true,
-        timestamp: new Date().toISOString(),
-      },
-    };
-  }
-
-  private static async executeLocalWebGPU(
-    ctx: InferenceRoutingContext,
-    input: string,
-    startTime: number
-  ): Promise<InferenceExecutionResult> {
-    const blueprint = ctx.skillBlueprint || input;
-    try {
-      const localResult = await executeClientSideSkillVerification(blueprint, ctx.task);
-      return {
-        mode: "LOCAL_WEBGPU",
-        content: `[Local WebGPU Inference] Executed on-device via quantized model. Documents processed locally with zero external network transmission. Findings: ${localResult.findings.join("; ")}`,
-        confidenceScore: localResult.score,
-        tokensUsed: localResult.localTokensUsed,
-        latencyMs: Date.now() - startTime,
-        privacyEgressBlocked: false,
-        attestation: {
-          engine: `WebGPU-${localResult.engineMode}`,
-          deterministicProof: false,
-          timestamp: new Date().toISOString(),
-        },
-      };
-    } catch {
-      // Security invariant: If local model fails for confidential/restricted data,
-      // FAIL CLOSED. Never fall back to hosted cloud.
-      EgressPolicyBoundary.handleLocalUnavailable(ctx.documentSensitivity);
-
-      // Only unclassified/public data may fall back to deterministic validation
-      return this.executeDeterministic(ctx, input, startTime);
-    }
-  }
-
-  private static async executeEnterprisePrivate(
-    ctx: InferenceRoutingContext,
-    input: string,
-    startTime: number
-  ): Promise<InferenceExecutionResult> {
-    const endpoint = ctx.enterprisePolicy?.privateEndpointUrl || "https://private-vpc.internal/v1";
-
-    return {
-      mode: "ENTERPRISE_PRIVATE",
-      content: `[Enterprise Private Execution] Request routed to customer VPC endpoint (${endpoint}). Zero data egress to public cloud models.`,
-      confidenceScore: 98,
-      tokensUsed: Math.ceil(input.length / 4),
-      latencyMs: Date.now() - startTime,
-      privacyEgressBlocked: false,
-      attestation: {
-        engine: `Enterprise-VPC-${new URL(endpoint).hostname}`,
-        deterministicProof: false,
-        timestamp: new Date().toISOString(),
-      },
-    };
-  }
-
-  private static async executeHosted(
-    ctx: InferenceRoutingContext,
-    input: string,
-    startTime: number
-  ): Promise<InferenceExecutionResult> {
-    // Wrap adapter with egress guard to guarantee boundary enforcement even if called directly
-    const rawAdapter = getModelAdapter();
-    const guardedAdapter = EgressPolicyBoundary.wrapWithEgressGuard(rawAdapter, "public_hosted_cloud");
-
-    let response: ModelResponse;
-    try {
-      response = await guardedAdapter.execute({
-        messages: [
-          {
-            role: "system",
-            content: "You are the SkillOS Governance & Specialist execution engine. Execute the task according to canonical SDS principles.",
-          },
-          { role: "user", content: input },
-        ],
-        metadata: {
-          classification: ctx.documentSensitivity || "public",
-        },
-        temperature: 0.2,
-      });
-    } catch (err) {
-      if (err instanceof Error && err.name === "SecurityEgressViolationError") {
-        throw err; // Always bubble up security egress violations
+        return makeResult({
+          mode: "HOSTED",
+          content: response.content,
+          tokensUsed: response.tokensUsed.total,
+          latencyMs: Date.now() - startedAt,
+          egress: { destination, policyAllowed: true },
+          engine: `${rawAdapter.provider}:${response.model}`,
+          evidenceType: "provider_response",
+        });
       }
-      // Graceful fallback to deterministic analysis if hosted network fails
-      return this.executeDeterministic(ctx, input, startTime);
     }
-
-    return {
-      mode: "HOSTED",
-      content: response.content,
-      confidenceScore: 95,
-      tokensUsed: response.tokensUsed.total,
-      latencyMs: Date.now() - startTime,
-      privacyEgressBlocked: false,
-      attestation: {
-        engine: `Hosted-${response.model}`,
-        deterministicProof: false,
-        timestamp: new Date().toISOString(),
-      },
-    };
   }
 }

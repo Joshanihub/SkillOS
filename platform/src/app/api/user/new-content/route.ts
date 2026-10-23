@@ -36,7 +36,7 @@ export async function GET(request: Request) {
   const userId = session.user.id;
 
   // v3 includes unread event-backed announcements in section badge counts.
-  const cacheKey = `new-content:v3:${userId}`;
+  const cacheKey = `new-content:v4:${userId}`;
   const cached = await redisGet(cacheKey);
   if (cached) {
     try {
@@ -75,6 +75,8 @@ export async function GET(request: Request) {
   const lastViewedKnowledge = getLastViewed('knowledge');
   const lastViewedAdmin = getLastViewed('admin');
   const now = new Date();
+  const isAdmin = session.user.role === 'admin' || session.user.role === 'platform_owner';
+  const adminAudiences = session.user.role === 'platform_owner' ? ['ADMIN', 'OWNER'] as const : ['ADMIN'] as const;
 
   const [
     newSkillsCount,
@@ -85,6 +87,8 @@ export async function GET(request: Request) {
     unreadUpdateEvents,
     marketplaceUpdates,
     marketplaceUnreadUpdateCount,
+    newKnowledgeCount,
+    unreadAdminUpdateCount,
   ] = await Promise.all([
     prisma.skill.count({
       where: {
@@ -135,6 +139,23 @@ export async function GET(request: Request) {
     }),
     getMarketplaceUpdateSnapshot(userId, 1),
     countMarketplaceUpdateEvents(now, userId),
+    prisma.knowledgeDocument.count({
+      where: {
+        ...(lastViewedKnowledge ? { retrievedAt: { gt: lastViewedKnowledge } } : {}),
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+    }),
+    isAdmin
+      ? prisma.updateEvent.count({
+          where: {
+            audience: { in: [...adminAudiences] },
+            section: 'admin',
+            publishedAt: { lte: now },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+            userStates: { none: { userId, readAt: { not: null } } },
+          },
+        })
+      : Promise.resolve(0),
   ]);
 
   const eventCountBySection = new Map(unreadUpdateEvents.map((group) => [group.section, group._count._all]));
@@ -154,8 +175,8 @@ export async function GET(request: Request) {
     mcpServers: newMcpServersCount + (eventCountBySection.get('mcp-servers') ?? 0),
     workflows: newWorkflowsCount + eventWorkflowCount,
     changelog: newChangelogCount + (eventCountBySection.get('changelog') ?? 0),
-    knowledge: 0, // Placeholder as before
-    admin: 0, // Placeholder as before
+    knowledge: newKnowledgeCount,
+    admin: unreadAdminUpdateCount,
   };
 
   // Optimization (Batch 1 Fix 4): Include sectionViews in response to eliminate N+1 badge fetches.

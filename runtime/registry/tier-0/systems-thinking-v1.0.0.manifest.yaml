@@ -1,0 +1,68 @@
+# Skill Manifest v2 - Systems Thinking
+# Machine-readable policy companion to systems-thinking-v1.0.0.md
+
+manifestVersion: "1.0.0"
+skillName: "systems_thinking"
+skillVersion: "1.0.0"
+description: "Policy manifest for Systems Thinking - evaluates feedback loops, systemic failure modes, and cross-boundary ripple effects"
+
+inputs:
+  - telemetry.read
+  - system_model.read
+  - incident_history.read
+
+allowedActions:
+  - systems.model
+  - feedback_loop.trace
+  - bottleneck.identify
+  - failure_mode.simulate
+  - dependency.map
+  - analysis.provide
+
+requiresApproval:
+  - circuit_breaker.disable
+  - rate_limit.remove
+  - resilience_policy.modify
+
+prohibitedActions:
+  - network.isolate
+  - node.terminate
+  - database.drop
+
+evidenceRequirements:
+  requiredFields:
+    - capability
+    - resource
+    - outcome
+    - intent
+  retentionDays: 365
+  captureOutputs: true
+  captureInputs: false
+
+failurePolicy: "inconclusive_blocks_execution"
+
+resourceConstraints:
+  allowedTypes:
+    - causal_loop_diagram
+    - dependency_graph
+    - incident_log
+  maxSize: 31457280
+  allowedExtensions:
+    - md
+    - json
+    - yaml
+
+limits:
+  maxCostPerExecution: 0.20
+  maxCostPerDay: 35.00
+  maxExecutionsPerHour: 200
+  maxExecutionsPerDay: 2000
+
+compliance:
+  dataResidency:
+    - KE
+    - EU
+    - US
+  certifications: []
+  piiHandling: "prohibited"
+  encryptionRequired: true

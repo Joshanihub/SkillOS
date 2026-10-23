@@ -570,7 +570,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
             }}
           >
             <span style={{ fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)" }}>
-              <strong>54 Governed Skills + Automated Connectors</strong> verified and ready.
+              Registry and connector tools are exposed through the MCP endpoint. Authentication, access, and provider actions depend on your account and server configuration.
             </span>
             <Link
               href="/skills"

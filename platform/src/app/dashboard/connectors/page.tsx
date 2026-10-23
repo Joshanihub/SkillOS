@@ -166,7 +166,7 @@ export default async function ConnectorSettingsPage({
         >
           <div>
             <span className="overline">Integrations & Credentials</span>
-            <h1 style={{ marginTop: "var(--space-2)" }}>Connected Tools</h1>
+            <h1 style={{ marginTop: "var(--space-2)" }}>Connector Credentials</h1>
             <p style={{ color: "var(--text-secondary)", marginTop: "var(--space-2)", maxWidth: 640 }}>
               Manage encrypted API credentials for your external tools and database connectors. All keys are encrypted at rest with AES-256-GCM.
             </p>
@@ -188,13 +188,13 @@ export default async function ConnectorSettingsPage({
         >
           <div className="card" style={{ padding: "var(--space-4)" }}>
             <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", textTransform: "uppercase" }}>
-              Active Connections
+              Stored Credentials
             </span>
             <div style={{ fontSize: "var(--text-2xl)", fontWeight: 700, marginTop: "var(--space-1)" }}>
               {userConnections.length}
             </div>
             <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", marginTop: "var(--space-1)" }}>
-              {userConnections.length > 0 ? "Ready for agentic execution" : "No connectors configured yet"}
+              {userConnections.length > 0 ? "Storage does not establish provider health or workflow support." : "No connector credentials configured."}
             </p>
           </div>
 
@@ -237,7 +237,7 @@ export default async function ConnectorSettingsPage({
         {/* Active Connections Section */}
         <section style={{ marginBottom: "var(--space-10)" }}>
           <h2 style={{ fontSize: "var(--text-xl)", marginBottom: "var(--space-4)" }}>
-            My Active Connections ({userConnections.length})
+            My Stored Connector Credentials ({userConnections.length})
           </h2>
 
           {userConnections.length === 0 ? (
@@ -254,7 +254,7 @@ export default async function ConnectorSettingsPage({
                 No external tools connected yet
               </p>
               <p style={{ fontSize: "var(--text-sm)", maxWidth: 440, margin: "0 auto var(--space-4)" }}>
-                Connect your database, GitHub, payment rails, or messaging tools below to enable grounded, agentic workflows.
+                Store credentials for supported connectors below. A stored credential alone does not prove provider access or workflow support.
               </p>
             </div>
           ) : (
@@ -276,12 +276,12 @@ export default async function ConnectorSettingsPage({
                     <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
                       <span style={{ fontWeight: 600, fontSize: "var(--text-base)" }}>{conn.connector.name}</span>
                       <span className="badge badge--success" style={{ fontSize: "10px" }}>
-                        <CheckCircle size={12} weight="fill" /> Connected
+                        <CheckCircle size={12} weight="fill" /> Credential stored
                       </span>
                     </div>
                     <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", marginTop: "var(--space-1)" }}>
-                      {conn.connector.category} · Connected {new Date(conn.connectedAt).toLocaleDateString()}
-                      {conn.testedAt && ` · Verified ${new Date(conn.testedAt).toLocaleDateString()}`}
+                      {conn.connector.category} · Stored {new Date(conn.connectedAt).toLocaleDateString()}
+                      {conn.testedAt && ` · ${conn.verificationLevel === "provider_verified" ? "Provider tested" : conn.verificationLevel === "format_validated" ? "Format checked only" : "Test level unavailable"} ${new Date(conn.testedAt).toLocaleDateString()}`}
                     </p>
                   </div>
 

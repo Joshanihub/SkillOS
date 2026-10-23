@@ -7,8 +7,9 @@ domain: Media & Entertainment
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: media,entertainment,copyright,intellectual-property,digital-rights,licensing,music-rights,streaming,fair-use,fair-dealing,africa,content-moderation
+tags: media,entertainment,copyright,intellectual-property,digital-rights,licensing,music-rights,streaming,fair-use,fair-dealing,content-moderation,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: media,entertainment,copyright,digital-rights
 ---
 
 # Media, Entertainment & Digital Rights Specialist — Skill Definition Standard v1.1

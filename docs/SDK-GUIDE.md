@@ -4,8 +4,10 @@ The SkillOS Labs Inc platform contains an internal server-side TypeScript client
 querying the registry, running workflows, ingesting knowledge, checking entitlements, and
 reading the Decision Accountability Ledger.
 
-This module is implemented in `platform/src/lib/sdk.ts`, uses Prisma directly, and is not published as a standalone npm package. The npm package named `@skillos/sdk` is a separate product; do not use it for this platform. External consumers should use the documented HTTP API or MCP gateway.
+This module is implemented in `platform/src/lib/sdk.ts`, uses Prisma directly, and is not an external HTTP client. This repository does not define or publish a standalone SDK package. External consumers should use the documented HTTP API or MCP gateway; authentication is enforced by each route and is not uniform across the API.
 Errors wrapped by the module use `SkillOSError` with a `SCREAMING_SNAKE_CASE` `.code` property. Some database or Inngest errors can propagate directly from their clients.
+
+**Security boundary:** this is trusted server-side code. It does not authenticate callers. A route or server job must establish the caller and enforce authorization, entitlements, and tenant scope before invoking methods that access private or privileged data.
 
 ---
 
@@ -15,8 +17,7 @@ Errors wrapped by the module use `SkillOSError` with a `SCREAMING_SNAKE_CASE` `.
 import { SkillOSClient } from "@/lib/sdk";
 
 const client = new SkillOSClient({
-  apiKey: process.env.SKILLOS_API_KEY, // "sk-os_live_..."
-  region: "eu-west-1", // Data residency: eu-west-1 | africa-nairobi | us-east-1 | global
+  region: "eu-west-1", // Response metadata only; does not route database or network requests
 });
 ```
 
@@ -31,15 +32,15 @@ Retrieve the SDS governance system prompt for a named skill.
 ```typescript
 const activation = await client.activateSkill({
   skillName: "software-architect", // Required. Hyphenated or underscore form both work.
-  temperatureMode: "conservative", // Optional: conservative | balanced | creative
-  accessLevel: "ordinary", // Optional: ordinary | premium | enterprise_only
 });
 
 // activation.systemPrompt → Full SDS Component 2–13 markdown
 // activation.version      → Semantic version string e.g. "1.2.0"
-// activation.allowed      → true
-// activation.region       → echoes your client region
+// activation.allowed      → true only means the registry artifact loaded; not subscription access
+// activation.region       → echoes the configured metadata label
 ```
+
+This method does not authenticate the caller or enforce skill entitlements. Apply those checks at the calling route before returning or using the artifact for a user.
 
 **Error codes:** `SKILL_NOT_FOUND` · `SKILL_CONTENT_MISSING`
 
@@ -92,8 +93,10 @@ const workflow = await client.createWorkflow({
 
 ### `runWorkflow(options)`
 
-Enqueue a workflow execution run. Creates a `WorkflowRun` in `"queued"` state, then fires the
-Inngest `workflow/run.queued` event for durable step execution. Non-blocking — returns immediately.
+Creates an owner-scoped `WorkflowRun`. Approval-gated workflows return as `awaiting_approval` and
+are not dispatched. Other eligible runs return as `queued` only after Inngest accepts the event.
+Queue delivery failures are reported as `failed`, the worker's current status, or
+`dispatch_unconfirmed`; check run status before retrying.
 
 ```typescript
 const run = await client.runWorkflow({
@@ -103,11 +106,11 @@ const run = await client.runWorkflow({
 });
 
 // run.runId    → WorkflowRun record ID for status polling
-// run.status   → "queued"
+// run.status   → "awaiting_approval", "queued", "failed", or the current/unconfirmed status
 // run.queuedAt → ISO timestamp
 ```
 
-**Error codes:** `WORKFLOW_NOT_FOUND` · `QUEUE_DISPATCH_FAILED` (run is still created)
+**Error codes:** `EXECUTION_DISABLED` · `WORKFLOW_NOT_FOUND` · `WORKFLOW_ARCHIVED` · `WORKFLOW_NOT_READY` · `RUN_QUOTA_EXCEEDED` · `RUN_QUOTA_UNAVAILABLE`. Queue delivery state is returned in `dispatchState` when dispatch does not complete.
 
 ---
 
@@ -158,7 +161,7 @@ const memories = await client.getProjectMemory("user-cuid", {
 // memories[0].id, .title, .category, .content, .tags, .timestamp, .region
 ```
 
-**Never throws** — returns `[]` on empty results or unavailable DB.
+Returns `[]` when no records match. Database errors propagate from Prisma.
 
 ---
 
@@ -195,7 +198,7 @@ Returns `alignmentRate: null` until ≥ 10 evaluated decisions exist (insufficie
 ```typescript
 const summary = await client.getDecisionSummary();
 
-// summary.total           → All DecisionRecord rows
+// summary.total           → Non-demo DecisionRecord rows
 // summary.aligned         → Count where alignedWithAi === true
 // summary.overrideCount   → Count where alignedWithAi === false
 // summary.inconclusiveCount → Count with no recorded outcome yet
@@ -224,17 +227,20 @@ try {
 }
 ```
 
-| Code                          | Method                              | Condition                                  |
-| ----------------------------- | ----------------------------------- | ------------------------------------------ |
-| `SKILL_NOT_FOUND`             | `activateSkill`                     | Skill name not in registry                 |
-| `SKILL_CONTENT_MISSING`       | `activateSkill`                     | Skill exists but has no body (sync needed) |
-| `REGISTRY_UNAVAILABLE`        | `listSkills`                        | Database connection failure                |
-| `VALIDATION_ERROR`            | `createWorkflow`, `ingestKnowledge` | Invalid arguments                          |
-| `WORKFLOW_PERSIST_FAILED`     | `createWorkflow`                    | Database write failure                     |
-| `WORKFLOW_NOT_FOUND`          | `runWorkflow`                       | Invalid workflowId                         |
-| `KNOWLEDGE_PERSIST_FAILED`    | `ingestKnowledge`                   | Database write failure                     |
-| `ENTITLEMENT_CHECK_FAILED`    | `checkEntitlement`                  | Database unavailable                       |
-| `DECISION_LEDGER_UNAVAILABLE` | `getDecisionSummary`                | Database unavailable                       |
+| Code | Method | Condition |
+| --- | --- | --- |
+| `SKILL_NOT_FOUND` | `activateSkill` | Skill name not in registry |
+| `SKILL_CONTENT_MISSING` | `activateSkill` | Skill exists but has no loadable body |
+| `REGISTRY_UNAVAILABLE` | `listSkills` | Database query failed |
+| `VALIDATION_ERROR` | `createWorkflow`, `ingestKnowledge` | Invalid arguments |
+| `WORKFLOW_PERSIST_FAILED` | `createWorkflow` | Database write failed |
+| `EXECUTION_DISABLED` | `runWorkflow` | Workflow execution is disabled in this environment |
+| `WORKFLOW_NOT_FOUND` | `runWorkflow` | No workflow matches the ID and owner |
+| `WORKFLOW_ARCHIVED`, `WORKFLOW_NOT_READY` | `runWorkflow` | Workflow state is not runnable |
+| `RUN_QUOTA_EXCEEDED`, `RUN_QUOTA_UNAVAILABLE` | `runWorkflow` | Daily quota reached or unavailable |
+| `KNOWLEDGE_PERSIST_FAILED` | `ingestKnowledge` | Database write failed |
+| `ENTITLEMENT_CHECK_FAILED` | `checkEntitlement` | Entitlement query failed |
+| `DECISION_LEDGER_UNAVAILABLE` | `getDecisionSummary` | Decision ledger query failed |
 
 ---
 
@@ -242,25 +248,23 @@ try {
 
 ```bash
 cd platform
-npx tsx --test src/__tests__/sdk.test.ts
+npm run test:mcp
 ```
 
-Tests require `DATABASE_URL` + `DIRECT_URL` in `.env` pointing to Neon PostgreSQL.
+This integration suite uses real Prisma records. The repository wrapper pins both connection URLs to its loopback Docker Postgres database, but it does not start, reset, or seed that database. Prepare the local test database first; never point this suite at Neon or production.
 
 ---
 
 ## 6. Configuration
 
-| Option    | Default                       | Description                                    |
-| --------- | ----------------------------- | ---------------------------------------------- |
-| `apiKey`  | `process.env.SKILLOS_API_KEY` | API key for entitlement verification           |
-| `baseUrl` | `https://founderskillos.xyz`  | Platform URL (override for self-hosted)        |
-| `region`  | `"global"`                    | Data residency label propagated into responses |
+| Option | Default | Description |
+| --- | --- | --- |
+| `region` | `"global"` | Response metadata label only; it does not authenticate or route requests. |
 
 ---
 
 ## 7. Data Residency
 
-Pass `region` to the constructor to tag all response objects with your preferred region. This is
-propagated as a metadata field — actual query routing to regional DB replicas is configured at
-the infrastructure level via the `DATABASE_URL` environment variable.
+Pass `region` only when a response metadata label is useful. The internal module does not select a
+regional database or route network traffic. Database access uses the platform's server-side Prisma
+configuration; a region label does not establish data residency.

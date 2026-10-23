@@ -1,103 +1,59 @@
-import { extractClaims } from "./claim-extractor";
+import type { EvidenceConsistencyHeuristicInput } from "./types";
+import { computeEvidenceConsistencyHeuristic } from "./evidence-consistency";
 import { checkSources } from "./source-checker";
 import { detectContradictions } from "./contradiction-detector";
 import { evaluateCrossModelAgreement } from "./cross-model-agreement";
 import { calibrateConfidence } from "./confidence-calibrator";
-import type { ReliabilityPipelineInput, TrustScoreResult } from "./types";
+
+export interface ReliabilityPipelineInput extends EvidenceConsistencyHeuristicInput {}
+
+export interface TrustScoreResult {
+  /** Null until an empirical, held-out confidence calibration has been evaluated. */
+  trustScore: null;
+  confidenceLevel: "not_calibrated";
+  claims: ReturnType<typeof computeEvidenceConsistencyHeuristic>["claims"];
+  verifications: ReturnType<typeof checkSources>;
+  contradictions: ReturnType<typeof detectContradictions>;
+  crossModelAgreement?: ReturnType<typeof evaluateCrossModelAgreement>;
+  calibration: ReturnType<typeof calibrateConfidence>;
+  limitations: string[];
+  requiresCaution: true;
+  heuristicScore: number;
+}
 
 /**
- * Executes the full hallucination defense reliability pipeline, generating a verified trust score
- * and actionable diagnostic telemetry.
+ * Backwards-compatible pipeline name. Its legacy `trustScore` is withheld;
+ * the measurable lexical heuristic remains available as `heuristicScore`.
  */
 export function computeTrustScore(input: ReliabilityPipelineInput): TrustScoreResult {
-  const { text, evidence, topic, industry, alternativeResponses } = input;
-
-  const claims = extractClaims(text);
-  const verifications = checkSources(claims, evidence);
-  const contradictions = detectContradictions(claims);
-
-  const crossModelAgreement = alternativeResponses && alternativeResponses.length > 0
-    ? evaluateCrossModelAgreement(claims, alternativeResponses)
+  const assessment = computeEvidenceConsistencyHeuristic(input);
+  const verifications = checkSources(assessment.claims, input.evidence);
+  const contradictions = detectContradictions(assessment.claims);
+  const crossModelAgreement = input.alternativeResponses
+    ? evaluateCrossModelAgreement(assessment.claims, input.alternativeResponses)
     : undefined;
-
   const calibration = calibrateConfidence({
-    claims,
+    claims: assessment.claims,
     verifications,
     contradictions,
-    evidence,
-    topic,
-    industry,
+    evidence: input.evidence,
+    topic: input.topic,
+    industry: input.industry,
   });
 
-  const trustScore = calibration.calibratedScore;
-
-  let confidenceLevel: TrustScoreResult["confidenceLevel"] = "critical_warning";
-  if (trustScore >= 80) confidenceLevel = "high";
-  else if (trustScore >= 60) confidenceLevel = "medium";
-  else if (trustScore >= 40) confidenceLevel = "low";
-
-  const limitations: string[] = [];
-
-  if (evidence.length === 0) {
-    limitations.push("No evidence records were retrieved; claims cannot be corroborated.");
-  }
-
-  const unsupportedVerifications = verifications.filter((v) => v.verdict === "unsupported");
-  if (unsupportedVerifications.length > 0) {
-    limitations.push(
-      `${unsupportedVerifications.length} extracted claim${
-        unsupportedVerifications.length === 1 ? " is" : "s are"
-      } uncorroborated by retrieved sources.`
-    );
-  }
-
-  const contradictedVerifications = verifications.filter((v) => v.verdict === "contradicted");
-  if (contradictedVerifications.length > 0) {
-    limitations.push(
-      `${contradictedVerifications.length} claim${
-        contradictedVerifications.length === 1 ? "" : "s"
-      } contradicted by retrieved evidence source polarity.`
-    );
-  }
-
-  if (contradictions.hasContradiction) {
-    limitations.push(
-      `Detected ${contradictions.pairs.length} internal contradiction${
-        contradictions.pairs.length === 1 ? "" : "s"
-      } between generated propositions.`
-    );
-  }
-
-  if (calibration.penalties.staleOrMissingDates > 0) {
-    limitations.push("Retrieved sources lack publication timestamps; currency could not be guaranteed.");
-  }
-
-  if (calibration.penalties.highStakesTopic > 0) {
-    limitations.push("High-stakes regulatory/financial/medical domain requires primary source manual verification.");
-  }
-
-  if (crossModelAgreement && crossModelAgreement.agreementScore < 70) {
-    limitations.push(
-      `Independent model agreement is low (${crossModelAgreement.agreementScore}%); synthesis shows divergence.`
-    );
-  }
-
-  const requiresCaution =
-    trustScore < 70 ||
-    unsupportedVerifications.length > 0 ||
-    contradictedVerifications.length > 0 ||
-    contradictions.hasContradiction ||
-    calibration.penalties.highStakesTopic > 0;
-
   return {
-    trustScore,
-    confidenceLevel,
-    claims,
+    trustScore: null,
+    confidenceLevel: "not_calibrated",
+    claims: assessment.claims,
     verifications,
     contradictions,
-    crossModelAgreement,
+    ...(crossModelAgreement ? { crossModelAgreement } : {}),
     calibration,
-    limitations,
-    requiresCaution,
+    limitations: [
+      ...assessment.limitations,
+      "No empirically calibrated trust score is available; heuristic overlap is not a probability or correctness measure.",
+    ],
+    requiresCaution: true,
+    heuristicScore: assessment.heuristicScore,
   };
 }

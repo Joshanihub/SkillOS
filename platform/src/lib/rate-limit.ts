@@ -1,16 +1,16 @@
 /**
  * SkillOS Labs Inc Platform — Rate Limiting Engine (REPAIR 10B / REPAIR 20)
  *
- * Implements a resilient sliding window rate limiter designed for edge and Node.js runtimes.
- * Protects all API routes from unconstrained consumption, credential brute-forcing,
- * and denial-of-service attempts.
+ * Implements a bounded process-local sliding window rate limiter for edge and Node.js runtimes.
+ * It is best-effort protection within one warm process, not a distributed quota or a global
+ * security boundary. Horizontally scaled deployments need a shared rate-limit store.
  *
  * Features:
  * - Sliding-window timestamp log algorithm
  * - Standard X-RateLimit-* response headers
  * - Standard HTTP 429 payload with RULE 7 SCREAMING_SNAKE_CASE error contract
  * - Memory-safe: LRU eviction cap and automatic TTL garbage collection
- * - Zero external Redis/Upstash dependency for seamless local/self-hosted deployment
+ * - Zero external dependency for local and single-process deployments
  */
 
 import { NextResponse } from "next/server";

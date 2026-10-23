@@ -12,9 +12,9 @@ const METHODS = [
   {
     name: "activateSkill",
     signature: "activateSkill(options: ActivateSkillOptions): Promise<SkillActivationResponse>",
-    desc: "Reads and returns the SDS system prompt for a skill from the server-side registry. This internal method does not perform caller authentication or entitlement checks.",
+    desc: "Reads and returns the SDS system prompt for a skill from the server-side registry. This internal method does not perform caller authentication or entitlement checks; allowed means the artifact loaded, not that the caller is entitled to use it.",
     params: [{ name: "options.skillName", type: "string", desc: "The skill slug to load" }],
-    returns: "{ skillName, version, systemPrompt, allowed, region }",
+    returns: "{ skillName, version, systemPrompt, allowed, region } — allowed reports artifact loading only",
     throws: "SKILL_NOT_FOUND · SKILL_CONTENT_MISSING",
     example: `const skill = await client.activateSkill({ skillName: "senior-rails-engineer" });
 console.log(skill.systemPrompt); // Full SDS system prompt`,
@@ -56,16 +56,22 @@ console.log(skill.systemPrompt); // Full SDS system prompt`,
   {
     name: "runWorkflow",
     signature: "runWorkflow(options: RunWorkflowOptions): Promise<WorkflowRunResponse>",
-    desc: "Enqueues a WorkflowRun. Execution happens asynchronously via Inngest. Returns immediately with the run ID and status QUEUED.",
+    desc: "Creates an owner-scoped WorkflowRun. Approval-gated runs return as awaiting_approval and are not dispatched. Other eligible runs return queued only after Inngest accepts the event; dispatch failures return failed, the worker's current run status, or dispatch_unconfirmed.",
     params: [
       { name: "options.workflowId", type: "string", desc: "The workflow ID returned by createWorkflow" },
       { name: "options.userId", type: "string", desc: "Requesting user ID" },
       { name: "options.input", type: "Record<string, unknown>", desc: "Optional runtime input variables" },
     ],
     returns: "{ runId, workflowId, status, queuedAt }",
-    throws: "WORKFLOW_NOT_FOUND; database errors propagate. Inngest dispatch failures are logged and the run remains queued.",
+    throws: "EXECUTION_DISABLED · WORKFLOW_NOT_FOUND · WORKFLOW_ARCHIVED · WORKFLOW_NOT_READY · RUN_QUOTA_EXCEEDED · RUN_QUOTA_UNAVAILABLE are SkillOSError codes; database errors may propagate, and queue delivery failures are returned in status and dispatchState.",
     example: `const run = await client.runWorkflow({ workflowId: wf.workflowId, userId: "user-cuid", input: { contractText } });
-console.log(run.status); // "QUEUED"`,
+if (run.status === "awaiting_approval") {
+  console.log("An owner must approve this run before it can execute.");
+} else if (run.status === "queued") {
+  console.log("The worker queue accepted the run.");
+} else {
+  console.error("Run dispatch needs attention:", run.status, run.dispatchState);
+}`,
   },
   {
     name: "getProjectMemory",
@@ -159,11 +165,14 @@ export default function SdkGuidePage() {
             Server-side module at <code>platform/src/lib/sdk.ts</code>. It uses Prisma directly,
             is not published as an npm package, and must not be imported by browser code.
           </p>
+          <p role="note" style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.65, maxWidth: "72ch", marginBottom: "var(--space-5)" }}>
+            This module is not authenticated by an API key. Authenticate the user and enforce route-level authorization and entitlements before calling methods that expose user or platform data. The optional region value is response metadata; it does not select a database or route network traffic.
+          </p>
 
           <div style={{ background: "#0F1117", borderRadius: "var(--radius-lg)", padding: "var(--space-4) var(--space-5)", marginBottom: "var(--space-5)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0" }}>
             <span style={{ color: "#94A3B8" }}># Internal platform server code only</span>{"\n"}
             {"import { SkillOSClient } from '@/lib/sdk';"}{"\n"}
-            {"const client = new SkillOSClient({ apiKey: process.env.SKILLOS_API_KEY });"}
+            {"const client = new SkillOSClient({ region: \"global\" });"}
           </div>
         </div>
       </section>

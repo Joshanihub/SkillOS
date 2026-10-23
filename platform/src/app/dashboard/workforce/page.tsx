@@ -20,6 +20,7 @@ export default async function WorkforcePage({ searchParams }: { searchParams: Pr
   }
 
   let initialOrgs: OrganizationData[] = [];
+  let initialOrgsAvailable = true;
 
   try {
     const memberships = await prisma.orgMembership.findMany({
@@ -78,7 +79,8 @@ export default async function WorkforcePage({ searchParams }: { searchParams: Pr
       connectorCount: m.org.connectors.length,
     }));
   } catch (error) {
-    console.error("[workforce-page] Failed to pre-fetch user organizations:", error instanceof Error ? error.message : "unknown");
+    initialOrgsAvailable = false;
+    console.error("[workforce-page] Organization data is unavailable", { errorType: error instanceof Error ? error.name : "unknown" });
   }
 
   let initialOrgUsage = null;
@@ -94,6 +96,7 @@ export default async function WorkforcePage({ searchParams }: { searchParams: Pr
   return (
     <Workforce
       initialOrgs={initialOrgs}
+      initialOrgsAvailable={initialOrgsAvailable}
       currentUserId={session.user.id}
       invitationToken={params.invite}
       initialUsage={initialOrgUsage}

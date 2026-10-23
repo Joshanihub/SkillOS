@@ -1,29 +1,29 @@
 /**
  * platform/src/lib/agent-passport/hardware-signer.ts
  *
- * Hardware Security Module (HSM) & WebAuthn / FIDO2 Signer Engine (Decision Revisit)
+ * Trustee Signature Proof Verifier
  * ──────────────────────────────────────────────────────────────────────────────────
- * Upgrades trustee consensus voting from client-side Ed25519 software private keys
- * to hardware-bound cryptographic credentials:
+ * Verifies trustee signature bytes and selected WebAuthn assertion fields. It does
+ * not perform WebAuthn credential-registration attestation or call cloud KMS/HSM
+ * providers, so it never reports a proof as hardware-backed:
  *
  *   1. W3C WebAuthn / FIDO2 Hardware Tokens:
  *      - Binds to physical YubiKeys, Apple Touch ID / Secure Enclave, Windows Hello.
  *      - Cryptographic algorithm: ES256 (ECDSA P-256 with SHA-256).
  *      - Verifies User Presence (UP bit 0) and optional User Verification (UV bit 2).
- *      - Non-exportable private keys eliminate workstation infostealer attacks.
+ *      - Hardware backing is not verified by this module.
  *
  *   2. Cloud Hardware Security Modules (Cloud HSM / KMS):
  *      - Binds to AWS CloudHSM / KMS, Azure Key Vault, Google Cloud KMS.
  *      - Cryptographic algorithm: ES256, RS256, or Ed25519.
- *      - Enforces FIPS 140-2 Level 3 hardware boundary and Key ARN attestation.
+ *      - Provider key identity and hardware boundary are not independently attested.
  *
  *   3. Legacy Ed25519 Software Keypairs:
  *      - Maintained for backwards compatibility and offline development.
  *      - Can be strictly rejected when a consortium policy sets `requireHardwareSigners = true`.
  *
- * 3AM TEST: If a trustee fails hardware verification, the returned reason explicitly
- *   identifies whether the failure was missing User Presence, challenge mismatch,
- *   unregistered HSM Key ARN, or invalid cryptographic signature.
+ * Hardware-required policies fail closed until enrollment and provider attestation
+ * are integrated and independently tested.
  *
  * SUCCESSOR TEST: To add a new hardware provider (e.g. NitroKey or PKCS#11 smartcard),
  *   add a case to verifyTrusteeSignatureProof() and register its attestation schema.
@@ -57,20 +57,20 @@ export interface WebAuthnClientData {
 }
 
 export interface WebAuthnSignaturePayload {
-  /** Raw or base64url clientDataJSON emitted by navigator.credentials.get */
+  /** Client data JSON supplied with the asserted signer proof. */
   clientDataJSON: string;
   /** Authenticator data bytes in hex or base64url (contains flags: UP bit 0, UV bit 2) */
   authenticatorData: string;
-  /** Whether user presence was verified (UP bit 0) */
+  /** Caller-declared User Presence flag; verifier reads the signed authenticator data. */
   userPresent?: boolean;
-  /** Whether biometric/PIN user verification was mandated and verified (UV bit 2) */
+  /** Caller-declared User Verification flag; verifier reads the signed authenticator data. */
   userVerified?: boolean;
 }
 
 export interface CloudHSMSignaturePayload {
-  /** Cloud KMS / HSM provider name */
+  /** Claimed Cloud KMS / HSM provider name. */
   provider: "AWS_KMS" | "AZURE_KEYVAULT" | "GCP_KMS" | "PKCS11_HARDWARE";
-  /** Authorized Key ARN or Key Identifier bound to the trustee */
+  /** Claimed key identifier; provider attestation is not verified here. */
   keyArn: string;
   /** Key version if applicable */
   keyVersion?: string;
@@ -79,7 +79,7 @@ export interface CloudHSMSignaturePayload {
 }
 
 export interface TrusteeSignatureProof {
-  /** Hardware or software signer type */
+  /** Claimed signer mechanism. Hardware backing is reported separately. */
   signerType: SignerType;
   /** Signature output in hex or base64url */
   signatureHex: string;
@@ -127,6 +127,18 @@ export function sha256Hex(data: string | Uint8Array): string {
 /** Generates deterministic challenge string for WebAuthn authentication ceremony */
 export function createWebAuthnChallenge(canonicalPayload: string): string {
   return Buffer.from(sha256(canonicalPayload)).toString("base64url");
+}
+
+function expectedWebAuthnRelyingParty(): { origin: string; rpId: string } | null {
+  try {
+    const origin = new URL(process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz");
+    const localHttp = origin.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname);
+    if (origin.protocol !== "https:" && !localHttp) return null;
+    if (origin.username || origin.password) return null;
+    return { origin: origin.origin, rpId: origin.hostname };
+  } catch {
+    return null;
+  }
 }
 
 /** Converts base64url or hex string to Buffer */
@@ -184,14 +196,12 @@ export function normalizeEcdsaSignature(sigBuffer: Buffer): Uint8Array {
 // ── WebAuthn FIDO2 Verifier ───────────────────────────────────────────────────
 
 /**
- * Verifies a WebAuthn / FIDO2 hardware token assertion.
+ * Verifies the signed WebAuthn assertion fields supported here. It does not validate
+ * credential registration attestation, counter replay, or hardware backing.
  *
- * Implements W3C WebAuthn Level 3 Specification §7.2:
- * 1. Parses clientDataJSON and verifies challenge matches sha256(canonicalPayload).
- * 2. Parses authenticatorData:
- *    - Validates User Presence flag (UP bit 0 === 1).
- *    - Validates User Verification flag (UV bit 2) if mandated.
- * 3. Verifies ECDSA P-256 (ES256) signature over `authenticatorData || sha256(clientDataJSON)`.
+ * Checks the configured origin, relying-party hash, challenge, flags, and ECDSA
+ * signature. These checks alone do not prove that a physical authenticator created
+ * the key or signed the assertion.
  */
 export async function verifyWebAuthnAssertion(params: {
   canonicalPayload: string;
@@ -221,7 +231,31 @@ export async function verifyWebAuthnAssertion(params: {
       valid: false,
       signerType: "WEBAUTHN_FIDO2",
       reason: `Failed to parse clientDataJSON: ${err instanceof Error ? err.message : String(err)}`,
-      hardwareBacked: true,
+      hardwareBacked: false,
+    };
+  }
+
+  const relyingParty = expectedWebAuthnRelyingParty();
+  if (!relyingParty) {
+    return {
+      valid: false,
+      signerType: "WEBAUTHN_FIDO2",
+      reason: "WebAuthn relying-party origin is not configured as a trusted HTTPS origin.",
+      hardwareBacked: false,
+    };
+  }
+  if (
+    !clientData ||
+    clientData.type !== "webauthn.get" ||
+    typeof clientData.challenge !== "string" ||
+    clientData.origin !== relyingParty.origin ||
+    clientData.crossOrigin === true
+  ) {
+    return {
+      valid: false,
+      signerType: "WEBAUTHN_FIDO2",
+      reason: "WebAuthn client data type, challenge, origin, or cross-origin state is invalid.",
+      hardwareBacked: false,
     };
   }
 
@@ -241,7 +275,7 @@ export async function verifyWebAuthnAssertion(params: {
       valid: false,
       signerType: "WEBAUTHN_FIDO2",
       reason: "WebAuthn challenge mismatch: does not match canonical proposal payload digest",
-      hardwareBacked: true,
+      hardwareBacked: false,
     };
   }
 
@@ -254,7 +288,7 @@ export async function verifyWebAuthnAssertion(params: {
       valid: false,
       signerType: "WEBAUTHN_FIDO2",
       reason: "Failed to parse authenticatorData bytes",
-      hardwareBacked: true,
+      hardwareBacked: false,
     };
   }
 
@@ -263,7 +297,16 @@ export async function verifyWebAuthnAssertion(params: {
       valid: false,
       signerType: "WEBAUTHN_FIDO2",
       reason: `authenticatorData is too short (${authDataBuffer.length} bytes, minimum 37 required)`,
-      hardwareBacked: true,
+      hardwareBacked: false,
+    };
+  }
+
+  if (!authDataBuffer.subarray(0, 32).equals(Buffer.from(sha256(relyingParty.rpId)))) {
+    return {
+      valid: false,
+      signerType: "WEBAUTHN_FIDO2",
+      reason: "WebAuthn authenticator data does not match the configured relying-party ID.",
+      hardwareBacked: false,
     };
   }
 
@@ -275,10 +318,10 @@ export async function verifyWebAuthnAssertion(params: {
     return {
       valid: false,
       signerType: "WEBAUTHN_FIDO2",
-      reason: "Hardware token User Presence (UP) bit is not set: physical touch not confirmed",
+      reason: "WebAuthn assertion does not carry the required User Presence (UP) flag.",
       userPresent: false,
       userVerified,
-      hardwareBacked: true,
+      hardwareBacked: false,
     };
   }
 
@@ -286,10 +329,10 @@ export async function verifyWebAuthnAssertion(params: {
     return {
       valid: false,
       signerType: "WEBAUTHN_FIDO2",
-      reason: "Policy mandates User Verification (UV bit) but biometric / PIN was not confirmed",
+      reason: "Policy requires User Verification (UV), but the assertion flag is not set.",
       userPresent,
       userVerified: false,
-      hardwareBacked: true,
+      hardwareBacked: false,
     };
   }
 
@@ -340,7 +383,7 @@ export async function verifyWebAuthnAssertion(params: {
         reason: "Cryptographic ECDSA P-256 signature verification failed against signed authenticator data",
         userPresent,
         userVerified,
-        hardwareBacked: true,
+        hardwareBacked: false,
       };
     }
 
@@ -349,7 +392,7 @@ export async function verifyWebAuthnAssertion(params: {
       signerType: "WEBAUTHN_FIDO2",
       userPresent,
       userVerified,
-      hardwareBacked: true,
+      hardwareBacked: false,
     };
   } catch (err) {
     return {
@@ -358,7 +401,7 @@ export async function verifyWebAuthnAssertion(params: {
       reason: `Hardware signature verification error: ${err instanceof Error ? err.message : String(err)}`,
       userPresent,
       userVerified,
-      hardwareBacked: true,
+      hardwareBacked: false,
     };
   }
 }
@@ -366,8 +409,8 @@ export async function verifyWebAuthnAssertion(params: {
 // ── Cloud HSM Verifier ────────────────────────────────────────────────────────
 
 /**
- * Verifies a Cloud HSM / KMS digital signature.
- * Enforces Key ARN matching against registered trustee document.
+ * Verifies a signature and compares its claimed key identifier to the trustee record.
+ * It does not query AWS, Azure, or GCP to attest the signer or hardware boundary.
  */
 export async function verifyCloudHSMSignature(params: {
   canonicalPayload: string;
@@ -392,7 +435,7 @@ export async function verifyCloudHSMSignature(params: {
       valid: false,
       signerType: "CLOUD_HSM",
       reason: `HSM Key ARN mismatch: received "${hsm.keyArn}", expected registered "${registeredHsmKeyArn}"`,
-      hardwareBacked: true,
+      hardwareBacked: false,
     };
   }
 
@@ -406,7 +449,7 @@ export async function verifyCloudHSMSignature(params: {
         valid: isValid,
         signerType: "CLOUD_HSM",
         reason: isValid ? undefined : "Ed25519 signature verification failed",
-        hardwareBacked: true,
+        hardwareBacked: false,
       };
     }
 
@@ -444,7 +487,7 @@ export async function verifyCloudHSMSignature(params: {
         valid: isValid,
         signerType: "CLOUD_HSM",
         reason: isValid ? undefined : "ES256 Cloud HSM signature verification failed",
-        hardwareBacked: true,
+        hardwareBacked: false,
       };
     }
 
@@ -460,7 +503,7 @@ export async function verifyCloudHSMSignature(params: {
         valid: isValid,
         signerType: "CLOUD_HSM",
         reason: isValid ? undefined : "RS256 Cloud HSM signature verification failed",
-        hardwareBacked: true,
+        hardwareBacked: false,
       };
     }
 
@@ -468,14 +511,14 @@ export async function verifyCloudHSMSignature(params: {
       valid: false,
       signerType: "CLOUD_HSM",
       reason: `Unsupported HSM algorithm: ${algorithm}`,
-      hardwareBacked: true,
+      hardwareBacked: false,
     };
   } catch (err) {
     return {
       valid: false,
       signerType: "CLOUD_HSM",
       reason: `Cloud HSM verification error: ${err instanceof Error ? err.message : String(err)}`,
-      hardwareBacked: true,
+      hardwareBacked: false,
     };
   }
 }
@@ -574,7 +617,7 @@ export async function verifyTrusteeSignatureProof(params: {
       return {
         valid: false,
         signerType: "ED25519_RAW",
-        reason: "Consortium policy mandates hardware-bound credentials (FIDO2 or Cloud HSM). Software keys are prohibited.",
+        reason: "A hardware-required policy is active, but this verifier has no registered key to validate hardware backing.",
         hardwareBacked: false,
         quantumSafe: false,
         sunsetEpochElapsed: isPastSunsetEpoch,
@@ -588,10 +631,10 @@ export async function verifyTrusteeSignatureProof(params: {
     const pubKey = publicKeyHex || trusteeDoc?.publicKeyHex;
 
     if (!pubKey) {
-      // Legacy unverified ad-hoc test trustee without public key
       return {
-        valid: true,
+        valid: false,
         signerType: "ED25519_RAW",
+        reason: "A registered public key is required to verify a trustee signature.",
         hardwareBacked: false,
         quantumSafe: false,
         sunsetEpochElapsed: isPastSunsetEpoch,
@@ -630,7 +673,8 @@ export async function verifyTrusteeSignatureProof(params: {
         reason: isPastSunsetEpoch
           ? `Consortium PQC sunset epoch (${new Date(pqcSunsetEpoch! * 1000).toISOString()}) has elapsed. Classical tokens lacking ML-DSA proofs are permanently sunset and rejected.`
           : "Consortium policy mandates post-quantum cryptographic resistance (FIPS 204 ML-DSA or Hybrid Dual-Signatures). Classical-only credentials are prohibited.",
-        hardwareBacked: proof.signerType === "WEBAUTHN_FIDO2" || proof.signerType === "CLOUD_HSM",
+        // Signer metadata alone does not establish hardware backing.
+        hardwareBacked: false,
         quantumSafe: false,
         sunsetEpochElapsed: isPastSunsetEpoch,
         pqcSunsetEpoch,
@@ -695,8 +739,9 @@ export async function verifyTrusteeSignatureProof(params: {
       const pubKey = proof.publicKeyHex || publicKeyHex || trusteeDoc?.publicKeyHex;
       if (!pubKey) {
         result = {
-          valid: true,
+          valid: false,
           signerType: "ED25519_RAW",
+          reason: "A registered public key is required to verify a trustee signature.",
           hardwareBacked: false,
           quantumSafe: false,
         };
@@ -722,149 +767,20 @@ export async function verifyTrusteeSignatureProof(params: {
       };
   }
 
+  if (requireHardwareSigners && result.valid && !result.hardwareBacked) {
+    return {
+      ...result,
+      valid: false,
+      reason: "Hardware-required policy cannot be verified because this proof has no validated hardware attestation.",
+      hardwareBacked: false,
+    };
+  }
+
   return {
     ...result,
     sunsetEpochElapsed: isPastSunsetEpoch,
     pqcSunsetEpoch,
     casBacked: result.casBacked ?? casBacked,
     casUri: result.casUri ?? casUri,
-  };
-}
-
-// ── Test & Simulation Helpers ─────────────────────────────────────────────────
-
-/**
- * Creates a synthetic WebAuthn FIDO2 assertion for testing.
- * Uses WebCrypto to generate an authentic ECDSA P-256 signature and proper authData flags.
- */
-export async function createMockWebAuthnAssertion(params: {
-  canonicalPayload: string;
-  userPresent?: boolean;
-  userVerified?: boolean;
-  tamperChallenge?: boolean;
-}): Promise<{
-  proof: TrusteeSignatureProof;
-  privateKey: CryptoKey;
-  publicKeyHex: string;
-}> {
-  const {
-    canonicalPayload,
-    userPresent = true,
-    userVerified = true,
-    tamperChallenge = false,
-  } = params;
-
-  // Generate P-256 keypair
-  const keyPair = (await webcrypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"]
-  )) as CryptoKeyPair;
-
-  const rawPubKey = await webcrypto.subtle.exportKey("raw", keyPair.publicKey);
-  const publicKeyHex = Buffer.from(rawPubKey).toString("hex");
-
-  // Construct clientDataJSON
-  const challenge = tamperChallenge
-    ? Buffer.from("corrupted-challenge-for-testing").toString("base64url")
-    : createWebAuthnChallenge(canonicalPayload);
-
-  const clientDataObject = {
-    type: "webauthn.get",
-    challenge,
-    origin: "https://founderskillos.xyz",
-  };
-  const clientDataJSON = Buffer.from(JSON.stringify(clientDataObject)).toString("base64url");
-  const clientDataHash = sha256(Buffer.from(JSON.stringify(clientDataObject), "utf8"));
-
-  // Construct authenticatorData: 32 bytes rpIdHash + 1 byte flags + 4 bytes signCount = 37 bytes
-  const rpIdHash = sha256("founderskillos.xyz");
-  const authData = Buffer.alloc(37);
-  Buffer.from(rpIdHash).copy(authData, 0);
-
-  let flags = 0;
-  if (userPresent) flags |= 0x01; // Bit 0
-  if (userVerified) flags |= 0x04; // Bit 2
-  authData[32] = flags;
-  authData.writeUInt32BE(1, 33); // signCount = 1
-
-  // Sign: authData || clientDataHash
-  const signedBytes = Buffer.concat([authData, Buffer.from(clientDataHash)]);
-  const signatureBytes = await webcrypto.subtle.sign(
-    { name: "ECDSA", hash: { name: "SHA-256" } },
-    keyPair.privateKey,
-    signedBytes
-  );
-
-  const signatureHex = Buffer.from(signatureBytes).toString("hex");
-
-  const proof: TrusteeSignatureProof = {
-    signerType: "WEBAUTHN_FIDO2",
-    signatureHex,
-    publicKeyHex,
-    algorithm: "ES256",
-    webAuthn: {
-      clientDataJSON,
-      authenticatorData: authData.toString("hex"),
-      userPresent,
-      userVerified,
-    },
-  };
-
-  return {
-    proof,
-    privateKey: keyPair.privateKey,
-    publicKeyHex,
-  };
-}
-
-/**
- * Creates a synthetic Cloud HSM signature for testing.
- */
-export async function createMockCloudHSMSignature(params: {
-  canonicalPayload: string;
-  provider?: "AWS_KMS" | "AZURE_KEYVAULT" | "GCP_KMS";
-  keyArn: string;
-}): Promise<{
-  proof: TrusteeSignatureProof;
-  publicKeyHex: string;
-}> {
-  const {
-    canonicalPayload,
-    provider = "AWS_KMS",
-    keyArn,
-  } = params;
-
-  // Generate P-256 keypair to represent the HSM key
-  const keyPair = (await webcrypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"]
-  )) as CryptoKeyPair;
-
-  const rawPubKey = await webcrypto.subtle.exportKey("raw", keyPair.publicKey);
-  const publicKeyHex = Buffer.from(rawPubKey).toString("hex");
-
-  const payloadBytes = Buffer.from(canonicalPayload, "utf8");
-  const signatureBytes = await webcrypto.subtle.sign(
-    { name: "ECDSA", hash: { name: "SHA-256" } },
-    keyPair.privateKey,
-    payloadBytes
-  );
-
-  const proof: TrusteeSignatureProof = {
-    signerType: "CLOUD_HSM",
-    signatureHex: Buffer.from(signatureBytes).toString("hex"),
-    publicKeyHex,
-    algorithm: "ES256",
-    hsm: {
-      provider,
-      keyArn,
-    },
-  };
-
-  return {
-    proof,
-    publicKeyHex,
   };
 }

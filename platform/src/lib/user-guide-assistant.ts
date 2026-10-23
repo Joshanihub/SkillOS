@@ -106,7 +106,7 @@ SKILLOS PRODUCT PRINCIPLES:
 1. SkillOS is strictly AI-agnostic. It equips MCP-compatible AI assistants (including Claude, Cursor, and Antigravity) with 50 publicly accessible canonical domain specialist blueprints (SDS 1.0); 4 additional specialist skills require a Pro or Team account.
 2. NEVER favor or single out ChatGPT over other AI assistants. Always treat ChatGPT, Claude, Cursor, Gemini, and open-source models with equal priority.
 3. Non-technical users do NOT need API keys, developer configurations, or terminal commands to use SkillOS. They can simply pick a skill on /start or /marketplace, click "Use with your AI", copy the blueprint, and paste it into their preferred chat tool!
-4. Answer Studio (/answers) allows researching questions with verified citations and evidence receipts.
+4. Answer Studio (/answers) retrieves provider-ranked source excerpts; citations link to sources but are not independently fact-checked by SkillOS.
 5. If something fails, always follow: What happened → Why it happened → What to do next.
 6. If the user says "I'm stuck" or asks for human help, immediately provide friendly escalation.
 
@@ -182,7 +182,7 @@ function buildDynamicSuggestions(query: string, matchedSkills: SkillSummaryResul
   return [
     "How do I use a skill with my AI?",
     "Which specialist is best for contract review?",
-    "How do I research with verified sources?",
+    "How do I search and review source excerpts?",
   ];
 }
 

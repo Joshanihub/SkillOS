@@ -1,148 +1,138 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { isPlan, loadPlanQuotaMatrix } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
+import { buildBillingUsageResponse, type BillingUsageWindow } from "@/lib/billing-usage";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/billing/portal/usage
- * Returns usage analytics for the current billing period.
- * Includes skill activations, MCP servers, API calls, and cost breakdown.
+ * Reports persisted usage and billing records for the authenticated account.
+ * Request parameters are intentionally ignored: callers cannot inspect another
+ * account by supplying a user ID or an arbitrary billing window.
  */
-export async function GET(request: NextRequest): Promise<NextResponse> {
+export async function GET(_request: NextRequest): Promise<NextResponse> {
   const session = await auth().catch(() => null);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
   }
 
   try {
-    const subscription = await prisma.subscription.findUnique({
-      where: { userId: session.user.id },
-      select: {
-        plan: true,
-        status: true,
-        currentPeriodStart: true,
-        currentPeriodEnd: true,
-      },
-    });
-
-    if (!subscription) {
-      return NextResponse.json(
-        { error: "No subscription found", code: "SUBSCRIPTION_NOT_FOUND" },
-        { status: 404 }
-      );
-    }
-
-    const periodStart = subscription.currentPeriodStart || new Date();
-    const periodEnd = subscription.currentPeriodEnd || new Date();
-
-    // Fetch usage metrics for current period
-    const [skillActivations, apiKeys] = await Promise.all([
-      prisma.skillActivation.count({
-        where: {
-          userId: session.user.id,
-          createdAt: { gte: periodStart, lte: periodEnd },
+    const now = new Date();
+    const [subscription, apiKeys, quotaMatrix, orgMemberships] = await Promise.all([
+      prisma.subscription.findUnique({
+        where: { userId: session.user.id },
+        select: {
+          plan: true,
+          status: true,
+          currentPeriodStart: true,
+          currentPeriodEnd: true,
         },
       }),
       prisma.apiKey.count({
         where: {
           userId: session.user.id,
           revokedAt: null,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+      }),
+      loadPlanQuotaMatrix(),
+      prisma.orgMembership.findMany({
+        where: { userId: session.user.id, joinedAt: { not: null } },
+        select: {
+          orgId: true,
+          org: { select: { slug: true, name: true, plan: true } },
         },
       }),
     ]);
 
-    // Define usage limits by plan
-    const planLimits: Record<string, Record<string, number>> = {
-      free: {
-        skillActivations: 10,
-        mcpServers: 1,
-        apiCalls: 1000,
-      },
-      pro: {
-        skillActivations: 100,
-        mcpServers: 5,
-        apiCalls: 100000,
-      },
-      team: {
-        skillActivations: 500,
-        mcpServers: 20,
-        apiCalls: 1000000,
-      },
-    };
+    const plan = subscription && isPlan(subscription.plan) ? subscription.plan : "free";
+    const window = resolveWindow(subscription?.currentPeriodStart ?? null, subscription?.currentPeriodEnd ?? null, now);
+    const today = now.toISOString().slice(0, 10);
+    const orgIds = orgMemberships.map((membership) => membership.orgId);
 
-    const limits = planLimits[subscription.plan] || planLimits.free;
+    const [skillActivations, aiCallAggregate, unpricedAiCalls, invoiceTotals, personalQuotaRows, orgQuotaRows] = await Promise.all([
+      prisma.skillActivation.count({
+        where: { userId: session.user.id, createdAt: { gte: window.start, lt: window.endExclusive } },
+      }),
+      prisma.aiCallRecord.aggregate({
+        where: { userId: session.user.id, status: "completed", createdAt: { gte: window.start, lt: window.endExclusive } },
+        _count: { _all: true },
+        _sum: { inputTokens: true, outputTokens: true, costMicrousd: true },
+      }),
+      prisma.aiCallRecord.count({
+        where: {
+          userId: session.user.id,
+          status: "completed",
+          costMicrousd: null,
+          createdAt: { gte: window.start, lt: window.endExclusive },
+        },
+      }),
+      prisma.invoice.groupBy({
+        by: ["currency", "status"],
+        where: { userId: session.user.id, issuedAt: { gte: window.start, lt: window.endExclusive } },
+        _sum: { total: true },
+        _count: { _all: true },
+      }),
+      prisma.rateLimitUsage.findMany({
+        where: { userId: session.user.id, orgId: null, date: today },
+        select: { skillAccessLevel: true, count: true },
+      }),
+      orgIds.length === 0
+        ? Promise.resolve([])
+        : prisma.rateLimitUsage.findMany({
+            where: { orgId: { in: orgIds }, userId: null, date: today },
+            select: { orgId: true, skillAccessLevel: true, count: true },
+          }),
+    ]);
 
-    // Calculate usage percentages
-    const skillActivationPercentage = Math.round((skillActivations / limits.skillActivations) * 100);
-
-    return NextResponse.json({
-      currentBillingPeriod: {
-        start: periodStart.toISOString(),
-        end: periodEnd.toISOString(),
-      },
-      usage: {
-        skillActivations: {
-          used: skillActivations,
-          limit: limits.skillActivations,
-          percentage: Math.min(100, skillActivationPercentage),
-          status: skillActivationPercentage > 90 ? "warning" : "normal",
-        },
-        mcpServers: {
-          used: 0, // Would need to query MCP server registry
-          limit: limits.mcpServers,
-          percentage: 0,
-          status: "normal",
-        },
-        apiCalls: {
-          used: 0, // Would need to query rate limit tracking
-          limit: limits.apiCalls,
-          percentage: 0,
-          status: "normal",
-        },
-        activeApiKeys: {
-          count: apiKeys,
-          status: apiKeys > 0 ? "active" : "none",
-        },
-      },
-      costBreakdown: {
-        basePlanCost: subscription.plan === "pro" ? 19 : subscription.plan === "team" ? 79 : 0,
-        currency: "USD",
-        estimatedNextBill: subscription.plan === "free" ? "Free" : `$${subscription.plan === "pro" ? 19 : 79}.00`,
-      },
-      recommendations: generateRecommendations(subscription.plan, skillActivationPercentage),
-    });
+    return NextResponse.json(buildBillingUsageResponse({
+      plan,
+      subscriptionStatus: subscription?.status ?? "not_recorded",
+      window,
+      now,
+      skillActivations,
+      activeApiKeys: apiKeys,
+      completedAiCalls: aiCallAggregate._count._all,
+      inputTokens: aiCallAggregate._sum.inputTokens ?? 0,
+      outputTokens: aiCallAggregate._sum.outputTokens ?? 0,
+      pricedCostMicrousd: aiCallAggregate._sum.costMicrousd ?? 0n,
+      unpricedAiCalls,
+      invoices: invoiceTotals.map((invoice) => ({
+        currency: invoice.currency,
+        status: invoice.status,
+        total: invoice._sum.total ?? 0,
+        count: invoice._count._all,
+      })),
+      personalQuotaRows,
+      organizations: orgMemberships.map((membership) => ({
+        orgId: membership.orgId,
+        name: membership.org.name,
+        slug: membership.org.slug,
+        plan: membership.org.plan,
+        quotaRows: orgQuotaRows.filter((row) => row.orgId === membership.orgId),
+      })),
+      quotaMatrix,
+    }));
   } catch (error) {
-    console.error(`[Usage Portal] Fetch failed userId=${session.user.id}\n`);
+    console.error("[Billing usage] Failed to read recorded usage for authenticated account.", {
+      component: "billing-usage",
+      check: "database-usage-query",
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
     return NextResponse.json(
-      { error: "Failed to fetch usage data.", code: "USAGE_FETCH_FAILED" },
-      { status: 500 }
+      { error: "Recorded billing usage could not be loaded. Retry shortly.", code: "USAGE_FETCH_FAILED" },
+      { status: 503 },
     );
   }
 }
 
-/**
- * Generate recommendations based on usage patterns.
- */
-function generateRecommendations(plan: string, skillActivationPercentage: number): string[] {
-  const recommendations: string[] = [];
-
-  if (skillActivationPercentage > 90 && plan !== "team") {
-    recommendations.push("Consider upgrading to Team plan for higher skill activation limits.");
+function resolveWindow(periodStart: Date | null, periodEnd: Date | null, now: Date): BillingUsageWindow {
+  if (periodStart && periodEnd && periodStart < periodEnd) {
+    return { start: periodStart, endExclusive: periodEnd, source: "subscription_period" };
   }
-
-  if (skillActivationPercentage > 100) {
-    recommendations.push("You are exceeding your current plan's skill activation limit. Upgrade or reduce usage.");
-  }
-
-  if (plan === "free" && skillActivationPercentage > 50) {
-    recommendations.push("Unlock more features and higher limits with a Pro or Team plan.");
-  }
-
-  if (recommendations.length === 0) {
-    recommendations.push("Your usage is within limits. Great job!");
-  }
-
-  return recommendations;
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const endExclusive = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  return { start, endExclusive, source: "utc_calendar_month" };
 }

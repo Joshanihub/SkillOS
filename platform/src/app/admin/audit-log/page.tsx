@@ -19,7 +19,7 @@ import { AuditDiffViewer } from "./AuditDiffViewer";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Audit Log — SkillOS Labs Inc Admin",
-  description: "Immutable tamper-evident record of administrative and governance actions.",
+  description: "Administrative events recorded by the application. The database table is not independently tamper-evident.",
 };
 
 type AuditRow = {
@@ -295,7 +295,7 @@ export default async function AdminAuditLogPage({
                     color: "var(--text-secondary)",
                   }}
                 >
-                  Could not query the audit log table. Existing logs remain safely persisted.
+                  Audit records could not be read, so their current persistence state is unknown. No history is inferred.
                 </p>
               </div>
             </div>

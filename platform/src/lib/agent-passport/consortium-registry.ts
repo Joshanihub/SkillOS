@@ -33,13 +33,14 @@
  *   in the API route.
  */
 
-import { enrollTrustee, listActiveTrustees, type TrusteeDocument } from "./trustee-directory";
+import { listActiveTrustees, validateTrusteeEnrollment, type TrusteeDocument } from "./trustee-directory";
 import {
   loadPolicy,
   loadAllPolicies,
   savePolicy,
   deletePolicy,
-  saveTrustee,
+  saveTrusteeEnrollment,
+  revokeTrusteeConfiguration,
   clearMemoryCacheForTesting,
 } from "./consortium-registry-store";
 
@@ -100,7 +101,8 @@ export interface ConsortiumPolicy {
 
   /**
    * If true, software-held Ed25519 private keys are rejected.
-   * Mandates W3C WebAuthn / FIDO2 physical hardware tokens or Cloud HSM / KMS.
+   * Requires verified hardware backing. The current verifier has no credential or
+   * provider attestation, so enabling this rejects all signer proofs.
    */
   requireHardwareSigners?: boolean;
 
@@ -283,8 +285,8 @@ export async function setConsortiumPolicy(policy: ConsortiumPolicy): Promise<Con
     updatedAt: Math.floor(Date.now() / 1000),
   };
 
-  consortiumPolicies.set(policy.consortiumId, final); // Tier 1 warm
-  await savePolicy(final); // Tier 2 + 3
+  await savePolicy(final); // durable source first, then caches
+  consortiumPolicies.set(policy.consortiumId, final);
   return final;
 }
 
@@ -325,8 +327,8 @@ export async function patchConsortiumPolicy(
     );
   }
 
-  consortiumPolicies.set(consortiumId, merged); // Tier 1 warm
-  await savePolicy(merged); // Tier 2 + 3
+  await savePolicy(merged); // durable source first, then caches
+  consortiumPolicies.set(consortiumId, merged);
   return merged;
 }
 
@@ -372,42 +374,28 @@ export async function listConsortiumPolicies(): Promise<ConsortiumPolicy[]> {
  */
 export async function removeConsortiumPolicy(consortiumId: string): Promise<boolean> {
   const existed = consortiumPolicies.has(consortiumId);
-  consortiumPolicies.delete(consortiumId); // Tier 1
   const deletedFromStore = await deletePolicy(consortiumId); // Tier 2 + 3
+  consortiumPolicies.delete(consortiumId); // clear local mirror only after durable delete
   return existed || deletedFromStore;
 }
 
 // ── Trustee Enrollment Helpers ────────────────────────────────────────────────
 
 /**
- * Enrolls a new trustee into the trustee directory AND adds their DID to the
- * specified consortium's policy roster atomically.
- * Persists the trustee record (including contact email) to Postgres.
+ * Stores admin-attested trustee key metadata and adds its DID to the configured
+ * roster. Key possession is not verified, so the record remains pending and is
+ * not activated in the process-local signer map.
  */
 export async function enrollConsortiumTrustee(params: {
   consortiumId: string;
   trustee: Omit<TrusteeDocument, "enrolledAt" | "status"> & { contactEmail?: string };
   updatedBy: string;
-}): Promise<{ policy: ConsortiumPolicy; enrolled: TrusteeDocument; warnings: string[] }> {
+}): Promise<{ policy: ConsortiumPolicy; configured: TrusteeDocument; warnings: string[] }> {
   const { consortiumId, trustee, updatedBy } = params;
   const warnings: string[] = [];
 
-  const enrolled = enrollTrustee({ ...trustee, tenantId: consortiumId });
-
-  // Persist the trustee with contact email to Postgres
-  await saveTrustee({
-    consortiumId,
-    did: enrolled.did,
-    name: enrolled.name,
-    role: enrolled.role,
-    publicKeyHex: enrolled.publicKeyHex,
-    certFingerprint: (trustee as any).certFingerprint,
-    contactEmail: (trustee as any).contactEmail,
-    expiresAt: enrolled.expiresAt,
-  }).catch((err) => {
-    console.warn(`[ConsortiumRegistry] Trustee DB persist failed for ${enrolled.did}:`, err);
-    warnings.push(`Trustee enrolled in memory but Postgres persist failed: ${err instanceof Error ? err.message : String(err)}`);
-  });
+  const trusteeRecord = { ...trustee, tenantId: consortiumId };
+  validateTrusteeEnrollment(trusteeRecord);
 
   const existing = consortiumPolicies.get(consortiumId) ??
     await loadPolicy(consortiumId) ?? {
@@ -419,29 +407,42 @@ export async function enrollConsortiumTrustee(params: {
       updatedBy: "system",
     };
 
-  const alreadyInRoster = existing.trusteeDids.includes(enrolled.did);
-  if (alreadyInRoster) {
-    return { policy: existing, enrolled, warnings: ["Trustee DID already in policy roster."] };
+  // Pending keys remain outside the active roster until the possession proof succeeds.
+  const alreadyInRoster = existing.trusteeDids.includes(trusteeRecord.did);
+  const updated: ConsortiumPolicy = alreadyInRoster ? existing : {
+    ...existing,
+    updatedBy,
+    updatedAt: Math.floor(Date.now() / 1000),
+  };
+  const policyValidation = validatePolicy(updated);
+  if (!policyValidation.valid) {
+    throw new Error(`ConsortiumRegistry: Trustee policy is invalid: ${policyValidation.errors.join("; ")}`);
   }
 
-  const newRoster = [...existing.trusteeDids, enrolled.did];
-  let newTotal = existing.totalTrustees;
+  const trusteeStatus = await saveTrusteeEnrollment({
+    policy: updated,
+    trustee: {
+      consortiumId,
+      did: trusteeRecord.did,
+      name: trusteeRecord.name,
+      role: trusteeRecord.role,
+      publicKeyHex: trusteeRecord.publicKeyHex,
+      certFingerprint: (trustee as any).certFingerprint,
+      contactEmail: (trustee as any).contactEmail,
+      expiresAt: trusteeRecord.expiresAt,
+    },
+  });
+  consortiumPolicies.set(consortiumId, updated);
 
-  if (newRoster.length > newTotal) {
-    newTotal = newRoster.length;
-    warnings.push(
-      `totalTrustees auto-incremented to ${newTotal} to accommodate the new trustee. ` +
-        `Review activationThreshold and deactivationThreshold to ensure quorum remains achievable.`
-    );
-  }
-
-  const updated = await patchConsortiumPolicy(
-    consortiumId,
-    { trusteeDids: newRoster, totalTrustees: newTotal },
-    updatedBy
-  );
-
-  return { policy: updated, enrolled, warnings };
+  return {
+    policy: updated,
+    configured: { ...trusteeRecord, enrolledAt: Math.floor(Date.now() / 1000), status: trusteeStatus },
+    warnings: [
+      ...(alreadyInRoster ? ["Trustee DID is already in the roster; key metadata was refreshed."] : []),
+      ...(trusteeStatus === "PENDING_VERIFICATION" ? ["Trustee remains pending until proof of possession is verified."] : []),
+      ...warnings,
+    ],
+  };
 }
 
 /**
@@ -460,26 +461,21 @@ export async function removeConsortiumTrustee(params: {
     throw new Error(`No consortium policy found for "${consortiumId}".`);
   }
 
-  const newRoster = existing.trusteeDids.filter((d) => d !== trusteeDid);
-  if (newRoster.length === existing.trusteeDids.length) {
-    throw new Error(`Trustee ${trusteeDid} is not in the roster for "${consortiumId}".`);
+  const newRoster = existing.trusteeDids.filter((did) => did !== trusteeDid);
+  const updated: ConsortiumPolicy = {
+    ...existing,
+    trusteeDids: newRoster,
+    updatedBy,
+    updatedAt: Math.floor(Date.now() / 1000),
+  };
+  const validation = validatePolicy(updated);
+  if (!validation.valid) {
+    throw new Error(`ConsortiumRegistry: Trustee removal produces an invalid policy: ${validation.errors.join("; ")}`);
   }
 
-  const preValidation = validatePolicy(
-    { trusteeDids: newRoster, totalTrustees: Math.min(existing.totalTrustees, newRoster.length) },
-    existing
-  );
-
-  const updated = await patchConsortiumPolicy(
-    consortiumId,
-    {
-      trusteeDids: newRoster,
-      totalTrustees: Math.min(existing.totalTrustees, newRoster.length),
-    },
-    updatedBy
-  );
-
-  return { policy: updated, warnings: preValidation.warnings };
+  await revokeTrusteeConfiguration({ consortiumId, did: trusteeDid, policy: updated });
+  consortiumPolicies.set(consortiumId, updated);
+  return { policy: updated, warnings: validation.warnings };
 }
 
 // ── Quorum Parameter Lookup (used by kill-switch.ts) ─────────────────────────

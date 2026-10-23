@@ -116,7 +116,7 @@ export default function TermsPage() {
             <div>
               <p className="overline">Open-source material</p>
               <h2 id="license-heading">License terms travel with the material.</h2>
-              <p>The standard, skill registry, and runtime are licensed under Apache 2.0; the web platform is licensed under BSL 1.1. Check the license notice on the specific skill, source file, or contribution you use, preserve required notices, and do not submit material that infringes another party&apos;s rights.</p>
+              <p>The repository scope notice identifies Apache 2.0 for the standard, registry, runtime, CLI, and DCS. The platform license parameters are marked as a draft pending legal approval; do not treat them as approved terms. Check the license notice on the specific material you use and get qualified legal advice before relying on licensing terms.</p>
             </div>
           </div>
         </div>

@@ -5,15 +5,24 @@ import { prisma } from "@/lib/prisma";
 import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
 import { matchesGitHubSignature } from "@/lib/workflow-signature";
 import { parseCommitMessage, type ChangeType, type ChangelogVisibility } from "@/lib/changelog-auto";
+import { createWorkflowRunRevisionMetadata } from "@/lib/workflow-approval";
+import { createWorkflowRunWithinQuota, WorkflowRunQuotaUnavailableError } from "@/lib/workflow-run-quota";
+import { verifyGitHubRepositoryAccess } from "@/lib/github-repository-access";
+import { normalizeGitHubRepositoryFullName, parseGitHubWorkflowEvent } from "@/lib/github-workflow-event";
+import { dispatchWorkflowQueueEvent } from "@/lib/workflow-queue";
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
   return NextResponse.json({ error, code }, { status });
 }
 
+function isUniqueConstraintError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
+
 function verifyAuthorization(rawBody: string, request: NextRequest): boolean {
   // 1. Signature-based auth (Standard GitHub Webhook)
   const signature = request.headers.get("x-hub-signature-256");
-  const secret = process.env.GITHUB_WEBHOOK_SECRET || process.env.CRON_SECRET || process.env.ADMIN_API_KEY;
+  const secret = process.env.GITHUB_WEBHOOK_SECRET;
   if (signature && secret && matchesGitHubSignature(rawBody, secret, signature)) {
     return true;
   }
@@ -38,8 +47,15 @@ export async function POST(request: NextRequest) {
     return errorResponse(401, "Invalid GitHub webhook signature or authorization token.", "UNAUTHORIZED");
   }
 
-  const deliveryId = request.headers.get("x-github-delivery") || `delivery_${Date.now()}`;
-  const eventType = request.headers.get("x-github-event") || "push";
+  const deliveryHeader = request.headers.get("x-github-delivery")?.trim();
+  const isInternalBearerRequest = Boolean(request.headers.get("authorization")) && !request.headers.get("x-hub-signature-256");
+  const deliveryId = deliveryHeader || (isInternalBearerRequest
+    ? `internal_${createHash("sha256").update(raw).digest("hex")}`
+    : null);
+  const eventTypeHeader = request.headers.get("x-github-event")?.trim();
+  const eventType = eventTypeHeader || (isInternalBearerRequest ? "push" : null);
+  if (!deliveryId) return errorResponse(400, "GitHub delivery ID is required for idempotent processing.", "DELIVERY_ID_REQUIRED");
+  if (!eventType) return errorResponse(400, "GitHub event type header is required.", "EVENT_TYPE_REQUIRED");
 
   let payload: Record<string, any>;
   try {
@@ -117,7 +133,12 @@ export async function POST(request: NextRequest) {
         });
         createdCount += 1;
       } catch (dbErr) {
+        if (isUniqueConstraintError(dbErr)) {
+          skippedCount += 1;
+          continue;
+        }
         console.error(`[webhook/github/push] Failed to record changelog commit ${hash}:`, dbErr);
+        return errorResponse(503, "Changelog persistence failed. GitHub may retry this delivery.", "CHANGELOG_PERSISTENCE_UNAVAILABLE");
       }
     }
 
@@ -138,7 +159,11 @@ export async function POST(request: NextRequest) {
     }, { status: 200 });
   }
 
-  // ── 2. Issue / Pull Request Event: Workflow Trigger ──────────────────────────
+  // ── 2. Owner-scoped issue / pull-request workflow trigger ───────────────────
+  const githubEvent = parseGitHubWorkflowEvent(eventType, payload);
+  if (!githubEvent) {
+    return NextResponse.json({ accepted: true, event: eventType, ignored: true, workflowsQueued: 0 }, { status: 202 });
+  }
   if (!isWorkflowExecutionEnabled()) {
     return errorResponse(503, "Workflow execution is not enabled in this environment", "EXECUTION_DISABLED");
   }
@@ -146,42 +171,116 @@ export async function POST(request: NextRequest) {
   const workflows = await prisma.workflow.findMany({
     where: {
       status: "ready",
-      triggerType: eventType === "issues" ? "github_issue" : "pull_request",
+      triggerType: githubEvent.eventType === "issues" ? "github_issue" : "pull_request",
+      githubRepository: githubEvent.repository,
     },
+    select: { id: true, userId: true, definition: true, requiresApproval: true, triggerType: true, githubRepository: true },
   });
 
   const payloadHash = createHash("sha256").update(raw).digest("hex");
+  const owners = [...new Set(workflows.map((workflow) => workflow.userId))];
+  const authorizedOwners = new Set<string>();
+  for (const userId of owners) {
+    const access = await verifyGitHubRepositoryAccess(userId, githubEvent.repository);
+    if (access.state === "provider_unavailable") {
+      return errorResponse(503, "GitHub repository authorization could not be verified. Retry after GitHub or connector storage recovers.", "GITHUB_VERIFICATION_UNAVAILABLE");
+    }
+    if (access.state === "authorized") authorizedOwners.add(userId);
+  }
+
   let created = 0;
+  let directRunsQueued = 0;
+  let quotaSkipped = 0;
+  let duplicates = 0;
+  let dispatchFailures = 0;
   for (const workflow of workflows) {
+    if (!authorizedOwners.has(workflow.userId)) continue;
     try {
-      await prisma.$transaction(async (tx) => {
-        await tx.workflowInboundEvent.create({
-          data: {
+      const status = workflow.requiresApproval ? "awaiting_approval" : "queued";
+      const quotaBoundRun = await createWorkflowRunWithinQuota({
+        userId: workflow.userId,
+        createData: {
             workflowId: workflow.id,
-            deliveryId: `${deliveryId}:${workflow.id}`,
-            eventType,
-            payloadHash,
-          },
-        });
-        await tx.workflowRun.create({
-          data: {
-            workflowId: workflow.id,
-            status: "awaiting_approval",
-            input: raw,
+            initiatedBy: workflow.userId,
+            status,
+            input: JSON.stringify(githubEvent.input),
             events: {
               create: {
-                type: "approval_requested",
-                message: "GitHub event received. Review and approve before delivery.",
+                type: status === "awaiting_approval" ? "approval_requested" : "queued",
+                message: status === "awaiting_approval"
+                  ? "Opened GitHub event received for the bound repository. Review and approve before execution."
+                  : "Opened GitHub event received for the bound repository and queued for execution.",
+                metadata: createWorkflowRunRevisionMetadata(workflow.definition, workflow),
               },
             },
-          },
-        });
+        },
+        prepareRun: async (transaction) => {
+          await transaction.workflowInboundEvent.create({
+            data: {
+              workflowId: workflow.id,
+              deliveryId: `${deliveryId}:${workflow.id}`,
+              eventType: githubEvent.eventType,
+              payloadHash,
+            },
+          });
+        },
       });
+      if (!quotaBoundRun.allowed) {
+        try {
+          await prisma.workflowInboundEvent.create({
+            data: {
+              workflowId: workflow.id,
+              deliveryId: `${deliveryId}:${workflow.id}`,
+              eventType: `${githubEvent.eventType}:quota_exceeded`,
+              payloadHash,
+            },
+          });
+          quotaSkipped += 1;
+        } catch (error) {
+          if (isUniqueConstraintError(error)) duplicates += 1;
+          else throw error;
+        }
+        continue;
+      }
       created += 1;
-    } catch {
-      // Unique delivery IDs make webhook replay idempotent.
+      if (status === "queued") {
+        directRunsQueued += 1;
+        const dispatch = await dispatchWorkflowQueueEvent(quotaBoundRun.run.id);
+        if (dispatch.state !== "dispatched") {
+          dispatchFailures += 1;
+          console.error("[webhook/github] workflow queue dispatch did not complete", {
+            workflowId: workflow.id,
+            runId: quotaBoundRun.run.id,
+            state: dispatch.state,
+            errorType: dispatch.errorType,
+          });
+        }
+      }
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        duplicates += 1;
+        continue;
+      }
+      if (error instanceof WorkflowRunQuotaUnavailableError) {
+        return errorResponse(503, "Could not verify the owner's workflow run limit. GitHub may retry this delivery.", "RUN_QUOTA_UNAVAILABLE");
+      }
+      console.error("[webhook/github] unable to persist owner-scoped workflow run", {
+        workflowId: workflow.id,
+        errorType: error instanceof Error ? error.name : "unknown",
+      });
+      return errorResponse(503, "Workflow event could not be recorded. GitHub may retry this delivery.", "WORKFLOW_EVENT_STORAGE_UNAVAILABLE");
     }
   }
 
-  return NextResponse.json({ accepted: true, event: eventType, workflowsQueued: created }, { status: 202 });
+  return NextResponse.json({
+    accepted: true,
+    event: githubEvent.eventType,
+    repository: normalizeGitHubRepositoryFullName(githubEvent.repository),
+    workflowsMatched: workflows.length,
+    workflowsQueued: directRunsQueued,
+    runsAwaitingApproval: created - directRunsQueued,
+    quotaSkipped,
+    duplicateDeliveries: duplicates,
+    queueDispatchFailures: dispatchFailures,
+  }, { status: 202 });
 }

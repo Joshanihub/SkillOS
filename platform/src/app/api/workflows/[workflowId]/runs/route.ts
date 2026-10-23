@@ -3,8 +3,9 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
-import { checkUserRunQuota } from "@/lib/workflow-executor";
+import { createWorkflowRunWithinQuota, WorkflowRunQuotaUnavailableError } from "@/lib/workflow-run-quota";
 import { dispatchWorkflowQueueEvent } from "@/lib/workflow-queue";
+import { createWorkflowRunRevisionMetadata } from "@/lib/workflow-approval";
 
 const RunSchema = z.object({ input: z.record(z.string(), z.unknown()).default({}) });
 
@@ -55,35 +56,54 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
   if (workflow.status === "archived") {
     return errorResponse(400, "Archived workflow cannot be run", "WORKFLOW_ARCHIVED");
   }
-  if (workflow.status === "draft") {
-    await prisma.workflow.update({
-      where: { id: workflowId },
-      data: { status: "ready" },
-    });
-  }
-
-  // Daily per-user run quota guard — prevents queue flooding under normal plan limits
-  const quota = await checkUserRunQuota(session.user.id);
-  if (!quota.allowed) {
-    return errorResponse(429, quota.reason ?? "Daily run quota exceeded", "RUN_QUOTA_EXCEEDED");
+  if (workflow.status !== "draft" && workflow.status !== "ready") {
+    return errorResponse(409, "Workflow is not in a runnable state", "WORKFLOW_NOT_READY");
   }
 
   const status = workflow.requiresApproval ? "awaiting_approval" : "queued";
-  const run = await prisma.workflowRun.create({
-    data: {
-      workflowId,
-      initiatedBy: session.user.id,
-      status,
-      input: JSON.stringify(parsed.data.input),
-      events: {
-        create: {
-          type: status === "queued" ? "queued" : "approval_requested",
-          message: status === "queued" ? "Run queued for a future executor." : "Approval is required before this run can execute.",
+  let quotaBoundRun: Awaited<ReturnType<typeof createWorkflowRunWithinQuota>>;
+  try {
+    quotaBoundRun = await createWorkflowRunWithinQuota({
+      userId: session.user.id,
+      createData: {
+        workflowId,
+        initiatedBy: session.user.id,
+        status,
+        input: JSON.stringify(parsed.data.input),
+        events: {
+          create: {
+            type: status === "queued" ? "queued" : "approval_requested",
+            message: status === "queued" ? "Run queued for a future executor." : "Approval is required before this run can execute.",
+            metadata: createWorkflowRunRevisionMetadata(workflow.definition, workflow),
+          },
         },
       },
-    },
-    include: { events: true },
-  });
+      prepareRun: workflow.status === "draft"
+        ? async (transaction) => {
+          const promoted = await transaction.workflow.updateMany({
+            where: { id: workflowId, userId: session.user.id, status: "draft" },
+            data: { status: "ready" },
+          });
+          if (promoted.count !== 1) {
+            throw new Error("WORKFLOW_STATE_CHANGED");
+          }
+        }
+        : undefined,
+    });
+  } catch (error) {
+    if (error instanceof WorkflowRunQuotaUnavailableError) {
+      return errorResponse(503, "Could not verify the daily workflow run limit. No run was created.", "RUN_QUOTA_UNAVAILABLE");
+    }
+    if (error instanceof Error && error.message === "WORKFLOW_STATE_CHANGED") {
+      return errorResponse(409, "Workflow state changed before the run was created. Refresh and try again.", "WORKFLOW_STATE_CHANGED");
+    }
+    throw error;
+  }
+  if (!quotaBoundRun.allowed) {
+    return errorResponse(429, quotaBoundRun.reason, "RUN_QUOTA_EXCEEDED");
+  }
+
+  const run = quotaBoundRun.run;
 
   if (status === "queued") {
     const dispatch = await dispatchWorkflowQueueEvent(run.id);

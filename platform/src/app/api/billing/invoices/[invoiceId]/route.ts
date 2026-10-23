@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { getInvoiceForUser, generateInvoiceText } from "@/lib/invoicing";
+import { getInvoiceForUser, generateInvoicePdf, generateInvoiceText } from "@/lib/invoicing";
 
 export const dynamic = "force-dynamic";
 
@@ -26,27 +26,28 @@ export async function GET(
     }
 
     const format = new URL(request.url).searchParams.get("format") || "text";
+    const safeReference = invoice.reference.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 100);
 
     if (format === "text") {
       const text = generateInvoiceText(invoice);
       return new NextResponse(text, {
         headers: {
           "Content-Type": "text/plain; charset=utf-8",
-          "Content-Disposition": `attachment; filename="invoice-${invoice.reference}.txt"`,
+          "Content-Disposition": `attachment; filename="invoice-${safeReference}.txt"`,
+          "Cache-Control": "private, no-store",
         },
       });
     }
 
     if (format === "pdf") {
-      // PDF generation to be implemented with puppeteer or pdfkit
-      // For now, return error
-      return NextResponse.json(
-        {
-          error: "PDF generation coming soon. Use format=text for now.",
-          code: "PDF_NOT_READY",
+      const pdf = generateInvoicePdf(invoice);
+      return new NextResponse(new Uint8Array(pdf), {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="invoice-${safeReference}.pdf"`,
+          "Cache-Control": "private, no-store",
         },
-        { status: 503 }
-      );
+      });
     }
 
     return NextResponse.json(

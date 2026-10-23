@@ -78,16 +78,16 @@ export const SkillManifestSchema = z.object({
   /** Cost and rate limits */
   limits: z.object({
     /** Maximum cost per execution (USD) */
-    maxCostPerExecution: z.number().optional(),
+    maxCostPerExecution: z.number().finite().min(0).optional(),
     
     /** Maximum cost per day (USD) */
-    maxCostPerDay: z.number().optional(),
+    maxCostPerDay: z.number().finite().min(0).optional(),
     
     /** Maximum executions per hour */
-    maxExecutionsPerHour: z.number().optional(),
+    maxExecutionsPerHour: z.number().int().positive().optional(),
     
     /** Maximum executions per day */
-    maxExecutionsPerDay: z.number().optional(),
+    maxExecutionsPerDay: z.number().int().positive().optional(),
   }).optional(),
   
   /** Compliance and regulatory requirements */
@@ -275,18 +275,29 @@ export async function checkExecutionLimits(
   }
   
   const limits = manifest.limits;
-  
-  // Check per-execution cost
-  if (limits.maxCostPerExecution && cost && cost > limits.maxCostPerExecution) {
+
+  if (limits.maxCostPerExecution !== undefined) {
+    if (cost === undefined || !Number.isFinite(cost) || cost < 0) {
+      return {
+        allowed: false,
+        reason: `A valid measured cost is required to enforce '${skillName}' maxCostPerExecution.`,
+      };
+    }
+    if (cost > limits.maxCostPerExecution) {
+      return {
+        allowed: false,
+        reason: `Execution cost $${cost} exceeds limit $${limits.maxCostPerExecution}`,
+      };
+    }
+  }
+
+  if (limits.maxCostPerDay !== undefined || limits.maxExecutionsPerHour !== undefined || limits.maxExecutionsPerDay !== undefined) {
     return {
       allowed: false,
-      reason: `Execution cost $${cost} exceeds limit $${limits.maxCostPerExecution}`,
+      reason: `Time-window limits for '${skillName}' cannot be verified by this runtime; no execution is allowed.`,
     };
   }
-  
-  // For time-based limits, would need to query recent executions
-  // This is a placeholder - actual implementation would query database
-  
+
   return { allowed: true };
 }
 

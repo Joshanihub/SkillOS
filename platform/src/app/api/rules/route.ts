@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { resolveUserApiCaller } from "@/lib/user-api-auth";
 
 const DEFAULT_RULES_YAML = `# SkillOS Labs Inc Global Workspace Rules
 # File: SkillOS Labs Inc.rules.yaml (or .SkillOS Labs Incrules)
-# These constraints are automatically injected into every activate_skill execution.
+# Saving these rules enables automatic injection into subsequent skill activations.
 
 version: "1.0"
 workspace:
@@ -43,24 +44,26 @@ const saveRulesSchema = z.object({
   content: z.string().min(1, "Rules content cannot be empty.").max(65536, "Rules content exceeds 64KB limit."),
 }).strict();
 
+export const dynamic = "force-dynamic";
+
 function errorResponse(status: number, error: string, code: string): NextResponse {
-  return NextResponse.json({ error, code }, { status });
+  return NextResponse.json({ error, code }, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
 /**
  * Retrieves the active project rules for the authenticated user.
  * Returns the latest saved standard rule or the default SkillOS Labs Inc template.
  */
-export async function GET(): Promise<NextResponse> {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
-  }
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const authorization = await resolveUserApiCaller(request);
+  if (!authorization.ok) return errorResponse(authorization.status, authorization.error, authorization.code);
+  if (!authorization.caller) return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
+  const userId = authorization.caller.userId;
 
   try {
     const existing = await prisma.memoryRecord.findFirst({
       where: {
-        userId: session.user.id,
+        userId,
         category: "standard",
         OR: [
           { title: "SkillOS Labs Inc.rules.yaml" },
@@ -85,7 +88,7 @@ export async function GET(): Promise<NextResponse> {
           timestamp: existing.timestamp.toISOString(),
           isDefault: false,
         },
-      });
+      }, { headers: { "Cache-Control": "private, no-store" } });
     }
 
     return NextResponse.json({
@@ -96,7 +99,7 @@ export async function GET(): Promise<NextResponse> {
         timestamp: null,
         isDefault: true,
       },
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("[rules-api] GET failed:", error instanceof Error ? error.message : "unknown");
     return errorResponse(503, "Failed to load project rules from storage.", "RULES_STORAGE_UNAVAILABLE");

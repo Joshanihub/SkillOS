@@ -24,6 +24,9 @@ const HEALTH_SERVICE_LABELS: Record<string, string> = {
   "skill-catalog": "Public skill catalog",
   redis: "Redis cache",
   "mcp-runtime": "MCP runtime",
+  "mcp-runtime-auth-unverified": "MCP authenticated tool execution",
+  "database-counts": "Database health metrics",
+  "connector-fleet": "Connector fleet metrics",
 };
 
 /** Turns safe service identifiers from /api/health into actionable UI copy. */

@@ -211,7 +211,7 @@ export function WaitlistForm({
 
       <p className={styles.disclaimer}>
         No spam. No marketing lists. We'll only contact you about SkillOS Labs Inc early access.
-        Governed under Apache 2.0 / BSL 1.1.
+        Component licenses apply; platform license parameters are pending legal approval.
       </p>
     </div>
   );

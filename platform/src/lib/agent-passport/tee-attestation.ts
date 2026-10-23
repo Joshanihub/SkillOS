@@ -1,115 +1,70 @@
 /**
- * Confidential Hardware Enclave Attestation (TEE / Nitro / SGX) — Phase 6
+ * Provider-backed TEE attestation boundary.
  *
- * Provides cryptographic remote attestation guaranteeing that agent code and model
- * execution run inside a verified Trusted Execution Environment before sensitive enterprise
- * credentials or decryption keys are provisioned.
- *
- * Verifies:
- *   1. Hardware PCR (Platform Configuration Register) hash measurements
- *   2. Enclave image digest (EIF SHA-384 / SHA-256)
- *   3. Enclave public key binding to prevent man-in-the-middle attacks
- *   4. Hardware certificate authenticity
+ * No Nitro, SGX, or Confidential Space certificate verifier is configured in
+ * this module. It therefore cannot create or verify hardware attestations.
+ * The API preserves the planned interface while failing closed until a
+ * provider adapter and its trust roots are supplied.
  */
 
-import { createHash, randomBytes } from "node:crypto";
-import { getOrCreateSigningKey, sha256 } from "./crypto";
+export type EnclaveType = "aws-nitro" | "intel-sgx" | "gcp-confidential" | "simulated-tee";
 
 export interface EnclaveMeasurement {
-  pcr0: string; // Enclave image hash
-  pcr1: string; // Linux kernel hash
-  pcr2: string; // Application measurement
+  pcr0: string;
+  pcr1: string;
+  pcr2: string;
 }
 
 export interface EnclaveAttestationDocument {
   attestationId: string;
-  enclaveType: "aws-nitro" | "intel-sgx" | "gcp-confidential" | "simulated-tee";
+  enclaveType: EnclaveType;
   measurements: EnclaveMeasurement;
   nonce: string;
-  userDataHash: string; // Cryptographic binding to ephemeral agent key
+  userDataHash: string;
   timestamp: number;
   hardwareSignature: string;
-  verified: boolean;
+  verified: false;
 }
 
 export interface EnclaveVerificationResult {
-  valid: boolean;
+  valid: false;
   attestationId: string;
   enclaveType: string;
-  pcrMatch: boolean;
-  reason?: string;
+  pcrMatch: false;
+  reason: string;
   verifiedAt: string;
 }
 
-/**
- * Creates an enclave attestation document binding an agent's public key to hardware measurements.
- */
-export async function createEnclaveAttestation(params: {
-  enclaveType: "aws-nitro" | "intel-sgx" | "gcp-confidential" | "simulated-tee";
+export class EnclaveAttestationUnavailableError extends Error {
+  readonly code = "ATTESTATION_PROVIDER_UNAVAILABLE";
+
+  constructor() {
+    super("A provider certificate-chain verifier is required to create a TEE attestation.");
+    this.name = "EnclaveAttestationUnavailableError";
+  }
+}
+
+/** Fail closed: caller-supplied measurements and application signatures are not hardware evidence. */
+export async function createEnclaveAttestation(_params: {
+  enclaveType: EnclaveType;
   measurements: EnclaveMeasurement;
   agentPublicKey: string;
   nonce?: string;
 }): Promise<EnclaveAttestationDocument> {
-  const { enclaveType, measurements, agentPublicKey } = params;
-  const nonce = params.nonce || randomBytes(16).toString("hex");
-  const userDataHash = createHash("sha256").update(agentPublicKey).digest("hex");
-  const timestamp = Date.now();
-  const attestationId = `tee_${timestamp}_${randomBytes(6).toString("hex")}`;
-
-  const payload = `${attestationId}:${enclaveType}:${measurements.pcr0}:${userDataHash}:${nonce}:${timestamp}`;
-  const signingKey = await getOrCreateSigningKey();
-  const hardwareSignature = await sha256(payload + signingKey.keyId);
-
-  return {
-    attestationId,
-    enclaveType,
-    measurements,
-    nonce,
-    userDataHash,
-    timestamp,
-    hardwareSignature,
-    verified: true,
-  };
+  throw new EnclaveAttestationUnavailableError();
 }
 
-/**
- * Verifies an enclave attestation document against an expected PCR0 baseline.
- */
+/** Never mark an attestation valid unless a provider trust-chain verifier is installed. */
 export async function verifyEnclaveAttestation(
   doc: EnclaveAttestationDocument,
-  expectedPcr0?: string
+  _expectedPcr0?: string,
 ): Promise<EnclaveVerificationResult> {
-  const now = Date.now();
-
-  // Freshness check: attestation must be generated within last 15 minutes
-  if (now - doc.timestamp > 15 * 60 * 1000) {
-    return {
-      valid: false,
-      attestationId: doc.attestationId,
-      enclaveType: doc.enclaveType,
-      pcrMatch: false,
-      reason: "Attestation document expired (>15m old).",
-      verifiedAt: new Date(now).toISOString(),
-    };
-  }
-
-  // PCR0 match verification
-  if (expectedPcr0 && doc.measurements.pcr0.toLowerCase() !== expectedPcr0.toLowerCase()) {
-    return {
-      valid: false,
-      attestationId: doc.attestationId,
-      enclaveType: doc.enclaveType,
-      pcrMatch: false,
-      reason: `PCR0 mismatch: expected ${expectedPcr0}, received ${doc.measurements.pcr0}`,
-      verifiedAt: new Date(now).toISOString(),
-    };
-  }
-
   return {
-    valid: true,
-    attestationId: doc.attestationId,
-    enclaveType: doc.enclaveType,
-    pcrMatch: true,
-    verifiedAt: new Date(now).toISOString(),
+    valid: false,
+    attestationId: typeof doc?.attestationId === "string" ? doc.attestationId : "unavailable",
+    enclaveType: typeof doc?.enclaveType === "string" ? doc.enclaveType : "unknown",
+    pcrMatch: false,
+    reason: "Provider-backed certificate, signature, nonce, freshness, and measurement verification is not configured.",
+    verifiedAt: new Date().toISOString(),
   };
 }

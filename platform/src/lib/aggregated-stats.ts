@@ -18,8 +18,10 @@ export interface AdminOverviewStats {
 
 export interface UserJudgmentStats {
   total: number;
+  comparisons: number;
   aligned: number;
   withOutcome: number;
+  aiWithOutcome: number;
   aiCorrect: number;
 }
 
@@ -68,27 +70,34 @@ function delMemoryCache(key: string): void {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function computeUserJudgmentStatsDirect(userId: string): Promise<UserJudgmentStats> {
-  const [total, aligned, withOutcome, aiCorrect] = await Promise.all([
+  const [total, comparisons, aligned, withOutcome, aiWithOutcome, aiCorrect] = await Promise.all([
     prisma.decisionRecord.count({
       where: { humanDecidedById: userId, idempotencyKey: { not: { startsWith: "demo-decision-" } } },
     }),
     prisma.decisionRecord.count({
-      where: { humanDecidedById: userId, idempotencyKey: { not: { startsWith: "demo-decision-" } }, alignedWithAi: true },
+      where: { humanDecidedById: userId, idempotencyKey: { not: { startsWith: "demo-decision-" } }, aiRecommendation: { not: null }, alignedWithAi: { not: null } },
+    }),
+    prisma.decisionRecord.count({
+      where: { humanDecidedById: userId, idempotencyKey: { not: { startsWith: "demo-decision-" } }, aiRecommendation: { not: null }, alignedWithAi: true },
     }),
     prisma.decisionRecord.count({
       where: { humanDecidedById: userId, idempotencyKey: { not: { startsWith: "demo-decision-" } }, outcomeRecordedAt: { not: null } },
+    }),
+    prisma.decisionRecord.count({
+      where: { humanDecidedById: userId, idempotencyKey: { not: { startsWith: "demo-decision-" } }, aiRecommendation: { not: null }, outcomeRecordedAt: { not: null } },
     }),
     prisma.decisionRecord.count({
       where: {
         humanDecidedById: userId,
         idempotencyKey: { not: { startsWith: "demo-decision-" } },
         outcomeRecordedAt: { not: null },
+        aiRecommendation: { not: null },
         outcomeAiWasCorrect: true,
       },
     }),
   ]);
 
-  return { total, aligned, withOutcome, aiCorrect };
+  return { total, comparisons, aligned, withOutcome, aiWithOutcome, aiCorrect };
 }
 
 /**

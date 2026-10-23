@@ -33,11 +33,22 @@ export interface PaystackVerifiedTransaction {
   currency: string;
   customerCode: string | null;
   subscriptionCode: string | null;
+  paidAt: Date | null;
   metadata: Record<string, unknown>;
 }
 
 export interface PaystackSubscriptionManagementLink {
   url: string;
+}
+
+export function isTrustedPaystackManagementUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const isPaystackHost = url.hostname === "paystack.com" || url.hostname.endsWith(".paystack.com");
+    return url.protocol === "https:" && !url.username && !url.password && !url.port && isPaystackHost;
+  } catch {
+    return false;
+  }
 }
 
 export class PaystackConfigurationError extends Error {
@@ -173,6 +184,7 @@ function parseVerifiedTransaction(rawResponse: unknown): PaystackVerifiedTransac
   const status = readString(payload.status);
   const amount = payload.amount;
   const currency = readString(payload.currency);
+  const rawPaidAt = readString(payload.paid_at ?? payload.paidAt);
 
   if ((typeof id !== "string" && typeof id !== "number") || !reference || !status || typeof amount !== "number" || !currency) {
     throw new PaystackApiError("Paystack returned an incomplete transaction verification response.");
@@ -180,6 +192,10 @@ function parseVerifiedTransaction(rawResponse: unknown): PaystackVerifiedTransac
 
   const customer = readObject(payload.customer);
   const subscription = readObject(payload.subscription);
+  const paidAt = rawPaidAt ? new Date(rawPaidAt) : null;
+  if (paidAt && !Number.isFinite(paidAt.getTime())) {
+    throw new PaystackApiError("Paystack returned an invalid transaction settlement time.");
+  }
   return {
     id: String(id),
     reference,
@@ -188,6 +204,7 @@ function parseVerifiedTransaction(rawResponse: unknown): PaystackVerifiedTransac
     currency,
     customerCode: readString(customer.customer_code),
     subscriptionCode: readString(subscription.subscription_code),
+    paidAt,
     metadata: parseMetadata(payload.metadata),
   };
 }
@@ -335,10 +352,7 @@ export async function getPaystackSubscriptionManagementLink(subscriptionCode: st
   const data = readObject(response.data);
   const url = readString(data.link);
   if (!url) throw new PaystackApiError("Paystack returned an incomplete subscription management link.");
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "https:") throw new Error("unsupported protocol");
-  } catch {
+  if (!isTrustedPaystackManagementUrl(url)) {
     throw new PaystackApiError("Paystack returned an invalid subscription management link.");
   }
   return { url };

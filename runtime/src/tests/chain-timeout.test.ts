@@ -7,7 +7,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 async function testChainTimeout() {
-  console.log("=== VERIFYING REPAIR-MCP-01: chain_skills TIMEOUT & EXECUTION ===");
+  console.log("=== VERIFYING chain_skills entitlement timeout and prompt assembly ===");
+  const originalPlatformApiUrl = process.env.PLATFORM_API_URL;
+  process.env.PLATFORM_API_URL = "";
 
   const serverPath = path.resolve(__dirname, "../../dist/index.js");
   const transport = new StdioClientTransport({
@@ -35,7 +37,7 @@ async function testChainTimeout() {
   const durationMs = Date.now() - t0;
   const content = (res.content as any[])?.[0]?.text || "";
 
-  console.log(`2-Skill Chain Completed in ${durationMs}ms`);
+  console.log(`2-skill prompt package assembled in ${durationMs}ms`);
   if (!content.includes("software_architect → backend_specialist")) {
     console.error("FAIL: Missing workflow chain header");
     process.exit(1);
@@ -44,12 +46,18 @@ async function testChainTimeout() {
     console.error("FAIL: Missing steps");
     process.exit(1);
   }
+  if (!content.includes("Prompt package only") || !content.includes("did not invoke a model")) {
+    console.error("FAIL: Missing disclosure that the runtime only assembles a prompt package");
+    process.exit(1);
+  }
 
-  console.log("✅ 2-skill chain completed successfully within timeout limits.");
+  console.log("✅ Prompt package assembled. Model execution remains the connected client's responsibility.");
   console.log("Result preview:", content.slice(0, 200).replace(/\n/g, " "));
 
   await client.close();
-  console.log("=== REPAIR-MCP-01 VERIFICATION PASSED ===");
+  console.log("=== chain_skills prompt assembly verification passed ===");
+  if (originalPlatformApiUrl === undefined) delete process.env.PLATFORM_API_URL;
+  else process.env.PLATFORM_API_URL = originalPlatformApiUrl;
 }
 
 testChainTimeout().catch((err) => {

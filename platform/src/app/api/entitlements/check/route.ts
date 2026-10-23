@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { validateApiKey, checkEntitlement, recordUsage, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
+import { validateApiKey, checkEntitlement, consumeEntitlement, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 
@@ -35,8 +35,11 @@ export async function POST(req: NextRequest) {
     let founderAccess = false;
 
     // 1. Try API key (from Authorization header — MCP runtime calls)
-    const authHeader = req.headers.get("authorization") ?? "";
-    if (authHeader.startsWith("Bearer ")) {
+    const authHeader = req.headers.get("authorization")?.trim() ?? "";
+    if (authHeader) {
+      if (!authHeader.startsWith("Bearer ") || authHeader.length <= "Bearer ".length) {
+        return NextResponse.json({ error: "Invalid authorization header", code: "AUTH_REQUIRED" }, { status: 401 });
+      }
       const rawKey = authHeader.slice(7);
       const keyResult = await validateApiKey(rawKey);
       if (keyResult.valid && keyResult.userId) {
@@ -45,9 +48,7 @@ export async function POST(req: NextRequest) {
         orgId = keyResult.orgId ?? null;
         founderAccess = keyResult.founderAccess === true;
       } else {
-        // Invalid API key → treat as free anonymous (don't hard-reject — fail open)
-        userId = null;
-        plan = "free";
+        return NextResponse.json({ error: "Invalid API key", code: "AUTH_REQUIRED" }, { status: 401 });
       }
     }
 
@@ -86,12 +87,7 @@ export async function POST(req: NextRequest) {
       role: userRole,
       founderAccess,
     };
-    const result = await checkEntitlement(ctx);
-
-    // Record usage only if allowed and not a dry-run
-    if (result.allowed && record) {
-      await recordUsage(ctx).catch(() => null); // Non-blocking
-    }
+    const result = record ? await consumeEntitlement(ctx) : await checkEntitlement(ctx);
 
     return NextResponse.json({
       allowed: result.allowed,
@@ -104,15 +100,11 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error("[entitlements/check]", err);
-    // A service failure must never unlock premium or enterprise functionality.
-    // Ordinary skills stay available in the open-core product.
-    if (requestedAccessLevel === "ordinary") {
-      return NextResponse.json({ allowed: true, remaining: null, warningMessage: "Usage tracking is temporarily unavailable." });
-    }
     return NextResponse.json({
       allowed: false,
       reason: "entitlement_unavailable",
       upgradeUrl: "/pricing?highlight=pro",
+      requestId: req.headers.get("x-request-id") ?? undefined,
     }, { status: 503 });
   }
 }

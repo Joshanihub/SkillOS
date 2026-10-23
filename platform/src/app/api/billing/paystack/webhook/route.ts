@@ -1,27 +1,29 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { sendUpgradeReceiptEmail } from "@/lib/email";
-import { getPaystackWebhookSigningSecret, PaystackApiError, PaystackConfigurationError } from "@/lib/paystack";
-import { PaystackPaymentVerificationError, settlePaystackPayment } from "@/lib/paystack-billing";
-import { createInvoice, markInvoiceEmailSent } from "@/lib/invoicing";
+import { sendPaymentFailedEmail, sendUpgradeReceiptEmail } from "@/lib/email";
 import {
-  handleRefundCreated,
+  getPaystackSubscriptionManagementLink,
+  getPaystackWebhookSigningSecret,
+  PaystackApiError,
+  PaystackConfigurationError,
+} from "@/lib/paystack";
+import {
+  PaystackPaymentVerificationError,
+  settlePaystackPayment,
+  settlePaystackRecurringPayment,
+} from "@/lib/paystack-billing";
+import {
+  handleRefundProcessed,
   handleChargeFailed,
-  handleChargeSuccess,
+  handleInvoicePaymentFailed,
+  handleSubscriptionDisable,
+  handleSubscriptionNotRenew,
   handleSubscriptionCreate,
-  schedulePaymentRetry,
 } from "@/lib/paystack-webhook-handlers";
 import { prisma } from "@/lib/prisma";
-import { redisSetNx } from "@/lib/redis-client";
+import { runWebhookEvent } from "@/lib/webhook-idempotency";
 
 export const dynamic = "force-dynamic";
-
-/**
- * Idempotency window for Paystack webhook events.
- * Paystack can replay events for up to 72 h; 24 h covers the common case
- * and keeps the Redis key store bounded.
- */
-const WEBHOOK_IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
 
 function hasValidSignature(rawBody: string, signature: string | null, secret: string): boolean {
   if (!signature) return false;
@@ -58,33 +60,6 @@ function subscriptionCode(eventPayload: unknown): string | null {
   return typeof code === "string" && /^SUB_[A-Za-z0-9]+$/.test(code) ? code : null;
 }
 
-/** Applies Paystack's confirmed renewal/cancellation state; unsigned payloads never reach this function. */
-async function reconcileSubscriptionEvent(event: "subscription.not_renew" | "subscription.disable", code: string): Promise<boolean> {
-  if (event === "subscription.not_renew") {
-    const result = await prisma.subscription.updateMany({
-      where: { paymentProvider: "paystack", paymentSubscriptionId: code, status: "active", plan: { not: "free" } },
-      data: { cancelAtPeriodEnd: true },
-    });
-    return result.count > 0;
-  }
-
-  const result = await prisma.subscription.updateMany({
-    where: { paymentProvider: "paystack", paymentSubscriptionId: code },
-    data: {
-      plan: "free",
-      status: "active",
-      verticalAddons: "",
-      paymentProvider: null,
-      paymentCustomerId: null,
-      paymentSubscriptionId: null,
-      currentPeriodStart: null,
-      currentPeriodEnd: null,
-      cancelAtPeriodEnd: false,
-    },
-  });
-  return result.count > 0;
-}
-
 export async function POST(request: NextRequest) {
   let webhookSigningSecret: string;
   try {
@@ -104,43 +79,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature", code: "INVALID_SIGNATURE" }, { status: 400 });
   }
 
-  // ── Idempotency guard ─────────────────────────────────────────────────────
-  // Paystack retries events aggressively. We use SET NX to ensure each unique
-  // event body is processed exactly once within a 24-hour window.
-  // Falls back to allow-through when Redis is not configured (fail open).
-  const idempotencyKey =
-    request.headers.get("x-paystack-idempotency-key") ??
-    `paystack:webhook:${createHash("sha256").update(rawBody).digest("hex").slice(0, 32)}`;
-
-  const isNewEvent = await redisSetNx(
-    `paystack:wh:${idempotencyKey}`,
-    "1",
-    WEBHOOK_IDEMPOTENCY_TTL_SECONDS,
-  );
-  if (!isNewEvent) {
-    // Already processed — return 200 so Paystack stops retrying
-    return NextResponse.json({ received: true, deduplicated: true }, { status: 200 });
-  }
-
-  // Database-backed idempotency fallback: when Redis is unconfigured, the
-  // SET NX above returns true (fail-open) for every delivery. The unique
-  // constraint on (provider, eventId) in WebhookEventLedger provides a
-  // transactional second line of defence, preventing duplicate processing
-  // even without Redis.
-  try {
-    await prisma.webhookEventLedger.create({
-      data: { provider: "paystack", eventId: idempotencyKey },
-    });
-  } catch (err: unknown) {
-    // Prisma unique constraint violation (P2002) → duplicate delivery
-    if (err && typeof err === "object" && (err as { code?: string }).code === "P2002") {
-      return NextResponse.json({ received: true, deduplicated: true }, { status: 200 });
-    }
-    // Any other DB error: log and allow through rather than blocking payment events
-    console.error(`[Paystack webhook] WebhookEventLedger insert failed for ${idempotencyKey}: ${err}\n`);
-  }
-  // ─────────────────────────────────────────────────────────────────────────
-
   let payload: unknown;
   try {
     payload = JSON.parse(rawBody);
@@ -148,12 +86,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON payload", code: "INVALID_PAYLOAD" }, { status: 400 });
   }
 
+  const eventId = createHash("sha256").update(rawBody).digest("hex");
+  let execution;
+  try {
+    execution = await runWebhookEvent("paystack", eventId, async () => {
   const event = eventName(payload);
   if (event === "subscription.not_renew" || event === "subscription.disable") {
     const code = subscriptionCode(payload);
     if (!code) return NextResponse.json({ error: "Missing subscription code", code: "INVALID_PAYLOAD" }, { status: 400 });
     try {
-      const reconciled = await reconcileSubscriptionEvent(event, code);
+      const reconciled = event === "subscription.not_renew"
+        ? await handleSubscriptionNotRenew(code)
+        : await handleSubscriptionDisable(code);
       return NextResponse.json({ received: true, reconciled, event }, { status: 200 });
     } catch {
       console.error("[Paystack webhook] Subscription lifecycle reconciliation failed.\n");
@@ -169,10 +113,7 @@ export async function POST(request: NextRequest) {
 
     try {
       const handled = await handleChargeFailed(reference);
-      if (handled) {
-        await schedulePaymentRetry(getReference(payload) as string);
-      }
-      return NextResponse.json({ received: true, processed: handled, event }, { status: 200 });
+      return NextResponse.json({ received: true, reconciled: handled, event }, { status: 200 });
     } catch (error) {
       console.error("[Paystack webhook] Payment failure reconciliation failed.\n");
       return NextResponse.json({ error: "Payment failure processing failed", code: "PROCESSING_FAILED" }, { status: 500 });
@@ -186,50 +127,52 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      await handleSubscriptionCreate(code, payload as any);
-      return NextResponse.json({ received: true, processed: true, event, subscriptionCode: code }, { status: 200 });
+      await handleSubscriptionCreate(code);
+      return NextResponse.json({ received: true, reconciled: false, event, outcome: "observed_only" }, { status: 200 });
     } catch (error) {
       console.error("[Paystack webhook] Subscription creation logging failed.\n");
       return NextResponse.json({ error: "Subscription logging failed", code: "PROCESSING_FAILED" }, { status: 500 });
     }
   }
 
-  if (event === "refund.created") {
+  if (event === "refund.processed") {
     try {
-      await handleRefundCreated(payload as any);
-      return NextResponse.json({ received: true, processed: true, event }, { status: 200 });
+      const handled = await handleRefundProcessed(payload as any);
+      return NextResponse.json({ received: true, reconciled: handled, event }, { status: 200 });
     } catch (error) {
-      console.error("[Paystack webhook] Refund processing failed.\n");
+        console.error("[Paystack webhook] Refund processing failed.", {
+          component: "paystack-refund-webhook",
+          check: "processed-refund-reconciliation",
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
       return NextResponse.json({ error: "Refund processing failed", code: "PROCESSING_FAILED" }, { status: 500 });
     }
   }
 
-  if (event === "invoice.payment_failed" || event === "invoice.payment_pending") {
-    const reference = getReference(payload);
-    if (!reference) {
-      return NextResponse.json({ error: "Missing transaction reference", code: "INVALID_PAYLOAD" }, { status: 400 });
-    }
-
+  if (event === "invoice.payment_failed") {
+    const code = subscriptionCode(payload);
+    if (!code) return NextResponse.json({ error: "Missing subscription code", code: "INVALID_PAYLOAD" }, { status: 400 });
     try {
-      const status = event === "invoice.payment_failed" ? "payment_failed" : "pending";
-
-      // Update invoice if it exists
-      const invoice = await prisma.invoice.findUnique({
-        where: { reference },
-        select: { id: true, userId: true },
-      });
-
-      if (invoice) {
-        await prisma.invoice.update({
-          where: { id: invoice.id },
-          data: { status },
+      const failedSubscription = await handleInvoicePaymentFailed(code);
+      if (failedSubscription) {
+        const recipient = await prisma.user.findUnique({
+          where: { id: failedSubscription.userId },
+          select: { email: true, name: true },
         });
+        if (recipient) {
+          const managementLink = await getPaystackSubscriptionManagementLink(code).catch(() => null);
+          void sendPaymentFailedEmail(recipient, {
+            plan: failedSubscription.plan,
+            portalUrl: managementLink?.url ?? null,
+          }).catch(() => {
+            console.error("[Paystack webhook] Failed-payment email was not sent.\n");
+          });
+        }
       }
-
-      return NextResponse.json({ received: true, processed: true, event }, { status: 200 });
+      return NextResponse.json({ received: true, reconciled: Boolean(failedSubscription), event }, { status: 200 });
     } catch (error) {
-      console.error("[Paystack webhook] Invoice status update failed.\n");
-      return NextResponse.json({ error: "Invoice update failed", code: "PROCESSING_FAILED" }, { status: 500 });
+      console.error("[Paystack webhook] Failed recurring invoice reconciliation.\n");
+      return NextResponse.json({ error: "Invoice reconciliation failed", code: "PROCESSING_FAILED" }, { status: 500 });
     }
   }
 
@@ -243,30 +186,41 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const attempt = await prisma.paymentAttempt.findUnique({
+      where: { reference },
+      select: { provider: true },
+    });
+    const code = subscriptionCode(payload);
+    if (!attempt && !code) {
+      return NextResponse.json({ received: true, ignored: true, reason: "No local checkout or subscription matched the charge." }, { status: 200 });
+    }
+
+    if (!attempt && code) {
+      const renewal = await settlePaystackRecurringPayment(reference, code);
+      if (!renewal.alreadyProcessed) {
+        const recipient = await prisma.user.findUnique({
+          where: { id: renewal.userId },
+          select: { email: true, name: true },
+        });
+        if (recipient) {
+          void sendUpgradeReceiptEmail(recipient, renewal.plan, "paystack").catch(() => {
+            console.error("[Paystack webhook] Renewal receipt email was not sent.\n");
+          });
+        }
+      }
+      return NextResponse.json({ received: true, verified: true, renewal: true, alreadyProcessed: renewal.alreadyProcessed }, { status: 200 });
+    }
+
+    if (!attempt) {
+      return NextResponse.json({ received: true, ignored: true, reason: "No local checkout or subscription matched the charge." }, { status: 200 });
+    }
+
+    if (attempt.provider !== "paystack") {
+      return NextResponse.json({ received: true, ignored: true, reason: "Payment reference belongs to a different provider." }, { status: 200 });
+    }
+
     const settlement = await settlePaystackPayment(reference);
     if (!settlement.alreadyVerified) {
-      // Create invoice record
-      try {
-        const now = new Date();
-        const periodEnd = new Date(now);
-        periodEnd.setMonth(periodEnd.getMonth() + (settlement.interval === "annual" ? 12 : 1));
-
-        await createInvoice({
-          userId: settlement.userId,
-          reference,
-          plan: settlement.plan as "pro" | "team",
-          interval: settlement.interval as "monthly" | "annual",
-          amount: settlement.amount,
-          currency: settlement.currency,
-          periodStart: now,
-          periodEnd,
-          taxRate: undefined, // Tax calculation can be added later
-        });
-      } catch (invoiceError) {
-        console.error("[Paystack webhook] Invoice creation failed.\n");
-        // Don't fail the webhook on invoice error; payment is already settled
-      }
-
       const recipient = await prisma.user.findUnique({
         where: { id: settlement.userId },
         select: { email: true, name: true },
@@ -292,4 +246,25 @@ export async function POST(request: NextRequest) {
     console.error("[Paystack webhook] Unexpected processing failure.\n");
     return NextResponse.json({ error: "Webhook processing failed", code: "PROCESSING_FAILED" }, { status: 500 });
   }
+    });
+  } catch (error) {
+    console.error("[Paystack webhook] Could not claim event in the durable ledger", {
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return NextResponse.json(
+      { error: "Webhook event could not be safely claimed. Provider retry is required.", code: "LEDGER_UNAVAILABLE" },
+      { status: 503, headers: { "Retry-After": "10" } },
+    );
+  }
+
+  if (execution.kind === "duplicate") {
+    return NextResponse.json({ received: true, deduplicated: true }, { status: 200 });
+  }
+  if (execution.kind === "in_progress" || execution.kind === "lease_lost") {
+    return NextResponse.json(
+      { error: "Webhook event is still being processed; provider retry is required.", code: "EVENT_IN_PROGRESS" },
+      { status: 503, headers: { "Retry-After": "10" } },
+    );
+  }
+  return execution.response;
 }

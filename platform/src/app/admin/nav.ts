@@ -19,7 +19,7 @@ import {
 export const ADMIN_NAV = [
   { href: "/admin", label: "Overview", icon: ChartBar },
   { href: "/admin/owner", label: "Owner Cockpit", icon: Crown },
-  { href: "/admin/health-scan", label: "Full Body Scan", icon: Heartbeat },
+  { href: "/admin/health-scan", label: "Health Checks", icon: Heartbeat },
   { href: "/admin/support", label: "Support Tickets", icon: Lifebuoy },
   { href: "/admin/users", label: "Users", icon: UsersThree },
   { href: "/admin/skills", label: "Skills", icon: Lightning },
@@ -31,7 +31,7 @@ export const ADMIN_NAV = [
   { href: "/admin/changelog", label: "Changelog", icon: FileText },
   { href: "/admin/decisions", label: "Decisions", icon: Scales },
   { href: "/admin/audit-log", label: "Audit Log", icon: ShieldCheck },
-  { href: "/admin/security", label: "Security & WebGPU", icon: Flask },
+  { href: "/admin/security", label: "Security", icon: Flask },
   { href: "/admin/waitlist", label: "Waitlist", icon: UserList },
 ] as const;
 

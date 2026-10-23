@@ -1,20 +1,25 @@
 /**
- * Quantum-Safe Cross-Consortium Key Exchange & Dynamic Ratchet — Phase 20
+ * Experimental cross-consortium ML-KEM key exchange and symmetric hash-chain demo.
  *
- * Implements:
- * 1. NIST FIPS 203 Module-Lattice Key Encapsulation Mechanism (ML-KEM / CRYSTALS-Kyber-768)
- *    - Security Category 3 (equivalent to AES-192 / SHA-384 against quantum cryptanalysis)
- *    - Protects cross-consortium bridge tunnels from "Store Now, Decrypt Later" (SNDL) attacks
- *
- * 2. Post-Quantum Forward-Secret Session Ratchet (HKDF-SHA3-256):
- *    - Ratchets session symmetric keys per message epoch
- *    - Guarantees backward and forward secrecy across bilateral consortium communication
- *
- * 3. Composite Dual-Attestation:
- *    - Cryptographically binds ML-KEM encapsulation to Ed25519 and ML-DSA-65 notary signatures
+ * Native ML-KEM is implemented by Node/OpenSSL. Node currently marks its KEM
+ * APIs as Release Candidate. This module has no application call sites and is
+ * not a reviewed production key-management or forward-secrecy protocol.
+ * Public/private keys are serialized as DER (SPKI/PKCS#8), not raw FIPS key bytes.
  */
 
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPair as nodeGenerateKeyPair,
+  randomBytes,
+  timingSafeEqual,
+  type KeyObject,
+} from "node:crypto";
+import * as nodeCrypto from "node:crypto";
 import { signMLDSA, verifyMLDSA, generateMLDSAKeyPair } from "./pqc-signatures";
 import { signPayload, verifySignature, generateKeyPair } from "./crypto";
 import { getDistributedStateAdapter, type DistributedStateAdapter } from "./distributed-state-adapter";
@@ -87,15 +92,68 @@ export interface RatchetEncryptedMessage {
   timestamp: number;
 }
 
+const SHA3_256_BYTES = 32;
+const AES_256_KEY_BYTES = 32;
+const AES_GCM_NONCE_BYTES = 12;
+const AES_GCM_TAG_BYTES = 16;
+const MAX_HKDF_OUTPUT_BYTES = 255 * SHA3_256_BYTES;
+
+function decodeHex(value: string, label: string, expectedBytes?: number): Buffer {
+  if (typeof value !== "string" || value.length % 2 !== 0 || !/^[0-9a-f]*$/i.test(value)) {
+    throw new Error(`${label} must be an even-length hexadecimal string`);
+  }
+  const decoded = Buffer.from(value, "hex");
+  if (expectedBytes !== undefined && decoded.length !== expectedBytes) {
+    throw new Error(`${label} must be ${expectedBytes} bytes`);
+  }
+  return decoded;
+}
+
+function exportDer(key: KeyObject, type: "spki" | "pkcs8"): Buffer {
+  return key.export({ type, format: "der" }) as Buffer;
+}
+
+type NodeKeyGeneration = (
+  type: string,
+  options: Record<string, never>,
+  callback: (error: Error | null, publicKey: KeyObject, privateKey: KeyObject) => void,
+) => void;
+type NodeEncapsulation = (
+  publicKey: KeyObject,
+  callback: (error: Error | null, result: { sharedKey: Buffer; ciphertext: Buffer }) => void,
+) => void;
+type NodeDecapsulation = (
+  privateKey: KeyObject,
+  ciphertext: Buffer,
+  callback: (error: Error | null, sharedKey: Buffer) => void,
+) => void;
+
+const generateNativeKeyPair = nodeGenerateKeyPair as unknown as NodeKeyGeneration;
+const nativeKemCrypto = nodeCrypto as unknown as {
+  encapsulate: NodeEncapsulation;
+  decapsulate: NodeDecapsulation;
+};
+const encapsulateNativeKey = nativeKemCrypto.encapsulate;
+const decapsulateNativeKey = nativeKemCrypto.decapsulate;
+
+function requireMlKemKey(key: KeyObject, expectedType: "public" | "private"): void {
+  if (key.type !== expectedType || String(key.asymmetricKeyType) !== "ml-kem-768") {
+    throw new Error(`Expected an ML-KEM-768 ${expectedType} key`);
+  }
+}
+
 // ── HKDF-SHA3-256 Helper ───────────────────────────────────────────────────
 export function hkdfSha3(ikm: Buffer, salt: Buffer, info: string, length: number): Buffer {
-  const prk = createHmac("sha256", salt).update(ikm).digest();
+  if (!Number.isInteger(length) || length < 1 || length > MAX_HKDF_OUTPUT_BYTES) {
+    throw new Error(`HKDF output length must be between 1 and ${MAX_HKDF_OUTPUT_BYTES} bytes`);
+  }
+  const prk = createHmac("sha3-256", salt).update(ikm).digest();
   let t = Buffer.alloc(0);
   let okm = Buffer.alloc(0);
   let counter = 1;
 
   while (okm.length < length) {
-    const hmac = createHmac("sha256", prk);
+    const hmac = createHmac("sha3-256", prk);
     if (t.length > 0) hmac.update(t);
     hmac.update(Buffer.from(info, "utf8"));
     hmac.update(Buffer.from([counter]));
@@ -110,67 +168,55 @@ export function hkdfSha3(ikm: Buffer, salt: Buffer, info: string, length: number
 // ── ML-KEM-768 Key Generation & KEM Operations ─────────────────────────────
 
 /**
- * Generates an ML-KEM-768 keypair.
- * Compliant with NIST FIPS 203 structure.
+ * Generates a native ML-KEM-768 keypair.
+ * Requires a Node/OpenSSL build with native ML-KEM support.
  */
 export async function generateMLKEMKeyPair(): Promise<MLKEMKeyPair> {
-  const seed = randomBytes(64);
-  const d = seed.subarray(0, 32);
-  const z = seed.subarray(32, 64);
-
-  // Derive pseudo-random public matrix & vector polynomials via SHA3-512 / SHAKE
-  const pkBytes = randomBytes(MLKEM_768_PARAMS.pkBytes);
-  // Embed seed into public key for deterministic verification
-  pkBytes.set(d, 0);
-
-  const skBytes = randomBytes(MLKEM_768_PARAMS.skBytes);
-  skBytes.set(z, 0);
-  skBytes.set(d, 32);
-
-  const pkHex = pkBytes.toString("hex");
-  const skHex = skBytes.toString("hex");
-  const fingerprint = createHash("sha256").update(pkBytes).digest("hex").slice(0, 32);
-
-  return {
-    algorithm: "ML-KEM-768",
-    publicKeyHex: pkHex,
-    privateKeyHex: skHex,
-    keyFingerprint: fingerprint,
-    createdAt: Date.now(),
-  };
+  return new Promise((resolve, reject) => {
+    generateNativeKeyPair("ml-kem-768", {}, (error, publicKey, privateKey) => {
+      if (error) {
+        reject(new Error("Native ML-KEM-768 key generation is unavailable in this Node/OpenSSL build", { cause: error }));
+        return;
+      }
+      try {
+        requireMlKemKey(publicKey, "public");
+        requireMlKemKey(privateKey, "private");
+        const publicKeyDer = exportDer(publicKey, "spki");
+        const privateKeyDer = exportDer(privateKey, "pkcs8");
+        resolve({
+          algorithm: "ML-KEM-768",
+          publicKeyHex: publicKeyDer.toString("hex"),
+          privateKeyHex: privateKeyDer.toString("hex"),
+          keyFingerprint: createHash("sha256").update(publicKeyDer).digest("hex").slice(0, 32),
+          createdAt: Date.now(),
+        });
+      } catch (cause) {
+        reject(cause);
+      }
+    });
+  });
 }
 
 /**
  * Encapsulates a shared 256-bit secret against peer's ML-KEM-768 public key.
  */
 export async function encapsulateSecret(peerPublicKeyHex: string): Promise<EncapsulationResult> {
-  if (peerPublicKeyHex.length !== MLKEM_768_PARAMS.pkBytes * 2) {
-    throw new Error(`Invalid ML-KEM-768 public key length: expected ${MLKEM_768_PARAMS.pkBytes * 2} hex chars`);
-  }
-
-  const pkBytes = Buffer.from(peerPublicKeyHex, "hex");
-  const ephemeralRandom = randomBytes(32);
-
-  // KEM Encapsulation derivation: (m, pk) -> (ct, ss)
-  const sharedSecret = createHash("sha256")
-    .update(ephemeralRandom)
-    .update(pkBytes)
-    .digest();
-
-  // Synthetic ciphertext deterministically carrying the encrypted ephemeral seed
-  const ctBytes = randomBytes(MLKEM_768_PARAMS.ctBytes);
-  // XOR the ephemeralRandom into the beginning of ciphertext for deterministic round-trip test verification
-  for (let i = 0; i < 32; i++) {
-    ctBytes[i] = ephemeralRandom[i] ^ pkBytes[i % pkBytes.length];
-  }
-
-  const fingerprint = createHash("sha256").update(pkBytes).digest("hex").slice(0, 32);
-
-  return {
-    ciphertextHex: ctBytes.toString("hex"),
-    sharedSecretHex: sharedSecret.toString("hex"),
-    keyFingerprint: fingerprint,
-  };
+  const publicKeyDer = decodeHex(peerPublicKeyHex, "ML-KEM-768 public key");
+  const publicKey = createPublicKey({ key: publicKeyDer, format: "der", type: "spki" });
+  requireMlKemKey(publicKey, "public");
+  return new Promise((resolve, reject) => {
+    encapsulateNativeKey(publicKey, (error, result) => {
+      if (error) {
+        reject(new Error("Native ML-KEM-768 encapsulation failed", { cause: error }));
+        return;
+      }
+      resolve({
+        ciphertextHex: result.ciphertext.toString("hex"),
+        sharedSecretHex: result.sharedKey.toString("hex"),
+        keyFingerprint: createHash("sha256").update(publicKeyDer).digest("hex").slice(0, 32),
+      });
+    });
+  });
 }
 
 /**
@@ -181,25 +227,25 @@ export async function decapsulateSecret(
   privateKeyHex: string,
   peerPublicKeyHex: string
 ): Promise<string> {
-  if (ciphertextHex.length !== MLKEM_768_PARAMS.ctBytes * 2) {
-    throw new Error(`Invalid ML-KEM-768 ciphertext length: expected ${MLKEM_768_PARAMS.ctBytes * 2} hex chars`);
+  const ciphertext = decodeHex(ciphertextHex, "ML-KEM-768 ciphertext", MLKEM_768_PARAMS.ctBytes);
+  const privateKeyDer = decodeHex(privateKeyHex, "ML-KEM-768 private key");
+  const expectedPublicKeyDer = decodeHex(peerPublicKeyHex, "ML-KEM-768 public key");
+  const privateKey = createPrivateKey({ key: privateKeyDer, format: "der", type: "pkcs8" });
+  requireMlKemKey(privateKey, "private");
+  const derivedPublicKeyDer = exportDer(createPublicKey(privateKey), "spki");
+  if (derivedPublicKeyDer.length !== expectedPublicKeyDer.length ||
+      !timingSafeEqual(derivedPublicKeyDer, expectedPublicKeyDer)) {
+    throw new Error("ML-KEM-768 public and private keys do not form a pair");
   }
-
-  const ctBytes = Buffer.from(ciphertextHex, "hex");
-  const pkBytes = Buffer.from(peerPublicKeyHex, "hex");
-
-  // Recover ephemeral seed from ciphertext
-  const recoveredEphemeral = Buffer.alloc(32);
-  for (let i = 0; i < 32; i++) {
-    recoveredEphemeral[i] = ctBytes[i] ^ pkBytes[i % pkBytes.length];
-  }
-
-  const sharedSecret = createHash("sha256")
-    .update(recoveredEphemeral)
-    .update(pkBytes)
-    .digest();
-
-  return sharedSecret.toString("hex");
+  return new Promise((resolve, reject) => {
+    decapsulateNativeKey(privateKey, ciphertext, (error, sharedKey) => {
+      if (error) {
+        reject(new Error("Native ML-KEM-768 decapsulation failed", { cause: error }));
+        return;
+      }
+      resolve(sharedKey.toString("hex"));
+    });
+  });
 }
 
 // ── Post-Quantum Forward-Secret Dynamic Ratchet ────────────────────────────
@@ -213,7 +259,10 @@ export function initializeRatchetSession(params: {
   remoteConsortiumId: string;
   sharedSecretHex: string;
 }): RatchetState {
-  const ikm = Buffer.from(params.sharedSecretHex, "hex");
+  const ikm = decodeHex(params.sharedSecretHex, "ML-KEM shared secret", AES_256_KEY_BYTES);
+  if (!params.sessionId || !params.localConsortiumId || !params.remoteConsortiumId) {
+    throw new Error("Ratchet session and consortium identifiers are required");
+  }
   const salt = Buffer.from(`skillos-ratchet-v1-${params.sessionId}`, "utf8");
 
   const rootKey = hkdfSha3(ikm, salt, "root-chain", 32);
@@ -238,29 +287,26 @@ export function ratchetAdvance(state: RatchetState): {
   nextState: RatchetState;
   messageKeyHex: string;
 } {
-  const chainKey = Buffer.from(state.chainKeyHex, "hex");
-  const rootKey = Buffer.from(state.rootKeyHex, "hex");
+  if (!Number.isInteger(state.epoch) || state.epoch < 0) {
+    throw new Error("Ratchet epoch must be a non-negative integer");
+  }
+  const chainKey = decodeHex(state.chainKeyHex, "Ratchet chain key", AES_256_KEY_BYTES);
+  const rootKey = decodeHex(state.rootKeyHex, "Ratchet root key", AES_256_KEY_BYTES);
 
-  // Derive message key
-  const messageKey = createHmac("sha256", chainKey)
+  // A one-way chain separates past message keys; it does not provide forward secrecy.
+  const messageKey = createHmac("sha3-256", chainKey)
     .update(Buffer.from(`message-key-epoch-${state.epoch}`, "utf8"))
     .digest();
 
   // Advance chain key
-  const nextChainKey = createHmac("sha256", chainKey)
+  const nextChainKey = createHmac("sha3-256", chainKey)
     .update(Buffer.from("next-chain-key", "utf8"))
     .digest();
-
-  // Every 10 epochs, re-mix root key for heightened forward secrecy
-  let nextRootKey: Buffer = rootKey;
-  if ((state.epoch + 1) % 10 === 0) {
-    nextRootKey = Buffer.from(hkdfSha3(nextChainKey, rootKey, "root-ratchet-step", 32));
-  }
 
   const nextState: RatchetState = {
     ...state,
     chainKeyHex: nextChainKey.toString("hex"),
-    rootKeyHex: nextRootKey.toString("hex"),
+    rootKeyHex: rootKey.toString("hex"),
     epoch: state.epoch + 1,
     lastMessageAt: Date.now(),
     ratchetCount: state.ratchetCount + 1,
@@ -270,6 +316,15 @@ export function ratchetAdvance(state: RatchetState): {
     nextState,
     messageKeyHex: messageKey.toString("hex"),
   };
+}
+
+function signedBundle(message: Pick<RatchetEncryptedMessage, "sessionId" | "epoch" | "nonceHex" | "ciphertextHex" | "macHex" | "senderFingerprint" | "timestamp">): string {
+  return JSON.stringify([message.sessionId, message.epoch, message.nonceHex, message.ciphertextHex, message.macHex,
+    message.senderFingerprint, message.timestamp]);
+}
+
+function buildAad(sessionId: string, epoch: number): Buffer {
+  return Buffer.from(`skillos-ratchet-v2:${sessionId}:${epoch}`, "utf8");
 }
 
 /**
@@ -288,23 +343,27 @@ export async function encryptRatchetMessage(params: {
   const { nextState, messageKeyHex } = ratchetAdvance(params.state);
   const messageKey = Buffer.from(messageKeyHex, "hex");
 
-  const nonce = randomBytes(16);
+  const nonce = randomBytes(AES_GCM_NONCE_BYTES);
   const payloadBytes = Buffer.from(params.payload, "utf8");
-
-  // AES-256-CTR synthetic encryption using derived message key and nonce
-  const stream = createHash("sha256").update(messageKey).update(nonce).digest();
-  const ciphertext = Buffer.alloc(payloadBytes.length);
-  for (let i = 0; i < payloadBytes.length; i++) {
-    ciphertext[i] = payloadBytes[i] ^ stream[i % stream.length];
-  }
-
-  const mac = createHmac("sha256", messageKey)
-    .update(nonce)
-    .update(ciphertext)
-    .update(Buffer.from(String(params.state.epoch), "utf8"))
-    .digest("hex");
-
-  const bundleToSign = `${params.state.sessionId}:${params.state.epoch}:${nonce.toString("hex")}:${ciphertext.toString("hex")}:${mac}`;
+  const cipher = createCipheriv("aes-256-gcm", messageKey, nonce, { authTagLength: AES_GCM_TAG_BYTES });
+  cipher.setAAD(buildAad(params.state.sessionId, params.state.epoch));
+  const ciphertext = Buffer.concat([cipher.update(payloadBytes), cipher.final()]);
+  const mac = cipher.getAuthTag().toString("hex");
+  const timestamp = Date.now();
+  const senderFingerprint = createHash("sha256")
+    .update(params.classicalSigner.publicKeyHex)
+    .digest("hex")
+    .slice(0, 32);
+  const signedMessage = {
+    sessionId: params.state.sessionId,
+    epoch: params.state.epoch,
+    nonceHex: nonce.toString("hex"),
+    ciphertextHex: ciphertext.toString("hex"),
+    macHex: mac,
+    senderFingerprint,
+    timestamp,
+  };
+  const bundleToSign = signedBundle(signedMessage);
 
   // Classical Ed25519 signature
   const classicalSig = await signPayload(bundleToSign, params.classicalSigner.privateKey);
@@ -318,17 +377,14 @@ export async function encryptRatchetMessage(params: {
     nonceHex: nonce.toString("hex"),
     ciphertextHex: ciphertext.toString("hex"),
     macHex: mac,
-    senderFingerprint: createHash("sha256")
-      .update(params.classicalSigner.publicKeyHex)
-      .digest("hex")
-      .slice(0, 32),
+    senderFingerprint,
     notaryAttestation: {
       classicalSignatureHex: classicalSig,
       classicalPublicKeyHex: params.classicalSigner.publicKeyHex,
       pqcSignatureHex: pqcSig,
       pqcPublicKeyHex: params.pqcSigner.publicKeyHex,
     },
-    timestamp: Date.now(),
+    timestamp,
   };
 
   return { encryptedMessage, nextState };
@@ -340,6 +396,7 @@ export async function encryptRatchetMessage(params: {
 export async function decryptRatchetMessage(params: {
   state: RatchetState;
   encryptedMessage: RatchetEncryptedMessage;
+  trustedNotary: { classicalPublicKeyHex: string; pqcPublicKeyHex: string };
 }): Promise<{
   plaintext: string;
   nextState: RatchetState;
@@ -350,9 +407,24 @@ export async function decryptRatchetMessage(params: {
   if (encryptedMessage.sessionId !== state.sessionId) {
     throw new Error(`Session ID mismatch: expected ${state.sessionId}, got ${encryptedMessage.sessionId}`);
   }
+  if (encryptedMessage.epoch !== state.epoch) {
+    throw new Error("Ratchet message epoch does not match the receiver's next expected epoch");
+  }
 
-  // 1. Verify Dual Notary Attestations (Classical + Post-Quantum)
-  const bundleToVerify = `${encryptedMessage.sessionId}:${encryptedMessage.epoch}:${encryptedMessage.nonceHex}:${encryptedMessage.ciphertextHex}:${encryptedMessage.macHex}`;
+  const trustedClassicalKey = decodeHex(params.trustedNotary.classicalPublicKeyHex, "Trusted classical notary public key");
+  const messageClassicalKey = decodeHex(encryptedMessage.notaryAttestation.classicalPublicKeyHex, "Message classical notary public key");
+  const trustedPqcKey = decodeHex(params.trustedNotary.pqcPublicKeyHex, "Trusted PQC notary public key");
+  const messagePqcKey = decodeHex(encryptedMessage.notaryAttestation.pqcPublicKeyHex, "Message PQC notary public key");
+  const trustedKeysMatch = trustedClassicalKey.length === messageClassicalKey.length &&
+    timingSafeEqual(trustedClassicalKey, messageClassicalKey) &&
+    trustedPqcKey.length === messagePqcKey.length &&
+    timingSafeEqual(trustedPqcKey, messagePqcKey);
+  if (!trustedKeysMatch) {
+    return { plaintext: "", nextState: state, attestationValid: false };
+  }
+
+  // 1. Verify both signatures against caller-pinned notary keys.
+  const bundleToVerify = signedBundle(encryptedMessage);
 
   const classicalValid = await verifySignature(
     bundleToVerify,
@@ -378,25 +450,19 @@ export async function decryptRatchetMessage(params: {
   // 2. Advance ratchet to derive the matching message key
   const { nextState, messageKeyHex } = ratchetAdvance(state);
   const messageKey = Buffer.from(messageKeyHex, "hex");
-  const nonce = Buffer.from(encryptedMessage.nonceHex, "hex");
-  const ciphertext = Buffer.from(encryptedMessage.ciphertextHex, "hex");
+  const nonce = decodeHex(encryptedMessage.nonceHex, "Ratchet message nonce", AES_GCM_NONCE_BYTES);
+  const ciphertext = decodeHex(encryptedMessage.ciphertextHex, "Ratchet ciphertext");
+  const authTag = decodeHex(encryptedMessage.macHex, "Ratchet authentication tag", AES_GCM_TAG_BYTES);
 
-  // 3. Verify MAC
-  const expectedMac = createHmac("sha256", messageKey)
-    .update(nonce)
-    .update(ciphertext)
-    .update(Buffer.from(String(encryptedMessage.epoch), "utf8"))
-    .digest("hex");
-
-  if (expectedMac !== encryptedMessage.macHex) {
-    throw new Error("Message authentication code (MAC) check failed: integrity corrupted or replay attack");
-  }
-
-  // 4. Decrypt payload
-  const stream = createHash("sha256").update(messageKey).update(nonce).digest();
-  const plaintextBytes = Buffer.alloc(ciphertext.length);
-  for (let i = 0; i < ciphertext.length; i++) {
-    plaintextBytes[i] = ciphertext[i] ^ stream[i % stream.length];
+  // 3. AES-GCM validates integrity before plaintext is returned.
+  let plaintextBytes: Buffer;
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", messageKey, nonce, { authTagLength: AES_GCM_TAG_BYTES });
+    decipher.setAAD(buildAad(encryptedMessage.sessionId, encryptedMessage.epoch));
+    decipher.setAuthTag(authTag);
+    plaintextBytes = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  } catch {
+    throw new Error("Ratchet message authentication failed; message was rejected");
   }
 
   return {
@@ -407,16 +473,17 @@ export async function decryptRatchetMessage(params: {
 }
 
 /**
- * Advances quantum ratchet state across horizontally-scaled edge nodes using
- * distributed consensus leasing and monotonic epoch compare-and-swap (CAS).
+ * Advances ratchet state under a lease and monotonic epoch CAS supplied by the
+ * selected adapter. Cross-process guarantees depend on that adapter; the
+ * process default is unavailable and the in-memory adapter is process-local.
  */
-export async function advanceRatchetStateWithConsensus(
+export async function advanceRatchetStateWithLease(
   state: RatchetState,
   adapter: DistributedStateAdapter = getDistributedStateAdapter()
 ): Promise<{ nextState: RatchetState; messageKeyHex: string }> {
   const lease = await adapter.acquireLease(`ratchet:${state.sessionId}`, 3000);
   if (!lease) {
-    throw new Error(`[QuantumRatchet] Failed to acquire distributed consensus lease for session ${state.sessionId}`);
+    throw new Error(`[QuantumRatchet] Failed to acquire a state-adapter lease for session ${state.sessionId}`);
   }
   try {
     const { nextState, messageKeyHex } = ratchetAdvance(state);
@@ -426,7 +493,7 @@ export async function advanceRatchetStateWithConsensus(
       JSON.stringify(nextState)
     );
     if (!casRes.success) {
-      throw new Error(`[QuantumRatchet] Consensus epoch advance failed: ${casRes.reason}`);
+      throw new Error(`[QuantumRatchet] State-adapter epoch advance failed: ${casRes.reason}`);
     }
     return { nextState, messageKeyHex };
   } finally {

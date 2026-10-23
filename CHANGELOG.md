@@ -8,28 +8,34 @@
 
 Format: newest entries at the top.
 
+## [Unreleased] — 2026-10-22 · Security claim corrections
+
+- **Enclave attestation claim corrected** — Removed software-generated documents that were labelled as hardware attestations and could be accepted without provider certificate-chain or signature verification. `/api/agent-passport/attestation/enclave` now returns an explicit unavailable response until a real provider verifier is configured.
+- **Model provenance claim corrected** — Removed seeded third-party model certificates and self-certification based on a public digest. `/api/agent-passport/provenance/model` now returns an explicit unavailable response until independently sourced manifests and a verifiable signing path exist.
+- **ABAC and kill-switch claims corrected** — Disabled caller-asserted ABAC results and process-local emergency controls as authorization boundaries. Their APIs return unavailable until trusted identity, durable shared state, and downstream enforcement are implemented.
+- **Support claims corrected** — Removed the unsupported 99.9% SLA, dedicated support and runner promises, fixed MCP tool-count copy, and clarified that skill validation checks structure rather than guaranteeing model behavior.
+
 ## [Unreleased] — 2026-10-21 · Health diagnostics and navigation update access
 
 - **Degraded-service reasons** — The health endpoint now identifies database, registry, Redis, and MCP runtime causes in its response; the status banner names known affected services while retaining a generic fallback. Public checks continue to expose only core dependency reasons.
 - **Navigation update badges** — Badge activation now stops parent navigation, supports keyboard activation, and opens its update dialog in a portal with focus management. Mark-as-read continues to persist through the existing authenticated endpoint.
-
 ## [Unreleased] — 2026-10-21 · MCP trust listing and update-event schema foundation
 
 - **mcprush assessment badge** — Added the publisher-hosted dynamic SkillOS MCP badge to the canonical root README and the MCP integration guide. The guide links to the mcprush listing and explains that its assessment does not certify the full SkillOS platform. The SVG returned HTTP 200 during implementation; production deployment and in-browser rendering remain unverified.
 - **Update-event storage foundation** — Added `UpdateEvent` and `UserUpdateState` with audience, event kind, source, publication/expiry metadata, uniqueness, and indexes. The additive migration was applied to Docker Postgres and the temporary Neon branch. Existing update endpoints still use their current source records; event-backed delivery is not implemented by this schema change alone.
 
-## [v7.6.0] — 2026-10-13 · Decentralized Trustee Directory & Enterprise Governance Expansion Phases 6–10
+## [v7.6.0] — 2026-10-13 · Trustee directory and governance components (production limits noted)
 
 ### The Decision Revisit: Decentralized Quorum Trustee Key Distribution (DID / X.509 PKI)
 - **Decentralized Trustee Resolution (`trustee-directory.ts` & `/api/agent-passport/quorum/trustees`)** — Replaced static trustee keys with a dynamic W3C Decentralized Identifier resolution plane supporting `did:key`, `did:web`, and sovereign `did:skillos` trustees with multi-tenant scoping and dynamic enrollment.
 - **Dynamic Quorum Integration (`quorum.ts` & `/api/agent-passport/quorum`)** — Upgraded the threshold approval engine to resolve trustee public keys dynamically from the decentralized trust directory with active expiration enforcement.
 
-### Enterprise Governance Expansion (Phases 6–10)
-- **Phase 6: Confidential Hardware Enclave Attestation (`tee-attestation.ts` & `/api/agent-passport/attestation/enclave`)** — Remote hardware attestation validating AWS Nitro, Intel SGX, and GCP Confidential Space PCR0 measurements and binding ephemeral agent public keys to hardware measurements.
-- **Phase 7: Real-Time Merkle Streaming Ledger (`ledger-stream.ts` & `/api/agent-passport/ledger/stream`)** — Server-Sent Events (SSE) cryptographic audit stream broadcasting execution receipts and cumulative chaining SHA-256 hashes for enterprise SIEM pipelines (Splunk, Datadog, Elastic).
-- **Phase 8: Multi-Tenant Zero-Trust ABAC & SPIFFE Federation (`abac-engine.ts` & `/api/agent-passport/abac`)** — Contextual Attribute-Based Access Control evaluating runtime environmental postures (SPIFFE service identities, time windows, high MFA assurance, and quarantined device postures).
-- **Phase 9: Cryptographic Emergency Circuit-Breaker ("Kill Switch") (`kill-switch.ts` & `/api/agent-passport/kill-switch`)** — Sub-50ms execution freeze engine allowing authorized security directors with emergency keys to halt critical capabilities, compromised agents, or entire tenant namespaces.
-- **Phase 10: Sovereign Model Weight Provenance (`model-provenance.ts` & `/api/agent-passport/provenance/model`)** — Provenance verification engine auditing model checkpoint digests (SHA-256 tensor weights), training dataset manifests, and output watermarking lineage.
+### Governance components and verified limits
+- **Phase 6 status correction: Confidential Hardware Enclave Attestation** — The former implementation generated a platform-local digest and did not verify provider certificate chains or hardware signatures. It was not remote hardware attestation; the endpoint is now disabled until a provider-backed verifier is implemented.
+- **Phase 7 status correction: ledger event stream (`ledger-stream.ts` & `/api/agent-passport/ledger/stream`)** — The route streams process-local in-memory events over SSE. Events are not durable, cross-instance, or connected to an enterprise SIEM; it is not a complete audit pipeline.
+- **Phase 8 status correction: ABAC evaluation (`abac-engine.ts` & `/api/agent-passport/abac`)** — The former route evaluated static rules against caller-supplied context. It did not validate SPIFFE credentials or enforce policy on downstream operations; the route is now unavailable until trusted identity and enforcement are integrated.
+- **Phase 9 status correction: kill switch (`kill-switch.ts` & `/api/agent-passport/kill-switch`)** — The former implementation held orders in process memory and did not persist or propagate them across serverless instances. The API now returns unavailable until durable shared storage and independently verified trustee signatures are integrated. No reproducible evidence supports the former latency claim.
+- **Phase 10 status correction: model provenance (`model-provenance.ts` & `/api/agent-passport/provenance/model`)** — The former registry contained unsupported third-party certificate claims and self-generated digests, not independent model-weight or training-lineage verification. The endpoint is now disabled pending trusted evidence and durable verification.
 
 ---
 

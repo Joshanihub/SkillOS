@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CheckCircle, XCircle, ArrowClockwise, ShieldCheck } from "@phosphor-icons/react";
+import { CheckCircle, XCircle, ArrowClockwise, ShieldCheck, WarningCircle } from "@phosphor-icons/react";
 
 export function ConnectorCredentialForm({
   slug,
@@ -20,7 +20,7 @@ export function ConnectorCredentialForm({
     initialConnected ? "A credential is stored and encrypted." : ""
   );
   const [testResult, setTestResult] = useState<{
-    success?: boolean;
+    state: "provider_verified" | "format_validated" | "failed";
     message?: string;
     testedAt?: string;
   } | null>(null);
@@ -73,6 +73,7 @@ export function ConnectorCredentialForm({
       const res = await fetch(`/api/connectors/${slug}/test`, { method: "POST" });
       const data = (await res.json()) as {
         success?: boolean;
+        verificationLevel?: "provider_verified" | "format_validated";
         message?: string;
         testedAt?: string;
         error?: string;
@@ -80,24 +81,47 @@ export function ConnectorCredentialForm({
 
       if (!res.ok || !data.success) {
         setTestResult({
-          success: false,
+          state: "failed",
           message: data.error || "Connection test failed.",
         });
       } else {
         setTestResult({
-          success: true,
-          message: data.message || "Connection verified successfully.",
+          state: data.verificationLevel === "provider_verified" ? "provider_verified" : "format_validated",
+          message: data.message || (data.verificationLevel === "provider_verified"
+            ? "Provider credential check succeeded."
+            : "Credential format checked; provider connection was not tested."),
           testedAt: data.testedAt,
         });
       }
     } catch (err) {
       setTestResult({
-        success: false,
+        state: "failed",
         message: err instanceof Error ? err.message : "Connection test timed out.",
       });
     } finally {
       testingRef.current = false;
       setTesting(false);
+    }
+  }
+
+  async function disconnect() {
+    if (pendingRef.current || testingRef.current || !window.confirm("Revoke this connector credential? The encrypted value will remain recorded with a revoked status.")) return;
+    pendingRef.current = true;
+    setPending(true);
+    setStatus("");
+    setTestResult(null);
+    try {
+      const response = await fetch(`/api/connectors/${slug}`, { method: "DELETE" });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? "Unable to revoke connector credential");
+      setConnected(false);
+      setSecret("");
+      setStatus("Credential access revoked. Its encrypted record is retained with a revoked status.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Unable to revoke connector credential");
+    } finally {
+      pendingRef.current = false;
+      setPending(false);
     }
   }
 
@@ -110,7 +134,7 @@ export function ConnectorCredentialForm({
 
       <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)", marginBottom: "var(--space-6)" }}>
         Your {authType === "connection_string" ? "connection string" : "API key"} is encrypted with AES-256-GCM before storage.
-        Automatic connection testing verifies provider connectivity immediately.
+        Saving triggers a test where a provider probe exists. Some connectors receive format validation only; the result identifies which check ran.
       </p>
 
       <label className="label" htmlFor="connector-secret">
@@ -138,17 +162,22 @@ export function ConnectorCredentialForm({
         </button>
 
         {connected && (
-          <button
-            type="button"
-            className="btn btn--secondary"
-            disabled={pending || testing}
-            aria-busy={testing}
-            onClick={() => void runTest()}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-          >
-            <ArrowClockwise size={14} className={testing ? "animate-spin" : ""} />
-            {testing ? "Testing…" : "Test Connection"}
-          </button>
+          <>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={pending || testing}
+              aria-busy={testing}
+              onClick={() => void runTest()}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
+              <ArrowClockwise size={14} className={testing ? "animate-spin" : ""} />
+              {testing ? "Testing…" : "Test Connection"}
+            </button>
+            <button type="button" className="btn btn--ghost" disabled={pending || testing} onClick={() => void disconnect()}>
+              Revoke Credential
+            </button>
+          </>
         )}
       </div>
 
@@ -160,8 +189,8 @@ export function ConnectorCredentialForm({
 
       {testResult && (
         <div
-          role={testResult.success ? "status" : "alert"}
-          aria-live={testResult.success ? "polite" : "assertive"}
+          role={testResult.state === "failed" ? "alert" : "status"}
+          aria-live={testResult.state === "failed" ? "assertive" : "polite"}
           style={{
             marginTop: "var(--space-3)",
             padding: "var(--space-3) var(--space-4)",
@@ -170,13 +199,15 @@ export function ConnectorCredentialForm({
             display: "flex",
             alignItems: "center",
             gap: "var(--space-2)",
-            background: testResult.success ? "rgba(34, 197, 94, 0.1)" : "rgba(239, 68, 68, 0.1)",
-            border: `1px solid ${testResult.success ? "rgba(34, 197, 94, 0.25)" : "rgba(239, 68, 68, 0.25)"}`,
-            color: testResult.success ? "#22c55e" : "#ef4444",
+            background: testResult.state === "provider_verified" ? "rgba(34, 197, 94, 0.1)" : testResult.state === "format_validated" ? "rgba(234, 179, 8, 0.1)" : "rgba(239, 68, 68, 0.1)",
+            border: `1px solid ${testResult.state === "provider_verified" ? "rgba(34, 197, 94, 0.25)" : testResult.state === "format_validated" ? "rgba(234, 179, 8, 0.25)" : "rgba(239, 68, 68, 0.25)"}`,
+            color: testResult.state === "provider_verified" ? "#22c55e" : testResult.state === "format_validated" ? "#a16207" : "#ef4444",
           }}
         >
-          {testResult.success ? (
+          {testResult.state === "provider_verified" ? (
             <CheckCircle size={18} weight="fill" />
+          ) : testResult.state === "format_validated" ? (
+            <WarningCircle size={18} weight="fill" />
           ) : (
             <XCircle size={18} weight="fill" />
           )}

@@ -934,8 +934,8 @@ function ChapterStudio({ onDone }: { onDone: () => void }) {
       />
 
       <Callout type="info">
-        Skills submitted under Apache 2.0 are public by default. Enterprise
-        private skills require a Pro/Enterprise plan and use BSL 1.1.
+        Skill visibility and access depend on the current submission and account configuration.
+        The platform license parameters are pending legal approval; check the component license files before relying on licensing terms.
       </Callout>
 
       <div className={styles.featureGrid} style={{ marginBottom: "var(--space-6)" }}>

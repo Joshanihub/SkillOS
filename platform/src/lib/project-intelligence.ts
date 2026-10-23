@@ -10,10 +10,10 @@ export interface ProjectIntelligenceDecisionSource {
   id: string;
   type: string;
   context: string;
-  aiRecommendation: string;
-  aiConfidence: string;
+  aiRecommendation: string | null;
+  aiConfidence: string | null;
   humanDecision: string;
-  alignedWithAi: boolean;
+  alignedWithAi: boolean | null;
   outcomeRecordedAt: Date | null;
   outcomeAiWasCorrect: boolean | null;
   outcomeHumanWasCorrect: boolean | null;
@@ -86,7 +86,10 @@ export function buildProjectIntelligenceSnapshot(input: ProjectIntelligenceSnaps
     for (const decision of input.decisions) {
       lines.push(`### ${decision.type}`);
       lines.push(`Recorded: ${decision.createdAt.toISOString()}`);
-      lines.push(`AI: ${decision.aiRecommendation} (${decision.aiConfidence}) · Human: ${decision.humanDecision} · ${decision.alignedWithAi ? "aligned" : "override"}.`);
+      const aiRecord = decision.aiRecommendation
+        ? `AI: ${decision.aiRecommendation} (${decision.aiConfidence ?? "confidence not recorded"}) · ${decision.alignedWithAi ? "aligned" : "human decision differed"}`
+        : "No AI recommendation was recorded; no comparison was made";
+      lines.push(`${aiRecord} · Human: ${decision.humanDecision}.`);
       lines.push(`Context: ${truncateForSnapshot(decision.context)}`);
       lines.push(`Outcome: ${formatOutcome(decision)}`);
       lines.push("");

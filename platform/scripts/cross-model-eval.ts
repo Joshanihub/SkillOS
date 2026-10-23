@@ -1,11 +1,9 @@
 /**
  * SkillOS Labs Inc Cross-Model Evaluation Harness (VISION-02)
  *
- * Evaluates SDS-compliant skills across multiple foundation model adapters
- * (Claude/Anthropic, OpenAI, Google Gemini, Mistral) to verify:
- * 1. Portability across platforms declared in frontmatter.platforms
- * 2. Cross-model reasoning consistency and claim agreement
- * 3. Execution calibration under Standard, Ambiguous, and Edge Case scenarios
+ * Runs three live prompts through configured model adapters and reports
+ * descriptive lexical overlap between responses. This does not verify skill
+ * quality, factual accuracy, provider independence, or execution calibration.
  *
  * Constitutional Rule:
  * Never fake a live result. Missing or unavailable providers produce an
@@ -14,11 +12,11 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import matter from "gray-matter";
+import { parseMarkdownFrontmatter } from "../src/lib/markdown-frontmatter";
 import { getModelAdapter, type ModelAdapter } from "../src/lib/adapters/index";
 import { extractClaims } from "../src/lib/reliability/claim-extractor";
-import { evaluateCrossModelAgreement } from "../src/lib/reliability/cross-model-agreement";
-import type { CrossModelAgreementResult } from "../src/lib/reliability/types";
+import { measureResponseOverlap } from "../src/lib/reliability/response-overlap";
+import type { ResponseOverlapResult } from "../src/lib/reliability/types";
 
 export interface ScenarioTest {
   id: "test_1_simple" | "test_2_ambiguous" | "test_3_edge_case";
@@ -39,8 +37,7 @@ export interface ModelExecutionResult {
 export interface ScenarioEvalResult {
   scenario: ScenarioTest;
   modelResults: ModelExecutionResult[];
-  agreement: CrossModelAgreementResult;
-  verdict: "PASS" | "FAIL" | "INCONCLUSIVE";
+  responseOverlap: ResponseOverlapResult;
 }
 
 export interface SkillEvalReport {
@@ -49,10 +46,10 @@ export interface SkillEvalReport {
   version: string;
   tier: number;
   declaredPlatforms: string[];
-  testedProviders: string[];
+  requestedProviders: string[];
   scenarioResults: ScenarioEvalResult[];
-  overallAgreementScore: number;
-  overallVerdict: "PASS" | "FAIL" | "INCONCLUSIVE";
+  measuredScenarioCount: number;
+  overallLexicalOverlapPercent: number | null;
   timestamp: string;
 }
 
@@ -70,7 +67,8 @@ const TIER_DIRS = ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4"];
 
 /**
  * Parses test scenario prompts from Component 13 (Validation Record)
- * or provides calibrated domain fallbacks if prompts are not explicitly isolated.
+ * or provides generic fallback prompts. Those fallback prompts are not
+ * validated for domain coverage or production representativeness.
  */
 export function extractScenarioPrompts(content: string, skillName: string, domain: string): ScenarioTest[] {
   const tests: ScenarioTest[] = [];
@@ -114,7 +112,7 @@ export async function evaluateSkillCrossModel(
   options: CrossModelEvalOptions = {}
 ): Promise<SkillEvalReport> {
   const rawText = await fs.readFile(filePath, "utf-8");
-  const { data, content } = matter(rawText);
+  const { data, content } = parseMarkdownFrontmatter(rawText);
 
   const skillName = String(data.skill_name || path.basename(filePath, ".md"));
   const displayName = String(data.display_name || skillName);
@@ -128,7 +126,7 @@ export async function evaluateSkillCrossModel(
 
   // Map declared platforms or options to standard provider keys
   const targetProviders = options.targetProviders && options.targetProviders.length > 0
-    ? options.targetProviders
+    ? [...new Set(options.targetProviders)]
     : ["anthropic", "openai", "gemini"];
 
   const scenarios = extractScenarioPrompts(content, skillName, domain);
@@ -165,49 +163,33 @@ export async function evaluateSkillCrossModel(
       }
     }
 
-    // Agreement evaluation across successful model responses
+    // Compare only distinct configured provider names with successful outputs.
+    // Provider identity does not establish model independence.
     const successfulResponses = modelResults.filter((m) => !m.error && m.content.length > 0);
-    let agreement: CrossModelAgreementResult;
+    let responseOverlap: ResponseOverlapResult;
 
-    if (successfulResponses.length >= 2) {
+    if (new Set(successfulResponses.map((response) => response.provider)).size >= 2) {
       const primary = successfulResponses[0];
       const alternatives = successfulResponses.slice(1).map((s) => s.content);
       const primaryClaims = extractClaims(primary.content);
-      agreement = evaluateCrossModelAgreement(primaryClaims, alternatives);
+      responseOverlap = measureResponseOverlap(primaryClaims, alternatives);
     } else {
-      agreement = {
-        agreementScore: successfulResponses.length === 1 ? 100 : 0,
-        consensusClaims: [],
-        divergentClaims: [],
-      };
-    }
-
-    // Determine verdict
-    let verdict: "PASS" | "FAIL" | "INCONCLUSIVE" = "PASS";
-    if (agreement.agreementScore < 60 || successfulResponses.length === 0) {
-      verdict = "FAIL";
-    } else if (agreement.agreementScore < 80 || modelResults.some((m) => m.error)) {
-      verdict = "INCONCLUSIVE";
+      responseOverlap = measureResponseOverlap([], []);
     }
 
     scenarioResults.push({
       scenario,
       modelResults,
-      agreement,
-      verdict,
+      responseOverlap,
     });
   }
 
-  // Calculate overall agreement score
-  const totalScore = scenarioResults.reduce((acc, s) => acc + s.agreement.agreementScore, 0);
-  const overallAgreementScore = Math.round(totalScore / scenarioResults.length);
-
-  let overallVerdict: "PASS" | "FAIL" | "INCONCLUSIVE" = "PASS";
-  if (scenarioResults.some((s) => s.verdict === "FAIL")) {
-    overallVerdict = "FAIL";
-  } else if (scenarioResults.some((s) => s.verdict === "INCONCLUSIVE") || overallAgreementScore < 80) {
-    overallVerdict = "INCONCLUSIVE";
-  }
+  const measuredResults = scenarioResults
+    .map((scenario) => scenario.responseOverlap.lexicalOverlapPercent)
+    .filter((score): score is number => score !== null);
+  const overallLexicalOverlapPercent = measuredResults.length > 0
+    ? Math.round(measuredResults.reduce((sum, score) => sum + score, 0) / measuredResults.length)
+    : null;
 
   return {
     skillName,
@@ -215,10 +197,10 @@ export async function evaluateSkillCrossModel(
     version,
     tier,
     declaredPlatforms,
-    testedProviders: targetProviders,
+    requestedProviders: targetProviders,
     scenarioResults,
-    overallAgreementScore,
-    overallVerdict,
+    measuredScenarioCount: measuredResults.length,
+    overallLexicalOverlapPercent,
     timestamp: new Date().toISOString(),
   };
 }
@@ -299,11 +281,12 @@ async function cli() {
   }
 
   console.log("===============================================================");
-  console.log(" SkillOS Labs Inc Cross-Model Evaluation Harness (VISION-02)");
+  console.log(" SkillOS Labs Inc Provider Response-Overlap Harness (VISION-02)");
   console.log("===============================================================");
-  console.log(` Target Skill:    ${options.skillName || "All Matched Skills"}`);
-  console.log(` Target Tier:     ${options.tier !== undefined ? options.tier : "All Tiers"}`);
-  console.log(" Execution Mode:  LIVE PROVIDERS ONLY (missing providers are recorded as failures)");
+  console.log(` Target Skill:        ${options.skillName || "All Matched Skills"}`);
+  console.log(` Target Tier:         ${options.tier !== undefined ? options.tier : "All Tiers"}`);
+  console.log(" Execution Mode:      LIVE PROVIDERS ONLY (model API calls may incur provider cost)");
+  console.log(" Metric:              Lexical response overlap only; not quality, accuracy, or independent agreement");
   console.log("===============================================================\n");
 
   const reports = await runCrossModelEvaluation(options);
@@ -312,31 +295,31 @@ async function cli() {
     console.log(`\n===============================================================`);
     console.log(` SKILL: ${rep.displayName} (${rep.skillName}) v${rep.version} [Tier ${rep.tier}]`);
     console.log(` Declared Platforms: [${rep.declaredPlatforms.join(", ")}]`);
-    console.log(` Evaluated Providers: [${rep.testedProviders.join(", ")}]`);
+    console.log(` Requested Providers: [${rep.requestedProviders.join(", ")}]`);
     console.log(" Execution Mode:     LIVE_API_EXECUTION");
-    console.log(` Overall Agreement:  ${rep.overallAgreementScore}%`);
-    console.log(` Overall Verdict:    ${rep.overallVerdict === "PASS" ? "✅ PASS" : rep.overallVerdict === "INCONCLUSIVE" ? "⚠️ INCONCLUSIVE" : "❌ FAIL"}`);
+    console.log(` Measured Scenarios: ${rep.measuredScenarioCount}/${rep.scenarioResults.length}`);
+    console.log(` Mean Lexical Overlap: ${rep.overallLexicalOverlapPercent === null ? "not measured" : `${rep.overallLexicalOverlapPercent}%`}`);
     console.log(`---------------------------------------------------------------`);
 
     for (const s of rep.scenarioResults) {
       console.log(`\n  • ${s.scenario.name}`);
       console.log(`    Prompt: "${s.scenario.prompt.slice(0, 80)}..."`);
-      console.log(`    Agreement Score: ${s.agreement.agreementScore}% | Verdict: ${s.verdict}`);
-      console.log(`    Consensus Claims (${s.agreement.consensusClaims.length}):`);
-      for (const c of s.agreement.consensusClaims.slice(0, 3)) {
+      console.log(`    Lexical overlap: ${s.responseOverlap.lexicalOverlapPercent === null ? "not measured" : `${s.responseOverlap.lexicalOverlapPercent}%`}`);
+      console.log(`    Overlapping claims (${s.responseOverlap.overlappingClaims.length}):`);
+      for (const c of s.responseOverlap.overlappingClaims.slice(0, 3)) {
         console.log(`      ✓ "${c.slice(0, 75)}..."`);
       }
-      if (s.agreement.divergentClaims.length > 0) {
-        console.log(`    Divergent Claims (${s.agreement.divergentClaims.length}):`);
-        for (const d of s.agreement.divergentClaims.slice(0, 2)) {
-          console.log(`      ✗ "${d.claim.slice(0, 70)}..."`);
+      if (s.responseOverlap.claimsWithoutOverlap.length > 0) {
+        console.log(`    Claims without a lexical match (${s.responseOverlap.claimsWithoutOverlap.length}):`);
+        for (const d of s.responseOverlap.claimsWithoutOverlap.slice(0, 2)) {
+          console.log(`      · "${d.claim.slice(0, 70)}..."`);
         }
       }
     }
   }
 
   console.log("\n===============================================================");
-  console.log(` EVALUATION COMPLETE: ${reports.length} skills evaluated.`);
+  console.log(` EVALUATION COMPLETE: ${reports.length} skills processed; response overlap is descriptive only.`);
   console.log("===============================================================");
 }
 

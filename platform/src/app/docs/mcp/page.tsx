@@ -2,23 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { Plugs, ArrowLeft, Warning } from "@phosphor-icons/react/dist/ssr";
+import { McpToolInventory } from "./McpToolInventory";
 
 export const metadata: Metadata = {
   title: "MCP Integration — SkillOS Labs Inc",
   description:
     "Model Context Protocol guide for the SkillOS Labs Inc cloud gateway and local runtime, including authentication setup and client configuration.",
 };
-
-const TOOLS = [
-  { name: "list_skills", desc: "List available bundled skills with optional tier and domain filters; reports SDS compliance." },
-  { name: "activate_skill", desc: "Activate an SDS-valid skill. Requires valid API key authentication." },
-  { name: "get_skill_info", desc: "Inspect a skill''s metadata, typed collaboration contract, and SDS compliance." },
-  { name: "chain_skills", desc: "Run an ordered skill sequence with context handoffs and propagated constraints." },
-  { name: "create_workflow", desc: "Recommend a multi-skill workflow without activating skills or persisting a workflow." },
-  { name: "get_skill_routing", desc: "Route a request to the best-matching skill using local domain signals." },
-  { name: "list_connectors", desc: "List connector types and their local environment readiness." },
-  { name: "test_connector", desc: "Test a supported connector using the credentials available to the runtime." },
-];
 
 const CLIENTS: Array<{ name: string; path: string; config: string }> = [
   {
@@ -218,8 +208,8 @@ export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
           <div style={{ marginBottom: "var(--space-16)" }}>
             <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-5)" }}>Architecture</h2>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
-              The SkillOS MCP server runs at <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>founderskillos.xyz/api/mcp</code> using the Streamable HTTP transport.
-              It exposes tools across 7 capability domains: skills, autonomous agents, workflows, connectors, knowledge and research, governance, and platform operations.
+              The SkillOS MCP server uses the Streamable HTTP transport at <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>/api/mcp</code> on the configured site origin.
+              It advertises its current tools dynamically. The live tool list below shows what this deployment exposes; it does not imply that a provider, credential, entitlement, or external integration is configured.
             </p>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
               Skill activation and user-scoped tools require an authenticated <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>Authorization: Bearer sk-os_...</code> header. Discovery calls such as <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>tools/list</code> are public.
@@ -242,7 +232,7 @@ export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
 
 ← Server responds: Content-Type: application/json
                   { "jsonrpc": "2.0", "id": 1,
-                    "result": { "tools": [...49 tools...] } }
+                    "result": { "tools": [/* current tool definitions */] } }
 
 → Client sends:   { "jsonrpc": "2.0", "method": "tools/call",
                      "params": { "name": "activate_skill", 
@@ -259,31 +249,8 @@ Status codes:
             </div>
           </div>
 
-          {/* Available tools summary */}
           <div style={{ marginBottom: "var(--space-16)" }}>
-            <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-6)" }}>
-              49 Available Tools
-            </h2>
-            <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
-              The production endpoint exposed 49 tools across 7 capability domains when checked on October 22, 2026. Use <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>tools/list</code> to retrieve the current inventory and input schemas.
-            </p>
-            <div style={{ display: "grid", gap: "var(--space-4)", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
-              {[
-                { domain: "Skills & Registry", count: "10 tools", examples: "list_skills, activate_skill, skill_validate" },
-                { domain: "Autonomous Agents", count: "8 tools", examples: "create_agent, execute_agent, get_agent_status, resume_agent" },
-                { domain: "Workflows", count: "6 tools", examples: "workflow_list, workflow_trigger, workflow_approve" },
-                { domain: "Connectors", count: "3 tools", examples: "list_connectors, test_connector, connector_status" },
-                { domain: "Knowledge & Research", count: "8 tools", examples: "knowledge_query, research_query, memory_search" },
-                { domain: "Governance", count: "11 tools", examples: "boardroom_submit, decision_outcome, policy_authorize" },
-                { domain: "Platform", count: "3 tools", examples: "system_health, user_context, marketplace_search" },
-              ].map((cat) => (
-                <div key={cat.domain} style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)" }}>
-                  <h3 style={{ fontWeight: 700, fontSize: "var(--text-base)", color: "var(--text-primary)", marginBottom: "var(--space-2)" }}>{cat.domain}</h3>
-                  <div style={{ fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--accent)", marginBottom: "var(--space-3)" }}>{cat.count}</div>
-                  <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.6, fontFamily: "var(--font-mono)" }}>{cat.examples}</p>
-                </div>
-              ))}
-            </div>
+            <McpToolInventory />
           </div>
 
           {/* Client configs */}

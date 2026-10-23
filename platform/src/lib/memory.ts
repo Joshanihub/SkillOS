@@ -5,6 +5,7 @@
  * skill execution memories, and agent working context across sessions.
  */
 import { prisma } from "./prisma";
+import { getMemoryReadWhere } from "./memory-access";
 
 export type MemoryCategory = "adr" | "standard" | "execution_pattern" | "agent_context";
 
@@ -82,21 +83,11 @@ export function exportMemoryContext(records: MemoryRecordData[]): string {
 }
 
 export async function getProjectMemories(userId?: string, category?: MemoryCategory): Promise<MemoryRecordData[]> {
-  const where: any = {};
-  if (category) where.category = category;
-  if (userId) {
-    where.OR = [
-      { userId },
-      { userId: null, isSeeded: true },
-    ];
-  } else {
-    where.OR = [
-      { userId: null, isSeeded: true },
-    ];
-  }
-
   const records = await prisma.memoryRecord.findMany({
-    where,
+    where: {
+      ...getMemoryReadWhere(userId),
+      ...(category ? { category } : {}),
+    },
     orderBy: { timestamp: "desc" },
   });
 
@@ -112,7 +103,11 @@ export async function getProjectMemories(userId?: string, category?: MemoryCateg
   }));
 }
 
-export async function addProjectMemory(record: Partial<MemoryRecordData> & { title: string; category: MemoryCategory; content: string; userId?: string | null }): Promise<void> {
+export async function addProjectMemory(record: Partial<MemoryRecordData> & { title: string; category: MemoryCategory; content: string; userId: string }): Promise<void> {
+  if (!record.userId.trim()) {
+    throw new Error("A user ID is required to persist private project memory.");
+  }
+
   const newRecord = await prisma.memoryRecord.create({
     data: {
       id: record.id, // optional in Prisma schema (has default cuid)
@@ -122,7 +117,7 @@ export async function addProjectMemory(record: Partial<MemoryRecordData> & { tit
       tags: record.tags ?? [],
       isSeeded: record.isSeeded ?? false,
       authorSkill: record.authorSkill,
-      userId: record.userId ?? null,
+      userId: record.userId,
       timestamp: record.timestamp ? new Date(record.timestamp) : new Date(),
     },
   });

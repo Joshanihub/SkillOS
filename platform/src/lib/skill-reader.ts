@@ -1,19 +1,20 @@
 /**
  * lib/skill-reader.ts
  *
- * Reads and parses all skills from the SkillOS Labs Inc registry directory.
- * Uses gray-matter for reliable YAML frontmatter parsing.
+ * Reads packaged registry skills and verified human-approved database contributions.
+ * Uses the shared YAML frontmatter parser for reliable metadata parsing.
  * Called server-side only (Node.js fs).
  *
  * Registry location: ../../registry/ (relative to platform root)
- * Source of truth: the .md files. DB stores ratings/activations only.
+ * Packaged skills use committed .md files and an integrity manifest. Database-only
+ * skills are executable only when their bytes match a linked, approved contribution.
  */
 
 import fs from "fs/promises";
 import fsSync from "fs";
 import path from "path";
 import { createHash } from "node:crypto";
-import matter from "gray-matter";
+import { parseMarkdownFrontmatter } from "./markdown-frontmatter";
 import { prisma } from "./prisma";
 import { batchGetSkillActivationCounts } from "./telemetry/activation-stream";
 
@@ -34,6 +35,7 @@ export interface SkillMeta {
   temperatureMode: TemperatureMode;
   vertical: string | null;
   tags: string[];
+  languages?: string[];
   platforms: string[];  // models this skill has been validated against
   license: string;
   filePath: string;   // relative path to .md file, safe to display publicly
@@ -47,6 +49,12 @@ export interface SkillArtifact {
   sha256: string;
   /** Full raw file content including YAML frontmatter — used by SDS validator */
   rawContent: string;
+}
+
+interface SkillIntegrityManifest {
+  schemaVersion: 1;
+  algorithm: "sha256-normalized-utf8-lf";
+  files: Record<string, string>;
 }
 
 // Resolve the registry from an explicit deployment path first, then common local
@@ -94,11 +102,10 @@ function extractDescription(body: string): string {
   return raw || "No description available.";
 }
 
-/** Parse a single .md file into SkillMeta */
-async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
+/** Parse an exact Markdown artifact into SkillMeta without performing I/O. */
+function parseSkillMarkdown(raw: string, filePath: string): SkillMeta | null {
   try {
-    const raw = await fs.readFile(filePath, "utf-8");
-    const { data, content } = matter(raw);
+    const { data, content } = parseMarkdownFrontmatter(raw);
 
     // skill_name is required — skip files without it (e.g. README.md)
     if (!data.skill_name) return null;
@@ -136,6 +143,15 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
           : [])
       : [];
 
+    const rawLanguages = data.languages;
+    const languages: string[] = rawLanguages
+      ? (Array.isArray(rawLanguages)
+        ? rawLanguages.map(String)
+        : typeof rawLanguages === "string"
+          ? rawLanguages.split(",").map((language: string) => language.trim()).filter(Boolean)
+          : [])
+      : [];
+
     return {
       skillName: String(data.skill_name),
       slug: String(data.skill_name).replace(/_/g, "-").toLowerCase(),
@@ -156,6 +172,7 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
         return data.vertical ? String(data.vertical) : null;
       })(),
       tags,
+      languages,
       platforms,
       license: String(data.license ?? "Apache-2.0"),
       // Fix F1: Always store paths with forward slashes for cross-platform compatibility
@@ -170,10 +187,105 @@ async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
   }
 }
 
+/** Read and parse a single packaged .md file into SkillMeta. */
+async function parseSkillFile(filePath: string): Promise<SkillMeta | null> {
+  try {
+    return parseSkillMarkdown(await fs.readFile(filePath, "utf-8"), filePath);
+  } catch (err) {
+    console.warn(`[skill-reader] Failed to read ${filePath}:`, err instanceof Error ? err.name : "unknown error");
+    return null;
+  }
+}
+
 // In-process cache: avoids repeated disk reads on every server render
 let _cache: SkillMeta[] | null = null;
 let _cacheTs = 0;
+let integrityManifestCache: { root: string; manifest: SkillIntegrityManifest } | null = null;
 const CACHE_TTL_MS = process.env.NODE_ENV === "production" ? 300_000 : 30_000;
+
+function isSkillIntegrityManifest(value: unknown): value is SkillIntegrityManifest {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Partial<SkillIntegrityManifest>;
+  if (candidate.schemaVersion !== 1 || candidate.algorithm !== "sha256-normalized-utf8-lf" ||
+      !candidate.files || typeof candidate.files !== "object" || Array.isArray(candidate.files)) return false;
+  return Object.entries(candidate.files).every(([file, hash]) =>
+    /^tier-[0-4]\/.+\.md$/.test(file) && typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash),
+  );
+}
+
+/** Testable integrity primitive: the checked-in manifest covers source bytes after LF normalization. */
+export function verifySkillSourceIntegrity(
+  relativePath: string,
+  rawContent: string,
+  manifest: SkillIntegrityManifest,
+): boolean {
+  const expectedHash = manifest.files[relativePath.replace(/\\/g, "/")];
+  if (!expectedHash) return false;
+  const normalizedSource = rawContent.replace(/\r\n?/g, "\n");
+  const actualHash = createHash("sha256").update(normalizedSource, "utf8").digest("hex");
+  return actualHash === expectedHash;
+}
+
+export interface VerifiedDatabaseSkillSource {
+  skillName: string;
+  displayName: string;
+  version: string;
+  tier: number;
+  domain: string;
+  filePath: string;
+  databaseContent: string;
+  approvedContent: string | null;
+  approvedArtifactSha256: string | null;
+}
+
+function isPackagedRegistryPath(filePath: string): boolean {
+  return /^(?:\.\.\/)*registry\/tier-[0-4]\//.test(filePath.replace(/\\/g, "/"));
+}
+
+/**
+ * Verify a DB-only skill against the exact human-approved contribution bytes.
+ * A digest alone is insufficient: the persisted Skill.content must equal the
+ * reviewed contribution, and frontmatter identity must match the Skill row.
+ */
+export function createVerifiedDatabaseSkillArtifact(source: VerifiedDatabaseSkillSource): SkillArtifact | null {
+  if (
+    !source.approvedContent
+    || !source.approvedArtifactSha256
+    || source.databaseContent !== source.approvedContent
+    || source.databaseContent.length < 100
+    || source.filePath.replace(/\\/g, "/") !== `mcp-submissions/${source.skillName}/SKILL.md`
+  ) return null;
+
+  const actualSourceHash = createHash("sha256").update(source.approvedContent, "utf8").digest("hex");
+  if (actualSourceHash !== source.approvedArtifactSha256) return null;
+
+  const skill = parseSkillMarkdown(source.approvedContent, source.filePath);
+  if (
+    !skill
+    || skill.skillName !== source.skillName
+    || skill.displayName !== source.displayName
+    || skill.version !== source.version
+    || skill.tier !== source.tier
+    || skill.domain !== source.domain
+  ) return null;
+
+  return {
+    skill,
+    sha256: createHash("sha256").update(skill.content, "utf8").digest("hex"),
+    rawContent: source.approvedContent,
+  };
+}
+
+async function loadSkillIntegrityManifest(registryRoot: string): Promise<SkillIntegrityManifest> {
+  if (integrityManifestCache?.root === registryRoot) return integrityManifestCache.manifest;
+  const manifestPath = path.join(registryRoot, "skill-integrity-manifest.json");
+  const parsed: unknown = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+  if (!isSkillIntegrityManifest(parsed)) {
+    throw new Error("The registry integrity manifest has an unsupported or invalid schema.");
+  }
+  integrityManifestCache = { root: registryRoot, manifest: parsed };
+  return parsed;
+}
 
 /** Load all skills from registry. Sorted tier ASC, name ASC. */
 export async function getAllSkills(): Promise<SkillMeta[]> {
@@ -198,12 +310,14 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
     }
   }
 
-  // Merge database overrides for accessLevel, status, and content, and include DB-created skills
+  // Merge database governance metadata and counters into packaged skills. DB-only
+  // records enter the public catalog only when linked to a reviewed artifact whose
+  // exact source bytes and frontmatter match the published Skill row.
   try {
     const dbSkills = await prisma.skill.findMany({
       where: { status: { not: "deprecated" } },
       select: {
-        skillName: true, displayName: true, version: true, status: true, domain: true,
+        id: true, skillName: true, displayName: true, version: true, status: true, domain: true,
         subdomain: true, tier: true, accessLevel: true, license: true, filePath: true,
         content: true, verticalTags: true, platforms: true, activationCount: true, featureFlag: true,
       },
@@ -244,13 +358,59 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
       skills.splice(0, skills.length, ...skills.filter(s => !hiddenByAdmin.has(s.skillName)));
     }
 
-    // Add DB-only skills (e.g. MCP contributions or admin-created skills)
-    for (const databaseSkill of dbSkills) {
+    const filesystemNames = new Set(skills.flatMap((skill) => [
+      skill.skillName,
+      skill.skillName.replace(/-/g, "_"),
+      skill.skillName.replace(/_/g, "-").toLowerCase(),
+      skill.slug,
+    ]));
+    const dbOnlyCandidates = dbSkills.filter((skill) =>
+      !filesystemNames.has(skill.skillName)
+      && !isPackagedRegistryPath(skill.filePath)
+      && skill.featureFlag !== false,
+    );
+    const candidateDigests = [...new Set(dbOnlyCandidates.map((skill) =>
+      createHash("sha256").update(skill.content, "utf8").digest("hex"),
+    ))];
+    const reviewedSourcesBySkillId = new Map<string, Array<{ sourceContent: string | null; artifactSha256: string | null }>>();
+    if (dbOnlyCandidates.length > 0 && candidateDigests.length > 0) {
+      const reviewedSources = await prisma.contribution.findMany({
+        where: {
+          skillId: { in: dbOnlyCandidates.map((skill) => skill.id) },
+          status: "approved",
+          reviewedBy: { not: null },
+          artifactSha256: { in: candidateDigests },
+        },
+        orderBy: { updatedAt: "desc" },
+        select: { skillId: true, sourceContent: true, artifactSha256: true },
+      });
+      for (const contribution of reviewedSources) {
+        if (!contribution.skillId) continue;
+        const sourceList = reviewedSourcesBySkillId.get(contribution.skillId) ?? [];
+        sourceList.push({ sourceContent: contribution.sourceContent, artifactSha256: contribution.artifactSha256 });
+        reviewedSourcesBySkillId.set(contribution.skillId, sourceList);
+      }
+    }
+
+    // Add only DB-only skills whose exact bytes have a linked, reviewed receipt.
+    for (const databaseSkill of dbOnlyCandidates) {
       if (databaseSkill.featureFlag === false) continue;
-      const alreadyExists = skills.some(
-        (s) => s.skillName === databaseSkill.skillName || s.slug === databaseSkill.skillName.replace(/_/g, "-").toLowerCase()
+      const sourceDigest = createHash("sha256").update(databaseSkill.content, "utf8").digest("hex");
+      const approvedSource = reviewedSourcesBySkillId.get(databaseSkill.id)?.find((candidate) =>
+        candidate.artifactSha256 === sourceDigest && candidate.sourceContent === databaseSkill.content,
       );
-      if (alreadyExists) continue;
+      const verifiedArtifact = createVerifiedDatabaseSkillArtifact({
+        skillName: databaseSkill.skillName,
+        displayName: databaseSkill.displayName,
+        version: databaseSkill.version,
+        tier: databaseSkill.tier,
+        domain: databaseSkill.domain,
+        filePath: databaseSkill.filePath,
+        databaseContent: databaseSkill.content,
+        approvedContent: approvedSource?.sourceContent ?? null,
+        approvedArtifactSha256: approvedSource?.artifactSha256 ?? null,
+      });
+      if (!verifiedArtifact) continue;
 
       const accessLevel = VALID_ACCESS.includes(databaseSkill.accessLevel as AccessLevel)
         ? (databaseSkill.accessLevel as AccessLevel)
@@ -259,26 +419,14 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
         ? (databaseSkill.status as SkillStatus)
         : "experimental";
 
-      skills.push({
-        skillName: databaseSkill.skillName,
-        slug: databaseSkill.skillName.replace(/_/g, "-").toLowerCase(),
-        displayName: databaseSkill.displayName,
-        version: databaseSkill.version,
-        tier: databaseSkill.tier,
-        domain: databaseSkill.domain,
-        subdomain: databaseSkill.subdomain,
-        status,
-        accessLevel,
-        temperatureMode: "balanced",
-        vertical: null,
-        tags: databaseSkill.verticalTags ? databaseSkill.verticalTags.split(",").map((tag) => tag.trim()).filter(Boolean) : [],
-        platforms: databaseSkill.platforms ? databaseSkill.platforms.split(",").map((platform) => platform.trim()).filter(Boolean) : [],
-        license: databaseSkill.license || "Apache-2.0",
-        filePath: databaseSkill.filePath,
-        content: databaseSkill.content,
-        description: extractDescription(databaseSkill.content),
-        activationCount: databaseSkill.activationCount,
-      });
+      verifiedArtifact.skill.status = status;
+      verifiedArtifact.skill.accessLevel = accessLevel;
+      verifiedArtifact.skill.subdomain = databaseSkill.subdomain;
+      verifiedArtifact.skill.license = databaseSkill.license;
+      verifiedArtifact.skill.tags = databaseSkill.verticalTags.split(",").map((tag) => tag.trim()).filter(Boolean);
+      verifiedArtifact.skill.platforms = databaseSkill.platforms.split(",").map((platform) => platform.trim()).filter(Boolean);
+      verifiedArtifact.skill.activationCount = databaseSkill.activationCount;
+      skills.push(verifiedArtifact.skill);
     }
   } catch {
     // The registry stays available from source files when the database is down.
@@ -384,21 +532,104 @@ export async function loadSkillArtifact(skillName: string): Promise<SkillArtifac
   };
 }
 
-/** Load the canonical activation artifact and verify the returned body hash. */
+/** Load the canonical activation artifact and match its raw source to the committed integrity manifest. */
 export async function loadVerifiedSkillArtifact(skillName: string): Promise<SkillArtifact | null> {
   const artifact = await loadSkillArtifact(skillName);
-  if (!artifact) return null;
+  if (artifact) {
+    const registryRoot = resolveRegistryRoot();
+    try {
+      const manifest = await loadSkillIntegrityManifest(registryRoot);
+      const filename = artifact.skill.filePath.replace(/\\/g, "/").split("/").pop();
+      if (!filename) return null;
+      const relativePath = `tier-${artifact.skill.tier}/${filename}`;
+      return verifySkillSourceIntegrity(relativePath, artifact.rawContent, manifest) ? artifact : null;
+    } catch (error) {
+      console.error("[skill-reader] registry source integrity verification failed:", error instanceof Error ? error.message : "manifest unavailable");
+      return null;
+    }
+  }
 
-  const returnedHash = createHash("sha256")
-    .update(artifact.skill.content, "utf8")
-    .digest("hex");
-  return returnedHash === artifact.sha256 ? artifact : null;
+  return loadVerifiedDatabaseSkillArtifact(skillName);
+}
+
+async function loadVerifiedDatabaseSkillArtifact(skillName: string): Promise<SkillArtifact | null> {
+  const normalized = skillName.replace(/-/g, "_");
+  const hyphenated = skillName.replace(/_/g, "-");
+  try {
+    const databaseSkill = await prisma.skill.findFirst({
+      where: {
+        skillName: { in: [...new Set([skillName, normalized, hyphenated])] },
+        featureFlag: true,
+        status: { not: "deprecated" },
+      },
+      select: {
+        id: true,
+        skillName: true,
+        displayName: true,
+        version: true,
+        tier: true,
+        domain: true,
+        subdomain: true,
+        status: true,
+        accessLevel: true,
+        license: true,
+        filePath: true,
+        content: true,
+        verticalTags: true,
+        platforms: true,
+        activationCount: true,
+      },
+    });
+    if (!databaseSkill || isPackagedRegistryPath(databaseSkill.filePath)) return null;
+
+    const sourceDigest = createHash("sha256").update(databaseSkill.content, "utf8").digest("hex");
+    const approvedContribution = await prisma.contribution.findFirst({
+      where: {
+        skillId: databaseSkill.id,
+        status: "approved",
+        reviewedBy: { not: null },
+        artifactSha256: sourceDigest,
+      },
+      orderBy: { updatedAt: "desc" },
+      select: { sourceContent: true, artifactSha256: true },
+    });
+
+    const verifiedArtifact = createVerifiedDatabaseSkillArtifact({
+      skillName: databaseSkill.skillName,
+      displayName: databaseSkill.displayName,
+      version: databaseSkill.version,
+      tier: databaseSkill.tier,
+      domain: databaseSkill.domain,
+      filePath: databaseSkill.filePath,
+      databaseContent: databaseSkill.content,
+      approvedContent: approvedContribution?.sourceContent ?? null,
+      approvedArtifactSha256: approvedContribution?.artifactSha256 ?? null,
+    });
+    if (!verifiedArtifact) return null;
+
+    if (VALID_STATUS.includes(databaseSkill.status as SkillStatus)) {
+      verifiedArtifact.skill.status = databaseSkill.status as SkillStatus;
+    }
+    if (VALID_ACCESS.includes(databaseSkill.accessLevel as AccessLevel)) {
+      verifiedArtifact.skill.accessLevel = databaseSkill.accessLevel as AccessLevel;
+    }
+    verifiedArtifact.skill.subdomain = databaseSkill.subdomain;
+    verifiedArtifact.skill.license = databaseSkill.license;
+    verifiedArtifact.skill.tags = databaseSkill.verticalTags.split(",").map((tag) => tag.trim()).filter(Boolean);
+    verifiedArtifact.skill.platforms = databaseSkill.platforms.split(",").map((platform) => platform.trim()).filter(Boolean);
+    verifiedArtifact.skill.activationCount = databaseSkill.activationCount;
+    return verifiedArtifact;
+  } catch (error) {
+    console.error("[skill-reader] database skill artifact verification failed:", error instanceof Error ? error.name : "unknown error");
+    return null;
+  }
 }
 
 /** Invalidate the in-memory cache (useful after registry edits in admin) */
 export function invalidateSkillCache(): void {
   _cache = null;
   _cacheTs = 0;
+  integrityManifestCache = null;
 }
 
 // ── Filter helpers ──────────────────────────────────────────────────────────

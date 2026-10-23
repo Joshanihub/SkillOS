@@ -85,6 +85,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         where: {
           createdAt: { gte: startDate },
           idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } },
+          aiRecommendation: { not: null },
+          alignedWithAi: { not: null },
         },
         select: { createdAt: true, alignedWithAi: true },
         orderBy: { createdAt: "asc" },

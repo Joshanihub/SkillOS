@@ -1,53 +1,22 @@
 /**
- * Cross-Ledger Attestation Notarization & Decentralized Timestamp Proofs — Phase 24
- *
- * Provides cryptographic anchoring of agent governance events, slash receipts,
- * and passport revocations across heterogeneous ledgers (EVM state roots, Solana
- * slot roots, and RFC 9162 Certificate Transparency logs). Includes RFC 3161
- * Time-Stamp Authority (TSA) proof generation and cross-chain verification.
+ * Local receipt Merkle utilities plus explicit unavailable responses for
+ * external RFC 3161 TSA and ledger anchoring. The former implementation
+ * emitted JSON self-signatures and invented chain heights / transaction IDs;
+ * these are not valid timestamp tokens or external ledger proofs.
  */
 
-import { createHash, randomBytes } from "crypto";
-import { signPayload, verifySignature } from "./crypto";
-import { signMLDSA, verifyMLDSA } from "./pqc-signatures";
-import { putCasBlob } from "./cas-storage";
+import { createHash } from 'node:crypto';
 
 export interface Rfc3161TimestampToken {
-  version: 1;
-  policy: "1.3.6.1.4.1.99999.1.1"; // SkillOS TSA Policy OID
-  messageImprint: {
-    hashAlgorithm: "sha256" | "sha3-256";
-    hashedMessageHex: string;
-  };
-  serialNumber: string;
-  genTime: string; // ISO UTC format
-  nonceHex: string;
-  tsaName: string;
-  tsaSignatureHex: string;
-  tsaPublicKeyHex: string;
+  /** DER-encoded RFC 3161 TimeStampToken, base64 encoded by a real TSA. */
+  tokenDerBase64: string;
+  tsaCertificateChainPem: string[];
 }
 
 export interface MultiLedgerAnchorHeader {
-  evmAnchor?: {
-    chainId: number;
-    blockNumber: number;
-    blockHashHex: string;
-    receiptsRootHex: string;
-    txHashHex: string;
-  };
-  solanaAnchor?: {
-    cluster: "mainnet-beta" | "devnet";
-    slot: number;
-    blockhash: string;
-    txSignature: string;
-  };
-  transparencyLogAnchor?: {
-    logId: string;
-    treeSize: number;
-    timestamp: number;
-    rootHashHex: string;
-    signatureHex: string;
-  };
+  evmAnchor?: { chainId: number; blockNumber: number; blockHashHex: string; receiptsRootHex: string; txHashHex: string };
+  solanaAnchor?: { cluster: 'mainnet-beta' | 'devnet'; slot: number; blockhash: string; txSignature: string };
+  transparencyLogAnchor?: { logId: string; treeSize: number; timestamp: number; rootHashHex: string; signatureHex: string };
 }
 
 export interface CrossLedgerAttestationBatch {
@@ -55,15 +24,9 @@ export interface CrossLedgerAttestationBatch {
   epoch: number;
   receiptIds: string[];
   merkleRoot: string;
-  timestampToken: Rfc3161TimestampToken;
-  ledgerAnchors: MultiLedgerAnchorHeader;
-  pqcAttestation: {
-    signatureHex: string;
-    publicKeyHex: string;
-    algorithm: "ML-DSA-65";
-  };
-  casUri?: string;
-  createdAt: string;
+  timestampToken?: Rfc3161TimestampToken;
+  ledgerAnchors?: MultiLedgerAnchorHeader;
+  createdAt?: string;
 }
 
 export interface CrossLedgerInclusionProof {
@@ -71,29 +34,38 @@ export interface CrossLedgerInclusionProof {
   batchId: string;
   merklePath: string[];
   merkleRoot: string;
-  timestampToken: Rfc3161TimestampToken;
-  ledgerAnchors: MultiLedgerAnchorHeader;
-  verified: boolean;
+  merkleInclusionValid: boolean;
+  externalAnchorsVerified: false;
+  verified: false;
+  reason: string;
 }
 
-/**
- * Computes a standard binary Merkle tree over an array of hashes.
- */
-export function buildReceiptMerkleTree(hashes: string[]): { leaves: string[]; root: string } {
-  if (hashes.length === 0) {
-    const empty = createHash("sha256").update("EMPTY_BATCH").digest("hex");
-    return { leaves: [empty], root: empty };
-  }
+export class CrossLedgerNotaryUnavailableError extends Error {
+  readonly code = 'CROSS_LEDGER_NOTARY_UNAVAILABLE';
 
-  const leaves = hashes.map(h => createHash("sha256").update(h).digest("hex"));
+  constructor() {
+    super('External timestamp and ledger anchoring are unavailable until real TSA and ledger providers are configured.');
+    this.name = 'CrossLedgerNotaryUnavailableError';
+  }
+}
+
+function hashHex(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+/** Builds a local SHA-256 Merkle tree. This proves local membership only. */
+export function buildReceiptMerkleTree(hashes: string[]): { leaves: string[]; root: string } {
+  const leaves = hashes.length === 0
+    ? [hashHex('EMPTY_BATCH')]
+    : hashes.map(hashHex);
   let layer = [...leaves];
 
   while (layer.length > 1) {
     const nextLayer: string[] = [];
-    for (let i = 0; i < layer.length; i += 2) {
-      const left = layer[i]!;
-      const right = i + 1 < layer.length ? layer[i + 1]! : left;
-      nextLayer.push(createHash("sha256").update(left + right).digest("hex"));
+    for (let index = 0; index < layer.length; index += 2) {
+      const left = layer[index]!;
+      const right = layer[index + 1] ?? left;
+      nextLayer.push(hashHex(left + right));
     }
     layer = nextLayer;
   }
@@ -101,98 +73,24 @@ export function buildReceiptMerkleTree(hashes: string[]): { leaves: string[]; ro
   return { leaves, root: layer[0]! };
 }
 
-/**
- * Generates an RFC 3161 compliant timestamp token over a target message imprint.
- */
-export async function generateRfc3161TimestampToken(params: {
+export async function generateRfc3161TimestampToken(_params: {
   payloadHex: string;
-  hashAlgorithm?: "sha256" | "sha3-256";
+  hashAlgorithm?: 'sha256' | 'sha3-256';
   tsaName?: string;
   tsaPrivateKey: Uint8Array | string;
   tsaPublicKeyHex: string;
 }): Promise<Rfc3161TimestampToken> {
-  const {
-    payloadHex,
-    hashAlgorithm = "sha256",
-    tsaName = "SkillOS-TSA-Stratum-0",
-    tsaPrivateKey,
-    tsaPublicKeyHex,
-  } = params;
-
-  const hashedMessageHex = createHash(hashAlgorithm === "sha3-256" ? "sha3-256" : "sha256")
-    .update(Buffer.from(payloadHex, "hex"))
-    .digest("hex");
-
-  const nonceHex = randomBytes(16).toString("hex");
-  const serialNumber = BigInt("0x" + randomBytes(8).toString("hex")).toString(10);
-  const genTime = new Date().toISOString();
-
-  const canonicalTsaPayload = JSON.stringify({
-    version: 1,
-    policy: "1.3.6.1.4.1.99999.1.1",
-    messageImprint: { hashAlgorithm, hashedMessageHex },
-    serialNumber,
-    genTime,
-    nonceHex,
-    tsaName,
-  });
-
-  const tsaSignatureHex = await signPayload(canonicalTsaPayload, tsaPrivateKey);
-
-  return {
-    version: 1,
-    policy: "1.3.6.1.4.1.99999.1.1",
-    messageImprint: { hashAlgorithm, hashedMessageHex },
-    serialNumber,
-    genTime,
-    nonceHex,
-    tsaName,
-    tsaSignatureHex,
-    tsaPublicKeyHex,
-  };
+  throw new CrossLedgerNotaryUnavailableError();
 }
 
-/**
- * Verifies an RFC 3161 timestamp token against a source payload.
- */
 export async function verifyRfc3161TimestampToken(
-  token: Rfc3161TimestampToken,
-  payloadHex: string
-): Promise<{ valid: boolean; reason?: string }> {
-  const expectedHash = createHash(
-    token.messageImprint.hashAlgorithm === "sha3-256" ? "sha3-256" : "sha256"
-  )
-    .update(Buffer.from(payloadHex, "hex"))
-    .digest("hex");
-
-  if (expectedHash !== token.messageImprint.hashedMessageHex) {
-    return { valid: false, reason: "Message imprint mismatch" };
-  }
-
-  const canonicalTsaPayload = JSON.stringify({
-    version: token.version,
-    policy: token.policy,
-    messageImprint: token.messageImprint,
-    serialNumber: token.serialNumber,
-    genTime: token.genTime,
-    nonceHex: token.nonceHex,
-    tsaName: token.tsaName,
-  });
-
-  const validSig = await verifySignature(
-    canonicalTsaPayload,
-    token.tsaSignatureHex,
-    token.tsaPublicKeyHex
-  );
-
-  return { valid: validSig, reason: validSig ? undefined : "Invalid TSA signature" };
+  _token: Rfc3161TimestampToken,
+  _payloadHex: string,
+): Promise<{ valid: false; reason: string }> {
+  return { valid: false, reason: 'No RFC 3161 DER token or trusted TSA certificate-chain verifier is configured.' };
 }
 
-/**
- * Batches governance receipts, derives RFC 3161 timestamp, simulates multi-ledger
- * anchoring headers, and attaches post-quantum ML-DSA-65 attestation.
- */
-export async function createCrossLedgerBatch(params: {
+export async function createCrossLedgerBatch(_params: {
   epoch: number;
   receiptIds: string[];
   tsaSigner: { privateKey: Uint8Array | string; publicKeyHex: string };
@@ -200,137 +98,45 @@ export async function createCrossLedgerBatch(params: {
   ledgerAnchors?: MultiLedgerAnchorHeader;
   anchorToCas?: boolean;
 }): Promise<CrossLedgerAttestationBatch> {
-  const { epoch, receiptIds, tsaSigner, pqcSigner, ledgerAnchors = {}, anchorToCas = true } = params;
-
-  const batchId = `urn:batch:${randomBytes(16).toString("hex")}`;
-  const { root: merkleRoot } = buildReceiptMerkleTree(receiptIds);
-
-  const timestampToken = await generateRfc3161TimestampToken({
-    payloadHex: merkleRoot,
-    tsaPrivateKey: tsaSigner.privateKey,
-    tsaPublicKeyHex: tsaSigner.publicKeyHex,
-  });
-
-  const simulatedAnchors: MultiLedgerAnchorHeader = {
-    evmAnchor: ledgerAnchors.evmAnchor || {
-      chainId: 1,
-      blockNumber: 21980000 + epoch,
-      blockHashHex: `0x${createHash("sha256").update(`EVM|${merkleRoot}|${epoch}`).digest("hex")}`,
-      receiptsRootHex: `0x${createHash("sha256").update(`RECEIPTS|${merkleRoot}`).digest("hex")}`,
-      txHashHex: `0x${createHash("sha256").update(`TX|${merkleRoot}`).digest("hex")}`,
-    },
-    solanaAnchor: ledgerAnchors.solanaAnchor || {
-      cluster: "mainnet-beta",
-      slot: 310500000 + epoch,
-      blockhash: createHash("sha256").update(`SOL|${merkleRoot}`).digest("hex").slice(0, 44),
-      txSignature: createHash("sha256").update(`SIG|${merkleRoot}`).digest("hex").slice(0, 88),
-    },
-    transparencyLogAnchor: ledgerAnchors.transparencyLogAnchor || {
-      logId: "skillos-transparency-v1",
-      treeSize: 1000 + epoch * 10,
-      timestamp: Date.now(),
-      rootHashHex: merkleRoot,
-      signatureHex: createHash("sha256").update(`STH|${merkleRoot}`).digest("hex"),
-    },
-  };
-
-  const canonicalBatchPayload = JSON.stringify({
-    batchId,
-    epoch,
-    merkleRoot,
-    timestampTokenId: timestampToken.serialNumber,
-    ledgerAnchors: simulatedAnchors,
-  });
-
-  const pqcSignatureHex = await signMLDSA(
-    canonicalBatchPayload,
-    pqcSigner.privateKeyHex,
-    "ML-DSA-65"
-  );
-
-  const batch: CrossLedgerAttestationBatch = {
-    batchId,
-    epoch,
-    receiptIds,
-    merkleRoot,
-    timestampToken,
-    ledgerAnchors: simulatedAnchors,
-    pqcAttestation: {
-      signatureHex: pqcSignatureHex,
-      publicKeyHex: pqcSigner.publicKeyHex,
-      algorithm: "ML-DSA-65",
-    },
-    createdAt: new Date().toISOString(),
-  };
-
-  if (anchorToCas) {
-    try {
-      const casRef = await putCasBlob(JSON.stringify(batch, null, 2), {
-        contentType: "application/json",
-        cloudPush: false,
-      });
-      batch.casUri = casRef.uri;
-    } catch (err) {
-      console.warn("[CrossLedger] Failed to anchor batch to CAS:", err);
-    }
-  }
-
-  return batch;
+  throw new CrossLedgerNotaryUnavailableError();
 }
 
-/**
- * Generates and validates an inclusion proof for a single receipt in a cross-ledger batch.
- */
 export async function verifyReceiptInclusionInBatch(
   receiptId: string,
-  batch: CrossLedgerAttestationBatch
+  batch: CrossLedgerAttestationBatch,
 ): Promise<CrossLedgerInclusionProof> {
   const { leaves, root } = buildReceiptMerkleTree(batch.receiptIds);
-  const targetHash = createHash("sha256").update(receiptId).digest("hex");
-  const leafIndex = leaves.indexOf(targetHash);
+  const targetHash = hashHex(receiptId);
+  let currentLayer = [...leaves];
+  let currentIndex = leaves.indexOf(targetHash);
+  const merklePath: string[] = [];
 
-  if (leafIndex === -1) {
-    return {
-      receiptId,
-      batchId: batch.batchId,
-      merklePath: [],
-      merkleRoot: batch.merkleRoot,
-      timestampToken: batch.timestampToken,
-      ledgerAnchors: batch.ledgerAnchors,
-      verified: false,
-    };
-  }
-
-  // Build Merkle proof
-  const proof: string[] = [];
-  let layer = [...leaves];
-  let currIdx = leafIndex;
-
-  while (layer.length > 1) {
-    const isRight = currIdx % 2 === 1;
-    const siblingIdx = isRight ? currIdx - 1 : currIdx + 1;
-    proof.push(siblingIdx < layer.length ? layer[siblingIdx]! : layer[currIdx]!);
-
-    const nextLayer: string[] = [];
-    for (let i = 0; i < layer.length; i += 2) {
-      const left = layer[i]!;
-      const right = i + 1 < layer.length ? layer[i + 1]! : left;
-      nextLayer.push(createHash("sha256").update(left + right).digest("hex"));
+  if (currentIndex >= 0) {
+    while (currentLayer.length > 1) {
+      const siblingIndex = currentIndex % 2 === 1 ? currentIndex - 1 : currentIndex + 1;
+      merklePath.push(currentLayer[siblingIndex] ?? currentLayer[currentIndex]!);
+      const nextLayer: string[] = [];
+      for (let index = 0; index < currentLayer.length; index += 2) {
+        const left = currentLayer[index]!;
+        const right = currentLayer[index + 1] ?? left;
+        nextLayer.push(hashHex(left + right));
+      }
+      currentLayer = nextLayer;
+      currentIndex = Math.floor(currentIndex / 2);
     }
-    layer = nextLayer;
-    currIdx = Math.floor(currIdx / 2);
   }
 
-  // Verify TSA timestamp token
-  const tsaRes = await verifyRfc3161TimestampToken(batch.timestampToken, batch.merkleRoot);
-
+  const merkleInclusionValid = currentIndex >= 0 && root === batch.merkleRoot;
   return {
     receiptId,
     batchId: batch.batchId,
-    merklePath: proof,
+    merklePath,
     merkleRoot: batch.merkleRoot,
-    timestampToken: batch.timestampToken,
-    ledgerAnchors: batch.ledgerAnchors,
-    verified: root === batch.merkleRoot && tsaRes.valid,
+    merkleInclusionValid,
+    externalAnchorsVerified: false,
+    verified: false,
+    reason: merkleInclusionValid
+      ? 'Local Merkle membership is consistent, but no TSA, ledger, or transparency-log anchor was verified.'
+      : 'Receipt is absent from the supplied local Merkle tree or the root does not match.',
   };
 }

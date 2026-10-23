@@ -7,11 +7,19 @@
  */
 
 import "server-only";
-import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { executeWorkflowSkillStep } from "@/lib/workflow-executor";
-import { EvaluationRunner } from "@/lib/evaluation";
 import { prisma } from "@/lib/prisma";
+import { loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+
+interface ChainSkillsInput {
+  workflow?: unknown;
+  initial_context?: unknown;
+}
+
+interface SkillEvaluateInput {
+  skill_name?: unknown;
+  k?: unknown;
+}
 
 interface McpCaller {
   userId: string;
@@ -38,10 +46,11 @@ function toolError(id: unknown, code: string, message: string, status = 200, req
 }
 
 /**
- * Execute multi-skill workflow in sequence with collaboration handoff
+ * Persist an approval-gated multi-skill workflow proposal. Execution remains
+ * disabled until an owner explicitly approves it and triggers a run.
  */
 export async function handleChainSkills(
-  args: any,
+  args: ChainSkillsInput,
   caller: McpCaller | null,
   id: unknown,
   requestId: string
@@ -73,48 +82,36 @@ export async function handleChainSkills(
   }
 
   try {
-    let currentContext = initialContext;
-    const results: Array<{ skillName: string; output: string; tokensUsed: number }> = [];
-    let totalTokens = 0;
+    const { isWorkflowExecutionEnabled } = await import("@/lib/workflow-execution");
+    if (!isWorkflowExecutionEnabled()) {
+      return toolError(id, "WORKER_UNAVAILABLE", "Workflow execution is not enabled. No workflow was created.", 503, requestId);
+    }
 
-    // Execute skills sequentially with handoff
-    for (let i = 0; i < skillNames.length; i++) {
-      const skillName = skillNames[i];
-
-      const stepResult = await executeWorkflowSkillStep({
-        runId: `run-${Date.now()}`,
-        workflowId: `chain-${Date.now()}`,
-        workflowName: "MCP Chain Skills",
-        userId: caller.userId,
-        skillName,
-        stepIndex: i,
-        currentContext,
-        cumulativeTokens: totalTokens,
-      });
-
-      results.push({
-        skillName,
-        output: stepResult.output,
-        tokensUsed: stepResult.tokensUsed,
-      });
-
-      totalTokens += stepResult.tokensUsed;
-
-      // Pass output to next skill as context
-      if (i < skillNames.length - 1) {
-        currentContext = `${initialContext}\n\n--- Previous skill (${skillName}) output ---\n${stepResult.output}`;
+    for (const skillName of skillNames) {
+      const artifact = await loadVerifiedSkillArtifact(skillName);
+      if (!artifact) {
+        return toolError(id, "SKILL_NOT_FOUND", `Skill '${skillName}' is not available as a verified registry artifact. No workflow was created.`, 404, requestId);
       }
     }
 
-    const chainResult = {
-      status: "completed",
-      workflow: skillNames,
-      initialContext,
-      results,
-      finalOutput: results[results.length - 1]?.output || "",
-      totalTokensUsed: totalTokens,
-      executionTime: new Date().toISOString(),
-    };
+    const persistedWorkflow = await prisma.workflow.create({
+      data: {
+        userId: caller.userId,
+        orgId: caller.orgId,
+        name: `MCP chain: ${skillNames.join(" → ")}`.slice(0, 120),
+        description: "Persisted from chain_skills. Review and approve before triggering execution.",
+        status: "draft",
+        triggerType: "manual",
+        requiresApproval: true,
+        definition: JSON.stringify({
+          trigger: "manual",
+          skills: skillNames,
+          outcome: "Complete the requested skill chain and return the final step output.",
+          delivery: "none",
+        }),
+      },
+      select: { id: true, name: true, status: true, requiresApproval: true },
+    });
 
     return NextResponse.json({
       jsonrpc: "2.0",
@@ -123,7 +120,20 @@ export async function handleChainSkills(
         content: [
           {
             type: "text",
-            text: JSON.stringify(chainResult, null, 2),
+            text: JSON.stringify({
+              status: "approval_required",
+              executed: false,
+              workflowId: persistedWorkflow.id,
+              name: persistedWorkflow.name,
+              skills: skillNames,
+              approvalRequired: persistedWorkflow.requiresApproval,
+              nextSteps: [
+                `Call workflow_approve with workflow_id '${persistedWorkflow.id}' to approve the chain.`,
+                `Then call workflow_trigger with workflow_id '${persistedWorkflow.id}' and payload {"initial_context": ${JSON.stringify(initialContext)}}.`,
+                "Use workflow_run_status to inspect the durable run result.",
+              ],
+              note: "No skill execution or model call happened in this request.",
+            }, null, 2),
           },
         ],
       },
@@ -135,8 +145,8 @@ export async function handleChainSkills(
     });
     return toolError(
       id,
-      "EXECUTION_FAILED",
-      "Skill chaining execution failed. Check individual skill availability and input validation.",
+      "WORKFLOW_CREATION_FAILED",
+      "The approval-gated workflow could not be persisted. No skill execution was attempted.",
       503,
       requestId
     );
@@ -147,7 +157,7 @@ export async function handleChainSkills(
  * Evaluate a skill using benchmark packs
  */
 export async function handleSkillEvaluate(
-  args: any,
+  args: SkillEvaluateInput,
   caller: McpCaller | null,
   id: unknown,
   requestId: string
@@ -194,40 +204,13 @@ export async function handleSkillEvaluate(
       );
     }
 
-    // Check if benchmark pack exists for this skill
-    // For now, return a structured response indicating evaluation capability
-    const evaluationResult = {
-      status: "evaluation_initiated",
-      skillName: skill.skillName,
-      displayName: skill.displayName,
-      version: skill.version,
-      kValue,
-      message:
-        "Skill evaluation framework is operational. Benchmark pack execution requires admin approval for durable evidence recording.",
-      nextSteps: [
-        "Contact platform admin to enable benchmark pack for this skill",
-        "Ensure benchmark cases are reviewed and approved",
-        "Run evaluation with durable evidence recording enabled",
-      ],
-      capabilities: {
-        evaluationRunner: "available",
-        benchmarkPacks: "requires_admin_approval",
-        durableEvidence: "requires_configuration",
-      },
-    };
-
-    return NextResponse.json({
-      jsonrpc: "2.0",
+    return toolError(
       id,
-      result: {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(evaluationResult, null, 2),
-          },
-        ],
-      },
-    });
+      "EVALUATION_NOT_STARTED",
+      `No evaluation was run for '${skill.skillName}' v${skill.version}. MCP does not yet expose the reviewed benchmark execution and durable evidence flow; use the authenticated admin evaluation surface.`,
+      503,
+      requestId,
+    );
   } catch (error) {
     console.error("[mcp] skill_evaluate execution failed", {
       error: error instanceof Error ? error.message : "unknown",

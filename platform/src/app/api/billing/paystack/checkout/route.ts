@@ -13,6 +13,7 @@ import {
   type PaystackPlan,
 } from "@/lib/paystack";
 import { prisma } from "@/lib/prisma";
+import { requiresBillingReconciliationBeforeCheckout } from "@/lib/billing-checkout-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -58,9 +59,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "A verified account email is required for Paystack checkout.", code: "EMAIL_REQUIRED" }, { status: 409 });
   }
 
-  // Starting another checkout for an active paid Paystack plan could create a
-  // second billing mandate. Recurring subscriptions use Paystack's hosted
-  // management page; one-off periods can only move downward in SkillOS Labs Inc.
+  // Starting another checkout while any paid or unsettled subscription exists
+  // could create a second billing mandate, including across payment providers.
   const [activeSubscription, recentAttempt] = await Promise.all([
     prisma.subscription.findUnique({
       where: { userId: session.user.id },
@@ -78,10 +78,12 @@ export async function POST(request: NextRequest) {
     }),
   ]);
 
-  if (activeSubscription?.paymentProvider === "paystack" && activeSubscription.status === "active" && activeSubscription.plan !== "free") {
+  if (activeSubscription && requiresBillingReconciliationBeforeCheckout(activeSubscription)) {
     return NextResponse.json({
-      error: "You already have an active Paystack subscription. Contact billing support to change plans, switch billing intervals, or cancel without creating a second subscription.",
+      error: "A paid or unsettled subscription is already recorded. Do not start a second checkout; use the current provider portal or contact billing support to reconcile it first.",
       code: "ACTIVE_SUBSCRIPTION_EXISTS",
+      paymentProvider: activeSubscription.paymentProvider,
+      supportUrl: "/contact?topic=billing",
     }, { status: 409 });
   }
 

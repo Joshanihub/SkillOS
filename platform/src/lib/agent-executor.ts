@@ -13,6 +13,8 @@ import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
 import { AnthropicAdapter } from "@/lib/adapters/anthropic";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { AGENT_EXECUTION_CLAIMABLE_STATUSES } from "@/lib/agent-execution-lifecycle";
+import { AGENT_EXECUTION_DATA_CLASSIFICATION, AgentExecutionPolicyError, validateAgentExecutionConfiguration } from "@/lib/agent-execution-policy";
+import { getDurableKillSwitchStatus } from "@/lib/agent-passport/durable-kill-switch-store";
 
 export class AgentExecutionError extends Error {
   constructor(
@@ -46,8 +48,16 @@ function safeExecutionErrorMessage(errorCode: string): string {
       return "The assigned skill artifact could not be loaded.";
     case "MODEL_PROVIDER_NOT_CONFIGURED":
       return "The Anthropic provider is not configured for agent execution.";
+    case "INVALID_AGENT_CONFIGURATION":
+      return "The agent configuration is invalid. Update its model settings before running again.";
     case "MODEL_INVOCATION_FAILED":
       return "The model provider call failed. Check provider availability and configuration before retrying.";
+    case "KILL_SWITCH_ACTIVE":
+      return "Execution was stopped by an active administrator emergency control.";
+    case "KILL_SWITCH_CHECK_FAILED":
+      return "Emergency control status could not be verified, so execution was stopped.";
+    case "AGENT_SEAT_NOT_FOUND":
+      return "The assigned agent is no longer available. Refresh the agent configuration and retry.";
     default:
       return "Agent execution failed. Review platform logs for the failure.";
   }
@@ -97,8 +107,8 @@ async function checkExecutionStatus(executionId: string): Promise<string> {
 }
 
 /**
- * Main agent workflow executor.
- * Loads skill, invokes model, streams output, handles pause/resume.
+ * Main agent executor.
+ * Loads a verified skill, invokes one hosted model call, and records its output.
  */
 export async function executeAgentWorkflow(
   params: ExecuteAgentWorkflowParams
@@ -117,6 +127,35 @@ export async function executeAgentWorkflow(
       skillName,
       inputKeys: Object.keys(input),
     });
+
+    const agentSeat = await prisma.agentSeat.findUnique({
+      where: { id: agentSeatId },
+      select: { userId: true, orgId: true },
+    });
+    if (!agentSeat) throw new AgentExecutionError(safeExecutionErrorMessage("AGENT_SEAT_NOT_FOUND"), "AGENT_SEAT_NOT_FOUND");
+
+    let killSwitchStatus;
+    try {
+      killSwitchStatus = await getDurableKillSwitchStatus({
+        capability: [skillName, "agent.execute"],
+        agentId: agentSeatId,
+        tenantId: agentSeat.orgId ?? agentSeat.userId,
+      });
+    } catch {
+      await addLog(executionId, "error", "Emergency control state could not be verified; provider execution was denied.", {
+        errorCode: "KILL_SWITCH_CHECK_FAILED",
+        check: "durable-kill-switch-state",
+      });
+      throw new AgentExecutionError(safeExecutionErrorMessage("KILL_SWITCH_CHECK_FAILED"), "KILL_SWITCH_CHECK_FAILED");
+    }
+    if (killSwitchStatus.blocked) {
+      await addLog(executionId, "warn", "Execution blocked by an active emergency order.", {
+        errorCode: "KILL_SWITCH_ACTIVE",
+        orderId: killSwitchStatus.matchingOrder?.orderId,
+        scope: killSwitchStatus.matchingOrder?.scope,
+      });
+      throw new AgentExecutionError(safeExecutionErrorMessage("KILL_SWITCH_ACTIVE"), "KILL_SWITCH_ACTIVE");
+    }
 
     // ── Step 1: Load skill from registry ────────────────────────────────────
     await addLog(executionId, "info", `Loading skill: ${skillName}`);
@@ -146,7 +185,15 @@ export async function executeAgentWorkflow(
     });
 
     // ── Step 2: Initialize model adapter ────────────────────────────────────
-    const modelName = (config?.model as string) || "claude-sonnet-5";
+    let executionConfig;
+    try {
+      executionConfig = validateAgentExecutionConfiguration(config);
+    } catch (error) {
+      if (error instanceof AgentExecutionPolicyError) throw new AgentExecutionError(error.message, error.code);
+      throw error;
+    }
+
+    const modelName = executionConfig.model ?? process.env.ANTHROPIC_DEFAULT_MODEL ?? "claude-sonnet-5";
     await addLog(executionId, "info", `Initializing model: ${modelName}`);
 
     let adapter: AnthropicAdapter;
@@ -184,10 +231,12 @@ export async function executeAgentWorkflow(
       // TODO: Add streaming support with pause/resume checks in Phase 3.2
       const response = await adapter.execute({
         messages: [
-          { role: "user", content: `${systemPrompt}\n\n${userMessage}` }
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage },
         ],
-        temperature: (config?.temperature as number) || 0.7,
-        maxTokens: (config?.maxTokens as number) || 4096,
+        temperature: executionConfig.temperature ?? 0.7,
+        maxTokens: executionConfig.maxTokens ?? 4096,
+        metadata: { classification: AGENT_EXECUTION_DATA_CLASSIFICATION },
       });
 
       fullResponse = response.content;

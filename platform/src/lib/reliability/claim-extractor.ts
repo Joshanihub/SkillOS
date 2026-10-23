@@ -6,7 +6,8 @@ const PRESCRIPTIVE_REGEX = /\b(must|shall|required|requires|mandatory|prohibited
 const INFERENTIAL_REGEX = /\b(likely|probable|probably|suggests|indicates|implies|may mean|could indicate|seems to)\b/i;
 
 /**
- * Deterministically extracts atomic verifiable claims from synthesized text.
+ * Splits text into sentence candidates and assigns lexical categories.
+ * It does not establish that a sentence is atomic, verifiable, or true.
  */
 export function extractClaims(text: string): ExtractedClaim[] {
   if (!text || typeof text !== "string") {
@@ -33,16 +34,10 @@ export function extractClaims(text: string): ExtractedClaim[] {
       category = "inferential";
     }
 
-    // Determine initial extraction confidence based on specificity
-    let confidence = 0.85;
-    if (category === "statistical") confidence = 0.95;
-    if (category === "inferential") confidence = 0.70;
-
     claims.push({
       id: `claim-${claimIndex++}`,
       text: sentence,
       category,
-      confidence,
     });
   }
 

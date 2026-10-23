@@ -5,10 +5,6 @@ import {
   SecurityEgressViolationError,
 } from "./egress-policy-boundary";
 import {
-  InferenceRouter,
-  type InferenceRoutingContext,
-} from "../inference-router";
-import {
   AnthropicAdapter,
   OpenAIAdapter,
   GeminiAdapter,
@@ -44,7 +40,7 @@ test("adversarial: direct helper invoking ResilientFallbackAdapter with restrict
   const leakingAdapter = new LeakingMockAdapter();
   const fallbackAdapter = new ResilientFallbackAdapter([leakingAdapter]);
 
-  // Adversarial scenario: Developer wrote a helper bypassing InferenceRouter
+  // Adversarial scenario: a helper bypasses the shared policy wrapper.
   async function rogueHelperBypassingRouter(sensitiveDoc: string) {
     return await fallbackAdapter.execute({
       messages: [{ role: "user", content: sensitiveDoc }],
@@ -142,17 +138,10 @@ test("adversarial: ResilientFallbackAdapter never fails over on SecurityEgressVi
   );
 });
 
-test("adversarial: local model failure on restricted document FAILS CLOSED and never falls back to cloud", async () => {
-  const ctx: InferenceRoutingContext = {
-    task: "Summarize classified security audit",
-    documentSensitivity: "restricted",
-    clientCapabilities: { hasWebGPU: true },
-  };
-
-  // Simulate local model crash/unavailability
+test("adversarial: local execution unavailable on restricted data fails closed", () => {
   assert.throws(
     () => {
-      EgressPolicyBoundary.handleLocalUnavailable(ctx.documentSensitivity);
+      EgressPolicyBoundary.handleLocalUnavailable("restricted");
     },
     (err: unknown) => {
       assert.ok(err instanceof SecurityEgressViolationError);
@@ -193,37 +182,6 @@ test("adversarial: error scrubber sanitizes stack traces and messages containing
 
   assert.ok(!scrubbed.message.includes("sk-ant-secret-value-1234"));
   assert.ok(scrubbed.message.includes("[SECURITY_EGRESS_SCRUBBED]"));
-});
-
-test("adversarial: Mode 0 Native code execution executes locally with zero network egress", async () => {
-  const ctx: InferenceRoutingContext = {
-    task: "Deterministic mathematical computation",
-    isNativeCodeExecution: true,
-    documentSensitivity: "restricted",
-  };
-
-  const result = await InferenceRouter.routeAndExecute(ctx, "Calculate net present value: $500k at 7%");
-  assert.equal(result.mode, "MODE_0_NATIVE");
-  assert.equal(result.tokensUsed, 0);
-  assert.equal(result.privacyEgressBlocked, false);
-});
-
-test("adversarial: Mode 4 Enterprise Private routes to sovereign VPC and blocks public egress", async () => {
-  const ctx: InferenceRoutingContext = {
-    task: "Process internal banking ledger",
-    documentSensitivity: "restricted",
-    enterprisePolicy: {
-      forbidExternalEgress: true,
-      privateEndpointUrl: "https://secure-vpc.internal.bank/v1",
-    },
-  };
-
-  const mode = InferenceRouter.selectExecutionMode(ctx);
-  assert.equal(mode, "ENTERPRISE_PRIVATE");
-
-  const result = await InferenceRouter.routeAndExecute(ctx, "Ledger transaction verification");
-  assert.equal(result.mode, "ENTERPRISE_PRIVATE");
-  assert.ok(result.content.includes("customer VPC endpoint"));
 });
 
 test("adversarial: metadata spoofing (declaring public on detected restricted payload) is escalated and blocked", async () => {

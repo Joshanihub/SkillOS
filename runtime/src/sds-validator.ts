@@ -11,7 +11,7 @@
  */
 
 import { ParsedSkill, SDSValidationError, SDSValidationResult } from "./types.js";
-import { COMPONENT_LABELS } from "./sds-spec-generated.js";
+import { COMPONENT_LABELS, SDS_METADATA_LABEL } from "./sds-spec-generated.js";
 import {
   evaluateSDSRules,
   evaluateSDSRulesAsync,
@@ -28,6 +28,7 @@ import {
 // Re-export constants, engine, and types
 export {
   COMPONENT_LABELS,
+  SDS_METADATA_LABEL,
   evaluateSDSRules,
   evaluateSDSRulesAsync,
   SDSRuleEngine,

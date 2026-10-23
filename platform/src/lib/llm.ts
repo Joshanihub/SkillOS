@@ -1,4 +1,12 @@
+import "server-only";
 import { getModelAdapter, type ModelMessage } from "./adapters";
+import { getUserModelAdapter } from "./adapters/user-adapter";
+import { prisma } from "./prisma";
+import {
+  normalizeUserModelProvider,
+  USER_TEMPERATURE_MODES,
+  USER_TEMPERATURE_VALUES,
+} from "./user-settings-constants";
 import {
   completeAiCostReservation,
   isAiCostTrackingEnabled,
@@ -26,6 +34,49 @@ export interface LLMCallOptions {
   feature?: AiCallFeature;
 }
 
+export interface LlmCallConfiguration {
+  adapter: ReturnType<typeof getModelAdapter>;
+  temperature: number;
+}
+
+export interface LlmCallConfigurationDependencies {
+  loadUserSettings(userId: string): Promise<{ defaultProvider: string; temperatureMode: string } | null>;
+  resolveUserAdapter: typeof getUserModelAdapter;
+  resolvePlatformAdapter: typeof getModelAdapter;
+}
+
+const productionConfigurationDependencies: LlmCallConfigurationDependencies = {
+  loadUserSettings: (userId) => prisma.userSettings.findUnique({
+    where: { userId },
+    select: { defaultProvider: true, temperatureMode: true },
+  }),
+  resolveUserAdapter: getUserModelAdapter,
+  resolvePlatformAdapter: getModelAdapter,
+};
+
+export async function resolveLlmCallConfiguration(
+  options: Pick<LLMCallOptions, "userId" | "provider" | "model" | "temperature"> = {},
+  dependencies: LlmCallConfigurationDependencies = productionConfigurationDependencies,
+): Promise<LlmCallConfiguration> {
+  const userSettings = options.userId
+    ? await dependencies.loadUserSettings(options.userId)
+    : null;
+  const provider = options.provider ?? (userSettings
+    ? normalizeUserModelProvider(userSettings.defaultProvider)
+    : undefined);
+  const adapter = options.userId
+    ? await dependencies.resolveUserAdapter(options.userId, provider, options.model)
+    : dependencies.resolvePlatformAdapter(provider, options.model);
+  const temperatureMode = userSettings && USER_TEMPERATURE_MODES.includes(userSettings.temperatureMode as (typeof USER_TEMPERATURE_MODES)[number])
+    ? userSettings.temperatureMode as (typeof USER_TEMPERATURE_MODES)[number]
+    : "balanced";
+
+  return {
+    adapter,
+    temperature: options.temperature ?? USER_TEMPERATURE_VALUES[temperatureMode],
+  };
+}
+
 function approximateInputTokens(messages: ModelMessage[]): number {
   return Math.ceil(messages.reduce((characters, message) => characters + message.content.length, 0) / 4);
 }
@@ -35,7 +86,7 @@ export async function callLLM(
   userPrompt: string,
   options?: LLMCallOptions,
 ): Promise<LLMResponse> {
-  const adapter = getModelAdapter(options?.provider, options?.model);
+  const { adapter, temperature } = await resolveLlmCallConfiguration(options);
   const messages: ModelMessage[] = [];
 
   if (systemPrompt) {
@@ -59,7 +110,7 @@ export async function callLLM(
   try {
     res = await adapter.execute({
       messages,
-      temperature: options?.temperature ?? 0.2,
+      temperature,
       requireJson: options?.requireJson ?? false,
       model: options?.model,
       maxTokens: options?.maxTokens,

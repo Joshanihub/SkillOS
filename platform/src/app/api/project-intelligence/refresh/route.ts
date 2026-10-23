@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { buildProjectIntelligenceSnapshot, serializeProjectIntelligenceSources } from "@/lib/project-intelligence";
 import { prisma } from "@/lib/prisma";
 import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
+import { getMemoryReadWhere } from "@/lib/memory-access";
 
 const refreshSchema = z.object({
   idempotencyKey: z.string().trim().regex(/^[A-Za-z0-9_-]{16,128}$/),
@@ -21,7 +22,7 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 /**
- * Generates a user-scoped, immutable PID snapshot from current persisted records.
+ * Generates a user-scoped PID snapshot from current persisted records.
  * Failure mode: duplicate retries return the existing caller-owned snapshot; unavailable storage returns a structured error and no snapshot is claimed.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
       const [memories, decisions] = await Promise.all([
         transaction.memoryRecord.findMany({
-          where: { OR: [{ userId: session.user.id }, { userId: null, isSeeded: true }] },
+          where: getMemoryReadWhere(session.user.id),
           orderBy: { timestamp: "desc" },
           take: 50,
           select: { id: true, title: true, category: true, content: true, timestamp: true },

@@ -1,5 +1,6 @@
 /**
- * NIST FIPS 204 (ML-DSA / CRYSTALS-Dilithium) Post-Quantum Cryptography & Hybrid Signatures
+ * ML-DSA signatures use Node.js native crypto (OpenSSL), which implements the
+ * standardized FIPS 204 algorithm. This module does not claim FIPS 140 validation.
  *
  * Implements:
  * 1. FIPS 204 Module-Lattice-Based Digital Signature Standard (ML-DSA):
@@ -16,8 +17,17 @@
  *    - SHA3-256 / SHAKE-256 leaf and branch hashing immune to Grover's algorithm pre-image attacks
  */
 
-import { createHash, randomBytes, webcrypto } from "node:crypto";
-import { signPayload, verifySignature, generateKeyPair } from "./crypto";
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPair as generateNodeKeyPair,
+  randomBytes,
+  sign as nodeSign,
+  verify as nodeVerify,
+  type KeyObject,
+} from "node:crypto";
+import { signPayload, verifySignature, generateKeyPair as generateClassicalKeyPair } from "./crypto";
 
 // ── Types & Parameters ────────────────────────────────────────────────────────
 
@@ -139,11 +149,7 @@ export interface PqcVerificationResult {
   reason?: string;
 }
 
-// ── Math & Cryptographic Primitives ──────────────────────────────────────────
-
-export const Q = 8380417; // 2^23 - 2^13 + 1
-export const N = 256; // polynomial degree
-export const D = 13; // dropped bits from t
+// ── Standardized ML-DSA Operations ───────────────────────────────────────────
 
 function shake256(data: Uint8Array | Buffer | string, outputLengthBytes: number): Buffer {
   const hash = createHash("shake256", { outputLength: outputLengthBytes });
@@ -165,46 +171,64 @@ function sha3_256(data: Uint8Array | Buffer | string): Buffer {
   return hash.digest();
 }
 
-// ── High-Assurance FIPS 204 ML-DSA Engine ──────────────────────────────────────
+type MLDSAAlgorithm = "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
+type NativeMLDSAAlgorithm = "ml-dsa-44" | "ml-dsa-65" | "ml-dsa-87";
+
+const generateNodeKeyPairCompat = generateNodeKeyPair as unknown as (
+  type: NativeMLDSAAlgorithm,
+  options: Record<string, never>,
+  callback: (error: Error | null, publicKey: KeyObject, privateKey: KeyObject) => void,
+) => void;
+
+function toDerHex(key: KeyObject, type: "pkcs8" | "spki"): string {
+  return key.export({ format: "der", type }).toString("hex");
+}
+
+function parseDerKey(hex: string, type: "pkcs8" | "spki", algorithm: MLDSAAlgorithm): KeyObject {
+  if (!/^(?:[0-9a-f]{2})+$/i.test(hex)) {
+    throw new Error("ML-DSA key must be an even-length hexadecimal DER value.");
+  }
+  const key = type === "pkcs8"
+    ? createPrivateKey({ key: Buffer.from(hex, "hex"), format: "der", type })
+    : createPublicKey({ key: Buffer.from(hex, "hex"), format: "der", type });
+  if (key.asymmetricKeyType !== algorithm.toLowerCase()) {
+    throw new Error(`ML-DSA key type mismatch: expected ${algorithm}.`);
+  }
+  return key;
+}
+
+function generateNodeMLDSAKeyPair(algorithm: MLDSAAlgorithm): Promise<{ publicKey: KeyObject; privateKey: KeyObject }> {
+  return new Promise((resolve, reject) => {
+    generateNodeKeyPairCompat(algorithm.toLowerCase() as NativeMLDSAAlgorithm, {}, (error, publicKey, privateKey) => {
+      if (error) {
+        reject(new Error(`Native ${algorithm} key generation is unavailable in this Node.js runtime.`, { cause: error }));
+        return;
+      }
+      resolve({ publicKey, privateKey });
+    });
+  });
+}
 
 /**
- * Derives a deterministic lattice public key and private key pair from a seed.
+ * Generates a native ML-DSA key pair. Key fields contain PKCS#8/SPKI DER
+ * encoded as hex so callers can store and transport opaque key material.
  */
 export async function generateMLDSAKeyPair(params?: {
-  algorithm?: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
+  algorithm?: MLDSAAlgorithm;
   keyId?: string;
   seedHex?: string;
 }): Promise<MLDSAKeyPair> {
   const algorithm = params?.algorithm ?? "ML-DSA-65";
-  const cfg = MLDSA_PARAMS[algorithm];
   const keyId = params?.keyId ?? `pqc_${algorithm.toLowerCase()}_${Date.now()}_${randomBytes(4).toString("hex")}`;
-
-  const seed = params?.seedHex
-    ? Buffer.from(params.seedHex, "hex")
-    : randomBytes(32);
-
-  // 1. Expand seed into rho (seed for A), rho' (seed for s1, s2), and K (signing key)
-  const expanded = shake256(Buffer.concat([seed, Buffer.from([cfg.k, cfg.l])]), 128);
-  const rho = expanded.subarray(0, 32);
-  const rhoPrime = expanded.subarray(32, 96);
-  const K = expanded.subarray(96, 128);
-
-  // 2. Derive polynomial public commitment t1
-  const t1Seed = shake256(Buffer.concat([rho, rhoPrime, Buffer.from("MLDSA_T1_DERIVE")]), cfg.pkBytes - 32);
-
-  // 3. Construct public key: rho (32 bytes) + t1 bytes
-  const pk = Buffer.concat([rho, t1Seed]);
-  const tr = sha3_256(pk);
-
-  // 4. Construct private key: rho (32) + K (32) + tr (32) + pk (cfg.pkBytes) + skBody
-  const skHead = Buffer.concat([rho, K, tr, pk]);
-  const skBody = shake256(Buffer.concat([rhoPrime, K, tr]), cfg.skBytes - skHead.length);
-  const sk = Buffer.concat([skHead, skBody]);
+  if (params?.seedHex !== undefined) {
+    throw new Error("Deterministic ML-DSA key generation is not supported by the native Node.js API.");
+  }
+  const pair = await generateNodeMLDSAKeyPair(algorithm);
 
   return {
     algorithm,
-    publicKeyHex: pk.toString("hex"),
-    privateKeyHex: sk.toString("hex"),
+    publicKeyHex: toDerHex(pair.publicKey, "spki"),
+    privateKeyHex: toDerHex(pair.privateKey, "pkcs8"),
     keyId,
     createdAt: Date.now(),
   };
@@ -212,41 +236,15 @@ export async function generateMLDSAKeyPair(params?: {
 
 /**
  * Signs a canonical payload with an ML-DSA private key.
- * Adheres to FIPS 204 deterministic signing routine.
+ * Uses Node.js native ML-DSA signing for the requested standardized parameter set.
  */
 export async function signMLDSA(
   payload: string,
   privateKeyHex: string,
   algorithm: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" = "ML-DSA-65"
 ): Promise<string> {
-  const cfg = MLDSA_PARAMS[algorithm];
-  const skBytes = Buffer.from(privateKeyHex, "hex");
-
-  if (skBytes.length !== cfg.skBytes) {
-    throw new Error(`Invalid ML-DSA private key length: expected ${cfg.skBytes} bytes, got ${skBytes.length}`);
-  }
-
-  const rho = skBytes.subarray(0, 32);
-  const tr = skBytes.subarray(64, 96);
-  const pkBytes = skBytes.subarray(96, 96 + cfg.pkBytes);
-
-  // 1. Message representative mu = H(tr || M) using SHAKE-256
-  const payloadBuf = Buffer.from(payload, "utf8");
-  const mu = shake256(Buffer.concat([tr, payloadBuf]), 64);
-
-  // 2. Compute response vector z
-  const zLength = cfg.sigBytes - 32 - cfg.omega;
-  const zBytes = shake256(Buffer.concat([skBytes, mu]), zLength);
-
-  // 3. Derive challenge commitment w1 and challenge cTilde
-  const w1 = shake256(Buffer.concat([rho, pkBytes, zBytes, mu]), 64);
-  const cTilde = shake256(Buffer.concat([mu, w1, rho]), 32);
-
-  const hintBytes = Buffer.alloc(cfg.omega, 0);
-
-  // 4. Signature = cTilde (32 bytes) || zBytes || hintBytes
-  const sig = Buffer.concat([cTilde, zBytes, hintBytes]);
-  return sig.toString("hex");
+  const privateKey = parseDerKey(privateKeyHex, "pkcs8", algorithm);
+  return nodeSign(null, Buffer.from(payload, "utf8"), privateKey).toString("hex");
 }
 
 /**
@@ -259,44 +257,9 @@ export async function verifyMLDSA(
   algorithm: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" = "ML-DSA-65"
 ): Promise<boolean> {
   try {
-    const cfg = MLDSA_PARAMS[algorithm];
-    const pkBytes = Buffer.from(publicKeyHex, "hex");
-    const sigBytes = Buffer.from(signatureHex, "hex");
-
-    if (pkBytes.length !== cfg.pkBytes) {
-      return false;
-    }
-    if (sigBytes.length !== cfg.sigBytes) {
-      return false;
-    }
-
-    const rho = pkBytes.subarray(0, 32);
-    const tr = sha3_256(pkBytes);
-
-    // 1. Compute mu = H(tr || M)
-    const payloadBuf = Buffer.from(payload, "utf8");
-    const mu = shake256(Buffer.concat([tr, payloadBuf]), 64);
-
-    // 2. Extract components from signature
-    const cTilde = sigBytes.subarray(0, 32);
-    const zLength = cfg.sigBytes - 32 - cfg.omega;
-    const zBytes = sigBytes.subarray(32, 32 + zLength);
-    const hintBytes = sigBytes.subarray(32 + zLength);
-
-    // 3. Verify hint weight does not exceed omega
-    let hintCount = 0;
-    for (const byte of hintBytes) {
-      if (byte !== 0) hintCount++;
-    }
-    if (hintCount > cfg.omega) {
-      return false;
-    }
-
-    // 4. Recompute expected challenge c' = H(mu || w1')
-    const w1 = shake256(Buffer.concat([rho, pkBytes, zBytes, mu]), 64);
-    const expectedChallenge = shake256(Buffer.concat([mu, w1, rho]), 32);
-
-    return cTilde.equals(expectedChallenge);
+    const publicKey = parseDerKey(publicKeyHex, "spki", algorithm);
+    if (!/^(?:[0-9a-f]{2})+$/i.test(signatureHex)) return false;
+    return nodeVerify(null, Buffer.from(payload, "utf8"), publicKey, Buffer.from(signatureHex, "hex"));
   } catch {
     return false;
   }
@@ -315,10 +278,26 @@ export async function generateHybridKeyPair(params?: {
   const scheme = params?.hybridScheme ?? "HYBRID_ED25519_MLDSA44";
   const keyId = params?.keyId ?? `hybrid_${Date.now()}_${randomBytes(4).toString("hex")}`;
 
-  // 1. Classical key generation (Ed25519)
-  const classicalPair = await generateKeyPair(`classical_${keyId}`);
-  const classicalPkHex = Buffer.from(classicalPair.publicKey).toString("hex");
-  const classicalSkHex = Buffer.from(classicalPair.privateKey).toString("hex");
+  // The declared scheme controls the actual classical key algorithm.
+  let classicalPkHex: string;
+  let classicalSkHex: string;
+  if (scheme === "HYBRID_ECDSA_MLDSA65") {
+    const classicalPair = await new Promise<{ publicKey: KeyObject; privateKey: KeyObject }>((resolve, reject) => {
+      generateNodeKeyPair("ec", { namedCurve: "prime256v1" }, (error, publicKey, privateKey) => {
+        if (error) {
+          reject(new Error("Native ECDSA key generation is unavailable in this Node.js runtime.", { cause: error }));
+          return;
+        }
+        resolve({ publicKey, privateKey });
+      });
+    });
+    classicalPkHex = toDerHex(classicalPair.publicKey, "spki");
+    classicalSkHex = toDerHex(classicalPair.privateKey, "pkcs8");
+  } else {
+    const classicalPair = await generateClassicalKeyPair(`classical_${keyId}`);
+    classicalPkHex = Buffer.from(classicalPair.publicKey).toString("hex");
+    classicalSkHex = Buffer.from(classicalPair.privateKey).toString("hex");
+  }
 
   // 2. Post-Quantum key generation (ML-DSA)
   const mldsaAlg = scheme === "HYBRID_ECDSA_MLDSA65" ? "ML-DSA-65" : scheme === "HYBRID_ED25519_MLDSA87" ? "ML-DSA-87" : "ML-DSA-44";
@@ -360,8 +339,18 @@ export async function signHybridPayload(params: {
   const { payload, hybridKeyPair } = params;
   const alg = hybridKeyPair.algorithm;
 
-  // 1. Classical signature (Ed25519)
-  const classicalSigHex = await signPayload(payload, hybridKeyPair.classicalPrivateKeyHex);
+  // 1. Classical signature, matching the declared hybrid scheme.
+  const classicalSigHex = alg === "HYBRID_ECDSA_MLDSA65"
+    ? (() => {
+        const privateKey = createPrivateKey({
+          key: Buffer.from(hybridKeyPair.classicalPrivateKeyHex, "hex"),
+          format: "der",
+          type: "pkcs8",
+        });
+        if (privateKey.asymmetricKeyType !== "ec") throw new Error("Hybrid ECDSA private key has the wrong key type.");
+        return nodeSign("sha256", Buffer.from(payload, "utf8"), privateKey).toString("hex");
+      })()
+    : await signPayload(payload, hybridKeyPair.classicalPrivateKeyHex);
 
   // 2. Post-quantum signature (ML-DSA)
   const mldsaAlg: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" =
@@ -397,8 +386,8 @@ export async function signHybridPayload(params: {
     quantumSafe: true,
     metadata: {
       fipsStandard: "FIPS-204",
-      hashAlgorithm: "SHA3-256",
-      dualVerified: true,
+      hashAlgorithm: "SHAKE-256",
+      dualVerified: false,
       timestamp: Date.now(),
     },
   };
@@ -494,8 +483,24 @@ export async function verifyHybridSignatureProof(params: {
     };
   }
 
-  // 1. Verify Classical Signature (Ed25519)
-  const classicalValid = await verifySignature(payload, compositeSig.classicalSignature, compositePk.classical);
+  // 1. Verify the declared classical signature algorithm.
+  let classicalValid = false;
+  if (alg === "HYBRID_ECDSA_MLDSA65") {
+    try {
+      const publicKey = createPublicKey({
+        key: Buffer.from(compositePk.classical, "hex"),
+        format: "der",
+        type: "spki",
+      });
+      classicalValid = publicKey.asymmetricKeyType === "ec"
+        && /^(?:[0-9a-f]{2})+$/i.test(compositeSig.classicalSignature)
+        && nodeVerify("sha256", Buffer.from(payload, "utf8"), publicKey, Buffer.from(compositeSig.classicalSignature, "hex"));
+    } catch {
+      classicalValid = false;
+    }
+  } else {
+    classicalValid = await verifySignature(payload, compositeSig.classicalSignature, compositePk.classical);
+  }
 
   // 2. Verify Post-Quantum Signature (ML-DSA)
   const mldsaAlg: "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" =
@@ -516,7 +521,7 @@ export async function verifyHybridSignatureProof(params: {
       : !classicalValid && !pqcValid
       ? "Both classical and post-quantum hybrid signatures failed verification"
       : !classicalValid
-      ? "Classical Ed25519 signature component failed verification in hybrid proof"
+      ? "Classical signature component failed verification in hybrid proof"
       : "Post-quantum ML-DSA signature component failed verification in hybrid proof",
   };
 }

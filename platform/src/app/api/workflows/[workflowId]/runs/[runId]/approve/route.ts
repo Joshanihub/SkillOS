@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
 import { dispatchWorkflowQueueEvent } from "@/lib/workflow-queue";
+import { getWorkflowExecutionFingerprint, readWorkflowRunRevisionFingerprint } from "@/lib/workflow-approval";
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
   return NextResponse.json({ error, code }, { status });
@@ -20,13 +21,30 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ wo
 
   const run = await prisma.workflowRun.findFirst({
     where: { id: runId, workflowId, workflow: { userId: session.user.id } },
-    select: { id: true, status: true },
+    include: {
+      workflow: { select: { definition: true, requiresApproval: true, triggerType: true, githubRepository: true, status: true } },
+      events: {
+        where: { type: { in: ["queued", "approval_requested"] } },
+        orderBy: { createdAt: "asc" },
+        take: 1,
+        select: { metadata: true },
+      },
+    },
   });
   if (!run) {
     return errorResponse(404, "Workflow run not found", "NOT_FOUND");
   }
   if (run.status !== "awaiting_approval") {
     return errorResponse(409, "Only runs awaiting approval can be approved", "INVALID_STATE");
+  }
+  if (run.workflow.status !== "ready") {
+    return errorResponse(409, "The workflow must be ready before an awaiting run can be approved", "WORKFLOW_NOT_READY");
+  }
+
+  const queuedFingerprint = readWorkflowRunRevisionFingerprint(run.events[0]?.metadata ?? null);
+  const currentFingerprint = getWorkflowExecutionFingerprint(run.workflow.definition, run.workflow);
+  if (!queuedFingerprint || queuedFingerprint !== currentFingerprint) {
+    return errorResponse(409, "The workflow changed after this run was requested. Create a new run and review its current definition.", "WORKFLOW_CHANGED");
   }
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -35,13 +53,25 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ wo
         id: run.id,
         workflowId,
         status: "awaiting_approval",
-        workflow: { userId: session.user.id },
+        workflow: {
+          userId: session.user.id,
+          definition: run.workflow.definition,
+          requiresApproval: true,
+          status: "ready",
+        },
       },
       data: { status: "queued" },
     });
     if (claimed.count !== 1) return null;
 
-    await tx.workflowEvent.create({ data: { runId: run.id, type: "approved", message: "Run approved and queued for a future executor." } });
+    await tx.workflowEvent.create({
+      data: {
+        runId: run.id,
+        type: "approved",
+        message: "Run approved and queued by the workflow owner.",
+        metadata: JSON.stringify({ approvedBy: session.user.id, scope: "run", workflowExecutionFingerprint: currentFingerprint }),
+      },
+    });
     return tx.workflowRun.findUnique({ where: { id: run.id }, select: { id: true, status: true } });
   });
   if (!updated) {
@@ -61,7 +91,13 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ wo
       : dispatch.state === "already_claimed"
         ? "Queue acknowledgement failed after a worker claimed this run. Check run status before retrying."
         : "Queue dispatch could not be confirmed. Check run status before retrying.";
-    return errorResponse(503, message, "QUEUE_DISPATCH_FAILED");
+    return NextResponse.json({
+      error: message,
+      code: "QUEUE_DISPATCH_FAILED",
+      runId: updated.id,
+      runStatus: updated.status,
+      dispatchState: dispatch.state,
+    }, { status: 503 });
   }
 
   return NextResponse.json({ run: updated });

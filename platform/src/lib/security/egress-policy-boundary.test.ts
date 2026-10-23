@@ -47,16 +47,28 @@ test("egress-boundary: absence of security metadata FAILS CLOSED for public host
   );
 });
 
-test("egress-boundary: allows restricted data on local_device and enterprise_vpc", () => {
-  assert.doesNotThrow(() => {
-    EgressPolicyBoundary.assertEgressAllowed("restricted", "local_device");
-  });
-  assert.doesNotThrow(() => {
-    EgressPolicyBoundary.assertEgressAllowed("restricted", "enterprise_vpc");
-  });
+test("egress-boundary: refuses sensitive data when this process cannot verify its local/private destination", () => {
   assert.doesNotThrow(() => {
     EgressPolicyBoundary.assertEgressAllowed("public", "public_hosted_cloud");
   });
+  assert.throws(
+    () => EgressPolicyBoundary.assertEgressAllowed("restricted", "local_device"),
+    SecurityEgressViolationError,
+  );
+  assert.throws(
+    () => EgressPolicyBoundary.assertEgressAllowed("confidential", "enterprise_vpc"),
+    SecurityEgressViolationError,
+  );
+  assert.doesNotThrow(() => EgressPolicyBoundary.assertEgressAllowed(
+    "confidential",
+    "enterprise_vpc",
+    { privateEndpointAllowlisted: true },
+  ));
+  assert.throws(() => EgressPolicyBoundary.assertEgressAllowed(
+    "restricted",
+    "enterprise_vpc",
+    { privateEndpointAllowlisted: true },
+  ), SecurityEgressViolationError);
 });
 
 test("egress-boundary: Monotonicity Law prevents classification downgrade", () => {
@@ -121,6 +133,33 @@ test("egress-boundary: wrapWithEgressGuard prevents direct adapter bypass for re
       return true;
     }
   );
+});
+
+test("egress-boundary: wrapWithEgressGuard blocks missing or invalid classification metadata", async () => {
+  let innerExecuted = false;
+  const adapter: ModelAdapter = {
+    id: "metadata-guard-test",
+    provider: "anthropic",
+    defaultModel: "test-model",
+    isConfigured: () => true,
+    execute: async () => {
+      innerExecuted = true;
+      return {
+        content: "unexpected success",
+        tokensUsed: { input: 1, output: 1, total: 2 },
+        model: "test-model",
+        latencyMs: 1,
+      };
+    },
+  };
+  const guarded = EgressPolicyBoundary.wrapWithEgressGuard(adapter, "public_hosted_cloud");
+
+  await assert.rejects(guarded.execute({ messages: [{ role: "user", content: "unclassified" }] }), SecurityEgressViolationError);
+  await assert.rejects(
+    guarded.execute({ messages: [{ role: "user", content: "unknown label" }], metadata: { classification: "sensitive" as never } }),
+    SecurityEgressViolationError,
+  );
+  assert.equal(innerExecuted, false);
 });
 
 test("egress-boundary: sanitizeForTelemetry handles deep nested objects and circular references safely", () => {

@@ -8,7 +8,6 @@
 import { prisma } from '@/lib/prisma';
 import { verifyPassport, hasCapability, isResourceInScope, requiresApproval } from './verify';
 import { generateSecureId, sha256, signJWT } from './crypto';
-import { isKillSwitchActive } from './kill-switch';
 import { isIpInRange, isWithinTimeWindow } from './constraints';
 import type {
   AuthorizationRequest,
@@ -103,22 +102,6 @@ export async function authorize(
     }
 
     const claims = verification.claims!;
-
-    // Step 1.5: Emergency Circuit-Breaker ("Kill Switch") Check
-    const tenantId = (claims as any)?.orgId || (claims as any)?.tenantId;
-    const killCheck = isKillSwitchActive({
-      capability: request.capability,
-      agentId: claims.sub,
-      tenantId,
-    });
-    if (killCheck.blocked) {
-      return createDenialResponse(
-        `Emergency circuit breaker active: ${killCheck.matchingOrder?.reason || "Capability frozen by emergency order"}`,
-        'EMERGENCY_KILL_SWITCH_ACTIVE',
-        request,
-        claims
-      );
-    }
 
     // Step 2: Check capability is granted
     if (!hasCapability(claims, request.capability)) {
@@ -336,37 +319,43 @@ async function countRecentActions(jti: string, windowSeconds: number): Promise<n
 /**
  * Create DENY response
  */
-function createDenialResponse(
+async function createDenialResponse(
   reason: string,
   code: string,
   request: AuthorizationRequest,
   claims: PassportClaims | null,
   policyBundle?: any
-): AuthorizationResponse {
+): Promise<AuthorizationResponse> {
   const decisionId = `dec_${generateSecureId()}`;
+  let decisionRecorded = false;
 
-  // Store decision (async, non-blocking)
+  // Persist the decision before returning it so callers can link any receipt.
   if (claims) {
-    storePolicyDecision({
-      decisionId,
-      decision: 'DENY',
-      reason,
-      passportJti: claims.jti,
-      capability: request.capability,
-      resource: request.resource,
-      intent: request.intent,
-      context: request.context,
-      policyBundleId: policyBundle?.id,
-      policyHash: claims.policyVersion,
-      policyVersion: policyBundle?.version || 'default',
-    }).catch(err => {
-      console.error('[policy-decision] Failed to store DENY decision:', err);
-    });
+    try {
+      await storePolicyDecision({
+        decisionId,
+        decision: 'DENY',
+        reason,
+        passportJti: claims.jti,
+        capability: request.capability,
+        resource: request.resource,
+        intent: request.intent,
+        context: request.context,
+        policyBundleId: policyBundle?.id,
+        policyHash: claims.policyVersion,
+        policyVersion: policyBundle?.version || 'default',
+      });
+      decisionRecorded = true;
+    } catch (error) {
+      console.error('[policy-decision] Failed to store DENY decision:', error instanceof Error ? error.name : 'unknown');
+    }
   }
 
   return {
     decision: 'DENY',
     decisionId,
+    passportJti: claims?.jti,
+    decisionRecorded,
     reason,
     policyReference: {
       hash: claims?.policyVersion || 'none',
@@ -428,6 +417,8 @@ async function createApprovalRequiredResponse(
   return {
     decision: 'REQUIRE_APPROVAL',
     decisionId,
+    passportJti: claims.jti,
+    decisionRecorded: true,
     reason: 'Human approval required by policy',
     approvalRequestId: approvalRequest.id,
     policyReference: {
@@ -494,6 +485,8 @@ async function createAllowResponse(
   return {
     decision: 'ALLOW',
     decisionId,
+    passportJti: claims.jti,
+    decisionRecorded: true,
     reason: 'Authorized by passport and policy',
     grant,
     policyReference: {

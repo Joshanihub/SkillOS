@@ -6,7 +6,8 @@ import { getAllSkills } from "@/lib/skill-reader";
 import { healthCache, cacheKeys, withCache } from "@/lib/cache";
 import { checkDatabaseHealth } from "@/lib/db-optimizer";
 import { getCircuitBreaker, withCircuitBreaker } from "@/lib/db-circuit-breaker";
-import { classifyPublicSkillCatalogCount } from "@/lib/health-catalog";
+import { classifyPublicSkillCatalogCount, isPublicSkillCatalogProbeDegraded } from "@/lib/health-catalog";
+import { isCasCloudStorageConfigured } from "@/lib/agent-passport/cas-cloud-adapters";
 
 /**
  * REPAIR 7 / Phase 5: System Health & Connectivity Endpoint
@@ -17,7 +18,7 @@ import { classifyPublicSkillCatalogCount } from "@/lib/health-catalog";
  *   - Database connectivity and row counts
  *   - Redis/Upstash availability (ping probe)
  *   - Connector fleet health summary (total / healthy / degraded last 24h)
- *   - MCP runtime reachability
+ *   - MCP endpoint reachability (does not authenticate a tool call)
  *
  * Database connectivity failures return HTTP 503 with standardized RULE 7 error contract
  * and zero leaked credentials or raw SQLSTATE exceptions.
@@ -44,8 +45,8 @@ async function probeRedis(): Promise<"connected" | "unavailable" | "not_configur
   }
 }
 
-/** Probe MCP runtime reachability — only included for admins. */
-async function probeMcpRuntime(): Promise<"connected" | "unavailable" | "not_configured"> {
+/** Probe public MCP endpoint reachability — this does not verify authenticated tool execution. */
+async function probeMcpEndpoint(): Promise<"reachable_unverified" | "unavailable" | "not_configured"> {
   const mcpUrl = process.env.MCP_SERVER_URL;
   if (!mcpUrl) return "not_configured";
 
@@ -72,7 +73,7 @@ async function probeMcpRuntime(): Promise<"connected" | "unavailable" | "not_con
     }).finally(() => clearTimeout(timeout));
     if (!res.ok) return "unavailable";
     const data = await res.json() as { status?: string; transport?: string };
-    return data.status === "ok" && data.transport === "stateless-streamable-http" ? "connected" : "unavailable";
+    return data.status === "ok" && data.transport === "stateless-streamable-http" ? "reachable_unverified" : "unavailable";
   } catch {
     return "unavailable";
   }
@@ -167,10 +168,17 @@ export async function GET() {
           probePublicSkillCatalog(),
         ]);
         const registryReady = registrySkills.length > 0 && registrySkills.every((skill) => skill.content.trim().length >= 100);
+        const casStorageConfigured = isCasCloudStorageConfigured();
+        const casStorage = casStorageConfigured
+          ? "configured"
+          : process.env.NODE_ENV === "production" ? "unavailable" : "local_only";
         const degradedServices: string[] = [];
         if (circuitState !== "CLOSED") degradedServices.push("database");
         if (!registryReady) degradedServices.push("registry");
-        if (publicSkillCatalog !== "available") degradedServices.push("skill-catalog");
+        // No rows is a valid data state (for example, a fresh temporary DB).
+        // Keep it visible in skillCatalog without conflating it with an outage.
+        if (isPublicSkillCatalogProbeDegraded(publicSkillCatalog)) degradedServices.push("skill-catalog");
+        if (casStorage === "unavailable") degradedServices.push("cas-storage");
 
         // Public health response — never leak internal metrics to anonymous callers
         const data: Record<string, unknown> = {
@@ -178,41 +186,43 @@ export async function GET() {
           database: circuitState === "OPEN" ? "circuit_open" : "connected",
           registry: registryReady ? "available" : "unavailable",
           skillCatalog: publicSkillCatalog,
+          casStorage,
           degradedServices,
           latencyMs: dbHealth.latencyMs,
           timestamp: new Date().toISOString(),
           services: {
             database: circuitState === "CLOSED" ? "operational" : "unavailable",
             skillCatalog: publicSkillCatalog === "available" ? "operational" : publicSkillCatalog,
+            casStorage,
             circuitBreaker: circuitState.toLowerCase(),
           },
         };
 
         if (isAdmin) {
           // Run extended probes concurrently — individual failures must not crash the endpoint
-          const [skillCount, memoryCount, redisStatus, mcpStatus, connectorSummary] =
+          const [skillCount, memoryCount, redisStatus, mcpEndpointStatus, connectorSummary] =
             await Promise.all([
-              prisma.skill.count().catch(() => 0),
-              prisma.memoryRecord.count().catch(() => 0),
+              prisma.skill.count().catch(() => null),
+              prisma.memoryRecord.count().catch(() => null),
               probeRedis().catch(() => "unavailable" as const),
-              probeMcpRuntime().catch(() => "unavailable" as const),
-              connectorFleetSummary().catch(() => ({
-                totalActive: -1,
-                probedLast24h: -1,
-                neverProbed: -1,
-              })),
+              probeMcpEndpoint().catch(() => "unavailable" as const),
+              connectorFleetSummary().catch(() => null),
             ]);
 
           data.dbCircuitState = circuitState;
           data.skillCount = skillCount;
-          data.skillsInRegistry = skillCount;
+          data.skillsInRegistry = registrySkills.length;
           data.memoryRecords = memoryCount;
           data.redis = redisStatus;
-          data.mcpRuntime = mcpStatus;
+          data.mcpEndpointReachability = mcpEndpointStatus;
+          data.mcpRuntime = "authenticated_tool_execution_unverified";
           data.connectors = connectorSummary;
 
           if (redisStatus === "unavailable") degradedServices.push("redis");
-          if (mcpStatus !== "connected") degradedServices.push("mcp-runtime");
+          if (mcpEndpointStatus !== "reachable_unverified") degradedServices.push("mcp-runtime");
+          if (mcpEndpointStatus === "reachable_unverified") degradedServices.push("mcp-runtime-auth-unverified");
+          if (skillCount === null || memoryCount === null) degradedServices.push("database-counts");
+          if (connectorSummary === null) degradedServices.push("connector-fleet");
           data.degradedServices = degradedServices;
           data.status = degradedServices.length === 0 ? "healthy" : "degraded";
         }

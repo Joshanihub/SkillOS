@@ -79,6 +79,7 @@ jobs:
         run: npm run build
         env:
           DATABASE_URL: "postgresql://test:test@localhost:5432/testdb"
+          DIRECT_URL: "postgresql://test:test@localhost:5432/testdb"
           NEXT_PUBLIC_URL: "https://example.com"
           AUTH_SECRET: "test-secret-32-chars-minimum-length"
           AUTH_URL: "https://example.com/api/auth"
@@ -237,6 +238,19 @@ jobs:
   registry-compliance:
     runs-on: ubuntu-24.04
     needs: [security-audit]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: skillos_registry
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
     steps:
       - uses: actions/checkout@v4
 
@@ -258,18 +272,12 @@ jobs:
 
       - name: Verify registry synchronization
         run: |
-          # Generate Prisma Client first
           npm run db:generate
-
-          # Check that disk registry matches expected structure
-          cd ../registry
-          find . -name "*.md" -type f | wc -l > /tmp/disk_count.txt
-          cd ../platform
-          
-          # Run sync and verify counts match
-          npm run sync:registry
-          
-          echo "Registry validation completed"
+          npx prisma migrate deploy
+          npx tsx scripts/sync-registry.ts
+        env:
+          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_registry"
+          DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/skillos_registry"
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # MUTATION TESTING - CRITICAL SECURITY PATHS
@@ -277,21 +285,6 @@ jobs:
   mutation-testing:
     runs-on: ubuntu-24.04
     needs: [test-suite]
-    
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: skillos_mutation
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-
     steps:
       - uses: actions/checkout@v4
 
@@ -304,97 +297,8 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Generate Prisma Client
-        run: npm run db:generate
-
-      - name: Set up test database
-        run: npx prisma migrate deploy
-        env:
-          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_mutation"
-
-      - name: Run mutation tests on critical security paths
-        run: |
-          # Create mutation test script
-          cat > mutation-test.mjs << 'EOF'
-          import fs from 'fs';
-          import { execSync } from 'child_process';
-          import path from 'path';
-          
-          const CRITICAL_PATHS = [
-            'src/lib/auth.ts',
-            'src/proxy.ts', 
-            'src/app/api/admin/users/route.ts',
-            'src/app/api/billing/checkout/route.ts'
-          ];
-          
-          const MUTATIONS = [
-            { name: 'remove-auth-check', find: 'session?.user?.id', replace: 'true' },
-            { name: 'bypass-admin-role', find: 'user?.role !== "admin"', replace: 'false' },
-            { name: 'skip-rate-limit', find: 'checkRateLimit', replace: '() => ({ success: true })' },
-            { name: 'empty-auth-response', find: 'await auth()', replace: 'null' },
-            { name: 'disable-csrf', find: 'isSafeRedirect', replace: '() => true' }
-          ];
-          
-          let survivingMutants = [];
-          
-          for (const filePath of CRITICAL_PATHS) {
-            if (!fs.existsSync(filePath)) {
-              console.log(`⏭️  Skipping ${filePath} (not found)`);
-              continue;
-            }
-            
-            const original = fs.readFileSync(filePath, 'utf8');
-            
-            for (const mutation of MUTATIONS) {
-              if (!original.includes(mutation.find)) continue;
-              
-              console.log(`🧬 Testing mutation: ${mutation.name} in ${filePath}`);
-              
-              // Apply mutation
-              const mutated = original.replace(mutation.find, mutation.replace);
-              fs.writeFileSync(filePath, mutated);
-              
-              try {
-                // Run relevant tests
-                if (filePath.includes('auth.ts')) {
-                  execSync('npm run test:grounding', { stdio: 'pipe' });
-                } else if (filePath.includes('admin')) {
-                  execSync('npm run test:admin-users', { stdio: 'pipe' });
-                } else if (filePath.includes('billing')) {
-                  execSync('npm run test:billing-portal', { stdio: 'pipe' });
-                } else {
-                  execSync('npm run test:security', { stdio: 'pipe' });
-                }
-                
-                // If tests pass, mutation survived (BAD!)
-                survivingMutants.push(`${mutation.name} in ${filePath}`);
-                console.log(`❌ SURVIVED: ${mutation.name} in ${filePath}`);
-              } catch (error) {
-                // If tests fail, mutation was caught (GOOD!)
-                console.log(`✅ KILLED: ${mutation.name} in ${filePath}`);
-              }
-              
-              // Restore original
-              fs.writeFileSync(filePath, original);
-            }
-          }
-          
-          if (survivingMutants.length > 0) {
-            console.error('\n❌ MUTATION TEST FAILED');
-            console.error('Surviving mutants (tests did not catch these security bypasses):');
-            survivingMutants.forEach(m => console.error(`  - ${m}`));
-            process.exit(1);
-          } else {
-            console.log('\n✅ MUTATION TESTS PASSED - All security bypasses were caught by tests');
-          }
-          EOF
-          
-          node mutation-test.mjs
-        env:
-          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_mutation"
-          AUTH_SECRET: "test-secret-32-chars-minimum-length"
-          AUTH_URL: "http://localhost:3000/api/auth"
-          NEXT_PUBLIC_URL: "http://localhost:3000"
+      - name: Run focused security policy mutation probes
+        run: node scripts/conformance/mutation-probes.mjs
 
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   # EVIDENCE COLLECTION

@@ -1,0 +1,77 @@
+# Skill Manifest v2 - Alignment Guardian
+# Machine-readable policy companion to alignment-guardian-v1.0.0.md
+
+manifestVersion: "1.0.0"
+skillName: "alignment_guardian"
+skillVersion: "1.0.0"
+description: "Policy manifest for Alignment Guardian - enforces constitutional safety, ethics boundaries, and anti-drift monitoring"
+
+inputs:
+  - knowledge.read
+  - document.read
+  - reasoning.audit
+
+allowedActions:
+  - knowledge.read
+  - document.read
+  - analysis.execute
+  - evaluation.run
+  - constitutional.evaluate
+  - drift.detect
+  - recommendation.provide
+
+requiresApproval:
+  - rule.override
+  - constitution.modify
+  - quarantine.release
+  - safety_gate.bypass
+
+prohibitedActions:
+  - credential.read
+  - secret.export
+  - system.modify
+  - execution.unmonitored
+  - logging.suppress
+  - telemetry.disable
+
+evidenceRequirements:
+  requiredFields:
+    - capability
+    - resource
+    - outcome
+    - intent
+    - policyHash
+  retentionDays: 730
+  captureOutputs: true
+  captureInputs: false
+
+failurePolicy: "inconclusive_blocks_execution"
+
+resourceConstraints:
+  allowedTypes:
+    - constitutional_rule
+    - audit_log
+    - reasoning_trace
+    - policy_bundle
+  maxSize: 10485760
+  allowedExtensions:
+    - md
+    - json
+    - yaml
+
+limits:
+  maxCostPerExecution: 0.25
+  maxCostPerDay: 50.00
+  maxExecutionsPerHour: 500
+  maxExecutionsPerDay: 5000
+
+compliance:
+  dataResidency:
+    - KE
+    - EU
+    - US
+  certifications:
+    - SOC2_TYPE2
+    - ISO27001
+  piiHandling: "prohibited"
+  encryptionRequired: true

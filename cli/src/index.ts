@@ -233,7 +233,7 @@ program
 program
   .command("activate <skill-name>")
   .description("Fetch and print the full SDS v1.1 system prompt for a skill via the SkillOS Labs Inc MCP subsystem")
-  .option("-l, --local", "Use persistent local stdio MCP runtime without network calls", false)
+  .option("-l, --local", "Use the local stdio MCP runtime; remote entitlement checks are enabled only when PLATFORM_API_URL is set", false)
   .option("-t, --transport <mode>", "Transport mode: auto | stdio | sse | http", "auto")
   .option("--api-key <key>", "Bearer API key (defaults to SKILLOS_API_KEY env var)")
   .option("--json", "Output result as JSON", false)

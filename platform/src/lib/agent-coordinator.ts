@@ -14,6 +14,13 @@ import { inngest } from "@/lib/inngest/client";
 import { isAgentPauseAcknowledged } from "@/lib/agent-execution-lifecycle";
 import { Prisma } from "@prisma/client";
 import type { AgentSeat, AgentExecution } from "@prisma/client";
+import { consumeEntitlement, EntitlementQuotaUnavailableError, recordConsumedEntitlementSideEffects, type Plan, type QuotaCheckContext } from "@/lib/entitlements";
+import { isAccountActive } from "@/lib/account-status";
+import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
+import { resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-registry";
+import { getSkill, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { AgentExecutionPolicyError, canAccessAgentSeat, validateAgentExecutionConfiguration, validateAgentExecutionRequest } from "@/lib/agent-execution-policy";
+import { getDurableKillSwitchStatus } from "@/lib/agent-passport/durable-kill-switch-store";
 
 export class AgentCoordinatorError extends Error {
   constructor(
@@ -29,7 +36,10 @@ export class AgentCoordinatorError extends Error {
 
 export interface CreateAgentSeatParams {
   userId: string;
+  orgId?: string | null;
   seatCode: string;
+  displayName?: string;
+  description?: string;
   skillName: string;
   config?: Record<string, unknown>;
 }
@@ -39,6 +49,13 @@ export interface CreateAgentSeatParams {
  * Seat codes must be unique per user.
  */
 export async function createAgentSeat(params: CreateAgentSeatParams): Promise<AgentSeat> {
+  let config: ReturnType<typeof validateAgentExecutionConfiguration>;
+  try {
+    config = validateAgentExecutionConfiguration(params.config);
+  } catch (error) {
+    if (error instanceof AgentExecutionPolicyError) throw new AgentCoordinatorError(error.message, error.code);
+    throw error;
+  }
   // Check if seat code already exists for this user
   const existing = await prisma.agentSeat.findUnique({
     where: {
@@ -56,14 +73,25 @@ export async function createAgentSeat(params: CreateAgentSeatParams): Promise<Ag
     );
   }
 
-  const agentSeat = await prisma.agentSeat.create({
-    data: {
-      userId: params.userId,
-      seatCode: params.seatCode,
-      skillName: params.skillName,
-      config: params.config as any || {},
-    },
-  });
+  let agentSeat: AgentSeat;
+  try {
+    agentSeat = await prisma.agentSeat.create({
+      data: {
+        userId: params.userId,
+        orgId: params.orgId ?? null,
+        seatCode: params.seatCode,
+        displayName: params.displayName?.trim() || null,
+        description: params.description?.trim() || null,
+        skillName: params.skillName,
+        config: config as Prisma.InputJsonValue,
+      },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new AgentCoordinatorError("An agent seat with this designation already exists for the organization owner.", "SEAT_CODE_EXISTS");
+    }
+    throw error;
+  }
 
   return agentSeat;
 }
@@ -81,8 +109,15 @@ export async function listAgentSeats(userId: string): Promise<
     }
   >
 > {
+  const memberships = await prisma.orgMembership.findMany({
+    where: { userId, joinedAt: { not: null } },
+    select: { orgId: true },
+  });
+  const orgIds = memberships.map((membership) => membership.orgId);
   const seats = await prisma.agentSeat.findMany({
-    where: { userId },
+    where: orgIds.length > 0
+      ? { status: "active", OR: [{ userId }, { orgId: { in: orgIds } }] }
+      : { userId, status: "active" },
     include: {
       executions: {
         orderBy: { startedAt: "desc" },
@@ -102,7 +137,11 @@ export async function listAgentSeats(userId: string): Promise<
   return seats.map((seat) => ({
     id: seat.id,
     userId: seat.userId,
+    orgId: seat.orgId,
     seatCode: seat.seatCode,
+    displayName: seat.displayName,
+    description: seat.description,
+    status: seat.status,
     skillName: seat.skillName,
     config: seat.config,
     createdAt: seat.createdAt,
@@ -119,17 +158,61 @@ export async function getAgentSeat(
   agentId: string,
   userId: string
 ): Promise<AgentSeat | null> {
-  return await prisma.agentSeat.findFirst({
-    where: {
-      id: agentId,
-      userId,
-    },
+  const seat = await prisma.agentSeat.findUnique({ where: { id: agentId } });
+  if (!seat || seat.status !== "active") return null;
+  return await hasOrganizationAgentAccess(seat, userId) ? seat : null;
+}
+
+async function hasOrganizationAgentAccess(
+  agent: { userId: string; orgId: string | null },
+  userId: string,
+  privilegedOnly = false,
+): Promise<boolean> {
+  if (!agent.orgId) return canAccessAgentSeat(agent, userId, null, privilegedOnly);
+
+  const membership = await prisma.orgMembership.findUnique({
+    where: { userId_orgId: { userId, orgId: agent.orgId } },
+    select: { role: true, joinedAt: true },
+  });
+  return canAccessAgentSeat(agent, userId, membership, privilegedOnly);
+}
+
+/** Archive a seat without deleting its execution history. */
+export async function setAgentSeatStatus(
+  agentId: string,
+  userId: string,
+  status: "active" | "archived",
+): Promise<AgentSeat> {
+  const seat = await prisma.agentSeat.findUnique({ where: { id: agentId } });
+  if (!seat || !(await hasOrganizationAgentAccess(seat, userId, true))) {
+    throw new AgentCoordinatorError("Agent seat not found or access denied.", "SEAT_NOT_FOUND");
+  }
+
+  if (seat.status === status) return seat;
+
+  return prisma.$transaction(async (transaction) => {
+    await transaction.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${agentId}))`);
+    const currentSeat = await transaction.agentSeat.findUnique({ where: { id: agentId } });
+    if (!currentSeat || currentSeat.orgId !== seat.orgId || currentSeat.userId !== seat.userId) {
+      throw new AgentCoordinatorError("Agent seat not found or access denied.", "SEAT_NOT_FOUND");
+    }
+
+    if (status === "archived") {
+      const activeExecution = await transaction.agentExecution.findFirst({
+        where: { agentId, status: { in: ["pending", "running", "paused"] } },
+        select: { id: true },
+      });
+      if (activeExecution) {
+        throw new AgentCoordinatorError("Stop or finish active executions before archiving this agent.", "SEAT_HAS_RUNNING_EXECUTIONS");
+      }
+    }
+
+    return transaction.agentSeat.update({ where: { id: agentId }, data: { status } });
   });
 }
 
 /**
- * Delete an agent seat and all its executions.
- * Cascading delete handled by Prisma schema.
+ * Legacy delete operation now archives a seat, preserving its execution history.
  */
 export async function deleteAgentSeat(
   agentId: string,
@@ -141,6 +224,10 @@ export async function deleteAgentSeat(
       "Agent seat not found or access denied.",
       "SEAT_NOT_FOUND"
     );
+  }
+
+  if (!(await hasOrganizationAgentAccess(seat, userId, true))) {
+    throw new AgentCoordinatorError("Only the agent owner or an organization owner/admin can remove this seat.", "FORBIDDEN");
   }
 
   // Check for running executions
@@ -158,9 +245,7 @@ export async function deleteAgentSeat(
     );
   }
 
-  await prisma.agentSeat.delete({
-    where: { id: agentId },
-  });
+  await setAgentSeatStatus(agentId, userId, "archived");
 }
 
 // ── Agent Execution Management ───────────────────────────────────────────────
@@ -169,6 +254,7 @@ export interface StartExecutionParams {
   agentId: string;
   userId: string;
   input: Record<string, unknown>;
+  consentExternalProcessing: boolean;
 }
 
 /**
@@ -178,6 +264,12 @@ export interface StartExecutionParams {
 export async function startExecution(
   params: StartExecutionParams
 ): Promise<AgentExecution> {
+  try {
+    validateAgentExecutionRequest(params.input, params.consentExternalProcessing);
+  } catch (error) {
+    if (error instanceof AgentExecutionPolicyError) throw new AgentCoordinatorError(error.message, error.code);
+    throw error;
+  }
   // Verify ownership
   const seat = await getAgentSeat(params.agentId, params.userId);
   if (!seat) {
@@ -187,33 +279,158 @@ export async function startExecution(
     );
   }
 
-  // Check for existing pending/running executions (one at a time)
-  const existingExecution = await prisma.agentExecution.findFirst({
-    where: {
-      agentId: params.agentId,
-      status: { in: ["pending", "running", "paused"] },
-    },
-  });
-
-  if (existingExecution) {
+  const skill = await getSkill(seat.skillName);
+  if (!skill || skill.status === "deprecated" || skill.status === "draft") {
+    throw new AgentCoordinatorError("The agent's assigned skill is not currently executable.", "SKILL_NOT_EXECUTABLE");
+  }
+  let killSwitchStatus: Awaited<ReturnType<typeof getDurableKillSwitchStatus>>;
+  try {
+    killSwitchStatus = await getDurableKillSwitchStatus({
+      capability: [skill.skillName, "agent.execute"],
+      agentId: seat.id,
+      tenantId: seat.orgId ?? seat.userId,
+    });
+  } catch {
     throw new AgentCoordinatorError(
-      "Agent already has a running execution. Wait for it to complete or terminate it first.",
-      "EXECUTION_ALREADY_RUNNING"
+      "Emergency-control status could not be verified. No agent run was queued.",
+      "KILL_SWITCH_CHECK_FAILED",
     );
   }
+  if (killSwitchStatus.blocked) {
+    throw new AgentCoordinatorError(
+      "An administrator emergency control is active for this agent execution. No run was queued.",
+      "KILL_SWITCH_ACTIVE",
+    );
+  }
+  if (!await loadVerifiedSkillArtifact(skill.skillName)) {
+    throw new AgentCoordinatorError("The agent's assigned skill artifact failed registry verification.", "SKILL_ARTIFACT_INVALID");
+  }
+  try {
+    validateAgentExecutionConfiguration(seat.config);
+  } catch (error) {
+    if (error instanceof AgentExecutionPolicyError) throw new AgentCoordinatorError(error.message, error.code);
+    throw error;
+  }
+  if (!process.env.ANTHROPIC_API_KEY) {
+    throw new AgentCoordinatorError("Anthropic is not configured for agent execution. No run was queued and no quota was consumed.", "MODEL_PROVIDER_NOT_CONFIGURED");
+  }
 
-  // Create execution record
-  const execution = await prisma.agentExecution.create({
-    data: {
-      agentId: params.agentId,
-      status: "pending",
-      input: params.input as any,
-      logs: [] as any,
-      metadata: {} as any,
-      workflowId: null,
-      runId: null,
+  const account = await prisma.user.findUnique({
+    where: { id: params.userId },
+    select: {
+      accountStatus: true,
+      platformOwnership: { select: { id: true } },
+      founderSubscriptionSelection: { select: { selectedPlan: true, startsAt: true, endsAt: true } },
+      subscription: {
+        select: {
+          id: true,
+          plan: true,
+          status: true,
+          paymentProvider: true,
+          paymentSubscriptionId: true,
+          currentPeriodEnd: true,
+        },
+      },
+      accessOverrides: {
+        where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { plan: true },
+      },
     },
   });
+  if (!account || !isAccountActive(account.accountStatus)) {
+    throw new AgentCoordinatorError("The requesting account is inactive or unavailable.", "ACCOUNT_INACTIVE");
+  }
+
+  await expireOneOffPaystackPeriodIfNeeded(account.subscription);
+  const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(account.subscription);
+  const overridePlan = account.accessOverrides[0]?.plan;
+  const founderAccess = Boolean(account.platformOwnership);
+  const founderSelection = account.founderSubscriptionSelection
+    ? {
+        plan: account.founderSubscriptionSelection.selectedPlan,
+        startsAt: account.founderSubscriptionSelection.startsAt,
+        endsAt: account.founderSubscriptionSelection.endsAt,
+      }
+    : null;
+  const plan: Plan = founderAccess
+    ? resolveFounderSelectedPlan(purchasedPlan, overridePlan, founderSelection)
+    : resolveEffectivePlan(purchasedPlan, overridePlan);
+
+  let execution: AgentExecution;
+  const quotaContext: QuotaCheckContext = {
+    userId: params.userId,
+    plan,
+    orgId: seat.orgId,
+    skillAccessLevel: skill.accessLevel,
+    skillName: skill.skillName,
+    founderAccess,
+    source: "agent",
+  };
+  try {
+    execution = await prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw<Array<{ lock_acquired: string }>>`
+        SELECT pg_advisory_xact_lock(hashtext(${params.agentId}))::text AS lock_acquired
+      `;
+
+      const currentSeat = await transaction.agentSeat.findUnique({
+        where: { id: params.agentId },
+        select: { status: true },
+      });
+      if (currentSeat?.status !== "active") {
+        throw new AgentCoordinatorError("This agent is archived or unavailable. No execution was created.", "SEAT_NOT_FOUND");
+      }
+
+      const existingExecution = await transaction.agentExecution.findFirst({
+        where: {
+          agentId: params.agentId,
+          status: { in: ["pending", "running", "paused"] },
+        },
+        select: { id: true },
+      });
+      if (existingExecution) {
+        throw new AgentCoordinatorError(
+          "Agent already has a pending or running execution. Wait for it to finish or terminate it first.",
+          "EXECUTION_ALREADY_RUNNING",
+        );
+      }
+
+      const quota = await consumeEntitlement(quotaContext, transaction);
+      if (!quota.allowed) {
+        throw new AgentCoordinatorError(
+          quota.reason === "rate_limit_exceeded"
+            ? "The daily skill activation quota has been reached. No agent execution was created."
+            : "The account plan does not include this skill. No agent execution was created.",
+          quota.reason === "rate_limit_exceeded" ? "SKILL_QUOTA_EXCEEDED" : "SKILL_ENTITLEMENT_DENIED",
+        );
+      }
+
+      return transaction.agentExecution.create({
+        data: {
+          agentId: params.agentId,
+          status: "pending",
+          input: params.input as Prisma.InputJsonValue,
+          logs: [] as Prisma.InputJsonValue,
+          metadata: {
+            provider: "anthropic",
+            dataClassification: "internal",
+            externalProcessingConsentAt: new Date().toISOString(),
+            consentedByUserId: params.userId,
+          } as Prisma.InputJsonValue,
+          workflowId: null,
+          runId: null,
+        },
+      });
+    });
+  } catch (error) {
+    if (error instanceof EntitlementQuotaUnavailableError) {
+      throw new AgentCoordinatorError("Could not verify the daily skill quota. No agent execution was created.", "QUOTA_UNAVAILABLE");
+    }
+    throw error;
+  }
+
+  await recordConsumedEntitlementSideEffects(quotaContext);
 
   // Trigger background job
   try {
@@ -268,6 +485,7 @@ export async function getExecutionStatus(
       agent: {
         select: {
           userId: true,
+          orgId: true,
           seatCode: true,
           skillName: true,
         },
@@ -280,7 +498,7 @@ export async function getExecutionStatus(
   }
 
   // Verify ownership
-  if (execution.agent.userId !== userId) {
+  if (!(await hasOrganizationAgentAccess(execution.agent, userId))) {
     throw new AgentCoordinatorError(
       "Execution not found or access denied.",
       "EXECUTION_NOT_FOUND"
@@ -313,9 +531,8 @@ export async function listExecutions(
   userId: string,
   options?: { limit?: number; status?: string }
 ): Promise<AgentExecution[]> {
-  // Verify ownership
-  const seat = await getAgentSeat(agentId, userId);
-  if (!seat) {
+  const seat = await prisma.agentSeat.findUnique({ where: { id: agentId } });
+  if (!seat || !(await hasOrganizationAgentAccess(seat, userId))) {
     throw new AgentCoordinatorError(
       "Agent seat not found or access denied.",
       "SEAT_NOT_FOUND"
@@ -347,12 +564,12 @@ export async function pauseExecution(
     where: { id: executionId },
     include: {
       agent: {
-        select: { userId: true },
+        select: { userId: true, orgId: true },
       },
     },
   });
 
-  if (!execution || execution.agent.userId !== userId) {
+  if (!execution || !(await hasOrganizationAgentAccess(execution.agent, userId, true))) {
     throw new AgentCoordinatorError(
       "Execution not found or access denied.",
       "EXECUTION_NOT_FOUND"
@@ -395,12 +612,12 @@ export async function resumeExecution(
     where: { id: executionId },
     include: {
       agent: {
-        select: { id: true, userId: true, skillName: true, config: true },
+        select: { id: true, userId: true, orgId: true, skillName: true, config: true },
       },
     },
   });
 
-  if (!execution || execution.agent.userId !== userId) {
+  if (!execution || !(await hasOrganizationAgentAccess(execution.agent, userId, true))) {
     throw new AgentCoordinatorError(
       "Execution not found or access denied.",
       "EXECUTION_NOT_FOUND"
@@ -483,12 +700,12 @@ export async function terminateExecution(
     where: { id: executionId },
     include: {
       agent: {
-        select: { userId: true },
+        select: { userId: true, orgId: true },
       },
     },
   });
 
-  if (!execution || execution.agent.userId !== userId) {
+  if (!execution || !(await hasOrganizationAgentAccess(execution.agent, userId, true))) {
     throw new AgentCoordinatorError(
       "Execution not found or access denied.",
       "EXECUTION_NOT_FOUND"

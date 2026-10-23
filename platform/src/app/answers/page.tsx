@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Answer Studio — SkillOS Labs Inc",
   description:
-    "Research-backed answers with grounded evidence, uncertainty quantification, and AI-human alignment tracking.",
+    "Search provider excerpts with source links, retrieval limitations, and human decision records.",
 };
 
 export default async function AnswersPage() {

@@ -53,7 +53,7 @@ export function welcomeTemplate(p: WelcomeEmailPayload): RenderedEmail {
     </p>
 
     ${calloutBlock("info", `
-      <strong>Quick Start in 60 Seconds:</strong>
+      <strong>Install the SkillOS CLI:</strong>
       <div style="margin-top: 8px; font-family: monospace; font-size: 13px; background: #0F172A; color: #F8FAFC; padding: 10px 14px; border-radius: 6px;">
         npx -y skillos-cli install
       </div>
@@ -63,8 +63,8 @@ export function welcomeTemplate(p: WelcomeEmailPayload): RenderedEmail {
       Here is what you can do right now:
     </p>
     <ul style="padding-left: 20px; margin: 0 0 24px 0; color: #334155;">
-      <li style="margin-bottom: 8px;"><strong>Browse 80+ Verified Skills:</strong> Explore healthcare, fintech, software architecture, and legal reasoning skills.</li>
-      <li style="margin-bottom: 8px;"><strong>Connect Your IDE:</strong> Configure VS Code, Cursor, Windsurf, or Zed in one terminal command.</li>
+      <li style="margin-bottom: 8px;"><strong>Browse Registry Skills:</strong> The catalog lists available domains and current access levels; listing does not imply independent certification.</li>
+      <li style="margin-bottom: 8px;"><strong>Connect Your IDE:</strong> Follow the setup guide for the MCP client you use and verify its authorization before running tools.</li>
       <li style="margin-bottom: 8px;"><strong>Skill Studio:</strong> Record and extract expert domain procedures into the 13-component SDS format.</li>
     </ul>
 
@@ -96,7 +96,7 @@ export function skillSubmittedTemplate(p: SkillSubmittedPayload): RenderedEmail 
       Thank you for submitting <strong>${escapeHtml(p.skillName)}</strong> (v${escapeHtml(p.version)}) to the SkillOS Open Registry.
     </p>
     <p>
-      Our automated gate evaluation and peer review team verify each submission against the 13-component Skill Definition Standard (SDS) for safety, deterministic grounding, and schema validity.
+      The platform has recorded your submission for review. The review process and its timing are not automated guarantees; check the dashboard for its current recorded status.
     </p>
 
     ${specTable([
@@ -110,7 +110,7 @@ export function skillSubmittedTemplate(p: SkillSubmittedPayload): RenderedEmail 
     ${primaryButton("Track Review Status", p.reviewUrl)}
 
     <p style="font-size: 13px; color: #64748B;">
-      Reviews typically complete within 24 to 48 hours. You will receive an email once the audit is finalized.
+      No review completion date is promised. You will receive an update if the recorded review status changes and a notification is configured for that change.
     </p>
   `;
 
@@ -129,7 +129,7 @@ export function skillApprovedTemplate(p: SkillApprovedPayload): RenderedEmail {
   const bodyHtml = `
     <div style="text-align: center; margin-bottom: 24px;">
       <span style="display: inline-block; padding: 4px 12px; border-radius: 9999px; background: #DCFCE7; color: #15803D; font-size: 12px; font-weight: 700; text-transform: uppercase;">
-        ✓ Certified &amp; Published
+        ✓ Approved &amp; Published
       </span>
     </div>
 
@@ -137,12 +137,12 @@ export function skillApprovedTemplate(p: SkillApprovedPayload): RenderedEmail {
       ${escapeHtml(p.skillName)} is Live in the Registry!
     </h1>
     <p>
-      Congratulations! Your skill <strong>${escapeHtml(p.skillName)}</strong> (v${escapeHtml(p.version)}) has passed all 12 validation gates, met behavioral grounding benchmarks, and is now publicly discoverable in the SkillOS Marketplace.
+      The platform has recorded <strong>${escapeHtml(p.skillName)}</strong> (v${escapeHtml(p.version)}) as approved and published. This status records the platform's review decision; it does not guarantee correctness, safety, or suitability for a particular use.
     </p>
 
     ${specTable([
       { label: "Skill Name", value: p.skillName },
-      { label: "Certified Tier", value: `Tier ${p.tier}` },
+      { label: "Registry Tier", value: `Tier ${p.tier}` },
       { label: "Registry Slug", value: p.slug, isCode: true },
       { label: "Version", value: `v${p.version}`, isCode: true },
     ])}
@@ -159,9 +159,9 @@ export function skillApprovedTemplate(p: SkillApprovedPayload): RenderedEmail {
 
   return {
     subject: `✓ Published: ${p.skillName} is live in the SkillOS Registry`,
-    previewText: `Your skill ${p.skillName} is certified and available for activation.`,
+    previewText: `Your skill ${p.skillName} has an approved and published status in the registry.`,
     html: renderEnterpriseEmailShell({
-      title: "Skill Certified & Published",
+      title: "Skill Approved & Published",
       bodyHtml,
     }),
   };
@@ -221,23 +221,17 @@ export function upgradeReceiptTemplate(p: UpgradeReceiptPayload): RenderedEmail 
       You're on the SkillOS ${escapeHtml(p.planName)} Plan
     </h1>
     <p>
-      Thank you for subscribing to SkillOS Labs Inc. Your upgraded quota and premium features have been instantly activated across your workspace.
+      Thank you for subscribing to SkillOS Labs Inc. Your access follows the subscription status and entitlement policy shown in your account.
     </p>
 
     ${specTable([
       { label: "Plan", value: `${p.planName} (${p.interval === "year" ? "Annual" : "Monthly"})` },
       { label: "Amount Paid", value: `$${p.amountUsd} USD` },
-      { label: "Invoice Number", value: p.invoiceNumber || "INV-LATEST", isCode: true },
-      { label: "Next Billing Date", value: p.nextBillingDate || "30 days from today" },
+      { label: "Invoice Number", value: p.invoiceNumber || "Not provided", isCode: true },
+      { label: "Next Billing Date", value: p.nextBillingDate || "Not provided by the billing provider" },
     ])}
 
-    <h3 style="font-size: 15px; font-weight: 700; margin: 24px 0 12px 0;">Unlocked in Your Workspace:</h3>
-    <ul style="padding-left: 20px; margin: 0 0 24px 0; color: #334155;">
-      <li style="margin-bottom: 6px;">200+ ordinary &amp; 20+ premium skill activations / day</li>
-      <li style="margin-bottom: 6px;">Full access to 15+ external connectors (GitHub, Slack, Stripe, Notion, Neon)</li>
-      <li style="margin-bottom: 6px;">Skill Studio AI extraction &amp; publishing suite</li>
-      <li style="margin-bottom: 6px;">High-speed MCP proxy with 99.9% uptime SLA</li>
-    </ul>
+    <p>See the subscription dashboard for the current plan limits and available features.</p>
 
     ${primaryButton("Manage Subscription & Invoices", p.portalUrl || "https://founderskillos.xyz/dashboard/subscription")}
   `;
@@ -262,17 +256,13 @@ export function paymentFailedTemplate(p: PaymentFailedPayload): RenderedEmail {
       We were unable to process the recurring payment for your <strong>SkillOS ${escapeHtml(p.planName)}</strong> subscription ($${escapeHtml(String(p.amountDue))} USD).
     </p>
 
-    ${calloutBlock("alert", `
-      <strong>Service Interruption Notice:</strong>
-      <p style="margin: 6px 0 0 0;">
-        Your workspace quota remains active temporarily. Our payment gateway will automatically re-attempt the charge on <strong>${escapeHtml(p.nextAttemptDate || "the next 48 hours")}</strong>. If the retry fails, your account will be degraded to the Free tier.
-      </p>
-    `)}
+    <p>Billing retries and access changes depend on your payment provider and subscription status. Check your subscription dashboard for the current state.</p>
+    ${p.nextAttemptDate ? `<p>Next provider retry shown: <strong>${escapeHtml(p.nextAttemptDate)}</strong>.</p>` : ""}
 
     ${primaryButton("Update Payment Method", p.portalUrl || "https://founderskillos.xyz/dashboard/subscription")}
 
     <p style="font-size: 13px; color: #64748B;">
-      If you believe this charge was declined in error, please contact your financial institution or reply to <a href="mailto:support@founderskillos.xyz">support@founderskillos.xyz</a>.
+      If you believe this charge was declined in error, check your subscription details and use the support page to contact SkillOS.
     </p>
   `;
 
@@ -293,14 +283,14 @@ export function ticketCreatedTemplate(p: TicketCreatedPayload): RenderedEmail {
       Support Ticket Received: #${escapeHtml(p.ticketNumber)}
     </h1>
     <p>
-      We have received your support request regarding <strong>${escapeHtml(p.subject)}</strong>. Our engineering and technical triage team is reviewing your ticket.
+      We have received your support request regarding <strong>${escapeHtml(p.subject)}</strong>.
     </p>
 
     ${specTable([
       { label: "Ticket Number", value: p.ticketNumber, isCode: true },
       { label: "Category", value: p.category },
       { label: "Priority Level", value: p.priority },
-      { label: "Status", value: "Open & Assigned" },
+      { label: "Status", value: "Received" },
     ])}
 
     ${calloutBlock("info", `
@@ -311,7 +301,7 @@ export function ticketCreatedTemplate(p: TicketCreatedPayload): RenderedEmail {
     ${primaryButton("View Ticket Thread", p.ticketUrl)}
 
     <p style="font-size: 13px; color: #64748B;">
-      You will receive updates via email whenever an engineer or admin responds to this thread.
+      Check the ticket thread for its current status and any posted response.
     </p>
   `;
 
@@ -482,18 +472,18 @@ export function orgInvitationTemplate(p: OrgInvitationPayload): RenderedEmail {
     </p>
 
     ${calloutBlock("info", `
-      <strong>Team Access Includes:</strong>
+      <strong>Invitation details:</strong>
       <ul style="padding-left: 18px; margin: 8px 0 0 0;">
-        <li>Shared team activation quotas (up to 500+ daily executions)</li>
-        <li>Org-level private skills and proprietary SDS standards</li>
-        <li>Unified connector authorization and audit trails</li>
+        <li>Organization: ${escapeHtml(p.orgName)}</li>
+        <li>Invited role: ${escapeHtml(p.role)}</li>
+        <li>Available workspace features depend on the current deployment.</li>
       </ul>
     `)}
 
     ${primaryButton("Accept Invitation & Join Team", p.inviteUrl)}
 
     <p style="font-size: 13px; color: #64748B;">
-      This invitation expires in ${p.expiresInDays || 7} days. If you do not wish to join, you can safely ignore this email.
+      ${p.expiresInDays ? `This invitation expires in ${p.expiresInDays} days.` : "The invitation expiry is enforced by the link."} If you do not wish to join, you can safely ignore this email.
     </p>
   `;
 
@@ -529,7 +519,7 @@ export function quotaWarningTemplate(p: QuotaWarningPayload): RenderedEmail {
     `)}
 
     <p>
-      Need higher throughput for automated agent fleets or production pipelines? Upgrade to the Pro or Team plan for 10x-50x daily limits.
+      Review the pricing page for current plan limits and availability.
     </p>
 
     ${primaryButton("Upgrade Your Workspace Quota", p.upgradeUrl)}
@@ -561,7 +551,7 @@ export function salesInquiryTemplate(p: SalesInquiryPayload): RenderedEmail {
     ${specTable([
       { label: "Company", value: p.companyName },
       { label: "Workforce Size", value: p.teamSize || "Not specified" },
-      { label: "Estimated Volume", value: p.estimatedVolume || "Custom SLA" },
+      { label: "Estimated Volume", value: p.estimatedVolume || "Not specified" },
     ])}
 
     ${calloutBlock("info", `
@@ -570,7 +560,7 @@ export function salesInquiryTemplate(p: SalesInquiryPayload): RenderedEmail {
     `)}
 
     <p>
-      An enterprise specialist will reach out within one business day with customized pricing, architectural guidance on private VPC deployments, and SAML/SSO integration options.
+      Your inquiry has been recorded. Follow-up timing and feature availability are not guaranteed; SSO and private VPC deployment are not available in the current deployment.
     </p>
 
     ${primaryButton("Explore Enterprise Documentation", "https://founderskillos.xyz/docs")}
@@ -610,13 +600,13 @@ export function weeklyDigestTemplate(input: {
       SkillOS Intelligence Digest · ${escapeHtml(input.weekDate)}
     </h1>
     <p>
-      Here is your weekly summary of newly certified AI skills, ecosystem performance benchmarks, and platform updates.
+      Here is a summary of registry entries and usage figures supplied for this digest. Registry listing does not mean that a skill has been independently certified.
     </p>
 
     ${specTable([
       { label: "Active Skills in Registry", value: String(input.platformMetrics.totalSkills) },
       { label: "Total Skill Activations", value: input.platformMetrics.activations },
-      { label: "Connected Agent Fleet", value: String(input.platformMetrics.activeAgents) },
+      { label: "Agent records reported by the digest source", value: String(input.platformMetrics.activeAgents) },
     ])}
 
     <h3 style="font-size: 16px; font-weight: 700; margin: 24px 0 12px 0;">Featured Skills of the Week:</h3>
@@ -627,7 +617,7 @@ export function weeklyDigestTemplate(input: {
 
   return {
     subject: `SkillOS Intelligence Digest (${input.weekDate})`,
-    previewText: `Discover this week's new verified skills, platform milestones, and architecture specs.`,
+    previewText: `Discover registry updates, platform milestones, and architecture notes.`,
     html: renderEnterpriseEmailShell({
       title: `Intelligence Digest · ${input.weekDate}`,
       bodyHtml,

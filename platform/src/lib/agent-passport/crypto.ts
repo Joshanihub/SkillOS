@@ -336,8 +336,9 @@ export function constantTimeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Retrieves the currently active receipt/ledger signing key from the database,
- * or generates and registers a new Ed25519 keypair if none is active.
+ * Retrieves the currently active signing key from the database, or creates one.
+ * The private key is currently stored directly in the database; this helper is
+ * not HSM/KMS-backed and does not protect the key from database operators.
  */
 export async function getOrCreateSigningKey(): Promise<{
   id: string;

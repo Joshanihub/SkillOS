@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { countMarketplaceUpdateEvents, getMarketplaceUpdateSnapshot, type SectionUpdate } from '@/lib/section-updates';
 import { deduplicateUpdateEvents, getSectionViewKey, getUpdateEventSections } from '@/lib/updates-query-policy';
+import { getMarketplaceUpdateHref } from '@/lib/marketplace-update-links';
 
 /**
  * GET /api/sections/updates?section=marketplace&limit=3
@@ -125,6 +126,7 @@ export async function GET(request: NextRequest) {
           take: limit,
           select: {
             id: true,
+            skillName: true,
             displayName: true,
             domain: true,
             createdAt: true,
@@ -136,7 +138,7 @@ export async function GET(request: NextRequest) {
           title: `New Skill: ${skill.displayName}`,
           description: `A new ${skill.domain} skill has been added to the marketplace.`,
           createdAt: skill.createdAt,
-          link: `/marketplace/skills/${skill.id}`,
+          link: getMarketplaceUpdateHref('skill', skill.skillName),
         }));
         break;
       }
@@ -152,6 +154,7 @@ export async function GET(request: NextRequest) {
           take: limit,
           select: {
             id: true,
+            slug: true,
             name: true,
             description: true,
             createdAt: true,
@@ -163,7 +166,7 @@ export async function GET(request: NextRequest) {
           title: `New Connector: ${connector.name}`,
           description: connector.description || 'A new connector has been added to the marketplace.',
           createdAt: connector.createdAt,
-          link: `/marketplace/connectors/${connector.id}`,
+          link: getMarketplaceUpdateHref('connector', connector.slug),
         }));
         break;
       }
@@ -190,7 +193,7 @@ export async function GET(request: NextRequest) {
           title: `New Workflow: ${workflow.name}`,
           description: workflow.description || 'A new workflow template has been added.',
           createdAt: workflow.createdAt,
-          link: `/marketplace/workflows/${workflow.id}`,
+          link: getMarketplaceUpdateHref('workflow', workflow.id),
         }));
         break;
       }

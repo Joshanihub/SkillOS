@@ -100,6 +100,9 @@ export async function probeStoredConnector(input: { userId: string; slug: string
   }
 
   const testedAt = new Date();
-  await prisma.userConnector.update({ where: { id: connection.id }, data: { testedAt } });
+  await prisma.userConnector.update({
+    where: { id: connection.id },
+    data: { testedAt, verificationLevel },
+  });
   return { ok: true, testedAt, verificationLevel, message };
 }

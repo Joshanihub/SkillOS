@@ -215,11 +215,12 @@ export function ConnectorGrid({
                 href={`/dashboard/connectors?connector=${c.slug}`}
                 onClick={(event) => handleConnect(event, c)}
                 className={styles.connectorCard}
+                id={`connector-${c.slug}`}
               >
                 {cardContent}
               </Link>
             ) : (
-              <article className={`${styles.connectorCard} ${styles["connectorCard--disabled"]}`} aria-label={`${c.name}: ${c.status === "coming_soon" ? "coming soon" : c.authType === "oauth2" ? "OAuth provider setup required" : "credential storage setup required"}`}>
+              <article id={`connector-${c.slug}`} className={`${styles.connectorCard} ${styles["connectorCard--disabled"]}`} aria-label={`${c.name}: ${c.status === "coming_soon" ? "coming soon" : c.authType === "oauth2" ? "OAuth provider setup required" : "credential storage setup required"}`}>
                 {cardContent}
               </article>
             )}

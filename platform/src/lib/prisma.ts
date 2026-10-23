@@ -92,7 +92,9 @@ export interface LedgerChunkAttestationDelegate {
 }
 
 export interface WebhookEventLedgerDelegate {
-  create: (args: { data: { provider: string; eventId: string } }) => Promise<{ id: string; provider: string; eventId: string; processedAt: Date }>;
+  create: (args: { data: Record<string, unknown> }) => Promise<Record<string, unknown>>;
+  findUnique: (args: Record<string, unknown>) => Promise<{ status: string; leaseExpiresAt: Date | null } | null>;
+  updateMany: (args: Record<string, unknown>) => Promise<{ count: number }>;
   deleteMany?: (args?: Record<string, unknown>) => Promise<{ count: number }>;
 }
 

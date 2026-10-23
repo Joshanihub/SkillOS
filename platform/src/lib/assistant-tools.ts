@@ -37,14 +37,14 @@ const OFFICIAL_HELP_TOPICS: HelpTopicResult[] = [
     ],
   },
   {
-    title: "Answer Studio (Evidence-Grounded Research)",
-    summary: "Ask questions and receive answers backed by verified citations, sources, and evidence receipts.",
+    title: "Answer Studio (Source Search)",
+    summary: "Search for provider-ranked source excerpts and links. Citations do not establish that a claim is true.",
     url: "/answers",
     steps: [
       "Open Answer Studio at /answers",
       "Enter your business, technical, or compliance query",
       "Select your industry if applicable",
-      "Review the grounded answer with dated source receipts",
+      "Review retrieved excerpts and open sources to verify applicability",
     ],
   },
   {

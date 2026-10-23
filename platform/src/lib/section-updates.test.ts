@@ -38,10 +38,10 @@ test("marketplace snapshot keeps badge totals and modal entries from the same re
   const row = (id: string, source: MarketplaceUpdateRow["source"]): MarketplaceUpdateRow => ({
     id,
     source,
+    routeRef: id,
     title: id,
     description: id,
     createdAt: new Date("2026-10-20T12:00:00Z"),
-    link: `/marketplace/${id}`,
     totalCount: 5,
     skillCount: 0,
     connectorCount: 0,
@@ -58,6 +58,7 @@ test("marketplace snapshot keeps badge totals and modal entries from the same re
   assert.equal(snapshot.entries.length, 3);
   assert.deepEqual(snapshot.counts, { skills: 0, connectors: 0, workflows: 5 });
   assert.equal("source" in snapshot.entries[0], false);
+  assert.equal(snapshot.entries[0]?.link, "/marketplace/templates#template-workflow%3Aone");
 });
 
 test("empty marketplace snapshot reports zero for both badge and modal", () => {

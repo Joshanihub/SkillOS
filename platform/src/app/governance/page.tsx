@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Governance Record — SkillOS Labs Inc",
   description:
-    "Public audit log of all governance actions taken on the SkillOS Labs Inc platform. Transparent, immutable, PII-redacted.",
+    "A public, privacy-filtered view of selected recent platform actions recorded in the application audit table. It is not exhaustive or tamper-evident.",
 };
 
 const TARGET_LABELS: Record<string, string> = {

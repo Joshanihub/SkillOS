@@ -2,7 +2,6 @@ name: Nightly Conformance Suite
 
 on:
   schedule:
-    # Run at 2 AM UTC daily
     - cron: '0 2 * * *'
   workflow_dispatch:
 
@@ -11,12 +10,8 @@ defaults:
     working-directory: platform
 
 jobs:
-  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  # COLD AGENT CONFORMANCE TESTING
-  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   cold-agent-conformance:
     runs-on: ubuntu-24.04
-    
     services:
       postgres:
         image: postgres:16
@@ -30,7 +25,6 @@ jobs:
           --health-retries 5
         ports:
           - 5432:5432
-
     steps:
       - uses: actions/checkout@v4
 
@@ -46,156 +40,61 @@ jobs:
       - name: Generate Prisma Client
         run: npm run db:generate
 
-      - name: Set up test database
+      - name: Apply migrations to fresh conformance database
         run: npx prisma migrate deploy
         env:
-          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_conformance"
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_conformance
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_conformance
 
-      - name: Start platform in background
+      - name: Import packaged skills into the conformance database
+        run: npx tsx scripts/sync-registry.ts
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_conformance
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_conformance
+
+      - name: Build platform
+        run: npm run build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_conformance
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_conformance
+          AUTH_SECRET: nightly-test-secret-32-chars-minimum
+          AUTH_URL: http://localhost:3000/api/auth
+          NEXT_PUBLIC_URL: http://localhost:3000
+          GITHUB_ID: test
+          GITHUB_SECRET: test
+
+      - name: Start platform and require readiness
         run: |
-          npm run build
-          npm start &
-          
-          # Wait for server to be ready
-          for i in {1..30}; do
-            if curl -f http://localhost:3000/api/health > /dev/null 2>&1; then
-              echo "✅ Server ready"
+          npm start > "$RUNNER_TEMP/skillos-cold-agent.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/skillos-cold-agent.pid"
+          ready=false
+          for attempt in {1..60}; do
+            if node scripts/conformance/assert-platform-readiness.mjs http://127.0.0.1:3000/api/health; then
+              ready=true
               break
             fi
-            echo "Waiting for server... ($i/30)"
             sleep 2
           done
+          if [[ "$ready" != "true" ]]; then
+            cat "$RUNNER_TEMP/skillos-cold-agent.log"
+            exit 1
+          fi
         env:
-          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_conformance"
-          AUTH_SECRET: "nightly-test-secret-32-chars-minimum"
-          AUTH_URL: "http://localhost:3000/api/auth"
-          NEXT_PUBLIC_URL: "http://localhost:3000"
-          GITHUB_ID: "test"
-          GITHUB_SECRET: "test"
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_conformance
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_conformance
+          AUTH_SECRET: nightly-test-secret-32-chars-minimum
+          AUTH_URL: http://localhost:3000/api/auth
+          NEXT_PUBLIC_URL: http://localhost:3000
+          GITHUB_ID: test
+          GITHUB_SECRET: test
 
-      - name: Run cold agent MCP conformance tests
-        run: |
-          # Create bare MCP client test
-          cat > cold-agent-test.mjs << 'EOF'
-          import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-          import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-          
-          const CONFORMANCE_TASKS = [
-            {
-              name: "initialize_connection",
-              test: async (client) => {
-                const result = await client.request({
-                  method: "initialize",
-                  params: { protocolVersion: "2024-11-05", capabilities: {} }
-                });
-                return result.protocolVersion === "2024-11-05";
-              }
-            },
-            {
-              name: "list_available_tools",
-              test: async (client) => {
-                const result = await client.request({ method: "tools/list", params: {} });
-                return Array.isArray(result.tools) && result.tools.length > 0;
-              }
-            },
-            {
-              name: "activate_skill_with_auth",
-              test: async (client) => {
-                try {
-                  const result = await client.request({
-                    method: "tools/call",
-                    params: {
-                      name: "activate_skill",
-                      arguments: { skill_name: "agentic_orchestrator" }
-                    }
-                  });
-                  // Should fail due to lack of auth - this is expected
-                  return result.isError && result.content?.some(c => 
-                    c.text?.includes("unauthorized") || c.text?.includes("authentication")
-                  );
-                } catch (error) {
-                  // Auth error is expected for unauthenticated request
-                  return true;
-                }
-              }
-            },
-            {
-              name: "list_public_skills",
-              test: async (client) => {
-                const result = await client.request({
-                  method: "tools/call",
-                  params: { name: "list_skills", arguments: {} }
-                });
-                return !result.isError && Array.isArray(JSON.parse(result.content[0].text).skills);
-              }
-            },
-            {
-              name: "health_check_accessible",
-              test: async (client) => {
-                const result = await client.request({
-                  method: "tools/call",
-                  params: { name: "health_check", arguments: {} }
-                });
-                return !result.isError && result.content?.some(c => 
-                  c.text?.includes("operational") || c.text?.includes("healthy")
-                );
-              }
-            }
-          ];
-          
-          async function runConformanceTests() {
-            const transport = new StdioClientTransport();
-            const client = new Client({ name: "conformance-test", version: "1.0.0" }, { capabilities: {} });
-            
-            try {
-              await client.connect(transport);
-              
-              let passed = 0;
-              let failed = 0;
-              
-              for (const task of CONFORMANCE_TASKS) {
-                try {
-                  console.log(`🧪 Testing: ${task.name}`);
-                  const success = await task.test(client);
-                  if (success) {
-                    console.log(`✅ PASS: ${task.name}`);
-                    passed++;
-                  } else {
-                    console.log(`❌ FAIL: ${task.name}`);
-                    failed++;
-                  }
-                } catch (error) {
-                  console.log(`💥 ERROR: ${task.name} - ${error.message}`);
-                  failed++;
-                }
-              }
-              
-              console.log(`\n📊 Cold Agent Conformance Results:`);
-              console.log(`   Passed: ${passed}`);
-              console.log(`   Failed: ${failed}`);
-              console.log(`   Score: ${Math.round(passed / (passed + failed) * 100)}%`);
-              
-              if (failed > 0) {
-                process.exit(1);
-              }
-            } finally {
-              await client.close();
-            }
-          }
-          
-          runConformanceTests().catch(console.error);
-          EOF
-          
-          # Run the conformance test
-          node cold-agent-test.mjs
+      - name: Run Streamable HTTP cold-agent conformance
+        run: node scripts/conformance/cold-agent-conformance.mjs
+        env:
+          MCP_URL: http://127.0.0.1:3000/api/mcp
 
-  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  # SKILL ACTIVATION SWEEP
-  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   activation-sweep:
     runs-on: ubuntu-24.04
-    needs: [cold-agent-conformance]
-    
     services:
       postgres:
         image: postgres:16
@@ -209,7 +108,6 @@ jobs:
           --health-retries 5
         ports:
           - 5432:5432
-
     steps:
       - uses: actions/checkout@v4
 
@@ -225,146 +123,94 @@ jobs:
       - name: Generate Prisma Client
         run: npm run db:generate
 
-      - name: Set up test database with admin user
-        run: |
-          npx prisma migrate deploy
-          
-          # Create test admin user for activation sweep
-          node -e "
-          import { prisma } from './src/lib/prisma.js';
-          
-          async function createTestAdmin() {
-            const user = await prisma.user.create({
-              data: {
-                email: 'test-admin@example.com',
-                name: 'Test Admin',
-                role: 'admin',
-                githubHandle: 'test-admin'
-              }
-            });
-            
-            await prisma.subscription.create({
-              data: {
-                userId: user.id,
-                plan: 'enterprise',
-                status: 'active'
-              }
-            });
-            
-            console.log('✅ Test admin user created');
-          }
-          
-          createTestAdmin().catch(console.error);
-          "
+      - name: Apply migrations to fresh activation database
+        run: npx prisma migrate deploy
         env:
-          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_activation"
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
 
-      - name: Test activation of all registry skills
-        run: |
-          # Create activation sweep script
-          cat > activation-sweep.mjs << 'EOF'
-          import { execSync } from 'child_process';
-          import fs from 'fs';
-          import path from 'path';
-          
-          async function loadSkillsList() {
-            // Read registry directory
-            const registryPath = '../registry';
-            const skills = [];
-            
-            function scanDirectory(dir) {
-              const entries = fs.readdirSync(path.join(registryPath, dir), { withFileTypes: true });
-              for (const entry of entries) {
-                if (entry.isFile() && entry.name.endsWith('.md')) {
-                  const content = fs.readFileSync(path.join(registryPath, dir, entry.name), 'utf8');
-                  const match = content.match(/skill_name:\s*"([^"]+)"/);
-                  if (match) {
-                    skills.push(match[1]);
-                  }
-                }
-              }
-            }
-            
-            // Scan all tier directories
-            const tiers = fs.readdirSync(registryPath).filter(d => d.startsWith('tier-'));
-            tiers.forEach(scanDirectory);
-            
-            return skills;
-          }
-          
-          async function runActivationSweep() {
-            const skills = await loadSkillsList();
-            console.log(`🎯 Testing activation of ${skills.length} skills`);
-            
-            let successful = 0;
-            let failed = 0;
-            const failures = [];
-            
-            for (const skillName of skills) {
-              try {
-                console.log(`🧪 Activating: ${skillName}`);
-                
-                // Test via MCP tool call
-                const result = execSync(`node -e "
-                  import { activateSkill } from './src/lib/skill-activation.js';
-                  activateSkill('${skillName}', 'test-admin@example.com')
-                    .then(r => console.log('SUCCESS:', JSON.stringify(r)))
-                    .catch(e => { console.error('ERROR:', e.message); process.exit(1); });
-                "`, { 
-                  encoding: 'utf8',
-                  timeout: 30000,
-                  env: { 
-                    ...process.env,
-                    DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_activation"
-                  }
-                });
-                
-                if (result.includes('SUCCESS:')) {
-                  console.log(`✅ ${skillName}`);
-                  successful++;
-                } else {
-                  console.log(`❌ ${skillName}: ${result}`);
-                  failed++;
-                  failures.push({ skill: skillName, error: result });
-                }
-              } catch (error) {
-                console.log(`💥 ${skillName}: ${error.message}`);
-                failed++;
-                failures.push({ skill: skillName, error: error.message });
-              }
-            }
-            
-            console.log(`\n📊 Activation Sweep Results:`);
-            console.log(`   Successful: ${successful}`);
-            console.log(`   Failed: ${failed}`);
-            console.log(`   Success Rate: ${Math.round(successful / (successful + failed) * 100)}%`);
-            
-            if (failures.length > 0) {
-              console.log(`\n❌ Failed Activations:`);
-              failures.forEach(f => console.log(`   ${f.skill}: ${f.error.slice(0, 100)}...`));
-            }
-            
-            // Fail if success rate is below 95%
-            const successRate = successful / (successful + failed);
-            if (successRate < 0.95) {
-              console.error(`\n💥 ACTIVATION SWEEP FAILED: Success rate ${Math.round(successRate * 100)}% below 95% threshold`);
-              process.exit(1);
-            }
-          }
-          
-          runActivationSweep().catch(console.error);
-          EOF
-          
-          node activation-sweep.mjs
+      - name: Import packaged skills into the activation database
+        run: npx tsx scripts/sync-registry.ts
         env:
-          DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_activation"
-          AUTH_SECRET: "nightly-test-secret-32-chars-minimum"
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
 
-  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  # REGISTRY RECONCILIATION
-  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      - name: Prepare an ephemeral enterprise test principal
+        id: prepare-activation-principal
+        run: npx tsx scripts/conformance/prepare-activation-sweep.ts
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+
+      - name: Build platform
+        run: npm run build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+          AUTH_SECRET: nightly-test-secret-32-chars-minimum
+          AUTH_URL: http://localhost:3000/api/auth
+          NEXT_PUBLIC_URL: http://localhost:3000
+          GITHUB_ID: test
+          GITHUB_SECRET: test
+
+      - name: Start platform and require readiness
+        run: |
+          npm start > "$RUNNER_TEMP/skillos-activation.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/skillos-activation.pid"
+          ready=false
+          for attempt in {1..60}; do
+            if node scripts/conformance/assert-platform-readiness.mjs http://127.0.0.1:3000/api/health; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != "true" ]]; then
+            cat "$RUNNER_TEMP/skillos-activation.log"
+            exit 1
+          fi
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+          AUTH_SECRET: nightly-test-secret-32-chars-minimum
+          AUTH_URL: http://localhost:3000/api/auth
+          NEXT_PUBLIC_URL: http://localhost:3000
+          GITHUB_ID: test
+          GITHUB_SECRET: test
+
+      - name: Activate every packaged skill through MCP
+        run: npx tsx scripts/conformance/activation-sweep.ts
+        env:
+          MCP_URL: http://127.0.0.1:3000/api/mcp
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+
+      - name: Stop platform and clean up activation test data
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/skillos-activation.pid" ]]; then
+            kill "$(cat "$RUNNER_TEMP/skillos-activation.pid")" 2>/dev/null || true
+          fi
+          npx tsx scripts/conformance/cleanup-activation-sweep.ts
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
+
   registry-reconciliation:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: skillos_registry
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
     steps:
       - uses: actions/checkout@v4
 
@@ -380,80 +226,65 @@ jobs:
       - name: Generate Prisma Client
         run: npm run db:generate
 
-      - name: Reconcile disk vs API vs DB
-        run: |
-          # Create reconciliation script
-          cat > reconciliation-check.mjs << 'EOF'
-          import fs from 'fs';
-          import path from 'path';
-          
-          function countDiskSkills() {
-            const registryPath = '../registry';
-            let count = 0;
-            
-            function scanDirectory(dir) {
-              try {
-                const entries = fs.readdirSync(path.join(registryPath, dir), { withFileTypes: true });
-                for (const entry of entries) {
-                  if (entry.isFile() && entry.name.endsWith('.md')) {
-                    count++;
-                  }
-                }
-              } catch (error) {
-                // Directory might not exist
-              }
-            }
-            
-            // Scan all tier directories
-            try {
-              const tiers = fs.readdirSync(registryPath).filter(d => d.startsWith('tier-'));
-              tiers.forEach(scanDirectory);
-            } catch (error) {
-              console.error('Could not read registry directory:', error.message);
-            }
-            
-            return count;
-          }
-          
-          async function countAPISkills() {
-            try {
-              const response = await fetch('http://localhost:3000/api/skills');
-              const data = await response.json();
-              return data.skills ? data.skills.length : 0;
-            } catch (error) {
-              console.error('Could not fetch API skills:', error.message);
-              return 0;
-            }
-          }
-          
-          async function runReconciliation() {
-            const diskCount = countDiskSkills();
-            console.log(`📁 Disk skills: ${diskCount}`);
-            
-            const apiCount = await countAPISkills();
-            console.log(`🌐 API skills: ${apiCount}`);
-            
-            if (diskCount !== apiCount) {
-              console.error(`❌ RECONCILIATION FAILED: Disk (${diskCount}) != API (${apiCount})`);
-              process.exit(1);
-            } else {
-              console.log(`✅ RECONCILIATION PASSED: All sources match (${diskCount} skills)`);
-            }
-          }
-          
-          runReconciliation().catch(console.error);
-          EOF
-          
-          node reconciliation-check.mjs
+      - name: Apply migrations to fresh registry database
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
 
-  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  # EVIDENCE COMPILATION
-  # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      - name: Import packaged skills into the test database
+        run: npx tsx scripts/sync-registry.ts
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
+
+      - name: Build platform
+        run: npm run build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
+          AUTH_SECRET: nightly-test-secret-32-chars-minimum
+          AUTH_URL: http://localhost:3000/api/auth
+          NEXT_PUBLIC_URL: http://localhost:3000
+          GITHUB_ID: test
+          GITHUB_SECRET: test
+
+      - name: Start platform and require readiness
+        run: |
+          npm start > "$RUNNER_TEMP/skillos-registry.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/skillos-registry.pid"
+          ready=false
+          for attempt in {1..60}; do
+            if node scripts/conformance/assert-platform-readiness.mjs http://127.0.0.1:3000/api/health; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != "true" ]]; then
+            cat "$RUNNER_TEMP/skillos-registry.log"
+            exit 1
+          fi
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
+          AUTH_SECRET: nightly-test-secret-32-chars-minimum
+          AUTH_URL: http://localhost:3000/api/auth
+          NEXT_PUBLIC_URL: http://localhost:3000
+          GITHUB_ID: test
+          GITHUB_SECRET: test
+
+      - name: Reconcile packaged registry, database mirror, and public API
+        run: npx tsx scripts/conformance/reconcile-registry.ts
+        env:
+          CONFORMANCE_PLATFORM_URL: http://127.0.0.1:3000
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
+
   nightly-evidence:
     runs-on: ubuntu-24.04
     needs: [cold-agent-conformance, activation-sweep, registry-reconciliation]
     if: always()
-    
     steps:
       - name: Compile nightly evidence report
         run: |
@@ -461,14 +292,12 @@ jobs:
           echo "Generated: $(date -u)" >> nightly-evidence.md
           echo "Commit: $GITHUB_SHA" >> nightly-evidence.md
           echo "" >> nightly-evidence.md
-          
           echo "## Conformance Results" >> nightly-evidence.md
           echo "- Cold Agent Tests: ${{ needs.cold-agent-conformance.result }}" >> nightly-evidence.md
           echo "- Activation Sweep: ${{ needs.activation-sweep.result }}" >> nightly-evidence.md
           echo "- Registry Reconciliation: ${{ needs.registry-reconciliation.result }}" >> nightly-evidence.md
-          
-          if [[ "${{ needs.cold-agent-conformance.result }}" == "success" && 
-                "${{ needs.activation-sweep.result }}" == "success" && 
+          if [[ "${{ needs.cold-agent-conformance.result }}" == "success" && \
+                "${{ needs.activation-sweep.result }}" == "success" && \
                 "${{ needs.registry-reconciliation.result }}" == "success" ]]; then
             echo "" >> nightly-evidence.md
             echo "✅ **ALL CONFORMANCE TESTS PASSED**" >> nightly-evidence.md

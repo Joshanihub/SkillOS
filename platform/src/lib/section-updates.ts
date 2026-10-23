@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { getMarketplaceUpdateHref, type MarketplaceUpdateSource } from "@/lib/marketplace-update-links";
 
 const MARKETPLACE_UPDATE_EVENT_SECTIONS = ["marketplace", "skills", "connectors", "workflows"] as const;
 
@@ -20,8 +21,9 @@ export interface MarketplaceUpdateSnapshot {
   entries: SectionUpdate[];
 }
 
-export interface MarketplaceUpdateRow extends SectionUpdate {
-  source: "skill" | "connector" | "workflow";
+export interface MarketplaceUpdateRow extends Omit<SectionUpdate, "link"> {
+  source: MarketplaceUpdateSource;
+  routeRef: string;
   totalCount: number;
   skillCount: number;
   connectorCount: number;
@@ -66,7 +68,10 @@ export function toMarketplaceUpdateSnapshot(rows: MarketplaceUpdateRow[]): Marke
       connectors: first?.connectorCount ?? 0,
       workflows: first?.workflowCount ?? 0,
     },
-    entries: rows.map(({ source: _source, totalCount: _total, skillCount: _skills, connectorCount: _connectors, workflowCount: _workflows, ...entry }) => entry),
+    entries: rows.map(({ source, routeRef, totalCount: _total, skillCount: _skills, connectorCount: _connectors, workflowCount: _workflows, ...entry }) => ({
+      ...entry,
+      link: getMarketplaceUpdateHref(source, routeRef),
+    })),
   };
 }
 
@@ -100,7 +105,7 @@ export async function getMarketplaceUpdateSnapshot(
         'New Skill: ' || "displayName" AS title,
         'A new ' || "domain" || ' skill has been added to the marketplace.' AS description,
         "createdAt" AS "createdAt",
-        '/marketplace/skills/' || id::text AS link,
+        "skillName" AS "routeRef",
         'skill'::text AS source
       FROM "Skill"
       WHERE "featureFlag" = true AND "createdAt" > ${skillsLastViewedAt}
@@ -112,7 +117,7 @@ export async function getMarketplaceUpdateSnapshot(
         'New Connector: ' || name AS title,
         COALESCE(description, 'A new connector has been added to the marketplace.') AS description,
         "createdAt" AS "createdAt",
-        '/marketplace/connectors/' || id::text AS link,
+        slug AS "routeRef",
         'connector'::text AS source
       FROM "Connector"
       WHERE status = 'active' AND "createdAt" > ${connectorsLastViewedAt}
@@ -124,7 +129,7 @@ export async function getMarketplaceUpdateSnapshot(
         'New Workflow: ' || name AS title,
         COALESCE(description, 'A new workflow template has been added.') AS description,
         "createdAt" AS "createdAt",
-        '/marketplace/workflows/' || id::text AS link,
+        id::text AS "routeRef",
         'workflow'::text AS source
       FROM "WorkflowTemplate"
       WHERE archived = false AND "createdAt" > ${workflowsLastViewedAt}
@@ -137,7 +142,7 @@ export async function getMarketplaceUpdateSnapshot(
         COUNT(*) FILTER (WHERE source = 'workflow') OVER ()::int AS "workflowCount"
       FROM marketplace_updates
     )
-    SELECT id, title, description, "createdAt", link, source,
+    SELECT id, title, description, "createdAt", "routeRef", source,
       "totalCount", "skillCount", "connectorCount", "workflowCount"
     FROM counted_updates
     ORDER BY "createdAt" DESC

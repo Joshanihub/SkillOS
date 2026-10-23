@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { auth } from "@/lib/auth";
 import { isBillingEnabled } from "@/lib/billing-availability";
+import { requiresBillingReconciliationBeforeCheckout } from "@/lib/billing-checkout-policy";
 import { prisma } from "@/lib/prisma";
 
 // ── Stripe price map ─────────────────────────────────────────────────────────
@@ -28,6 +29,15 @@ const PRICE_IDS: Record<string, Record<"monthly" | "annual", string | undefined>
     annual: process.env.STRIPE_PRICE_TEAM_ANNUAL,
   },
 };
+
+function parseCheckoutBody(value: unknown): { plan: "pro" | "team"; interval: "monthly" | "annual" } | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  const plan = body.plan ?? "pro";
+  const interval = body.interval ?? "monthly";
+  if ((plan !== "pro" && plan !== "team") || (interval !== "monthly" && interval !== "annual")) return null;
+  return { plan, interval };
+}
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -84,19 +94,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Billing is not enabled in this environment", code: "BILLING_DISABLED" }, { status: 503 });
   }
 
-  let body: { plan?: string; interval?: string };
+  let body: { plan: "pro" | "team"; interval: "monthly" | "annual" } | null;
   try {
-    body = await req.json() as typeof body;
+    body = parseCheckoutBody(await req.json());
   } catch {
     return NextResponse.json({ error: "Invalid JSON body", code: "INVALID_REQUEST" }, { status: 400 });
   }
-
-  const plan = (body.plan ?? "pro") as "pro" | "team";
-  const interval = (body.interval ?? "monthly") as "monthly" | "annual";
-
-  if (!["pro", "team"].includes(plan)) {
-    return NextResponse.json({ error: "plan must be 'pro' or 'team'", code: "INVALID_PLAN" }, { status: 400 });
+  if (!body) {
+    return NextResponse.json({ error: "plan must be pro or team and interval must be monthly or annual.", code: "INVALID_REQUEST" }, { status: 400 });
   }
+  const { plan, interval } = body;
 
   const priceId = PRICE_IDS[plan]?.[interval];
   if (!priceId) {
@@ -107,6 +114,28 @@ export async function POST(req: NextRequest) {
       },
       { status: 503 },
     );
+  }
+
+  let existingSubscription: { plan: string; status: string; paymentProvider: string | null } | null;
+  try {
+    existingSubscription = await prisma.subscription.findUnique({
+      where: { userId: session.user.id },
+      select: { plan: true, status: true, paymentProvider: true },
+    });
+  } catch {
+    console.error("[Checkout] Could not read current subscription before checkout.", {
+      component: "stripe-checkout",
+      check: "duplicate-subscription-guard",
+    });
+    return NextResponse.json({ error: "Current billing state could not be checked. No checkout was created.", code: "BILLING_STATE_UNAVAILABLE" }, { status: 503 });
+  }
+  if (requiresBillingReconciliationBeforeCheckout(existingSubscription) && existingSubscription) {
+    return NextResponse.json({
+      error: "An existing paid or unsettled subscription is still recorded. Use its payment-provider portal or contact billing support before starting another checkout.",
+      code: "EXISTING_SUBSCRIPTION_REQUIRES_RECONCILIATION",
+      paymentProvider: existingSubscription.paymentProvider,
+      supportUrl: "/contact?topic=billing",
+    }, { status: 409 });
   }
 
   try {

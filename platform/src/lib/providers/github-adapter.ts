@@ -94,7 +94,7 @@ export interface GitHubOperationResult<T = unknown> {
   };
 
   /** Evidence receipt */
-  evidence: EvidenceReceipt;
+  evidence?: EvidenceReceipt;
 
   /** Rate limit information */
   rateLimit?: {
@@ -364,6 +364,10 @@ export class GitHubProviderAdapter {
     completedAt: Date,
     rateLimit?: GitHubOperationResult['rateLimit']
   ): Promise<EvidenceReceipt> {
+    if (!authResponse.passportJti || authResponse.decisionRecorded === false) {
+      throw new Error('Cannot record a successful operation without a persisted authorization decision and verified passport.');
+    }
+
     // Compute request fingerprint (no secrets)
     const requestFingerprint = await sha256(
       JSON.stringify({
@@ -381,7 +385,7 @@ export class GitHubProviderAdapter {
 
     return await collectEvidence({
       decisionId: authResponse.decisionId,
-      passportJti: grant.id, // Using grant ID as reference
+      passportJti: authResponse.passportJti,
       capability: operation.capability,
       resource: operation.resource,
       request: {
@@ -417,7 +421,11 @@ export class GitHubProviderAdapter {
     completedAt: Date,
     errorCode: string,
     errorMessage: string
-  ): Promise<EvidenceReceipt> {
+  ): Promise<EvidenceReceipt | undefined> {
+    if (!authResponse.passportJti || authResponse.decisionRecorded === false) {
+      return undefined;
+    }
+
     const requestFingerprint = await sha256(
       JSON.stringify({
         method: operation.method,
@@ -428,7 +436,7 @@ export class GitHubProviderAdapter {
 
     return await collectEvidence({
       decisionId: authResponse.decisionId,
-      passportJti: 'unknown',
+      passportJti: authResponse.passportJti,
       capability: operation.capability,
       resource: operation.resource,
       request: {
@@ -442,7 +450,11 @@ export class GitHubProviderAdapter {
       model: undefined,
       result: undefined,
       approvalId: authResponse.approvalRequestId,
-      outcome: 'FAILED',
+      outcome: authResponse.decision === 'INCONCLUSIVE'
+        ? 'INCONCLUSIVE'
+        : authResponse.decision === 'DENY' || authResponse.decision === 'REQUIRE_APPROVAL' || errorCode === 'GRANT_EXPIRED'
+          ? 'NOT_EXECUTED'
+          : 'FAILED',
       outcomeReason: errorMessage,
       errorCode,
       cost: undefined,

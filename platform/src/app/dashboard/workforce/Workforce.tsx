@@ -25,6 +25,7 @@ import {
 import styles from "./Workforce.module.css";
 import type { OrgUsageStats } from "@/lib/aggregated-stats";
 import { getOrgUsageQueryKey, getOrgUsageQueryPolicy } from "@/lib/org-usage-query-policy";
+import { AGENT_EXECUTION_MAX_INPUT_CHARACTERS } from "@/lib/agent-execution-policy";
 
 export interface OrgMember {
   id: string;
@@ -61,36 +62,56 @@ export interface OrganizationData {
   connectorCount: number;
 }
 
-const AGENT_PRESETS = [
-  {
-    name: "Fact-Checker & Research Analyst",
-    skill: "fact_checker",
-    description: "Crawls live domain sources, validates citations, and verifies claim receipts.",
-  },
-  {
-    name: "Architecture & Security Auditor",
-    skill: "software_architect",
-    description: "Reviews code changes, dependency trees, and checks for regression vulnerabilities.",
-  },
-  {
-    name: "Hallucination Guard",
-    skill: "hallucination_guard",
-    description: "Evaluates AI outputs against ground truth data before ship-ready signoff.",
-  },
-  {
-    name: "Compliance & Operations Officer",
-    skill: "compliance_officer",
-    description: "Enforces data residency, regulatory guardrails, and decision logging.",
-  },
-];
+interface WorkforceAgent {
+  id: string;
+  name: string;
+  description: string | null;
+  skillName: string;
+  status: "active" | "archived";
+  createdAt: string;
+  executionCount: number;
+  lastExecutionStatus: string | null;
+  lastExecutionAt: string | null;
+}
+
+interface WorkforceExecution {
+  id: string;
+  status: string;
+  input: unknown;
+  output: unknown;
+  logs: unknown;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+interface OrganizationAuditEvent {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  details: unknown;
+  actor: string;
+  createdAt: string;
+}
+
+interface ExecutableSkillOption {
+  skillName: string;
+  displayName: string;
+  domain: string;
+  tier: number;
+  accessLevel: string;
+  description: string;
+}
 
 export function Workforce({
   initialOrgs,
+  initialOrgsAvailable,
   currentUserId,
   invitationToken,
   initialUsage,
 }: {
   initialOrgs: OrganizationData[];
+  initialOrgsAvailable: boolean;
   currentUserId: string;
   invitationToken?: string;
   initialUsage?: OrgUsageStats | null;
@@ -112,6 +133,31 @@ export function Workforce({
     },
   });
   const orgUsage = orgUsageQuery.data ?? null;
+  const agentRosterQuery = useQuery({
+    queryKey: ["organization-agent-seats", currentUserId, activeOrgId || "none"],
+    enabled: Boolean(activeOrgId),
+    queryFn: async (): Promise<{ agents: WorkforceAgent[]; legacyAgentMembershipCount: number; skills: ExecutableSkillOption[] }> => {
+      const response = await fetch(`/api/orgs/${encodeURIComponent(activeOrgId)}/agents`, { cache: "no-store" });
+      const payload = await response.json().catch(() => null) as { error?: string; agents?: WorkforceAgent[]; legacyAgentMembershipCount?: number; skills?: ExecutableSkillOption[] } | null;
+      if (!response.ok) throw new Error(payload?.error ?? `Agent roster request failed with status ${response.status}`);
+      if (!payload || !Array.isArray(payload.agents) || !Array.isArray(payload.skills)) throw new Error("Agent roster response is incomplete.");
+      return { agents: payload.agents, skills: payload.skills, legacyAgentMembershipCount: payload.legacyAgentMembershipCount ?? 0 };
+    },
+    staleTime: 30_000,
+    refetchInterval: (query) => query.state.data?.agents.some((agent) => ["pending", "running", "paused"].includes(agent.lastExecutionStatus ?? "")) ? 3_000 : false,
+  });
+  const organizationAuditQuery = useQuery({
+    queryKey: ["organization-audit-events", currentUserId, activeOrgId || "none"],
+    enabled: Boolean(activeOrgId),
+    queryFn: async (): Promise<OrganizationAuditEvent[]> => {
+      const response = await fetch(`/api/orgs/${encodeURIComponent(activeOrgId)}/audit-events`, { cache: "no-store" });
+      const payload = await response.json().catch(() => null) as { error?: string; events?: OrganizationAuditEvent[] } | null;
+      if (!response.ok) throw new Error(payload?.error ?? `Organization audit history request failed with status ${response.status}`);
+      if (!payload || !Array.isArray(payload.events)) throw new Error("Organization audit history response is incomplete.");
+      return payload.events;
+    },
+    staleTime: 30_000,
+  });
   const [showCreateOrg, setShowCreateOrg] = useState(false);
   const [showInviteMember, setShowInviteMember] = useState(false);
   const [showAssignAgent, setShowAssignAgent] = useState(false);
@@ -123,8 +169,23 @@ export function Workforce({
 
   // Agent form state
   const [customAgentName, setCustomAgentName] = useState("");
-  const [customAgentSkill, setCustomAgentSkill] = useState("fact_checker");
+  const [customAgentSkill, setCustomAgentSkill] = useState("");
   const [customAgentDescription, setCustomAgentDescription] = useState("");
+  const [agentTasks, setAgentTasks] = useState<Record<string, string>>({});
+  const [externalProcessingConsent, setExternalProcessingConsent] = useState<Record<string, boolean>>({});
+  const [expandedAgentId, setExpandedAgentId] = useState<string | null>(null);
+  const agentHistoryQuery = useQuery({
+    queryKey: ["organization-agent-executions", currentUserId, activeOrgId || "none", expandedAgentId || "none"],
+    enabled: Boolean(activeOrgId && expandedAgentId),
+    queryFn: async (): Promise<WorkforceExecution[]> => {
+      const response = await fetch(`/api/orgs/${encodeURIComponent(activeOrgId)}/agents/${encodeURIComponent(expandedAgentId!)}/executions`, { cache: "no-store" });
+      const payload = await response.json().catch(() => null) as { error?: string; executions?: WorkforceExecution[] } | null;
+      if (!response.ok) throw new Error(payload?.error ?? `Execution history request failed with status ${response.status}`);
+      if (!payload || !Array.isArray(payload.executions)) throw new Error("Execution history response is incomplete.");
+      return payload.executions;
+    },
+    refetchInterval: (query) => query.state.data?.some((execution) => ["pending", "running", "paused"].includes(execution.status)) ? 3_000 : false,
+  });
 
   // Forms
   const [orgName, setOrgName] = useState("");
@@ -134,6 +195,11 @@ export function Workforce({
 
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    setOrgs(initialOrgs);
+    setActiveOrgId((current) => initialOrgs.some((org) => org.id === current) ? current : initialOrgs[0]?.id ?? "");
+  }, [initialOrgs]);
 
   useEffect(() => {
     if (!invitationToken) return;
@@ -159,11 +225,19 @@ export function Workforce({
     return () => { cancelled = true; };
   }, [invitationToken, router]);
 
+  useEffect(() => {
+    const skills = agentRosterQuery.data?.skills ?? [];
+    if (skills.length && !skills.some((skill) => skill.skillName === customAgentSkill)) {
+      setCustomAgentSkill(skills[0].skillName);
+    }
+  }, [agentRosterQuery.data?.skills, customAgentSkill]);
+
   const activeOrg = orgs.find((o) => o.id === activeOrgId) || orgs[0] || null;
   const isOwnerOrAdmin = activeOrg?.myRole === "owner" || activeOrg?.myRole === "admin";
 
   const humanMembers = activeOrg ? activeOrg.members.filter((m) => m.role !== "agent") : [];
-  const agentMembers = activeOrg ? activeOrg.members.filter((m) => m.role === "agent") : [];
+  const legacyAgentMembers = activeOrg ? activeOrg.members.filter((m) => m.role === "agent") : [];
+  const agents = agentRosterQuery.data?.agents ?? [];
 
   async function handleCreateOrg(e: React.FormEvent) {
     e.preventDefault();
@@ -187,41 +261,13 @@ export function Workforce({
           return;
         }
 
-        const newOrg: OrganizationData = {
-          membershipId: "temp-" + Date.now(),
-          myRole: "owner",
-          joinedAt: new Date().toISOString(),
-          id: data.org.id,
-          name: data.org.name,
-          slug: data.org.slug,
-          description: data.org.description,
-          plan: data.org.plan,
-          verified: false,
-          createdAt: new Date().toISOString(),
-          memberCount: 1,
-          members: [
-            {
-              id: "temp-mem-" + Date.now(),
-              userId: currentUserId,
-              name: "You",
-              email: "Current User",
-              image: null,
-              role: "owner",
-              joinedAt: new Date().toISOString(),
-            },
-          ],
-          workflows: [],
-          connectorCount: 0,
-        };
-
-        setOrgs((prev) => [...prev, newOrg]);
-        setActiveOrgId(newOrg.id);
         setShowCreateOrg(false);
         setOrgName("");
         setOrgDescription("");
+        router.refresh();
         setNotification({
           type: "success",
-          message: `Team organization "${newOrg.name}" created successfully!`,
+          message: `Team organization "${data.org.name}" was created. Refreshing the persisted organization roster…`,
         });
       } catch (err) {
         setNotification({
@@ -291,30 +337,73 @@ export function Workforce({
           return;
         }
 
-        setOrgs((prev) =>
-          prev.map((o) =>
-            o.id === activeOrg.id
-              ? {
-                  ...o,
-                  memberCount: o.memberCount + 1,
-                  members: [...o.members, data.agent],
-                }
-              : o
-          )
-        );
+        await agentRosterQuery.refetch();
 
         setShowAssignAgent(false);
         setCustomAgentName("");
         setCustomAgentDescription("");
         setNotification({
           type: "success",
-          message: `Assigned autonomous agent "${data.agent.name}" to ${activeOrg.name}.`,
+          message: `Created agent seat "${data.agent.name}" for ${activeOrg.name}. It will appear as active only after its persisted status is confirmed.`,
         });
       } catch (err) {
         setNotification({
           type: "error",
           message: err instanceof Error ? err.message : "Failed to assign agent.",
         });
+      }
+    });
+  }
+
+  async function handleStartAgent(agent: WorkforceAgent) {
+    if (!activeOrg) return;
+    const task = agentTasks[agent.id]?.trim();
+    if (!task) {
+      setNotification({ type: "error", message: "Enter a task before queueing an agent run." });
+      return;
+    }
+    setNotification(null);
+    startTransition(async () => {
+      try {
+        const response = await fetch(`/api/orgs/${encodeURIComponent(activeOrg.id)}/agents/${encodeURIComponent(agent.id)}/executions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ task, confirmExternalProcessing: externalProcessingConsent[agent.id] === true }),
+        });
+        const payload = await response.json().catch(() => null) as { error?: string; executionId?: string; status?: string } | null;
+        if (!response.ok || !payload?.executionId) {
+          setNotification({ type: "error", message: payload?.error ?? "The agent run was not queued." });
+          return;
+        }
+        setAgentTasks((previous) => ({ ...previous, [agent.id]: "" }));
+        setExternalProcessingConsent((previous) => ({ ...previous, [agent.id]: false }));
+        await agentRosterQuery.refetch();
+        setNotification({ type: "success", message: `Run ${payload.executionId} was queued with status ${payload.status}. Worker completion is not yet confirmed.` });
+      } catch (error) {
+        setNotification({ type: "error", message: error instanceof Error ? error.message : "The agent run was not queued." });
+      }
+    });
+  }
+
+  async function handleSetAgentStatus(agent: WorkforceAgent, status: "active" | "archived") {
+    if (!activeOrg) return;
+    setNotification(null);
+    startTransition(async () => {
+      try {
+        const response = await fetch(`/api/orgs/${encodeURIComponent(activeOrg.id)}/agents/${encodeURIComponent(agent.id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+        const payload = await response.json().catch(() => null) as { error?: string } | null;
+        if (!response.ok) {
+          setNotification({ type: "error", message: payload?.error ?? "Agent seat status was not changed." });
+          return;
+        }
+        await agentRosterQuery.refetch();
+        setNotification({ type: "success", message: status === "archived" ? "Agent seat archived. Execution history has been preserved." : "Agent seat restored." });
+      } catch (error) {
+        setNotification({ type: "error", message: error instanceof Error ? error.message : "Agent seat status was not changed." });
       }
     });
   }
@@ -350,6 +439,7 @@ export function Workforce({
         setTransferAgent(null);
         setTransferTargetUserId("");
         setTransferNotes("");
+        await organizationAuditQuery.refetch();
       } catch (err) {
         setNotification({
           type: "error",
@@ -418,8 +508,7 @@ export function Workforce({
               <span className={styles.badge}>Team Governance</span>
             </div>
             <p className={styles.subtitle}>
-              Deploy autonomous specialist agents for your company, coordinate shared workflows, and smoothly
-              transfer responsibilities to human staff when team members join.
+              Configure verified-skill agent seats, review recorded runs, and manage human organization membership.
             </p>
           </div>
         </div>
@@ -456,6 +545,7 @@ export function Workforce({
                 setActiveOrgId(o.id);
                 setShowInviteMember(false);
                 setShowAssignAgent(false);
+                setExpandedAgentId(null);
               }}
             >
               <Buildings size={16} weight="duotone" />
@@ -558,8 +648,8 @@ export function Workforce({
                 <div className={styles.statLabel}>Staff & Members</div>
               </div>
               <div className={styles.statItem}>
-                <div className={styles.statValue}>{agentMembers.length}</div>
-                <div className={styles.statLabel}>Autonomous Agents</div>
+                <div className={styles.statValue}>{agentRosterQuery.isLoading ? "…" : agentRosterQuery.isError ? "—" : agents.filter((agent) => agent.status === "active").length}</div>
+                <div className={styles.statLabel}>Active Agent Seats</div>
               </div>
               <div className={styles.statItem}>
                 <div className={styles.statValue}>{activeOrg.workflows.length}</div>
@@ -569,7 +659,7 @@ export function Workforce({
                 <div className={styles.statValue}>
                   {orgUsage
                     ? `${orgUsage.ordinaryUsed} / ${orgUsage.ordinaryQuota === -1 ? "∞" : orgUsage.ordinaryQuota ?? "—"}`
-                    : "—"}
+                    : orgUsageQuery.isError ? "Unavailable" : "—"}
                 </div>
                 <div className={styles.statLabel}>Daily Ordinary Quota</div>
               </div>
@@ -577,7 +667,7 @@ export function Workforce({
                 <div className={styles.statValue}>
                   {orgUsage
                     ? `${orgUsage.premiumUsed} / ${orgUsage.premiumQuota === -1 ? "∞" : orgUsage.premiumQuota ?? "—"}`
-                    : "—"}
+                    : orgUsageQuery.isError ? "Unavailable" : "—"}
                 </div>
                 <div className={styles.statLabel}>Daily Premium Quota</div>
               </div>
@@ -595,7 +685,7 @@ export function Workforce({
             <div className={styles.sectionHeader}>
               <div className={styles.sectionTitle}>
                 <Robot size={20} weight="bold" />
-                <span>Assigned Autonomous Agents</span>
+                <span>Agent Seats</span>
               </div>
               {isOwnerOrAdmin && (
                 <button
@@ -605,7 +695,7 @@ export function Workforce({
                   style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
                 >
                   <Plus size={16} weight="bold" />
-                  <span>Assign Agent to Company</span>
+                  <span>Create Agent Seat</span>
                 </button>
               )}
             </div>
@@ -613,55 +703,11 @@ export function Workforce({
             {/* Assign Agent Panel */}
             {showAssignAgent && (
               <div className={styles.formCard} style={{ border: "1px solid var(--accent-border)" }}>
-                <h3>Assign Autonomous Specialist to {activeOrg.name}</h3>
+                <h3>Create an Agent Seat for {activeOrg.name}</h3>
                 <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", marginBottom: "var(--space-4)" }}>
-                  Assign AI specialist agents to your company organization. When real employees join your team, you can transfer ownership and workflow execution directly to them.
+                  Each seat uses a verified registry skill. A run makes one model call using that skill; it does not independently browse the web or execute a multi-step workflow. Provider and plan limits are checked when you start a run.
                 </p>
 
-                {/* Agent Presets */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
-                  {AGENT_PRESETS.map((p) => (
-                    <button
-                      key={p.name}
-                      type="button"
-                      disabled={isPending}
-                      onClick={() => void handleAssignAgent(p.name, p.skill, p.description)}
-                      style={{
-                        padding: "var(--space-4)",
-                        background: "var(--surface-1)",
-                        border: "1px solid var(--border-subtle)",
-                        borderRadius: "var(--radius-lg)",
-                        textAlign: "left",
-                        cursor: "pointer",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "var(--space-2)",
-                        transition: "border-color 0.2s ease, transform 0.2s ease",
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.borderColor = "var(--accent)";
-                        e.currentTarget.style.transform = "translateY(-2px)";
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.borderColor = "var(--border-subtle)";
-                        e.currentTarget.style.transform = "translateY(0)";
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        <Robot size={18} color="var(--accent)" />
-                        <strong style={{ fontSize: "var(--text-sm)" }}>{p.name}</strong>
-                      </div>
-                      <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", margin: 0, lineHeight: 1.4 }}>
-                        {p.description}
-                      </p>
-                      <span style={{ fontSize: "11px", color: "var(--accent)", marginTop: "auto", fontWeight: 600 }}>
-                        + Deploy Preset →
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Custom Agent Form */}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -670,9 +716,6 @@ export function Workforce({
                   }}
                   style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "var(--space-4)" }}
                 >
-                  <span style={{ fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-tertiary)", display: "block", marginBottom: "var(--space-3)" }}>
-                    Or Define Custom Agent
-                  </span>
                   <div className={styles.formGrid}>
                     <div className={styles.formField}>
                       <label htmlFor="agentName">Agent Designation *</label>
@@ -687,18 +730,26 @@ export function Workforce({
                       />
                     </div>
                     <div className={styles.formField}>
-                      <label htmlFor="agentSkill">Specialist Skill *</label>
-                      <input
+                      <label htmlFor="agentSkill">Verified Registry Skill *</label>
+                      <select
                         id="agentSkill"
-                        type="text"
                         className={styles.formInput}
-                        placeholder="e.g. financial_analyst or custom skill"
                         value={customAgentSkill}
                         onChange={(e) => setCustomAgentSkill(e.target.value)}
                         required
-                      />
+                        disabled={agentRosterQuery.isLoading || !agentRosterQuery.data?.skills.length}
+                      >
+                        <option value="" disabled>{agentRosterQuery.isLoading ? "Loading registry skills…" : "Select a manifest-checked registry skill"}</option>
+                        {agentRosterQuery.data?.skills.map((skill) => (
+                          <option key={skill.skillName} value={skill.skillName}>
+                            {skill.displayName} · Tier {skill.tier} · {skill.accessLevel}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
+                  {agentRosterQuery.isError && <p role="alert">Registry skills are unavailable. Retry the agent roster before assigning a seat.</p>}
+                  {agentRosterQuery.data?.skills.length === 0 && <p role="status">No verified executable registry skills are available right now.</p>}
                   <div className={styles.formField} style={{ marginTop: "var(--space-3)" }}>
                     <label htmlFor="agentDesc">Operational Scope</label>
                     <input
@@ -714,7 +765,7 @@ export function Workforce({
                     <button
                       type="submit"
                       className="btn btn--primary btn--sm"
-                      disabled={isPending || !customAgentName.trim()}
+                      disabled={isPending || !customAgentName.trim() || !customAgentSkill || agentRosterQuery.isError}
                     >
                       {isPending ? (
                         <>
@@ -738,9 +789,16 @@ export function Workforce({
             )}
 
             {/* Agent Roster Grid */}
-            {agentMembers.length > 0 ? (
+            {agentRosterQuery.isLoading ? (
+              <p role="status" style={{ padding: "var(--space-4)", color: "var(--text-secondary)" }}>Loading agent seats…</p>
+            ) : agentRosterQuery.isError ? (
+              <div role="alert" style={{ padding: "var(--space-4)", border: "1px solid var(--color-danger, #ef4444)", borderRadius: "var(--radius-lg)" }}>
+                <p>Agent seat data is unavailable. No roster or empty state is being inferred.</p>
+                <button type="button" className="btn btn--secondary btn--sm" onClick={() => void agentRosterQuery.refetch()}>Retry</button>
+              </div>
+            ) : agents.length > 0 ? (
               <div className={styles.agentsGrid}>
-                {agentMembers.map((agent) => (
+                {agents.map((agent) => (
                   <div key={agent.id} className={styles.agentCard}>
                     <div className={styles.agentCardHeader}>
                       <div className={styles.agentAvatar}>
@@ -748,42 +806,82 @@ export function Workforce({
                       </div>
                       <div className={styles.agentInfo}>
                         <div className={styles.agentName}>{agent.name}</div>
-                        <div className={styles.agentSpecialty}>{agent.email}</div>
+                        <div className={styles.agentSpecialty}>{agent.skillName}</div>
                       </div>
                     </div>
 
                     <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-                      <span className="badge badge--stable" style={{ fontSize: "11px" }}>
-                        Autonomous Agent
+                      <span className="badge badge--neutral" style={{ fontSize: "11px" }}>
+                        Seat {agent.status}
                       </span>
                       <span className="badge badge--neutral" style={{ fontSize: "11px" }}>
-                        Active Status
+                        {agent.executionCount} recorded run{agent.executionCount === 1 ? "" : "s"}
                       </span>
                     </div>
+
+                    <p style={{ margin: 0, fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
+                      Last run: {agent.lastExecutionStatus ? `${agent.lastExecutionStatus}${agent.lastExecutionAt ? ` · ${new Date(agent.lastExecutionAt).toLocaleString()}` : ""}` : "none recorded"}
+                    </p>
+
+                    {agent.status === "active" && (
+                      <div style={{ display: "grid", gap: "var(--space-2)" }}>
+                        <label htmlFor={`agent-task-${agent.id}`}>Task for next run</label>
+                        <textarea
+                          id={`agent-task-${agent.id}`}
+                          className={styles.formInput}
+                          rows={3}
+                          maxLength={AGENT_EXECUTION_MAX_INPUT_CHARACTERS}
+                          value={agentTasks[agent.id] ?? ""}
+                          onChange={(event) => setAgentTasks((previous) => ({ ...previous, [agent.id]: event.target.value }))}
+                          placeholder="Describe the single task for this skill run."
+                        />
+                        <label style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-2)", fontSize: "var(--text-xs)" }}>
+                          <input
+                            type="checkbox"
+                            checked={externalProcessingConsent[agent.id] === true}
+                            onChange={(event) => setExternalProcessingConsent((previous) => ({ ...previous, [agent.id]: event.target.checked }))}
+                          />
+                          <span>I authorize sending this task and the assigned skill instructions to Anthropic’s hosted API. I will not include confidential or restricted data.</span>
+                        </label>
+                        <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                          <button type="button" className="btn btn--primary btn--sm" onClick={() => void handleStartAgent(agent)} disabled={isPending || !agentTasks[agent.id]?.trim() || !externalProcessingConsent[agent.id] || ["pending", "running", "paused"].includes(agent.lastExecutionStatus ?? "")}>
+                            {isPending ? "Queueing…" : "Queue skill run"}
+                          </button>
+                          <button type="button" className="btn btn--secondary btn--sm" onClick={() => setExpandedAgentId(expandedAgentId === agent.id ? null : agent.id)}>
+                            {expandedAgentId === agent.id ? "Hide run history" : "View run history"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {agent.status === "archived" && expandedAgentId !== agent.id && (
+                      <button type="button" className="btn btn--secondary btn--sm" onClick={() => setExpandedAgentId(agent.id)}>View preserved run history</button>
+                    )}
+
+                    {expandedAgentId === agent.id && (
+                      <div style={{ display: "grid", gap: "var(--space-2)", borderTop: "1px solid var(--border-subtle)", paddingTop: "var(--space-3)" }}>
+                        <strong>Recorded executions</strong>
+                        {agentHistoryQuery.isLoading ? <p role="status">Loading run history…</p> : agentHistoryQuery.isError ? (
+                          <div role="alert"><p>Run history could not be loaded.</p><button type="button" className="btn btn--secondary btn--sm" onClick={() => void agentHistoryQuery.refetch()}>Retry</button></div>
+                        ) : agentHistoryQuery.data?.length ? agentHistoryQuery.data.map((execution) => (
+                          <details key={execution.id}>
+                            <summary>{execution.status} · {new Date(execution.startedAt).toLocaleString()}</summary>
+                            <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 280, overflow: "auto" }}>{JSON.stringify({ input: execution.input, output: execution.output, logs: execution.logs }, null, 2)}</pre>
+                          </details>
+                        )) : <p>No executions are recorded for this seat.</p>}
+                      </div>
+                    )}
 
                     {isOwnerOrAdmin && (
                       <div className={styles.agentActions}>
                         <button
                           type="button"
-                          className="btn btn--secondary btn--sm"
-                          onClick={() => {
-                            setTransferAgent(agent);
-                            setTransferTargetUserId(humanMembers[0]?.userId ?? "");
-                          }}
-                          style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "var(--text-xs)" }}
-                          title="Transfer agent workflows and responsibilities to a staff member"
-                        >
-                          <UserSwitch size={15} weight="bold" />
-                          <span>Transfer to Teammate</span>
-                        </button>
-                        <button
-                          type="button"
                           className="btn btn--ghost btn--sm"
-                          onClick={() => handleRemoveMember(agent)}
+                          onClick={() => void handleSetAgentStatus(agent, agent.status === "active" ? "archived" : "active")}
                           disabled={isPending}
-                          title="Remove agent from organization"
+                          title={agent.status === "active" ? "Archive seat and preserve execution history" : "Restore seat"}
                         >
-                          <Trash size={15} color="var(--color-danger, #ef4444)" />
+                          {agent.status === "active" ? "Archive seat" : "Restore seat"}
                         </button>
                       </div>
                     )}
@@ -793,9 +891,9 @@ export function Workforce({
             ) : (
               <div style={{ textAlign: "center", padding: "var(--space-8) var(--space-4)", background: "var(--surface-1)", borderRadius: "var(--radius-xl)", border: "1px dashed var(--border-default)" }}>
                 <Robot size={36} weight="duotone" style={{ color: "var(--accent)", marginBottom: "var(--space-2)" }} />
-                <h4 style={{ margin: "0 0 var(--space-1)", fontSize: "var(--text-base)" }}>No Autonomous Agents Assigned</h4>
+                <h4 style={{ margin: "0 0 var(--space-1)", fontSize: "var(--text-base)" }}>No Agent Seats Found</h4>
                 <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-xs)", margin: "0 0 var(--space-4)", maxWidth: "450px", marginInline: "auto" }}>
-                  Assign autonomous AI agents to your team to automate triage, research, and audits. You can hand off their duties to real colleagues at any time.
+                  Create a seat that binds a team designation to a verified registry skill. Runs are queued individually and recorded for review.
                 </p>
                 {isOwnerOrAdmin && (
                   <button
@@ -804,9 +902,33 @@ export function Workforce({
                     onClick={() => setShowAssignAgent(true)}
                   >
                     <Plus size={16} weight="bold" />
-                    <span>Assign First Agent</span>
+                    <span>Create First Seat</span>
                   </button>
                 )}
+              </div>
+            )}
+
+            {agentRosterQuery.data?.legacyAgentMembershipCount ? (
+              <div role="status" style={{ marginTop: "var(--space-4)", padding: "var(--space-3)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)" }}>
+                <strong>{agentRosterQuery.data.legacyAgentMembershipCount} legacy agent membership record(s)</strong>
+                <p style={{ margin: "var(--space-1) 0 0", fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
+                  These preserved organization memberships are not executable agent seats and are excluded from the roster above. Use the legacy controls below to transfer or remove membership records.
+                </p>
+              </div>
+            ) : null}
+
+            {legacyAgentMembers.length > 0 && (
+              <div style={{ marginTop: "var(--space-3)" }}>
+                <h4>Legacy agent membership records</h4>
+                {legacyAgentMembers.map((member) => (
+                  <div key={member.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--space-3)", padding: "var(--space-2) 0", borderBottom: "1px solid var(--border-subtle)" }}>
+                    <span>{member.name} · {member.email} · legacy membership</span>
+                    {isOwnerOrAdmin && <span style={{ display: "flex", gap: "var(--space-2)" }}>
+                      <button type="button" className="btn btn--secondary btn--sm" onClick={() => { setTransferAgent(member); setTransferTargetUserId(humanMembers[0]?.userId ?? ""); }} disabled={!humanMembers.length}>Transfer legacy duties</button>
+                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => void handleRemoveMember(member)} disabled={isPending}>Remove legacy membership</button>
+                    </span>}
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -956,6 +1078,29 @@ export function Workforce({
             </div>
           </div>
 
+          {/* Organization audit history */}
+          <div className={styles.sectionContainer}>
+            <div className={styles.sectionHeader}>
+              <div className={styles.sectionTitle}><ShieldCheck size={20} weight="bold" /><span>Organization Audit History</span></div>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => void organizationAuditQuery.refetch()} disabled={organizationAuditQuery.isFetching}>Refresh</button>
+            </div>
+            {organizationAuditQuery.isLoading ? <p role="status">Loading organization audit history…</p> : organizationAuditQuery.isError ? (
+              <div role="alert"><p>Audit history is unavailable. No empty audit state is inferred.</p><button type="button" className="btn btn--secondary btn--sm" onClick={() => void organizationAuditQuery.refetch()}>Retry</button></div>
+            ) : organizationAuditQuery.data?.length ? (
+              <div className={styles.tableWrap}><table className={styles.table}>
+                <thead><tr><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Time</th><th scope="col">Recorded details</th></tr></thead>
+                <tbody>{organizationAuditQuery.data.map((event) => (
+                  <tr key={event.id}>
+                    <td>{event.action.replaceAll("_", " ")}</td>
+                    <td>{event.actor}</td>
+                    <td>{new Date(event.createdAt).toLocaleString()}</td>
+                    <td><details><summary>View</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 240, overflow: "auto" }}>{JSON.stringify({ targetType: event.targetType, targetId: event.targetId, details: event.details }, null, 2)}</pre></details></td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            ) : <p>No organization audit events have been recorded yet.</p>}
+          </div>
+
           {/* Shared Workforce Assets */}
           <div className={styles.sectionContainer}>
             <div className={styles.sectionHeader}>
@@ -1003,15 +1148,22 @@ export function Workforce({
             )}
           </div>
         </>
+      ) : !initialOrgsAvailable ? (
+        <div role="alert" className={styles.zeroState}>
+          <WarningCircle size={40} color="var(--color-danger, #ef4444)" />
+          <h2>Organization data is unavailable</h2>
+          <p>The platform could not verify whether you have an organization. No empty account state is being inferred.</p>
+          <button type="button" className="btn btn--secondary" onClick={() => router.refresh()}>Retry</button>
+        </div>
       ) : (
         /* Zero State when user has no teams */
         <div className={styles.zeroState}>
           <div className={styles.zeroStateIcon}>
             <Buildings size={48} weight="duotone" />
           </div>
-          <h2>Create Your First Autonomous Team</h2>
+          <h2>Create Your First Team Workspace</h2>
           <p>
-            Deploy multi-agent teams with shared credentials, pooled rate limits, and collaborative workflow execution.
+            Create an organization workspace for members, workflows, and verified-skill agent seats.
           </p>
           <button
             type="button"
@@ -1033,10 +1185,10 @@ export function Workforce({
                 <UserSwitch size={28} color="var(--accent)" weight="duotone" />
                 <div>
                   <h3 style={{ margin: 0, fontSize: "var(--text-lg)" }}>
-                    Transfer {transferAgent.name}
+                    Transfer legacy workflow ownership from {transferAgent.name}
                   </h3>
                   <p style={{ margin: 0, fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
-                    Hand off automated responsibilities to incoming team member
+                    Reassign organization workflows that are owned by this legacy membership identity
                   </p>
                 </div>
               </div>
@@ -1060,13 +1212,13 @@ export function Workforce({
                 lineHeight: 1.5,
               }}
             >
-              When new team members join your company, you can smoothly reassign all workflows, active automation jobs, and operational duties from this autonomous agent directly to them.
+              This action changes ownership of matching workflow records only. It does not transfer agent execution history, active jobs, connector credentials, or other duties.
             </div>
 
             <form onSubmit={handleTransferAgent} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
               <div>
                 <label style={{ display: "block", fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
-                  Transfer Responsibilities To *
+                  Assign Workflow Ownership To *
                 </label>
                 <select
                   className={styles.formInput}
@@ -1084,16 +1236,18 @@ export function Workforce({
 
               <div>
                 <label style={{ display: "block", fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
-                  Handover Notes & Context (Optional)
+                  Audit Note (Optional)
                 </label>
                 <textarea
                   rows={3}
                   className={styles.formInput}
-                  placeholder="e.g. Taking over weekly research sweeps and PR review triage..."
+                  placeholder="Summarize why workflow ownership is changing."
+                  maxLength={500}
                   value={transferNotes}
                   onChange={(e) => setTransferNotes(e.target.value)}
                   style={{ resize: "vertical" }}
                 />
+                <small>Stored in organization audit history. Do not include credentials or sensitive personal data.</small>
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-3)", marginTop: "var(--space-2)" }}>
@@ -1113,12 +1267,12 @@ export function Workforce({
                   {isPending ? (
                     <>
                       <ArrowClockwise size={16} className="spin" />
-                      <span>Transferring...</span>
+                    <span>Reassigning workflows…</span>
                     </>
                   ) : (
                     <>
                       <Check size={16} weight="bold" />
-                      <span>Confirm & Hand Off</span>
+                      <span>Reassign Workflows</span>
                     </>
                   )}
                 </button>

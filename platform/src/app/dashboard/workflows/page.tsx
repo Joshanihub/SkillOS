@@ -6,13 +6,14 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 import { WorkflowBuilder } from "./WorkflowBuilder";
 
-export const metadata: Metadata = { title: "Workflow Studio — SkillOS Labs Inc", description: "Compose reliable agentic workflows from triggers, skills, and verified outcomes." };
+export const metadata: Metadata = { title: "Workflow Studio — SkillOS Labs Inc", description: "Configure skill-based workflows, approval requirements, and persisted run records. Run results still require human review." };
 
 type WorkflowWithRunCount = {
   id: string;
   name: string;
   status: string;
   triggerType: string;
+  githubRepository: string | null;
   requiresApproval: boolean;
   updatedAt: Date;
   _count: { runs: number };
@@ -40,6 +41,7 @@ export default async function WorkflowsPage() {
     name: workflow.name,
     status: workflow.status,
     triggerType: workflow.triggerType,
+    githubRepository: workflow.githubRepository,
     requiresApproval: workflow.requiresApproval,
     updatedAt: workflow.updatedAt.toISOString(),
     runCount: workflow._count.runs,

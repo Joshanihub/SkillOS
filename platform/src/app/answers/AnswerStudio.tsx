@@ -16,7 +16,6 @@ import {
   ShareNetwork,
 } from "@phosphor-icons/react";
 import type { GroundedAnswer } from "@/lib/grounded-types";
-import { isHumanDecisionAligned, type AiRecommendation } from "@/lib/decision-accountability";
 
 const industries = [
   "General",
@@ -51,6 +50,7 @@ export function AnswerStudio() {
   const [question, setQuestion] = useState("");
   const [industry, setIndustry] = useState("General");
   const [answer, setAnswer] = useState<GroundedAnswer | null>(null);
+  const [answerHistorySaved, setAnswerHistorySaved] = useState<boolean | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
@@ -58,7 +58,7 @@ export function AnswerStudio() {
   const handleShareAnswer = async () => {
     if (!answer) return;
     const receipts = answer.evidence.map((e, idx) => `${idx + 1}. ${e.title} (${e.url})`).join("\n");
-    const markdownText = `# Research: ${question}\n\nTrust Score: ${answer.confidence}%\nIndustry: ${answer.industry ?? "General"}\n\n## What\n${answer.what}\n\n## Why\n${answer.why}\n\n## When\n${answer.when}\n\n## How\n${answer.how}\n\n## Evidence Receipts\n${receipts}\n\nGenerated with SkillOS Labs Inc Answer Studio — https://founderskillos.xyz/answers`;
+    const markdownText = `# Retrieved research: ${answer.question}\n\nIndustry: ${answer.industry ?? "General"}\n\n## Top result excerpt\n${answer.what}\n\n## Additional context\n${answer.why}\n\n## Source date information\n${answer.when}\n\n## Suggested next step\n${answer.how}\n\n## Limitations\n${answer.limitations.map((limitation) => `- ${limitation}`).join("\n")}\n\n## Evidence links\n${receipts}\n\nRetrieved with SkillOS Labs Inc Answer Studio — https://founderskillos.xyz/answers`;
 
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
@@ -83,12 +83,13 @@ export function AnswerStudio() {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!question.trim() || question.length < 8) return;
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setAnswer(null); setAnswerHistorySaved(null);
     try {
       const response = await fetch("/api/answers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, industry: industry === "General" ? undefined : industry }) });
-      const payload = await response.json() as { answer?: GroundedAnswer; error?: string };
+      const payload = await response.json() as { answer?: GroundedAnswer; answerHistorySaved?: boolean; error?: string };
       if (!response.ok || !payload.answer) throw new Error(payload.error ?? "Unable to research this question.");
       setAnswer(payload.answer);
+      setAnswerHistorySaved(payload.answerHistorySaved ?? false);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to research this question."); }
     finally { setLoading(false); }
   }
@@ -99,15 +100,15 @@ export function AnswerStudio() {
       <div style={{ background: "var(--surface-1)", borderBottom: "1px solid var(--border-subtle)", padding: "var(--space-16) 0 var(--space-12)" }}>
         <div className="container">
           <p style={{ fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.2em", textTransform: "uppercase", color: "var(--accent)", marginBottom: "var(--space-5)" }}>
-            Grounded intelligence / 01
+              Source search / 01
           </p>
           <div style={{ display: "grid", gap: "var(--space-10)", gridTemplateColumns: "minmax(0, 1.2fr) minmax(0, 0.8fr)", alignItems: "end" }}>
             <h1 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(3rem, 7vw, 6rem)", fontWeight: 400, lineHeight: 0.92, letterSpacing: "-0.04em", margin: 0 }}>
-              Ask wider.<br />
-              <em style={{ color: "var(--accent)", fontStyle: "italic" }}>Answer with receipts.</em>
+              Search wider.<br />
+              <em style={{ color: "var(--accent)", fontStyle: "italic" }}>Review the sources.</em>
             </h1>
             <p style={{ fontSize: "var(--text-base)", lineHeight: 1.75, color: "var(--text-secondary)", margin: 0, maxWidth: "40ch" }}>
-              A research-first answer surface for the questions behind decisions. Every result shows its evidence, confidence, and blind spots before you act.
+              Search retrieved excerpts, open the source pages, and review the stated limitations. SkillOS does not independently fact-check these results or recommend a decision.
             </p>
           </div>
         </div>
@@ -124,7 +125,7 @@ export function AnswerStudio() {
             minLength={8}
             required
             rows={3}
-            placeholder="What do you need to understand, decide, or verify?"
+            placeholder="What question should the search provider look up?"
             style={{
               width: "100%", minHeight: 88, resize: "none", background: "transparent",
               fontSize: "var(--text-xl)", lineHeight: 1.5, outline: "none",
@@ -132,6 +133,9 @@ export function AnswerStudio() {
               border: "none", marginBottom: "var(--space-5)",
             }}
           />
+          <p style={{ margin: "0 0 var(--space-4)", color: "var(--text-tertiary)", fontSize: "var(--text-xs)", lineHeight: 1.5 }}>
+            Your question is sent to Tavily for search. Do not include passwords, private keys, personal records, or confidential material. See the <Link href="/privacy" style={{ color: "var(--accent)" }}>data handling disclosure</Link>.
+          </p>
           <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "var(--space-5)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-4)" }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }} aria-label="Industry">
               {industries.map((item) => (
@@ -139,6 +143,7 @@ export function AnswerStudio() {
                   key={item}
                   type="button"
                   onClick={() => setIndustry(item)}
+                  aria-pressed={industry === item}
                   style={{
                     borderRadius: "var(--radius-full)",
                     border: `1px solid ${industry === item ? "var(--accent)" : "var(--border-default)"}`,
@@ -220,10 +225,10 @@ export function AnswerStudio() {
           {/* How it works */}
           <div style={{ marginTop: "var(--space-12)", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "var(--space-8)" }}>
             {[
-              { n: "01", label: "Ask", desc: "Write any question that needs a grounded, defensible answer." },
-              { n: "02", label: "Research", desc: "SkillOS Labs Inc pulls live sources and ranks them by relevance and authority." },
-              { n: "03", label: "Verify", desc: "Every claim is checked against its evidence before you see it." },
-              { n: "04", label: "Receipts", desc: "You get the answer, the confidence score, and the sources." },
+              { n: "01", label: "Ask", desc: "Enter a question to send to the configured research provider. Avoid sensitive or confidential details." },
+              { n: "02", label: "Retrieve", desc: "The provider returns search results and its own relevance ranking." },
+              { n: "03", label: "Review", desc: "Open the source pages and decide whether each excerpt supports your question." },
+              { n: "04", label: "Record", desc: "Optionally save your own decision separately from the retrieved research." },
             ].map((step) => (
               <div key={step.n}>
                 <p style={{ fontFamily: "var(--font-display)", fontSize: "var(--text-4xl)", color: "var(--border-default)", lineHeight: 1, marginBottom: "var(--space-3)" }}>{step.n}</p>
@@ -265,12 +270,10 @@ export function AnswerStudio() {
                   </strong>
                 </div>
                 <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", margin: 0 }}>
-                  Querying live domain sources, scoring factual claim authority, and validating evidence citations...
+                  Sending the question to the configured research provider and collecting its result excerpts...
                 </p>
                 <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-2)" }}>
-                  <span style={{ fontSize: "var(--text-xs)", padding: "2px 8px", borderRadius: "var(--radius-full)", background: "rgba(232, 96, 31, 0.2)", color: "var(--accent)", fontWeight: 600 }}>Phase 1: Search & Crawl</span>
-                  <span style={{ fontSize: "var(--text-xs)", padding: "2px 8px", borderRadius: "var(--radius-full)", background: "var(--surface-2)", color: "var(--text-secondary)" }}>Phase 2: Fact Scoring</span>
-                  <span style={{ fontSize: "var(--text-xs)", padding: "2px 8px", borderRadius: "var(--radius-full)", background: "var(--surface-2)", color: "var(--text-secondary)" }}>Phase 3: Grounded Synthesis</span>
+                  <span style={{ fontSize: "var(--text-xs)", padding: "2px 8px", borderRadius: "var(--radius-full)", background: "rgba(232, 96, 31, 0.2)", color: "var(--accent)", fontWeight: 600 }}>Provider search in progress</span>
                 </div>
               </div>
 
@@ -335,29 +338,15 @@ export function AnswerStudio() {
                 <span style={{ borderRadius: "var(--radius-full)", background: "var(--accent-muted)", padding: "4px 12px", fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--accent)" }}>
                   {answer.industry ?? "General"}
                 </span>
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    borderRadius: "var(--radius-full)",
-                    padding: "4px 12px",
-                    fontSize: "var(--text-xs)",
-                    fontWeight: 700,
-                    background: answer.confidence >= 70 ? "rgba(34, 197, 94, 0.12)" : answer.confidence >= 50 ? "rgba(245, 158, 11, 0.12)" : "rgba(239, 68, 68, 0.12)",
-                    color: answer.confidence >= 70 ? "#22c55e" : answer.confidence >= 50 ? "#f59e0b" : "#ef4444",
-                    border: `1px solid ${answer.confidence >= 70 ? "rgba(34, 197, 94, 0.3)" : answer.confidence >= 50 ? "rgba(245, 158, 11, 0.3)" : "rgba(239, 68, 68, 0.3)"}`,
-                  }}
-                >
-                  <CheckCircle size={14} weight="fill" />
-                  Trust Score: {answer.confidence}%
+                <span style={{ borderRadius: "var(--radius-full)", padding: "4px 12px", fontSize: "var(--text-xs)", fontWeight: 700, background: answer.status === "inconclusive" ? "rgba(245, 158, 11, 0.12)" : "var(--surface-2)", color: answer.status === "inconclusive" ? "#b45309" : "var(--text-secondary)" }}>
+                  {answer.status === "inconclusive" ? "Premise not found in retrieved results" : `Retrieved ${answer.evidence.length} source excerpts`}
                 </span>
                 <button
                   type="button"
                   onClick={handleShareAnswer}
                   className="btn btn--secondary btn--sm"
                   style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--text-xs)" }}
-                  title="Share complete research with evidence receipts"
+              title="Share the retrieved excerpts and source links"
                 >
                   {shareCopied ? (
                     <>
@@ -372,20 +361,24 @@ export function AnswerStudio() {
                   )}
                 </button>
               </div>
-              <AnswerSection label="What" copy={answer.what} evidenceIndexes={answer.sectionEvidence.what} />
-              <AnswerSection label="Why" copy={answer.why} evidenceIndexes={answer.sectionEvidence.why} />
-              <AnswerSection label="When" copy={answer.when} evidenceIndexes={answer.sectionEvidence.when} />
-              <AnswerSection label="How" copy={answer.how} evidenceIndexes={answer.sectionEvidence.how} />
+              <div role="note" style={{ border: "1px solid var(--accent-border)", background: "var(--accent-muted)", borderRadius: "var(--radius-lg)", padding: "var(--space-4)", color: "var(--text-secondary)", fontSize: "var(--text-sm)", lineHeight: 1.65 }}>
+                These are provider search excerpts, not independently verified answers. Provider relevance scores measure search ranking only. Open the source pages and check their accuracy, date, and applicability before acting.
+              </div>
+              <AnswerSection label="Top result" copy={answer.what} evidenceIndexes={answer.sectionEvidence.what} />
+              <AnswerSection label="Additional context" copy={answer.why} evidenceIndexes={answer.sectionEvidence.why} />
+              <AnswerSection label="Source date" copy={answer.when} evidenceIndexes={answer.sectionEvidence.when} />
+              <AnswerSection label="Next check" copy={answer.how} evidenceIndexes={answer.sectionEvidence.how} />
 
               <DecisionRecorderCard answer={answer} />
             </div>
             <aside style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)", position: "sticky", top: 88, alignSelf: "start" }}>
-              {answer.requiresCaution && (
+              {(answer.requiresCaution || answerHistorySaved === false) && (
                 <div style={{ borderRadius: "var(--radius-xl)", border: "1px solid var(--accent-border)", background: "var(--accent-muted)", padding: "var(--space-6)" }}>
                   <ShieldWarning size={22} style={{ marginBottom: "var(--space-3)", color: "var(--accent)" }} weight="fill" />
                   <h2 style={{ fontSize: "var(--text-base)", fontWeight: 700, marginBottom: "var(--space-3)" }}>Use with care</h2>
                   <ul style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", fontSize: "var(--text-sm)", lineHeight: 1.65, color: "var(--text-secondary)", listStyle: "disc", paddingLeft: "var(--space-4)" }}>
                     {answer.limitations.map((item) => <li key={item}>{item}</li>)}
+                    {answerHistorySaved === false && <li>This result was retrieved but could not be saved to your answer history. Copy or share it now if you need to keep it.</li>}
                   </ul>
                 </div>
               )}
@@ -401,7 +394,7 @@ export function AnswerStudio() {
                         <ArrowUpRight size={16} style={{ flexShrink: 0, marginTop: 2 }} />
                       </a>
                       <p style={{ marginTop: "var(--space-2)", fontSize: "var(--text-sm)", lineHeight: 1.6, color: "var(--text-secondary)" }}>{item.snippet}</p>
-                      <p style={{ marginTop: "var(--space-2)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>Retrieved {new Date(item.retrievedAt).toLocaleDateString()} &middot; relevance {item.score}%</p>
+                      <p style={{ marginTop: "var(--space-2)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)" }}>Retrieved {new Date(item.retrievedAt).toLocaleDateString()} &middot; Tavily relevance score {item.score}% (provider ranking, not truth)</p>
                     </li>
                   ))}
                 </ol>
@@ -433,39 +426,28 @@ function AnswerSection({ label, copy, evidenceIndexes }: { label: string; copy: 
 }
 
 function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
-  const [decision, setDecision] = useState<"APPROVED" | "MODIFIED" | "REJECTED" | "DEFERRED">("APPROVED");
-  const [confidence, setConfidence] = useState<"HIGH" | "MEDIUM" | "LOW">("HIGH");
+  const [decision, setDecision] = useState<"APPROVED" | "MODIFIED" | "REJECTED" | "DEFERRED" | null>(null);
+  const [confidence, setConfidence] = useState<"HIGH" | "MEDIUM" | "LOW" | null>(null);
   const [statedReason, setStatedReason] = useState("");
   const [outcomePrediction, setOutcomePrediction] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ id: string; alignedWithAi: boolean; createdAt: string } | null>(null);
-
-  const aiRecommendationChoice: AiRecommendation = answer.confidence >= 70 ? "APPROVE" : answer.requiresCaution ? "MODIFY" : "DEFER";
-  const isOverride = !isHumanDecisionAligned(aiRecommendationChoice, decision);
+  const [result, setResult] = useState<{ id: string; alignedWithAi: boolean | null; createdAt: string } | null>(null);
 
   async function handleRecordDecision(e: React.FormEvent) {
     e.preventDefault();
-    if (isOverride && statedReason.trim().length < 50) {
-      setError("Overriding an AI recommendation requires a stated rationale of at least 50 characters.");
+    if (!decision || !confidence) {
+      setError("Choose your decision and self-assessed confidence before recording it.");
       return;
     }
     setLoading(true);
     setError(null);
 
-    const idempotencyKey = `ans_dec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    const idempotencyKey = `ans_dec_${crypto.randomUUID().replaceAll("-", "")}`;
     const payload = {
       idempotencyKey,
-      type: "BOARDROOM_VERDICT",
-      context: `Answer Studio grounded research on: "${answer.question.slice(0, 300)}"`,
-      aiRecommendation: {
-        model: "skillos-grounding-sds-v1",
-        recommendation: aiRecommendationChoice,
-        reasoning: `${answer.what} ${answer.why}`.slice(0, 1000),
-        confidence: answer.confidence >= 80 ? "HIGH" : answer.confidence >= 50 ? "MEDIUM" : "LOW",
-        evidenceCited: answer.evidence.map((item) => item.title).slice(0, 10),
-        warningsIssued: answer.limitations.slice(0, 10),
-      },
+      type: "EVIDENCE_REVIEW",
+      context: `Answer Studio provider research review on: "${answer.question.slice(0, 300)}"`,
       humanDecision: {
         decision,
         confidence,
@@ -482,7 +464,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
       });
       const data = await res.json();
       if (!res.ok || !data.decision) {
-        throw new Error(data.error ?? "Failed to record decision in ledger.");
+        throw new Error(data.error ?? "Failed to save the decision record.");
       }
       setResult(data.decision);
     } catch (err) {
@@ -499,7 +481,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
           <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
             <Scales size={22} color="var(--accent)" weight="duotone" />
             <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
-              Enterprise Accountability Ledger
+              Decision record
             </h3>
           </div>
           <span style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", fontWeight: 600 }}>
@@ -508,23 +490,22 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
         </div>
 
         <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", marginBottom: "var(--space-5)", lineHeight: 1.6 }}>
-          Turn this grounded research into a consequential, auditable enterprise decision record.
-          SkillOS Labs Inc tracks whether your decision concurred or overrode the model, measuring long-term calibration.
+          Record your own decision after reviewing the retrieved source excerpts. Answer Studio does not generate an AI recommendation, so this record is not counted as an AI alignment or calibration result.
         </p>
 
         {result ? (
           <div style={{ padding: "var(--space-5)", background: "rgba(34,197,94,0.06)", border: "1px solid rgba(34,197,94,0.25)", borderRadius: "var(--radius-lg)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", color: "#16a34a", marginBottom: "var(--space-2)" }}>
               <CheckCircle size={20} weight="fill" />
-              <span style={{ fontWeight: 700, fontSize: "var(--text-sm)" }}>Decision Logged to Immutable Ledger</span>
+              <span style={{ fontWeight: 700, fontSize: "var(--text-sm)" }}>Decision record saved</span>
             </div>
             <p style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", marginBottom: "var(--space-4)" }}>
               Record ID: <code style={{ color: "var(--accent)", fontWeight: 600 }}>{result.id}</code> &middot;{" "}
-              Status: <strong>{result.alignedWithAi ? "Aligned with AI recommendation" : "Reviewer Override (Review Obligation Triggered)"}</strong>
+              Status: <strong>{result.alignedWithAi === null ? "Human decision recorded; no AI comparison was made" : result.alignedWithAi ? "Aligned with the recorded AI recommendation" : "Human decision differs from the recorded AI recommendation"}</strong>
             </p>
             <div style={{ display: "flex", gap: "var(--space-3)" }}>
-              <Link href="/admin/decisions" className="btn btn--secondary btn--sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                View in Decision Ledger <ArrowSquareOut size={14} />
+              <Link href="/dashboard/judgment" className="btn btn--secondary btn--sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                View decision history <ArrowSquareOut size={14} />
               </Link>
               <button
                 type="button"
@@ -540,21 +521,18 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "var(--space-4)", background: "var(--surface-1)", padding: "var(--space-4)", borderRadius: "var(--radius-md)" }}>
               <div>
                 <p style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--text-tertiary)", textTransform: "uppercase", marginBottom: 4 }}>
-                  AI Recommendation
+                  Research provider
                 </p>
                 <span style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "var(--accent)" }}>
-                  {aiRecommendationChoice}
-                </span>
-                <span style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)", marginLeft: 6 }}>
-                  (Confidence: {answer.confidence}%)
+                  Tavily search results
                 </span>
               </div>
               <div>
                 <p style={{ fontSize: "var(--text-xs)", fontWeight: 700, color: "var(--text-tertiary)", textTransform: "uppercase", marginBottom: 4 }}>
-                  Governance Model
+                  AI recommendation
                 </p>
                 <span style={{ fontSize: "var(--text-sm)", color: "var(--text-primary)" }}>
-                  SkillOS Labs Inc-grounding-engine
+                  None generated for this research result
                 </span>
               </div>
             </div>
@@ -565,10 +543,11 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
               </label>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
                 {(["APPROVED", "MODIFIED", "REJECTED", "DEFERRED"] as const).map((choice) => (
-                  <button
+                    <button
                     key={choice}
                     type="button"
                     onClick={() => setDecision(choice)}
+                      aria-pressed={decision === choice}
                     style={{
                       padding: "6px 14px",
                       borderRadius: "var(--radius-md)",
@@ -590,14 +569,15 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
             <div style={{ display: "flex", gap: "var(--space-4)", flexWrap: "wrap" }}>
               <div style={{ flex: 1, minWidth: 200 }}>
                 <label style={{ display: "block", fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", color: "var(--text-secondary)", marginBottom: "var(--space-2)" }}>
-                  Decision Confidence
+                  Your self-assessed confidence
                 </label>
                 <div style={{ display: "flex", gap: "var(--space-2)" }}>
-                  {(["HIGH", "MEDIUM", "LOW"] as const).map((level) => (
+                    {(["HIGH", "MEDIUM", "LOW"] as const).map((level) => (
                     <button
                       key={level}
                       type="button"
                       onClick={() => setConfidence(level)}
+                        aria-pressed={confidence === level}
                       style={{
                         padding: "5px 12px",
                         borderRadius: "var(--radius-sm)",
@@ -640,19 +620,12 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-2)" }}>
                 <label style={{ fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", color: "var(--text-secondary)" }}>
-                  Stated Rationale {isOverride && <span style={{ color: "var(--red)" }}>*(Min 50 chars for Override)</span>}
+                  Stated rationale (optional)
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setStatedReason("Institutional risk review confirms compliance with Article 83 parameters and authorizes rollout subject to audit.")}
-                  style={{ background: "transparent", border: "none", color: "var(--accent)", fontSize: "var(--text-xs)", cursor: "pointer", fontWeight: 600 }}
-                >
-                  Insert Sample Rationale
-                </button>
               </div>
               <textarea
                 rows={2}
-                placeholder={isOverride ? "Provide detailed justification for overriding the AI recommendation (required min 50 characters)..." : "Reason or justification for this decision (optional)..."}
+                placeholder="Add the reasons that informed your decision."
                 value={statedReason}
                 onChange={(e) => setStatedReason(e.target.value)}
                 style={{
@@ -666,11 +639,6 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
                   fontFamily: "inherit",
                 }}
               />
-              {isOverride && (
-                <p style={{ fontSize: "var(--text-xs)", color: statedReason.length >= 50 ? "#16a34a" : "var(--text-tertiary)", marginTop: 4 }}>
-                  {statedReason.length}/50 characters minimum {statedReason.length >= 50 && "✓"}
-                </p>
-              )}
             </div>
 
             {error && (
@@ -682,7 +650,7 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "var(--space-2)" }}>
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || !decision || !confidence}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
@@ -695,12 +663,12 @@ function DecisionRecorderCard({ answer }: { answer: GroundedAnswer }) {
                   borderRadius: "var(--radius-md)",
                   fontSize: "var(--text-xs)",
                   fontWeight: 700,
-                  cursor: loading ? "not-allowed" : "pointer",
-                  opacity: loading ? 0.7 : 1,
+                  cursor: loading || !decision || !confidence ? "not-allowed" : "pointer",
+                  opacity: loading || !decision || !confidence ? 0.7 : 1,
                 }}
               >
                 {loading ? <CircleNotch size={16} style={{ animation: "spin 1s linear infinite" }} /> : <Check size={16} weight="bold" />}
-                {loading ? "Recording..." : "Record Immutable Decision"}
+                {loading ? "Saving..." : "Save decision record"}
               </button>
             </div>
           </form>

@@ -4,10 +4,11 @@ import { guardGroundedAnswer } from "./hallucination-guard";
 
 const evidence = [{ title: "Primary source", url: "https://example.com", snippet: "A cited requirement.", score: 94, retrievedAt: "2026-08-09T00:00:00.000Z" }];
 
-test("keeps a fully cited answer high confidence", () => {
+test("source links do not become a factual confidence score", () => {
   const result = guardGroundedAnswer({ question: "How does a standard work?", what: "", why: "", when: "", how: "", evidence, claims: [{ content: "A cited requirement.", status: "cited", evidenceIndexes: [0] }], createdAt: "2026-08-09T00:00:00.000Z" });
   assert.equal(result.requiresCaution, false);
-  assert.ok(result.confidence >= 90);
+  assert.equal("confidence" in result, false);
+  assert.ok(result.limitations.some((item) => item.includes("does not independently verify")));
 });
 
 test("flags unsupported and high-stakes answers", () => {
@@ -22,7 +23,6 @@ test("does not count an unlinked cited claim as grounded", () => {
     claims: [{ content: "Claim with a bad citation.", status: "cited", evidenceIndexes: [9] }],
     createdAt: "2026-08-09T00:00:00.000Z",
   });
-  assert.equal(result.confidence, 0);
   assert.equal(result.requiresCaution, true);
   assert.ok(result.limitations.some((item) => item.includes("does not point to retrieved evidence")));
 });
@@ -46,7 +46,6 @@ test("forces requiresCaution and high-stakes limitation on drug-safety query wit
     createdAt: "2026-08-09T00:00:00.000Z",
   });
   assert.equal(result.requiresCaution, true);
-  assert.ok(result.confidence <= 75);
   assert.ok(result.limitations.some((item) => item.includes("high-stakes")));
 });
 

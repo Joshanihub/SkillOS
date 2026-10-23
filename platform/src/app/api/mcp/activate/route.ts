@@ -11,16 +11,16 @@
  *   1. Resolve caller identity (API key or session)
  *   2. Look up skill accessLevel + user plan from the database
  *   3. Validate API key scope (if the key has one)
- *   4. checkEntitlement — 403 if denied
+ *   4. Atomically consume entitlement — 403/503 if denied or unavailable
  *   5. Activate
- *   6. recordUsage
+ *   6. Record activation telemetry after a successful reservation
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import {
   validateApiKey,
-  checkEntitlement,
-  recordUsage,
+  consumeEntitlement,
+  EntitlementQuotaUnavailableError,
   type Plan,
   type SkillAccessLevel,
 } from "@/lib/entitlements";
@@ -136,15 +136,28 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // ── 5. Entitlement check ──────────────────────────────────────────────
-    const entitlement = await checkEntitlement({
-      userId,
-      plan: callerPlan,
-      orgId: callerOrgId,
-      skillAccessLevel,
-      skillName,
-      founderAccess,
-    });
+    // Load and verify the immutable artifact before consuming quota, so a broken
+    // registry artifact does not charge an activation that never happened.
+    const artifact = await loadVerifiedSkillArtifact(skillName);
+    if (!artifact) return errorResponse("SKILL_ARTIFACT_UNAVAILABLE", "The canonical skill artifact could not be loaded or verified. No activation was performed.", 503);
+
+    // ── 5. Atomically enforce and consume entitlement ──────────────────────
+    let entitlement;
+    try {
+      entitlement = await consumeEntitlement({
+        userId,
+        plan: callerPlan,
+        orgId: callerOrgId,
+        skillAccessLevel,
+        skillName,
+        founderAccess,
+      });
+    } catch (error) {
+      if (error instanceof EntitlementQuotaUnavailableError) {
+        return errorResponse("ENTITLEMENT_UNAVAILABLE", "Usage limits could not be verified. No activation was performed; retry shortly.", 503);
+      }
+      throw error;
+    }
 
     if (!entitlement.allowed) {
       const isPlanInsufficient = entitlement.reason === "plan_insufficient";
@@ -158,11 +171,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ── 6. Activate the immutable registry artifact ───────────────────────
+    // ── 6. Return the immutable registry artifact ──────────────────────────
     // Database rows govern access, but never replace the versioned artifact
     // returned to an MCP client.
-    const artifact = await loadVerifiedSkillArtifact(skillName);
-    if (!artifact) return errorResponse("SKILL_ARTIFACT_UNAVAILABLE", "The canonical skill artifact could not be loaded or verified. No activation was performed.", 503);
     const registrySkill = artifact.skill;
     const response = {
       skillName: registrySkill.skillName,
@@ -172,17 +183,6 @@ export async function POST(req: NextRequest) {
       allowed: true,
       region,
     };
-
-    // ── 7. Record usage (non-blocking — a failure must not break the response) ──
-    recordUsage({
-      userId,
-      plan: callerPlan,
-      orgId: callerOrgId,
-      skillAccessLevel,
-      skillName,
-    }).catch((err) => {
-      console.error("[MCP /activate] recordUsage failed (non-fatal):", err);
-    });
 
     // Surface quota warning in response headers so clients can surface it
     if (entitlement.reason === "quota_warning" && entitlement.warningMessage) {
@@ -196,7 +196,7 @@ export async function POST(req: NextRequest) {
     res.headers.set("x-request-id", requestId);
     return res;
   } catch (error: unknown) {
-    console.error("[MCP /activate]", error);
+    console.error("[MCP /activate]", { errorType: error instanceof Error ? error.name : "unknown" });
     return errorResponse("INTERNAL_ERROR", "Skill activation could not be completed.", 500);
   }
 }

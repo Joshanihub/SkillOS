@@ -4,8 +4,7 @@ import { guardGroundedAnswer, extractiveClaims } from "./hallucination-guard";
 import { TavilyResearchProvider } from "./research";
 import type { GroundedAnswer } from "./grounded-types";
 
-import { getBenchmarkEvidence } from "./benchmark-evidence";
-import { hasUnsupportedPremise } from "./research-calibration";
+import { hasPremiseNotFoundInResults } from "./research-premise-presence";
 
 function summaryFromEvidence(evidence: GroundedAnswer["evidence"], index: number): string | null {
   const snippet = evidence[index]?.snippet.trim();
@@ -14,36 +13,28 @@ function summaryFromEvidence(evidence: GroundedAnswer["evidence"], index: number
 }
 
 export async function answerQuestion(question: string, industry?: string): Promise<GroundedAnswer> {
-  let evidence: GroundedAnswer["evidence"] = [];
-  if (process.env.TAVILY_API_KEY) {
-    try {
-      evidence = await new TavilyResearchProvider().search([question, industry].filter(Boolean).join(" — "));
-    } catch (err) {
-      console.warn("[SkillOS Labs Inc Answers] Live provider query failed:", err instanceof Error ? err.message : "unknown");
-      if (process.env.SKILLOS_DEMO_MODE !== "true") {
-        throw new Error("Research could not retrieve evidence. No answer was generated.");
-      }
-    }
-  } else if (process.env.SKILLOS_DEMO_MODE !== "true") {
+  if (!process.env.TAVILY_API_KEY) {
     throw new Error("TAVILY_API_KEY is not configured. Answer Studio requires a research provider to retrieve evidence.");
   }
 
+  let evidence: GroundedAnswer["evidence"];
+  try {
+    evidence = await new TavilyResearchProvider().search([question, industry].filter(Boolean).join(" — "));
+  } catch {
+    throw new Error("Research could not retrieve evidence. No answer was generated.");
+  }
   if (evidence.length === 0) {
-    if (process.env.SKILLOS_DEMO_MODE === "true") {
-      evidence = getBenchmarkEvidence(question, industry);
-    } else {
-      throw new Error("No research evidence was found for this query.");
-    }
+    throw new Error("No research evidence was found for this query.");
   }
 
   const createdAt = new Date().toISOString();
-  const premiseUnsupported = hasUnsupportedPremise(question, evidence);
+  const premiseNotFoundInResults = hasPremiseNotFoundInResults(question, evidence);
   const primarySummary = summaryFromEvidence(evidence, 0)!;
   const supportingSummary = summaryFromEvidence(evidence, 1);
   const datedEvidenceIndex = evidence.findIndex((item) => Boolean(item.publishedAt));
   const freshnessEvidence = datedEvidenceIndex >= 0 ? evidence[datedEvidenceIndex] : null;
   const draft = {
-    status: premiseUnsupported ? "inconclusive" as const : "evidence_retrieved" as const,
+    status: premiseNotFoundInResults ? "inconclusive" as const : "evidence_retrieved" as const,
     question,
     industry,
     what: primarySummary,
@@ -51,7 +42,7 @@ export async function answerQuestion(question: string, industry?: string): Promi
     when: freshnessEvidence?.publishedAt
       ? `The dated supporting source was published on ${freshnessEvidence.publishedAt}. Confirm that its rules, guidance, or facts remain current before relying on it.`
       : "None of the retrieved sources includes a publication date. Do not assume this information is current without checking the source directly.",
-    how: premiseUnsupported
+    how: premiseNotFoundInResults
       ? "The named premise was not found in the retrieved evidence. Do not treat this result as confirmation; verify the premise against a primary source."
       : "Open the linked evidence, confirm it applies to your location and situation, and resolve the listed limitations before making a decision or taking action.",
     evidence,
@@ -65,12 +56,11 @@ export async function answerQuestion(question: string, industry?: string): Promi
     createdAt,
   };
   const guarded = guardGroundedAnswer(draft);
-  if (!premiseUnsupported) return { ...draft, ...guarded };
+  if (!premiseNotFoundInResults) return { ...draft, ...guarded };
 
   return {
     ...draft,
     ...guarded,
-    confidence: Math.min(guarded.confidence, 20),
     requiresCaution: true,
     limitations: [
       ...guarded.limitations,

@@ -1,6 +1,6 @@
 # Agent Passport & Evidence Gateway Interoperability Specification
 **Version:** 1.0.0  
-**Status:** Stable / Standard  
+**Status:** DRAFT — current implementation does not provide all guarantees described below
 **Published:** 2026-10-13  
 **Maintainer:** SkillOS Labs Inc Architecture Group  
 **Compatibility:** RFC 7519 (JWT), RFC 8693 (OAuth Token Exchange), RFC 8032 (Ed25519)
@@ -9,7 +9,7 @@
 
 ## 1. Abstract
 
-This specification defines the open interoperability standards for the **SkillOS Agent Governance Plane**. It establishes portable schemas and cryptographic protocols allowing independent agent runtimes (Cursor, Claude Desktop, autonomous SDKs, cloud workflows) to request scoped capabilities, verify policy constraints locally or via gateway, and produce tamper-evident execution receipts.
+This document is a proposed interoperability design, not a verified conformance claim. Current SkillOS code implements only selected passport and receipt paths. In particular, receipt signatures cover recorded fields but do not independently prove that an external action occurred or establish signer identity from an untrusted key bundle.
 
 Conforming systems that implement this specification can achieve **"SkillOS Compatible"** status, verified via automated conformance test suites rather than proprietary certifications.
 
@@ -184,7 +184,7 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange
 
 ## 6. Evidence Receipt Specification
 
-Every capability execution creates an immutable **Evidence Receipt**.
+Only paths that call the receipt collector create a database receipt. Database rows are not immutable. The Ed25519 signature detects changes to signed fields when checked against a public key that the verifier trusts independently.
 
 ### 6.1 Receipt Schema
 
@@ -213,19 +213,18 @@ Every capability execution creates an immutable **Evidence Receipt**.
   "completedAt": "2026-10-13T00:30:01.450Z",
   "durationMs": 1450,
   "signingKeyId": "key_ed25519_2026a",
+  "recordSource": "SERVER_SIDE_ADAPTER_ASSERTION",
+  "recordedByUserId": null,
   "signature": "b92476ae01fc93..."
 }
 ```
 
 ### 6.2 Offline Verification Algorithm
-To verify an evidence receipt without network dependence:
-1. Reconstruct canonical payload from receipt fields excluding `signature`:
-   ```
-   canonical = receiptId:decisionId:passportId:policyHash:capability:resource:requestFingerprint:outcome:startedAt:completedAt
-   ```
-2. Retrieve the organization public key corresponding to `signingKeyId`.
-3. Verify Ed25519 signature against SHA-256 digest of canonical string.
-4. If signature is invalid or timestamps are internally contradictory, reject receipt as `FORGED`.
+The current implementation serializes an ordered JSON array with version tag `skillos.evidence-receipt.v1`, key ID, record source, submitter ID, and every exported receipt field except the database-local row ID and signature. It verifies the Ed25519 signature over the UTF-8 bytes of that array; it does not pre-hash the payload.
+
+The public verification endpoint reports `signatureValid`, not an overall authenticity verdict. Offline verification uses the key supplied with the request, so the verifier must pin that key through a separate trusted channel. Online verification uses the key associated with the database row and is not an independent trust anchor. `AUTHENTICATED_USER_ASSERTION` means the account submitted an outcome claim; it does not mean SkillOS observed the external action. Existing SHA-256-shaped legacy signatures do not pass Ed25519 verification.
+
+The current key-management implementation stores private key bytes directly in the application database. Until private-key custody moves to a separately protected signing service or KMS and public keys are independently anchored, this implementation must not be described as resistant to a database operator or as providing independent signer attestation.
 
 ---
 

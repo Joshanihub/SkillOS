@@ -8,12 +8,12 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Project Rules | SkillOS Labs Inc",
-  description: "Configure workspace constraints and guidelines automatically injected into MCP skill executions.",
+  description: "Configure workspace rules fetched by authenticated MCP runtime skill activations.",
 };
 
 const DEFAULT_RULES_YAML = `# SkillOS Labs Inc Global Workspace Rules
 # File: SkillOS Labs Inc.rules.yaml (or .SkillOS Labs Incrules)
-# These constraints are automatically injected into every activate_skill execution.
+# Saving these rules enables automatic injection into subsequent skill activations.
 
 version: "1.0"
 workspace:

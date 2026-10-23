@@ -1,7 +1,10 @@
 /**
- * SkillOS Labs Inc — Authoritative Egress Policy Boundary
+ * SkillOS Labs Inc — Egress Policy Helper
  *
- * Inviolable Security Invariants:
+ * These checks apply only to call paths that invoke this helper. They are not
+ * operating-system network isolation or proof that every outbound path is covered.
+ *
+ * Policy invariants:
  * 1. "Inference selection is a performance/capability decision. Data egress is a security decision.
  *     The former must never override the latter."
  * 2. "Restricted data MUST NOT cross an unapproved trust boundary, regardless of which execution path,
@@ -30,8 +33,8 @@ export const CLASSIFICATION_PRECEDENCE: Record<DataClassification, number> = {
 };
 
 export type TrustBoundary =
-  | "local_device"          // Browser WebGPU, local WebAssembly, on-device ML
-  | "enterprise_vpc"        // Customer-owned, private-network VPC endpoint
+  | "local_device"          // Intended local execution; this helper cannot verify runtime isolation
+  | "enterprise_vpc"        // Intended private endpoint; this helper cannot attest endpoint ownership
   | "public_hosted_cloud"   // Third-party frontier AI API (OpenAI, Anthropic, Google, etc.)
   | "telemetry_logging";    // Internal metrics, audit logs, error reporting
 
@@ -103,6 +106,23 @@ export class EgressPolicyBoundary {
     const declaredNorm = normalize(declared);
     const detectedNorm = normalize(detected);
 
+    if (declared != null && !declaredNorm) {
+      throw new SecurityEgressViolationError(
+        "DATA EGRESS BLOCKED: Invalid declared classification metadata.",
+        defaultIfAbsent,
+        "public_hosted_cloud",
+        "EgressPolicyBoundary.resolveEffectiveClassification",
+      );
+    }
+    if (detected != null && !detectedNorm) {
+      throw new SecurityEgressViolationError(
+        "DATA EGRESS BLOCKED: Invalid detected-sensitivity metadata.",
+        defaultIfAbsent,
+        "public_hosted_cloud",
+        "EgressPolicyBoundary.resolveEffectiveClassification",
+      );
+    }
+
     if (!declaredNorm && !detectedNorm) {
       return defaultIfAbsent;
     }
@@ -142,9 +162,13 @@ export class EgressPolicyBoundary {
    * Invariant: Absence of security metadata fails closed on public hosted cloud.
    */
   static assertEgressAllowed(
-    classification?: DataClassification | null,
-    destination: TrustBoundary = "public_hosted_cloud"
+    classification?: unknown,
+    destination: TrustBoundary = "public_hosted_cloud",
+    authorization: { privateEndpointAllowlisted?: boolean } = {},
   ): void {
+    const isClassification = (value: unknown): value is DataClassification =>
+      typeof value === "string" && Object.prototype.hasOwnProperty.call(CLASSIFICATION_PRECEDENCE, value);
+
     // Absence of security metadata: Fail closed for remote unapproved destinations
     if (!classification) {
       if (destination === "public_hosted_cloud") {
@@ -156,10 +180,31 @@ export class EgressPolicyBoundary {
       }
     }
 
-    const effective = classification || "internal";
+    if (classification != null && !isClassification(classification)) {
+      throw new SecurityEgressViolationError(
+        "DATA EGRESS BLOCKED: Invalid classification metadata.",
+        "internal",
+        destination,
+      );
+    }
+
+    const effective: DataClassification = classification == null ? "internal" : classification;
+
+    const confidentialEndpointAuthorized = effective === "confidential"
+      && destination === "enterprise_vpc"
+      && authorization.privateEndpointAllowlisted === true;
+
+    if ((effective === "confidential" || effective === "restricted") &&
+        (destination === "local_device" || destination === "enterprise_vpc") &&
+        !confidentialEndpointAuthorized) {
+      throw new SecurityEgressViolationError(
+        "DATA EGRESS BLOCKED: This process cannot verify the requested local or private-network isolation boundary.",
+        effective,
+        destination,
+      );
+    }
 
     if (effective === "restricted") {
-      // Restricted data is ONLY permitted within the local device or enterprise VPC
       if (destination === "public_hosted_cloud") {
         throw new SecurityEgressViolationError(
           "DATA EGRESS BLOCKED: Restricted documents must never cross external public cloud boundaries, regardless of adapter or execution path.",
@@ -217,12 +262,38 @@ export class EgressPolicyBoundary {
       defaultModel: adapter.defaultModel,
       isConfigured: () => adapter.isConfigured(),
       execute: async (request: ModelRequest): Promise<ModelResponse> => {
-        // Resolve effective classification enforcing monotonicity and non-public defaulting
+        const declaredClassification = request.metadata?.classification;
+        const detectedSensitivity = request.metadata?.detectedSensitivity;
+        const isClassification = (value: unknown): value is DataClassification =>
+          typeof value === "string" && Object.prototype.hasOwnProperty.call(CLASSIFICATION_PRECEDENCE, value);
+
+        if (declaredClassification != null && !isClassification(declaredClassification)) {
+          throw new SecurityEgressViolationError(
+            "DATA EGRESS BLOCKED: Invalid declared classification metadata.",
+            "internal",
+            destination,
+            "EgressPolicyBoundary.wrapWithEgressGuard",
+          );
+        }
+        if (detectedSensitivity != null && !isClassification(detectedSensitivity)) {
+          throw new SecurityEgressViolationError(
+            "DATA EGRESS BLOCKED: Invalid detected-sensitivity metadata.",
+            "internal",
+            destination,
+            "EgressPolicyBoundary.wrapWithEgressGuard",
+          );
+        }
+
+        // A missing classification must reach the fail-closed policy check;
+        // do not promote absence to "public" just because this is a model call.
+        if (declaredClassification == null && detectedSensitivity == null) {
+          EgressPolicyBoundary.assertEgressAllowed(undefined, destination);
+        }
+
+        // Resolve effective classification enforcing monotonicity.
         const classification = EgressPolicyBoundary.resolveEffectiveClassification(
-          request.metadata?.classification,
-          request.metadata?.detectedSensitivity,
-          // If metadata is completely omitted on a standard adapter call, check if explicit
-          request.metadata?.classification ? "internal" : "public"
+          declaredClassification,
+          detectedSensitivity,
         );
 
         // Assert egress boundary before delegating to the underlying adapter
@@ -244,8 +315,8 @@ export class EgressPolicyBoundary {
   }
 
   /**
-   * Recursively sanitizes any logging or telemetry payload to guarantee zero sensitive content leakage.
-   * Protects against deeply nested objects, arrays, and circular references.
+   * Returns a recursively redacted payload for callers that choose to log it.
+   * This does not intercept logging; callers must use the returned value.
    */
   static sanitizeForTelemetry<T extends Record<string, unknown>>(
     payload: T,

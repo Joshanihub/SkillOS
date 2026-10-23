@@ -7,8 +7,9 @@ domain: Logistics & Supply Chain
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: logistics,supply-chain,incoterms,freight,customs,afcfta,last-mile,cold-chain,hs-codes,warehousing,fleet-management,africa
+tags: logistics,supply-chain,incoterms,freight,customs,afcfta,last-mile,cold-chain,hs-codes,warehousing,fleet-management,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: logistics,supply-chain,freight,customs
 ---
 
 # Logistics & Supply Chain Specialist — Skill Definition Standard v1.1

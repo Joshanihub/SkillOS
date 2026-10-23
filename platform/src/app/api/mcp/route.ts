@@ -3,20 +3,46 @@ import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { isAccountActive } from "@/lib/account-status";
 import { auth } from "@/lib/auth";
-import { checkEntitlement, describeEffectiveEntitlements, recordUsage, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
+import { consumeEntitlement, describeEffectiveEntitlements, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
 import { resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-registry";
 import { dispatchWorkflowQueueEvent } from "@/lib/workflow-queue";
+import { createWorkflowRunWithinQuota, WorkflowRunQuotaUnavailableError } from "@/lib/workflow-run-quota";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { validateDeploymentConstitution } from "@/lib/dcs/validator";
 import type { DeploymentConstitution } from "@/lib/dcs/types";
-import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
-import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
+import { getAllSkills, invalidateSkillCache, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import {
+  AI_CONFIDENCES,
+  AI_RECOMMENDATIONS,
+  DECISION_TYPES,
+  DEMO_DECISION_IDEMPOTENCY_PREFIX,
+  HUMAN_DECISIONS,
+  createDecisionRecordSchema,
+  decisionHistoryVisibilityFilter,
+  deriveAccountabilityTriggers,
+  isHumanDecisionAligned,
+  recordDecisionOutcomeSchema,
+} from "@/lib/decision-accountability";
+import { dispatchDecisionAuditEvent } from "@/lib/decision-audit-stream";
+import { invalidateUserJudgmentStats } from "@/lib/aggregated-stats";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
 import { metrics, METRICS } from "@/lib/metrics";
 import { errorTracker } from "@/lib/error-tracker";
 import { checkPassport } from "@/lib/agent-passport/middleware";
+import { getMemoryReadWhere } from "@/lib/memory-access";
 import { isWorkflowMcpSkillAllowed, isWorkflowMcpToolAllowed, matchesActiveWorkflowMcpRun, verifyWorkflowMcpToken, type WorkflowMcpClaims } from "@/lib/workflow-mcp-auth";
+import { cancelWorkflowRunsBeforePause } from "@/lib/workflow-lifecycle";
+import {
+  createWorkflowApprovalDefinition,
+  createWorkflowRunRevisionMetadata,
+  formatWorkflowApprovalActor,
+  getWorkflowExecutionFingerprint,
+  isWorkflowApprovalCurrent,
+  readWorkflowRunRevisionFingerprint,
+  revokeWorkflowApproval,
+} from "@/lib/workflow-approval";
 import {
   AgentCoordinatorError,
   createAgentSeat,
@@ -28,9 +54,16 @@ import {
   terminateExecution,
 } from "@/lib/agent-coordinator";
 import { sanitizeAgentExecutionLogs, sanitizeAgentExecutionMetadata } from "@/lib/agent-execution-lifecycle";
+import { MCP_ADAPTERS, MCP_TOOL_DESCRIPTIONS, MCP_TOOL_NAMES } from "@/lib/mcp-conformance-inventory";
+import { formatMcpSystemHealthReport } from "@/lib/mcp-system-health";
+import { COMPONENT_KEYS, COMPONENT_LABELS, type ComponentKey } from "@/lib/sds-spec-generated";
+import { validateExternalSdsMarkdown, type ExternalSdsMetadata } from "@/lib/sds-submission-validation";
 
 export const dynamic = "force-dynamic";
 const MCP_PROTOCOL_VERSION = "2025-03-26";
+const MCP_RESEARCH_REQUEST_LIMIT_PER_MINUTE = 8;
+const MCP_RESEARCH_RATE_WINDOW_MS = 60_000;
+const MCP_IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
 interface McpToolAnnotation {
   readOnlyHint: boolean;
@@ -106,7 +139,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "chain_skills",
-    description: "Execute a multi-skill workflow in sequence with collaboration handoff contracts between transitions.",
+    description: "Create a persisted approval-gated workflow from up to five skills. It does not execute until an owner approves and triggers the workflow.",
     inputSchema: {
       type: "object",
       properties: {
@@ -206,7 +239,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   // ── Agent Tools ───────────────────────────────────────────────────────────────
   {
     name: "create_agent",
-    description: "Create a new autonomous agent seat with a specific skill assignment. Returns agent ID for execution management.",
+    description: "Create a persisted agent seat bound to a verified registry skill. Each execution performs one model call; it is not a multi-step autonomous workflow.",
     inputSchema: {
       type: "object",
       properties: {
@@ -238,14 +271,15 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "execute_agent",
-    description: "Start an owner-scoped background execution on an agent seat. Returns its pending execution ID for status tracking.",
+    description: "Start a background run on an owner-scoped seat. The task and skill instructions are sent to Anthropic's hosted API; do not include confidential or restricted data. Explicitly set confirm_external_processing=true to authorize this. Returns a pending execution ID, not proof that the worker has run.",
     inputSchema: {
       type: "object",
       properties: {
         agent_id: { type: "string", description: "The agent seat ID (from create_agent or list_agents)" },
         input: { type: "object", description: "Input data/context for this execution" },
+        confirm_external_processing: { type: "boolean", description: "Must be true to confirm that input and skill instructions may be sent to Anthropic's hosted API. Never include confidential or restricted data." },
       },
-      required: ["agent_id", "input"],
+      required: ["agent_id", "input", "confirm_external_processing"],
     },
     annotations: {
       readOnlyHint: false,
@@ -451,7 +485,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   // ── Research & Answer Tools ───────────────────────────────────────────────────
   {
     name: "research_query",
-    description: "Retrieve an evidence-backed research brief from Answer Studio. Returns only sourced, extractive claims and citations; it does not fabricate a model synthesis.",
+    description: "Search an external provider for ranked source excerpts. Citations and ranking do not establish factual accuracy. Authentication is required; the question is sent to the provider.",
     inputSchema: {
       type: "object",
       properties: {
@@ -506,23 +540,25 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "boardroom_submit",
-    description: "Submit a consequential decision to the Decision Accountability Ledger. Records AI recommendation, human verdict, reasoning, and evidence for alignment calibration.",
+    description: "Record a caller-reported AI recommendation and a required human decision. SkillOS does not verify model execution or the truth of caller-supplied fields.",
     inputSchema: {
       type: "object",
       properties: {
-        context: { type: "string", description: "Decision context (min 10 chars)" },
-        ai_recommendation: { type: "string", enum: ["APPROVE", "REJECT", "DEFER"], description: "AI's recommendation" },
-        ai_reasoning: { type: "string", description: "AI reasoning (min 20 chars)" },
-        ai_confidence: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"], description: "AI confidence level (default MEDIUM)" },
-        evidence_cited: { type: "array", items: { type: "string" }, description: "Evidence sources" },
-        warnings_issued: { type: "array", items: { type: "string" }, description: "Warnings or caveats" },
-        type: { type: "string", description: "Decision type: ROADMAP_CHANGE, BOARDROOM_VERDICT, CONSTITUTIONAL_AMENDMENT, etc." },
-        human_decision: { type: "string", enum: ["APPROVED", "REJECTED", "DEFERRED"], description: "Human verdict (optional)" },
-        human_reason: { type: "string", description: "Human reasoning (required if human_decision provided, min 50 chars)" },
-        human_confidence: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"], description: "Human confidence" },
-        outcome_prediction: { type: "string", description: "Predicted outcome for future calibration" },
+        idempotency_key: { type: "string", minLength: 16, maxLength: 128, description: "Stable client-generated key reused for exact retries" },
+        context: { type: "string", minLength: 20, maxLength: 10000, description: "Decision context" },
+        type: { type: "string", enum: [...DECISION_TYPES], description: "Decision category" },
+        ai_model: { type: "string", minLength: 1, maxLength: 200, description: "Caller-reported model identifier; not verified by SkillOS" },
+        ai_recommendation: { type: "string", enum: [...AI_RECOMMENDATIONS], description: "Caller-reported recommendation" },
+        ai_reasoning: { type: "string", minLength: 20, maxLength: 50000, description: "Caller-reported reasoning" },
+        ai_confidence: { type: "string", enum: [...AI_CONFIDENCES], description: "Caller-reported confidence" },
+        evidence_cited: { type: "array", maxItems: 50, items: { type: "string", minLength: 1, maxLength: 2048 }, description: "Caller-reported source references" },
+        warnings_issued: { type: "array", maxItems: 50, items: { type: "string", minLength: 1, maxLength: 2048 }, description: "Caller-reported warnings" },
+        human_decision: { type: "string", enum: [...HUMAN_DECISIONS], description: "Final human decision; required" },
+        human_reason: { type: "string", minLength: 1, maxLength: 10000, description: "Human rationale; at least 50 characters when the human decision differs from the recommendation" },
+        human_confidence: { type: "string", enum: [...AI_CONFIDENCES], description: "Human's self-reported confidence" },
+        outcome_prediction: { type: "string", minLength: 1, maxLength: 10000, description: "Optional human prediction" },
       },
-      required: ["context", "ai_recommendation", "ai_reasoning"],
+      required: ["idempotency_key", "context", "type", "ai_model", "ai_recommendation", "ai_reasoning", "ai_confidence", "human_decision", "human_confidence"],
     },
     annotations: {
       readOnlyHint: false,
@@ -534,17 +570,18 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "decision_outcome",
-    description: "Record the actual outcome of a decision for alignment calibration. Updates whether AI and human were correct, enabling accountability tracking.",
+    description: "Record an owner-reported outcome once. Correctness fields are self-reported and are not independently verified by SkillOS.",
     inputSchema: {
       type: "object",
       properties: {
         decision_id: { type: "string", description: "Decision ID from boardroom_submit" },
-        ai_was_correct: { type: "boolean", description: "Was the AI recommendation correct?" },
-        human_was_correct: { type: "boolean", description: "Was the human decision correct?" },
-        outcome_description: { type: "string", description: "What actually happened (min 10 chars)" },
-        lessons_learned: { type: "string", description: "Learnings for future decisions" },
+        outcome_idempotency_key: { type: "string", minLength: 16, maxLength: 128, description: "Stable client-generated key reused for exact retries" },
+        ai_was_correct: { type: ["boolean", "null"], description: "Caller-reported AI correctness; must be null if no AI recommendation was recorded" },
+        human_was_correct: { type: ["boolean", "null"], description: "Caller-reported human correctness, or null when unknown" },
+        outcome_description: { type: "string", minLength: 50, maxLength: 20000, description: "Observed outcome reported by the caller" },
+        lessons_learned: { type: "string", minLength: 20, maxLength: 20000, description: "Caller-reported lessons" },
       },
-      required: ["decision_id", "ai_was_correct", "human_was_correct", "outcome_description"],
+      required: ["decision_id", "outcome_idempotency_key", "ai_was_correct", "human_was_correct", "outcome_description", "lessons_learned"],
     },
     annotations: {
       readOnlyHint: false,
@@ -556,7 +593,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "alignment_calibration",
-    description: "Get alignment statistics between AI recommendations and human decisions across all accountability ledger entries. Shows AI accuracy, human accuracy, and alignment rate.",
+    description: "Read owner-scoped counts and caller-reported alignment/outcome summaries. These are not independently verified model-calibration measurements.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -609,7 +646,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   // ── Marketplace ───────────────────────────────────────────────────────────────
   {
     name: "marketplace_search",
-    description: "Search the SkillOS Labs Inc marketplace for publishable community skills and templates.",
+    description: "Search canonical skills and admin-approved, security-scanned community MCP server listings.",
     inputSchema: {
       type: "object",
       properties: {
@@ -682,7 +719,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "skill_publish",
-    description: "Publish an approved, validated contribution to the canonical registry. Admin-only.",
+    description: "Publish an approved database-only skill contribution after static checks and exact frontmatter matching. Packaged registry updates require a source change and reviewed deployment. Human approval remains required; this does not certify semantic quality.",
     inputSchema: {
       type: "object",
       properties: {
@@ -690,9 +727,9 @@ const MCP_TOOLS: McpToolDefinition[] = [
         display_name: { type: "string", description: "Human-readable skill title" },
         tier: { type: "number", description: "Skill tier 0-4" },
         domain: { type: "string", description: "Primary domain (e.g. 'cybersecurity', 'fintech')" },
-        version: { type: "string", description: "Semver string (default '1.0.0')" },
+        version: { type: "string", description: "Semantic version that must exactly match the approved artifact frontmatter" },
       },
-      required: ["contribution_id", "display_name", "tier", "domain"],
+      required: ["contribution_id", "display_name", "tier", "domain", "version"],
     },
     annotations: {
       readOnlyHint: false,
@@ -704,7 +741,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "skill_validate",
-    description: "Validate a skill definition against the 13 required SDS components. This does not publish or store the artifact.",
+    description: "Run static checks for the 13 canonical SDS components, metadata, and non-placeholder substance. The result is not semantic review, publication approval, or storage.",
     inputSchema: {
       type: "object",
       properties: {
@@ -722,13 +759,13 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "skill_contribute",
-    description: "Submit an SDS-valid skill artifact for human review. Publication requires a separate administrator approval and skill_publish call.",
+    description: "Submit a skill artifact that passes implemented static checks for human review. Static checks do not establish semantic quality or publication approval.",
     inputSchema: {
       type: "object",
       properties: {
         skill_name: { type: "string", description: "Canonical snake_case skill identifier" },
         description: { type: "string", description: "Short explanation of the contribution" },
-        content: { type: "string", description: "Full SDS-valid skill artifact" },
+        content: { type: "string", description: "Full skill artifact with the declared skill_name matching the skill_name argument" },
       },
       required: ["skill_name", "description", "content"],
     },
@@ -799,11 +836,12 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "workflow_approve",
-    description: "Grant or revoke approval for an approval-gated workflow, enabling it to be triggered via workflow_trigger. Works for both session users and API-key callers who own the workflow.",
+    description: "Approve or revoke an owned workflow definition, or approve one specific awaiting run by supplying run_id. Run approval is bound to the exact queued workflow revision.",
     inputSchema: {
       type: "object",
       properties: {
         workflow_id: { type: "string", description: "The owned workflow database ID to approve" },
+        run_id: { type: "string", description: "Optional awaiting-approval run ID. When present, approve and queue that exact run instead of pre-approving the workflow definition." },
         approved: { type: "boolean", description: "true to grant approval (default), false to revoke" },
         reason: { type: "string", description: "Reason for the approval or revocation (min 10 chars, max 500)" },
       },
@@ -812,7 +850,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: false,
       title: "Approve Workflow",
     },
@@ -878,7 +916,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "decision_history",
-    description: "Return the immutable decision audit trail with alignment metrics, human overrides, and verified outcomes.",
+    description: "Return the caller's decision records, alignment markers, and any recorded outcomes. Outcome accuracy is self-reported and is not independently verified here.",
     inputSchema: {
       type: "object",
       properties: {
@@ -966,8 +1004,8 @@ const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "conformance_status",
     description:
-      "Return the conformance status (VERIFIED | PARTIAL | UNAVAILABLE) for a specific MCP tool or adapter. " +
-      "Use this before integrating a SkillOS tool to understand its evidence posture, side-effect class, and auth requirements. " +
+      "Return the recorded conformance evidence status (VERIFIED | PARTIAL | UNAVAILABLE | UNVERIFIED) for a specific MCP tool or adapter. " +
+      "UNVERIFIED means no passing run-specific conformance result is recorded; registration alone is not verification. " +
       "Omit tool_name to get the full conformance matrix summary.",
     inputSchema: {
       type: "object",
@@ -988,42 +1026,19 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
 ];
 
-// Canonical 13 SDS components — aligned with cli/src/commands/validate.ts and
-// runtime/src/skill-loader.ts (the single source of truth for SDS v1.1).
-// Component 1 = YAML frontmatter block; Components 2–13 = "## Component N:" headings.
-const SDS_COMPONENTS = [
-  "metadata",
-  "identity",
-  "knowledge_taxonomy",
-  "capability_boundaries",
-  "decision_engine",
-  "constraint_matrix",
-  "failure_modes",
-  "quality_gates",
-  "output_templates",
-  "ethical_constraints",
-  "safety_layer",
-  "collaboration_contract",
-  "validation_record",
-] as const;
+// Keep the older MCP JSON key `failure_modes` for client compatibility while
+// deriving component membership and labels from the generated SDS specification.
+type McpSdsComponent = Exclude<ComponentKey, "failure_mode_library"> | "failure_modes";
+const toMcpSdsComponent = (key: ComponentKey): McpSdsComponent =>
+  key === "failure_mode_library" ? "failure_modes" : key;
+const SDS_COMPONENTS: readonly McpSdsComponent[] = COMPONENT_KEYS.map(toMcpSdsComponent);
+const SDS_COMPONENT_LABELS: Record<McpSdsComponent, string> = Object.fromEntries(
+  COMPONENT_KEYS.map((key) => [toMcpSdsComponent(key), COMPONENT_LABELS[key]]),
+) as Record<McpSdsComponent, string>;
 
-const SDS_COMPONENT_PATTERNS: Record<(typeof SDS_COMPONENTS)[number], RegExp> = {
-  // Component 1 — YAML frontmatter block
-  metadata: /^---\r?\n[\s\S]*?\r?\n---/,
-  // Components 2–13 — heading either uses the canonical numbered form or the component name
-  identity: /##\s+(?:Component\s+2\b|[^\n]*\bIdentity\b)/i,
-  knowledge_taxonomy: /##\s+(?:Component\s+3\b|[^\n]*\bKnowledge\s+Taxonomy\b)/i,
-  capability_boundaries: /##\s+(?:Component\s+4\b|[^\n]*\bCapability\s+Bound)/i,
-  decision_engine: /##\s+(?:Component\s+5\b|[^\n]*\bDecision\s+Engine\b)/i,
-  constraint_matrix: /##\s+(?:Component\s+6\b|[^\n]*\bConstraint\s+Matrix\b)/i,
-  failure_modes: /##\s+(?:Component\s+7\b|[^\n]*\bFailure\s+Mode)/i,
-  quality_gates: /##\s+(?:Component\s+8\b|[^\n]*\bQuality\s+Gate)/i,
-  output_templates: /##\s+(?:Component\s+9\b|[^\n]*\bOutput\s+Template)/i,
-  ethical_constraints: /##\s+(?:Component\s+10\b|[^\n]*\bEthical\s+Constraint)/i,
-  safety_layer: /##\s+(?:Component\s+11\b|[^\n]*\bSafety\s+Layer\b)/i,
-  collaboration_contract: /##\s+(?:Component\s+12\b|[^\n]*\bCollaboration\s+Contract\b)/i,
-  validation_record: /##\s+(?:Component\s+13\b|[^\n]*\bValidation\s+Record\b)/i,
-};
+function isPackagedSkillPath(filePath: string): boolean {
+  return /^(?:\.\.\/)*registry\/tier-[0-4]\//.test(filePath.replace(/\\/g, "/"));
+}
 
 interface McpCaller {
   userId: string;
@@ -1031,6 +1046,7 @@ interface McpCaller {
   plan: Plan;
   orgId: string | null;
   scope: string;
+  authorizationMethod: "workflow_token" | "oauth" | "api_key" | "session";
   workflowExecution?: Pick<WorkflowMcpClaims, "runId" | "workflowId" | "userId" | "allowedSkillNames">;
 }
 
@@ -1080,22 +1096,6 @@ function toolError(id: unknown, code: string, message: string, status = 200, req
   );
 }
 
-const SDS_SECTION_BODY_PATTERNS: Record<(typeof SDS_COMPONENTS)[number], RegExp> = {
-  metadata: /^---\r?\n([\s\S]*?)\r?\n---/,
-  identity: /##\s+(?:Component\s+2\b|[^\n]*\bIdentity\b)([\s\S]*?)(?=\n##\s+|$)/i,
-  knowledge_taxonomy: /##\s+(?:Component\s+3\b|[^\n]*\bKnowledge\s+Taxonomy\b)([\s\S]*?)(?=\n##\s+|$)/i,
-  capability_boundaries: /##\s+(?:Component\s+4\b|[^\n]*\bCapability\s+Bound)([\s\S]*?)(?=\n##\s+|$)/i,
-  decision_engine: /##\s+(?:Component\s+5\b|[^\n]*\bDecision\s+Engine\b)([\s\S]*?)(?=\n##\s+|$)/i,
-  constraint_matrix: /##\s+(?:Component\s+6\b|[^\n]*\bConstraint\s+Matrix\b)([\s\S]*?)(?=\n##\s+|$)/i,
-  failure_modes: /##\s+(?:Component\s+7\b|[^\n]*\bFailure\s+Mode)([\s\S]*?)(?=\n##\s+|$)/i,
-  quality_gates: /##\s+(?:Component\s+8\b|[^\n]*\bQuality\s+Gate)([\s\S]*?)(?=\n##\s+|$)/i,
-  output_templates: /##\s+(?:Component\s+9\b|[^\n]*\bOutput\s+Template)([\s\S]*?)(?=\n##\s+|$)/i,
-  ethical_constraints: /##\s+(?:Component\s+10\b|[^\n]*\bEthical\s+Constraint)([\s\S]*?)(?=\n##\s+|$)/i,
-  safety_layer: /##\s+(?:Component\s+11\b|[^\n]*\bSafety\s+Layer\b)([\s\S]*?)(?=\n##\s+|$)/i,
-  collaboration_contract: /##\s+(?:Component\s+12\b|[^\n]*\bCollaboration\s+Contract\b)([\s\S]*?)(?=\n##\s+|$)/i,
-  validation_record: /##\s+(?:Component\s+13\b|[^\n]*\bValidation\s+Record\b)([\s\S]*?)(?=\n##\s+|$)/i,
-};
-
 const ACTIVATION_CANARY_SKILL = "software_architect";
 const ACTIVATION_CANARY_TTL_MS = 60_000;
 let activationCanaryCache: {
@@ -1125,9 +1125,10 @@ interface SdsValidationResult {
   structuralValid: boolean;
   present: string[];
   missing: string[];
+  metadata: ExternalSdsMetadata | null;
   substancePassed: boolean;
   issues: string[];
-  qualityScore: number;
+  warnings: string[];
 }
 
 export function validateSdsArtifact(content: unknown): SdsValidationResult {
@@ -1137,42 +1138,34 @@ export function validateSdsArtifact(content: unknown): SdsValidationResult {
       structuralValid: false,
       present: [],
       missing: [...SDS_COMPONENTS],
+      metadata: null,
       substancePassed: false,
       issues: ["Artifact content is missing or exceeds 100,000 characters."],
-      qualityScore: 0,
+      warnings: [],
     };
   }
 
-  const present: Array<(typeof SDS_COMPONENTS)[number]> = [];
-  const missing: Array<(typeof SDS_COMPONENTS)[number]> = [];
-  const issues: string[] = [];
-  const sectionBodies = new Map<string, string>();
-
-  for (const component of SDS_COMPONENTS) {
-    const pattern = SDS_COMPONENT_PATTERNS[component];
-    if (pattern.test(content)) {
-      present.push(component);
-    } else {
-      missing.push(component);
-    }
-  }
+  const canonicalValidation = validateExternalSdsMarkdown(content);
+  const present = canonicalValidation.presentKeys.map(toMcpSdsComponent);
+  const missing = canonicalValidation.missingKeys.map(toMcpSdsComponent);
+  const issues = [
+    ...canonicalValidation.report.metadataErrors,
+    ...canonicalValidation.report.duplicateComponents.map((label) => `Duplicate section detected: ${label}.`),
+    ...canonicalValidation.report.hollowComponents.map((label) => `${label} contains empty or placeholder content.`),
+  ];
+  const sectionBodies = new Map<string, string>(
+    Object.entries(canonicalValidation.componentBodies).map(([key, body]) => [
+      toMcpSdsComponent(key as ComponentKey),
+      body,
+    ]),
+  );
 
   // Check substance and detect placeholder / hollow text
   for (const component of present) {
-    const bodyPattern = SDS_SECTION_BODY_PATTERNS[component];
-    const match = content.match(bodyPattern);
-    const body = match ? match[1].trim() : "";
+    const body = (sectionBodies.get(component) ?? "").trim();
     sectionBodies.set(component, body);
 
     if (component === "metadata") {
-      if (!/name:\s*\S+/i.test(body) || !/version:\s*\S+/i.test(body)) {
-        issues.push("Frontmatter metadata missing required 'name' or 'version' key.");
-      }
-      continue;
-    }
-
-    if (body.length < 30 || /^(todo|tbd|n\/a|none|placeholder|lorem ipsum|\.\.\.)$/i.test(body)) {
-      issues.push(`Component '${component}' contains placeholder or hollow content (length: ${body.length} chars).`);
       continue;
     }
 
@@ -1232,7 +1225,7 @@ export function validateSdsArtifact(content: unknown): SdsValidationResult {
   }
 
   const substantiveBodies = [...sectionBodies.entries()]
-    .filter(([, body]) => body.length >= 60)
+    .filter(([, body]) => body.length >= 30)
     .map(([component, body]) => ({
       component,
       normalized: body.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim(),
@@ -1242,11 +1235,9 @@ export function validateSdsArtifact(content: unknown): SdsValidationResult {
     for (let nextIndex = index + 1; nextIndex < substantiveBodies.length; nextIndex += 1) {
       const left = substantiveBodies[index];
       const right = substantiveBodies[nextIndex];
-      const leftWords = new Set(left.normalized.split(" "));
-      const rightWords = new Set(right.normalized.split(" "));
-      const intersection = [...leftWords].filter((word) => rightWords.has(word)).length;
-      const union = new Set([...leftWords, ...rightWords]).size;
-      if (left.normalized === right.normalized || (union > 0 && intersection / union >= 0.85)) {
+      // Only exact normalized copies are a deterministic static failure. Near-duplicate
+      // wording requires semantic review and is not rejected using an uncalibrated threshold.
+      if (left.normalized === right.normalized) {
         duplicatePairs.add([left.component, right.component].sort().join("|"));
       }
     }
@@ -1255,27 +1246,53 @@ export function validateSdsArtifact(content: unknown): SdsValidationResult {
     issues.push(`Repeated component content detected across ${duplicatePairs.size} component pair(s); each SDS component must contain distinct, domain-specific guidance.`);
   }
 
-  const allWords = substantiveBodies.flatMap(({ normalized }) => normalized.split(" ").filter(Boolean));
-  const lexicalDiversity = allWords.length > 0 ? new Set(allWords).size / allWords.length : 0;
-  if (allWords.length >= 80 && lexicalDiversity < 0.35) {
-    issues.push(`Low lexical diversity detected (${Math.round(lexicalDiversity * 100)}% unique terms); the artifact appears to rely on repeated filler text.`);
-  }
-
-  const structuralValid = missing.length === 0;
+  const structuralValid = missing.length === 0
+    && canonicalValidation.report.metadataErrors.length === 0
+    && canonicalValidation.report.duplicateComponents.length === 0;
   const substancePassed = structuralValid && issues.length === 0;
-  const qualityScore = substancePassed
-    ? 100
-    : Math.max(0, Math.round(100 - (issues.length * 8) - (missing.length * 8)));
 
   return {
     valid: substancePassed,
     structuralValid,
     present,
     missing,
+    metadata: canonicalValidation.metadata,
     substancePassed,
     issues,
-    qualityScore,
+    warnings: canonicalValidation.report.warnings,
   };
+}
+
+function formatSdsValidationResult(validation: SdsValidationResult): string {
+  const results = SDS_COMPONENTS.map((component) => {
+    if (!validation.present.includes(component)) return { component, status: "MISSING" };
+    const issuesThisComponent = validation.issues.some((issue) =>
+      issue.includes(SDS_COMPONENT_LABELS[component])
+      || issue.includes(`Component '${component}'`)
+      || (component === "metadata" && /frontmatter|skill_name|display_name|version|tier|domain/i.test(issue)),
+    );
+    return { component, status: issuesThisComponent ? "REJECTED" : "PRESENT" };
+  });
+  const nextStep = validation.valid
+    ? "Run skill_contribute to submit for human review. Static checks passed; they do not establish semantic quality or publication approval."
+    : validation.issues.length > 0
+      ? "Resolve the reported static validation issues before submitting for human review."
+      : "Add all missing SDS components and validate again.";
+
+  return JSON.stringify({
+    structuralVerdict: validation.structuralValid ? "STRUCTURE_PASS" : "STRUCTURE_FAIL",
+    componentsPresent: validation.present.length,
+    componentsRequired: SDS_COMPONENTS.length,
+    staticValidationVerdict: validation.valid ? "STATIC_CHECKS_PASS" : validation.structuralValid ? "STATIC_CHECKS_NEED_REVISION" : "STRUCTURE_FAIL",
+    substancePassed: validation.substancePassed,
+    substanceIssues: validation.issues,
+    warnings: validation.warnings,
+    validationScope: "13-component presence, required metadata, non-placeholder substance, and deterministic static security/content checks; not semantic quality, cross-model evaluation, or publication approval.",
+    semanticQualityReviewed: false,
+    publicationApproved: false,
+    results,
+    nextStep,
+  }, null, 2);
 }
 
 export function truncateSkillInfoSection(text: string, maxLength: number): string {
@@ -1352,6 +1369,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
           plan: plan as Plan,
           orgId: null,
           scope: workflowClaims.scope,
+          authorizationMethod: "workflow_token",
           workflowExecution: {
             runId: workflowClaims.runId,
             workflowId: workflowClaims.workflowId,
@@ -1418,7 +1436,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
               : null)
             : resolveEffectivePlan(purchasedPlan, overridePlan);
           const role = currentRole ?? "user";
-          return { userId, role, plan: plan as Plan, orgId: null, scope };
+          return { userId, role, plan: plan as Plan, orgId: null, scope, authorizationMethod: "oauth" };
         }
       } catch {
         // Not a valid JWT — fall through to API key check
@@ -1434,6 +1452,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
         plan: apiKey.plan ?? "free",
         orgId: apiKey.orgId ?? null,
         scope: apiKey.scope ?? "full",
+        authorizationMethod: "api_key",
       };
     }
   }
@@ -1479,6 +1498,7 @@ async function resolveMcpCaller(request: NextRequest): Promise<McpCaller | null>
     plan: effectivePlan,
     orgId: null,
     scope: "full",
+    authorizationMethod: "session",
   };
 }
 
@@ -1888,8 +1908,7 @@ export async function POST(req: NextRequest) {
 
         const registrySkill = artifact.skill;
         const artifactContent = registrySkill.content;
-        // Use raw file content (includes YAML frontmatter) so the SDS `metadata` component
-        // pattern (^---\n...\n---) can match; gray-matter strips frontmatter from .content
+        // Use raw file content including YAML metadata; the parsed skill body omits frontmatter.
         const validation = validateSdsArtifact(artifact.rawContent || artifactContent || record.content);
         // Normalise stored path: strip leading ../ sequences and use forward slashes
         // so the path is always repo-root-relative regardless of where sync-registry.ts ran.
@@ -1921,11 +1940,12 @@ export async function POST(req: NextRequest) {
           `- **Content Fingerprint (SHA-256):** \`${contentHash}\``,
           `- **Vertical Tags:** ${record.verticalTags || registrySkill.tags.join(", ") || "None"}`,
           "",
-          "## SDS Compliance Status",
-          validation.structuralValid
-            ? `✅ All 13 canonical SDS components are present (Quality Score: ${validation.qualityScore}%).`
-            : `⚠️ SDS Incomplete — Missing: ${validation.missing.join(", ")}.`,
-          ...(validation.issues.length > 0 ? [`- **Quality Notices:** ${validation.issues.join("; ")}`] : []),
+          "## SDS Static Check Status",
+          validation.valid
+            ? "✅ Implemented static checks passed for all 13 canonical SDS components. Semantic quality and publication approval have not been reviewed."
+            : `⚠️ Static checks did not pass. Missing components: ${validation.missing.join(", ") || "none"}.`,
+          ...(validation.issues.length > 0 ? [`- **Static check findings:** ${validation.issues.join("; ")}`] : []),
+          ...(validation.warnings.length > 0 ? [`- **Report-only recommendations:** ${validation.warnings.join("; ")}`] : []),
           "",
           "## Capability Boundaries & Limits",
           truncateSkillInfoSection(boundariesText, 1000),
@@ -2021,7 +2041,7 @@ export async function POST(req: NextRequest) {
         const records = await prisma.memoryRecord.findMany({
           where: {
             AND: [
-              { OR: [{ userId: caller.userId }, { userId: null }, { isSeeded: true }] },
+              getMemoryReadWhere(caller.userId),
               ...(category ? [{ category }] : []),
               {
                 OR: [
@@ -2091,88 +2111,50 @@ export async function POST(req: NextRequest) {
       }
 
       // ── system_health ────────────────────────────────────────────────────────
-      // P1-FIX: system_health must reflect actual tool reachability, not just DB connectivity.
-      // A health check that passes while activate_skill returns 401 is a false positive.
-      // This now reports: authentication status, effective tool access tier, and DB state.
       if (toolName === "system_health") {
         try {
           await prisma.$queryRaw`SELECT 1`;
           const isAdmin = caller?.role === "admin" || caller?.role === "platform_owner";
-          const isAuthenticated = !!caller;
-
-          const [skillsCount, memoryCount] = await Promise.all([
-            prisma.skill.count().catch(() => 0),
-            prisma.memoryRecord.count().catch(() => 0),
-          ]);
-
-          // Activation uses immutable registry artifacts for content and database rows
-          // only for policy metadata. Probe both dependencies, not a mutable content
-          // column that can make health green while every activation serves stale text.
-          const [registrySkills, policyRows, activationCanary, connectorCatalog] = await Promise.all([
+          const [registrySkills, policyProbe, artifactCanary, connectorCatalog] = await Promise.all([
             getAllSkills(),
             prisma.skill.findMany({
               where: { featureFlag: true, status: { not: "deprecated" } },
               select: { skillName: true },
-            }),
-            checkActivationCanary(),
-            prisma.connector.count().then(() => "ok" as const).catch(() => "down" as const),
+            }).then((rows) => ({ state: "available" as const, rows })).catch(() => ({ state: "unavailable" as const, rows: null })),
+            checkActivationCanary()
+              .then((result) => result.status === "ok" ? "available" as const : "unavailable" as const)
+              .catch(() => "unavailable" as const),
+            prisma.connector.count().then(() => "readable" as const).catch(() => "unavailable" as const),
           ]);
-          const policyNames = new Set(policyRows.flatMap((row) => [
+          const policyNames = new Set((policyProbe.rows ?? []).flatMap((row) => [
             row.skillName,
             row.skillName.replace(/-/g, "_"),
             row.skillName.replace(/_/g, "-"),
           ]));
           const unloadableSkills = registrySkills.filter((skill) => skill.content.trim().length < 100);
-          const skillsWithoutPolicy = registrySkills.filter((skill) => !policyNames.has(skill.skillName) && !policyNames.has(skill.slug));
-          const registryReady = registrySkills.length > 0 && unloadableSkills.length === 0;
-          const activationReady = registryReady && activationCanary.status === "ok" && skillsWithoutPolicy.length === 0;
-          const capabilityStatus = (ok: boolean): "ok" | "degraded" | "down" => ok ? "ok" : "down";
-          const researchStatus = process.env.TAVILY_API_KEY ? "ok" : "degraded";
-          const validationStatus = registryReady ? "ok" : "down";
-
-          // Derive real platform status
-          const platformStatus = activationReady && isAuthenticated
-            ? "Operational"
-            : !activationReady
-              ? "Degraded — registry artifact or entitlement metadata probe failed; some activate_skill calls cannot be trusted"
-              : "Partial — activate_skill requires authentication";
-
-          const toolsAvailable = isAuthenticated
-            ? `${MCP_TOOLS.length} active runtime tools (all tools accessible)`
-            : `${MCP_TOOLS.length} active runtime tools; discovery tools are public while activate_skill and write tools require authentication`;
-
-          const healthReport = [
-            "# SkillOS Labs Inc Platform Health",
-            `- **Status:** ${platformStatus}`,
-            `- **Database:** Connected (Neon PostgreSQL)`,
-            `- **Entitlement Metadata Probe:** ${skillsWithoutPolicy.length === 0 ? `✅ PASS (${registrySkills.length} registry artifacts have entitlement metadata)` : `❌ FAIL — ${skillsWithoutPolicy.length} artifact(s) lack entitlement metadata`}`,
-            `- **Activation Canary:** ${activationCanary.status === "ok" ? "✅ PASS" : "❌ FAIL"} — ${activationCanary.message}`,
-            `- **Capabilities:** ${JSON.stringify({
-              registry_read: { status: capabilityStatus(registryReady), lastChecked: new Date().toISOString() },
-              activation: { status: capabilityStatus(activationReady), lastChecked: activationCanary.checkedAt },
-              research: { status: researchStatus, lastChecked: new Date().toISOString() },
-              validation: { status: validationStatus, lastChecked: new Date().toISOString() },
-              connectors: { status: connectorCatalog, lastChecked: new Date().toISOString(), evidence: "catalog_read_only" },
-            })}`,
-            `- **Authentication:** ${isAuthenticated ? `✅ Authenticated (role: ${caller.role}, plan: ${caller.plan})` : "🔒 Unauthenticated — activate_skill and all write tools are unavailable"}`,
-            `- **Timestamp:** ${new Date().toISOString()}`,
-            `- **Runtime Tools:** ${toolsAvailable}`,
-            ...(isAdmin
-              ? [
-                `- **Registered Skills:** ${skillsCount}`,
-                `- **Stored Memories:** ${memoryCount}`,
-              ]
-              : []),
-            ...(!isAuthenticated
-              ? [
-                "",
-                "## How to Authenticate",
-                "1. Go to https://founderskillos.xyz/dashboard/keys to generate an API key",
-                "2. Add it to your MCP client config: `Authorization: Bearer <your-api-key>`",
-                "3. Or download the pre-configured MCP config at: https://founderskillos.xyz/api/mcp/config?client=claude",
-              ]
-              : []),
-          ].join("\n");
+          const skillsWithoutPolicy = policyProbe.rows === null
+            ? null
+            : registrySkills.filter((skill) => !policyNames.has(skill.skillName) && !policyNames.has(skill.slug)).length;
+          const adminCounts = isAdmin
+            ? await Promise.all([
+              prisma.skill.count().catch(() => null),
+              prisma.memoryRecord.count().catch(() => null),
+            ]).then(([databaseSkillPolicyRows, memoryRecords]) => ({ databaseSkillPolicyRows, memoryRecords }))
+            : undefined;
+          const healthReport = formatMcpSystemHealthReport({
+            timestamp: new Date().toISOString(),
+            authenticated: !!caller,
+            role: caller?.role,
+            plan: caller?.plan,
+            registeredToolCount: MCP_TOOLS.length,
+            registryArtifactCount: registrySkills.length,
+            unloadableArtifactCount: unloadableSkills.length,
+            missingPolicyCount: skillsWithoutPolicy,
+            artifactCanary,
+            connectorCatalog,
+            researchProviderConfigured: Boolean(process.env.TAVILY_API_KEY),
+            adminCounts,
+          });
 
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -2181,7 +2163,11 @@ export async function POST(req: NextRequest) {
               content: [{ type: "text", text: healthReport }],
             },
           });
-        } catch {
+        } catch (error) {
+          console.error("[mcp] system_health probe failed", {
+            requestId,
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
           return NextResponse.json({
             jsonrpc: "2.0",
             id,
@@ -2189,7 +2175,7 @@ export async function POST(req: NextRequest) {
               content: [
                 {
                   type: "text",
-                  text: "# SkillOS Labs Inc Platform Health\n- **Status:** Degraded\n- **Database:** Disconnected or unreachable\n- **Timestamp:** " + new Date().toISOString(),
+                  text: "# SkillOS Platform Health\n- **Status:** Degraded — one or more required health probes failed.\n- **Database:** Availability could not be confirmed by the full health probe.\n- **Timestamp:** " + new Date().toISOString(),
                 },
               ],
               isError: true,
@@ -2454,33 +2440,7 @@ export async function POST(req: NextRequest) {
       // F4-FIX: Validates both structural presence and content substance / placeholders.
       if (toolName === "skill_validate") {
         const validation = validateSdsArtifact(args.content);
-        const text = JSON.stringify(
-          {
-            structuralVerdict: validation.structuralValid ? "PASS" : "FAIL",
-            structuralScore: `${validation.present.length}/13`,
-            qualityVerdict: validation.valid ? "PASS" : validation.structuralValid ? "NEEDS_REVISION" : "FAIL",
-            qualityScore: `${validation.qualityScore}%`,
-            substancePassed: validation.substancePassed,
-            substanceIssues: validation.issues,
-            results: SDS_COMPONENTS.map((component) => ({
-              component,
-              status: !validation.present.includes(component)
-                ? "MISSING"
-                : validation.issues.some((issue) => issue.includes(`Component '${component}'`))
-                  ? "REJECTED"
-                  : "PRESENT",
-            })),
-            nextStep: validation.valid
-              ? "Run skill_contribute to submit this validated artifact for human review."
-              : validation.issues.length > 0 && !validation.valid
-                ? "Resolve all substance issues flagged above before submitting. This artifact will be rejected on contribution."
-                : validation.structuralValid
-                  ? "Resolve the substance and placeholder notices above before submitting."
-                  : "Add all missing SDS components and validate again.",
-          },
-          null,
-          2
-        );
+        const text = formatSdsValidationResult(validation);
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
 
@@ -2544,7 +2504,7 @@ export async function POST(req: NextRequest) {
 
         let entitlement;
         try {
-          entitlement = await checkEntitlement({
+          entitlement = await consumeEntitlement({
             userId: caller.userId,
             plan: caller.plan,
             orgId: caller.orgId,
@@ -2579,22 +2539,6 @@ export async function POST(req: NextRequest) {
           "",
           registrySkill.content,
         ].join("\n");
-
-        recordUsage({
-          userId: caller.userId,
-          plan: caller.plan,
-          orgId: caller.orgId,
-          role: caller.role,
-          skillAccessLevel: effectiveRecord.accessLevel as SkillAccessLevel,
-          skillName: registrySkill.skillName,
-        }).catch((error) => {
-          // Usage telemetry must not turn a successful, authorized activation into
-          // a generic server error. The artifact has already passed all gates.
-          console.error("[mcp] activation telemetry failed", {
-            requestId,
-            errorType: error instanceof Error ? error.name : "unknown",
-          });
-        });
 
         return NextResponse.json({
           jsonrpc: "2.0",
@@ -2843,7 +2787,9 @@ export async function POST(req: NextRequest) {
               if (w.requiresApproval) {
                 try {
                   const def = JSON.parse(w.definition) as { approvalGate?: { approved?: boolean; approvedAt?: string } };
-                  gateState = def.approvalGate?.approved ? `Approved (${def.approvalGate.approvedAt})` : "Pending Approval";
+                  gateState = isWorkflowApprovalCurrent(w.definition, w)
+                    ? `Approved (${def.approvalGate?.approvedAt})`
+                    : "Pending Approval";
                 } catch {
                   gateState = "Pending Approval";
                 }
@@ -2879,27 +2825,21 @@ export async function POST(req: NextRequest) {
         if (workflow.status !== "ready") {
           return toolError(id, "WORKFLOW_NOT_READY", "Only workflows with status 'ready' can be triggered.", 409);
         }
-        // Daily per-user run quota guard — enforced consistently across dashboard and MCP paths
-        const { checkUserRunQuota } = await import("@/lib/workflow-executor");
-        const runQuota = await checkUserRunQuota(caller.userId);
-        if (!runQuota.allowed) {
-          return toolError(id, "RUN_QUOTA_EXCEEDED", runQuota.reason ?? "Daily workflow run quota exceeded.", 429);
-        }
-
         // Check if a prior approval stamp was recorded (via workflow_approve or /approve REST endpoint).
         // If so, the gate has already been cleared and we can queue immediately.
         let priorApprovalGranted = false;
         if (workflow.requiresApproval) {
           try {
-            const def = JSON.parse(workflow.definition) as Record<string, unknown>;
-            const gate = def.approvalGate as { approved?: boolean } | undefined;
-            priorApprovalGranted = gate?.approved === true;
+            priorApprovalGranted = isWorkflowApprovalCurrent(workflow.definition, workflow);
           } catch { /* definition not parseable — treat as unapproved */ }
         }
 
         const runStatus = (!workflow.requiresApproval || priorApprovalGranted) ? "queued" : "awaiting_approval";
-        const workflowRun = await prisma.workflowRun.create({
-          data: {
+        let quotaBoundRun: Awaited<ReturnType<typeof createWorkflowRunWithinQuota>>;
+        try {
+          quotaBoundRun = await createWorkflowRunWithinQuota({
+            userId: caller.userId,
+            createData: {
             workflowId: workflow.id,
             initiatedBy: caller.userId,
             status: runStatus,
@@ -2912,15 +2852,30 @@ export async function POST(req: NextRequest) {
                     ? "Run queued — approval gate was pre-cleared via workflow_approve."
                     : "Run queued from the authenticated MCP caller."
                   : "Run requested from the authenticated MCP caller and awaits approval. Call workflow_approve first to clear the gate.",
+                metadata: createWorkflowRunRevisionMetadata(workflow.definition, workflow),
               },
             },
-          },
-        });
+            },
+          });
+        } catch (error) {
+          if (error instanceof WorkflowRunQuotaUnavailableError) {
+            console.error("[mcp] atomic workflow run quota reservation failed", {
+              requestId,
+              errorType: error instanceof Error ? error.name : "unknown",
+            });
+            return toolError(id, "RUN_QUOTA_UNAVAILABLE", "Could not verify the daily workflow run limit. No run was created.", 503, requestId);
+          }
+          throw error;
+        }
+        if (!quotaBoundRun.allowed) {
+          return toolError(id, "RUN_QUOTA_EXCEEDED", quotaBoundRun.reason, 429, requestId);
+        }
+        const workflowRun = quotaBoundRun.run;
         if (runStatus === "awaiting_approval") {
           return NextResponse.json({
             jsonrpc: "2.0",
             id,
-            result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: runStatus, nextStep: "Call workflow_approve with this workflow_id to clear the approval gate, then call workflow_trigger again." }, null, 2) }] },
+            result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: runStatus, nextStep: `Call workflow_approve with workflow_id '${workflow.id}' and run_id '${workflowRun.id}' to approve and queue this exact run.` }, null, 2) }] },
           });
         }
         const dispatch = await dispatchWorkflowQueueEvent(workflowRun.id);
@@ -3070,6 +3025,7 @@ export async function POST(req: NextRequest) {
 
       // ── research_query ───────────────────────────────────────────────────────
       if (toolName === "research_query") {
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication is required to use external research.", 401, requestId);
         const question = typeof args.question === "string" ? args.question.trim() : "";
         if (question.length < 3 || question.length > 2_000) {
           return toolError(id, "INVALID_INPUT", "question must be between 3 and 2,000 characters.", 400);
@@ -3077,8 +3033,12 @@ export async function POST(req: NextRequest) {
         if (!process.env.TAVILY_API_KEY) {
           return toolError(id, "RESEARCH_UNAVAILABLE", "TAVILY_API_KEY is not configured. No research request was submitted.", 503);
         }
-        if (process.env.SKILLOS_DEMO_MODE === "true") {
-          return toolError(id, "RESEARCH_UNAVAILABLE", "MCP research requires a live provider. Demo evidence is intentionally disabled for this tool.", 503);
+        const rateLimit = checkRateLimit(`mcp-research:${caller.userId}`, {
+          limit: MCP_RESEARCH_REQUEST_LIMIT_PER_MINUTE,
+          windowMs: MCP_RESEARCH_RATE_WINDOW_MS,
+        });
+        if (!rateLimit.success) {
+          return toolError(id, "RATE_LIMITED", `Research request limit reached. Retry in about ${rateLimit.retryAfter} seconds.`, 429, requestId);
         }
         try {
           const { answerQuestion } = await import("@/lib/answer-service");
@@ -3092,7 +3052,6 @@ export async function POST(req: NextRequest) {
                 text: JSON.stringify({
                   status: researchBrief.status,
                   question: researchBrief.question,
-                  confidence: researchBrief.confidence,
                   requiresCaution: researchBrief.requiresCaution,
                   summary: {
                     what: researchBrief.what,
@@ -3103,6 +3062,7 @@ export async function POST(req: NextRequest) {
                   claims: researchBrief.claims,
                   evidence: researchBrief.evidence,
                   limitations: researchBrief.limitations,
+                  provenance: "Retrieved excerpts and provider ranking are not independent verification of factual accuracy.",
                 }, null, 2),
               }],
             },
@@ -3116,6 +3076,7 @@ export async function POST(req: NextRequest) {
 
       // ── org_members ──────────────────────────────────────────────────────────
       if (toolName === "org_members") {
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication is required to inspect organisation membership.", 401, requestId);
         if (caller.role !== "platform_owner") return toolError(id, "FORBIDDEN", "Platform owner access is required for cross-organisation membership records.", 403);
         const orgId = typeof args.org_id === "string" ? args.org_id : undefined;
         try {
@@ -3139,6 +3100,7 @@ export async function POST(req: NextRequest) {
 
       // ── decision_log ─────────────────────────────────────────────────────────
       if (toolName === "decision_log") {
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication is required to inspect decision records.", 401, requestId);
         if (caller.role !== "platform_owner") return toolError(id, "FORBIDDEN", "Platform owner access is required for platform-wide decision records.", 403);
         const limit = typeof args.limit === "number" ? Math.min(args.limit, 50) : 10;
         const decisions = await prisma.decisionRecord.findMany({
@@ -3153,7 +3115,7 @@ export async function POST(req: NextRequest) {
         const text = decisions.length === 0
           ? "No decision records found."
           : ["# Architectural Decision Records", "", ...decisions.map(
-            (d) => `## [${d.type}] Recommendation: ${d.aiRecommendation} | Verdict: ${d.humanDecision ?? "Pending"}\n${d.context ? d.context.slice(0, 200) + (d.context.length > 200 ? "…" : "") : "_No context_"}\n_Recorded: ${new Date(d.createdAt).toLocaleDateString()}_`
+            (d) => `## [${d.type}] Caller-reported recommendation: ${d.aiRecommendation ?? "None recorded"} | Human decision: ${d.humanDecision ?? "None recorded"}\n${d.context ? d.context.slice(0, 200) + (d.context.length > 200 ? "…" : "") : "_No context_"}\n_Recorded: ${new Date(d.createdAt).toLocaleDateString()}_`
           )].join("\n\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
@@ -3162,50 +3124,124 @@ export async function POST(req: NextRequest) {
 
       // ── boardroom_submit ──────────────────────────────────────────────────────
       if (toolName === "boardroom_submit") {
-        const context = args.context;
-        const aiRecommendation = args.ai_recommendation;
-        const aiReasoning = args.ai_reasoning;
-        const aiConfidence = args.ai_confidence || "MEDIUM";
-        const evidenceCited = Array.isArray(args.evidence_cited) ? args.evidence_cited : [];
-        const warningsIssued = Array.isArray(args.warnings_issued) ? args.warnings_issued : [];
-        const decisionType = args.type || "ROADMAP_CHANGE";
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication is required to record a decision.", 401, requestId);
 
-        if (!context || context.length < 10) {
-          return toolError(id, "INVALID_PARAMS", "Decision context must be at least 10 characters.");
+        const clientIdempotencyKey = typeof args.idempotency_key === "string" ? args.idempotency_key : "";
+        if (!MCP_IDEMPOTENCY_KEY_PATTERN.test(clientIdempotencyKey)) {
+          return toolError(id, "INVALID_PARAMS", "idempotency_key must contain 16 to 128 letters, numbers, underscores, or hyphens.", 422, requestId);
         }
-        if (!aiRecommendation || !["APPROVE", "REJECT", "DEFER"].includes(aiRecommendation)) {
-          return toolError(id, "INVALID_PARAMS", "ai_recommendation must be APPROVE, REJECT, or DEFER.");
+        const idempotencyKey = `mcp_${createHash("sha256").update(`decision\0${caller.userId}\0${clientIdempotencyKey}`).digest("hex")}`;
+        const parsed = createDecisionRecordSchema.safeParse({
+          idempotencyKey,
+          type: args.type,
+          context: args.context,
+          aiRecommendation: {
+            model: args.ai_model,
+            recommendation: args.ai_recommendation,
+            reasoning: args.ai_reasoning,
+            confidence: args.ai_confidence,
+            evidenceCited: args.evidence_cited ?? [],
+            warningsIssued: args.warnings_issued ?? [],
+          },
+          humanDecision: {
+            decision: args.human_decision,
+            confidence: args.human_confidence,
+            statedReason: args.human_reason,
+            outcomePrediction: args.outcome_prediction,
+          },
+        });
+        if (!parsed.success) {
+          return toolError(id, "INVALID_PARAMS", "Decision fields are invalid or incomplete; include a human decision and reuse the idempotency key only for exact retries.", 422, requestId);
         }
-        if (!aiReasoning || aiReasoning.length < 20) {
-          return toolError(id, "INVALID_PARAMS", "ai_reasoning must be at least 20 characters.");
-        }
+
+        const input = parsed.data;
+        const payloadHash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+        const recommendation = input.aiRecommendation;
+        if (!recommendation) return toolError(id, "INVALID_PARAMS", "An AI recommendation is required for this MCP tool.", 422, requestId);
+        const alignedWithAi = isHumanDecisionAligned(recommendation.recommendation, input.humanDecision.decision);
+        const triggers = deriveAccountabilityTriggers({ alignedWithAi, aiWasCorrect: null, humanWasCorrect: null });
+
+        const formatIdempotentDecision = async () => {
+          const existing = await prisma.decisionRecord.findUnique({
+            where: { idempotencyKey },
+            select: { id: true, type: true, createdAt: true, alignedWithAi: true, humanDecidedById: true, idempotencyPayloadHash: true },
+          });
+          if (!existing || existing.humanDecidedById !== caller.userId) return null;
+          if (existing.idempotencyPayloadHash && existing.idempotencyPayloadHash !== payloadHash) {
+            return toolError(id, "IDEMPOTENCY_KEY_REUSED", "This idempotency key was already used for a different decision.", 409, requestId);
+          }
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text: JSON.stringify({
+              decision_id: existing.id,
+              idempotent: true,
+              type: existing.type,
+              aligned_with_ai: existing.alignedWithAi,
+              recorded_at: existing.createdAt.toISOString(),
+              provenance: "Caller-reported fields; SkillOS did not verify model execution or decision correctness.",
+            }, null, 2) }] },
+          });
+        };
 
         try {
-          const { createDecisionRecordSchema, deriveAccountabilityTriggers, isHumanDecisionAligned } = await import("@/lib/decision-accountability");
+          const existingResponse = await formatIdempotentDecision();
+          if (existingResponse) return existingResponse;
 
-          const idempotencyKey = `mcp-decision-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-
-          const decisionData = {
-            idempotencyKey,
-            type: decisionType,
-            context,
-            aiModel: "mcp-agent-submitted",
-            aiRecommendation,
-            aiReasoning,
-            aiConfidence,
-            aiEvidenceCited: JSON.stringify(evidenceCited),
-            aiWarningsIssued: JSON.stringify(warningsIssued),
-            humanDecision: args.human_decision || "PENDING",
-            humanStatedReason: args.human_reason || undefined,
-            humanDecisionConfidence: args.human_confidence || "MEDIUM",
-            humanOutcomePrediction: args.outcome_prediction || undefined,
-            humanDecidedById: caller.userId,
-            alignedWithAi: args.human_decision ? isHumanDecisionAligned(aiRecommendation, args.human_decision) : false,
-          };
-
-          const decision = await prisma.decisionRecord.create({
-            data: decisionData,
+          const decision = await prisma.$transaction(async (transaction) => {
+            const created = await transaction.decisionRecord.create({
+              data: {
+                idempotencyKey,
+                idempotencyPayloadHash: payloadHash,
+                type: input.type,
+                context: input.context,
+                aiModel: recommendation.model,
+                aiRecommendation: recommendation.recommendation,
+                aiReasoning: recommendation.reasoning,
+                aiConfidence: recommendation.confidence,
+                aiEvidenceCited: JSON.stringify(recommendation.evidenceCited),
+                aiWarningsIssued: JSON.stringify(recommendation.warningsIssued),
+                humanDecision: input.humanDecision.decision,
+                humanDecisionConfidence: input.humanDecision.confidence,
+                humanStatedReason: input.humanDecision.statedReason,
+                humanOutcomePrediction: input.humanDecision.outcomePrediction,
+                alignedWithAi,
+                humanDecidedById: caller.userId,
+                ...triggers,
+              },
+              select: { id: true, type: true, createdAt: true, alignedWithAi: true },
+            });
+            await transaction.adminAuditLog.create({
+              data: {
+                adminId: caller.userId,
+                action: "decision_record.created",
+                targetType: "decision_record",
+                targetId: created.id,
+                after: JSON.stringify({ type: created.type, alignedWithAi: created.alignedWithAi, source: "mcp" }),
+              },
+            });
+            return created;
           });
+
+          dispatchDecisionAuditEvent({
+            id: decision.id,
+            type: decision.type,
+            createdAt: decision.createdAt,
+            alignedWithAi: decision.alignedWithAi,
+            context: input.context,
+            aiModel: recommendation.model,
+            aiRecommendation: recommendation.recommendation,
+            aiConfidence: recommendation.confidence,
+            aiReasoning: recommendation.reasoning,
+            aiEvidenceCited: recommendation.evidenceCited,
+            aiWarningsIssued: recommendation.warningsIssued,
+            humanDecision: input.humanDecision.decision,
+            humanDecisionConfidence: input.humanDecision.confidence,
+            humanStatedReason: input.humanDecision.statedReason,
+            humanOutcomePrediction: input.humanDecision.outcomePrediction,
+            ...triggers,
+          }).catch((error) => logger.warn("[mcp] Decision audit stream dispatch failed", { requestId, errorType: error instanceof Error ? error.name : "unknown" }));
+          void invalidateUserJudgmentStats(caller.userId).catch(() => null);
 
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -3215,59 +3251,125 @@ export async function POST(req: NextRequest) {
                 type: "text",
                 text: JSON.stringify({
                   decision_id: decision.id,
-                  idempotency_key: idempotencyKey,
-                  type: decisionType,
-                  ai_recommendation: aiRecommendation,
-                  human_decision: decision.humanDecision,
-                  aligned: decision.alignedWithAi,
+                  idempotent: false,
+                  type: decision.type,
+                  ai_recommendation: recommendation.recommendation,
+                  human_decision: input.humanDecision.decision,
+                  aligned_with_ai: decision.alignedWithAi,
                   recorded_at: decision.createdAt.toISOString(),
-                  message: "Decision recorded in Accountability Ledger. Submit outcome after resolution using decision_outcome.",
+                  provenance: "Caller-reported fields; SkillOS did not verify model execution or decision correctness.",
                 }, null, 2),
               }],
             },
           });
         } catch (error) {
-          console.error("[mcp] boardroom_submit failed", error);
+          const duplicateResponse = await formatIdempotentDecision().catch(() => null);
+          if (duplicateResponse) return duplicateResponse;
+          logger.error("[mcp] boardroom_submit failed", { requestId, errorType: error instanceof Error ? error.name : "unknown" });
           return toolError(id, "DECISION_SUBMISSION_FAILED", "Failed to submit decision to accountability ledger.", 500, requestId);
         }
       }
 
       // ── decision_outcome ──────────────────────────────────────────────────────
       if (toolName === "decision_outcome") {
-        const decisionId = args.decision_id;
-        const aiCorrect = args.ai_was_correct;
-        const humanCorrect = args.human_was_correct;
-        const outcomeDescription = args.outcome_description;
-        const learned = args.lessons_learned || "";
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication is required to record an outcome.", 401, requestId);
+        const decisionId = typeof args.decision_id === "string" ? args.decision_id : "";
+        if (!/^[a-zA-Z0-9]{20,64}$/.test(decisionId)) return toolError(id, "INVALID_PARAMS", "A valid decision_id is required.", 400, requestId);
+        const parsed = recordDecisionOutcomeSchema.safeParse({
+          outcomeIdempotencyKey: typeof args.outcome_idempotency_key === "string" ? args.outcome_idempotency_key : "",
+          aiWasCorrect: args.ai_was_correct,
+          humanWasCorrect: args.human_was_correct,
+          outcomeDescription: args.outcome_description,
+          whatWeLearned: args.lessons_learned,
+        });
+        if (!parsed.success) return toolError(id, "INVALID_PARAMS", "Outcome fields are invalid; include caller-reported correctness or null for unknown, a substantive description, lessons, and an idempotency key.", 422, requestId);
 
-        if (!decisionId) {
-          return toolError(id, "INVALID_PARAMS", "decision_id is required.");
-        }
-        if (typeof aiCorrect !== "boolean" || typeof humanCorrect !== "boolean") {
-          return toolError(id, "INVALID_PARAMS", "ai_was_correct and human_was_correct must be boolean.");
-        }
-        if (!outcomeDescription || outcomeDescription.length < 10) {
-          return toolError(id, "INVALID_PARAMS", "outcome_description must be at least 10 characters.");
-        }
+        const input = parsed.data;
+        const storedIdempotencyKey = `mcp_${createHash("sha256").update(`outcome\0${caller.userId}\0${decisionId}\0${input.outcomeIdempotencyKey}`).digest("hex")}`;
+        const payloadHash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
 
         try {
-          const outcomeRecordedAt = new Date();
-          const updated = await prisma.$transaction(async (tx) => {
-            return await tx.decisionRecord.updateMany({
+          const result = await prisma.$transaction(async (transaction) => {
+            const existing = await transaction.decisionRecord.findUnique({
+              where: { id: decisionId },
+              select: { id: true, type: true, humanDecidedById: true, aiRecommendation: true, alignedWithAi: true, outcomeRecordedAt: true, outcomeIdempotencyKey: true, outcomePayloadHash: true },
+            });
+            if (!existing || existing.humanDecidedById !== caller.userId) return { kind: "NOT_FOUND" as const };
+            if (existing.aiRecommendation === null && input.aiWasCorrect !== null) return { kind: "AI_NOT_PRESENT" as const };
+            if (existing.outcomeRecordedAt) {
+              return existing.outcomeIdempotencyKey === storedIdempotencyKey
+                && (!existing.outcomePayloadHash || existing.outcomePayloadHash === payloadHash)
+                ? { kind: "IDEMPOTENT" as const, recordedAt: existing.outcomeRecordedAt }
+                : { kind: existing.outcomeIdempotencyKey === storedIdempotencyKey ? "KEY_REUSED" as const : "ALREADY_RECORDED" as const };
+            }
+
+            const triggers = deriveAccountabilityTriggers({
+              alignedWithAi: existing.alignedWithAi,
+              aiWasCorrect: input.aiWasCorrect,
+              humanWasCorrect: input.humanWasCorrect,
+            });
+            const outcomeRecordedAt = new Date();
+            const updated = await transaction.decisionRecord.updateMany({
               where: { id: decisionId, outcomeRecordedAt: null, humanDecidedById: caller.userId },
               data: {
+                outcomeIdempotencyKey: storedIdempotencyKey,
+                outcomePayloadHash: payloadHash,
                 outcomeRecordedAt,
-                outcomeAiWasCorrect: aiCorrect,
-                outcomeHumanWasCorrect: humanCorrect,
-                outcomeDescription,
-                outcomeLearned: learned,
+                outcomeAiWasCorrect: input.aiWasCorrect,
+                outcomeHumanWasCorrect: input.humanWasCorrect,
+                outcomeDescription: input.outcomeDescription,
+                outcomeLearned: input.whatWeLearned,
+                outcomeRecordedById: caller.userId,
+                ...triggers,
               },
             });
+            if (updated.count === 0) {
+              const raced = await transaction.decisionRecord.findUnique({
+                where: { id: decisionId },
+                select: { id: true, humanDecidedById: true, outcomeRecordedAt: true, outcomeIdempotencyKey: true, outcomePayloadHash: true },
+              });
+              if (!raced || raced.humanDecidedById !== caller.userId) return { kind: "NOT_FOUND" as const };
+              if (raced.outcomeRecordedAt && raced.outcomeIdempotencyKey === storedIdempotencyKey) {
+                return raced.outcomePayloadHash && raced.outcomePayloadHash !== payloadHash
+                  ? { kind: "KEY_REUSED" as const }
+                  : { kind: "IDEMPOTENT" as const, recordedAt: raced.outcomeRecordedAt };
+              }
+              return { kind: "ALREADY_RECORDED" as const };
+            }
+
+            await transaction.adminAuditLog.create({
+              data: {
+                adminId: caller.userId,
+                action: "decision_record.outcome_recorded",
+                targetType: "decision_record",
+                targetId: existing.id,
+                after: JSON.stringify({ source: "mcp", aiCorrectnessReported: input.aiWasCorrect !== null, humanCorrectnessReported: input.humanWasCorrect !== null }),
+              },
+            });
+            return { kind: "RECORDED" as const, recordedAt: outcomeRecordedAt };
           });
 
-          if (updated.count === 0) {
-            return toolError(id, "OUTCOME_ALREADY_RECORDED", "Outcome already recorded for this decision or decision not found.", 409);
+          if (result.kind === "NOT_FOUND") return toolError(id, "DECISION_NOT_FOUND", "Decision record not found.", 404, requestId);
+          if (result.kind === "AI_NOT_PRESENT") return toolError(id, "AI_RECOMMENDATION_NOT_RECORDED", "This decision has no recorded AI recommendation; ai_was_correct must be null.", 422, requestId);
+          if (result.kind === "KEY_REUSED") return toolError(id, "IDEMPOTENCY_KEY_REUSED", "This outcome idempotency key was already used for a different outcome.", 409, requestId);
+          if (result.kind === "ALREADY_RECORDED") return toolError(id, "OUTCOME_ALREADY_RECORDED", "An outcome was already recorded for this decision.", 409, requestId);
+          if (result.kind === "IDEMPOTENT") {
+            return NextResponse.json({
+              jsonrpc: "2.0",
+              id,
+              result: { content: [{ type: "text", text: JSON.stringify({
+                decision_id: decisionId,
+                outcome_recorded: true,
+                idempotent: true,
+                ai_was_correct: input.aiWasCorrect,
+                human_was_correct: input.humanWasCorrect,
+                recorded_at: result.recordedAt.toISOString(),
+                provenance: "Caller-reported outcome; SkillOS did not independently verify correctness.",
+              }, null, 2) }] },
+            });
           }
+          if (result.kind !== "RECORDED") return toolError(id, "OUTCOME_RECORDING_FAILED", "The outcome could not be confirmed.", 503, requestId);
+          void invalidateUserJudgmentStats(caller.userId).catch(() => null);
 
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -3278,44 +3380,48 @@ export async function POST(req: NextRequest) {
                 text: JSON.stringify({
                   decision_id: decisionId,
                   outcome_recorded: true,
-                  ai_was_correct: aiCorrect,
-                  human_was_correct: humanCorrect,
-                  recorded_at: outcomeRecordedAt.toISOString(),
-                  message: "Outcome recorded. Alignment calibration updated.",
+                  idempotent: false,
+                  ai_was_correct: input.aiWasCorrect,
+                  human_was_correct: input.humanWasCorrect,
+                  recorded_at: result.recordedAt.toISOString(),
+                  provenance: "Caller-reported outcome; SkillOS did not independently verify correctness.",
                 }, null, 2),
               }],
             },
           });
         } catch (error) {
-          console.error("[mcp] decision_outcome failed", error);
-          return toolError(id, "OUTCOME_RECORDING_FAILED", "Failed to record decision outcome.", 500, requestId);
+          logger.error("[mcp] decision_outcome failed", { requestId, errorType: error instanceof Error ? error.name : "unknown" });
+          return toolError(id, "OUTCOME_RECORDING_FAILED", "Failed to record decision outcome.", 503, requestId);
         }
       }
 
       // ── alignment_calibration ─────────────────────────────────────────────────
       if (toolName === "alignment_calibration") {
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication is required to read decision metrics.", 401, requestId);
+        const ownerFilter = { humanDecidedById: caller.userId, idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } };
         try {
-          const [total, aligned, withOutcome, aiCorrect, humanCorrect] = await Promise.all([
+          const [total, compared, aligned, outcomesWithAi, aiCorrectReported, humanCorrectReported] = await Promise.all([
             prisma.decisionRecord.count({
-              where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } },
+              where: ownerFilter,
             }),
             prisma.decisionRecord.count({
-              where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, alignedWithAi: true },
+              where: { ...ownerFilter, aiRecommendation: { not: null }, alignedWithAi: { not: null } },
             }),
             prisma.decisionRecord.count({
-              where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, outcomeRecordedAt: { not: null } },
+              where: { ...ownerFilter, aiRecommendation: { not: null }, alignedWithAi: true },
             }),
             prisma.decisionRecord.count({
-              where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, outcomeAiWasCorrect: true },
+              where: { ...ownerFilter, aiRecommendation: { not: null }, outcomeRecordedAt: { not: null }, outcomeAiWasCorrect: { not: null } },
             }),
             prisma.decisionRecord.count({
-              where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, outcomeHumanWasCorrect: true },
+              where: { ...ownerFilter, aiRecommendation: { not: null }, outcomeRecordedAt: { not: null }, outcomeAiWasCorrect: true },
+            }),
+            prisma.decisionRecord.count({
+              where: { ...ownerFilter, outcomeRecordedAt: { not: null }, outcomeHumanWasCorrect: true },
             }),
           ]);
 
-          const alignmentRate = total > 0 ? ((aligned / total) * 100).toFixed(1) : "N/A";
-          const aiAccuracy = withOutcome > 0 ? ((aiCorrect / withOutcome) * 100).toFixed(1) : "N/A";
-          const humanAccuracy = withOutcome > 0 ? ((humanCorrect / withOutcome) * 100).toFixed(1) : "N/A";
+          const alignmentRateReported = compared > 0 ? Number(((aligned / compared) * 100).toFixed(1)) : null;
 
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -3325,20 +3431,21 @@ export async function POST(req: NextRequest) {
                 type: "text",
                 text: JSON.stringify({
                   total_decisions: total,
+                  ai_human_comparisons: compared,
                   aligned_decisions: aligned,
-                  alignment_rate: `${alignmentRate}%`,
-                  decisions_with_outcome: withOutcome,
-                  ai_accuracy: `${aiAccuracy}%`,
-                  human_accuracy: `${humanAccuracy}%`,
-                  ai_correct_count: aiCorrect,
-                  human_correct_count: humanCorrect,
+                  caller_reported_alignment_rate_percent: alignmentRateReported,
+                  decisions_with_ai_and_outcome_correctness_reported: outcomesWithAi,
+                  caller_reported_ai_correct_count: aiCorrectReported,
+                  caller_reported_human_correct_count: humanCorrectReported,
+                  independently_verified: false,
+                  notice: "These are owner-scoped self-reports, not independently verified model-calibration measurements.",
                 }, null, 2),
               }],
             },
           });
         } catch (error) {
-          console.error("[mcp] alignment_calibration failed", error);
-          return toolError(id, "CALIBRATION_FAILED", "Failed to compute alignment calibration.", 500, requestId);
+          logger.error("[mcp] alignment_calibration failed", { requestId, errorType: error instanceof Error ? error.name : "unknown" });
+          return toolError(id, "METRICS_UNAVAILABLE", "Failed to read decision metrics.", 503, requestId);
         }
       }
 
@@ -3371,11 +3478,17 @@ export async function POST(req: NextRequest) {
                   skill_name: skillName,
                   sha256_fingerprint: artifact.sha256,
                   content_length: artifact.skill.content?.length || 0,
-                  verification: expectedSha256 ? (match ? "MATCH" : "MISMATCH") : "NOT_VERIFIED",
+                  verification: match === true
+                    ? "EXPECTED_DIGEST_MATCH"
+                    : match === false
+                      ? "EXPECTED_DIGEST_MISMATCH"
+                      : "SOURCE_INTEGRITY_VERIFIED",
                   expected: expectedSha256 || null,
                   message: match === false
                     ? "⚠️ PROVENANCE MISMATCH: Artifact content differs from expected fingerprint."
-                    : "✅ Cryptographic provenance verified.",
+                    : match === true
+                      ? "The source-integrity check passed and the artifact fingerprint matches the supplied expected digest."
+                      : "The source-integrity check passed. No expected digest was supplied, so no external comparison was performed.",
                 }, null, 2),
               }],
             },
@@ -3388,6 +3501,7 @@ export async function POST(req: NextRequest) {
 
       // ── audit_log ────────────────────────────────────────────────────────────
       if (toolName === "audit_log") {
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication is required to inspect audit records.", 401, requestId);
         if (caller.role !== "platform_owner") return toolError(id, "FORBIDDEN", "Platform owner access is required for privileged audit records.", 403);
         const limit = typeof args.limit === "number" ? Math.min(args.limit, 50) : 10;
         const filter = typeof args.action_filter === "string" ? args.action_filter : undefined;
@@ -3428,14 +3542,15 @@ export async function POST(req: NextRequest) {
         }
 
         try {
-          const skills = await getAllSkills();
-          const skill = skills.find((item) => item.skillName === skillName);
-          if (!skill) return toolError(id, "SKILL_NOT_FOUND", `Skill '${skillName}' is not available in the registry.`, 404);
+          const artifact = await loadVerifiedSkillArtifact(skillName);
+          if (!artifact || artifact.skill.status === "deprecated" || artifact.skill.status === "draft") {
+            return toolError(id, "SKILL_NOT_EXECUTABLE", "Choose an active registry skill whose artifact passes verification.", 422);
+          }
 
           const agent = await createAgentSeat({
             userId: caller.userId,
             seatCode,
-            skillName: skill.skillName,
+            skillName: artifact.skill.skillName,
             config: config as Record<string, unknown> | undefined,
           });
 
@@ -3456,10 +3571,11 @@ export async function POST(req: NextRequest) {
             },
           });
         } catch (error) {
-          if (error instanceof AgentCoordinatorError && error.code === "SEAT_CODE_EXISTS") {
-            return toolError(id, error.code, error.message, 409);
+          if (error instanceof AgentCoordinatorError) {
+            const status = error.code === "SEAT_CODE_EXISTS" ? 409 : error.code === "INVALID_AGENT_CONFIGURATION" ? 422 : 503;
+            return toolError(id, error.code, error.message, status, requestId);
           }
-          console.error("[mcp] create_agent failed", error);
+          console.error("[mcp] create_agent failed", { errorType: error instanceof Error ? error.name : "unknown", requestId });
           return toolError(id, "AGENT_CREATION_FAILED", "Failed to create agent seat.", 500, requestId);
         }
       }
@@ -3503,12 +3619,16 @@ export async function POST(req: NextRequest) {
         if (!input || typeof input !== "object" || Array.isArray(input)) {
           return toolError(id, "INVALID_PARAMS", "input must be a JSON object.");
         }
+        if (args.confirm_external_processing !== true) {
+          return toolError(id, "EXTERNAL_PROCESSING_CONSENT_REQUIRED", "Set confirm_external_processing=true only after confirming the task contains no confidential or restricted data.", 400, requestId);
+        }
 
         try {
           const execution = await startExecution({
             agentId,
             userId: caller.userId,
             input: input as Record<string, unknown>,
+            consentExternalProcessing: true,
           });
 
           return NextResponse.json({
@@ -3527,8 +3647,22 @@ export async function POST(req: NextRequest) {
             },
           });
         } catch (error) {
-          console.error("[mcp] execute_agent failed", error);
-          return toolError(id, "AGENT_EXECUTION_FAILED", "Failed to execute agent.", 500, requestId);
+          if (error instanceof AgentCoordinatorError) {
+            const status = error.code === "SEAT_NOT_FOUND" ? 404
+              : error.code === "EXECUTION_ALREADY_RUNNING" ? 409
+              : error.code === "SKILL_QUOTA_EXCEEDED" ? 429
+              : error.code === "SKILL_ENTITLEMENT_DENIED" ? 403
+              : error.code === "EXTERNAL_PROCESSING_CONSENT_REQUIRED" ? 400
+              : error.code === "INPUT_TOO_LARGE" ? 413
+              : error.code === "INVALID_AGENT_CONFIGURATION" ? 422
+              : error.code === "KILL_SWITCH_ACTIVE" ? 423
+              : ["MODEL_PROVIDER_NOT_CONFIGURED", "QUOTA_UNAVAILABLE", "JOB_DISPATCH_FAILED"].includes(error.code) ? 503
+              : error.code === "KILL_SWITCH_CHECK_FAILED" ? 503
+              : 422;
+            return toolError(id, error.code, error.message, status, requestId);
+          }
+          console.error("[mcp] execute_agent failed", { errorType: error instanceof Error ? error.name : "unknown", requestId });
+          return toolError(id, "AGENT_EXECUTION_FAILED", "The agent run could not be queued. No successful execution is reported.", 503, requestId);
         }
       }
 
@@ -3719,934 +3853,6 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // ── skill_version_history ────────────────────────────────────────────────
-      if (toolName === "skill_version_history") {
-        const skillName = args.skill_name || args.skillName;
-        if (!skillName) return toolError(id, "INVALID_PARAMS", "skill_name is required.");
-
-        const skill = await prisma.skill.findFirst({
-          where: {
-            OR: [
-              { skillName },
-              { skillName: skillName.replace(/-/g, "_") },
-              { skillName: skillName.replace(/_/g, "-") },
-            ],
-          },
-        });
-
-        if (!skill) {
-          return toolError(id, "NOT_FOUND", `Skill '${skillName}' not found in registry.`);
-        }
-
-        const contributions = await prisma.contribution.findMany({
-          where: { skillName: skill.skillName },
-          orderBy: { createdAt: "desc" },
-          take: 20,
-          include: {
-            user: { select: { githubHandle: true, name: true } },
-          },
-        });
-
-        const normalizedPath = (skill.filePath || "")
-          .replace(/^(?:\.\.[/\\])+/, "")
-          .replace(/\\/g, "/");
-
-        const historyLines = [
-          `# Version History & Provenance: ${skill.displayName}`,
-          `- **Current Version:** v${skill.version}`,
-          `- **Status:** ${skill.status}`,
-          `- **Tier:** Tier ${skill.tier}`,
-          `- **Access Level:** ${skill.accessLevel}`,
-          `- **Registry Path:** \`${normalizedPath}\``,
-          `- **Last Synchronized:** ${skill.updatedAt.toISOString()}`,
-          "",
-          "## Contribution & Review Ledger",
-        ];
-
-        if (contributions.length === 0) {
-          historyLines.push("No external community contributions recorded. Maintained via canonical genesis registry.");
-        } else {
-          for (const c of contributions) {
-            const author = c.user?.githubHandle ? `@${c.user.githubHandle}` : c.user?.name || "Anonymous";
-            const date = new Date(c.createdAt).toLocaleDateString("en-GB");
-            historyLines.push(`- **${date}** [${c.type.toUpperCase()}] status: \`${c.status}\` by ${author}${c.reviewNotes ? ` — "${c.reviewNotes}"` : ""}`);
-          }
-        }
-
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [{ type: "text", text: historyLines.join("\n") }],
-          },
-        });
-      }
-
-      // ── memory_search ────────────────────────────────────────────────────────
-      if (toolName === "memory_search") {
-        // Memory is owner-scoped. Even seeded records can include internal
-        // operational context, so discovery callers must not enumerate it.
-        if (!caller) {
-          return toolError(id, "AUTH_REQUIRED", "Authentication is required to search caller-scoped memory.", 401);
-        }
-        const query = typeof args.query === "string" ? args.query.trim() : "";
-        if (!query) return toolError(id, "INVALID_PARAMS", "query is required.");
-        const category = typeof args.category === "string" ? args.category.trim() : undefined;
-        const limit = Math.min(50, Math.max(1, Number(args.limit) || 10));
-
-        const records = await prisma.memoryRecord.findMany({
-          where: {
-            AND: [
-              { OR: [{ userId: caller.userId }, { userId: null }, { isSeeded: true }] },
-              ...(category ? [{ category }] : []),
-              {
-                OR: [
-                  { title: { contains: query, mode: "insensitive" } },
-                  { content: { contains: query, mode: "insensitive" } },
-                  { authorSkill: { contains: query, mode: "insensitive" } },
-                ],
-              },
-            ],
-          },
-          orderBy: { timestamp: "desc" },
-          take: limit,
-        });
-
-        const output = [
-          `# Memory Records matching "${query}" (${records.length} found)`,
-          ...records.map((r, i) =>
-            `### ${i + 1}. ${r.title} [${r.category.toUpperCase()}]\n` +
-            `- **Author:** ${r.authorSkill || "System"}\n` +
-            `- **Tags:** ${r.tags.join(", ") || "none"}\n` +
-            `- **Recorded:** ${r.timestamp.toISOString()}\n\n` +
-            `${r.content.slice(0, 400)}${r.content.length > 400 ? "…" : ""}`
-          ),
-        ].join("\n\n");
-
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [{ type: "text", text: output }],
-          },
-        });
-      }
-
-      // ── deployment_validate ──────────────────────────────────────────────────
-      if (toolName === "deployment_validate") {
-        const constitution = args.constitution as unknown as DeploymentConstitution;
-        if (!constitution || typeof constitution !== "object") {
-          return toolError(id, "INVALID_PARAMS", "constitution object is required.");
-        }
-
-        const report = validateDeploymentConstitution(constitution);
-
-        const summary = [
-          `# Deployment Constitution Validation (DCS v1.1)`,
-          `- **Verdict:** ${report.verdict}`,
-          `- **Certifiable:** ${report.certifiable ? "YES" : "NO"}`,
-          "",
-          "## Gate Check Results",
-          ...report.gates.map((g) => `- [${g.result}] **${g.gateId}** (${g.name})${g.reason ? `: ${g.reason}` : ""}`),
-        ];
-
-        if (report.failedGates.length > 0) {
-          summary.push("", `## Failed Gates: ${report.failedGates.join(", ")}`);
-        }
-        if (report.inconclusiveGates.length > 0) {
-          summary.push("", `## Inconclusive Gates: ${report.inconclusiveGates.join(", ")}`);
-        }
-
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [{ type: "text", text: summary.join("\n") }],
-          },
-        });
-      }
-
-      // ── system_health ────────────────────────────────────────────────────────
-      // P1-FIX: system_health must reflect actual tool reachability, not just DB connectivity.
-      // A health check that passes while activate_skill returns 401 is a false positive.
-      // This now reports: authentication status, effective tool access tier, and DB state.
-      if (toolName === "system_health") {
-        try {
-          await prisma.$queryRaw`SELECT 1`;
-          const isAdmin = caller?.role === "admin" || caller?.role === "platform_owner";
-          const isAuthenticated = !!caller;
-
-          const [skillsCount, memoryCount] = await Promise.all([
-            prisma.skill.count().catch(() => 0),
-            prisma.memoryRecord.count().catch(() => 0),
-          ]);
-
-          // Activation uses immutable registry artifacts for content and database rows
-          // only for policy metadata. Probe both dependencies, not a mutable content
-          // column that can make health green while every activation serves stale text.
-          const [registrySkills, policyRows, activationCanary, connectorCatalog] = await Promise.all([
-            getAllSkills(),
-            prisma.skill.findMany({
-              where: { featureFlag: true, status: { not: "deprecated" } },
-              select: { skillName: true },
-            }),
-            checkActivationCanary(),
-            prisma.connector.count().then(() => "ok" as const).catch(() => "down" as const),
-          ]);
-          const policyNames = new Set(policyRows.flatMap((row) => [
-            row.skillName,
-            row.skillName.replace(/-/g, "_"),
-            row.skillName.replace(/_/g, "-"),
-          ]));
-          const unloadableSkills = registrySkills.filter((skill) => skill.content.trim().length < 100);
-          const skillsWithoutPolicy = registrySkills.filter((skill) => !policyNames.has(skill.skillName) && !policyNames.has(skill.slug));
-          const registryReady = registrySkills.length > 0 && unloadableSkills.length === 0;
-          const activationReady = registryReady && activationCanary.status === "ok" && skillsWithoutPolicy.length === 0;
-          const capabilityStatus = (ok: boolean): "ok" | "degraded" | "down" => ok ? "ok" : "down";
-          const researchStatus = process.env.TAVILY_API_KEY ? "ok" : "degraded";
-          const validationStatus = registryReady ? "ok" : "down";
-
-          // Derive real platform status
-          const platformStatus = activationReady && isAuthenticated
-            ? "Operational"
-            : !activationReady
-              ? "Degraded — registry artifact or entitlement metadata probe failed; some activate_skill calls cannot be trusted"
-              : "Partial — activate_skill requires authentication";
-
-          const toolsAvailable = isAuthenticated
-            ? `${MCP_TOOLS.length} active runtime tools (all tools accessible)`
-            : `${MCP_TOOLS.length} active runtime tools; discovery tools are public while activate_skill and write tools require authentication`;
-
-          const healthReport = [
-            "# SkillOS Labs Inc Platform Health",
-            `- **Status:** ${platformStatus}`,
-            `- **Database:** Connected (Neon PostgreSQL)`,
-            `- **Entitlement Metadata Probe:** ${skillsWithoutPolicy.length === 0 ? `✅ PASS (${registrySkills.length} registry artifacts have entitlement metadata)` : `❌ FAIL — ${skillsWithoutPolicy.length} artifact(s) lack entitlement metadata`}`,
-            `- **Activation Canary:** ${activationCanary.status === "ok" ? "✅ PASS" : "❌ FAIL"} — ${activationCanary.message}`,
-            `- **Capabilities:** ${JSON.stringify({
-              registry_read: { status: capabilityStatus(registryReady), lastChecked: new Date().toISOString() },
-              activation: { status: capabilityStatus(activationReady), lastChecked: activationCanary.checkedAt },
-              research: { status: researchStatus, lastChecked: new Date().toISOString() },
-              validation: { status: validationStatus, lastChecked: new Date().toISOString() },
-              connectors: { status: connectorCatalog, lastChecked: new Date().toISOString(), evidence: "catalog_read_only" },
-            })}`,
-            `- **Authentication:** ${isAuthenticated ? `✅ Authenticated (role: ${caller.role}, plan: ${caller.plan})` : "🔒 Unauthenticated — activate_skill and all write tools are unavailable"}`,
-            `- **Timestamp:** ${new Date().toISOString()}`,
-            `- **Runtime Tools:** ${toolsAvailable}`,
-            ...(isAdmin
-              ? [
-                `- **Registered Skills:** ${skillsCount}`,
-                `- **Stored Memories:** ${memoryCount}`,
-              ]
-              : []),
-            ...(!isAuthenticated
-              ? [
-                "",
-                "## How to Authenticate",
-                "1. Go to https://founderskillos.xyz/dashboard/keys to generate an API key",
-                "2. Add it to your MCP client config: `Authorization: Bearer <your-api-key>`",
-                "3. Or download the pre-configured MCP config at: https://founderskillos.xyz/api/mcp/config?client=claude",
-              ]
-              : []),
-          ].join("\n");
-
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: healthReport }],
-            },
-          });
-        } catch {
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [
-                {
-                  type: "text",
-                  text: "# SkillOS Labs Inc Platform Health\n- **Status:** Degraded\n- **Database:** Disconnected or unreachable\n- **Timestamp:** " + new Date().toISOString(),
-                },
-              ],
-              isError: true,
-            },
-          });
-        }
-      }
-
-      // ── get_skill_routing (PUBLIC DISCOVERY) ─────────────────────────────────
-      // F3-FIX: Dynamic keyword & domain routing with verified database slugs,
-      // explicit AMBIGUOUS handling, and NO_MATCH state (no manufactured software_architect fallback).
-      if (toolName === "get_skill_routing") {
-        const query = typeof args.query === "string" ? args.query.trim() : "";
-        if (!query) {
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{
-                type: "text",
-                text: "# SkillOS Labs Inc Skill Routing\n- **Status:** `INVALID_INPUT`\n- **Message:** Please provide a `query` string describing your task or domain.",
-              }],
-            },
-          });
-        }
-
-        const qLower = query.toLowerCase();
-
-        // 1. Generic / ambiguous queries detection
-        const genericPatterns = [
-          /^help(\s+me)?(\s+with\s+(my\s+)?project)?$/i,
-          /^build\s+(an?\s+)?(app|project|website|system)$/i,
-          /^(i\s+need\s+)?help(\s+please)?$/i,
-          /^(what\s+can\s+you\s+do|how\s+to\s+use|where\s+to\s+start|hello|hi|hey)$/i,
-          /^(help\s+me\s+)?build\s+an?\s+app$/i,
-          /^what\s+(can|do)\s+you/i,
-        ];
-        const isAmbiguous = genericPatterns.some((p) => p.test(qLower));
-
-        if (isAmbiguous) {
-          const text = [
-            "# SkillOS Labs Inc Skill Routing",
-            "- **Status:** `AMBIGUOUS`",
-            "- **Guidance:** Your query is too general to route to a single specialist.",
-            "- **Clarification Question:** What specific domain, framework, or compliance standard are you working with?",
-            "",
-            "### Recommended Entrypoints for Architecture & Scoping:",
-            "- `software_architect` (Tier 0) — System architecture, distributed boundaries, and component design",
-            "- `systems_thinking` (Tier 0) — Socio-technical complexity, leverage points, and tradeoff analysis",
-            "- `codebase_audit_before_build` (Tier 0) — Pre-build inspection protocol and security sanity check",
-            "",
-            "Include your vertical or tech stack (e.g. Next.js, Postgres, Kenya DPA compliance, Paystack payments, Docker) to route directly to a specialist.",
-          ].join("\n");
-
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: { content: [{ type: "text", text }] },
-          });
-        }
-
-        // 2. Fetch active skills from registry to guarantee recommended slugs exist
-        let allSkills: Array<{ skillName: string; displayName: string; domain: string; tier: number; verticalTags: string | null }> = [];
-        if (process.env.DATABASE_URL) {
-          try {
-            allSkills = await prisma.skill.findMany({
-              where: { featureFlag: true, status: { not: "deprecated" } },
-              select: { skillName: true, displayName: true, domain: true, tier: true, verticalTags: true },
-            });
-          } catch {
-            allSkills = [];
-          }
-        }
-        let activeSkills = allSkills.filter((s) => !s.skillName.startsWith("__") && !s.skillName.endsWith("__"));
-        if (activeSkills.length === 0) {
-          const fsSkills = await getAllSkills();
-          activeSkills = fsSkills
-            .filter((s) => s.status !== "deprecated" && !s.skillName.startsWith("__") && !s.skillName.endsWith("__"))
-            .map((s) => ({
-              skillName: s.skillName,
-              displayName: s.displayName,
-              domain: s.domain,
-              tier: s.tier,
-              verticalTags: [s.vertical, ...(s.tags || [])].filter(Boolean).join(", "),
-            }));
-        }
-
-        // Domain synonym & keyword mapping
-        const domainSynonyms: Record<string, string[]> = {
-          "legal_specialist": ["kenya dpa", "dpa", "gdpr", "cookie", "consent", "privacy", "compliance", "regulation", "statute", "contract", "legal", "terms of service", "lease agreement", "lease", "agreement", "tenant", "landlord", "nda"],
-          // Routing fix R1: added "injection", "sql injection", "xss", "csrf", "rce" so security-framed SQL queries
-          // (e.g. "SQL injection prevention") score higher here than in postgresql_specialist.
-          "cybersecurity-specialist": ["security", "vulnerability", "cve", "threat", "auth", "oauth", "penetration", "exfiltration", "exploit", "attack", "firewall", "audit", "injection", "sql injection", "xss", "csrf", "rce", "insecure", "owasp", "zero-day", "threat model"],
-          "security_principles": ["security principles", "threat modeling", "least privilege", "defense in depth", "crypto", "secure coding"],
-          "fintech-specialist": ["paystack", "stripe", "m-pesa", "mpesa", "payment", "banking", "transaction", "fintech", "daraja", "pci", "settlement", "sacco", "cbk", "covenant", "lending", "microfinance", "credit union"],
-          "financial-due-diligence": ["due diligence", "valuation", "balance sheet", "ebitda", "cap table", "financial audit", "irr"],
-          "nextjs_expert": ["nextjs", "next.js", "middleware", "app router", "pages router", "ssr", "server components", "rsc", "vercel"],
-          "react_expert": ["react", "jsx", "hooks", "usestate", "useeffect", "frontend component"],
-          "mobile_specialist": ["mobile", "react native", "flutter", "ios", "android", "expo", "swift", "kotlin", "app store", "play store", "mobile app", "learning app"],
-          // Routing fix R1: removed bare "sql" — it was too greedy and hijacked security queries like
-          // "SQL injection prevention". Replaced with more specific postgres-context terms.
-          "postgresql_specialist": ["postgres", "postgresql", "psql", "pg_", "migration", "indexing", "acid", "query optimization", "explain analyze", "vacuum", "pg_stat"],
-          "database_specialist": ["database", "schema", "nosql", "prisma", "orm", "relational", "sql schema"],
-          "frontend_specialist": ["frontend", "ui", "css", "html", "tailwind", "styling", "layout", "web design"],
-          "backend_specialist": ["backend", "api", "rest", "rpc", "graphql", "server", "microservice"],
-          "docker_specialist": ["docker", "container", "dockerfile", "docker-compose", "image build"],
-          "devops_specialist": ["devops", "kubernetes", "k8s", "ci/cd", "pipeline", "infrastructure", "terraform", "sre", "ci cd", "continuous integration", "deployment"],
-          "hallucination_guard": ["hallucination", "ai safety", "grounding", "fact check", "verifiable", "claim verification", "eval suite", "evals", "eval", "hallucination eval"],
-          "healthcare-specialist": ["healthcare", "clinical", "medical", "hipaa", "patient", "ehr", "telemedicine", "patient discharge", "discharge"],
-          "agriculture_specialist": ["agriculture", "farming", "crop", "irrigation", "soil", "agritech", "maize", "harvest", "nakuru", "agronomy"],
-          "real_estate_specialist": ["real estate", "property", "tenancy", "mortgage", "housing", "land", "lease agreement", "rent", "landlord"],
-          // Routing fix R2: added last-mile/delivery/fleet/dispatch keywords missing from logistics
-          "logistics_specialist": ["logistics", "supply chain", "inventory", "freight", "warehouse", "shipping", "last mile", "last-mile", "delivery", "fleet", "dispatch", "fulfillment", "fulfilment", "courier", "tracking", "3pl", "cargo", "transport", "mombasa-kampala", "mombasa port", "freight corridor", "northern corridor", "haulage"],
-          "retail_specialist": ["retail", "ecommerce", "e-commerce", "checkout", "cart", "inventory"],
-          "media_specialist": ["media", "entertainment", "copyright", "streaming", "drm", "digital rights"],
-          "energy_specialist": ["energy", "power", "grid", "solar", "utilities", "electricity", "mini-grid", "minigrid", "renewable", "photovoltaic", "forecasting"],
-          "education_specialist": ["education", "edtech", "learning", "curriculum", "student", "pedagogy"],
-          "government_specialist": ["government", "civic", "public sector", "procurement", "municipality", "portal compliance", "county government", "county"],
-          "manufacturing_specialist": ["manufacturing", "industrial", "iot", "factory", "assembly"],
-          "data_science_specialist": ["data science", "analytics", "pandas", "data pipeline", "statistics"],
-          "ml_ai_specialist": ["machine learning", "deep learning", "neural network", "fine-tuning", "rag", "embedding"],
-          "agentic_workflow_specialist": ["agentic", "agent workflow", "multi-agent", "autonomous agent"],
-          "software_architect": ["software architect", "system architecture", "scalability", "distributed system", "clean architecture", "microservices", "microservice", "service-oriented", "soa", "design patterns", "scalable", "architecture"],
-          "systems_thinking": ["systems thinking", "feedback loop", "complex system", "tradeoff"],
-        };
-
-        const scoredCandidates: Array<{ skillName: string; displayName: string; tier: number; domain: string; score: number; terms: string[] }> = [];
-
-        for (const skill of activeSkills) {
-          let score = 0;
-          const matchedTerms: string[] = [];
-          const sName = skill.skillName.toLowerCase();
-          const sDom = skill.domain.toLowerCase();
-
-          if (qLower.includes(sName) || qLower.includes(sName.replace(/[-_]/g, " "))) {
-            score += 40;
-            matchedTerms.push(skill.skillName);
-          }
-          if (qLower.includes(sDom)) {
-            score += 25;
-            matchedTerms.push(skill.domain);
-          }
-
-          const keywords = domainSynonyms[skill.skillName] || [];
-          for (const kw of keywords) {
-            // Use word-boundary matching for single-word keywords to avoid cross-domain
-            // partial matches (e.g. "arch" inside "search" matching software_architect).
-            const kwRegex = kw.includes(" ")
-              ? new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")
-              : new RegExp(`(?<![a-z0-9_-])${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9_-])`, "i");
-            if (kwRegex.test(qLower)) {
-              // Longer, multi-word matches carry higher weight than short single words
-              const weight = kw.includes(" ") ? 30 : 20;
-              score += weight;
-              matchedTerms.push(kw);
-            }
-          }
-
-          if (skill.verticalTags) {
-            const tags = skill.verticalTags.toLowerCase().split(",").map((t) => t.trim());
-            for (const tag of tags) {
-              if (tag && qLower.includes(tag)) {
-                score += 15;
-                matchedTerms.push(tag);
-              }
-            }
-          }
-
-          if (score > 0) {
-            scoredCandidates.push({
-              skillName: skill.skillName,
-              displayName: skill.displayName,
-              tier: skill.tier,
-              domain: skill.domain,
-              score: Math.min(100, score),
-              terms: [...new Set(matchedTerms)],
-            });
-          }
-        }
-
-        scoredCandidates.sort((a, b) => b.score - a.score);
-
-        // 3. Out of domain check (NO_MATCH)
-        if (scoredCandidates.length === 0) {
-          const text = [
-            "# SkillOS Labs Inc Skill Routing",
-            "- **Status:** `NO_MATCH`",
-            "- **Verdict:** No matching governed skill found in registry.",
-            "- **Explanation:** The SkillOS Labs Inc registry specializes in software architecture, security, compliance, financial technology, AI governance, and mission-critical engineering verticals.",
-            "- **Next Steps:** Call `list_skills` to view all 54 active governed skills, or rephrase with technical/domain terms.",
-          ].join("\n");
-
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: { content: [{ type: "text", text }] },
-          });
-        }
-
-        const top = scoredCandidates[0];
-        const alternates = scoredCandidates.slice(1, 4);
-
-        const text = [
-          "# SkillOS Labs Inc Routing Recommendation",
-          `- **Recommended Skill:** \`${top.skillName}\` (${top.displayName})`,
-          `- **Tier:** Tier ${top.tier} [${top.domain}]`,
-          `- **Match Confidence Score:** ${top.score}`,
-          `- **Rationale:** Matched domain indicators: ${top.terms.join(", ")}.`,
-          "",
-          ...(alternates.length > 0
-            ? [
-              "### Alternate Specialists:",
-              ...alternates.map((a) => `- \`${a.skillName}\` (${a.displayName}, Tier ${a.tier}) — Score: ${a.score}`),
-              "",
-            ]
-            : []),
-          `To inspect this skill's SDS specification and failure modes, call: \`get_skill_info(skill_name: "${top.skillName}")\`.`,
-        ].join("\n");
-
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: { content: [{ type: "text", text }] },
-        });
-      }
-
-      // P0-FIX / P3-FIX: Actionable auth gate with resolution path.
-      if (!caller) {
-        const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
-        const resolution = [
-          `AUTH_REQUIRED: Authentication required for tool '${toolName}'. A valid API key or authenticated session is required.`,
-          "",
-          "### How to Authenticate:",
-          `1. Generate an API key at: ${base}/dashboard/keys`,
-          "2. Configure your MCP client header: `Authorization: Bearer <your-api-key>`",
-          `3. Or download a pre-configured MCP config at: ${base}/api/mcp/config?client=claude`,
-          `4. For OAuth token issuance: use ${base}/api/oauth/token`,
-          "",
-          "### Available Public Discovery Tools (No Auth Required):",
-          "- `list_skills`: Browse all 54 governed skills in the registry",
-          "- `get_skill_routing`: Route a task or question to the best specialist skill",
-          "- `get_skill_info`: View complete skill SDS specification, failure modes, and SHA-256 fingerprint",
-          "- `skill_version_history`: View provenance and contribution audit ledger",
-          "- `deployment_validate`: Validate deployment constitutions against DCS v1.1 gates",
-          "- `system_health`: Gateway operational status and connection health",
-        ].join("\n");
-
-        return NextResponse.json(
-          {
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: resolution }],
-              isError: true,
-            },
-          },
-          { status: 401 },
-        );
-      }
-
-      // ── skill_validate (AUTHENTICATED) ───────────────────────────────────────
-      // F4-FIX: Validates both structural presence and content substance / placeholders.
-      if (toolName === "skill_validate") {
-        const validation = validateSdsArtifact(args.content);
-        const text = JSON.stringify(
-          {
-            structuralVerdict: validation.structuralValid ? "PASS" : "FAIL",
-            structuralScore: `${validation.present.length}/13`,
-            qualityVerdict: validation.valid ? "PASS" : validation.structuralValid ? "NEEDS_REVISION" : "FAIL",
-            qualityScore: `${validation.qualityScore}%`,
-            substancePassed: validation.substancePassed,
-            substanceIssues: validation.issues,
-            results: SDS_COMPONENTS.map((component) => ({
-              component,
-              status: !validation.present.includes(component)
-                ? "MISSING"
-                : validation.issues.some((issue) => issue.includes(`Component '${component}'`))
-                  ? "REJECTED"
-                  : "PRESENT",
-            })),
-            nextStep: validation.valid
-              ? "Run skill_contribute to submit this validated artifact for human review."
-              : validation.issues.length > 0 && !validation.valid
-                ? "Resolve all substance issues flagged above before submitting. This artifact will be rejected on contribution."
-                : validation.structuralValid
-                  ? "Resolve the substance and placeholder notices above before submitting."
-                  : "Add all missing SDS components and validate again.",
-          },
-          null,
-          2
-        );
-        return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
-      }
-
-
-
-      if (toolName === "activate_skill") {
-        const skillName = args.skill_name || args.skillName;
-        if (!skillName) {
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: "❌ Missing required parameter: 'skill_name'" }],
-              isError: true,
-            },
-          });
-        }
-
-        const normalized = skillName.replace(/-/g, "_");
-        const hyphenated = skillName.replace(/_/g, "-");
-
-        const [record, artifact] = await Promise.all([
-          prisma.skill.findFirst({
-            where: {
-              featureFlag: true,
-              status: { not: "deprecated" },
-              OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
-            },
-          }),
-          loadVerifiedSkillArtifact(skillName),
-        ]);
-
-        if (!artifact) {
-          return toolError(id, "SKILL_NOT_FOUND", `Skill '${skillName}' not found in SkillOS Labs Inc registry.`, 404, requestId);
-        }
-
-        const registrySkill = artifact.skill;
-
-        if (!record) {
-          return toolError(id, "SKILL_POLICY_UNAVAILABLE", `Skill '${skillName}' has a registry artifact but no active entitlement metadata. No activation was performed.`, 503, requestId);
-        }
-        if (registrySkill.content.trim().length < 100) {
-          return toolError(id, "SKILL_ARTIFACT_UNLOADABLE", `Skill '${skillName}' has no loadable registry artifact. No activation was performed.`, 503, requestId);
-        }
-
-        // Scope check: API keys with comma-separated skill-name allowlists are checked here.
-        // OAuth JWT tokens carry IETF-style space-separated scopes ("mcp:read", "mcp:write",
-        // "mcp:admin") — these must be treated as full access, not skill-name filters.
-        // Session-authenticated callers always get scope: "full".
-        const isOAuthScope = /^mcp:/.test(caller.scope) || caller.scope.split(" ").every((s) => s.startsWith("mcp:"));
-        const allowedSkillNames = caller.scope === "full" || caller.scope === "read_only" || isOAuthScope
-          ? null
-          : caller.scope.split(",").map((scopeEntry) => scopeEntry.trim());
-        if (allowedSkillNames && !allowedSkillNames.includes(record.skillName) && !allowedSkillNames.includes(skillName)) {
-          return toolError(id, "FORBIDDEN", "This skill is outside the API key's permitted scope.", 403, requestId);
-        }
-
-        let entitlement;
-        try {
-          entitlement = await checkEntitlement({
-            userId: caller.userId,
-            plan: caller.plan,
-            orgId: caller.orgId,
-            role: caller.role,
-            founderAccess: caller.role === "platform_owner",
-            skillAccessLevel: record.accessLevel as SkillAccessLevel,
-            skillName: record.skillName,
-          });
-        } catch (error) {
-          console.error("[mcp] entitlement check failed", {
-            requestId,
-            errorType: error instanceof Error ? error.name : "unknown",
-          });
-          return toolError(id, "ENTITLEMENT_CHECK_FAILED", "Skill entitlement could not be verified. No activation was performed.", 503, requestId);
-        }
-        if (!entitlement.allowed) {
-          return toolError(id, "FORBIDDEN", entitlement.reason === "plan_insufficient" ? "Your plan does not include this skill." : "Your activation quota has been reached.", 403, requestId);
-        }
-
-        // Return the exact immutable registry artifact. Database content is never
-        // used here: it is mutable operational state, not published provenance.
-        const artifactSha256 = artifact.sha256;
-        const responseText = [
-          `# SkillOS Labs Inc Skill Activated: ${registrySkill.displayName} (v${registrySkill.version})`,
-          `- **Tier:** ${registrySkill.tier}`,
-          `- **Domain:** ${registrySkill.domain}`,
-          `- **Status:** ${registrySkill.status}`,
-          `- **Access Level:** ${record.accessLevel}`,
-          `- **Artifact SHA-256:** ${artifactSha256}`,
-          "",
-          "---",
-          "",
-          registrySkill.content,
-        ].join("\n");
-
-        recordUsage({
-          userId: caller.userId,
-          plan: caller.plan,
-          orgId: caller.orgId,
-          role: caller.role,
-          skillAccessLevel: record.accessLevel as SkillAccessLevel,
-          skillName: registrySkill.skillName,
-        }).catch((error) => {
-          // Usage telemetry must not turn a successful, authorized activation into
-          // a generic server error. The artifact has already passed all gates.
-          console.error("[mcp] activation telemetry failed", {
-            requestId,
-            errorType: error instanceof Error ? error.name : "unknown",
-          });
-        });
-
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [{ type: "text", text: responseText }],
-          },
-        });
-      }
-
-
-
-      if (toolName === "list_connectors") {
-        const connectors = await prisma.connector.findMany({
-          where: { status: { not: "deprecated" } },
-          select: { name: true, slug: true, category: true, status: true, authType: true },
-          orderBy: [{ category: "asc" }, { name: "asc" }],
-        });
-        const text = [
-          "# Available SkillOS Labs Inc Tool Connectors",
-          "> Note: This lists connector integrations available in the SkillOS Labs Inc catalog. To check which connectors have active credentials configured for your account, call `connector_status`.",
-          "",
-          ...(connectors.length === 0
-            ? ["No connector records are currently configured in catalog."]
-            : connectors.map((connector) => `- **${connector.name}** (\`${connector.slug}\`) — ${connector.category}; ${connector.authType}; Catalog status: available`)),
-        ].join("\n");
-
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [{ type: "text", text }],
-          },
-        });
-      }
-
-      if (toolName === "test_connector") {
-        const slug = typeof args.slug === "string" ? args.slug.trim() : "";
-        if (!slug || !/^[a-z0-9_-]{2,64}$/.test(slug)) {
-          return toolError(id, "INVALID_INPUT", "slug must be a connector identifier containing lowercase letters, numbers, hyphens, or underscores.", 400);
-        }
-        try {
-          const { probeStoredConnector } = await import("@/lib/connector-probe");
-          const probe = await probeStoredConnector({ userId: caller.userId, slug });
-          if (!probe.ok) {
-            const status = probe.code === "CONNECTOR_NOT_FOUND"
-              ? "unknown_connector"
-              : probe.code === "CREDENTIAL_NOT_FOUND"
-                ? "not_connected"
-                : "unhealthy";
-            return NextResponse.json({
-              jsonrpc: "2.0",
-              id,
-              result: {
-                content: [{ type: "text", text: JSON.stringify({ status, code: probe.code, message: probe.message }, null, 2) }],
-                isError: true,
-              },
-            });
-          }
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{
-                type: "text",
-                text: JSON.stringify({
-                  status: "healthy",
-                  verificationLevel: probe.verificationLevel,
-                  testedAt: probe.testedAt.toISOString(),
-                  message: probe.message,
-                }, null, 2),
-              }],
-            },
-          });
-        } catch (error) {
-          console.error("[mcp] connector probe failed", {
-            requestId,
-            errorType: error instanceof Error ? error.name : "unknown",
-          });
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: JSON.stringify({ status: "unhealthy", code: "CONNECTOR_TEST_FAILED", message: "The connector test could not be completed." }, null, 2) }],
-              isError: true,
-            },
-          });
-        }
-      }
-
-      if (toolName === "chain_skills") {
-        const { handleChainSkills } = await import("@/lib/mcp-tools-fixed");
-        return await handleChainSkills(args, caller, id, requestId);
-      }
-
-      // NOTE: create_workflow is handled earlier in the first auth path above (search "toolName === \"create_workflow\"").
-      // No duplicate handler here — fall through to connector_status.
-
-      // ── connector_status ────────────────────────────────────────────────────
-      if (toolName === "connector_status") {
-        const connectors = await prisma.connector.findMany({
-          where: { status: "active" },
-          select: {
-            slug: true,
-            name: true,
-            authType: true,
-            UserConnector: {
-              where: { userId: caller.userId },
-              select: { connectedAt: true, testedAt: true, revokedAt: true },
-              take: 1,
-            },
-          },
-          orderBy: { name: "asc" },
-        });
-        const inventory = connectors.map((connector) => {
-          const connection = connector.UserConnector[0];
-          if (!connection) {
-            return { slug: connector.slug, name: connector.name, authType: connector.authType, state: "not_connected" };
-          }
-          if (connection.revokedAt) {
-            return {
-              slug: connector.slug,
-              name: connector.name,
-              authType: connector.authType,
-              state: "credential_revoked",
-              revokedAt: connection.revokedAt.toISOString(),
-            };
-          }
-          if (!connection.testedAt) {
-            return {
-              slug: connector.slug,
-              name: connector.name,
-              authType: connector.authType,
-              state: "credential_stored_unverified",
-              connectedAt: connection.connectedAt.toISOString(),
-            };
-          }
-          return {
-            slug: connector.slug,
-            name: connector.name,
-            authType: connector.authType,
-            state: "last_verified",
-            connectedAt: connection.connectedAt.toISOString(),
-            testedAt: connection.testedAt.toISOString(),
-          };
-        });
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [{
-              type: "text",
-              text: JSON.stringify({
-                status: "credential_inventory",
-                caveat: "A last_verified timestamp is historical evidence only. Run the provider-specific connector test before relying on a live integration.",
-                connectors: inventory,
-              }, null, 2),
-            }],
-          },
-        });
-      }
-
-      // ── workflow_list ────────────────────────────────────────────────────────
-      if (toolName === "workflow_list") {
-        const statusFilter = typeof args.status === "string" ? args.status : undefined;
-        const workflows = await prisma.workflow.findMany({
-          where: { userId: caller.userId, ...(statusFilter ? { status: statusFilter } : {}) },
-          select: { id: true, name: true, status: true, triggerType: true, requiresApproval: true, definition: true, updatedAt: true },
-          orderBy: { updatedAt: "desc" },
-          take: 25,
-        });
-        const text = workflows.length === 0
-          ? "No workflows found."
-          : ["# Workflows", "", ...workflows.map(
-            (w) => {
-              let gateState = "None";
-              if (w.requiresApproval) {
-                try {
-                  const def = JSON.parse(w.definition) as { approvalGate?: { approved?: boolean; approvedAt?: string } };
-                  gateState = def.approvalGate?.approved ? `Approved (${def.approvalGate.approvedAt})` : "Pending Approval";
-                } catch {
-                  gateState = "Pending Approval";
-                }
-              }
-              return `- **${w.name}** (\`${w.id}\`) — Status: ${w.status} | Trigger: ${w.triggerType} | Gate: ${gateState} | Updated: ${new Date(w.updatedAt).toLocaleDateString()}`;
-            }
-          )].join("\n");
-        return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
-      }
-
-      // ── workflow_trigger ─────────────────────────────────────────────────────
-      if (toolName === "workflow_trigger") {
-        const { isWorkflowExecutionEnabled } = await import("@/lib/workflow-execution");
-        if (!isWorkflowExecutionEnabled()) {
-          return toolError(id, "WORKER_UNAVAILABLE", "Workflow execution is not enabled in this environment. No run was created.", 503);
-        }
-        const workflowId = typeof args.workflow_id === "string" ? args.workflow_id.trim() : "";
-        const input = args.payload === undefined ? {} : args.payload;
-        if (!workflowId || !input || typeof input !== "object" || Array.isArray(input)) {
-          return toolError(id, "INVALID_INPUT", "workflow_id is required and payload, when provided, must be an object.", 400);
-        }
-        let serializedInput: string;
-        try {
-          serializedInput = JSON.stringify(input);
-        } catch {
-          return toolError(id, "INVALID_INPUT", "payload must be JSON-serializable.", 400);
-        }
-        if (serializedInput.length > 50_000) {
-          return toolError(id, "INVALID_INPUT", "payload must serialize to 50,000 characters or fewer.", 400);
-        }
-        const workflow = await prisma.workflow.findFirst({ where: { id: workflowId, userId: caller.userId } });
-        if (!workflow) return toolError(id, "WORKFLOW_NOT_FOUND", "No workflow with that ID belongs to this caller.", 404);
-        if (workflow.status !== "ready") {
-          return toolError(id, "WORKFLOW_NOT_READY", "Only workflows with status 'ready' can be triggered.", 409);
-        }
-        // Daily per-user run quota guard — enforced consistently across dashboard and MCP paths
-        const { checkUserRunQuota } = await import("@/lib/workflow-executor");
-        const runQuota = await checkUserRunQuota(caller.userId);
-        if (!runQuota.allowed) {
-          return toolError(id, "RUN_QUOTA_EXCEEDED", runQuota.reason ?? "Daily workflow run quota exceeded.", 429);
-        }
-
-        // Check if a prior approval stamp was recorded (via workflow_approve or /approve REST endpoint).
-        let priorApprovalGranted = false;
-        if (workflow.requiresApproval) {
-          try {
-            const def = JSON.parse(workflow.definition) as Record<string, unknown>;
-            const gate = def.approvalGate as { approved?: boolean } | undefined;
-            priorApprovalGranted = gate?.approved === true;
-          } catch { /* treat as unapproved */ }
-        }
-
-        const runStatus = (!workflow.requiresApproval || priorApprovalGranted) ? "queued" : "awaiting_approval";
-        const workflowRun = await prisma.workflowRun.create({
-          data: {
-            workflowId: workflow.id,
-            initiatedBy: caller.userId,
-            status: runStatus,
-            input: serializedInput,
-            events: {
-              create: {
-                type: runStatus === "queued" ? "queued" : "approval_requested",
-                message: runStatus === "queued"
-                  ? priorApprovalGranted
-                    ? "Run queued — approval gate was pre-cleared via workflow_approve."
-                    : "Run queued from the authenticated MCP caller."
-                  : "Run requested from the authenticated MCP caller and awaits approval. Call workflow_approve first to clear the gate.",
-              },
-            },
-          },
-        });
-        if (runStatus === "awaiting_approval") {
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: runStatus, nextStep: "Call workflow_approve with this workflow_id to clear the approval gate, then call workflow_trigger again." }, null, 2) }] },
-          });
-        }
-        const dispatch = await dispatchWorkflowQueueEvent(workflowRun.id);
-        if (dispatch.state !== "dispatched") {
-          console.error("[mcp] workflow queue dispatch did not complete", {
-            runId: workflowRun.id,
-            state: dispatch.state,
-            errorType: dispatch.errorType,
-            runStatus: dispatch.state === "already_claimed" ? dispatch.runStatus : undefined,
-          });
-          const message = dispatch.state === "failed"
-            ? "The execution queue rejected this run; the run was marked failed."
-            : dispatch.state === "already_claimed"
-              ? "Queue acknowledgement failed after a worker claimed this run. Check run status before retrying."
-              : "Queue dispatch could not be confirmed. Check run status before retrying.";
-          return toolError(id, "QUEUE_DISPATCH_FAILED", message, 503);
-        }
-        return NextResponse.json({
-          jsonrpc: "2.0",
-          id,
-          result: { content: [{ type: "text", text: JSON.stringify({ runId: workflowRun.id, status: "queued" }, null, 2) }] },
-        });
-      }
-
       // ── marketplace_search ───────────────────────────────────────────────────
       if (toolName === "marketplace_search") {
         const query = args.query;
@@ -4688,9 +3894,9 @@ export async function POST(req: NextRequest) {
                 }
                 : {}),
             },
-            orderBy: [{ trustScore: "desc" }, { installCount: "desc" }, { name: "asc" }],
+            orderBy: [{ name: "asc" }],
             take: 15,
-            select: { name: true, description: true, installCommand: true, toolList: true, trustScore: true, installCount: true },
+            select: { name: true, description: true, installCommand: true },
           }),
         ]);
         const text = skills.length === 0 && mcpListings.length === 0
@@ -4700,7 +3906,7 @@ export async function POST(req: NextRequest) {
             `Query: "${query}"`,
             "",
             ...skills.map((s: { skillName: string; displayName: string; version: string; tier: number; domain: string }) => `- **${s.displayName}** (\`${s.skillName}\` v${s.version}) — Tier ${s.tier} · ${s.domain}`),
-            ...mcpListings.map((listing: { name: string; description: string; trustScore: number; installCount: number; installCommand: string }) => `- **${listing.name}** (MCP server) — ${listing.description} · Trust ${listing.trustScore} · Installs ${listing.installCount} · \`${listing.installCommand}\``),
+            ...mcpListings.map((listing: { name: string; description: string; installCommand: string }) => `- **${listing.name}** (admin-approved MCP server; automated scan passed) — ${listing.description} · Install command: \`${listing.installCommand}\``),
           ].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
@@ -4816,7 +4022,11 @@ export async function POST(req: NextRequest) {
         }
         const validation = validateSdsArtifact(content);
         if (!validation.valid) {
-          return toolError(id, "SDS_VALIDATION_FAILED", `Missing required components: ${validation.missing.join(", ")}.`, 422);
+          const findings = [...validation.missing, ...validation.issues];
+          return toolError(id, "SDS_VALIDATION_FAILED", findings.join("; ") || "Static checks did not pass.", 422);
+        }
+        if (validation.metadata?.skillName !== skillName) {
+          return toolError(id, "SKILL_NAME_MISMATCH", "skill_name must exactly match the skill_name declared in the approved artifact frontmatter.", 422);
         }
         const artifactSha256 = createHash("sha256").update(content, "utf8").digest("hex");
         const duplicate = await prisma.contribution.findFirst({
@@ -4838,13 +4048,14 @@ export async function POST(req: NextRequest) {
 
       // ── skill_publish ────────────────────────────────────────────────────────
       if (toolName === "skill_publish") {
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication is required to publish a skill.", 401, requestId);
         if (caller.role !== "admin") return toolError(id, "FORBIDDEN", "Only an administrator can publish an approved contribution.", 403);
         const contributionId = typeof args.contribution_id === "string" ? args.contribution_id : "";
         const displayName = typeof args.display_name === "string" ? args.display_name.trim() : "";
         const domain = typeof args.domain === "string" ? args.domain.trim() : "";
         const tier = Number(args.tier);
-        const version = typeof args.version === "string" ? args.version.trim() : "1.0.0";
-        if (!contributionId || !displayName || !domain || !Number.isInteger(tier) || tier < 0 || tier > 4 || !/^\d+\.\d+\.\d+$/.test(version)) {
+        const version = typeof args.version === "string" ? args.version.trim() : "";
+        if (!contributionId || !displayName || !domain || !Number.isInteger(tier) || tier < 0 || tier > 4 || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
           return toolError(id, "INVALID_INPUT", "An approved contribution ID, display name, domain, tier 0–4, and semver version are required.", 400);
         }
         const contribution = await prisma.contribution.findUnique({ where: { id: contributionId } });
@@ -4853,29 +4064,81 @@ export async function POST(req: NextRequest) {
         }
         const validation = validateSdsArtifact(contribution.sourceContent);
         if (!validation.valid) return toolError(id, "SDS_VALIDATION_FAILED", `Approved artifact is missing: ${validation.missing.join(", ")}.`, 422);
+        const metadata = validation.metadata;
+        const sourceDigest = createHash("sha256").update(contribution.sourceContent, "utf8").digest("hex");
+        if (contribution.artifactSha256 !== sourceDigest) {
+          return toolError(id, "CONTRIBUTION_DIGEST_MISMATCH", "The stored artifact no longer matches its reviewed SHA-256 digest. No skill was published.", 409);
+        }
+        if (
+          !metadata
+          || metadata.skillName !== contribution.skillName
+          || metadata.displayName !== displayName
+          || metadata.tier !== tier
+          || metadata.domain !== domain
+          || metadata.version !== version
+        ) {
+          return toolError(id, "PUBLISH_METADATA_MISMATCH", "Publish fields must exactly match the approved artifact frontmatter. Submit a corrected artifact for review instead of overriding its metadata.", 409);
+        }
 
-        const skill = await prisma.skill.upsert({
+        const existingSkill = await prisma.skill.findUnique({
           where: { skillName: contribution.skillName },
-          update: {
-            displayName,
-            tier,
-            domain,
-            content: contribution.sourceContent,
-            version,
-          },
-          create: {
-            skillName: contribution.skillName,
-            displayName,
-            tier,
-            domain,
-            content: contribution.sourceContent,
-            version,
-            filePath: `mcp-submissions/${contribution.skillName}/SKILL.md`,
-          },
+          select: { id: true, filePath: true, featureFlag: true, status: true },
         });
-        await prisma.adminAuditLog.create({
-          data: { adminId: caller.userId, action: "contribution.published", targetType: "skill", targetId: skill.id, after: JSON.stringify({ contributionId, skillName: skill.skillName, version }) },
+        const packagedCatalogSkill = (await getAllSkills()).find((skill) =>
+          [skill.skillName, skill.skillName.replace(/-/g, "_"), skill.skillName.replace(/_/g, "-")]
+            .includes(contribution.skillName)
+          && isPackagedSkillPath(skill.filePath),
+        );
+        if (isPackagedSkillPath(existingSkill?.filePath ?? "") || packagedCatalogSkill) {
+          return toolError(id, "PACKAGED_SKILL_UPDATE_REQUIRES_REVIEWED_DEPLOY", "This skill is backed by the packaged registry. Update its source artifact and integrity manifest through the reviewed source-control release path; database publication would not change the executable package.", 409);
+        }
+        if (existingSkill && existingSkill.featureFlag === false) {
+          return toolError(id, "SKILL_HIDDEN", "This database skill is hidden by an administrator. Re-enable it through the admin visibility control before publishing an update.", 409);
+        }
+
+        if (contribution.skillId) {
+          const alreadyPublished = await prisma.skill.findUnique({ where: { id: contribution.skillId } });
+          if (alreadyPublished?.content === contribution.sourceContent) {
+            return NextResponse.json({
+              jsonrpc: "2.0", id,
+              result: { content: [{ type: "text", text: `Contribution ${contribution.id} is already linked to published skill ${alreadyPublished.skillName}.` }] },
+            });
+          }
+          return toolError(id, "CONTRIBUTION_ALREADY_PUBLISHED", "This contribution is already linked to a different skill state. Submit a new reviewed contribution to publish another version.", 409);
+        }
+
+        const skill = await prisma.$transaction(async (tx) => {
+          const publishedSkill = await tx.skill.upsert({
+            where: { skillName: contribution.skillName },
+            update: {
+              displayName,
+              tier,
+              domain,
+              content: contribution.sourceContent!,
+              version,
+              filePath: `mcp-submissions/${contribution.skillName}/SKILL.md`,
+            },
+            create: {
+              skillName: contribution.skillName,
+              displayName,
+              tier,
+              domain,
+              content: contribution.sourceContent!,
+              version,
+              filePath: `mcp-submissions/${contribution.skillName}/SKILL.md`,
+            },
+          });
+          const linked = await tx.contribution.updateMany({
+            where: { id: contribution.id, status: "approved", skillId: null },
+            data: { skillId: publishedSkill.id },
+          });
+          if (linked.count !== 1) throw new Error("CONTRIBUTION_PUBLICATION_RACE");
+          await tx.adminAuditLog.create({
+            data: { adminId: caller.userId, action: "contribution.published", targetType: "skill", targetId: publishedSkill.id, after: JSON.stringify({ contributionId, skillName: publishedSkill.skillName, version, artifactSha256: sourceDigest }) },
+          });
+          return publishedSkill;
         });
+        invalidateSkillCache();
 
         const text = [
           `# Skill Published Successfully`,
@@ -4885,7 +4148,7 @@ export async function POST(req: NextRequest) {
           `- **Domain:** ${skill.domain}`,
           `- **Version:** v${skill.version}`,
           "",
-          `✅ Published to the SkillOS Labs Inc database registry and browse surface (/skills/${skill.skillName}).`,
+          `Published to the database-backed skill catalog (/skills/${skill.skillName}). Activation requires this exact artifact to remain linked to its human-reviewed contribution receipt.`,
         ].join("\n");
         return NextResponse.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
       }
@@ -4916,18 +4179,29 @@ export async function POST(req: NextRequest) {
           return toolError(id, "NOT_FOUND", `Workflow '${workflowId}' not found or access denied.`);
         }
 
-        const updated = await prisma.workflow.update({
-          where: { id: workflowId },
-          data: { status: "paused" },
-        });
+        const pauseResult = await prisma.$transaction(async (transaction) => {
+          const pausedWorkflow = await transaction.workflow.updateMany({
+            where: {
+              id: workflowId,
+              ...(caller.role === "platform_owner" ? {} : { userId: caller.userId }),
+            },
+            data: { status: "paused" },
+          });
+          if (pausedWorkflow.count !== 1) return null;
 
-        const pausedRuns = await prisma.workflowRun.updateMany({
-          where: {
+          const cancellation = await cancelWorkflowRunsBeforePause(
+            transaction,
             workflowId,
-            status: { in: ["queued", "running", "awaiting_approval"] },
-          },
-          data: { status: "cancelled", error: `Execution held: ${reason}` },
+            `Workflow paused; run cancelled: ${reason}`,
+          );
+
+          const [updated, finalizingCount] = await Promise.all([
+            transaction.workflow.findUnique({ where: { id: workflowId } }),
+            transaction.workflowRun.count({ where: { workflowId, status: "finalizing" } }),
+          ]);
+          return updated ? { workflow: updated, ...cancellation } : null;
         });
+        if (!pauseResult) return toolError(id, "WORKFLOW_CHANGED", "Workflow changed while it was being paused. Refresh and try again.", 409);
 
         return NextResponse.json({
           jsonrpc: "2.0",
@@ -4937,10 +4211,11 @@ export async function POST(req: NextRequest) {
               {
                 type: "text",
                 text: [
-                  `⏸️ **Workflow Paused**: '${updated.name}' (ID: \`${updated.id}\`)`,
+                  `⏸️ **Workflow Paused**: '${pauseResult.workflow.name}' (ID: \`${pauseResult.workflow.id}\`)`,
                   `- **New Status:** \`paused\``,
                   `- **Reason:** ${reason}`,
-                  `- **Active Runs Held:** ${pausedRuns.count}`,
+                  `- **Runs Cancelled:** ${pauseResult.cancelledCount}`,
+                  `- **Runs Already Finalizing:** ${pauseResult.alreadyFinalizingCount} (past the cancellation point; check their final status)`,
                   `- **Paused At:** ${new Date().toISOString()}`,
                 ].join("\n"),
               },
@@ -4952,10 +4227,18 @@ export async function POST(req: NextRequest) {
       // ── workflow_approve ─────────────────────────────────────────────────────
       if (toolName === "workflow_approve") {
         if (!caller) return toolError(id, "UNAUTHORIZED", "Authentication required to approve workflows.");
+        const approvalAuthorizationMethod = caller.authorizationMethod;
+        if (approvalAuthorizationMethod === "workflow_token") {
+          return toolError(id, "FORBIDDEN", "A workflow execution token cannot approve workflow definitions.", 403);
+        }
+        const approvalActor = formatWorkflowApprovalActor(approvalAuthorizationMethod, caller.userId);
 
         const workflowId = typeof args.workflow_id === "string" ? args.workflow_id.trim() : "";
         if (!workflowId) return toolError(id, "INVALID_PARAMS", "workflow_id is required.", 400);
 
+        if (args.approved !== undefined && typeof args.approved !== "boolean") {
+          return toolError(id, "INVALID_PARAMS", "approved must be a boolean when provided.", 400);
+        }
         const approved = args.approved !== false; // default true
         const reason = typeof args.reason === "string" ? args.reason.trim() : undefined;
         if (reason !== undefined && (reason.length < 10 || reason.length > 500)) {
@@ -4971,6 +4254,83 @@ export async function POST(req: NextRequest) {
 
         if (!workflow) {
           return toolError(id, "NOT_FOUND", `Workflow '${workflowId}' not found or access denied.`);
+        }
+        if (workflow.status === "archived") {
+          return toolError(id, "WORKFLOW_ARCHIVED", "Archived workflows cannot be approved. Restore the workflow before approving it.", 409);
+        }
+
+        const runId = typeof args.run_id === "string" ? args.run_id.trim() : "";
+        if (runId) {
+          if (!approved) {
+            return toolError(id, "INVALID_PARAMS", "Run-level approval cannot be revoked. Leave run_id out to revoke workflow pre-approval.", 400);
+          }
+          const run = await prisma.workflowRun.findFirst({
+            where: {
+              id: runId,
+              workflowId,
+              ...(caller.role === "platform_owner" ? {} : { workflow: { userId: caller.userId } }),
+            },
+            include: {
+              workflow: { select: { definition: true, requiresApproval: true, triggerType: true, githubRepository: true, status: true } },
+              events: {
+                where: { type: { in: ["queued", "approval_requested"] } },
+                orderBy: { createdAt: "asc" },
+                take: 1,
+                select: { metadata: true },
+              },
+            },
+          });
+          if (!run) return toolError(id, "NOT_FOUND", "Workflow run not found or access denied.", 404);
+          if (run.status !== "awaiting_approval") {
+            return toolError(id, "INVALID_STATE", "Only a run awaiting approval can be approved.", 409);
+          }
+          if (run.workflow.status !== "ready") {
+            return toolError(id, "WORKFLOW_NOT_READY", "The workflow must be ready before an awaiting run can be approved.", 409);
+          }
+
+          const queuedFingerprint = readWorkflowRunRevisionFingerprint(run.events[0]?.metadata ?? null);
+          const currentFingerprint = getWorkflowExecutionFingerprint(run.workflow.definition, run.workflow);
+          if (!queuedFingerprint || queuedFingerprint !== currentFingerprint) {
+            return toolError(id, "WORKFLOW_CHANGED", "The workflow changed after this run was requested. Create and review a new run.", 409);
+          }
+
+          const approvedRun = await prisma.$transaction(async (transaction) => {
+            const claimed = await transaction.workflowRun.updateMany({
+              where: {
+                id: run.id,
+                workflowId,
+                status: "awaiting_approval",
+                ...(caller.role === "platform_owner" ? {} : { workflow: { userId: caller.userId } }),
+              },
+              data: { status: "queued" },
+            });
+            if (claimed.count !== 1) return null;
+            await transaction.workflowEvent.create({
+              data: {
+                runId: run.id,
+                type: "approved",
+                message: "Run approved and queued by an authenticated MCP caller.",
+                metadata: JSON.stringify({ approvedBy: approvalActor, reason: reason ?? null, scope: "run" }),
+              },
+            });
+            return transaction.workflowRun.findUnique({ where: { id: run.id }, select: { id: true, status: true } });
+          });
+          if (!approvedRun) return toolError(id, "INVALID_STATE", "This run changed before approval completed. Refresh its status and try again.", 409);
+
+          const dispatch = await dispatchWorkflowQueueEvent(approvedRun.id);
+          if (dispatch.state !== "dispatched") {
+            console.error("[mcp] approved workflow run dispatch did not complete", {
+              runId: approvedRun.id,
+              state: dispatch.state,
+              errorType: dispatch.errorType,
+            });
+            return toolError(id, "QUEUE_DISPATCH_FAILED", `Run ${approvedRun.id} was approved, but queue dispatch is ${dispatch.state}. Inspect workflow_run_status before retrying.`, 503, requestId);
+          }
+          return NextResponse.json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text: JSON.stringify({ status: "queued", workflowId, runId: approvedRun.id, approvedBy: approvalActor }, null, 2) }] },
+          });
         }
 
         if (!workflow.requiresApproval) {
@@ -4991,28 +4351,33 @@ export async function POST(req: NextRequest) {
         }
 
         // Stamp approval record into the definition JSON
-        let definition: Record<string, unknown> = {};
-        try { definition = JSON.parse(workflow.definition) as Record<string, unknown>; } catch { definition = {}; }
-
         const now = new Date().toISOString();
-        if (approved) {
-          definition.approvalGate = {
-            approved: true,
-            approvedAt: now,
-            approvedBy: `api-key:${caller.userId}`,
-            reason: reason ?? null,
-          };
-        } else {
-          delete definition.approvalGate;
+        const approvedBy = approvalActor;
+        const definition = approved
+          ? createWorkflowApprovalDefinition(workflow.definition, workflow, {
+              approvedAt: now,
+              approvedBy,
+              reason: reason ?? null,
+            })
+          : revokeWorkflowApproval(workflow.definition);
+        if (!definition) {
+          return toolError(id, "INVALID_WORKFLOW_DEFINITION", "Workflow definition is invalid JSON and cannot be approved. Repair it before approving.", 409);
         }
 
-        await prisma.workflow.updateMany({
-          where: { id: workflowId, ...(caller.role === "platform_owner" ? {} : { userId: caller.userId }) },
+        const update = await prisma.workflow.updateMany({
+          where: {
+            id: workflowId,
+            definition: workflow.definition,
+            ...(caller.role === "platform_owner" ? {} : { userId: caller.userId }),
+          },
           data: {
-            definition: JSON.stringify(definition),
+            definition,
             status: approved ? "ready" : "draft",
           },
         });
+        if (update.count !== 1) {
+          return toolError(id, "WORKFLOW_CHANGED", "Workflow changed while approval was being recorded. Refresh and review the current definition.", 409);
+        }
 
         return NextResponse.json({
           jsonrpc: "2.0",
@@ -5025,7 +4390,7 @@ export async function POST(req: NextRequest) {
                 workflowId,
                 approved,
                 approvedAt: approved ? now : null,
-                approvedBy: approved ? `api-key:${caller.userId}` : null,
+                approvedBy: approved ? approvedBy : null,
                 reason: approved ? (reason ?? null) : null,
                 message: approved
                   ? "Approval recorded. You may now call workflow_trigger to run this workflow."
@@ -5154,14 +4519,15 @@ export async function POST(req: NextRequest) {
 
       // ── decision_history ─────────────────────────────────────────────────────
       if (toolName === "decision_history") {
-        const limit = Math.min(50, Math.max(1, Number(args.limit) || 10));
+        if (!caller) return toolError(id, "UNAUTHORIZED", "Sign in to view decision history.", 401, requestId);
+        const limit = Math.floor(Math.min(50, Math.max(1, Number(args.limit) || 10)));
         const type = typeof args.type === "string" ? args.type : undefined;
         const aligned = typeof args.aligned === "boolean" ? args.aligned : undefined;
 
         const records = await prisma.decisionRecord.findMany({
           where: {
             idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } },
-            ...(caller && caller.role !== "admin" ? { humanDecidedById: caller.userId } : {}),
+            ...decisionHistoryVisibilityFilter(caller),
             ...(type ? { type } : {}),
             ...(aligned !== undefined ? { alignedWithAi: aligned } : {}),
           },
@@ -5183,13 +4549,14 @@ export async function POST(req: NextRequest) {
         });
 
         const output = [
-          `# Decision Audit Ledger (${records.length} records)`,
+          `# Decision Records (${records.length})`,
           ...records.map((d, i) =>
             `### ${i + 1}. [${d.type}] ${d.humanDecidedAt.toISOString().split("T")[0]}\n` +
-            `- **AI Model:** ${d.aiModel} (${d.aiConfidence} confidence)\n` +
-            `- **AI Recommendation:** \`${d.aiRecommendation}\`\n` +
-            `- **Human Decision:** \`${d.humanDecision}\` (Aligned: ${d.alignedWithAi ? "Yes" : "No"})\n` +
-            (d.humanStatedReason ? `- **Override/Stated Reason:** "${d.humanStatedReason}"\n` : "") +
+            (d.aiRecommendation
+              ? `- **Caller-reported AI model:** ${d.aiModel ?? "not recorded"} (${d.aiConfidence ?? "confidence not recorded"})\n- **Caller-reported recommendation:** \`${d.aiRecommendation}\`\n`
+              : "- **AI recommendation:** none recorded; no comparison was made\n") +
+            `- **Human Decision:** \`${d.humanDecision}\` (${d.alignedWithAi === null ? "Not compared" : d.alignedWithAi ? "Aligned with reported recommendation" : "Differs from reported recommendation"})\n` +
+            (d.humanStatedReason ? `- **Stated Reason:** "${d.humanStatedReason}"\n` : "") +
             (d.outcomeDescription ? `- **Recorded Outcome:** ${d.outcomeDescription}\n` : "") +
             `- **Context:** ${d.context.slice(0, 150)}...`
           ),
@@ -5265,47 +4632,31 @@ export async function POST(req: NextRequest) {
       // ── conformance_status ───────────────────────────────────────────────────
       if (toolName === "conformance_status") {
         const { tool_name } = args as { tool_name?: string };
+        const inventoryNames = [...MCP_TOOL_NAMES, ...MCP_ADAPTERS];
+        const requestedName = typeof tool_name === "string" ? tool_name.trim() : "";
 
-        // Fetch conformance matrix from our own endpoint (same process, no network hop needed)
-        const CONFORMANCE_STATUSES: Record<string, { status: string; sideEffectClass: string; authRequirement: string; evidenceCaptured: boolean; notes?: string }> = {
-          list_skills:         { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
-          activate_skill:      { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
-          get_skill_info:      { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
-          workflow_list:       { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
-          workflow_trigger:    { status: "PARTIAL",      sideEffectClass: "execute",  authRequirement: "api_key",  evidenceCaptured: false, notes: "Evidence emission pending passport integration" },
-          workflow_run_status: { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
-          knowledge_query:     { status: "PARTIAL",      sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: true,  notes: "Model provider unavailability returns INCONCLUSIVE correctly" },
-          decision_log:        { status: "VERIFIED",     sideEffectClass: "write",    authRequirement: "api_key",  evidenceCaptured: true  },
-          audit_log:           { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "session",  evidenceCaptured: false },
-          system_health:       { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "none",     evidenceCaptured: false },
-          policy_authorize:    { status: "PARTIAL",      sideEffectClass: "write",    authRequirement: "passport", evidenceCaptured: true,  notes: "Full EdDSA signing pending key rotation hook" },
-          conformance_status:  { status: "VERIFIED",     sideEffectClass: "read",     authRequirement: "api_key",  evidenceCaptured: false },
-          github:              { status: "PARTIAL",      sideEffectClass: "write",    authRequirement: "passport", evidenceCaptured: true,  notes: "Read path verified; write requires REQUIRE_APPROVAL" },
-          "oauth-oidc-bridge": { status: "PARTIAL",      sideEffectClass: "read",     authRequirement: "passport", evidenceCaptured: true,  notes: "Phase D: OIDC delegation live; cross-tenant isolation under review" },
-        };
-
-        if (tool_name) {
-          const entry = CONFORMANCE_STATUSES[tool_name];
-          if (!entry) {
+        if (requestedName) {
+          if (!inventoryNames.includes(requestedName as (typeof inventoryNames)[number])) {
             return NextResponse.json({
               jsonrpc: "2.0",
               id,
               result: {
-                content: [{ type: "text", text: `Unknown tool: '${tool_name}'. Check /api/conformance/matrix for the full list.` }],
+                content: [{ type: "text", text: `Unknown tool: '${requestedName}'. Check /api/conformance/matrix for the registered inventory.` }],
               },
             });
           }
           const lines = [
-            `## Conformance: ${tool_name}`,
+            `## Conformance: ${requestedName}`,
             "",
-            `**Status:** ${entry.status}`,
-            `**Side-Effect Class:** ${entry.sideEffectClass}`,
-            `**Auth Requirement:** ${entry.authRequirement}`,
-            `**Evidence Captured:** ${entry.evidenceCaptured ? "Yes" : "No"}`,
-            ...(entry.notes ? [`**Notes:** ${entry.notes}`] : []),
+            "**Status:** UNVERIFIED",
+            `**Registered:** Yes — ${MCP_TOOL_NAMES.includes(requestedName as (typeof MCP_TOOL_NAMES)[number]) ? "MCP tool" : "adapter"}`,
+            `**Description:** ${MCP_TOOL_DESCRIPTIONS[requestedName as keyof typeof MCP_TOOL_DESCRIPTIONS] ?? "Adapter conformance evidence is not recorded."}`,
+            "**Side-effect class:** Not independently recorded in the conformance evidence.",
+            "**Authentication requirement:** Not independently recorded in the conformance evidence.",
+            "**Evidence:** No passing run-specific conformance result is recorded. Registration and the presence of unit tests do not qualify as conformance evidence.",
             "",
             `Full matrix: GET /api/conformance/matrix`,
-            `Badge embed: GET /api/conformance/badge/${tool_name}`,
+            `Badge embed: GET /api/conformance/badge/${requestedName}`,
           ];
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -5314,22 +4665,20 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        // Full summary
-        const entries = Object.entries(CONFORMANCE_STATUSES);
-        const verified = entries.filter(([, v]) => v.status === "VERIFIED").length;
-        const partial = entries.filter(([, v]) => v.status === "PARTIAL").length;
-        const unavailable = entries.filter(([, v]) => v.status === "UNAVAILABLE").length;
+        const names = inventoryNames;
         const lines = [
           "## SkillOS Conformance Matrix Summary",
           "",
-          `**Total Tools/Adapters:** ${entries.length}`,
-          `**VERIFIED:** ${verified}`,
-          `**PARTIAL:** ${partial}`,
-          `**UNAVAILABLE:** ${unavailable}`,
+          `**Registered tools/adapters:** ${names.length}`,
+          "**VERIFIED:** 0",
+          "**PARTIAL:** 0",
+          "**UNAVAILABLE:** 0",
+          `**UNVERIFIED:** ${names.length}`,
+          "Registration does not count as passing conformance evidence. No passing run-specific conformance result is currently recorded.",
           "",
           "| Tool | Status | Side-Effects | Auth |",
           "|------|--------|--------------|------|",
-          ...entries.map(([name, v]) => `| ${name} | ${v.status} | ${v.sideEffectClass} | ${v.authRequirement} |`),
+          ...names.map((name) => `| ${name} | UNVERIFIED | UNVERIFIED | UNVERIFIED |`),
           "",
           "Full machine-readable matrix: GET /api/conformance/matrix",
         ];

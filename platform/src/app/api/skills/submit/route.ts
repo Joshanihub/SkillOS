@@ -15,74 +15,21 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import matter from "gray-matter";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { validateApiKey } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { inspectExternalSkillForAdmission } from "@/lib/security/external-skill-admission";
+import { validateExternalSdsMarkdown } from "@/lib/sds-submission-validation";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
 
 const submissionBodySchema = z.object({
   content: z.string().min(100, "Skill content must be at least 100 characters").max(200_000, "Skill content exceeds 200KB limit"),
-  skillName: z.string().trim().regex(/^[a-z][a-z0-9_]{1,62}$/, "Invalid skillName format").optional(),
+  skillName: z.string().trim().regex(/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$/, "Invalid skillName format").optional(),
   displayName: z.string().trim().min(2).max(160).optional(),
   prUrl: z.string().url().optional(),
 });
-
-// ─── SDS Component Regex Patterns ─────────────────────────────────────────────
-
-const SDS_COMPONENT_HEADERS: Record<string, { label: string; pattern: RegExp }> = {
-  identity: {
-    label: "Component 2: Professional Identity",
-    pattern: /^##\s+Component\s+2|^##\s+.*Identity/im,
-  },
-  knowledge_taxonomy: {
-    label: "Component 3: Knowledge Taxonomy",
-    pattern: /^##\s+Component\s+3|^##\s+.*Knowledge\s+Taxonomy/im,
-  },
-  capability_boundaries: {
-    label: "Component 4: Capability Boundaries",
-    pattern: /^##\s+Component\s+4|^##\s+.*Capability\s+Bound/im,
-  },
-  decision_engine: {
-    label: "Component 5: Decision Engine",
-    pattern: /^##\s+Component\s+5|^##\s+.*Decision\s+Engine/im,
-  },
-  constraint_matrix: {
-    label: "Component 6: Constraint Matrix",
-    pattern: /^##\s+Component\s+6|^##\s+.*Constraint\s+Matrix/im,
-  },
-  failure_mode_library: {
-    label: "Component 7: Failure Mode Library",
-    pattern: /^##\s+Component\s+7|^##\s+.*Failure\s+Mode/im,
-  },
-  quality_gates: {
-    label: "Component 8: Quality Gates",
-    pattern: /^##\s+Component\s+8|^##\s+.*Quality\s+Gate/im,
-  },
-  output_templates: {
-    label: "Component 9: Output Templates",
-    pattern: /^##\s+Component\s+9|^##\s+.*Output\s+Template/im,
-  },
-  ethical_constraints: {
-    label: "Component 10: Ethical Constraints",
-    pattern: /^##\s+Component\s+10|^##\s+.*Ethical\s+Constraint/im,
-  },
-  safety_layer: {
-    label: "Component 11: Safety Layer",
-    pattern: /^##\s+Component\s+11|^##\s+.*Safety\s+Layer/im,
-  },
-  collaboration_contract: {
-    label: "Component 12: Collaboration Contract",
-    pattern: /^##\s+Component\s+12|^##\s+.*Collaboration\s+Contract/im,
-  },
-  validation_record: {
-    label: "Component 13: Validation Record",
-    pattern: /^##\s+Component\s+13|^##\s+.*Validation\s+Record/im,
-  },
-};
 
 function asStringList(candidate: unknown): string[] {
   if (!Array.isArray(candidate)) return [];
@@ -116,70 +63,42 @@ export async function POST(req: NextRequest) {
 
     const { content: rawMarkdown, skillName: overrideName, displayName: overrideDisplay, prUrl } = parseResult.data;
 
-    // ── 2. Parse Markdown & Frontmatter
-    let frontmatterData: Record<string, unknown> = {};
-    let markdownBody = rawMarkdown;
+    // ── 2. Parse metadata and validate the canonical 13-component structure.
+    const sdsValidation = validateExternalSdsMarkdown(rawMarkdown);
+    const frontmatterData = sdsValidation.frontmatter;
+    const metadata = sdsValidation.metadata;
+    if (!metadata || sdsValidation.error) {
+      return NextResponse.json({
+        error: "Skill frontmatter must parse and include valid skill_name, display_name, version, tier, and domain fields.",
+        code: "INVALID_FRONTMATTER",
+        validationReport: sdsValidation.report,
+      }, { status: 422 });
+    }
 
-    try {
-      const parsed = matter(rawMarkdown);
-      frontmatterData = parsed.data || {};
-      markdownBody = parsed.content || rawMarkdown;
-    } catch (err) {
+    const skillName = metadata.skillName;
+    const displayName = (overrideDisplay || metadata.displayName).trim();
+    const version = metadata.version;
+    const tier = metadata.tier;
+    const domain = metadata.domain;
+    if (overrideName && overrideName.trim() !== skillName) {
+      return NextResponse.json({
+        error: "skillName must match the skill_name declared in the artifact frontmatter.",
+        code: "SKILL_NAME_MISMATCH",
+      }, { status: 422 });
+    }
+    if (overrideDisplay && overrideDisplay.trim() !== metadata.displayName) {
+      return NextResponse.json({
+        error: "displayName must match the display_name declared in the artifact frontmatter.",
+        code: "DISPLAY_NAME_MISMATCH",
+      }, { status: 422 });
+    }
+
+    if (!sdsValidation.report.valid) {
       return NextResponse.json(
         {
-          error: "Failed to parse YAML frontmatter in skill markdown.",
-          code: "INVALID_FRONTMATTER",
-          details: String(err),
-        },
-        { status: 422 }
-      );
-    }
-
-    const skillName = (overrideName || (frontmatterData.skill_name as string) || "").trim().toLowerCase();
-    const displayName = (overrideDisplay || (frontmatterData.display_name as string) || skillName).trim();
-    const version = String(frontmatterData.version || "1.0.0").trim();
-    const tier = parseInt(String(frontmatterData.tier ?? "1"), 10);
-    const domain = String(frontmatterData.domain || "General").trim();
-
-    if (!skillName || !/^[a-z][a-z0-9_]{1,62}$/.test(skillName)) {
-      return NextResponse.json(
-        {
-          error: "Frontmatter must include a valid 'skill_name' (lowercase letters, numbers, underscores).",
-          code: "INVALID_SKILL_NAME",
-        },
-        { status: 422 }
-      );
-    }
-    if (!Number.isInteger(tier) || tier < 0 || tier > 4) {
-      return NextResponse.json(
-        { error: "Frontmatter tier must be an integer from 0 through 4.", code: "INVALID_TIER" },
-        { status: 422 },
-      );
-    }
-
-    // ── 3. SDS v1.1 Structural Validation (13 Components Gate)
-    const missingComponents: string[] = [];
-    const componentsFound: string[] = ["Component 1: Frontmatter & Metadata"];
-
-    for (const [key, comp] of Object.entries(SDS_COMPONENT_HEADERS)) {
-      if (comp.pattern.test(rawMarkdown)) {
-        componentsFound.push(comp.label);
-      } else {
-        missingComponents.push(comp.label);
-      }
-    }
-
-    if (missingComponents.length > 0) {
-      return NextResponse.json(
-        {
-          error: "Skill submission rejected: Missing mandatory SDS v1.1 components.",
+          error: "Skill submission rejected: all 13 SDS components must be present once and contain non-placeholder substance.",
           code: "SDS_NON_COMPLIANT",
-          validationReport: {
-            valid: false,
-            componentsVerified: componentsFound.length,
-            missingComponents,
-            componentsFound,
-          },
+          validationReport: sdsValidation.report,
         },
         { status: 422 }
       );
@@ -247,7 +166,7 @@ export async function POST(req: NextRequest) {
         type: contributionType,
         status: "pending",
         prUrl: prUrl || null,
-        description: `External submission: ${displayName} (v${version}, Tier ${tier}, ${domain}). Structural SDS check passed. Human review required before any publication or execution.`,
+        description: `External submission: ${displayName} (v${version}, Tier ${tier}, ${domain}). Required metadata and component presence/substance checks passed; semantic SDS quality and security review remain pending.`,
         sourceContent: rawMarkdown,
         artifactSha256: admissionReport.artifactSha256,
         securityReport: JSON.stringify(admissionReport),
@@ -272,11 +191,9 @@ export async function POST(req: NextRequest) {
           digestType: "sha256",
         },
         validationReport: {
-          valid: true,
-          componentsVerified: 13,
-          missingComponents: [],
-          componentsFound,
-          warnings: [],
+          ...sdsValidation.report,
+          validationLevel: "required_metadata_and_non_placeholder_component_presence",
+          semanticQualityReviewed: false,
         },
         securityReport: {
           clean: admissionReport.staticFindings.length === 0,

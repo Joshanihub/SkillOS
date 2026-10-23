@@ -8,7 +8,7 @@ import { BookOpen, ChatCircle, Bug, Envelope } from '@phosphor-icons/react/dist/
 
 export const metadata = {
   title: "API Documentation | SkillOS Labs Inc",
-  description: "Complete API reference for SkillOS Platform - skills, workflows, MCP runtime, and more",
+  description: "API overview with route-specific authentication notes, examples, and a partial OpenAPI specification.",
 };
 
 export default function ApiDocsPage() {
@@ -18,7 +18,7 @@ export default function ApiDocsPage() {
         <header className="mb-8">
           <h1 className="text-4xl font-bold mb-2">SkillOS Platform API</h1>
           <p className="text-lg text-gray-600 dark:text-gray-300">
-            Complete API reference with interactive documentation
+            Route-specific API guidance. Authentication and supported operations vary by endpoint.
           </p>
         </header>
 
@@ -29,17 +29,20 @@ export default function ApiDocsPage() {
             <div>
               <h3 className="text-xl font-medium mb-2">Authentication</h3>
               <p className="text-gray-700 dark:text-gray-300 mb-2">
-                The SkillOS API uses Bearer token authentication. Generate your API key at:
+                Authentication is route-specific. Generate an API key for routes that accept bearer keys, such as the skills catalog and MCP gateway:
               </p>
               <code className="block bg-gray-100 dark:bg-gray-900 p-3 rounded">
-                https://founderskillos.xyz/dashboard/keys
+                https://founderskillos.xyz/dashboard/api-keys
               </code>
               <p className="text-gray-700 dark:text-gray-300 mt-2">
-                Include your API key in the Authorization header:
+                Include a key only on a route that documents bearer API-key support:
               </p>
               <code className="block bg-gray-100 dark:bg-gray-900 p-3 rounded">
                 Authorization: Bearer sk-os_YOUR_KEY_HERE
               </code>
+              <p className="text-gray-700 dark:text-gray-300 mt-2">
+                The current workflow REST routes require an authenticated SkillOS session and do not accept API keys. Do not assume one credential authorizes every endpoint.
+              </p>
             </div>
 
             <div>
@@ -52,20 +55,17 @@ export default function ApiDocsPage() {
             <div>
               <h3 className="text-xl font-medium mb-2">API Versions</h3>
               <ul className="list-disc list-inside text-gray-700 dark:text-gray-300">
-                <li>Platform: v6.0.0</li>
-                <li>MCP Protocol: JSON-RPC 2.0</li>
+                <li>OpenAPI metadata: v6.0.0; the published specification currently lists seven operations</li>
+                <li>MCP: JSON-RPC 2.0 over stateless Streamable HTTP at <code>/api/mcp</code></li>
                 <li>Skill Definition Standard (SDS): v1.1</li>
               </ul>
             </div>
 
             <div>
               <h3 className="text-xl font-medium mb-2">Rate Limits</h3>
-              <ul className="list-disc list-inside text-gray-700 dark:text-gray-300">
-                <li>Free Plan: 10 ordinary skills/day</li>
-                <li>Pro Plan: 100 ordinary + 10 premium skills/day</li>
-                <li>Team Plan: 500 ordinary + 50 premium skills/day</li>
-                <li>Enterprise: Custom limits</li>
-              </ul>
+              <p className="text-gray-700 dark:text-gray-300">
+                The proxy applies best-effort process-local limits of 60 requests/minute for API routes and 30/minute for authentication routes, keyed by client IP. These are not globally coordinated across a scaled deployment. Separate default daily skill quotas are Free 50 ordinary/0 premium, Pro 500/50, Team 2,000/200, and Enterprise unlimited; database rate-limit policies can override these defaults. The active production policy was not read here.
+              </p>
             </div>
           </div>
         </div>
@@ -105,16 +105,17 @@ export default function ApiDocsPage() {
             <div>
               <h3 className="text-lg font-medium mb-2">Create Workflow</h3>
               <pre className="bg-gray-100 dark:bg-gray-900 p-4 rounded overflow-x-auto">
-                {`curl -X POST https://founderskillos.xyz/api/workflows \\
+                {`# Requires an authenticated SkillOS session cookie; API keys are not accepted here.
+curl -X POST https://founderskillos.xyz/api/workflows \\
   -H "Content-Type: application/json" \\
-  -H "Authorization: Bearer sk-os_YOUR_KEY_HERE" \\
+  -H "Cookie: __Secure-authjs.session-token=<session-cookie-value>" \\
   -d '{
     "name": "API Development Workflow",
     "triggerType": "manual",
-    "definition": {
-      "skills": ["software_architect", "security_specialist"],
-      "context": "Build a REST API with authentication"
-    }
+    "skillName": "software_architect",
+    "steps": ["software_architect", "security_specialist"],
+    "outcome": "Build a REST API with authentication",
+    "requiresApproval": true
   }'`}
               </pre>
             </div>
@@ -122,9 +123,9 @@ export default function ApiDocsPage() {
         </div>
 
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
-          <h2 className="text-2xl font-semibold mb-4">Interactive Documentation</h2>
+          <h2 className="text-2xl font-semibold mb-4">Partial OpenAPI Specification</h2>
           <p className="text-gray-700 dark:text-gray-300 mb-4">
-            Download the OpenAPI specification to use with your favorite API client:
+            The published OpenAPI JSON currently describes seven operations. This page is a static guide, not an interactive request runner; the specification is also partial.
           </p>
 
           <div className="flex gap-4">
@@ -147,7 +148,7 @@ export default function ApiDocsPage() {
 
           <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900/20 rounded">
             <p className="text-sm text-blue-800 dark:text-blue-200">
-              <strong>Tip:</strong> Import the OpenAPI specification into tools like Postman, Insomnia, or Bruno for a complete interactive API testing experience.
+              <strong>Tip:</strong> Import the specification into Postman, Insomnia, or Bruno to explore the operations it declares. Verify authentication and any endpoint not listed here against the route-specific docs and implementation.
             </p>
           </div>
         </div>

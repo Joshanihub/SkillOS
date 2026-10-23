@@ -3,7 +3,7 @@ import { SettingsClient } from "./SettingsClient";
 
 export const metadata: Metadata = {
   title: "Settings — Dashboard — SkillOS Labs Inc",
-  description: "Configure runtime model routing, deterministic governance, and operational notifications.",
+  description: "Set account-scoped model provider and response style preferences.",
 };
 
 export default function DashboardSettingsPage() {

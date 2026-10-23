@@ -13,6 +13,7 @@ export interface SkillMetadata {
   domain: string;
   subdomain: string;
   tier: 0 | 1 | 2 | 3 | 4;
+  access_level: "ordinary" | "premium" | "enterprise_only" | "invalid";
   license: string;
   created: string;
   last_reviewed: string;
@@ -36,6 +37,7 @@ export interface ParsedSkill {
 
   // Detected SDS component presence (true = section header found)
   components: {
+    metadata: boolean;            // Component 1
     identity: boolean;           // Component 2
     knowledge_taxonomy: boolean; // Component 3
     capability_boundaries: boolean; // Component 4

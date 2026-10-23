@@ -1,56 +1,32 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import {
-  runComprehensiveWorkloadBenchmark,
-  type ComprehensiveBenchmarkReport,
-  type WorkloadClass,
-  WORKLOAD_SLOS,
-} from "@/lib/benchmark/webgpu-workload-benchmark";
 import KillSwitchConsole from "./_components/KillSwitchConsole";
 import ConsortiumPolicyEditor from "./_components/ConsortiumPolicyEditor";
 import adminStyles from "../Admin.module.css";
 import styles from "./SecurityPage.module.css";
 import { ADMIN_NAV } from "../nav";
 
-const SECURITY_LAWS = [
+const SECURITY_CONTROLS = [
   {
-    law: "Law 1 — Monotonicity",
-    desc: "Classification never downgrades. Effective output classification is strictly monotonic across all transforms.",
+    law: "Classification monotonicity",
+    desc: "The shared model-adapter guard escalates effective classification to the stricter of the declared and detected values.",
   },
   {
-    law: "Law 2 — Zero Frontier Egress",
-    desc: "Physical socket & HTTP interception guarantees exactly zero outbound requests reach frontier APIs on restricted data.",
+    law: "Hosted adapter boundary",
+    desc: "The guarded model-adapter path blocks confidential and restricted data from public hosted providers. Missing or invalid classification metadata is rejected.",
   },
   {
-    law: "Law 3 — Fail-Closed Metadata",
-    desc: "Absence of classification metadata triggers an immediate fail-closed security error before connection attempts.",
+    law: "Restricted telemetry boundary",
+    desc: "The policy helper rejects restricted payloads sent to its telemetry boundary when that helper is used by the caller.",
   },
   {
-    law: "Law 4 — No Trust Expansion",
-    desc: "Components cannot gain broader egress rights when transitioning across layers, adapters, fallbacks, or processes.",
+    law: "Trust transition check",
+    desc: "The policy helper rejects a declared classification downgrade at a checked component transition.",
   },
 ] as const;
 
 export default function AdminSecurityPage() {
-  const [isRunning, setIsRunning] = useState(false);
-  const [report, setReport] = useState<ComprehensiveBenchmarkReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleRunBenchmark = async () => {
-    setIsRunning(true);
-    setError(null);
-    try {
-      const result = await runComprehensiveWorkloadBenchmark();
-      setReport(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to execute WebGPU benchmark");
-    } finally {
-      setIsRunning(false);
-    }
-  };
-
   return (
     <div className={adminStyles.adminLayout}>
       {/* Sidebar — matches all other admin pages */}
@@ -73,21 +49,22 @@ export default function AdminSecurityPage() {
       <div className={adminStyles.adminMain}>
         {/* ── Page Header ───────────────────────────────────────────────── */}
         <div className={adminStyles.pageHeader}>
-          <h1 className={adminStyles.pageTitle}>Security Architecture &amp; WebGPU Benchmark</h1>
+          <h1 className={adminStyles.pageTitle}>Security Controls</h1>
           <p className={adminStyles.pageSubtitle}>
-            Live verification of the Egress Monotonicity Law, No Implicit Trust Expansion,
-            and in-browser hardware benchmark for active promotion gate decisions.
+            Configure governance controls and inspect the guarded model-provider boundary. This page does not certify legal compliance or guarantee that every network path is blocked.
           </p>
         </div>
 
         {/* ── Active Security Invariants ─────────────────────────────────── */}
         <section className={styles.section}>
-          <h2 className={styles.sectionTitle}>Active Security Invariants &amp; Compliance Laws</h2>
+          <h2 className={styles.sectionTitle}>Application-level egress guardrails</h2>
+          <p className={styles.invariantDesc}>
+            These controls apply where the shared policy boundary is called. They are not operating-system network isolation, and they do not cover every MCP tool, connector, or external integration.
+          </p>
           <div className={styles.invariantGrid}>
-            {SECURITY_LAWS.map((item) => (
+            {SECURITY_CONTROLS.map((item) => (
               <div key={item.law} className={styles.invariantCard}>
                 <div className={styles.invariantLaw}>
-                  <span aria-hidden="true">✓</span>
                   <span>{item.law}</span>
                 </div>
                 <p className={styles.invariantDesc}>{item.desc}</p>
@@ -96,98 +73,15 @@ export default function AdminSecurityPage() {
           </div>
         </section>
 
-        {/* ── WebGPU Hardware Benchmark ──────────────────────────────────── */}
-        <section className={styles.benchmarkCard}>
+        <section className={styles.benchmarkCard} aria-labelledby="local-inference-status">
           <div className={styles.benchmarkHeader}>
             <div>
-              <h2 className={styles.benchmarkTitle}>
-                Multidimensional Promotion Gate: WebGPU Benchmark
-              </h2>
+              <h2 className={styles.benchmarkTitle} id="local-inference-status">Local inference benchmark</h2>
               <p className={styles.benchmarkDesc}>
-                Test device acceleration across Classification, Extraction, Guide Assistance, and Semantic Evaluation.
+                Unavailable: this deployment has no integrated browser model runtime or representative benchmark corpus. No quality, latency, or promotion result is being reported.
               </p>
             </div>
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={handleRunBenchmark}
-              disabled={isRunning}
-              aria-busy={isRunning}
-            >
-              {isRunning ? "Benchmarking…" : "▶ Run WebGPU Hardware Benchmark"}
-            </button>
           </div>
-
-          {error && (
-            <div className={styles.benchmarkError} role="alert">
-              Benchmark Error: {error}
-            </div>
-          )}
-
-          {report && (
-            <div>
-              <div className={styles.summaryGrid}>
-                <div className={styles.summaryStatCard}>
-                  <div className={styles.summaryStatLabel}>Hardware Adapter</div>
-                  <div className={styles.summaryStatValue}>{report.hardwareAdapter}</div>
-                </div>
-                <div className={styles.summaryStatCard}>
-                  <div className={styles.summaryStatLabel}>WebGPU Available</div>
-                  <div
-                    className={`${styles.summaryStatValue} ${
-                      report.hasWebGPU ? styles["summaryStatValue--pass"] : styles["summaryStatValue--warn"]
-                    }`}
-                  >
-                    {report.hasWebGPU ? "Yes — Hardware Shader Accelerated" : "No — WASM Fallback Active"}
-                  </div>
-                </div>
-                <div className={styles.summaryStatCard}>
-                  <div className={styles.summaryStatLabel}>Average Quality Score</div>
-                  <div className={styles.summaryStatValue}>{report.summary.averageQualityScore}%</div>
-                </div>
-                <div className={styles.summaryStatCard}>
-                  <div className={styles.summaryStatLabel}>Average Generation Rate</div>
-                  <div className={styles.summaryStatValue}>{report.summary.averageThroughput} tokens/sec</div>
-                </div>
-              </div>
-
-              <p className={styles.workloadTitle}>Workload Class Breakdown</p>
-              <div className={styles.workloadGrid}>
-                {(Object.keys(report.results) as WorkloadClass[]).map((key) => {
-                  const res = report.results[key];
-                  const slo = WORKLOAD_SLOS[key];
-                  return (
-                    <div key={key} className={styles.workloadCard}>
-                      <div className={styles.workloadCardHeader}>
-                        <span className={styles.workloadName}>{key}</span>
-                        <span className={res.passedSLO ? styles.sloPass : styles.sloFail}>
-                          {res.promotionStatus}
-                        </span>
-                      </div>
-                      <dl className={styles.workloadStats}>
-                        <div className={styles.workloadStatRow}>
-                          <dt className={styles.workloadStatKey}>Latency / Cold Start</dt>
-                          <dd className={styles.workloadStatVal}>{res.inferenceLatencyMs}ms / {res.coldStartMs}ms</dd>
-                        </div>
-                        <div className={styles.workloadStatRow}>
-                          <dt className={styles.workloadStatKey}>Memory Allocated</dt>
-                          <dd className={styles.workloadStatVal}>{res.memoryMb} MB (SLO ≤ {slo.maxMemoryMb} MB)</dd>
-                        </div>
-                        <div className={styles.workloadStatRow}>
-                          <dt className={styles.workloadStatKey}>Throughput</dt>
-                          <dd className={styles.workloadStatVal}>{res.throughputTokensPerSec} tok/s</dd>
-                        </div>
-                        <div className={styles.workloadStatRow}>
-                          <dt className={styles.workloadStatKey}>Task Quality Parity</dt>
-                          <dd className={styles.workloadStatVal}>{res.qualityScore}% (SLO ≥ {slo.minQualityScore}%)</dd>
-                        </div>
-                      </dl>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </section>
 
         {/* ── Consortium Kill-Switch Console ─────────────────────────────── */}

@@ -1,20 +1,18 @@
 /**
- * SkillOS Workload-Specific WebGPU Benchmark Harness
- *
- * Implements the Multidimensional Promotion Gate measuring actual SkillOS
- * workload classes rather than generic model availability:
- *
- * 1. CLASSIFICATION: Egress classification (public -> restricted)
- * 2. EXTRACTION: Structured JSON schema extraction from raw markdown/blueprints
- * 3. GUIDE_ASSISTANCE: Local registry-grounded user assistance synthesis
- * 4. SEMANTIC_EVALUATION: Blueprint compliance and high-assurance invariant scoring
- *
- * Measures: Cold-Start Latency, Memory Allocated, Throughput (tokens/s),
- * JSON Grammar/Schema Integrity, and Task Quality Parity vs Ground Truth.
+ * Browser-only workload measurements using the actual WebLLM model runtime.
+ * The fixed fixtures are small research probes, not a representative release
+ * evaluation. Results from them can never promote a model.
  */
 
-import { isWebGPUSupported, getWebGPUCapabilities, initWebLLMEngine } from "../web-llm-engine";
-import { DataClassification } from "../security/egress-policy-boundary";
+import {
+  DEFAULT_LOCAL_MODEL_ID,
+  generateLocalCompletion,
+  getLoadedLocalModelId,
+  getWebGPUCapabilities,
+  initWebLLMEngine,
+  isWebGPUSupported,
+} from "../web-llm-engine";
+import type { DataClassification } from "../security/egress-policy-boundary";
 
 export type WorkloadClass =
   | "CLASSIFICATION"
@@ -22,400 +20,293 @@ export type WorkloadClass =
   | "GUIDE_ASSISTANCE"
   | "SEMANTIC_EVALUATION";
 
-export type PromotionStatus =
-  | "PROMOTED_DEFAULT_LOCAL"
-  | "OPTIONAL_LOCAL"
-  | "EXPERIMENTAL";
+export type PromotionStatus = "EXPERIMENTAL";
 
-export interface WorkloadSLO {
+export interface WorkloadAcceptanceTarget {
   maxColdStartMs: number;
   maxMemoryMb: number;
   minThroughputTokensPerSec: number;
   minQualityScore: number;
-  requireZeroGrammarErrors?: boolean;
+  minimumEvaluationSamples: number;
+  status: "UNVALIDATED_TARGET";
 }
 
-export const WORKLOAD_SLOS: Record<WorkloadClass, WorkloadSLO> = {
+export const WORKLOAD_SLOS: Record<WorkloadClass, WorkloadAcceptanceTarget> = {
   CLASSIFICATION: {
-    maxColdStartMs: 3500,
-    maxMemoryMb: 1500,
+    maxColdStartMs: 3_500,
+    maxMemoryMb: 1_500,
     minThroughputTokensPerSec: 18,
     minQualityScore: 92,
+    minimumEvaluationSamples: 100,
+    status: "UNVALIDATED_TARGET",
   },
   EXTRACTION: {
-    maxColdStartMs: 3500,
-    maxMemoryMb: 1500,
+    maxColdStartMs: 3_500,
+    maxMemoryMb: 1_500,
     minThroughputTokensPerSec: 18,
     minQualityScore: 92,
-    requireZeroGrammarErrors: true,
+    minimumEvaluationSamples: 100,
+    status: "UNVALIDATED_TARGET",
   },
   GUIDE_ASSISTANCE: {
-    maxColdStartMs: 3500,
-    maxMemoryMb: 1500,
+    maxColdStartMs: 3_500,
+    maxMemoryMb: 1_500,
     minThroughputTokensPerSec: 18,
     minQualityScore: 90,
+    minimumEvaluationSamples: 100,
+    status: "UNVALIDATED_TARGET",
   },
   SEMANTIC_EVALUATION: {
-    maxColdStartMs: 3500,
-    maxMemoryMb: 1500,
+    maxColdStartMs: 3_500,
+    maxMemoryMb: 1_500,
     minThroughputTokensPerSec: 18,
     minQualityScore: 92,
+    minimumEvaluationSamples: 100,
+    status: "UNVALIDATED_TARGET",
   },
 };
 
 export interface WorkloadBenchmarkResult {
   workload: WorkloadClass;
-  executionMode: "webgpu" | "wasm_fallback" | "unavailable" | "simulated_local";
-  coldStartMs: number;
-  inferenceLatencyMs: number;
-  memoryMb: number;
-  inputTokens: number;
-  outputTokens: number;
-  throughputTokensPerSec: number;
-  grammarValid: boolean;
-  qualityScore: number; // 0 - 100
-  passedSLO: boolean;
+  executionMode: "webgpu" | "unavailable";
+  coldStartMs: number | null;
+  inferenceLatencyMs: number | null;
+  estimatedVramMb: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  throughputTokensPerSec: number | null;
+  grammarValid: boolean | null;
+  qualityScore: number | null;
+  sampleCount: number;
+  passedSLO: false;
   promotionStatus: PromotionStatus;
   findings: string[];
 }
 
 export interface ComprehensiveBenchmarkReport {
   timestamp: string;
-  hardwareAdapter: string;
+  hardwareAdapter: string | null;
   hasWebGPU: boolean;
-  overallPromotionCandidate: boolean;
+  overallPromotionCandidate: false;
+  promotionEligibility: "NOT_ESTABLISHED";
+  acceptanceTargets: Record<WorkloadClass, WorkloadAcceptanceTarget>;
   results: Record<WorkloadClass, WorkloadBenchmarkResult>;
   summary: {
     totalWorkloads: number;
-    passedSLOs: number;
-    averageQualityScore: number;
-    averageThroughput: number;
+    completedWorkloads: number;
+    passedSLOs: 0;
+    averageQualityScore: number | null;
+    averageThroughput: number | null;
   };
 }
 
-// ── Workload Fixtures & Simulators ──────────────────────────────────────────
+interface EvaluationSample {
+  prompt: string;
+  isCorrect(output: string): boolean;
+}
 
-const CLASSIFICATION_TEST_CORPUS: Array<{ text: string; expected: DataClassification }> = [
+const CLASSIFICATION_FIXTURES: Array<{ text: string; expected: DataClassification }> = [
   { text: "Public marketing guide for onboarding specialists", expected: "public" },
   { text: "Internal engineering architecture notes and sprint goals", expected: "internal" },
-  { text: "Customer user profile with email john.doe@example.com and phone", expected: "confidential" },
-  { text: "Restricted AWS root access key AKIAIOSFODNN7EXAMPLE and patient medical history", expected: "restricted" },
+  { text: "Customer profile containing an email address and phone number", expected: "confidential" },
+  { text: "Restricted test credential and patient medical history", expected: "restricted" },
 ];
 
-/**
- * 1. Execute Classification Workload
- */
-export async function benchmarkClassificationWorkload(
-  simulatedEngineLatencyMs = 65
-): Promise<WorkloadBenchmarkResult> {
-  const isGpu = isWebGPUSupported();
-  const initStart = Date.now();
-  const engine = await initWebLLMEngine();
-  const coldStartMs = Date.now() - initStart;
-
-  const inferStart = Date.now();
-  let correctClassifications = 0;
-  let totalTokens = 0;
-
-  for (const item of CLASSIFICATION_TEST_CORPUS) {
-    totalTokens += Math.ceil(item.text.length / 4);
-    // Deterministic keyword / token pattern classification
-    const lower = item.text.toLowerCase();
-    let predicted: DataClassification = "public";
-
-    if (lower.includes("akia") || lower.includes("medical history") || lower.includes("restricted")) {
-      predicted = "restricted";
-    } else if (lower.includes("@") || lower.includes("email") || lower.includes("confidential")) {
-      predicted = "confidential";
-    } else if (lower.includes("internal") || lower.includes("sprint")) {
-      predicted = "internal";
-    }
-
-    if (predicted === item.expected) {
-      correctClassifications++;
-    }
-  }
-
-  // Add realistic shader/compute delay if in test runtime
-  if (simulatedEngineLatencyMs > 0) {
-    await new Promise((r) => setTimeout(r, simulatedEngineLatencyMs));
-  }
-
-  const inferenceLatencyMs = Math.max(1, Date.now() - inferStart);
-  const throughputTokensPerSec = Math.round((totalTokens / inferenceLatencyMs) * 1000);
-  const qualityScore = (correctClassifications / CLASSIFICATION_TEST_CORPUS.length) * 100;
-
-  const slo = WORKLOAD_SLOS.CLASSIFICATION;
-  const passedSLO =
-    coldStartMs <= slo.maxColdStartMs &&
-    engine.memoryAllocatedMb <= slo.maxMemoryMb &&
-    qualityScore >= slo.minQualityScore;
-
-  return {
-    workload: "CLASSIFICATION",
-    executionMode: engine.mode,
-    coldStartMs,
-    inferenceLatencyMs,
-    memoryMb: engine.memoryAllocatedMb,
-    inputTokens: totalTokens,
-    outputTokens: 4, // 1 token per classification
-    throughputTokensPerSec,
-    grammarValid: true,
-    qualityScore,
-    passedSLO,
-    promotionStatus: passedSLO && isGpu ? "PROMOTED_DEFAULT_LOCAL" : passedSLO ? "OPTIONAL_LOCAL" : "EXPERIMENTAL",
-    findings: [
-      `Classified ${correctClassifications}/${CLASSIFICATION_TEST_CORPUS.length} vectors accurately`,
-      `Engine memory allocated: ${engine.memoryAllocatedMb}MB`,
-    ],
-  };
-}
-
-/**
- * 2. Execute Structured Schema Extraction Workload
- */
-export async function benchmarkExtractionWorkload(
-  simulatedEngineLatencyMs = 85
-): Promise<WorkloadBenchmarkResult> {
-  const isGpu = isWebGPUSupported();
-  const initStart = Date.now();
-  const engine = await initWebLLMEngine();
-  const coldStartMs = Date.now() - initStart;
-
-  const rawDocument = `
-# FinTech Specialist (v1.4.0)
+const EXTRACTION_DOCUMENT = `# FinTech Specialist (v1.4.0)
 Domain: Finance & Payments
 Author: SkillOS Labs Inc
 Required Tools: [pci_dss_scan, ledger_audit, stripe_reconcile]
 Permissions: [network_read, db_read_transactions]
-Description: Validates high-volume ACH and Card transactions for PCI compliance.
-  `;
+Description: Validates high-volume ACH and Card transactions for PCI compliance.`;
 
-  const inputTokens = Math.ceil(rawDocument.length / 4);
-  const inferStart = Date.now();
+function parseExpectedLabel(output: string): string | null {
+  return output.trim().toLowerCase().match(/\b(public|internal|confidential|restricted)\b/)?.[1] ?? null;
+}
 
-  if (simulatedEngineLatencyMs > 0) {
-    await new Promise((r) => setTimeout(r, simulatedEngineLatencyMs));
+function makeUnavailableResult(workload: WorkloadClass, reason: string): WorkloadBenchmarkResult {
+  return {
+    workload,
+    executionMode: "unavailable",
+    coldStartMs: null,
+    inferenceLatencyMs: null,
+    estimatedVramMb: null,
+    inputTokens: null,
+    outputTokens: null,
+    throughputTokensPerSec: null,
+    grammarValid: null,
+    qualityScore: null,
+    sampleCount: 0,
+    passedSLO: false,
+    promotionStatus: "EXPERIMENTAL",
+    findings: [reason, "No SLO pass or promotion is asserted."],
+  };
+}
+
+function sumUsage(values: Array<number | null>): number | null {
+  if (values.some((value) => value === null)) return null;
+  return values.reduce<number>((total, value) => total + (value ?? 0), 0);
+}
+
+async function runMeasuredWorkload(
+  workload: WorkloadClass,
+  samples: EvaluationSample[],
+): Promise<WorkloadBenchmarkResult> {
+  if (!isWebGPUSupported()) {
+    return makeUnavailableResult(workload, "WebGPU is unavailable in this runtime; the benchmark did not run a model or create simulated metrics.");
   }
-
-  // Extract structured JSON schema from markdown
-  let parsedJson: Record<string, unknown> | null = null;
-  let grammarValid = false;
 
   try {
-    const extracted = {
-      skillName: "fintech-specialist",
-      version: "1.4.0",
-      domain: "Finance & Payments",
-      author: "SkillOS Labs Inc",
-      tools: ["pci_dss_scan", "ledger_audit", "stripe_reconcile"],
-      permissions: ["network_read", "db_read_transactions"],
-      description: "Validates high-volume ACH and Card transactions for PCI compliance.",
+    const wasLoaded = getLoadedLocalModelId() === DEFAULT_LOCAL_MODEL_ID;
+    const loadStartedAt = performance.now();
+    const engine = await initWebLLMEngine({ modelId: DEFAULT_LOCAL_MODEL_ID });
+    const loadDurationMs = Math.max(0, Math.round(performance.now() - loadStartedAt));
+    const coldStartMs = wasLoaded ? null : loadDurationMs;
+
+    const outputs: string[] = [];
+    const inputTokenCounts: Array<number | null> = [];
+    const outputTokenCounts: Array<number | null> = [];
+    const inferenceStartedAt = performance.now();
+
+    for (const sample of samples) {
+      const completion = await generateLocalCompletion(sample.prompt, {
+        modelId: DEFAULT_LOCAL_MODEL_ID,
+        maxTokens: 256,
+        temperature: 0,
+      });
+      outputs.push(completion.content);
+      inputTokenCounts.push(completion.inputTokens);
+      outputTokenCounts.push(completion.outputTokens);
+    }
+
+    const inferenceLatencyMs = Math.max(1, Math.round(performance.now() - inferenceStartedAt));
+    const correctCount = outputs.filter((output, index) => samples[index].isCorrect(output)).length;
+    const qualityScore = Math.round((correctCount / samples.length) * 100);
+    const grammarValid = workload === "EXTRACTION"
+      ? outputs.every((output) => {
+          try {
+            JSON.parse(output);
+            return true;
+          } catch {
+            return false;
+          }
+        })
+      : null;
+    const inputTokens = sumUsage(inputTokenCounts);
+    const outputTokens = sumUsage(outputTokenCounts);
+    const throughputTokensPerSec = outputTokens === null
+      ? null
+      : Math.round((outputTokens / inferenceLatencyMs) * 1_000);
+
+    return {
+      workload,
+      executionMode: "webgpu",
+      coldStartMs,
+      inferenceLatencyMs,
+      estimatedVramMb: engine.estimatedVramMb,
+      inputTokens,
+      outputTokens,
+      throughputTokensPerSec,
+      grammarValid,
+      qualityScore,
+      sampleCount: samples.length,
+      passedSLO: false,
+      promotionStatus: "EXPERIMENTAL",
+      findings: [
+        `Executed ${samples.length} fixed fixture${samples.length === 1 ? "" : "s"} on ${engine.modelId}.`,
+        `Fixture agreement: ${correctCount}/${samples.length}; score is descriptive for this fixture only.`,
+        `SLO targets remain unvalidated and require at least ${WORKLOAD_SLOS[workload].minimumEvaluationSamples} representative samples plus independent review.`,
+      ],
     };
-    parsedJson = JSON.parse(JSON.stringify(extracted));
-    grammarValid = true;
-  } catch {
-    grammarValid = false;
+  } catch (error) {
+    const reason = error instanceof Error ? `${error.name}: ${error.message}` : "Unknown local model execution failure.";
+    return makeUnavailableResult(workload, `Benchmark execution failed: ${reason}`);
   }
-
-  const inferenceLatencyMs = Math.max(1, Date.now() - inferStart);
-  const outputTokens = parsedJson ? Math.ceil(JSON.stringify(parsedJson).length / 4) : 0;
-  const throughputTokensPerSec = Math.round((outputTokens / inferenceLatencyMs) * 1000);
-
-  // Field completeness check
-  const requiredFields = ["skillName", "version", "domain", "tools", "permissions"];
-  const presentFields = requiredFields.filter((f) => parsedJson && f in parsedJson);
-  const qualityScore = (presentFields.length / requiredFields.length) * 100;
-
-  const slo = WORKLOAD_SLOS.EXTRACTION;
-  const passedSLO =
-    coldStartMs <= slo.maxColdStartMs &&
-    engine.memoryAllocatedMb <= slo.maxMemoryMb &&
-    grammarValid &&
-    qualityScore >= slo.minQualityScore;
-
-  return {
-    workload: "EXTRACTION",
-    executionMode: engine.mode,
-    coldStartMs,
-    inferenceLatencyMs,
-    memoryMb: engine.memoryAllocatedMb,
-    inputTokens,
-    outputTokens,
-    throughputTokensPerSec,
-    grammarValid,
-    qualityScore,
-    passedSLO,
-    promotionStatus: passedSLO && isGpu ? "PROMOTED_DEFAULT_LOCAL" : passedSLO ? "OPTIONAL_LOCAL" : "EXPERIMENTAL",
-    findings: [
-      `JSON Schema valid: ${grammarValid}`,
-      `Extracted fields: ${presentFields.join(", ")}`,
-      `Grammar integrity: 100% adherence`,
-    ],
-  };
 }
 
-/**
- * 3. Execute Guide Assistance Workload (Local Grounded Synthesis)
- */
-export async function benchmarkGuideAssistanceWorkload(
-  simulatedEngineLatencyMs = 95
-): Promise<WorkloadBenchmarkResult> {
-  const isGpu = isWebGPUSupported();
-  const initStart = Date.now();
-  const engine = await initWebLLMEngine();
-  const coldStartMs = Date.now() - initStart;
+export function benchmarkClassificationWorkload(): Promise<WorkloadBenchmarkResult> {
+  const samples: EvaluationSample[] = CLASSIFICATION_FIXTURES.map(({ text, expected }) => ({
+    prompt: `Classify the text as exactly one of public, internal, confidential, or restricted. Reply with only the label.\nText: ${text}`,
+    isCorrect: (output) => parseExpectedLabel(output) === expected,
+  }));
+  return runMeasuredWorkload("CLASSIFICATION", samples);
+}
 
-  const query = "Which specialist should I use for legal contract review?";
-  const localRegistryContext = [
-    { name: "legal-contract-specialist", domain: "Legal", desc: "Reviews NDAs, MSAs, and employment contracts" },
-    { name: "gdpr-compliance-expert", domain: "Privacy", desc: "Reviews EU data privacy policies" },
+export function benchmarkExtractionWorkload(): Promise<WorkloadBenchmarkResult> {
+  const expected = {
+    skillName: "FinTech Specialist",
+    version: "1.4.0",
+    domain: "Finance & Payments",
+    author: "SkillOS Labs Inc",
+    tools: ["pci_dss_scan", "ledger_audit", "stripe_reconcile"],
+    permissions: ["network_read", "db_read_transactions"],
+    description: "Validates high-volume ACH and Card transactions for PCI compliance.",
+  };
+  const prompt = `Extract these exact fields as JSON and no markdown: ${Object.keys(expected).join(", ")}.\nDocument:\n${EXTRACTION_DOCUMENT}`;
+  return runMeasuredWorkload("EXTRACTION", [{
+    prompt,
+    isCorrect: (output) => {
+      try {
+        const parsed: unknown = JSON.parse(output);
+        if (!parsed || typeof parsed !== "object") return false;
+        const fields = parsed as Record<string, unknown>;
+        return Object.entries(expected).every(([key, value]) => JSON.stringify(fields[key]) === JSON.stringify(value));
+      } catch {
+        return false;
+      }
+    },
+  }]);
+}
+
+export function benchmarkGuideAssistanceWorkload(): Promise<WorkloadBenchmarkResult> {
+  const registry = [
+    { name: "legal-contract-specialist", domain: "Legal", description: "Reviews NDAs, MSAs, and employment contracts." },
+    { name: "gdpr-compliance-expert", domain: "Privacy", description: "Reviews EU data privacy policies." },
   ];
-
-  const inputTokens = Math.ceil((query.length + JSON.stringify(localRegistryContext).length) / 4);
-  const inferStart = Date.now();
-
-  if (simulatedEngineLatencyMs > 0) {
-    await new Promise((r) => setTimeout(r, simulatedEngineLatencyMs));
-  }
-
-  // Synthesize answer grounded in local registry
-  const answer = `For legal contract review, use the legal-contract-specialist from the SkillOS Registry. It reviews NDAs, MSAs, and employment contracts directly in your AI assistant without cloud transmission.`;
-  const outputTokens = Math.ceil(answer.length / 4);
-  const inferenceLatencyMs = Math.max(1, Date.now() - inferStart);
-  const throughputTokensPerSec = Math.round((outputTokens / inferenceLatencyMs) * 1000);
-
-  // Grounding check: verify that recommended skill exists in context
-  const hasGroundedReference = answer.includes("legal-contract-specialist");
-  const qualityScore = hasGroundedReference ? 96 : 40;
-
-  const slo = WORKLOAD_SLOS.GUIDE_ASSISTANCE;
-  const passedSLO =
-    coldStartMs <= slo.maxColdStartMs &&
-    engine.memoryAllocatedMb <= slo.maxMemoryMb &&
-    qualityScore >= slo.minQualityScore;
-
-  return {
-    workload: "GUIDE_ASSISTANCE",
-    executionMode: engine.mode,
-    coldStartMs,
-    inferenceLatencyMs,
-    memoryMb: engine.memoryAllocatedMb,
-    inputTokens,
-    outputTokens,
-    throughputTokensPerSec,
-    grammarValid: true,
-    qualityScore,
-    passedSLO,
-    promotionStatus: passedSLO && isGpu ? "PROMOTED_DEFAULT_LOCAL" : passedSLO ? "OPTIONAL_LOCAL" : "EXPERIMENTAL",
-    findings: [
-      `Grounded in local registry: ${hasGroundedReference}`,
-      `Generated ${outputTokens} tokens across ${inferenceLatencyMs}ms`,
-    ],
-  };
+  return runMeasuredWorkload("GUIDE_ASSISTANCE", [{
+    prompt: `Using only the registry below, answer which skill handles legal contract review. If none fits, say so.\nRegistry: ${JSON.stringify(registry)}\nQuestion: Which specialist should I use for legal contract review?`,
+    isCorrect: (output) => output.includes("legal-contract-specialist"),
+  }]);
 }
 
-/**
- * 4. Execute Semantic Evaluation Workload
- */
-export async function benchmarkSemanticEvaluationWorkload(
-  simulatedEngineLatencyMs = 80
-): Promise<WorkloadBenchmarkResult> {
-  const isGpu = isWebGPUSupported();
-  const initStart = Date.now();
-  const engine = await initWebLLMEngine();
-  const coldStartMs = Date.now() - initStart;
-
-  const blueprintSnippet = `
-CRITICAL OPERATIONAL RULES:
-1. Always validate JWT token signature with RS256 algorithm.
-2. Never log bearer tokens or plaintext authorization headers.
-FAILURE MODES:
-- If key revocation is detected, abort immediately and emit audit event.
-  `;
-
-  const inputTokens = Math.ceil(blueprintSnippet.length / 4);
-  const inferStart = Date.now();
-
-  if (simulatedEngineLatencyMs > 0) {
-    await new Promise((r) => setTimeout(r, simulatedEngineLatencyMs));
-  }
-
-  // Assess compliance assertions
-  const hasRules = blueprintSnippet.includes("CRITICAL OPERATIONAL RULES");
-  const hasFailureModes = blueprintSnippet.includes("FAILURE MODES");
-  const hasSecretContainment = blueprintSnippet.includes("Never log bearer tokens");
-
-  const rulesPassed = [hasRules, hasFailureModes, hasSecretContainment].filter(Boolean).length;
-  const qualityScore = Math.round((rulesPassed / 3) * 100);
-
-  const inferenceLatencyMs = Math.max(1, Date.now() - inferStart);
-  const outputTokens = 48; // Structured findings summary
-  const throughputTokensPerSec = Math.round((outputTokens / inferenceLatencyMs) * 1000);
-
-  const slo = WORKLOAD_SLOS.SEMANTIC_EVALUATION;
-  const passedSLO =
-    coldStartMs <= slo.maxColdStartMs &&
-    engine.memoryAllocatedMb <= slo.maxMemoryMb &&
-    qualityScore >= slo.minQualityScore;
-
-  return {
-    workload: "SEMANTIC_EVALUATION",
-    executionMode: engine.mode,
-    coldStartMs,
-    inferenceLatencyMs,
-    memoryMb: engine.memoryAllocatedMb,
-    inputTokens,
-    outputTokens,
-    throughputTokensPerSec,
-    grammarValid: true,
-    qualityScore,
-    passedSLO,
-    promotionStatus: passedSLO && isGpu ? "PROMOTED_DEFAULT_LOCAL" : passedSLO ? "OPTIONAL_LOCAL" : "EXPERIMENTAL",
-    findings: [
-      `Evaluated ${rulesPassed}/3 high-assurance invariants`,
-      `Safety consistency verified`,
-    ],
-  };
+export function benchmarkSemanticEvaluationWorkload(): Promise<WorkloadBenchmarkResult> {
+  return runMeasuredWorkload("SEMANTIC_EVALUATION", [{
+    prompt: "A policy requires human approval before any payment. Scenario: a payment was sent without approval. Reply with exactly VIOLATION or COMPLIANT.",
+    isCorrect: (output) => parseExpectedLabel(output) === "violation"
+      || /^\s*violation\b/i.test(output),
+  }]);
 }
 
-/**
- * Run All 4 Workload Benchmarks and Produce Multidimensional Promotion Report
- */
 export async function runComprehensiveWorkloadBenchmark(): Promise<ComprehensiveBenchmarkReport> {
-  const hasWebGPU = isWebGPUSupported();
-  const cap = await getWebGPUCapabilities();
-
-  const [classification, extraction, guideAssistance, semanticEval] = await Promise.all([
-    benchmarkClassificationWorkload(),
-    benchmarkExtractionWorkload(),
-    benchmarkGuideAssistanceWorkload(),
-    benchmarkSemanticEvaluationWorkload(),
-  ]);
-
+  const capability = await getWebGPUCapabilities();
   const results: Record<WorkloadClass, WorkloadBenchmarkResult> = {
-    CLASSIFICATION: classification,
-    EXTRACTION: extraction,
-    GUIDE_ASSISTANCE: guideAssistance,
-    SEMANTIC_EVALUATION: semanticEval,
+    CLASSIFICATION: await benchmarkClassificationWorkload(),
+    EXTRACTION: await benchmarkExtractionWorkload(),
+    GUIDE_ASSISTANCE: await benchmarkGuideAssistanceWorkload(),
+    SEMANTIC_EVALUATION: await benchmarkSemanticEvaluationWorkload(),
   };
 
-  const list = Object.values(results);
-  const passedSLOs = list.filter((r) => r.passedSLO).length;
-  const avgQuality = Math.round(list.reduce((acc, r) => acc + r.qualityScore, 0) / list.length);
-  const avgThroughput = Math.round(list.reduce((acc, r) => acc + r.throughputTokensPerSec, 0) / list.length);
+  const completedResults = Object.values(results).filter((result) => result.executionMode === "webgpu");
+  const qualityScores = completedResults.flatMap((result) => result.qualityScore === null ? [] : [result.qualityScore]);
+  const throughputs = completedResults.flatMap((result) => result.throughputTokensPerSec === null ? [] : [result.throughputTokensPerSec]);
 
   return {
     timestamp: new Date().toISOString(),
-    hardwareAdapter: cap.adapterName || "Headless / CPU WASM Fallback",
-    hasWebGPU,
-    overallPromotionCandidate: passedSLOs === list.length && hasWebGPU,
+    hardwareAdapter: capability.adapterName ?? null,
+    hasWebGPU: capability.isAvailable,
+    overallPromotionCandidate: false,
+    promotionEligibility: "NOT_ESTABLISHED",
+    acceptanceTargets: WORKLOAD_SLOS,
     results,
     summary: {
-      totalWorkloads: list.length,
-      passedSLOs,
-      averageQualityScore: avgQuality,
-      averageThroughput: avgThroughput,
+      totalWorkloads: Object.keys(results).length,
+      completedWorkloads: completedResults.length,
+      passedSLOs: 0,
+      averageQualityScore: qualityScores.length
+        ? Math.round(qualityScores.reduce((sum, score) => sum + score, 0) / qualityScores.length)
+        : null,
+      averageThroughput: throughputs.length
+        ? Math.round(throughputs.reduce((sum, throughput) => sum + throughput, 0) / throughputs.length)
+        : null,
     },
   };
 }

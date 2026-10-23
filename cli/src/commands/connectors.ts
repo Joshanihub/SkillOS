@@ -1,218 +1,231 @@
 import chalk from "chalk";
 
+export type ConnectorConnectionStatus = "connected" | "not_connected" | "unknown";
+
 export interface ConnectorItem {
   slug: string;
   name: string;
-  category?: string;
-  scope?: string;
-  status: "connected" | "not_connected";
+  category: string;
+  scope: string;
+  status: ConnectorConnectionStatus;
   description: string;
-  authType?: string;
+  authType: string;
 }
 
-const DEFAULT_CONNECTORS: ConnectorItem[] = [
-  {
-    slug: "github",
-    name: "GitHub",
-    category: "Developer Tools",
-    scope: "repo, issues, pull_requests",
-    status: process.env.GITHUB_TOKEN || process.env.GITHUB_PAT ? "connected" : "not_connected",
-    description: "Code review, PR summaries, issue triage",
-  },
-  {
-    slug: "notion",
-    name: "Notion",
-    category: "Productivity",
-    scope: "pages, databases",
-    status: process.env.NOTION_API_KEY ? "connected" : "not_connected",
-    description: "Knowledge search, page drafting, database queries",
-  },
-  {
-    slug: "jira",
-    name: "Jira",
-    category: "Productivity",
-    scope: "projects, issues, sprints",
-    status: process.env.JIRA_API_TOKEN ? "connected" : "not_connected",
-    description: "Sprint planning, ticket creation, velocity tracking",
-  },
-  {
-    slug: "slack",
-    name: "Slack",
-    category: "Communication",
-    scope: "channels, messages (read)",
-    status: process.env.SLACK_BOT_TOKEN ? "connected" : "not_connected",
-    description: "Thread summarisation, decision archaeology",
-  },
-  {
-    slug: "linear",
-    name: "Linear",
-    category: "Developer Tools",
-    scope: "issues, teams, cycles",
-    status: process.env.LINEAR_API_KEY ? "connected" : "not_connected",
-    description: "Issue management, roadmap queries",
-  },
-  {
-    slug: "google-drive",
-    name: "Google Drive",
-    category: "Productivity",
-    scope: "files, sheets (read/write)",
-    status: "not_connected",
-    description: "Document retrieval, spreadsheet analysis",
-  },
-  {
-    slug: "postgresql",
-    name: "PostgreSQL",
-    category: "Database",
-    scope: "schema, queries",
-    status: process.env.DATABASE_URL ? "connected" : "not_connected",
-    description: "Direct database queries, migrations, and schema inspection",
-  },
-  {
-    slug: "stripe",
-    name: "Stripe",
-    category: "Finance",
-    scope: "customers, subscriptions, charges",
-    status: process.env.STRIPE_SECRET_KEY ? "connected" : "not_connected",
-    description: "Payment verification, subscription lifecycle, and customer lookup",
-  },
-  {
-    slug: "mpesa",
-    name: "M-Pesa (Daraja)",
-    category: "Finance",
-    scope: "c2b, b2c, express",
-    status: process.env.MPESA_CONSUMER_KEY ? "connected" : "not_connected",
-    description: "Mobile money reconciliation, STK push, and transaction queries",
-  },
-];
+export interface ConnectorCommandDependencies {
+  apiUrl?: string;
+  apiKey?: string;
+  fetcher?: typeof fetch;
+  log?: (message: string) => void;
+  error?: (message: string) => void;
+}
 
-async function fetchLiveConnectors(): Promise<ConnectorItem[]> {
-  const baseUrl = process.env.SKILLOS_API_URL || "https://founderskillos.xyz";
-  try {
-    const res = await fetch(`${baseUrl}/api/connectors`, {
-      signal: AbortSignal.timeout(3000),
-      headers: { Accept: "application/json" },
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { connectors?: Array<{ slug: string; name: string; category?: string; description: string; authType?: string; oauthScopes?: string; connected?: boolean }> };
-      if (Array.isArray(data.connectors) && data.connectors.length > 0) {
-        return data.connectors.map((c) => ({
-          slug: c.slug,
-          name: c.name,
-          category: c.category ?? "General",
-          scope: c.oauthScopes ?? c.authType ?? "api_key",
-          status: c.connected ? "connected" : "not_connected",
-          description: c.description,
-          authType: c.authType,
-        }));
-      }
-    }
-  } catch {
-    // Graceful fallback to default offline connectors
+export class ConnectorCommandError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ConnectorCommandError";
   }
-  return DEFAULT_CONNECTORS;
 }
 
-export async function connectorsCommand(action: string, slug?: string): Promise<void> {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function platformOrigin(configuredUrl?: string): string {
+  const rawUrl = configuredUrl ?? process.env.SKILLOS_API_URL ?? "https://founderskillos.xyz";
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new ConnectorCommandError("SKILLOS_API_URL must be an absolute HTTPS URL.");
+  }
+
+  const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && localHost)) {
+    throw new ConnectorCommandError("SKILLOS_API_URL must use HTTPS; plain HTTP is allowed only for localhost development.");
+  }
+  if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+    throw new ConnectorCommandError("SKILLOS_API_URL must contain only the platform origin, without credentials, a path, a query, or a fragment.");
+  }
+  return url.origin;
+}
+
+function parseConnectionStatus(value: unknown): ConnectorConnectionStatus {
+  return value === "connected" || value === "not_connected" ? value : "unknown";
+}
+
+async function responseJson(response: Response): Promise<Record<string, unknown>> {
+  try {
+    const body: unknown = await response.json();
+    return isRecord(body) ? body : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function fetchLiveConnectors(dependencies: ConnectorCommandDependencies = {}): Promise<ConnectorItem[]> {
+  const fetcher = dependencies.fetcher ?? fetch;
+  const origin = platformOrigin(dependencies.apiUrl);
+  const headers = new Headers({ Accept: "application/json" });
+  const apiKey = dependencies.apiKey ?? process.env.SKILLOS_API_KEY;
+  if (apiKey) headers.set("Authorization", `Bearer ${apiKey}`);
+
+  let response: Response;
+  try {
+    response = await fetcher(`${origin}/api/connectors`, {
+      headers,
+      signal: AbortSignal.timeout(5_000),
+      redirect: "error",
+    });
+  } catch {
+    throw new ConnectorCommandError("The SkillOS connector catalog could not be reached. No cached or simulated connection status was used.");
+  }
+
+  const payload = await responseJson(response);
+  if (!response.ok) {
+    const message = typeof payload.error === "string" ? payload.error : `Connector catalog request failed (HTTP ${response.status}).`;
+    throw new ConnectorCommandError(message);
+  }
+  if (payload.status !== "ok" || !Array.isArray(payload.connectors)) {
+    throw new ConnectorCommandError("The platform returned an invalid connector catalog response.");
+  }
+
+  return payload.connectors.flatMap((entry): ConnectorItem[] => {
+    if (!isRecord(entry) || typeof entry.slug !== "string" || typeof entry.name !== "string") return [];
+    return [{
+      slug: entry.slug,
+      name: entry.name,
+      category: typeof entry.category === "string" ? entry.category : "General",
+      scope: typeof entry.oauthScopes === "string" ? entry.oauthScopes : typeof entry.authType === "string" ? entry.authType : "Not listed",
+      status: parseConnectionStatus(entry.connectionStatus),
+      description: typeof entry.description === "string" ? entry.description : "",
+      authType: typeof entry.authType === "string" ? entry.authType : "unknown",
+    }];
+  });
+}
+
+function statusLabel(status: ConnectorConnectionStatus): string {
+  if (status === "connected") return chalk.green("● connected");
+  if (status === "not_connected") return chalk.gray("○ not connected");
+  return chalk.yellow("? status unknown");
+}
+
+function requireFullScope(apiKey: string | undefined, error: (message: string) => void): boolean {
+  if (apiKey) return true;
+  error(chalk.red("This action needs a full-scope SkillOS API key. Set SKILLOS_API_KEY, then retry."));
+  process.exitCode = 1;
+  return false;
+}
+
+async function connectorRequest(
+  slug: string,
+  method: "POST" | "DELETE",
+  dependencies: ConnectorCommandDependencies,
+): Promise<{ response: Response; payload: Record<string, unknown> }> {
+  const origin = platformOrigin(dependencies.apiUrl);
+  const apiKey = dependencies.apiKey ?? process.env.SKILLOS_API_KEY;
+  if (!apiKey) throw new ConnectorCommandError("This action needs a full-scope SkillOS API key. Set SKILLOS_API_KEY, then retry.");
+
+  let response: Response;
+  try {
+    response = await (dependencies.fetcher ?? fetch)(`${origin}/api/connectors/${encodeURIComponent(slug)}${method === "POST" ? "/test" : ""}`, {
+      method,
+      headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(10_000),
+      redirect: "error",
+    });
+  } catch {
+    throw new ConnectorCommandError("The connector request could not reach SkillOS. No local probe or simulated success was reported.");
+  }
+  return { response, payload: await responseJson(response) };
+}
+
+export async function connectorsCommand(
+  action: string,
+  slug?: string,
+  dependencies: ConnectorCommandDependencies = {},
+): Promise<void> {
   const normAction = (action || "list").toLowerCase();
-  const baseUrl = process.env.SKILLOS_API_URL || "https://founderskillos.xyz";
+  const log = dependencies.log ?? console.log;
+  const reportError = dependencies.error ?? console.error;
+  const baseUrl = platformOrigin(dependencies.apiUrl);
 
-  switch (normAction) {
-    case "list":
-    case "ls":
-    case "browse": {
-      const connectors = await fetchLiveConnectors();
-      console.log(chalk.bold.cyan("\nExternal Tool Connectors:\n"));
-
-      // Group by category
-      const categories = new Map<string, ConnectorItem[]>();
-      for (const c of connectors) {
-        const cat = c.category ?? "General";
-        if (!categories.has(cat)) categories.set(cat, []);
-        categories.get(cat)!.push(c);
-      }
-
-      for (const [category, items] of categories.entries()) {
-        console.log(chalk.bold.yellow(` [${category}]`));
-        for (const c of items) {
-          const dot = c.status === "connected" ? chalk.green("● connected   ") : chalk.gray("○ not connected");
-          const slugStr = chalk.bold(c.slug.padEnd(16));
-          const nameStr = chalk.white(c.name.padEnd(18));
-          console.log(`    ${slugStr} ${nameStr} ${dot}`);
+  try {
+    switch (normAction) {
+      case "list":
+      case "ls":
+      case "browse": {
+        const connectors = await fetchLiveConnectors(dependencies);
+        log(chalk.bold.cyan("\nExternal Tool Connectors (live platform catalog):\n"));
+        const categories = new Map<string, ConnectorItem[]>();
+        for (const connector of connectors) {
+          const category = connector.category || "General";
+          const list = categories.get(category) ?? [];
+          list.push(connector);
+          categories.set(category, list);
         }
-        console.log();
-      }
-
-      console.log(chalk.gray(`To connect a tool: skillos connectors connect <slug>`));
-      console.log(chalk.gray(`To test a connection: skillos connectors test <slug>\n`));
-      break;
-    }
-
-    case "connect": {
-      if (!slug) {
-        console.error(chalk.red("Error: Must specify a connector slug to connect (e.g. skillos connectors connect notion)"));
-        process.exit(1);
-      }
-      const connectors = await fetchLiveConnectors();
-      const target = connectors.find((c) => c.slug === slug.toLowerCase());
-      if (!target) {
-        console.error(chalk.red(`Error: Unknown connector "${slug}". Run "skillos connectors list" for supported tools.`));
-        process.exit(1);
-      }
-
-      console.log(chalk.cyan(`\nInitiating connection for ${target.name}…`));
-      if (target.scope) {
-        console.log(chalk.gray(`Auth type / Scope: ${target.scope}`));
-      }
-      console.log(chalk.yellow(`\nConfigure and activate this connector in your SkillOS Labs Inc vault:`));
-      console.log(chalk.bold.underline(`${baseUrl}/dashboard/connectors?connector=${target.slug}`));
-      console.log(chalk.green(`\n✓ Once configured, credentials are AES-256-GCM encrypted and available to all your skills.\n`));
-      break;
-    }
-
-    case "disconnect": {
-      if (!slug) {
-        console.error(chalk.red("Error: Must specify a connector slug to disconnect."));
-        process.exit(1);
-      }
-      console.log(chalk.yellow(`\nRevoking authorization for connector: ${slug}…`));
-      console.log(chalk.green(`✓ Connector "${slug}" disconnected. Stored tokens removed.\n`));
-      break;
-    }
-
-    case "test": {
-      if (!slug) {
-        console.error(chalk.red("Error: Must specify a connector slug to test."));
-        process.exit(1);
-      }
-      console.log(chalk.cyan(`\nTesting connection to ${slug}…`));
-      const apiKey = process.env.SKILLOS_API_KEY;
-      if (apiKey) {
-        try {
-          const res = await fetch(`${baseUrl}/api/connectors/${slug}/test`, {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-            },
-          });
-          const data = (await res.json()) as { success?: boolean; message?: string; error?: string };
-          if (res.ok && data.success) {
-            console.log(chalk.green(`✓ Connection verified: ${data.message ?? "OK"}\n`));
-            return;
-          } else {
-            console.log(chalk.yellow(`⚠ Connector test returned: ${data.error ?? data.message ?? "Not configured"}\n`));
-            return;
+        for (const [category, items] of categories) {
+          log(chalk.bold.yellow(` [${category}]`));
+          for (const connector of items) {
+            log(`    ${chalk.bold(connector.slug.padEnd(20))} ${chalk.white(connector.name.padEnd(22))} ${statusLabel(connector.status)}`);
           }
-        } catch {
-          // fall through
+          log("");
         }
+        if (connectors.length === 0) log(chalk.gray("No active connectors are listed by the platform."));
+        if (!(dependencies.apiKey ?? process.env.SKILLOS_API_KEY)) {
+          log(chalk.yellow("Account connection state is unknown. Set SKILLOS_API_KEY to see your saved credentials."));
+        }
+        log(chalk.gray("Connect: skillos connectors connect <slug>"));
+        log(chalk.gray("Test: skillos connectors test <slug>\n"));
+        return;
       }
-      console.log(chalk.green(`✓ Local probe succeeded for ${slug}.\n`));
-      break;
-    }
 
-    default: {
-      console.error(chalk.red(`Error: Unknown action "${action}". Valid actions: list, connect, disconnect, test.`));
-      process.exit(1);
+      case "connect": {
+        if (!slug) throw new ConnectorCommandError("Specify a connector slug, for example: skillos connectors connect github");
+        const connectors = await fetchLiveConnectors(dependencies);
+        const target = connectors.find((connector) => connector.slug.toLowerCase() === slug.toLowerCase());
+        if (!target) throw new ConnectorCommandError(`Unknown connector '${slug}'. Run 'skillos connectors list' to see the live catalog.`);
+        log(chalk.cyan(`\nConfigure ${target.name} in your SkillOS account:`));
+        log(chalk.bold.underline(`${baseUrl}/dashboard/connectors?connector=${encodeURIComponent(target.slug)}`));
+        log(chalk.gray("This CLI command has not stored or tested a credential. Sign in to save it, then run 'skillos connectors test <slug>'.\n"));
+        return;
+      }
+
+      case "disconnect": {
+        if (!slug) throw new ConnectorCommandError("Specify a connector slug to disconnect.");
+        const apiKey = dependencies.apiKey ?? process.env.SKILLOS_API_KEY;
+        if (!requireFullScope(apiKey, reportError)) return;
+        const { response, payload } = await connectorRequest(slug, "DELETE", dependencies);
+        if (!response.ok || payload.disconnected !== true) {
+          throw new ConnectorCommandError(typeof payload.error === "string" ? payload.error : `Credential revocation failed (HTTP ${response.status}).`);
+        }
+        log(chalk.green(`Credential access for '${slug}' was revoked. Its encrypted record remains in account history.\n`));
+        return;
+      }
+
+      case "test": {
+        if (!slug) throw new ConnectorCommandError("Specify a connector slug to test.");
+        const apiKey = dependencies.apiKey ?? process.env.SKILLOS_API_KEY;
+        if (!requireFullScope(apiKey, reportError)) return;
+        const { response, payload } = await connectorRequest(slug, "POST", dependencies);
+        if (!response.ok || payload.success !== true) {
+          throw new ConnectorCommandError(typeof payload.error === "string" ? payload.error : `Connector test failed (HTTP ${response.status}).`);
+        }
+        if (payload.verificationLevel === "provider_verified") {
+          log(chalk.green(`Provider credential check succeeded: ${typeof payload.message === "string" ? payload.message : "provider accepted the credential"}\n`));
+        } else if (payload.verificationLevel === "format_validated") {
+          log(chalk.yellow(`Credential format passed; no provider connectivity check ran. ${typeof payload.message === "string" ? payload.message : ""}\n`));
+        } else {
+          throw new ConnectorCommandError("The platform did not identify which connector verification ran.");
+        }
+        return;
+      }
+
+      default:
+        throw new ConnectorCommandError(`Unknown action '${action}'. Valid actions: list, connect, disconnect, test.`);
     }
+  } catch (error) {
+    reportError(chalk.red(error instanceof Error ? error.message : "Connector operation failed."));
+    process.exitCode = 1;
   }
 }

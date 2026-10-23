@@ -1,84 +1,128 @@
+import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { isConfiguredAdmin } from "@/lib/admin-access";
-import {
-  enrollTrustee,
-  listActiveTrustees,
-  resolveTrusteeDID,
-} from "@/lib/agent-passport/trustee-directory";
+import { enrollConsortiumTrustee } from "@/lib/agent-passport/consortium-registry";
+import { listConsortiumTrusteeStates } from "@/lib/agent-passport/consortium-registry-store";
+import { getConsortiumGovernanceReadiness } from "@/lib/agent-passport/governance-store-shared";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-const enrollTrusteeSchema = z.object({
-  did: z.string().min(8), // e.g. did:key:... or did:skillos:...
-  name: z.string().min(2),
-  role: z.string().min(2),
-  publicKeyHex: z.string().min(64),
-  expiresAt: z.number().int().positive(),
-  tenantId: z.string().optional(),
-  certFingerprint: z.string().optional(),
-});
+const noStoreHeaders = { "Cache-Control": "no-store" };
 
-/**
- * GET /api/agent-passport/quorum/trustees
- *
- * Lists all enrolled governance trustees, or resolves a specific DID query with ?did=...
- */
-export async function GET(req: NextRequest) {
-  const { searchParams } = req.nextUrl;
-  const did = searchParams.get("did");
-  const tenantId = searchParams.get("tenantId") || undefined;
+const trusteeEnrollmentSchema = z.object({
+  action: z.literal("enroll").optional(),
+  consortiumId: z.string().trim().min(1).max(100),
+  did: z.string().trim().min(8).max(256),
+  name: z.string().trim().min(1).max(100),
+  role: z.string().trim().min(1).max(100),
+  publicKeyHex: z.string().trim().regex(/^(?:[a-fA-F0-9]{64})$/, "Expected a 32-byte Ed25519 public key in hex."),
+  expiresAt: z.number().int().min(1),
+  contactEmail: z.string().email().max(320).optional(),
+  certFingerprint: z.string().trim().max(256).optional(),
+}).strict();
 
-  if (did) {
-    const trustee = await resolveTrusteeDID(did);
-    if (!trustee) {
-      return NextResponse.json({ error: `Trustee '${did}' not found or inactive.` }, { status: 404 });
-    }
-    return NextResponse.json(trustee);
+async function currentAdmin(): Promise<{ actor: string } | null> {
+  try {
+    const session = await auth();
+    const user = session?.user as ({ email?: string | null; githubUsername?: string | null } | undefined);
+    if (!isConfiguredAdmin({ email: user?.email, githubHandle: user?.githubUsername })) return null;
+    const actor = user?.email?.trim() || user?.githubUsername?.trim();
+    return actor ? { actor } : null;
+  } catch {
+    return null;
   }
-
-  const trustees = listActiveTrustees(tenantId);
-  return NextResponse.json({
-    trustees,
-    total: trustees.length,
-  });
 }
 
-/**
- * POST /api/agent-passport/quorum/trustees
- *
- * Enrolls a new decentralized trustee into the governance quorum pool.
- */
-export async function POST(req: NextRequest) {
-  const session = await auth();
-  const isAdmin = isConfiguredAdmin({
-    email: session?.user?.email,
-    githubHandle: (session?.user as any)?.githubUsername,
-  });
+function unavailable(requestId: string): NextResponse {
+  return NextResponse.json(
+    { error: "Trustee storage is unavailable. Check the platform database status and retry.", code: "TRUSTEE_STORE_UNAVAILABLE", requestId },
+    { status: 503, headers: noStoreHeaders },
+  );
+}
 
-  if (!isAdmin) {
-    return NextResponse.json(
-      { error: "Unauthorized: Administrator credentials required to enroll governance trustees." },
-      { status: 403 }
-    );
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const requestId = randomUUID();
+  const admin = await currentAdmin();
+  if (!admin) return NextResponse.json({ error: "Administrator access required.", code: "FORBIDDEN", requestId }, { status: 403, headers: noStoreHeaders });
+  const consortiumId = request.nextUrl.searchParams.get("consortiumId")?.trim();
+  if (!consortiumId) return NextResponse.json({ error: "consortiumId is required.", code: "CONSORTIUM_REQUIRED", requestId }, { status: 400, headers: noStoreHeaders });
+  try {
+    const [trustees, readiness] = await Promise.all([
+      listConsortiumTrusteeStates(consortiumId),
+      getConsortiumGovernanceReadiness(prisma, consortiumId),
+    ]);
+    return NextResponse.json({
+      consortiumId,
+      trustees,
+      count: trustees.length,
+      activeTrusteeCount: readiness.activeTrusteeCount,
+      requiredTrusteeCount: readiness.requiredTrusteeCount,
+      quorumExecutionAvailable: readiness.available,
+      quorumReadinessReason: readiness.reason,
+      requestId,
+    }, { headers: noStoreHeaders });
+  } catch {
+    return unavailable(requestId);
+  }
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const requestId = randomUUID();
+  const admin = await currentAdmin();
+  if (!admin) return NextResponse.json({ error: "Administrator access required.", code: "FORBIDDEN", requestId }, { status: 403, headers: noStoreHeaders });
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > 16_384) {
+    return NextResponse.json({ error: "Request body exceeds 16 KiB.", code: "REQUEST_TOO_LARGE", requestId }, { status: 413, headers: noStoreHeaders });
   }
 
   let body: unknown;
   try {
-    body = await req.json();
+    body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    return NextResponse.json({ error: "Request body must be valid JSON.", code: "INVALID_JSON", requestId }, { status: 400, headers: noStoreHeaders });
   }
-
-  const parsed = enrollTrusteeSchema.safeParse(body);
+  const parsed = trusteeEnrollmentSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid trustee document format", issues: parsed.error.issues }, { status: 400 });
+    return NextResponse.json({ error: "Invalid trustee enrollment.", code: "INVALID_TRUSTEE", issues: parsed.error.issues, requestId }, { status: 400, headers: noStoreHeaders });
   }
 
-  const enrolled = enrollTrustee(parsed.data);
-  return NextResponse.json({
-    success: true,
-    trustee: enrolled,
-  }, { status: 201 });
+  try {
+    const result = await enrollConsortiumTrustee({
+      consortiumId: parsed.data.consortiumId,
+      updatedBy: admin.actor,
+      trustee: {
+        did: parsed.data.did,
+        name: parsed.data.name,
+        role: parsed.data.role,
+        publicKeyHex: parsed.data.publicKeyHex.toLowerCase(),
+        tenantId: parsed.data.consortiumId,
+        expiresAt: parsed.data.expiresAt,
+        contactEmail: parsed.data.contactEmail,
+        certFingerprint: parsed.data.certFingerprint,
+      },
+    });
+    const readiness = await getConsortiumGovernanceReadiness(prisma, parsed.data.consortiumId);
+    return NextResponse.json({
+      success: true,
+      trustee: result.configured,
+      warnings: result.warnings,
+      trustState: result.configured.status === "ACTIVE"
+        ? "admin_attested_and_key_possession_verified"
+        : "configured_pending_proof_of_possession",
+      proofOfPossessionVerified: result.configured.status === "ACTIVE",
+      activeTrusteeCount: readiness.activeTrusteeCount,
+      requiredTrusteeCount: readiness.requiredTrusteeCount,
+      quorumExecutionAvailable: readiness.available,
+      quorumReadinessReason: readiness.reason,
+      requestId,
+    }, { status: 201, headers: noStoreHeaders });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Trustee enrollment failed.";
+    const errorType = error instanceof Error ? error.name : "UnknownError";
+    console.error(JSON.stringify({ component: "trustee-route", check: "persist-trustee-enrollment", requestId, errorType }));
+    return NextResponse.json({ error: message, code: "TRUSTEE_ENROLLMENT_FAILED", requestId }, { status: 422, headers: noStoreHeaders });
+  }
 }

@@ -20,18 +20,19 @@ const SDS_COMPONENT_HEADERS = {
   validation_record:      { num: 13, pattern: /^##\s+Component\s+13|^##\s+.*Validation\s+Record/im },
 };
 const COMPONENT_LABELS = {
-  identity:               "Component 2 - Professional Identity",
-  knowledge_taxonomy:     "Component 3 - Knowledge Taxonomy",
-  capability_boundaries:  "Component 4 - Capability Boundaries",
-  decision_engine:        "Component 5 - Decision Engine",
-  constraint_matrix:      "Component 6 - Constraint Matrix",
-  failure_mode_library:   "Component 7 - Failure Mode Library",
-  quality_gates:          "Component 8 - Quality Gates",
-  output_templates:       "Component 9 - Output Templates",
-  ethical_constraints:    "Component 10 - Ethical Constraint Layer",
-  safety_layer:           "Component 11 - Safety Layer",
-  collaboration_contract: "Component 12 - Collaboration Contract",
-  validation_record:      "Component 13 - Validation Record",
+  metadata:               "Component 1 — Skill Metadata",
+  identity:               "Component 2 — Professional Identity",
+  knowledge_taxonomy:     "Component 3 — Knowledge Taxonomy",
+  capability_boundaries:  "Component 4 — Capability Boundaries",
+  decision_engine:        "Component 5 — Decision Engine",
+  constraint_matrix:      "Component 6 — Constraint Matrix",
+  failure_mode_library:   "Component 7 — Failure Mode Library",
+  quality_gates:          "Component 8 — Quality Gates",
+  output_templates:       "Component 9 — Output Templates",
+  ethical_constraints:    "Component 10 — Ethical Constraint Layer",
+  safety_layer:           "Component 11 — Safety Layer",
+  collaboration_contract: "Component 12 — Collaboration Contract",
+  validation_record:      "Component 13 — Validation Record",
 };
 function parseFrontmatter(content) {
   const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -59,6 +60,15 @@ function parseFrontmatter(content) {
 function detectComponents(content) {
   const lines = content.split(/\r?\n/);
   const result = {};
+  const metadata = parseFrontmatter(content);
+  const hasMetadata = /^---\r?\n[\s\S]*?\r?\n---/.test(content) &&
+    typeof metadata.skill_name === "string" && metadata.skill_name.trim().length > 0 &&
+    typeof metadata.version === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(metadata.version.trim()) &&
+    Number.isInteger(metadata.tier) && metadata.tier >= 0 && metadata.tier <= 4 &&
+    ((typeof metadata.domain === "string" && metadata.domain.trim().length > 0) ||
+      (typeof metadata.vertical === "string" && metadata.vertical.trim().length > 0) ||
+      (Array.isArray(metadata.vertical_tags) && metadata.vertical_tags.some(tag => typeof tag === "string" && tag.trim().length > 0)));
+  result.metadata = { detected: hasMetadata, matched_heading: null, match_branch: hasMetadata ? "frontmatter_fields" : null };
   for (const [key, { num, pattern }] of Object.entries(SDS_COMPONENT_HEADERS)) {
     let matchedHeading = null;
     let matchBranch = null;

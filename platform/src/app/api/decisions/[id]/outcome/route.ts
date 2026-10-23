@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import { auth } from "@/lib/auth";
 import {
   classifyDecisionScenario,
@@ -27,13 +28,13 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 /**
- * Records the observed outcome of a decision once and creates an immutable audit event in the same transaction.
+ * Records a caller-reported outcome once. Owners can update their own records; administrators can update any record.
  * Failure mode: retries with the same key are idempotent; competing or subsequent outcomes are rejected instead of overwritten.
  */
 export async function POST(request: NextRequest, context: RouteContext): Promise<NextResponse> {
   const session = await auth();
   if (!session?.user?.id) return errorResponse(401, "Authentication is required.", "UNAUTHORIZED");
-  if ((session.user.role !== "admin" && session.user.role !== "platform_owner")) return errorResponse(403, "Administrator access is required.", "FORBIDDEN");
+  const canAccessAllRecords = session.user.role === "admin" || session.user.role === "platform_owner";
 
   const { id } = await context.params;
   if (!/^[a-zA-Z0-9]{20,64}$/.test(id)) {
@@ -51,6 +52,7 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
   if (!parsed.success) {
     return errorResponse(422, "The decision outcome is incomplete or invalid.", "INVALID_DECISION_OUTCOME");
   }
+  const outcomePayloadHash = createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex");
 
   try {
     const outcomeResult = await prisma.$transaction(async (transaction) => {
@@ -59,16 +61,22 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
         select: {
           id: true,
           type: true,
+          humanDecidedById: true,
+          aiRecommendation: true,
           alignedWithAi: true,
           outcomeRecordedAt: true,
           outcomeIdempotencyKey: true,
+          outcomePayloadHash: true,
         },
       });
       if (!existing) return { kind: "NOT_FOUND" as const };
+      if (!canAccessAllRecords && existing.humanDecidedById !== session.user.id) return { kind: "NOT_FOUND" as const };
+      if (existing.aiRecommendation === null && parsed.data.aiWasCorrect !== null) return { kind: "AI_NOT_PRESENT" as const };
       if (existing.outcomeRecordedAt) {
         return existing.outcomeIdempotencyKey === parsed.data.outcomeIdempotencyKey
+          && (!existing.outcomePayloadHash || existing.outcomePayloadHash === outcomePayloadHash)
           ? { kind: "IDEMPOTENT" as const, decision: existing }
-          : { kind: "ALREADY_RECORDED" as const };
+          : { kind: existing.outcomeIdempotencyKey === parsed.data.outcomeIdempotencyKey ? "IDEMPOTENCY_KEY_REUSED" as const : "ALREADY_RECORDED" as const };
       }
 
       const triggers = deriveAccountabilityTriggers({
@@ -78,9 +86,10 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
       });
       const outcomeRecordedAt = new Date();
       const updated = await transaction.decisionRecord.updateMany({
-        where: { id, outcomeRecordedAt: null },
+        where: { id, outcomeRecordedAt: null, ...(canAccessAllRecords ? {} : { humanDecidedById: session.user.id }) },
         data: {
           outcomeIdempotencyKey: parsed.data.outcomeIdempotencyKey,
+          outcomePayloadHash,
           outcomeDescription: parsed.data.outcomeDescription,
           outcomeAiWasCorrect: parsed.data.aiWasCorrect,
           outcomeHumanWasCorrect: parsed.data.humanWasCorrect,
@@ -94,10 +103,12 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
       if (updated.count === 0) {
         const recorded = await transaction.decisionRecord.findUnique({
           where: { id },
-          select: { id: true, outcomeRecordedAt: true, outcomeIdempotencyKey: true },
+          select: { id: true, outcomeRecordedAt: true, outcomeIdempotencyKey: true, outcomePayloadHash: true },
         });
         if (recorded?.outcomeRecordedAt && recorded.outcomeIdempotencyKey === parsed.data.outcomeIdempotencyKey) {
-          return { kind: "IDEMPOTENT" as const, decision: recorded };
+          return recorded.outcomePayloadHash && recorded.outcomePayloadHash !== outcomePayloadHash
+            ? { kind: "IDEMPOTENCY_KEY_REUSED" as const }
+            : { kind: "IDEMPOTENT" as const, decision: recorded };
         }
         return { kind: "ALREADY_RECORDED" as const };
       }
@@ -124,6 +135,7 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
 
       return {
         kind: "RECORDED" as const,
+        ownerId: existing.humanDecidedById,
         decision: {
           id: existing.id,
           type: existing.type,
@@ -137,14 +149,23 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
     if (outcomeResult.kind === "NOT_FOUND") {
       return errorResponse(404, "Decision record not found.", "DECISION_NOT_FOUND");
     }
+    if (outcomeResult.kind === "AI_NOT_PRESENT") {
+      return errorResponse(422, "This record has no AI recommendation; aiWasCorrect must be null.", "AI_RECOMMENDATION_NOT_RECORDED");
+    }
+    if (outcomeResult.kind === "IDEMPOTENCY_KEY_REUSED") {
+      return errorResponse(409, "This outcome idempotency key was already used for a different outcome.", "IDEMPOTENCY_KEY_REUSED");
+    }
     if (outcomeResult.kind === "ALREADY_RECORDED") {
       return errorResponse(409, "This decision already has an immutable recorded outcome.", "OUTCOME_ALREADY_RECORDED");
     }
     if (outcomeResult.kind === "IDEMPOTENT") {
       return NextResponse.json({ decision: outcomeResult.decision, idempotent: true });
     }
+    if (outcomeResult.kind !== "RECORDED") {
+      return errorResponse(503, "The decision outcome could not be confirmed.", "DECISION_OUTCOME_UNAVAILABLE");
+    }
 
-    void invalidateUserJudgmentStats(session.user.id).catch(() => null);
+    void invalidateUserJudgmentStats(outcomeResult.ownerId).catch(() => null);
 
     return NextResponse.json({ decision: outcomeResult.decision, idempotent: false });
   } catch (error) {
@@ -152,9 +173,12 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
       try {
         const idempotentDecision = await prisma.decisionRecord.findUnique({
           where: { id },
-          select: { id: true, outcomeRecordedAt: true, outcomeIdempotencyKey: true },
+          select: { id: true, outcomeRecordedAt: true, outcomeIdempotencyKey: true, outcomePayloadHash: true },
         });
         if (idempotentDecision?.outcomeRecordedAt && idempotentDecision.outcomeIdempotencyKey === parsed.data.outcomeIdempotencyKey) {
+          if (idempotentDecision.outcomePayloadHash && idempotentDecision.outcomePayloadHash !== outcomePayloadHash) {
+            return errorResponse(409, "This outcome idempotency key was already used for a different outcome.", "IDEMPOTENCY_KEY_REUSED");
+          }
           return NextResponse.json({ decision: idempotentDecision, idempotent: true });
         }
       } catch {

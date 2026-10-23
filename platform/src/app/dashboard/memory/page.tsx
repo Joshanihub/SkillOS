@@ -2,6 +2,7 @@ import { Database, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getMemoryReadWhere } from "@/lib/memory-access";
 import { RefreshProjectIntelligenceButton } from "./RefreshProjectIntelligenceButton";
 import { MemoryManager, type ClientMemoryRecord } from "./MemoryManager";
 import styles from "./ProjectIntelligence.module.css";
@@ -9,7 +10,7 @@ import styles from "./ProjectIntelligence.module.css";
 export const dynamic = "force-dynamic";
 
 /**
- * Shows the authenticated user's latest immutable PID snapshot.
+ * Shows the authenticated user's latest Project Intelligence snapshot.
  * Failure mode: unavailable storage renders an explicit unavailable state; no memory summary is fabricated.
  */
 export default async function MemoryPage(): Promise<React.JSX.Element> {
@@ -37,9 +38,7 @@ export default async function MemoryPage(): Promise<React.JSX.Element> {
         select: { content: true, createdAt: true, sources: true },
       }),
       prisma.memoryRecord.findMany({
-        where: {
-          OR: [{ userId: session.user.id }, { userId: null }],
-        },
+        where: getMemoryReadWhere(session.user.id),
         orderBy: { timestamp: "desc" },
         take: 50,
       }),
@@ -80,7 +79,7 @@ export default async function MemoryPage(): Promise<React.JSX.Element> {
         <div>
           <span className={styles.overline}>Persistent Context</span>
           <h1>Project Intelligence</h1>
-          <p>An append-only snapshot of your recorded platform memory and consequential decisions. It is private to your account.</p>
+          <p>A saved snapshot of your recorded platform memory and consequential decisions. It is private to your account; the application refresh flow creates a new version.</p>
         </div>
         <Database size={44} weight="duotone" aria-hidden="true" className={styles.headerIcon} />
       </header>
@@ -103,7 +102,7 @@ export default async function MemoryPage(): Promise<React.JSX.Element> {
           <section className={styles.actions}>
             <div>
               <h2>{pid ? "Refresh snapshot" : "Generate first snapshot"}</h2>
-              <p>A new immutable record is generated from your accessible memory and decisions. Existing snapshots remain preserved.</p>
+              <p>A new snapshot is generated from memory and decisions you can access. Earlier snapshots remain available in storage.</p>
             </div>
             <RefreshProjectIntelligenceButton />
           </section>

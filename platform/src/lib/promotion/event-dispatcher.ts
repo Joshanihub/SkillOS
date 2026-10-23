@@ -1,7 +1,7 @@
 import type { DispatchTarget, PromotionDispatchResult, SkillPromotionEvent } from "./types";
 import fs from "node:fs/promises";
 import path from "node:path";
-import matter from "gray-matter";
+import { parseMarkdownFrontmatter, stringifyMarkdownFrontmatter } from "../markdown-frontmatter";
 
 export interface TargetHandler {
   dispatch(event: SkillPromotionEvent): Promise<{ success: boolean; message?: string }>;
@@ -37,12 +37,12 @@ export class FilesystemTargetHandler implements TargetHandler {
       }
 
       const raw = await fs.readFile(foundPath, "utf8");
-      const parsed = matter(raw);
+      const parsed = parseMarkdownFrontmatter(raw);
       parsed.data.status = event.toStage;
       parsed.data.tier = event.toTier;
       parsed.data.lastPromotedAt = event.timestamp;
 
-      const updatedContent = matter.stringify(parsed.content, parsed.data);
+      const updatedContent = stringifyMarkdownFrontmatter(parsed.content, parsed.data);
       await fs.writeFile(foundPath, updatedContent, "utf8");
 
       return { success: true, message: `Updated frontmatter in ${path.basename(foundPath)}.` };

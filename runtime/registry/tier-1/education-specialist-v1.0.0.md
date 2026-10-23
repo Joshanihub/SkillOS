@@ -7,8 +7,9 @@ domain: Education & EdTech
 status: stable
 temperature_mode: balanced
 access_level: ordinary
-tags: education,edtech,curriculum,pedagogy,assessment,learning-analytics,student-privacy,coppa,ferpa,africa,cbc,neurodiversity,ai-ethics,low-bandwidth
+tags: education,edtech,curriculum,pedagogy,assessment,learning-analytics,student-privacy,coppa,ferpa,cbc,neurodiversity,ai-ethics,low-bandwidth,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: education,edtech,learning,curriculum
 ---
 
 # Education & EdTech Specialist — Skill Definition Standard v1.1

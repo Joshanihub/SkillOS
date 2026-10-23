@@ -25,7 +25,7 @@ const RUN_STATUS_POLL_INTERVAL_MS = 2_000;
 const RUN_STATUS_POLL_LIMIT = 15;
 const RUN_STATUS_MAX_WAIT_MS = RUN_STATUS_POLL_INTERVAL_MS * RUN_STATUS_POLL_LIMIT;
 const RUN_STATUS_REQUEST_TIMEOUT_MS = 8_000;
-const ACTIVE_RUN_STATUSES = new Set(["queued", "running"]);
+const ACTIVE_RUN_STATUSES = new Set(["queued", "running", "finalizing"]);
 const TERMINAL_RUN_STATUSES = new Set(["succeeded", "failed", "cancelled"]);
 
 type TriggerType =
@@ -42,6 +42,7 @@ type StoredWorkflow = {
   name: string;
   status: string;
   triggerType: string;
+  githubRepository?: string | null;
   updatedAt: string;
   runCount: number;
   requiresApproval: boolean;
@@ -203,6 +204,7 @@ export function WorkflowBuilder({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
   const [workflows, setWorkflows] = useState(initialWorkflows);
+  const [githubRepositoryDrafts, setGithubRepositoryDrafts] = useState<Record<string, string>>({});
   const [runActionIds, setRunActionIds] = useState<Set<string>>(() => new Set());
   const headingId = useId();
 
@@ -210,6 +212,7 @@ export function WorkflowBuilder({
   const [customName, setCustomName] = useState("");
   const [customDescription, setCustomDescription] = useState("");
   const [customTriggerType, setCustomTriggerType] = useState<TriggerType>("manual");
+  const [githubRepository, setGithubRepository] = useState("");
   const [customSkill, setCustomSkill] = useState("software_architect");
   const [customCustomSkillText, setCustomCustomSkillText] = useState("");
   const [customOutcome, setCustomOutcome] = useState("");
@@ -273,7 +276,7 @@ export function WorkflowBuilder({
               : "Autonomous agent event",
           triggerType: customTriggerType,
           skill: customCustomSkillText.trim() || customSkill,
-          outcome: customOutcome.trim() || "Verified review artifact with cited evidence",
+          outcome: customOutcome.trim() || "Run output recorded for human review",
           description: customDescription.trim(),
           requiresApproval: customRequiresApproval,
         };
@@ -358,6 +361,9 @@ export function WorkflowBuilder({
       delivery: "none",
       requiresApproval: displayConfig.requiresApproval,
       steps: resolvedSteps,
+      ...((displayConfig.triggerType === "github_issue" || displayConfig.triggerType === "pull_request")
+        ? { githubRepository: githubRepository.trim() }
+        : {}),
     };
 
     try {
@@ -379,7 +385,7 @@ export function WorkflowBuilder({
       setWorkflows((current) => [{ ...payload.workflow!, runCount: 0 }, ...current]);
       setNotice({
         type: "success",
-        text: `Workflow "${payload.workflow.name}" saved as a draft. You can connect triggers and specialist worker agents when ready.`,
+        text: `Workflow "${payload.workflow.name}" saved as a draft. GitHub events are scoped to the bound repository and each run remains subject to its approval gate.`,
       });
 
       if (activeTab === "custom") {
@@ -428,6 +434,30 @@ export function WorkflowBuilder({
       setNotice({ type: "success", text: `Workflow status updated to ${nextStatus}.` });
     } catch (err) {
       setNotice({ type: "error", text: err instanceof Error ? err.message : "Could not update status" });
+    }
+  }
+
+  async function handleSaveWorkflowRepository(id: string, name: string) {
+    const current = workflows.find((workflow) => workflow.id === id);
+    const repository = (githubRepositoryDrafts[id] ?? current?.githubRepository ?? "").trim();
+    setRunActionPending(id, true);
+    try {
+      const response = await fetch(`/api/workflows/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ githubRepository: repository }),
+      });
+      const payload = await response.json().catch(() => ({})) as { workflow?: { githubRepository: string | null }; error?: string };
+      if (!response.ok || !payload.workflow) throw new Error(payload.error ?? "Could not bind this repository.");
+      setWorkflows((items) => items.map((workflow) => workflow.id === id
+        ? { ...workflow, githubRepository: payload.workflow!.githubRepository }
+        : workflow));
+      setGithubRepositoryDrafts((drafts) => ({ ...drafts, [id]: payload.workflow!.githubRepository ?? "" }));
+      setNotice({ type: "success", text: `GitHub events for "${name}" are now scoped to ${payload.workflow.githubRepository}. Review the workflow before making it ready.` });
+    } catch (error) {
+      setNotice({ type: "error", text: error instanceof Error ? error.message : "Could not bind the GitHub repository." });
+    } finally {
+      setRunActionPending(id, false);
     }
   }
 
@@ -567,6 +597,7 @@ export function WorkflowBuilder({
     }
   }
 
+  const requiresGitHubRepository = displayConfig.triggerType === "github_issue" || displayConfig.triggerType === "pull_request";
   const canSave =
     activeTab === "template"
       ? true
@@ -970,6 +1001,28 @@ export function WorkflowBuilder({
         </div>
       )}
 
+      {requiresGitHubRepository && (
+        <div style={{ display: "grid", gap: "var(--space-2)", marginBottom: "var(--space-6)", padding: "var(--space-4)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)", background: "var(--surface-1)" }}>
+          <label htmlFor="workflow-github-repository" style={{ fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-secondary)" }}>
+            GitHub repository *
+          </label>
+          <input
+            id="workflow-github-repository"
+            type="text"
+            autoComplete="off"
+            placeholder="owner/repository"
+            value={githubRepository}
+            onChange={(event) => setGithubRepository(event.target.value)}
+            aria-describedby="workflow-github-repository-help"
+            style={{ width: "100%", padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-subtle)", background: "var(--bg-surface)", color: "var(--text-primary)", fontSize: "var(--text-sm)", boxSizing: "border-box" }}
+          />
+          <p id="workflow-github-repository-help" style={{ margin: 0, color: "var(--text-secondary)", fontSize: "var(--text-xs)", lineHeight: 1.6 }}>
+            SkillOS verifies this repository against your connected GitHub credential. Add a repository webhook targeting <code>/api/webhooks/github</code> with the server&apos;s <code>GITHUB_WEBHOOK_SECRET</code>, and enable the Issues and Pull requests events.
+          </p>
+          <a href="/connectors" style={{ justifySelf: "start", color: "var(--accent)", fontSize: "var(--text-xs)" }}>Connect or test GitHub access</a>
+        </div>
+      )}
+
       {/* Live Workflow DAG Visualizer — shown when there's something to display */}
       {(activeTab !== "ai" || aiProposal) && (
         <div style={{ marginBottom: "var(--space-6)" }}>
@@ -990,7 +1043,7 @@ export function WorkflowBuilder({
             requiresApproval={displayConfig.requiresApproval}
             outcome={{
               label: displayConfig.outcome,
-              detail: "Cited, verified review artifact with provenance and decision hashes",
+              detail: "Run output is recorded for review; correctness is not independently verified",
             }}
             editable={activeTab === "custom"}
             onStagesChange={setCustomStages}
@@ -1026,7 +1079,7 @@ export function WorkflowBuilder({
           <button
             type="button"
             className="btn btn--primary"
-            disabled={saving || !dataAvailable || !canSave}
+            disabled={saving || !dataAvailable || !canSave || (requiresGitHubRepository && githubRepository.trim().length === 0)}
             onClick={() => void handleSaveWorkflow()}
             style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
           >
@@ -1074,6 +1127,8 @@ export function WorkflowBuilder({
               const isAwaitingRunApproval = wf.lastRunStatus === "awaiting_approval" && Boolean(wf.lastRunId);
               const isRunActive = Boolean(wf.lastRunStatus && ACTIVE_RUN_STATUSES.has(wf.lastRunStatus));
               const isActionPending = runActionIds.has(wf.id);
+              const requiresGitHubBinding = wf.triggerType === "github_issue" || wf.triggerType === "pull_request";
+              const hasGitHubBinding = !requiresGitHubBinding || Boolean(wf.githubRepository);
               return (
                 <div
                   key={wf.id}
@@ -1101,12 +1156,38 @@ export function WorkflowBuilder({
                         Latest run: {wf.lastRunStatus.replace(/_/g, " ")}
                       </p>
                     )}
+                    {(wf.triggerType === "github_issue" || wf.triggerType === "pull_request") && (
+                      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap", marginTop: "var(--space-2)" }}>
+                        <label htmlFor={`github-repository-${wf.id}`} style={{ color: "var(--text-secondary)", fontSize: "var(--text-xs)" }}>Repository</label>
+                        <input
+                          id={`github-repository-${wf.id}`}
+                          type="text"
+                          autoComplete="off"
+                          placeholder="owner/repository"
+                          value={githubRepositoryDrafts[wf.id] ?? wf.githubRepository ?? ""}
+                          onChange={(event) => setGithubRepositoryDrafts((drafts) => ({ ...drafts, [wf.id]: event.target.value }))}
+                          style={{ width: "min(280px, 100%)", padding: "6px 9px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-subtle)", background: "var(--surface-1)", color: "var(--text-primary)", fontSize: "var(--text-xs)" }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn--secondary btn--sm"
+                          disabled={!dataAvailable || isActionPending || !(githubRepositoryDrafts[wf.id] ?? wf.githubRepository ?? "").trim()}
+                          onClick={() => void handleSaveWorkflowRepository(wf.id, wf.name)}
+                        >
+                          {isActionPending ? "Checking…" : wf.githubRepository ? "Update binding" : "Verify & bind"}
+                        </button>
+                        <span style={{ width: "100%", color: "var(--text-tertiary)", fontSize: "var(--text-xs)" }}>
+                          {wf.githubRepository ? `Only ${wf.githubRepository} events can trigger this workflow.` : "No repository is bound; GitHub events cannot trigger this workflow yet."}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
                     <button
                       type="button"
                       onClick={() => handleToggleStatus(wf.id, wf.status)}
                       className="badge badge--stable"
+                      disabled={!dataAvailable || isActionPending || (wf.status === "draft" && !hasGitHubBinding)}
                       style={{
                         cursor: "pointer",
                         textTransform: "capitalize",
@@ -1114,7 +1195,7 @@ export function WorkflowBuilder({
                         borderColor: wf.status === "ready" ? "rgba(34,197,94,0.4)" : undefined,
                         color: wf.status === "ready" ? "#22c55e" : undefined,
                       }}
-                      title="Click to toggle between draft and ready"
+                      title={wf.status === "draft" && !hasGitHubBinding ? "Bind and verify a GitHub repository before marking this workflow ready" : "Click to toggle between draft and ready"}
                     >
                       {wf.status}
                     </button>
@@ -1122,7 +1203,7 @@ export function WorkflowBuilder({
                       type="button"
                       onClick={() => void handleTriggerWorkflow(wf.id, wf.name)}
                       className="btn btn--secondary btn--sm"
-                      disabled={!dataAvailable || isActionPending || isRunActive || isAwaitingRunApproval}
+                      disabled={!dataAvailable || isActionPending || isRunActive || isAwaitingRunApproval || !hasGitHubBinding}
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
@@ -1130,7 +1211,7 @@ export function WorkflowBuilder({
                         padding: "4px 8px",
                         opacity: isApprovalGated ? 0.85 : 1,
                       }}
-                      title={isApprovalGated ? "Create a run request, then explicitly approve it before execution" : "Trigger workflow run"}
+                      title={!hasGitHubBinding ? "Bind and verify a GitHub repository before running this workflow" : isApprovalGated ? "Create a run request, then explicitly approve it before execution" : "Trigger workflow run"}
                     >
                       {isApprovalGated ? <LockKey size={14} weight="fill" color="#eab308" /> : <Play size={14} weight="fill" />}
                       <span>{isActionPending ? "Working…" : isRunActive ? `${wf.lastRunStatus}…` : isAwaitingRunApproval ? "Approval pending" : isApprovalGated ? "Request run" : "Run"}</span>

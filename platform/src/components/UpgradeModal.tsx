@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { LockKey, CheckCircle, X } from "@phosphor-icons/react";
+import { LockKey, X } from "@phosphor-icons/react";
 
 interface UpgradeModalProps {
   featureName: string;
@@ -74,23 +74,13 @@ export function UpgradeModal({ featureName, onClose }: UpgradeModalProps) {
             Upgrade to Premium
           </h2>
           <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)", lineHeight: 1.6 }}>
-            The <strong>{featureName}</strong> is reserved for Pro and Team plans. Upgrade today to unlock enterprise-grade integrations.
+            <strong>{featureName}</strong> is not available to this account. Check the current plan limits and feature availability before upgrading.
           </p>
         </div>
 
-        <ul style={{ listStyle: "none", padding: 0, margin: "0 0 var(--space-8) 0", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-          {[
-            "Access to all Premium Connectors",
-            "Unlimited Workflow executions",
-            "Priority support & SLAs",
-            "Team collaboration features"
-          ].map((benefit, i) => (
-            <li key={i} style={{ display: "flex", alignItems: "center", gap: 12, fontSize: "var(--text-sm)", color: "var(--text-primary)" }}>
-              <CheckCircle size={18} weight="fill" color="var(--accent)" />
-              {benefit}
-            </li>
-          ))}
-        </ul>
+        <p style={{ margin: "0 0 var(--space-8)", color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>
+          Plan quotas, available skills, and integrations are listed on the pricing page and may depend on account configuration.
+        </p>
 
         <div style={{ display: "flex", gap: "var(--space-3)", flexDirection: "column" }}>
           <Link href="/pricing" className="btn btn--primary" style={{ width: "100%", justifyContent: "center" }}>

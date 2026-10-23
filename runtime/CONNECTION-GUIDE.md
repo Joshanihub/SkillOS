@@ -1,7 +1,9 @@
 # SkillOS Labs Inc MCP Runtime — Connection Guide
 
-> **Runtime package:** v3.0.2
+> **Runtime package:** v3.0.3
 > **Transports:** stdio for local clients; HTTP/SSE for self-hosted remote clients
+
+For an offline local runtime, leave `PLATFORM_API_URL` unset. Setting it enables remote subscription checks; configure `SKILLOS_API_KEY` as well when checking an account's paid access. Paid skills are denied when remote entitlement verification is unavailable.
 
 ---
 
@@ -161,10 +163,10 @@ cd runtime && npm run build
 # Smoke test — the server should print startup info to stderr and wait
 node dist/index.js
 # Expected output on stderr:
-# [SkillOS Labs Inc Runtime v3.0.2] Registry loaded
+# [SkillOS Labs Inc Runtime v3.0.3] Registry loaded
 #   Active skills:   (depends on the packaged registry)
 #   Archived skills: 0
-# [SkillOS Labs Inc Runtime v3.0.2] Connected via stdio — ready
+# [SkillOS Labs Inc Runtime v3.0.3] Connected via stdio — ready
 ```
 
 ---

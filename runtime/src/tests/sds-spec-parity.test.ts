@@ -2,9 +2,9 @@
  * SDS Spec-Parity & Rule Fixture Tests
  *
  * Phase 1 requirements:
- *   1. Golden parity: validator output on all 53 registry skills is byte-identical
+ *   1. Golden parity: validator output for every registry skill is byte-identical
  *      to tests/fixtures/sds-golden-1.0.json (0 differences).
- *   2. Component presence negative fixtures: each of the 12 components emits the
+ *   2. Component presence negative fixtures: each of the 13 components emits the
  *      exact golden label string when missing.
  *   3. Rule negative fixtures: every rule in the spec (rule_c7_min_items,
  *      rule_c13_min_scenarios) has a negative fixture, and the test asserts
@@ -33,6 +33,7 @@ const REGISTRY_ROOT = path.resolve(__dirname, "../../../registry");
 
 function allTrue(): ParsedSkill["components"] {
   return {
+    metadata: true,
     identity: true,
     knowledge_taxonomy: true,
     capability_boundaries: true,
@@ -58,6 +59,7 @@ function createSkill(overrides: Partial<ParsedSkill> = {}): ParsedSkill {
       domain: "testing",
       subdomain: "sds-parity",
       tier: 0,
+      access_level: "ordinary",
       license: "MIT",
       created: "2026-10-06",
       last_reviewed: "2026-10-06",
@@ -117,14 +119,14 @@ for (const key of componentKeys) {
 
 // ─── 2. All Components Missing Negative Fixture ────────────────────────────────
 
-test("negative fixture: all 12 components missing reports all golden labels in order", () => {
+test("negative fixture: all 13 components missing reports all golden labels in order", () => {
   const noneTrue = Object.fromEntries(componentKeys.map((k) => [k, false])) as ParsedSkill["components"];
   const skill = createSkill({ components: noneTrue });
 
   const result = validateSDS(skill);
 
   assert.equal(result.valid, false);
-  assert.equal(result.missing_components.length, 12);
+  assert.equal(result.missing_components.length, 13);
 
   componentKeys.forEach((key, i) => {
     assert.equal(
@@ -223,14 +225,20 @@ test("positive fixture: positive-all-rules passes with 0 rule findings", () => {
   assert.deepEqual(findings, [], "Expected zero rule findings for complete positive fixture");
 });
 
-// ─── 6. Golden Baseline Verification (all 53 skills byte-identical) ───────────
+// ─── 6. Golden Baseline Verification ─────────────────────────────────────────
 
-test("golden parity: validateSDS against all 53 skills matches sds-golden-1.0.json with 0 diffs", () => {
+test("golden parity: validateSDS matches the committed registry baseline with 0 diffs", () => {
   assert.ok(fs.existsSync(GOLDEN_PATH), `Golden baseline file must exist at ${GOLDEN_PATH}`);
   const golden = JSON.parse(fs.readFileSync(GOLDEN_PATH, "utf-8"));
+  const registrySkillCount = fs.readdirSync(REGISTRY_ROOT, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && /^tier-[0-4]$/.test(entry.name))
+    .reduce((total, tier) => {
+      const tierPath = path.join(REGISTRY_ROOT, tier.name);
+      return total + fs.readdirSync(tierPath).filter((file) => file.endsWith(".md") && file !== "README.md").length;
+    }, 0);
 
-  assert.equal(golden.summary.total_skills, 53);
-  assert.equal(golden.summary.valid, 53);
+  assert.equal(golden.summary.total_skills, registrySkillCount);
+  assert.equal(golden.summary.valid, registrySkillCount);
   assert.equal(golden.summary.invalid, 0);
 
   // For each skill in the golden baseline, re-evaluate and assert identical output
@@ -252,6 +260,7 @@ test("golden parity: validateSDS against all 53 skills matches sds-golden-1.0.js
         domain: "governed",
         subdomain: "registry",
         tier: parseInt(entry.tier.replace("tier-", ""), 10) as 0 | 1 | 2 | 3 | 4,
+        access_level: "ordinary",
         license: "Proprietary",
         created: "2026-09-01",
         last_reviewed: "2026-09-01",

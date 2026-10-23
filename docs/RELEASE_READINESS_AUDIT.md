@@ -1,0 +1,182 @@
+# SkillOS Release Readiness Audit
+
+**Status:** DRAFT — IN PROGRESS
+**Owner:** Builder
+**Date:** 2026-10-23
+**Version:** 0.2
+
+## Purpose and scope
+
+Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
+
+## Current decisions
+
+- An earlier production probe returned an empty skill API. A later read-only query to the temporary Neon database found 54 skill rows matching all 54 packaged skills, with no missing, mismatched, or extra records. The earlier empty API observation is stale; current catalog data is present in the temporary database. No skill sync was needed during the later audit.
+- Health, database connectivity, database catalog content, packaged registry content, and end-to-end product readiness are separate signals. The same live probe returned HTTP 200 `healthy` from `/api/health`, with `database: connected`, `registry: available`, and no `skillCatalog` field. This is consistent with the deployed endpoint's narrower infrastructure-health contract; it must not be interpreted as evidence that the DB-backed catalog is populated. The current local branch adds a distinct catalog-readiness signal, but that code is not confirmed deployed.
+- The builder's latest instruction is to preserve the requested feature scope and implement missing pieces end to end rather than silently removing them. Any existing selector or label that implied capability without a working data path must be recorded as unfinished work and implemented or accurately described; UI presence alone is not evidence of completion.
+- The live MCP count is consistent with the production source baseline in `origin/main`: that revision calls `prisma.skill.count()` for MCP discovery when `DATABASE_URL` is set, so zero is expected when the configured DB has no skill rows. The production deployment's exact commit was not observed. The current feature branch's commit `77265f5` changes the count to `getAllSkills()` so packaged registry skills remain discoverable without DB rows; that commit is not in `origin/main` and is not verified deployed. The local build trace contains 54 distinct registry Markdown files. No missing-production-bundle defect is established by the zero count.
+- Historical marketplace links will be handled by compatibility routes so old stored `href` values do not require destructive edits to database records.
+- Processed Paystack refunds must be reconciled from provider-confirmed events into a persistent ledger. Malformed `refund.processed` envelopes must fail and remain retryable.
+- No production configuration, database records, migration state, or deployment was changed in this audit checkpoint. The current local changes are committed on the feature branch; they have not been pushed or merged.
+
+## Verified findings
+
+### Marketplace update links
+
+**Production, rechecked 2026-10-23:** `GET https://founderskillos.xyz/marketplace/skills/agentic-orchestrator` returned HTTP 404; the canonical `/skills/agentic-orchestrator` returned HTTP 200. The legacy path is still broken on the deployed version.
+
+**Production recheck, executed 2026-10-22 22:30 UTC (2026-10-23 Nairobi):** the known canonical skill page and catalog pages `/connectors` and `/marketplace/templates` returned HTTP 200. The production templates HTML exposes `tmpl-research-pipeline`; its legacy detail URL `/marketplace/workflows/tmpl-research-pipeline` returned HTTP 404 while `/marketplace/templates` returned HTTP 200. Representative `/marketplace/connectors/example` also returned 404, but `/api/connectors` reports zero records, so no record-specific connector URL could be checked. `/api/sections/updates` returned HTTP 401 without a session, so the authenticated production feed and its persisted `href` values were not inspected. Fresh `/api/skills` returned `[]`; `/api/mcp` returned HTTP 200 with `stateless-streamable-http`, 49 tools, and zero skills; `/api/health` returned HTTP 200 `healthy` with database connectivity. Per the builder's clarification, the empty skill count is expected for the temporary DB and is not classified as a catalog defect. These service-health fields do not establish that the database catalog has rows or that authenticated MCP calls work.
+
+**Local code, executed:** compatibility routes now exist for legacy skill, connector, and workflow paths. The local production build registered all three routes. GETs to a locally started production server returned Next redirect markers targeting `/skills/agentic-orchestrator`, `/connectors`, and `/marketplace/templates` respectively. This verifies the server-rendered redirect response; no authenticated tooltip click-through was performed.
+
+**Release status:** the compatibility fix is included in the local feature-branch commit. Production remains unverified after any deployment because none was made.
+
+**Follow-up clarification, 2026-10-22:** the builder confirms the live domain currently uses the temporary database and the missing skill rows explain the empty skill responses. This changes the catalog finding only; it does not explain the independent legacy URL 404, which was rechecked against production during this checkpoint. Port 3000 was initially inactive; I started the existing local production build and verified that the legacy page emitted a Next redirect marker targeting `/skills/agentic-orchestrator`. The local process was stopped after the check.
+
+
+**Verification, executed 2026-10-23:** regenerated the local Prisma client; the focused trustee persistence/key-possession, health-catalog, and marketplace-link suite passed 24/24; ESLint passed on the changed trustee, health, and notifier files; `npx tsc --noEmit` passed; `npm run build` compiled, type-checked, and generated all 116 pages, including the three legacy compatibility routes; `git diff --check` passed with Git line-ending normalization warnings. These checks validate the checkout, not production behavior. No database migration, production setting change, or deployment was made.
+
+### Health banner and MCP endpoint
+
+**Production, executed 2026-10-22:** anonymous `GET /api/mcp` returned HTTP 200 with `status: ok` and `transport: stateless-streamable-http`. This confirms endpoint reachability and advertised transport only; it does not verify an authenticated tool call, workflow authorization, or tenant isolation. Public `GET /api/health` returned `status: healthy` without admin-only MCP probe fields.
+
+**Local configuration, inspected without printing the endpoint value:** `MCP_SERVER_URL` is configured, but its path does not satisfy the current health probe's required `/api/mcp` path. This is consistent with the local banner saying the MCP runtime needs attention. The authenticated local health response was not fetched, so this is a likely cause rather than a direct reproduction of the banner. The endpoint setting was not changed because it controls where workflow-scoped authorization tokens are sent; an end-to-end authorization check is still required first.
+
+The current admin health path also reports `mcp-runtime-auth-unverified` as degraded when unauthenticated endpoint reachability succeeds. That is honest about missing execution evidence, but it means the global banner will remain degraded until an authenticated canary is designed and run; reachability alone cannot turn it green.
+
+### Internal SDK contract
+
+**Source audit, 2026-10-22:** `platform/src/lib/sdk.ts` is an internal Prisma-backed server module, not a published remote SDK. Its constructor previously accepted `apiKey` and `baseUrl` without using them; `activateSkill` accepted version, temperature, and access-level options without applying them; and its `allowed: true` response could be mistaken for an entitlement decision. Its memory method also documented database outages as empty results even though Prisma errors propagate.
+
+**Local correction:** removed the unused API-key/base-URL and activation options, documented that route callers must authenticate and enforce entitlements, clarified `allowed` as artifact-load status, marked `region` as response metadata rather than routing, and corrected the database-error documentation. Updated `/docs/sdk` to match and removed the example that implied `SKILLOS_API_KEY` authenticated this direct-database module. This does not create a public API-key SDK; no such package or remote client is claimed.
+
+**Verification:** focused workflow tests passed 34/34; ESLint passed on the changed SDK and documentation files; `npx tsc --noEmit` passed after the SDK contract correction. The seeded-database SDK integration suite was not run. No production route, data, or configuration changed.
+
+### Public API documentation and deployed docs
+
+**Source audit, 2026-10-22:** the prior API guides and `/docs/api` page claimed a complete interactive API reference, showed unsupported JavaScript/Python SDK clients, implied bearer keys worked on workflow routes, listed outdated quotas, used an obsolete workflow request shape, described a webhook subscription product with no matching source implementation, and showed unlabeled sample health counts. The internal SDK guide also pointed its integration test at Neon and described DB errors as empty results. The current route handlers instead require sessions for workflow REST methods, apply a process-local best-effort request limiter, expose daily quotas that default to code values but can be DB-overridden, and report MCP over stateless Streamable HTTP. Source search found no customer-managed outgoing webhook configuration/store/delivery pipeline; the decision audit sink is environment-controlled and billing webhooks are inbound provider callbacks.
+
+**Local corrections:** marked the API reference partial; corrected skill/workflow response and request shapes, route-specific auth, rate-limit and quota descriptions, health fields, MCP discovery transport, dynamic tool discovery, API-key page path, and SDK test database guidance. Removed unsupported public SDK and customer-webhook claims. Corrected the internal SDK constructor and option contract as described above. The production DB row absence remains the explanation for an empty catalog, not a failure of `GET /api/skills`.
+
+**Production, executed 2026-10-22:** `/docs/api` and `/docs/sdk` both returned HTTP 200 but still serve the old page content: production `/docs/api` contains the “Complete API reference” claim, a bearer API-key workflow example, and the old 10-skills/day quota; production `/docs/sdk` still contains the `SKILLOS_API_KEY` constructor sample. Production `/openapi.json` returned HTTP 200 with metadata version `6.0.0` and seven operations. The local documentation corrections are not live because no deployment was made.
+
+**Production recheck, executed 2026-10-23:** `/docs/api` still contains the “Complete API reference”, “10 ordinary skills/day”, and “interactive documentation” claims; `/docs/sdk` still contains `SKILLOS_API_KEY`. The live `/openapi.json` still declares global bearer/session security, bearer-only workflow security, `search` instead of the route's `q` parameter, and `stateless-json-rpc-over-http` instead of the deployed MCP transport. The public live MCP endpoint reports `stateless-streamable-http`, 49 tools, and zero skills. The zero aligns with `origin/main`'s database-count implementation and the builder's explanation of the temporary DB; it is not classified as a runtime defect. The old marketplace link remains 404, and the deployed docs/OpenAPI still contain false route/auth/transport claims.
+
+**Local OpenAPI correction, written and executed 2026-10-23:** updated `platform/public/openapi.json` to remove incorrect global authentication, declare optional authentication for public skills and health routes, use session-cookie auth for workflow and admin routes, correct the skill query parameter and skill response fields, document the actual workflow request/response envelope and session-only access, describe dynamic MCP discovery and Streamable HTTP, and distinguish flat route errors from the shared nested error envelope. The spec is explicitly labeled partial. JSON parsing and focused assertions passed for all seven documented operations, route-specific auth, the `q` parameter, workflow shape, MCP transport, and degraded-health response. No production deployment was made.
+
+**Coverage limit:** a source inventory matched all 23 endpoint/method references in `docs/API-REFERENCE.md` to route handlers, and all seven OpenAPI operations matched source handlers after accounting for the `/api` server prefix. That verifies route existence only, not every schema, response, auth rule, or production behavior. API request/response contracts still need route-by-route review.
+
+### Billing and refunds
+
+- Added a strict parser for Paystack `refund.processed` payloads, safe partial/full refund accounting, and a persisted `PaystackRefund` ledger model with an additive SQL migration.
+- Refund processing is idempotent by provider refund reference, locks the invoice row while accounting concurrent partial refunds, checks currency and amount bounds, and updates invoice status only after the refund record is created.
+- Invoice text/PDF output includes recorded processed refunds. Text invoice responses now use `Cache-Control: private, no-store`.
+- Paystack checkout now narrows the active subscription before reading its provider field; the earlier nullable-state type error is fixed.
+- A processed event whose payload status is missing or not `processed` now fails instead of returning a false reconciliation success.
+- `prisma generate` completed against the local schema. The refund ledger migration was applied only to a disposable loopback PostgreSQL container with no volume; no persistent or Neon database was migrated.
+- Added `src/lib/paystack-refund-postgres.integration.test.ts` and `npm run test:refunds:postgres`. The test exercises actual PostgreSQL row locking, refund uniqueness, status transitions, and failure cases. It checks idempotent duplicate delivery, partial-to-full refunds, concurrent partial refunds, currency mismatch, over-refund, and missing invoice behavior. A deliberate wrong-database negative control was rejected before connecting.
+- The persistent local integration database is a separate existing state: it has 35 public tables, while `prisma migrate status` reports all 29 repository migrations as unapplied. It was not modified. Do not run `migrate deploy` against that database until its schema/migration-history mismatch is reconciled.
+
+### Model credential state
+
+**Source audit, 2026-10-23:** when credential lookup or decryption failed on `/dashboard/models`, the page showed an error banner but still rendered providers as unconfigured and left save controls enabled. `POST /api/models/keys` used an upsert that could overwrite an active encrypted credential without first establishing that the existing value was readable.
+
+**Local correction, written:** unreadable provider records now display an unknown state and disable that provider's update, revoke, and add controls; a database read failure marks all provider states unknown. The save API now reads and decrypts an active saved credential before replacement and returns `409` without writing if that existing value cannot be verified. Missing and revoked records remain eligible for a new key, and an existing readable key remains replaceable by the authenticated owner. This does not validate the provider key with the provider; the UI continues to say that save confirms storage only.
+
+**Verification, executed 2026-10-23:** `npx tsx --test src/lib/model-credential-policy.test.ts` passed 4/4 cases for missing, revoked, readable-active, and unreadable-active credentials. ESLint passed for the changed API, page, component, and policy files. `npx tsc --noEmit` passed. A database-backed route test, authenticated browser flow, and production verification have not been run; no DB, production setting, or deployment was changed.
+
+### Community registry activity labels
+
+**Source audit, 2026-10-23:** the community page labeled rows ordered by `Skill.createdAt` as “Recently published,” but the schema does not provide a publication timestamp. The activity list reads database rows, while the registry count above is sourced from packaged registry files; these sources can legitimately differ when the selected database has no skill rows.
+
+**Local correction, written:** the section is now labeled “Recently added registry entries,” explains that it is sorted by database record creation time, distinguishes it from packaged registry files, and names an empty database-backed list without claiming the catalog itself is empty. No user or contributor identity is exposed. Rendering and production behavior have not yet been checked after this label change.
+
+**Capability restoration, written:** the earlier community activity signals were restored as live database aggregates. Registered-account, source-URL knowledge-record, and approved-submission counts are hidden below five; weekly activation counts are aggregated by skill and only displayed at five or more. The page does not query or display contributor names or private knowledge content. Metrics show an unavailable label if the database read fails. Counts describe registered accounts and activation events, not active or unique users. The threshold is small-count suppression, not differential privacy, and does not prevent differencing across repeated public snapshots.
+
+**Verification, executed 2026-10-23:** community aggregate threshold tests passed 3/3; the combined catalog, link, credential-policy, and privacy-threshold suite passed 14/14; ESLint passed for the touched community and model credential files. A fresh production build compiled, type-checked, and generated all 116 pages. No authenticated browser render or production deployment was performed.
+
+### MCP conformance surface
+
+**Source audit, executed 2026-10-23:** `POST /api/conformance/run` accepts client declarations, hashes them into a receipt, and explicitly reports zero evaluated checks and `UNVERIFIED`; it does not execute a tool, persist a run, verify tenant isolation, or establish provider reachability. `GET /api/conformance/matrix` and the badge endpoint currently report the full inventory as `UNVERIFIED` with no passing-run evidence.
+
+**Classification:** this is an incomplete feature, but the current endpoints do not falsely claim verification. The digest only detects changes to the submitted receipt and is not proof. The requested end-to-end conformance capability remains open: a trusted runner must execute named checks, store immutable run evidence, and feed the matrix from persisted results. Client declarations must never promote a tool to `VERIFIED`.
+
+### Checks executed
+
+| Surface | Check | Result |
+|---|---|---|
+| Platform | `npx prisma generate` | Passed; Prisma Client generated locally |
+| Platform | `npx tsc --noEmit` | Passed |
+| Platform | `npm run lint` | Passed across the platform |
+| Platform | `npm run build` | Passed; Next.js compiled, type-checked, and listed the compatibility routes |
+| Platform | Focused billing, refund, invoice, webhook-idempotency, and health tests | 55 passed, 0 failed |
+| Platform | `npx tsx --test src/lib/marketplace-update-links.test.ts src/lib/health-catalog.test.ts` | 7 passed, 0 failed |
+| Platform | `npm run test:refunds:postgres` | Passed; generated Prisma Client, applied 29 migrations to no-volume loopback Postgres, and ran 1 integration test with all assertions passing |
+| Platform | `npx tsc --noEmit` after refund integration addition | Passed |
+| Platform | `npx eslint src/lib/paystack-refund-postgres.integration.test.ts` | Passed |
+| Platform | `node --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/health-polling.test.ts src/lib/workflow-executor.test.ts src/lib/workflow-mcp-client.test.ts src/lib/workflow-execution.test.ts` | 13 passed, 0 failed |
+| Platform | Focused workflow suite including SDK queue, owner scope, approval gates, MCP auth/client, and quota tests | 34 passed, 0 failed |
+| Platform | `npx tsx --test src/lib/community-public-aggregates.test.ts src/lib/model-credential-policy.test.ts src/lib/marketplace-update-links.test.ts src/lib/health-catalog.test.ts` | 14 passed, 0 failed |
+| Platform | ESLint on model credential API, page, component, community page, and policy files | Passed |
+| Platform | `npx tsc --noEmit` after model credential state correction | Passed |
+| Platform | `npm run build` after model credential hardening and privacy-suppressed community metrics | Passed; Next compiled, type-checked, generated all 116 pages, and listed the legacy marketplace compatibility routes |
+| Platform | `npx eslint src/lib/sdk.ts src/app/docs/sdk/page.tsx` | Passed after SDK contract correction |
+| Platform | `npx tsc --noEmit` | Passed after SDK contract correction |
+| Platform | `npx eslint src/lib/sdk.ts src/app/docs/sdk/page.tsx src/app/docs/api/page.tsx` | Passed |
+| Platform | Focused trustee/policy persistence and key-validation tests | 9 passed, 0 failed; injected delegates, no database writes |
+| Platform | ESLint on trustee registry, route, UI, and focused tests | Passed |
+| Platform | `npx tsc --noEmit` after trustee registry hardening | Passed |
+| Platform | `npm run build` after trustee registry hardening | Passed; Next.js compiled, type-checked, generated all 116 pages, and listed registry routes |
+| Platform | Trustee challenge/proof, replay/concurrency, persistence, key-boundary, and health-catalog tests | 20 passed, 0 failed; injected storage, no database writes |
+| Platform | Prisma schema validation after trustee challenge schema change | Passed; migration itself not applied to a database |
+| Platform | ESLint on trustee proof, persistence, routes, UI, and health changes | Passed |
+| Platform | `npx tsc --noEmit` after trustee proof and transaction changes | Passed |
+| Platform | Production `GET /docs/api`, `GET /docs/sdk`, `GET /openapi.json` | HTTP 200; old docs content remains deployed; OpenAPI metadata 6.0.0 with 7 operations |
+| Repository | Documented route/method inventory compared with source handlers | 23/23 API Reference pairs and 7/7 OpenAPI operations matched; contract schemas not verified by this comparison |
+| CLI | `npm run build` and `npm test` | Passed; 12 tests total |
+| MCP runtime | `npm run build` and `npm test` | Passed; 65 tests; integrity check found 54 active skills and a matching 65-file registry mirror |
+| Repository | `git diff --check` | Passed; Git emitted CRLF normalization warnings for existing working-tree files |
+
+## Explicit incomplete areas
+
+### Capability preservation review — emergency controls
+
+**Implemented and verified locally, 2026-10-23:** durable kill-switch orders, activation/deactivation votes, and quorum proposals are stored in PostgreSQL. Trustee enrollment requires a short-lived, tenant/DID-bound Ed25519 proof-of-possession challenge. The admin routes and console now use these stores. Agent workers, workflow steps, and the direct agent queue path check the durable kill switch and deny on active or unreadable control state. A disposable-PostgreSQL integration test exercises activation, duplicate-vote denial, signature validation, deactivation timelock, tenant/agent/capability scope, expiry, and verifies an active global order prevents queue creation.
+
+**Storage and failure behavior:** policy and trustee mutations require successful database operations; database or verification failures do not report success. New trustee records remain pending until proof verification. The UI limits keys to the representation the server actually verifies.
+
+**Trustee activation and migration gate:** proof checks expiry, nonce, signature, trustee status, and a conditional single-use update in one transaction. A migration changes pre-existing `ACTIVE` trustees to `PENDING_VERIFICATION` because those rows predate proof verification. The temporary Neon database currently has one active trustee and does not yet have this migration. Applying it would suspend that trustee until they complete proof verification, so it needs a specific review checkpoint before the migration is run.
+
+**Residual scope:** possession proof establishes control of the private key, not independent DID identity or hardware backing; identity remains admin-attested. WebAuthn/FIDO2, provider-backed HSM/KMS, and PQC/hybrid signature verification remain unsupported. The persisted generic quorum proposal API also has no execution consumer, so an approved generic proposal does not itself authorize an application action. Do not claim these capabilities are operational.
+
+- The branch changes many files across the web platform, CLI, runtime, registry, and documentation. They are committed as requested, but have not received a file-by-file independent review; review the diff before merge or deploy.
+
+- Agent execution is a single non-streaming Anthropic call. Pause/termination can take effect only after the provider call returns; resume starts from the original input and does not use a saved execution checkpoint. MCP descriptions disclose this behavior. End-to-end UI/API behavior and provider billing implications remain under audit.
+- `RedisDistributedAdapter` implements key/value operations but its cross-process event subscription throws `not implemented`; the process default is an unavailable adapter. Distributed circuit-breaker synchronization is therefore not complete unless a supported adapter is explicitly installed.
+- Admin identity resolution has a documented hard-coded bootstrap fallback when `ADMIN_CONFIG_VERSION` is unset. Production admin configuration was not inspected. Whether that fallback is active is unknown; any change would alter a security control and needs an explicit human checkpoint.
+- The full project audit is not complete. Several production-facing integrations and all page states have not been verified end to end.
+- Authenticated production MCP tool execution, production billing webhooks, database migration compatibility, the production health response after current source changes, and all UI states have not been verified end to end.
+- The local MCP endpoint setting does not match the current `/api/mcp` health-probe path. The signed-in banner's exact payload and production's admin-only health response remain unverified; do not infer authenticated MCP readiness from the public GET result.
+- After endpoint reachability, authenticated MCP execution is still explicitly unverified by the health route and currently contributes to admin degraded status. A separate authenticated canary needs owner-scoped credentials, tenant-isolation checks, and a safe no-op/read-only tool before that status can be upgraded honestly.
+
+## Production and data controls
+
+- Per the builder, the live production domain is currently using the temporary Neon database. That database was queried read-only: its 54 skill rows match the 54 packaged skills. No data was changed. The reset-bound primary database was not queried or modified.
+- The new refund ledger migration requires review against the intended database and an explicit migration plan before application. It is additive; refund rows restrict invoice deletion so the audit ledger cannot be cascade-deleted.
+- No production deploy or environment-variable change was made. Do not claim the legacy link fix, refund reconciliation, or current source changes are live in production.
+- Rollback before migration: revert application code. After any future ledger migration, preserve the refund table and rows; do not drop financial audit evidence as a rollback shortcut.
+
+## Next actions
+
+1. After reviewing and merging the feature branch, deploy the intended MCP registry-count behavior and verify production discovery reports the packaged registry count while `/api/skills` continues to reflect the selected database's rows.
+2. Review the committed branch by subsystem and record findings before merging it into `main`.
+3. Add an integration test for refund webhook persistence, duplicate delivery, concurrent partial refunds, mismatched currency, and over-refund against an isolated PostgreSQL test database.
+4. Verify the update-tooltip flow locally from persisted event through link navigation; then recheck the same legacy path after a reviewed deployment.
+5. Audit MCP owner/tenant authorization and authenticated tool execution against the built local server; before the production quota reset/cutover, separately compare Prisma migration state and data shape against the intended production database.
+
+## Assumptions ledger
+
+| Assumption | Evidence | Revisit trigger |
+|---|---|---|
+| The temporary Neon database contains the complete packaged skill catalog. | Read-only comparison found 54 packaged skills and 54 matching database rows; no sync was needed. | Recheck after any registry or database migration. |
+| Existing update-event `href` values may use legacy marketplace paths. | Production legacy route currently returns 404; historical DB values were not inspected. | Inspect the actual event rows and verify after deployment. |

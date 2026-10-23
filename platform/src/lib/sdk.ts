@@ -21,12 +21,14 @@
  */
 import { prisma } from "./prisma";
 import { inngest } from "./inngest/client";
-import { validateApiKey, checkEntitlement as dbCheckEntitlement, type Plan } from "./entitlements";
+import { checkEntitlement as dbCheckEntitlement, type Plan } from "./entitlements";
 import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "./decision-accountability";
 import { getSkill } from "./skill-reader";
 import { isWorkflowExecutionEnabled } from "./workflow-execution";
-import { checkUserRunQuota } from "./workflow-executor";
 import { dispatchWorkflowQueueEvent, type WorkflowQueueDispatchResult } from "./workflow-queue";
+import { createWorkflowRunWithinQuota, WorkflowRunQuotaUnavailableError } from "./workflow-run-quota";
+import { getMemoryReadWhere } from "./memory-access";
+import { createWorkflowRunRevisionMetadata } from "./workflow-approval";
 
 // ─── Error Type ───────────────────────────────────────────────────────────────
 
@@ -43,22 +45,19 @@ export class SkillOSError extends Error {
 // ─── Options & Response Types ─────────────────────────────────────────────────
 
 export interface SkillOSClientOptions {
-  apiKey ?: string;
-  baseUrl ?: string;
+  /** Metadata label returned in SDK responses; does not route requests to a region. */
   region ?: "us-east-1" | "eu-west-1" | "ap-southeast-1" | "me-central-1" | "sa-east-1" | "africa-nairobi" | "global";
 }
 
 export interface ActivateSkillOptions {
   skillName: string;
-  version?: string;
-  temperatureMode?: "conservative" | "balanced" | "creative";
-  accessLevel?: "ordinary" | "premium" | "enterprise_only";
 }
 
 export interface SkillActivationResponse {
   skillName: string;
   version: string;
   systemPrompt: string;
+  /** True means the registry artifact loaded; it is not an entitlement decision. */
   allowed: boolean;
   region: string;
 }
@@ -159,13 +158,9 @@ export interface DecisionSummaryResponse {
 // ─── SkillOSClient ────────────────────────────────────────────────────────────
 
 export class SkillOSClient {
-  private apiKey ?: string;
-  private baseUrl: string;
   private region: string;
 
   constructor(options: SkillOSClientOptions = {}) {
-    this.apiKey = options.apiKey ?? process.env.SKILLOS_API_KEY;
-    this.baseUrl = options.baseUrl ?? "https://founderskillos.xyz";
     this.region = options.region ?? "global";
   }
 
@@ -176,6 +171,8 @@ export class SkillOSClient {
    *
    * The returned `systemPrompt` is the full Component 2–13 markdown body, suitable
    * for injection as the LLM system message before any user turn.
+   * This internal database-backed method does not authenticate callers or check
+   * subscription entitlements; its caller must enforce both before exposing it.
    *
    * Failure modes:
    *   - Skill not found in the immutable source registry → SKILL_NOT_FOUND
@@ -344,7 +341,7 @@ try {
 
     const workflow = await prisma.workflow.findFirst({
       where: { id: options.workflowId, userId: options.userId },
-      select: { id: true, status: true, requiresApproval: true },
+      select: { id: true, status: true, requiresApproval: true, definition: true, triggerType: true, githubRepository: true },
     });
 
     if (!workflow) {
@@ -357,38 +354,49 @@ try {
       throw new SkillOSError("This workflow is not in a runnable state.", "WORKFLOW_NOT_READY");
     }
 
-    const quota = await checkUserRunQuota(options.userId);
-    if (!quota.allowed) {
-      throw new SkillOSError(quota.reason ?? "Daily workflow run quota exceeded.", "RUN_QUOTA_EXCEEDED");
-    }
-
-    if (workflow.status === "draft") {
-      const promoted = await prisma.workflow.updateMany({
-        where: { id: workflow.id, userId: options.userId, status: "draft" },
-        data: { status: "ready" },
-      });
-      if (promoted.count !== 1) {
-        throw new SkillOSError("Workflow state changed before the run was created. Refresh and try again.", "WORKFLOW_STATE_CHANGED");
-      }
-    }
-
-    const status = workflow.requiresApproval ? "awaiting_approval" : "queued";
-    const run = await prisma.workflowRun.create({
-      data: {
-        workflowId: workflow.id,
-        initiatedBy: options.userId,
-        status,
-        input: options.input ? JSON.stringify(options.input) : "{}",
-        events: {
-          create: {
-            type: status === "queued" ? "queued" : "approval_requested",
-            message: status === "queued"
-              ? "Run queued for a future executor."
-              : "Approval is required before this run can execute.",
+    let quotaBoundRun: Awaited<ReturnType<typeof createWorkflowRunWithinQuota>>;
+    try {
+      quotaBoundRun = await createWorkflowRunWithinQuota({
+        userId: options.userId,
+        createData: {
+          workflowId: workflow.id,
+          initiatedBy: options.userId,
+          status: workflow.requiresApproval ? "awaiting_approval" : "queued",
+          input: options.input ? JSON.stringify(options.input) : "{}",
+          events: {
+            create: {
+              type: workflow.requiresApproval ? "approval_requested" : "queued",
+              message: workflow.requiresApproval
+                ? "Approval is required before this run can execute."
+                : "Run queued for a future executor.",
+              metadata: createWorkflowRunRevisionMetadata(workflow.definition, workflow),
+            },
           },
         },
-      },
-    });
+        prepareRun: workflow.status === "draft"
+          ? async (transaction) => {
+            const promoted = await transaction.workflow.updateMany({
+              where: { id: workflow.id, userId: options.userId, status: "draft" },
+              data: { status: "ready" },
+            });
+            if (promoted.count !== 1) {
+              throw new SkillOSError("Workflow state changed before the run was created. Refresh and try again.", "WORKFLOW_STATE_CHANGED");
+            }
+          }
+          : undefined,
+      });
+    } catch (error) {
+      if (error instanceof WorkflowRunQuotaUnavailableError) {
+        throw new SkillOSError("Could not verify the daily workflow run limit. No run was created.", "RUN_QUOTA_UNAVAILABLE");
+      }
+      throw error;
+    }
+    if (!quotaBoundRun.allowed) {
+      throw new SkillOSError(quotaBoundRun.reason, "RUN_QUOTA_EXCEEDED");
+    }
+
+    const run = quotaBoundRun.run;
+    const status = run.status;
 
     if (status === "awaiting_approval") {
       return {
@@ -497,7 +505,7 @@ try {
    * Returns records owned by the user AND globally seeded (isSeeded: true) records.
    * Ordered by timestamp DESC (most recent first).
    *
-   * Failure modes: none — returns an empty array on empty results or DB unavailability.
+   * Empty query results return an empty array. Database errors propagate from Prisma.
    */
   async getProjectMemory(
   userId: string,
@@ -533,10 +541,7 @@ try {
 
   const records = await prisma.memoryRecord.findMany({
     where: {
-      OR: [
-        { userId },
-        { userId: null, isSeeded: true },
-      ],
+      ...getMemoryReadWhere(userId),
       ...(andConditions.length > 0 ? { AND: andConditions } : {}),
     },
     orderBy: { timestamp: "desc" },

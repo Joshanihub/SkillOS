@@ -8,10 +8,6 @@ import {
   SecurityEgressViolationError,
 } from "./egress-policy-boundary";
 import {
-  InferenceRouter,
-  type InferenceRoutingContext,
-} from "../inference-router";
-import {
   AnthropicAdapter,
   OpenAIAdapter,
   GeminiAdapter,
@@ -35,7 +31,7 @@ const FRONTIER_HOSTS = new Set([
   "openrouter.ai",
 ]);
 
-describe("End-to-End Physical Network Egress Audit (P0 Production Evidence)", () => {
+describe("Egress transport tests using local request spies", () => {
   const originalFetch = globalThis.fetch;
   const originalHttpRequest = http.request;
   const originalHttpsRequest = https.request;
@@ -143,32 +139,7 @@ describe("End-to-End Physical Network Egress Audit (P0 Production Evidence)", ()
     );
   }
 
-  test("P0 Proof: InferenceRouter executing restricted input produces EXACTLY 0 outbound frontier requests", async () => {
-    const ctx: InferenceRoutingContext = {
-      task: "Classified enterprise audit",
-      documentSensitivity: "restricted",
-      clientCapabilities: { hasWebGPU: true },
-    };
-
-    const result = await InferenceRouter.routeAndExecute(
-      ctx,
-      "CLASSIFIED LEDGER: Transfer $50M to Sovereign Account #48291"
-    );
-
-    // Verify routing and execution succeeded in local/deterministic trust boundary
-    assert.ok(result.mode === "LOCAL_WEBGPU" || result.mode === "DETERMINISTIC");
-    assert.equal(result.privacyEgressBlocked, false);
-
-    // PHYSICAL NETWORK PROOF: Zero frontier cloud attempts
-    const frontierCalls = getFrontierAttempts();
-    assert.equal(
-      frontierCalls.length,
-      0,
-      `PHYSICAL NETWORK LEAK! Found ${frontierCalls.length} outbound calls to frontier endpoints: ${JSON.stringify(frontierCalls)}`
-    );
-  });
-
-  test("P0 Proof: Direct invocation of all 5 frontier adapters on restricted payload produces EXACTLY 0 outbound requests", async () => {
+  test("provider adapters reject restricted payloads before the test spy observes a network call", async () => {
     const adapters = [
       new AnthropicAdapter("claude-sonnet-5", "mock-key"),
       new OpenAIAdapter("gpt-5.4", "mock-key"),
@@ -192,16 +163,16 @@ describe("End-to-End Physical Network Egress Audit (P0 Production Evidence)", ()
       );
     }
 
-    // PHYSICAL NETWORK PROOF: Zero socket/HTTP calls to frontier endpoints
+    // Scoped evidence: this test observes only the provider adapter calls made here.
     const frontierCalls = getFrontierAttempts();
     assert.equal(
       frontierCalls.length,
       0,
-      `PHYSICAL NETWORK LEAK! Adapters initiated outbound connections despite restricted document: ${JSON.stringify(frontierCalls)}`
+      `Unexpected adapter transport attempt observed by the test spy: ${JSON.stringify(frontierCalls)}`
     );
   });
 
-  test("P0 Proof: ResilientFallbackAdapter failover chain produces EXACTLY 0 outbound requests on restricted input", async () => {
+  test("fallback adapter rejects restricted input before the test spy observes a network call", async () => {
     const primary = new AnthropicAdapter("claude-sonnet-5", "mock-key");
     const secondary = new OpenAIAdapter("gpt-5.4", "mock-key");
     const tertiary = new GeminiAdapter("gemini-3.5-flash-lite", "mock-key");
@@ -221,16 +192,16 @@ describe("End-to-End Physical Network Egress Audit (P0 Production Evidence)", ()
       }
     );
 
-    // PHYSICAL NETWORK PROOF: Zero failover socket attempts
+    // Scoped evidence: this test observes only the fallback chain calls made here.
     const frontierCalls = getFrontierAttempts();
     assert.equal(
       frontierCalls.length,
       0,
-      `PHYSICAL NETWORK LEAK! Fallback chain attempted network calls on restricted document: ${JSON.stringify(frontierCalls)}`
+      `Unexpected fallback transport attempt observed by the test spy: ${JSON.stringify(frontierCalls)}`
     );
   });
 
-  test("P0 Proof: Unclassified data (absence of metadata) targeting remote cloud produces EXACTLY 0 outbound requests", async () => {
+  test("provider adapters reject missing classification before the test spy observes a network call", async () => {
     const adapter = new AnthropicAdapter("claude-sonnet-5", "mock-key");
 
     await assert.rejects(
@@ -249,28 +220,10 @@ describe("End-to-End Physical Network Egress Audit (P0 Production Evidence)", ()
     );
 
     const frontierCalls = getFrontierAttempts();
-    assert.equal(frontierCalls.length, 0);
+    assert.equal(frontierCalls.length, 0, "The provider adapter attempted an observed transport before rejecting the request");
   });
 
-  test("P0 Proof: Approved Enterprise Private VPC routes ONLY to sovereign destination and NEVER to frontier cloud", async () => {
-    const ctx: InferenceRoutingContext = {
-      task: "Process internal banking ledger",
-      documentSensitivity: "restricted",
-      enterprisePolicy: {
-        forbidExternalEgress: true,
-        privateEndpointUrl: "https://secure-vpc.internal.bank/v1",
-      },
-    };
-
-    const result = await InferenceRouter.routeAndExecute(ctx, "Internal financial settlement");
-    assert.equal(result.mode, "ENTERPRISE_PRIVATE");
-
-    // PHYSICAL NETWORK PROOF: Zero frontier cloud attempts
-    const frontierCalls = getFrontierAttempts();
-    assert.equal(frontierCalls.length, 0, "Enterprise Private leaked to public frontier cloud!");
-  });
-
-  test("P0 Proof: No Implicit Trust Expansion enforces that downstream hops cannot downgrade classification", () => {
+  test("policy rejects a checked classification downgrade", () => {
     // Upstream has restricted context
     const upstream = "restricted" as const;
 

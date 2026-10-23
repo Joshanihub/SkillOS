@@ -26,13 +26,16 @@ const OUTPUTS = [
 
 const spec = JSON.parse(fs.readFileSync(SPEC_PATH, "utf-8"));
 
-// Only body_section components (C2-C13); C1 is frontmatter, loader handles separately
-const bodyComponents = spec.components.filter(c => c.kind === "body_section");
+const requiredComponents = spec.components.filter(c => c.required);
+const bodyComponents = requiredComponents.filter(c => c.kind === "body_section");
+const metadataComponent = requiredComponents.find(c => c.key === "metadata");
+if (!metadataComponent?.required) throw new Error("The SDS metadata component must be present and required.");
+const metadataLabel = "Component " + metadataComponent.number + " — " + metadataComponent.label;
 
 // ─── Emit: COMPONENT_LABELS (byte-identical to sds-validator.ts) ─────────────
 // Format: "Component N - Label"  (hyphen, not colon — runtime convention)
-const labelsEntries = bodyComponents
-  .map(c => `  ${c.key}: "${c.runtime_label}",`)
+const labelsEntries = requiredComponents
+  .map(c => `  ${c.key}: ${JSON.stringify(c.runtime_label || `Component ${c.number} — ${c.label}`)},`)
   .join("\n");
 
 // ─── Emit: SDS_COMPONENT_HEADERS (byte-identical to skill-loader.ts) ──────────
@@ -44,7 +47,8 @@ const headersEntries = bodyComponents
   .join("\n");
 
 // ─── Emit: COMPONENT_KEYS (ordered list) ──────────────────────────────────────
-const keysArr = bodyComponents.map(c => `"${c.key}"`).join(", ");
+const keysArr = requiredComponents.map(c => `"${c.key}"`).join(", ");
+const bodyKeysArr = bodyComponents.map(c => `"${c.key}"`).join(", ");
 
 // ─── Emit: COMPONENT_ALIASES (for D7: drifted skills declared in spec) ────────
 const aliasEntries = bodyComponents
@@ -77,8 +81,7 @@ const banner = `/**
  * To check for drift: npm run sds:check
  *
  * Phase 1 parity guarantee:
- *   COMPONENT_LABELS strings are byte-identical to runtime/src/sds-validator.ts
- *   SDS_COMPONENT_HEADERS patterns are byte-identical to runtime/src/skill-loader.ts
+ *   COMPONENT_LABELS and SDS_COMPONENT_HEADERS are derived from the canonical spec.
  */
 
 /* eslint-disable */
@@ -89,7 +92,8 @@ const output = `${banner}
 export const SDS_VERSION = "${spec.version}" as const;
 export const SDS_TITLE = "${spec.title}" as const;
 export const SDS_ABBREVIATION = "${spec.abbreviation}" as const;
-export const SDS_COMPONENT_COUNT = ${bodyComponents.length} as const;
+export const SDS_COMPONENT_COUNT = ${requiredComponents.length} as const;
+export const SDS_METADATA_LABEL = "${metadataLabel}" as const;
 
 /**
  * Human-readable labels for each SDS component.
@@ -101,14 +105,16 @@ ${labelsEntries}
 } as const;
 
 export type ComponentKey = keyof typeof COMPONENT_LABELS;
+export type BodyComponentKey = Exclude<ComponentKey, "metadata">;
 export const COMPONENT_KEYS: ComponentKey[] = [${keysArr}];
+export const BODY_COMPONENT_KEYS: BodyComponentKey[] = [${bodyKeysArr}];
 
 /**
  * Heading detection regexes, keyed by component key.
  * Primary: number_anchor (^## Component N). Secondary: name_anchor (^## .*Label).
  * Byte-identical to SDS_COMPONENT_HEADERS in runtime/src/skill-loader.ts.
  */
-export const SDS_COMPONENT_HEADERS: Record<ComponentKey, RegExp> = {
+export const SDS_COMPONENT_HEADERS: Record<BodyComponentKey, RegExp> = {
 ${headersEntries}
 };
 

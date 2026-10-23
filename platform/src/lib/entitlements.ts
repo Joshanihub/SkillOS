@@ -11,10 +11,12 @@
  *   - Never hard-error without context: always return WHY and WHEN it resets
  *   - Soft warnings at 80% quota
  *   - Team plans check org-pooled quota, not individual quota
- *   - Enterprise plans are never rate-limited (-1 = unlimited)
+ *   - Each plan uses the saved daily quota policy or the shared code fallback
  */
 
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { isAccountActive } from "@/lib/account-status";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { invalidateUserDashboardStats, invalidateOrgDashboardStats } from "@/lib/aggregated-stats";
@@ -22,6 +24,7 @@ import { redisGet, redisSet, redisDel } from "@/lib/redis-client";
 import { invalidateSkillCache } from "@/lib/skill-reader";
 import { recordActivationTelemetry } from "@/lib/telemetry/activation-stream";
 import { isPlan, resolveEffectivePlan, resolveFounderSelectedPlan, type Plan } from "@/lib/plan-registry";
+import { getApiKeyCacheKey, parseApiKeyCacheResult } from "@/lib/api-key-cache";
 export { isPlan, PLAN_IDS, type Plan } from "@/lib/plan-registry";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -37,7 +40,14 @@ export interface EntitlementResult {
   warningMessage?: string;
 }
 
-interface QuotaCheckContext {
+export class EntitlementQuotaUnavailableError extends Error {
+  constructor(message = "Usage quota could not be reserved safely.") {
+    super(message);
+    this.name = "EntitlementQuotaUnavailableError";
+  }
+}
+
+export interface QuotaCheckContext {
   userId: string;
   plan: Plan;
   orgId: string | null;
@@ -46,6 +56,8 @@ interface QuotaCheckContext {
   role?: string;
   /** Set only by server callers after resolving PlatformOwnership from trusted state. */
   founderAccess?: boolean;
+  /** Source label used for activation telemetry and audit reporting. */
+  source?: string;
 }
 
 // ─── Plan Access Matrix ───────────────────────────────────────────────────────
@@ -65,6 +77,36 @@ export const DEFAULT_QUOTAS: Record<Plan, Record<"ordinary" | "premium", number>
   team: { ordinary: 2000, premium: 200 },
   enterprise: { ordinary: -1, premium: -1 },
 };
+
+export type PlanQuotaMatrix = Record<Plan, Record<"ordinary" | "premium", number>>;
+
+/** Resolve the same database overrides and code defaults used by entitlement checks. */
+export async function loadPlanQuotaMatrix(): Promise<PlanQuotaMatrix> {
+  const matrix: PlanQuotaMatrix = {
+    free: { ...DEFAULT_QUOTAS.free },
+    pro: { ...DEFAULT_QUOTAS.pro },
+    team: { ...DEFAULT_QUOTAS.team },
+    enterprise: { ...DEFAULT_QUOTAS.enterprise },
+  };
+
+  const policies = await prisma.rateLimitPolicy.findMany({
+    where: { plan: { in: ["free", "pro", "team", "enterprise"] }, skillAccessLevel: { in: ["ordinary", "premium"] } },
+    select: { plan: true, skillAccessLevel: true, dailyQuota: true },
+  }).catch((error: unknown) => {
+    throw new EntitlementQuotaUnavailableError(
+      error instanceof Error ? `Could not load configured quota policies: ${error.message}` : undefined,
+    );
+  });
+
+  for (const policy of policies) {
+    if ((policy.plan === "free" || policy.plan === "pro" || policy.plan === "team" || policy.plan === "enterprise") &&
+        (policy.skillAccessLevel === "ordinary" || policy.skillAccessLevel === "premium")) {
+      matrix[policy.plan][policy.skillAccessLevel] = policy.dailyQuota;
+    }
+  }
+
+  return matrix;
+}
 
 export function describePlanEntitlements(plan: Plan): { accessLevels: SkillAccessLevel[]; quotas: Record<"ordinary" | "premium", number> } {
   return { accessLevels: [...PLAN_ACCESS[plan]], quotas: DEFAULT_QUOTAS[plan] };
@@ -92,26 +134,27 @@ export function describeEffectiveEntitlements(plan: Plan, founderAccess: boolean
 // ─── Core Check ───────────────────────────────────────────────────────────────
 
 export async function checkEntitlement(
-  ctx: QuotaCheckContext
+  ctx: QuotaCheckContext,
+  transaction?: Prisma.TransactionClient,
 ): Promise<EntitlementResult> {
   const { userId, plan, orgId, skillAccessLevel, skillName } = ctx;
+  const database = transaction ?? prisma;
 
   // This flag is set only after the request boundary resolves the persisted owner capability.
   if (ctx.founderAccess) return { allowed: true, remaining: FOUNDER_ACCESS_POLICY.dailyQuota };
 
-  // Administrator access is authorization, not a paid subscription entitlement.
-  // Only an enterprise subscription receives the enterprise-wide bypass.
-  if (plan === "enterprise") {
-    return { allowed: true, remaining: -1 };
-  }
-
   // 1. Enterprise_only skill — only an enterprise plan
   if (skillAccessLevel === "enterprise_only") {
-    return {
-      allowed: false,
-      reason: "plan_insufficient",
-      upgradeUrl: "/pricing?highlight=enterprise",
-    };
+    if (plan !== "enterprise") {
+      return {
+        allowed: false,
+        reason: "plan_insufficient",
+        upgradeUrl: "/pricing?highlight=enterprise",
+      };
+    }
+    // Enterprise-only access is included in Enterprise; the ordinary and
+    // premium activation policies still apply to those access levels.
+    return { allowed: true, remaining: -1 };
   }
 
   // 2. Premium skill — needs pro, team, or enterprise
@@ -135,15 +178,24 @@ export async function checkEntitlement(
     ? { orgId: poolKey, date: today, skillAccessLevel }
     : { userId, orgId: null, date: today, skillAccessLevel };
 
-  // Get policy from DB (falls back to hardcoded defaults)
-  const policy = await prisma.rateLimitPolicy.findUnique({
+  // Get policy from DB (falls back to the shared plan defaults)
+  const policy = await database.rateLimitPolicy.findUnique({
     where: { plan_skillAccessLevel: { plan, skillAccessLevel } },
-  }).catch(() => null);
+  }).catch((error: unknown) => {
+    throw new EntitlementQuotaUnavailableError(
+      error instanceof Error ? `Could not load the configured quota policy: ${error.message}` : undefined,
+    );
+  });
 
   const dailyQuota =
     policy?.dailyQuota ??
-    DEFAULT_QUOTAS[plan]?.[skillAccessLevel] ??
-    10;
+    (skillAccessLevel === "ordinary" || skillAccessLevel === "premium"
+      ? DEFAULT_QUOTAS[plan][skillAccessLevel]
+      : 10);
+
+  if (!Number.isInteger(dailyQuota) || dailyQuota < -1) {
+    throw new EntitlementQuotaUnavailableError("The configured daily quota is invalid.");
+  }
 
   // Unlimited
   if (dailyQuota === -1) return { allowed: true, remaining: -1 };
@@ -153,7 +205,7 @@ export async function checkEntitlement(
     ? { orgId: poolKey, userId: null, date: today, skillAccessLevel }
     : { userId, orgId: null, date: today, skillAccessLevel };
 
-  const usage = await prisma.rateLimitUsage.findFirst({ where: usageWhere });
+  const usage = await database.rateLimitUsage.findFirst({ where: usageWhere });
   const currentCount = usage?.count ?? 0;
 
   const remaining = dailyQuota - currentCount;
@@ -186,97 +238,184 @@ export async function checkEntitlement(
   return { allowed: true, remaining, dailyQuota };
 }
 
-// ─── Record Usage ─────────────────────────────────────────────────────────────
+// ─── Atomic Quota Consumption ─────────────────────────────────────────────────
 
-export async function recordUsage(
-  ctx: QuotaCheckContext
-): Promise<void> {
+function parseSkillBreakdowns(records: Array<{ skillBreakdown: string }>): Record<string, number> {
+  const combined: Record<string, number> = {};
+  for (const record of records) {
+    try {
+      const parsed: unknown = JSON.parse(record.skillBreakdown);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+      for (const [name, count] of Object.entries(parsed)) {
+        if (Number.isSafeInteger(count) && Number(count) >= 0) {
+          combined[name] = (combined[name] ?? 0) + Number(count);
+        }
+      }
+    } catch {
+      // A malformed historical breakdown must not block a valid quota reservation.
+    }
+  }
+  return combined;
+}
+
+async function recordActivationSideEffects(ctx: QuotaCheckContext): Promise<void> {
   const { userId, plan, orgId, skillAccessLevel, skillName } = ctx;
+  if (!skillName) return;
+  const source = ctx.source ?? "mcp";
+  const activationEventId = randomUUID();
+
+  // The immediate insert and buffered telemetry represent the same event. Reuse
+  // one primary key so the telemetry batch's skipDuplicates prevents double-counting.
+  void recordActivationTelemetry({ id: activationEventId, userId, orgId, skillName, source, plan, skillAccessLevel }).catch(() => null);
+  try { invalidateSkillCache(); } catch { /* Cache invalidation is best-effort. */ }
+
+  void prisma.skillActivation.create({ data: { id: activationEventId, userId, skillName, source } }).catch((err) => {
+    console.warn("[entitlements] Failed to record skill activation event:", err instanceof Error ? err.message : "unknown");
+  });
+  void invalidateUserDashboardStats(userId).catch(() => null);
+  if (orgId) void invalidateOrgDashboardStats(orgId).catch(() => null);
+}
+
+/**
+ * Same-process requests for one quota bucket wait before opening a database
+ * transaction. PostgreSQL advisory locks remain the cross-instance source of
+ * truth; this queue only prevents one server process from filling its own
+ * connection pool with transactions that are all waiting for the same bucket.
+ */
+const inProcessEntitlementQueues = new Map<string, Promise<void>>();
+
+async function runInEntitlementBucketQueue<T>(bucketKey: string, operation: () => Promise<T>): Promise<T> {
+  const previous = inProcessEntitlementQueues.get(bucketKey) ?? Promise.resolve();
+  let releaseCurrent!: () => void;
+  const currentSlot = new Promise<void>((resolve) => {
+    releaseCurrent = resolve;
+  });
+  const queuedTail = previous.then(() => currentSlot);
+  inProcessEntitlementQueues.set(bucketKey, queuedTail);
+
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    releaseCurrent();
+    if (inProcessEntitlementQueues.get(bucketKey) === queuedTail) {
+      inProcessEntitlementQueues.delete(bucketKey);
+    }
+  }
+}
+
+/**
+ * Atomically enforce and consume one activation. A PostgreSQL transaction-scoped
+ * advisory lock serializes requests for the same user/org, UTC day, and access
+ * level, including the first insert when no usage row exists yet. Read Committed
+ * gives the post-lock query a fresh statement snapshot. If the quota store cannot
+ * reserve the activation, this throws and callers must deny access.
+ */
+export async function consumeEntitlement(
+  ctx: QuotaCheckContext,
+  outerTransaction?: Prisma.TransactionClient,
+): Promise<EntitlementResult> {
+  if (outerTransaction) return consumeEntitlementUnlocked(ctx, outerTransaction);
+
+  const dateBucket = todayUTC();
+  const useOrgPool = ctx.plan === "team" && ctx.orgId != null;
+  const bucketIdentity = useOrgPool ? `org:${ctx.orgId}` : `user:${ctx.userId}`;
+  const bucketKey = `${bucketIdentity}:${dateBucket}:${ctx.skillAccessLevel}`;
+  return runInEntitlementBucketQueue(bucketKey, () => consumeEntitlementUnlocked(ctx));
+}
+
+async function consumeEntitlementUnlocked(
+  ctx: QuotaCheckContext,
+  outerTransaction?: Prisma.TransactionClient,
+): Promise<EntitlementResult> {
+  const preliminary = await checkEntitlement(ctx, outerTransaction);
+  if (!preliminary.allowed) return preliminary;
+
   const today = todayUTC();
-  const useOrgPool = plan === "team" && orgId != null;
+  const useOrgPool = ctx.plan === "team" && ctx.orgId != null;
+  const usageWhere = useOrgPool
+    ? { orgId: ctx.orgId, userId: null, date: today, skillAccessLevel: ctx.skillAccessLevel }
+    : { userId: ctx.userId, orgId: null, date: today, skillAccessLevel: ctx.skillAccessLevel };
+  const bucketIdentity = useOrgPool ? `org:${ctx.orgId}` : `user:${ctx.userId}`;
+  const bucketLockKey = `${bucketIdentity}:${today}:${ctx.skillAccessLevel}`;
+  const dailyQuota = preliminary.dailyQuota ?? -1;
+  const resetAt = tomorrowMidnightUTC();
 
-  // Parse existing breakdown JSON, increment skill count
-  const existingUsage = await prisma.rateLimitUsage.findFirst({
-    where: useOrgPool
-      ? { orgId, userId: null, date: today, skillAccessLevel }
-      : { userId, orgId: null, date: today, skillAccessLevel },
-  });
+  if (!Number.isInteger(dailyQuota) || dailyQuota < -1) {
+    throw new EntitlementQuotaUnavailableError("The configured daily quota is invalid.");
+  }
 
-  // SCAN-E: JSON.parse can throw if skillBreakdown contains malformed JSON from
-  // a previous bad write. Reset to empty rather than crashing recordUsage.
-  let breakdown: Record<string, number> = {};
-  if (existingUsage?.skillBreakdown) {
-    try {
-      breakdown = JSON.parse(existingUsage.skillBreakdown) as Record<string, number>;
-    } catch {
-      console.warn(
-        "[entitlements] Malformed skillBreakdown JSON — resetting to empty.",
-        existingUsage.skillBreakdown.slice(0, 120)
-      );
+  const reserveQuota = async (transaction: Prisma.TransactionClient): Promise<EntitlementResult> => {
+    await transaction.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${bucketLockKey}), hashtext('skillos-entitlement-quota'))::text AS lock_acquired`);
+    const usageRows = await transaction.rateLimitUsage.findMany({ where: usageWhere });
+    const currentCount = usageRows.reduce((sum, row) => sum + row.count, 0);
+
+    if (dailyQuota !== -1 && currentCount >= dailyQuota) {
+      return {
+        allowed: false,
+        reason: "rate_limit_exceeded" as const,
+        remaining: 0,
+        dailyQuota,
+        resetAt,
+        upgradeUrl: "/pricing?highlight=pro",
+      };
     }
-  }
 
-  if (skillName) {
-    breakdown[skillName] = (breakdown[skillName] ?? 0) + 1;
-  }
+    const breakdown = parseSkillBreakdowns(usageRows);
+    if (ctx.skillName) breakdown[ctx.skillName] = (breakdown[ctx.skillName] ?? 0) + 1;
+    const nextBreakdown = JSON.stringify(breakdown);
+    const existing = usageRows[0];
 
-  await prisma.rateLimitUsage.upsert({
-    where: {
-      userId_orgId_date_skillAccessLevel: useOrgPool
-        ? { userId: null as any, orgId, date: today, skillAccessLevel }
-        : { userId, orgId: null as any, date: today, skillAccessLevel }
-    },
-    update: {
-      count: { increment: 1 },
-      skillBreakdown: JSON.stringify(breakdown),
-    },
-    create: {
-      userId: useOrgPool ? null : userId,
-      orgId: useOrgPool ? orgId : null,
-      date: today,
-      skillAccessLevel,
-      count: 1,
-      skillBreakdown: JSON.stringify(breakdown),
-    },
-  });
-
-  // Streaming Telemetry & Materialized Counter Architecture:
-  // Decouples high-throughput activations from DB lock contention ("The One Decision Requiring Revisit As The System Grows").
-  if (skillName) {
-    void recordActivationTelemetry({
-      userId,
-      orgId,
-      skillName,
-      source: "mcp",
-      plan,
-      skillAccessLevel,
-    }).catch(() => null);
-
-    // Invalidate cached skill list so dynamic activation counts appear immediately platform-wide
-    try {
-      invalidateSkillCache();
-    } catch {
-      // Non-fatal
+    if (existing) {
+      await transaction.rateLimitUsage.update({
+        where: { id: existing.id },
+        data: { count: { increment: 1 }, skillBreakdown: nextBreakdown },
+      });
+    } else {
+      await transaction.rateLimitUsage.create({
+        data: {
+          userId: useOrgPool ? null : ctx.userId,
+          orgId: useOrgPool ? ctx.orgId : null,
+          date: today,
+          skillAccessLevel: ctx.skillAccessLevel,
+          count: 1,
+          skillBreakdown: nextBreakdown,
+        },
+      });
     }
-  }
 
-  // Record direct skill activation row for user dashboard activity and analytics (non-blocking)
-  if (skillName && userId) {
-    void prisma.skillActivation.create({
-      data: {
-        userId,
-        skillName,
-        source: "mcp",
-      },
-    }).catch((err) => {
-      console.warn("[entitlements] Failed to record skill activation event:", err instanceof Error ? err.message : "unknown");
-    });
-
-    void invalidateUserDashboardStats(userId).catch(() => null);
-    if (orgId) {
-      void invalidateOrgDashboardStats(orgId).catch(() => null);
+    const remaining = dailyQuota === -1 ? -1 : dailyQuota - currentCount - 1;
+    const warningThreshold = dailyQuota === -1 ? Number.POSITIVE_INFINITY : Math.floor(dailyQuota * 0.8);
+    if (dailyQuota !== -1 && currentCount + 1 >= warningThreshold) {
+      return {
+        allowed: true,
+        reason: "quota_warning" as const,
+        remaining,
+        dailyQuota,
+        resetAt,
+        warningMessage: `You've used ${currentCount + 1} of ${dailyQuota} daily skill activations. Resets ${formatResetTime(resetAt)}.`,
+      };
     }
+
+    return { allowed: true, remaining, dailyQuota };
+  };
+
+  let result: EntitlementResult;
+  try {
+    result = outerTransaction
+      ? await reserveQuota(outerTransaction)
+      : await prisma.$transaction(reserveQuota, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  } catch (error: unknown) {
+    throw new EntitlementQuotaUnavailableError(error instanceof Error ? error.message : undefined);
   }
+
+  if (result.allowed && !outerTransaction) await recordActivationSideEffects(ctx);
+  return result;
+}
+
+/** Emit best-effort activation telemetry after the transaction that consumed quota commits. */
+export async function recordConsumedEntitlementSideEffects(ctx: QuotaCheckContext): Promise<void> {
+  await recordActivationSideEffects(ctx);
 }
 
 
@@ -302,13 +441,17 @@ export async function invalidateApiKeyCache(keyHash: string): Promise<void> {
 
 export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResult> {
   const hash = await sha256(rawKey);
-  const cacheKey = `auth:apikey:${hash}`;
+  const cacheKey = getApiKeyCacheKey(hash);
 
   // 1. Fast tiered cache check
   try {
     const cached = await redisGet(cacheKey);
     if (cached) {
-      const parsed = JSON.parse(cached) as ValidateApiKeyResult & { expiresAt?: string | null };
+      const parsed = parseApiKeyCacheResult(cached);
+      if (!parsed) {
+        void redisDel(cacheKey).catch(() => null);
+        throw new Error("Invalid API key cache entry.");
+      }
       let accountState: {
         accountStatus: string;
         role: string;

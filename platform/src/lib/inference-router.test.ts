@@ -1,121 +1,198 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { ModelAdapter, ModelRequest, ModelResponse } from "./adapters";
+import { BODY_COMPONENT_KEYS, COMPONENT_LABELS } from "./sds-spec-generated";
 import {
+  InferenceExecutionUnavailableError,
   InferenceRouter,
   type InferenceRoutingContext,
 } from "./inference-router";
-import { SecurityEgressViolationError } from "./security/egress-policy-boundary";
 
-test("inference-router: selects MODE_0_NATIVE when task is native code execution", async () => {
+function makeValidSdsDocument(): string {
+  const body = BODY_COMPONENT_KEYS.map((key) => `## ${COMPONENT_LABELS[key]}\n\nTest content.`).join("\n\n");
+  return `---\nskillName: test-skill\nversion: 1.0.0\ndomain: testing\n---\n\n${body}`;
+}
+
+function makeAdapter(execute: ModelAdapter["execute"]): ModelAdapter {
+  return {
+    id: "test-model-adapter",
+    provider: "openai",
+    defaultModel: "test-model",
+    isConfigured: () => true,
+    execute,
+  };
+}
+
+test("inference-router: native mode never echoes input as a completed execution", async () => {
   const ctx: InferenceRoutingContext = {
-    task: "Calculate monthly interest via math function",
+    task: "Calculate monthly interest via a registered native function",
     isNativeCodeExecution: true,
   };
 
-  const mode = InferenceRouter.selectExecutionMode(ctx);
-  assert.equal(mode, "MODE_0_NATIVE");
-
-  const result = await InferenceRouter.routeAndExecute(ctx, "Compute interest on $10,000 at 5%");
-  assert.equal(result.mode, "MODE_0_NATIVE");
-  assert.equal(result.tokensUsed, 0);
-  assert.ok(result.content.includes("Mode 0: Native Execution"));
+  assert.equal(InferenceRouter.selectExecutionMode(ctx), "MODE_0_NATIVE");
+  await assert.rejects(InferenceRouter.routeAndExecute(ctx, "principal=10000, rate=0.05"), InferenceExecutionUnavailableError);
 });
 
-test("inference-router: selects DETERMINISTIC mode for structural schema validation tasks", async () => {
+test("inference-router: native executor output is real callback output with no invented confidence", async () => {
+  const ctx: InferenceRoutingContext = {
+    task: "Calculate monthly interest via a registered native function",
+    isNativeCodeExecution: true,
+    nativeExecutor: async (input) => `principal=${input.split(",")[0].split("=")[1]}; annualRate=0.05`,
+  };
+  const result = await InferenceRouter.routeAndExecute(ctx, "principal=10000, rate=0.05");
+  assert.equal(result.content, "principal=10000; annualRate=0.05");
+  assert.equal(result.tokensUsed, 0);
+  assert.equal(result.confidenceScore, null);
+  assert.equal(result.evidence.type, "native_callback");
+});
+
+test("inference-router: deterministic mode performs canonical structural checks and states their limits", async () => {
   const ctx: InferenceRoutingContext = {
     task: "Verify manifest and check structure of legal-specialist",
-    skillBlueprint: "# Domain Specialist Blueprint\n## CRITICAL OPERATIONAL RULES\n- Never hallucinate",
+    skillBlueprint: makeValidSdsDocument(),
   };
+  assert.equal(InferenceRouter.selectExecutionMode(ctx), "DETERMINISTIC");
 
-  const mode = InferenceRouter.selectExecutionMode(ctx);
-  assert.equal(mode, "DETERMINISTIC");
-
-  const result = await InferenceRouter.routeAndExecute(ctx, "Check schema validity");
-  assert.equal(result.mode, "DETERMINISTIC");
+  const result = await InferenceRouter.routeAndExecute(ctx, "unused input");
+  assert.match(result.content, /structure check passed/);
+  assert.match(result.content, /does not assess meaning, safety, or runtime behavior/);
   assert.equal(result.tokensUsed, 0);
-  assert.equal(result.attestation.deterministicProof, true);
-  assert.ok(result.content.includes("Deterministic Verification"));
+  assert.equal(result.confidenceScore, null);
+  assert.equal(result.evidence.type, "static_structure_check");
 });
 
-test("inference-router: selects LOCAL_WEBGPU mode when document is confidential and device supports WebGPU", async () => {
+test("inference-router: confidential data is unavailable when this server cannot attest a local boundary", async () => {
   const ctx: InferenceRoutingContext = {
     task: "Analyze quarterly earnings memo",
     documentSensitivity: "confidential",
     clientCapabilities: { hasWebGPU: true, availableMemoryMb: 4096 },
-    skillBlueprint: "# Domain Specialist Blueprint\n## CRITICAL OPERATIONAL RULES\n- High security",
   };
-
-  const mode = InferenceRouter.selectExecutionMode(ctx);
-  assert.equal(mode, "LOCAL_WEBGPU");
-
-  const result = await InferenceRouter.routeAndExecute(ctx, "Analyze private memo");
-  assert.equal(result.mode, "LOCAL_WEBGPU");
-  assert.ok(result.content.includes("Local WebGPU Inference"));
-  assert.equal(result.privacyEgressBlocked, false);
+  assert.equal(InferenceRouter.selectExecutionMode(ctx), "UNAVAILABLE");
+  await assert.rejects(InferenceRouter.routeAndExecute(ctx, "Analyze private memo"), InferenceExecutionUnavailableError);
 });
 
-test("inference-router: falls back to DETERMINISTIC mode when confidential document is processed on non-WebGPU hardware", async () => {
+test("inference-router: offline local mode uses the supplied model result and fails without fallback", async () => {
   const ctx: InferenceRoutingContext = {
-    task: "Analyze confidential contract",
+    task: "Summarize this public release note",
+    documentSensitivity: "public",
+    isOffline: true,
+    clientCapabilities: { hasWebGPU: true },
+  };
+  assert.equal(InferenceRouter.selectExecutionMode(ctx), "LOCAL_WEBGPU");
+
+  const result = await InferenceRouter.routeAndExecute(ctx, "Summarize release note", {
+    generateLocalCompletion: async () => ({
+      content: "Local model summary",
+      modelId: "test-local-model",
+      inputTokens: 7,
+      outputTokens: 4,
+      tokensUsed: 11,
+      latencyMs: 8,
+    }),
+  });
+  assert.equal(result.content, "Local model summary");
+  assert.equal(result.evidence.type, "local_model_response");
+  assert.equal(result.tokensUsed, 11);
+
+  await assert.rejects(InferenceRouter.routeAndExecute(ctx, "Summarize release note", {
+    generateLocalCompletion: async () => { throw new Error("WebGPU initialization failed"); },
+  }), /WebGPU initialization failed/);
+});
+
+test("inference-router: enterprise calls use an exact allowlisted endpoint and actual response", async (t) => {
+  const previousAllowedOrigins = process.env.ENTERPRISE_INFERENCE_ALLOWED_ORIGINS;
+  process.env.ENTERPRISE_INFERENCE_ALLOWED_ORIGINS = "https://llm-gateway.example.test";
+  t.after(() => {
+    if (previousAllowedOrigins === undefined) delete process.env.ENTERPRISE_INFERENCE_ALLOWED_ORIGINS;
+    else process.env.ENTERPRISE_INFERENCE_ALLOWED_ORIGINS = previousAllowedOrigins;
+  });
+
+  const capturedRequest: { url?: URL; body?: Record<string, unknown> } = {};
+  const ctx: InferenceRoutingContext = {
+    task: "Review an internal contract",
     documentSensitivity: "confidential",
-    clientCapabilities: { hasWebGPU: false },
-    skillBlueprint: "# Domain Specialist Blueprint\n## CRITICAL OPERATIONAL RULES\n- Zero leak",
-  };
-
-  const mode = InferenceRouter.selectExecutionMode(ctx);
-  assert.equal(mode, "DETERMINISTIC");
-
-  const result = await InferenceRouter.routeAndExecute(ctx, "Contract text");
-  assert.equal(result.mode, "DETERMINISTIC");
-  assert.equal(result.attestation.deterministicProof, true);
-});
-
-test("inference-router: selects ENTERPRISE_PRIVATE mode when enterprise policy forbids external egress", async () => {
-  const ctx: InferenceRoutingContext = {
-    task: "Internal compliance check",
     enterprisePolicy: {
       forbidExternalEgress: true,
-      privateEndpointUrl: "https://llm-gateway.enterprise-vpc.internal/v1",
+      privateEndpointUrl: "https://llm-gateway.example.test/v1",
+      privateApiKey: "test-secret",
     },
   };
 
-  const mode = InferenceRouter.selectExecutionMode(ctx);
-  assert.equal(mode, "ENTERPRISE_PRIVATE");
+  const result = await InferenceRouter.routeAndExecute(ctx, "Confidential contract text", {
+    fetchEnterpriseEndpoint: async (request, init) => {
+      capturedRequest.url = new URL(String(request));
+      capturedRequest.body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      assert.equal(init?.redirect, "error");
+      assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer test-secret");
+      return new Response(JSON.stringify({
+        model: "private-model-v1",
+        choices: [{ message: { content: "The configured endpoint returned this review." } }],
+        usage: { total_tokens: 37 },
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  });
 
-  const result = await InferenceRouter.routeAndExecute(ctx, "Review internal audit");
-  assert.equal(result.mode, "ENTERPRISE_PRIVATE");
-  assert.ok(result.content.includes("customer VPC endpoint"));
-  assert.ok(result.attestation.engine.includes("Enterprise-VPC"));
+  assert.equal(capturedRequest.url?.href, "https://llm-gateway.example.test/v1/chat/completions");
+  assert.equal(capturedRequest.body?.messages instanceof Array, true);
+  assert.equal(result.content, "The configured endpoint returned this review.");
+  assert.equal(result.tokensUsed, 37);
+  assert.equal(result.evidence.type, "configured_endpoint_response");
+  assert.equal(result.confidenceScore, null);
 });
 
-test("inference-router: selects HOSTED mode for general tasks with zero privacy restrictions", async () => {
+test("inference-router: rejects an endpoint outside the configured allowlist before sending data", async (t) => {
+  const previousAllowedOrigins = process.env.ENTERPRISE_INFERENCE_ALLOWED_ORIGINS;
+  process.env.ENTERPRISE_INFERENCE_ALLOWED_ORIGINS = "https://approved.example.test";
+  t.after(() => {
+    if (previousAllowedOrigins === undefined) delete process.env.ENTERPRISE_INFERENCE_ALLOWED_ORIGINS;
+    else process.env.ENTERPRISE_INFERENCE_ALLOWED_ORIGINS = previousAllowedOrigins;
+  });
+
+  let requestSent = false;
   const ctx: InferenceRoutingContext = {
-    task: "Explain how SkillOS helps ChatGPT users",
+    task: "Run internal analysis",
+    enterprisePolicy: {
+      forbidExternalEgress: true,
+      privateEndpointUrl: "https://attacker.example.test/v1",
+    },
+  };
+
+  await assert.rejects(InferenceRouter.routeAndExecute(ctx, "private content", {
+    fetchEnterpriseEndpoint: async () => {
+      requestSent = true;
+      return new Response();
+    },
+  }), InferenceExecutionUnavailableError);
+  assert.equal(requestSent, false);
+});
+
+test("inference-router: hosted mode returns provider output and does not invent confidence", async () => {
+  const ctx: InferenceRoutingContext = {
+    task: "Explain a public governance concept",
+    documentSensitivity: "public",
+  };
+  const result = await InferenceRouter.routeAndExecute(ctx, "Explain a quorum", {
+    getHostedAdapter: () => makeAdapter(async (_request: ModelRequest): Promise<ModelResponse> => ({
+      content: "Quorum means enough authorized participants agree.",
+      tokensUsed: { input: 10, output: 8, total: 18 },
+      model: "test-model",
+      latencyMs: 4,
+    })),
+  });
+
+  assert.equal(result.mode, "HOSTED");
+  assert.equal(result.tokensUsed, 18);
+  assert.equal(result.confidenceScore, null);
+  assert.equal(result.evidence.engine, "openai:test-model");
+});
+
+test("inference-router: hosted provider failures propagate instead of becoming fake deterministic success", async () => {
+  const ctx: InferenceRoutingContext = {
+    task: "Explain a public governance concept",
     documentSensitivity: "public",
   };
 
-  const mode = InferenceRouter.selectExecutionMode(ctx);
-  assert.equal(mode, "HOSTED");
-});
-
-test("inference-router: enforces SecurityEgressViolationError when restricted document attempts hosted egress", async () => {
-  const ctx: InferenceRoutingContext = {
-    task: "Explain top-secret M&A strategy",
-    documentSensitivity: "restricted",
-  };
-
-  // If someone forced HOSTED mode on restricted data, the EgressPolicyBoundary throws
-  await assert.rejects(
-    async () => {
-      // Simulate bypassing router select and forcing routeAndExecute with restricted hosted context
-      const { EgressPolicyBoundary } = await import("./security/egress-policy-boundary");
-      EgressPolicyBoundary.assertEgressAllowed(ctx.documentSensitivity, "public_hosted_cloud");
-    },
-    (err: unknown) => {
-      assert.ok(err instanceof SecurityEgressViolationError);
-      assert.equal(err.classification, "restricted");
-      assert.equal(err.attemptedDestination, "public_hosted_cloud");
-      return true;
-    }
-  );
+  await assert.rejects(InferenceRouter.routeAndExecute(ctx, "Explain a quorum", {
+    getHostedAdapter: () => makeAdapter(async () => { throw new Error("provider unavailable"); }),
+  }), /provider unavailable/);
 });

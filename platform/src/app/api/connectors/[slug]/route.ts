@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
 import { encryptConnectorConfig } from "@/lib/connector-crypto";
 import { prisma } from "@/lib/prisma";
+import { resolveUserApiCaller } from "@/lib/user-api-auth";
 
 const ConfigSchema = z.object({ secret: z.string().trim().min(1).max(8_192) });
 
@@ -11,29 +11,34 @@ async function ownedConnector(slug: string, userId: string) {
   if (!connector || connector.status !== "active") return null;
   const connection = await prisma.userConnector.findUnique({
     where: { userId_connectorId: { userId, connectorId: connector.id } },
-    select: { id: true, connectedAt: true, testedAt: true, revokedAt: true },
+    select: { id: true, connectedAt: true, testedAt: true, verificationLevel: true, revokedAt: true },
   });
   return { connector, connection };
 }
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authorization = await resolveUserApiCaller(_req);
+  if (!authorization.ok) return NextResponse.json({ error: authorization.error, code: authorization.code }, { status: authorization.status });
+  if (!authorization.caller) return NextResponse.json({ error: "Authentication is required.", code: "UNAUTHORIZED" }, { status: 401 });
   const { slug } = await params;
-  const result = await ownedConnector(slug, session.user.id);
+  const result = await ownedConnector(slug, authorization.caller.userId);
   if (!result) return NextResponse.json({ error: "Connector not found" }, { status: 404 });
 
   return NextResponse.json({
     connector: { slug: result.connector.slug, name: result.connector.name, authType: result.connector.authType },
-    connection: result.connection && !result.connection.revokedAt ? { connectedAt: result.connection.connectedAt, testedAt: result.connection.testedAt } : null,
+    connection: result.connection && !result.connection.revokedAt
+      ? { connectedAt: result.connection.connectedAt, testedAt: result.connection.testedAt, verificationLevel: result.connection.verificationLevel }
+      : null,
   });
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authorization = await resolveUserApiCaller(req, { requiredScope: "write" });
+  if (!authorization.ok) return NextResponse.json({ error: authorization.error, code: authorization.code }, { status: authorization.status });
+  if (!authorization.caller) return NextResponse.json({ error: "Authentication is required.", code: "UNAUTHORIZED" }, { status: 401 });
+  const userId = authorization.caller.userId;
   const { slug } = await params;
-  const result = await ownedConnector(slug, session.user.id);
+  const result = await ownedConnector(slug, userId);
   if (!result) return NextResponse.json({ error: "Connector not found or unavailable" }, { status: 404 });
   if (result.connector.authType === "oauth2") {
     return NextResponse.json({ error: "This connector requires its provider-specific OAuth flow, which is not configured yet." }, { status: 409 });
@@ -44,9 +49,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
 
   try {
     await prisma.userConnector.upsert({
-      where: { userId_connectorId: { userId: session.user.id, connectorId: result.connector.id } },
-      create: { userId: session.user.id, connectorId: result.connector.id, encryptedConfig: encryptConnectorConfig({ secret: parsed.data.secret }), testedAt: null },
-      update: { encryptedConfig: encryptConnectorConfig({ secret: parsed.data.secret }), testedAt: null, revokedAt: null },
+      where: { userId_connectorId: { userId, connectorId: result.connector.id } },
+      create: { userId, connectorId: result.connector.id, encryptedConfig: encryptConnectorConfig({ secret: parsed.data.secret }), testedAt: null, verificationLevel: null },
+      update: { encryptedConfig: encryptConnectorConfig({ secret: parsed.data.secret }), testedAt: null, verificationLevel: null, revokedAt: null },
     });
   } catch (error) {
     console.error("[connectors] unable to save encrypted connector configuration", error);
@@ -59,10 +64,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authorization = await resolveUserApiCaller(_req, { requiredScope: "write" });
+  if (!authorization.ok) return NextResponse.json({ error: authorization.error, code: authorization.code }, { status: authorization.status });
+  if (!authorization.caller) return NextResponse.json({ error: "Authentication is required.", code: "UNAUTHORIZED" }, { status: 401 });
   const { slug } = await params;
-  const result = await ownedConnector(slug, session.user.id);
+  const result = await ownedConnector(slug, authorization.caller.userId);
   if (!result?.connection) return NextResponse.json({ error: "Connector connection not found" }, { status: 404 });
   await prisma.userConnector.update({ where: { id: result.connection.id }, data: { revokedAt: new Date() } });
   return NextResponse.json({ disconnected: true });

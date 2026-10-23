@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import {
   classifyDecisionScenario,
   DEMO_DECISION_IDEMPOTENCY_PREFIX,
+  MIN_REPORTED_OUTCOMES_FOR_RATE,
   type DecisionScenario,
 } from "@/lib/decision-accountability";
 import { getDecisionAccountabilitySummary, type DecisionAccountabilitySummary } from "@/lib/decision-accountability-store";
@@ -22,12 +23,12 @@ interface DecisionRow {
   id: string;
   type: string;
   context: string;
-  aiModel: string;
-  aiRecommendation: string;
-  aiConfidence: string;
+  aiModel: string | null;
+  aiRecommendation: string | null;
+  aiConfidence: string | null;
   humanDecision: string;
   humanDecisionConfidence: string;
-  alignedWithAi: boolean;
+  alignedWithAi: boolean | null;
   outcomeRecordedAt: Date | null;
   outcomeAiWasCorrect: boolean | null;
   outcomeHumanWasCorrect: boolean | null;
@@ -97,8 +98,7 @@ export default async function DecisionAccountabilityPage(): Promise<React.JSX.El
           <span className={styles.overline}>Owner Dashboard</span>
           <h1 className={styles.title}>Decision Accountability</h1>
           <p className={styles.intro}>
-            Private records for consequential decisions involving an AI recommendation and a final human decision.
-            Calibration is reported only after sufficient observed outcomes exist.
+            Private records of user-submitted recommendations, human decisions, and outcomes. SkillOS does not verify that a model produced a submitted recommendation or independently verify a reported outcome.
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-3)" }}>
@@ -128,40 +128,40 @@ export default async function DecisionAccountabilityPage(): Promise<React.JSX.El
           <WarningCircle size={28} weight="duotone" aria-hidden="true" />
           <div>
             <h2>Decision accountability storage is unavailable</h2>
-            <p>No record counts or calibration values are being inferred. Apply the DecisionRecord migration and verify database connectivity before using this dashboard.</p>
+            <p>No record counts or reported outcome rates are being inferred. Apply the DecisionRecord migration and verify database connectivity before using this dashboard.</p>
           </div>
         </section>
       ) : (
         <>
           <section className={styles.metrics} aria-label="Decision accountability summary">
             <MetricCard label="Decision records" value={summary.totalDecisions.toLocaleString()} detail="all recorded decisions" />
-            <MetricCard label="Human overrides" value={summary.overriddenDecisions.toLocaleString()} detail={`${summary.alignedDecisions.toLocaleString()} aligned with AI`} />
-            <MetricCard label="Outcomes recorded" value={summary.outcomesRecorded.toLocaleString()} detail="observed, not inferred" />
+            <MetricCard label="Different from reported AI" value={summary.overriddenDecisions.toLocaleString()} detail={`${summary.alignedDecisions.toLocaleString()} aligned of ${summary.comparedDecisions.toLocaleString()} compared records`} />
+            <MetricCard label="Outcome reports" value={summary.outcomesRecorded.toLocaleString()} detail="entered by a user; not independently verified" />
             <MetricCard label="Reviews pending" value={(summary.pendingAiReviews + summary.pendingHumanReviews).toLocaleString()} detail={`${summary.pendingAiReviews} AI · ${summary.pendingHumanReviews} human`} alert={(summary.pendingAiReviews + summary.pendingHumanReviews) > 0} />
           </section>
 
-          <section className={styles.panel} aria-labelledby="calibration-heading">
+          <section className={styles.panel} aria-labelledby="reported-outcomes-heading">
             <div className={styles.panelHeader}>
               <div>
-                <span className={styles.overline}>Evidence threshold</span>
-                <h2 id="calibration-heading">AI confidence calibration</h2>
+                <span className={styles.overline}>User-reported outcomes</span>
+                <h2 id="reported-outcomes-heading">Reported correctness by confidence band</h2>
               </div>
-              <p>Each band needs 50 evaluated outcomes before a percentage is shown.</p>
+              <p>Confidence is caller-reported. Each band needs {MIN_REPORTED_OUTCOMES_FOR_RATE} reported outcomes before a percentage is shown; the percentage is not independently verified model calibration.</p>
             </div>
             <div className={styles.calibrationGrid}>
               {(["HIGH", "MEDIUM", "LOW"] as const).map((confidence) => {
-                const calibration = summary.calibration[confidence];
+                const reportedAccuracy = summary.reportedAccuracyByConfidence[confidence];
                 return (
                   <div key={confidence} className={styles.calibrationCard}>
                     <span className={styles.confidence}>{confidence}</span>
-                    {calibration.state === "CALIBRATED" ? (
-                      <strong>{calibration.accuracyPercent}% correct</strong>
+                    {reportedAccuracy.state === "SUFFICIENT_REPORTED_OUTCOMES" ? (
+                      <strong>{reportedAccuracy.reportedAccuracyPercent}% reported correct</strong>
                     ) : (
-                      <strong>Inconclusive</strong>
+                      <strong>Too few reports</strong>
                     )}
                     <p>
-                      {calibration.correctOutcomes} correct from {calibration.evaluatedOutcomes} evaluated
-                      {calibration.state === "INSUFFICIENT_EVIDENCE" ? ` · ${Math.max(0, 50 - calibration.evaluatedOutcomes)} more required` : ""}
+                      {reportedAccuracy.correctReports} reported correct of {reportedAccuracy.evaluatedReports}
+                      {reportedAccuracy.state === "INSUFFICIENT_REPORTED_OUTCOMES" ? ` · ${Math.max(0, MIN_REPORTED_OUTCOMES_FOR_RATE - reportedAccuracy.evaluatedReports)} more required` : ""}
                     </p>
                   </div>
                 );
@@ -200,7 +200,7 @@ export default async function DecisionAccountabilityPage(): Promise<React.JSX.El
                       </div>
                       <p className={styles.context}>{decision.context}</p>
                       <div className={styles.decisionFlow}>
-                        <span>AI: {decision.aiRecommendation} ({decision.aiConfidence})</span>
+                        <span>{decision.aiRecommendation ? `AI: ${decision.aiRecommendation} (${decision.aiConfidence ?? "confidence not recorded"})` : "No AI recommendation recorded"}</span>
                         <span aria-hidden="true">→</span>
                         <span>Human: {decision.humanDecision} ({decision.humanDecisionConfidence})</span>
                       </div>

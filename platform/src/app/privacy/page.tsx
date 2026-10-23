@@ -17,7 +17,7 @@ const DATA_FLOWS = [
   {
     title: "Answer Studio research",
     icon: Database,
-    copy: "A submitted question is sent to the configured research provider to retrieve evidence. For signed-in users, SkillOS Labs Inc stores the question, generated evidence summary, citations, confidence, and limitations in answer history. Anonymous questions are not written to that history, but the research provider handles submitted queries under its own terms and privacy practices.",
+    copy: "Answer Studio requires sign-in and sends each submitted question to Tavily to retrieve excerpts. SkillOS Labs Inc then attempts to store the question, retrieved excerpt summaries, source links, and limitations in answer history; the interface reports when that history save fails. New answer records do not store a confidence score. Historical heuristic scores remain in a legacy database column and are not displayed or used. Tavily handles submitted queries under its own terms and privacy practices.",
   },
   {
     title: "Skill Studio recordings",

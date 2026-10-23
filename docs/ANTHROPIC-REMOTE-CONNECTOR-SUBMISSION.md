@@ -1,5 +1,7 @@
 # SkillOS Labs Inc — Anthropic Remote MCP Directory Submission Package
 
+> **DRAFT — NOT READY FOR SUBMISSION.** This is a historical capability inventory, not a verified description of the current MCP endpoint. The tool list, pricing, execution, audit, and verification claims require reconciliation with current code and authenticated production checks before external use.
+
 This document contains the official technical specification, configuration metadata, and copy for submitting SkillOS Labs Inc to Anthropic's **Pre-Built Remote MCP Integrations Directory** (so users can connect SkillOS Labs Inc in Claude by browsing the pre-built directory without manually typing an endpoint URL).
 
 ---
@@ -15,8 +17,8 @@ This document contains the official technical specification, configuration metad
 | **Terms of Service** | https://founderskillos.xyz/terms |
 | **Category** | Developer Tools & AI Skills |
 | **Icon URL** | https://founderskillos.xyz/icon.jpg |
-| **Short Description** | Production-grade AI skills, autonomous workflow execution, and multi-tier domain intelligence for Claude. |
-| **Detailed Description** | SkillOS Labs Inc equips Claude with 50+ standardized skills across 5 tiers (Tier 0 to Tier 4) adhering to the Skill Definition Standard (SDS v1.1). Features autonomous workflow execution, multi-model evaluation, domain-specific intelligence (healthcare, fintech, legal), and real-time knowledge synthesis. |
+| **Short Description** | Draft only; replace after current production capabilities are independently checked. |
+| **Detailed Description** | Draft only; the historical feature, tier, and count claims in this package have not been verified against the current production endpoint. |
 
 ---
 
@@ -121,7 +123,7 @@ SkillOS Labs Inc exposes 45 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`),
 - `pause_agent`: Pause a running agent lifecycle loop.
 - `resume_agent`: Resume a suspended agent execution context.
 - `terminate_agent`: Safely terminate an active agent instance and flush memory buffers.
-- `get_agent_logs`: Retrieve tamper-evident execution logs and reasoning traces.
+- `get_agent_logs`: Historical inventory entry; current MCP tool availability and log guarantees are unverified.
 
 ### F. Quality, Evaluation & Governance
 - `skill_validate`: Run rigorous 13-point SDS v1.1 structural validation against skill source definitions.
@@ -132,9 +134,9 @@ SkillOS Labs Inc exposes 45 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`),
 - `system_health`: Query real-time platform layer status, database pools, and 7-layer health scan scores.
 
 ### G. Decision Accountability & Organization
-- `decision_log`: Record an immutable, structured decision record with evidence hash and rationale.
+- `decision_log`: Record caller-submitted decision details; records are not immutable or independently verified.
 - `decision_history`: Audit past architectural, operational, or business decisions.
-- `audit_log`: Query tamper-evident administrative and operator audit trails.
+- `audit_log`: Query application-recorded administrative events; the database table is not independently tamper-evident.
 - `org_members`: List and manage organizational team members and role entitlements.
 - `user_context`: Inspect current session identity, active subscription tier, and quota allowances.
 - `marketplace_search`: Search public and community skills by rating, downloads, and industry vertical.
@@ -143,7 +145,7 @@ SkillOS Labs Inc exposes 45 canonical tools over JSON-RPC 2.0 (`POST /api/mcp`),
 - `boardroom_submit`: Submit an architectural or strategic decision proposal to the automated multi-agent governance board.
 - `decision_outcome`: Retrieve voting consensus, dissenting opinions, and final policy resolutions.
 - `alignment_calibration`: Measure alignment confidence score against the SkillOS Constitution and SDS specifications.
-- `provenance_verify`: Cryptographically verify artifact execution receipts, content SHA-256 hashes, and author attestations.
+- `provenance_verify`: Verify the source-integrity digest of an available skill artifact; it does not verify execution receipts or author identity.
 
 ---
 

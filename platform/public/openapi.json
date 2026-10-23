@@ -3,7 +3,7 @@
   "info": {
     "title": "SkillOS Labs Inc Platform API",
     "version": "6.0.0",
-    "description": "SkillOS Labs Inc is an open, auditable AI skill operating system with cryptographic provenance, model-agnostic execution, and deployment constitution governance. This API provides access to skill registry, workflows, knowledge management, and MCP runtime.",
+    "description": "Partial route reference for the operations listed below. It is not a complete inventory of the SkillOS API.",
     "contact": {
       "name": "SkillOS Labs Inc",
       "url": "https://founderskillos.xyz",
@@ -22,14 +22,6 @@
     {
       "url": "http://localhost:3000/api",
       "description": "Local Development"
-    }
-  ],
-  "security": [
-    {
-      "BearerAuth": []
-    },
-    {
-      "SessionCookie": []
     }
   ],
   "tags": [
@@ -77,15 +69,17 @@
   "paths": {
     "/skills": {
       "get": {
-        "tags": ["Skills"],
+        "tags": [
+          "Skills"
+        ],
         "summary": "List all skills",
-        "description": "Returns feature-flagged skills from the registry. Filter by tier, domain, or search query. Authentication optional but recommended for premium skills.",
+        "description": "Lists feature-flagged database skills visible to the caller. Anonymous callers receive ordinary-access metadata only; authenticated callers can receive content when entitlements permit it. A specific lookup returns one object; otherwise the response is an array. An empty array means no matching rows are present in the configured database.",
         "operationId": "listSkills",
         "parameters": [
           {
             "name": "tier",
             "in": "query",
-            "description": "Filter by tier: 0 (Foundational), 1 (Domain), 2 (Integration), 3 (Quality), 4 (Meta)",
+            "description": "Filter by skill tier.",
             "schema": {
               "type": "integer",
               "minimum": 0,
@@ -95,23 +89,36 @@
           {
             "name": "domain",
             "in": "query",
-            "description": "Filter by domain keyword (e.g., 'security', 'architecture', 'fintech')",
+            "description": "Case-insensitive substring filter on domain.",
             "schema": {
               "type": "string"
             }
           },
           {
-            "name": "search",
+            "name": "q",
             "in": "query",
-            "description": "Search query across skill names, titles, and descriptions",
+            "description": "Search skill name, display name, or domain.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "accessLevel",
+            "in": "query",
+            "description": "Requested access level, intersected with caller entitlements.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ordinary",
+                "premium",
+                "enterprise_only"
+              ]
             }
           },
           {
             "name": "skillName",
             "in": "query",
-            "description": "Fetch specific skill by name (returns single skill object)",
+            "description": "Fetch one skill by canonical, hyphenated, or underscored name.",
             "schema": {
               "type": "string"
             }
@@ -138,17 +145,41 @@
               }
             }
           },
+          "403": {
+            "description": "Caller lacks entitlement or API-key scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "BearerAuth": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "SecureSessionCookie": []
+          }
+        ]
       }
     },
     "/mcp": {
       "get": {
-        "tags": ["MCP"],
+        "tags": [
+          "MCP"
+        ],
         "summary": "MCP protocol discovery",
-        "description": "Returns MCP server capabilities, tool list, and OAuth configuration",
+        "description": "Public protocol discovery. The returned tool inventory is dynamic and may vary with the runtime registry.",
         "operationId": "mcpDiscovery",
         "responses": {
           "200": {
@@ -157,30 +188,110 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "status",
+                    "service",
+                    "version",
+                    "protocolVersion",
+                    "toolsCount",
+                    "skillsCount",
+                    "tools",
+                    "endpoints",
+                    "transport",
+                    "oauth"
+                  ],
                   "properties": {
-                    "name": {
+                    "status": {
                       "type": "string",
-                      "example": "SkillOS Labs Inc MCP Server"
+                      "const": "ok"
+                    },
+                    "service": {
+                      "type": "string"
                     },
                     "version": {
                       "type": "string",
-                      "example": "6.0.0"
+                      "example": "3.1.0"
+                    },
+                    "protocolVersion": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "toolsCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "skillsCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Count from the runtime skill artifact registry, not database catalog rows."
+                    },
+                    "tools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "annotations": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    },
+                    "endpoints": {
+                      "type": "object",
+                      "properties": {
+                        "rpc": {
+                          "type": "string"
+                        },
+                        "activate": {
+                          "type": "string"
+                        },
+                        "memory": {
+                          "type": "string"
+                        },
+                        "config": {
+                          "type": "string"
+                        },
+                        "skills": {
+                          "type": "string"
+                        }
+                      }
                     },
                     "transport": {
                       "type": "string",
-                      "example": "stateless-json-rpc-over-http"
+                      "const": "stateless-streamable-http"
                     },
                     "oauth": {
                       "type": "object",
                       "properties": {
                         "authorizationServer": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "uri"
                         },
                         "authorizationEndpoint": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "uri"
                         },
                         "tokenEndpoint": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "registrationEndpoint": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "scopes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       }
                     }
@@ -188,13 +299,18 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Origin is not allowed."
           }
         }
       },
       "post": {
-        "tags": ["MCP"],
+        "tags": [
+          "MCP"
+        ],
         "summary": "Execute MCP tools",
-        "description": "JSON-RPC 2.0 endpoint for executing MCP tools (activate_skill, list_skills, create_workflow, etc.)",
+        "description": "Streamable HTTP JSON-RPC endpoint. initialize, ping, tools/list, and notifications are handled without caller identity; tools/call resolves bearer API key, OAuth access token, or Auth.js session, with authorization requirements enforced by each tool. API keys in query strings are rejected.",
         "operationId": "mcpExecute",
         "requestBody": {
           "required": true,
@@ -202,11 +318,16 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["jsonrpc", "method"],
+                "required": [
+                  "jsonrpc",
+                  "method"
+                ],
                 "properties": {
                   "jsonrpc": {
                     "type": "string",
-                    "enum": ["2.0"]
+                    "enum": [
+                      "2.0"
+                    ]
                   },
                   "id": {
                     "oneOf": [
@@ -220,10 +341,7 @@
                   },
                   "method": {
                     "type": "string",
-                    "enum": [
-                      "tools/list",
-                      "tools/call"
-                    ]
+                    "description": "MCP method, including initialize, notifications/initialized, ping, tools/list, or tools/call."
                   },
                   "params": {
                     "type": "object"
@@ -243,7 +361,9 @@
                   "properties": {
                     "jsonrpc": {
                       "type": "string",
-                      "enum": ["2.0"]
+                      "enum": [
+                        "2.0"
+                      ]
                     },
                     "id": {
                       "oneOf": [
@@ -273,103 +393,128 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "Notification accepted; no response body."
+          },
+          "400": {
+            "description": "Invalid JSON-RPC request or rejected API key query parameter."
+          },
+          "401": {
+            "description": "A selected tool requires an authenticated caller."
+          },
+          "403": {
+            "description": "Origin is not allowed."
           }
         }
       }
     },
     "/health": {
       "get": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "summary": "System health check",
-        "description": "Returns platform health status. Public callers receive sanitized status; admin users receive detailed telemetry.",
+        "description": "Public callers receive sanitized status. Authenticated admin or platform-owner sessions receive additional counts and runtime telemetry. Catalog status reflects the configured database: empty rows are reported as skillCatalog=empty and degraded readiness.",
         "operationId": "healthCheck",
         "responses": {
           "200": {
-            "description": "System healthy",
+            "description": "Health snapshot; HTTP 200 means status is healthy.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": ["ok", "degraded"]
-                    },
-                    "database": {
-                      "type": "string",
-                      "enum": ["connected", "unavailable"]
-                    },
-                    "registry": {
-                      "type": "string",
-                      "enum": ["available", "unavailable"]
-                    },
-                    "timestamp": {
-                      "type": "string",
-                      "format": "date-time"
-                    },
-                    "latencyMs": {
-                      "type": "number",
-                      "description": "Database latency in milliseconds"
-                    }
-                  }
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             }
           },
           "207": {
-            "description": "Partial system degradation"
-          },
-          "503": {
-            "description": "Database unavailable",
+            "description": "Health snapshot with status=degraded.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database health check failed; returns a health-specific degraded payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthUnavailable"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "SessionCookie": []
+          },
+          {
+            "SecureSessionCookie": []
+          }
+        ]
       }
     },
     "/workflows": {
       "get": {
-        "tags": ["Workflows"],
+        "tags": [
+          "Workflows"
+        ],
         "summary": "List user workflows",
-        "description": "Returns all workflows owned by the authenticated user",
+        "description": "Lists non-archived workflows owned by the authenticated Auth.js session user. SkillOS bearer API keys are not accepted by this route.",
         "operationId": "listWorkflows",
         "security": [
           {
-            "BearerAuth": []
+            "SessionCookie": []
+          },
+          {
+            "SecureSessionCookie": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Workflow list",
+            "description": "Workflow list for the authenticated owner.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Workflow"
-                  }
+                  "$ref": "#/components/schemas/WorkflowList"
                 }
               }
             }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "description": "Workflow storage is temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteError"
+                }
+              }
+            }
           }
         }
       },
       "post": {
-        "tags": ["Workflows"],
+        "tags": [
+          "Workflows"
+        ],
         "summary": "Create workflow",
-        "description": "Create a new multi-skill workflow",
+        "description": "Creates a draft workflow for the authenticated Auth.js session user. SkillOS bearer API keys are not accepted by this route.",
         "operationId": "createWorkflow",
         "security": [
           {
-            "BearerAuth": []
+            "SessionCookie": []
+          },
+          {
+            "SecureSessionCookie": []
           }
         ],
         "requestBody": {
@@ -378,20 +523,65 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["name", "definition"],
+                "required": [
+                  "name",
+                  "triggerType",
+                  "skillName",
+                  "outcome"
+                ],
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
+                    "minLength": 3,
+                    "maxLength": 96
                   },
-                  "definition": {
-                    "type": "object",
-                    "description": "Workflow JSON definition"
+                  "description": {
+                    "type": "string",
+                    "maxLength": 500
                   },
                   "triggerType": {
                     "type": "string",
-                    "enum": ["manual", "webhook", "schedule"]
+                    "enum": [
+                      "manual",
+                      "github_issue",
+                      "pull_request",
+                      "research_request",
+                      "webhook",
+                      "scheduled_cron",
+                      "custom_event"
+                    ]
+                  },
+                  "skillName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 128
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  },
+                  "delivery": {
+                    "type": "string",
+                    "default": "none"
+                  },
+                  "requiresApproval": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "steps": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 128
+                    }
+                  },
+                  "githubRepository": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Required in owner/repo form for github_issue and pull_request; rejected for other triggers."
                   }
                 }
               }
@@ -400,33 +590,100 @@
         },
         "responses": {
           "201": {
-            "description": "Workflow created",
+            "description": "Created draft workflow.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Workflow"
+                  "type": "object",
+                  "required": [
+                    "workflow"
+                  ],
+                  "properties": {
+                    "workflow": {
+                      "$ref": "#/components/schemas/Workflow"
+                    }
+                  }
                 }
               }
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "description": "Invalid workflow input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteError"
+                }
+              }
+            }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "Authenticated session required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Connected GitHub account lacks repository access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Required GitHub connector is not connected and tested.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Workflow steps do not reference executable verified skills.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Workflow, connector, or verification storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteError"
+                }
+              }
+            }
           }
         }
       }
     },
     "/admin/monitoring": {
       "get": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "summary": "Monitoring dashboard",
-        "description": "Real-time metrics, error statistics, and system health (admin-only)",
+        "description": "Returns metrics and errors held by the current application process, plus database and cache snapshots. Requires an Auth.js session with admin or platform_owner role; bearer API keys are not accepted. Metrics are process-local, not a distributed global aggregate.",
         "operationId": "getMonitoring",
         "security": [
           {
-            "BearerAuth": []
+            "SessionCookie": []
+          },
+          {
+            "SecureSessionCookie": []
           }
         ],
         "responses": {
@@ -503,7 +760,24 @@
             }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "Admin or platform_owner session required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Monitoring collection failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteError"
+                }
+              }
+            }
           }
         }
       }
@@ -514,40 +788,57 @@
       "BearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "sk-os_<hash>",
-        "description": "SkillOS API key. Generate at /dashboard/keys"
+        "description": "SkillOS API key; accepted only on routes that document bearer authentication. MCP also accepts OAuth bearer access tokens."
       },
       "SessionCookie": {
         "type": "apiKey",
         "in": "cookie",
         "name": "authjs.session-token",
-        "description": "NextAuth session cookie (browser usage)"
+        "description": "Auth.js session cookie used by local or non-secure deployments."
+      },
+      "SecureSessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Secure-authjs.session-token",
+        "description": "Secure Auth.js session cookie used by HTTPS deployments."
       }
     },
     "schemas": {
       "Skill": {
         "type": "object",
+        "required": [
+          "skillName",
+          "displayName",
+          "version",
+          "status",
+          "domain",
+          "tier",
+          "accessLevel",
+          "license",
+          "filePath"
+        ],
         "properties": {
-          "id": {
-            "type": "string"
-          },
           "skillName": {
             "type": "string",
-            "description": "Canonical skill identifier (underscore-separated)"
+            "description": "Canonical registry skill identifier."
           },
           "displayName": {
             "type": "string"
           },
           "version": {
-            "type": "string",
-            "pattern": "^v\\d+\\.\\d+\\.\\d+$"
+            "type": "string"
           },
           "status": {
-            "type": "string",
-            "enum": ["experimental", "stable", "deprecated"]
+            "type": "string"
           },
           "domain": {
             "type": "string"
+          },
+          "subdomain": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "tier": {
             "type": "integer",
@@ -556,37 +847,84 @@
           },
           "accessLevel": {
             "type": "string",
-            "enum": ["ordinary", "premium", "enterprise_only"]
+            "enum": [
+              "ordinary",
+              "premium",
+              "enterprise_only"
+            ]
           },
           "license": {
-            "type": "string",
-            "default": "Apache-2.0"
+            "type": "string"
+          },
+          "filePath": {
+            "type": "string"
           },
           "content": {
             "type": "string",
-            "description": "Full SDS v1.1 skill markdown (authenticated only)"
+            "description": "Included for authenticated callers when entitlement checks permit access."
+          },
+          "verticalTags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Included for authenticated callers."
           }
         }
       },
       "Workflow": {
         "type": "object",
+        "required": [
+          "id",
+          "userId",
+          "name",
+          "status",
+          "triggerType",
+          "definition",
+          "requiresApproval",
+          "createdAt",
+          "updatedAt"
+        ],
         "properties": {
           "id": {
             "type": "string"
           },
+          "userId": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
-            "type": "string",
-            "enum": ["draft", "ready", "archived"]
+            "type": "string"
           },
           "triggerType": {
-            "type": "string",
-            "enum": ["manual", "webhook", "schedule"]
+            "type": "string"
+          },
+          "githubRepository": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "definition": {
-            "type": "object"
+            "type": "string",
+            "description": "JSON-encoded workflow definition."
+          },
+          "requiresApproval": {
+            "type": "boolean"
           },
           "createdAt": {
             "type": "string",
@@ -595,25 +933,264 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "_count": {
+            "type": "object",
+            "properties": {
+              "runs": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
           }
         }
       },
       "Error": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RouteError"
+          },
+          {
+            "$ref": "#/components/schemas/ErrorEnvelope"
+          }
+        ],
+        "description": "Error responses vary by route: some use a flat error/code object and shared API helpers use a nested error envelope."
+      },
+      "RouteError": {
         "type": "object",
-        "required": ["error", "code"],
+        "required": [
+          "error",
+          "code"
+        ],
         "properties": {
           "error": {
             "type": "string",
-            "description": "Human-readable error message"
+            "description": "Human-readable error message."
           },
           "code": {
             "type": "string",
-            "description": "SCREAMING_SNAKE_CASE error code",
-            "pattern": "^[A-Z_]+$"
+            "description": "Machine-readable route error code."
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": [
+          "success",
+          "error"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": false
           },
-          "errorId": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "retryable",
+              "requestId"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryable": {
+                "type": "boolean"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "HealthUnavailable": {
+        "type": "object",
+        "required": [
+          "status",
+          "database",
+          "degradedServices",
+          "error",
+          "code",
+          "services"
+        ],
+        "properties": {
+          "status": {
             "type": "string",
-            "description": "Unique error identifier for tracking"
+            "const": "degraded"
+          },
+          "database": {
+            "type": "string",
+            "const": "unavailable"
+          },
+          "degradedServices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "services": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "WorkflowList": {
+        "type": "object",
+        "required": [
+          "workflows"
+        ],
+        "properties": {
+          "workflows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Workflow"
+            }
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status",
+          "database",
+          "timestamp"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "degraded"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "circuit_open",
+              "unavailable"
+            ]
+          },
+          "registry": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ]
+          },
+          "skillCatalog": {
+            "type": "string",
+            "enum": [
+              "available",
+              "empty",
+              "unavailable"
+            ],
+            "description": "Empty means no visible ordinary-access Skill rows are present in the configured database."
+          },
+          "casStorage": {
+            "type": "string",
+            "enum": [
+              "configured",
+              "unavailable",
+              "local_only"
+            ]
+          },
+          "degradedServices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "latencyMs": {
+            "type": "number"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "services": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "dbCircuitState": {
+            "type": "string"
+          },
+          "skillCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "skillsInRegistry": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "memoryRecords": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "redis": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "unavailable",
+              "not_configured"
+            ]
+          },
+          "mcpEndpointReachability": {
+            "type": "string",
+            "enum": [
+              "reachable_unverified",
+              "unavailable",
+              "not_configured"
+            ]
+          },
+          "mcpRuntime": {
+            "type": "string",
+            "const": "authenticated_tool_execution_unverified"
+          },
+          "connectors": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "totalActive": {
+                    "type": "integer"
+                  },
+                  "probedLast24h": {
+                    "type": "integer"
+                  },
+                  "neverProbed": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       }

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-interface ChangelogItem {
+export interface ChangelogFeedItem {
   id: string;
   version: string;
   title: string;
@@ -14,29 +14,6 @@ interface ChangelogItem {
   commitHash?: string | null;
 }
 
-const CANONICAL_FALLBACK_ENTRIES: ChangelogItem[] = [
-  {
-    id: "v1.4.0-release",
-    version: "1.4.0",
-    title: "Inference Portability, Physical Zero-Egress Proofs & WebGPU Promotion Gate",
-    description: "Production verification of zero frontier network egress on restricted data, multi-provider resilient fallback, and local WebGPU benchmark harness.",
-    type: "FEATURE",
-    releaseDate: new Date("2026-10-06T12:00:00Z"),
-    technicalDetails: "Formally codified Egress Monotonicity Law, Invariant 5 (No Implicit Trust Expansion), and Multidimensional Promotion Gate.",
-    commitHash: "ae09904",
-  },
-  {
-    id: "v1.3.0-release",
-    version: "1.3.0",
-    title: "MCP 45 Deterministic Tools & User Guide Assistant",
-    description: "Full Model Context Protocol suite with 45 declared deterministic tools and in-browser guide assistant.",
-    type: "FEATURE",
-    releaseDate: new Date("2026-10-05T18:00:00Z"),
-    technicalDetails: "Zero-dependency AST inspection, offline SDS v1.1 validation, and human recovery escalation channels.",
-    commitHash: "d8e1072",
-  },
-];
-
 function escapeXml(unsafe: string): string {
   return unsafe
     .replace(/&/g, "&amp;")
@@ -46,11 +23,58 @@ function escapeXml(unsafe: string): string {
     .replace(/'/g, "&apos;");
 }
 
+function escapeCdata(value: string): string {
+  return value.replace(/\]\]>/g, "]]]]><![CDATA[>");
+}
+
+export function buildChangelogFeedXml(
+  entries: ChangelogFeedItem[],
+  publicBaseUrl = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz",
+): string {
+  const publicOrigin = new URL(publicBaseUrl).origin;
+  const changelogUrl = new URL("/changelog", publicOrigin).toString();
+  const feedUrl = new URL("/api/changelog/feed.xml", publicOrigin).toString();
+  const buildDate = entries[0]?.releaseDate
+    ? new Date(entries[0].releaseDate).toUTCString()
+    : new Date().toUTCString();
+  const itemsXml = entries
+    .map((item) => {
+      const pubDate = new Date(item.releaseDate).toUTCString();
+      const link = `${changelogUrl}#${encodeURIComponent(item.version)}`;
+      const guid = `${changelogUrl}/${encodeURIComponent(item.id)}`;
+
+      return `    <item>
+      <title>[${escapeXml(item.type)}] ${escapeXml(item.title)} (v${escapeXml(item.version)})</title>
+      <link>${link}</link>
+      <guid isPermaLink="false">${guid}</guid>
+      <pubDate>${pubDate}</pubDate>
+      <description>${escapeXml(item.description)}</description>
+      ${item.technicalDetails ? `<content:encoded><![CDATA[${escapeCdata(item.technicalDetails)}]]></content:encoded>` : ""}
+      ${item.commitHash ? `<author>commit:${escapeXml(item.commitHash)}</author>` : ""}
+    </item>`;
+    })
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>SkillOS Platform Changelog</title>
+    <link>${changelogUrl}</link>
+    <description>Public product releases and updates published by SkillOS.</description>
+    <language>en-us</language>
+    <lastBuildDate>${buildDate}</lastBuildDate>
+    <atom:link href="${feedUrl}" rel="self" type="application/rss+xml"/>
+${itemsXml}
+  </channel>
+</rss>`;
+}
+
 export async function GET(): Promise<NextResponse> {
-  let entries: ChangelogItem[] = [];
+  let entries: ChangelogFeedItem[] = [];
 
   try {
     const dbEntries = await prisma.changelogEntry.findMany({
+      where: { visibility: "PUBLIC" },
       orderBy: [{ releaseDate: "desc" }, { createdAt: "desc" }],
       take: 50,
       select: {
@@ -65,52 +89,15 @@ export async function GET(): Promise<NextResponse> {
       },
     });
 
-    if (dbEntries.length > 0) {
-      entries = dbEntries;
-    } else {
-      entries = CANONICAL_FALLBACK_ENTRIES;
-    }
+    entries = dbEntries;
   } catch {
-    // Database offline or during build time — fail safe to canonical items
-    entries = CANONICAL_FALLBACK_ENTRIES;
+    return new NextResponse("Changelog feed is temporarily unavailable.", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
   }
 
-  const buildDate = entries[0]?.releaseDate
-    ? new Date(entries[0].releaseDate).toUTCString()
-    : new Date().toUTCString();
-
-  const itemsXml = entries
-    .map((item) => {
-      const pubDate = new Date(item.releaseDate).toUTCString();
-      const link = `https://founderskillos.xyz/changelog#${encodeURIComponent(item.version)}`;
-      const guid = `https://founderskillos.xyz/changelog/${encodeURIComponent(item.id)}`;
-
-      return `    <item>
-      <title>[${escapeXml(item.type)}] ${escapeXml(item.title)} (v${escapeXml(item.version)})</title>
-      <link>${link}</link>
-      <guid isPermaLink="false">${guid}</guid>
-      <pubDate>${pubDate}</pubDate>
-      <description>${escapeXml(item.description)}</description>
-      ${item.technicalDetails ? `<content:encoded><![CDATA[${item.technicalDetails}]]></content:encoded>` : ""}
-      ${item.commitHash ? `<author>commit:${escapeXml(item.commitHash)}</author>` : ""}
-    </item>`;
-    })
-    .join("\n");
-
-  const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
-  <channel>
-    <title>SkillOS Platform Changelog</title>
-    <link>https://founderskillos.xyz/changelog</link>
-    <description>Verified product releases, architecture invariants, and security updates for SkillOS Labs Inc.</description>
-    <language>en-us</language>
-    <lastBuildDate>${buildDate}</lastBuildDate>
-    <atom:link href="https://founderskillos.xyz/api/changelog/feed.xml" rel="self" type="application/rss+xml"/>
-${itemsXml}
-  </channel>
-</rss>`;
-
-  return new NextResponse(xmlContent, {
+  return new NextResponse(buildChangelogFeedXml(entries), {
     status: 200,
     headers: {
       "Content-Type": "application/xml; charset=utf-8",

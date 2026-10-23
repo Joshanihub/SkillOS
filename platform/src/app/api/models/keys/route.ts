@@ -3,62 +3,10 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { encryptConnectorConfig, decryptConnectorConfig } from "@/lib/connector-crypto";
 import { prisma } from "@/lib/prisma";
+import { MODEL_PROVIDER_CATALOG, type ModelProviderId } from "@/lib/model-provider-catalog";
+import { mayReplaceModelCredential } from "@/lib/model-credential-policy";
 
 export const dynamic = "force-dynamic";
-
-export const SUPPORTED_PROVIDERS = [
-  {
-    slug: "anthropic",
-    name: "Anthropic",
-    defaultModel: "claude-sonnet-5",
-    description: "Primary SkillOS Labs Inc execution engine. Claude 3.7 Sonnet (hybrid reasoning), Claude 3.5 Sonnet, and Claude 3.5 Haiku. Prompt caching, 1M context, MCP tool integration.",
-    envKey: "ANTHROPIC_API_KEY",
-    priority: 1,
-    contextWindow: "1M",
-    bestFor: "Architecture, Skill Execution & Complex Debugging",
-  },
-  {
-    slug: "gemini",
-    name: "Google Gemini",
-    defaultModel: "gemini-3.8-flash",
-    description: "Fast failover provider and evaluation grader. Gemini 2.5 Flash / 3.8 Flash with built-in reasoning, ultra-low latency, and 1M context for knowledge ingestion.",
-    envKey: "GEMINI_API_KEY",
-    priority: 2,
-    contextWindow: "1M",
-    bestFor: "Fast Failover, Evaluation Grading & Knowledge Ingestion",
-  },
-  {
-    slug: "openai",
-    name: "OpenAI",
-    defaultModel: "gpt-5.4",
-    description: "Independent cross-provider evaluation grader only (GPT-4o, o1, o3-mini, GPT-5.4). Eliminates correlated grader bias. Separate budget per MID v12 P9.",
-    envKey: "OPENAI_API_KEY",
-    priority: 3,
-    contextWindow: "128K",
-    bestFor: "Independent Skill Evaluation & Grading Only",
-  },
-  {
-    slug: "mistral",
-    name: "Mistral AI",
-    defaultModel: "mistral-large-3",
-    description: "Mistral Large 3 — European sovereign AI for GDPR-regulated and data-residency workloads. Open-weights lineage, strong code and multilingual reasoning.",
-    envKey: "MISTRAL_API_KEY",
-    priority: 4,
-    contextWindow: "128K",
-    bestFor: "EU Data Residency & GDPR-Regulated Workloads",
-  },
-  {
-    slug: "openrouter",
-    name: "OpenRouter",
-    defaultModel: "anthropic/claude-sonnet-5",
-    description: "Universal model router with high concurrency and diverse fallbacks across all supported frontier providers.",
-    envKey: "OPENROUTER_API_KEY",
-    priority: 5,
-    contextWindow: "Dynamic",
-    bestFor: "Emergency Capacity & Global Model Diversity",
-  },
-] as const;
-
 
 function maskKey(key: string): string {
   if (!key || key.length < 8) return "••••••••";
@@ -92,8 +40,8 @@ async function ensureModelConnector(slug: string, name: string) {
 }
 
 /**
- * Lists model provider statuses for the authenticated user.
- * Returns platform availability status and user-specific BYOK masked keys.
+ * Lists configured model credential status for the authenticated user.
+ * It does not test connectivity or establish that a provider credential is valid.
  */
 export async function GET(): Promise<NextResponse> {
   const session = await auth();
@@ -111,47 +59,51 @@ export async function GET(): Promise<NextResponse> {
       include: { connector: true },
     });
 
-    const userKeysMap = new Map<string, { maskedKey: string; connectedAt: Date; testedAt: Date | null }>();
+    const userKeysMap = new Map<string, { maskedKey: string; connectedAt: Date }>();
 
     for (const uc of userConnectors) {
       try {
         const decrypted = decryptConnectorConfig(uc.encryptedConfig);
-        if (decrypted.secret) {
-          userKeysMap.set(uc.connector.slug, {
-            maskedKey: maskKey(decrypted.secret),
-            connectedAt: uc.connectedAt,
-            testedAt: uc.testedAt,
-          });
+        if (typeof decrypted.secret !== "string" || decrypted.secret.length === 0) {
+          throw new Error("Credential payload has no secret.");
         }
+        userKeysMap.set(uc.connector.slug, {
+          maskedKey: maskKey(decrypted.secret),
+          connectedAt: uc.connectedAt,
+        });
       } catch (err) {
-        console.warn(`[model-engine] Failed to decrypt user connector ${uc.id}:`, err);
+        console.error(`[model-engine] Credential status could not be read provider=${uc.connector.slug} reason=${err instanceof Error ? err.name : "unknown"}`);
+        return NextResponse.json(
+          { error: "Saved credential status is unavailable. Restore credential storage before changing model preferences." },
+          { status: 503, headers: { "Cache-Control": "no-store" } },
+        );
       }
     }
 
-    const providers = SUPPORTED_PROVIDERS.map((p) => {
+    const providers = MODEL_PROVIDER_CATALOG.map((p) => {
       const platformConfigured = Boolean(process.env[p.envKey]);
       const userKey = userKeysMap.get(p.slug);
 
       return {
-        ...p,
+        slug: p.slug,
+        name: p.name,
         platformConfigured,
         byokConfigured: Boolean(userKey),
         maskedKey: userKey?.maskedKey ?? null,
         connectedAt: userKey?.connectedAt ?? null,
-        testedAt: userKey?.testedAt ?? null,
         status: userKey ? "byok" : platformConfigured ? "platform" : "unconfigured",
       };
     });
 
-    return NextResponse.json({ providers });
+    return NextResponse.json({ providers }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("[model-engine] GET failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json({ error: "Failed to load model configurations" }, { status: 500 });
+    console.error(`[model-engine] Credential status read failed reason=${error instanceof Error ? error.name : "unknown"}`);
+    return NextResponse.json({ error: "Saved credential status is unavailable." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }
 
 const saveKeySchema = z.object({
-  provider: z.enum(["anthropic", "openai", "gemini", "mistral", "openrouter"]),
+  provider: z.enum(MODEL_PROVIDER_CATALOG.map((provider) => provider.slug) as [ModelProviderId, ...ModelProviderId[]]),
   apiKey: z.string().trim().min(8, "API key must be at least 8 characters").max(256),
 });
 
@@ -180,13 +132,54 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   const { provider, apiKey } = parsed.data;
-  const providerMeta = SUPPORTED_PROVIDERS.find((p) => p.slug === provider);
+  const providerMeta = MODEL_PROVIDER_CATALOG.find((p) => p.slug === provider);
   if (!providerMeta) {
     return NextResponse.json({ error: "Unsupported provider." }, { status: 400 });
   }
 
   try {
-    const connector = await ensureModelConnector(providerMeta.slug, providerMeta.name);
+    const existingConnector = await prisma.connector.findUnique({
+      where: { slug: providerMeta.slug },
+    });
+
+    if (existingConnector) {
+      const existingCredential = await prisma.userConnector.findUnique({
+        where: {
+          userId_connectorId: {
+            userId: session.user.id,
+            connectorId: existingConnector.id,
+          },
+        },
+        select: { encryptedConfig: true, revokedAt: true },
+      });
+
+      let existingCredentialReadable = false;
+      if (existingCredential && existingCredential.revokedAt === null) {
+        try {
+          const existingConfig = decryptConnectorConfig(existingCredential.encryptedConfig);
+          existingCredentialReadable = typeof existingConfig.secret === "string" && existingConfig.secret.length > 0;
+        } catch {
+          existingCredentialReadable = false;
+        }
+      }
+
+      const replaceable = mayReplaceModelCredential(
+        !existingCredential
+          ? { state: "missing" }
+          : existingCredential.revokedAt
+            ? { state: "revoked" }
+            : { state: "active", readable: existingCredentialReadable },
+      );
+
+      if (!replaceable) {
+        return NextResponse.json(
+          { error: "The saved provider key could not be verified, so it was not replaced. Restore credential access or contact support." },
+          { status: 409, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+    }
+
+    const connector = existingConnector ?? await ensureModelConnector(providerMeta.slug, providerMeta.name);
     const encrypted = encryptConnectorConfig({ secret: apiKey });
 
     const userConnector = await prisma.userConnector.upsert({
@@ -200,11 +193,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         userId: session.user.id,
         connectorId: connector.id,
         encryptedConfig: encrypted,
-        testedAt: new Date(),
+        testedAt: null,
       },
       update: {
         encryptedConfig: encrypted,
-        testedAt: new Date(),
+        testedAt: null,
         revokedAt: null,
       },
     });
@@ -222,7 +215,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 }
 
 const deleteKeySchema = z.object({
-  provider: z.enum(["anthropic", "openai", "gemini", "mistral", "openrouter"]),
+  provider: z.enum(MODEL_PROVIDER_CATALOG.map((provider) => provider.slug) as [ModelProviderId, ...ModelProviderId[]]),
 });
 
 /**

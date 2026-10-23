@@ -33,14 +33,16 @@
 
 import { inngest } from "../client";
 import { Resend } from "resend";
-import { listActiveTrustees } from "../../agent-passport/trustee-directory";
+import {
+  listActiveTrusteeRecords,
+  resolveTrusteeContactEmail,
+} from "../../agent-passport/consortium-registry-store";
 import {
   escapeHtml,
   renderEnterpriseEmailShell,
   primaryButton,
   calloutBlock,
 } from "../../resend/email-shell";
-import { resolveTrusteeContactEmail } from "../../agent-passport/consortium-registry-store";
 
 // ── Event Payload Type ────────────────────────────────────────────────────────
 
@@ -107,7 +109,7 @@ export const killSwitchNotifier = inngest.createFunction(
 
     // Resolve the current active trustee pool (tenant-scoped or global consortium)
     const trustees = await step.run("resolve-trustees", () =>
-      listActiveTrustees(data.tenantId)
+      listActiveTrusteeRecords({ consortiumId: data.consortiumId ?? data.tenantId })
     );
 
     if (trustees.length === 0) {

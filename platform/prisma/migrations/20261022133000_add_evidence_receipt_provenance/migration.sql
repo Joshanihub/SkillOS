@@ -1,0 +1,3 @@
+ALTER TABLE "EvidenceReceipt"
+ADD COLUMN "recordSource" TEXT NOT NULL DEFAULT 'LEGACY_UNCLASSIFIED',
+ADD COLUMN "recordedByUserId" TEXT;

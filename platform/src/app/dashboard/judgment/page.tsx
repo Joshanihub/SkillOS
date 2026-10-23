@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Judgment Layer — SkillOS Labs Inc",
-  description: "Log consequential AI-assisted decisions, record human overrides, and track outcome alignment over time.",
+  description: "Record user-submitted recommendations, human decisions, and reported outcomes without treating them as independently verified model performance.",
 };
 
 /** Stable select shape used both as a Prisma arg and for type inference. */
@@ -45,7 +45,7 @@ export default async function JudgmentPage() {
   const userId = session.user.id;
 
   let rawDecisions: RawDecision[] = [];
-  let stats = { total: 0, aligned: 0, withOutcome: 0, aiCorrect: 0 };
+  let stats = { total: 0, comparisons: 0, aligned: 0, withOutcome: 0, aiWithOutcome: 0, aiCorrect: 0 };
   let dataAvailable = true;
 
   try {

@@ -45,13 +45,14 @@ export default async function OwnerCockpitPage() {
   let totalActivations = 0;
   let totalDecisions = 0;
   let alignedDecisions = 0;
+  let decisionComparisons = 0;
   let recentDecisions: Array<{
     id: string;
     type: string;
-    aiRecommendation: string;
+    aiRecommendation: string | null;
     humanDecision: string;
-    alignedWithAi: boolean;
-    aiConfidence: string;
+    alignedWithAi: boolean | null;
+    aiConfidence: string | null;
     createdAt: Date;
   }> = [];
   let knowledgeDocCount = 0;
@@ -67,6 +68,7 @@ export default async function OwnerCockpitPage() {
       activations,
       decisions,
       aligned,
+      comparisons,
       decisionsList,
       knowledgeDocs,
       avgAuth,
@@ -82,6 +84,7 @@ export default async function OwnerCockpitPage() {
       prisma.skillActivation.count(),
       prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } } }),
       prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, alignedWithAi: true } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, aiRecommendation: { not: null }, alignedWithAi: { not: null } } }),
       prisma.decisionRecord.findMany({
         where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } },
         take: 5,
@@ -107,6 +110,7 @@ export default async function OwnerCockpitPage() {
     totalActivations = activations;
     totalDecisions = decisions;
     alignedDecisions = aligned;
+    decisionComparisons = comparisons;
     recentDecisions = decisionsList;
     knowledgeDocCount = knowledgeDocs;
     avgAuthorityScore = avgAuth._avg.authorityScore === null ? null : Math.round(avgAuth._avg.authorityScore);
@@ -137,20 +141,20 @@ export default async function OwnerCockpitPage() {
   }, 0);
 
   // Alignment rate
-  const alignmentRate = totalDecisions > 0 ? Math.round((alignedDecisions / totalDecisions) * 100) : null;
+  const alignmentRate = decisionComparisons > 0 ? Math.round((alignedDecisions / decisionComparisons) * 100) : null;
 
   // Assistant UX feedback telemetry
   const recentFeedback = getRecentAssistantFeedback(10);
   const helpfulFeedbackCount = recentFeedback.filter((f) => f.rating === "helpful").length;
   const unhelpfulFeedbackCount = recentFeedback.filter((f) => f.rating === "unhelpful").length;
 
-  // Active Foundation Model Adapters
+  // Server-side provider credential presence only; these are not live probes.
   const modelProviders = [
-    { name: "Anthropic (claude-sonnet-5 / haiku-4-5 / opus-5-5)", configured: Boolean(process.env.ANTHROPIC_API_KEY), tier: "Primary — Sonnet default, Haiku for routing, Opus approval-only" },
-    { name: "Google Gemini (gemini-3.8-flash)", configured: Boolean(process.env.GEMINI_API_KEY), tier: "Fast Failover & Independent Evaluation Grader" },
-    { name: "OpenAI (gpt-5.4)", configured: Boolean(process.env.OPENAI_API_KEY), tier: "Evaluation Grading Only — separate budget" },
-    { name: "Mistral AI (mistral-large-3)", configured: Boolean(process.env.MISTRAL_API_KEY), tier: "EU Sovereign Compliance & GDPR Workloads" },
-    { name: "OpenRouter Gateway", configured: Boolean(process.env.OPENROUTER_API_KEY), tier: "Universal Fallback" },
+    { name: "Anthropic", configured: Boolean(process.env.ANTHROPIC_API_KEY) },
+    { name: "Google Gemini", configured: Boolean(process.env.GEMINI_API_KEY) },
+    { name: "OpenAI", configured: Boolean(process.env.OPENAI_API_KEY) },
+    { name: "Mistral AI", configured: Boolean(process.env.MISTRAL_API_KEY) },
+    { name: "OpenRouter", configured: Boolean(process.env.OPENROUTER_API_KEY) },
   ];
 
   // Founder planning register. These entries are not external application or partnership evidence.
@@ -170,13 +174,13 @@ export default async function OwnerCockpitPage() {
     { item: "Patent strategy", status: "NEEDS_LEGAL_REVIEW", detail: "Do not treat a product idea as patentable without qualified counsel." },
   ];
 
-  // Proposed operating model, not a live roster of deployed agents.
+  // Planning roles only. No model assignment or deployed agent is implied.
   const aiWorkforce = [
-    { role: "Governance Agent", model: "claude-opus-5-5", scope: "Strategy, ethics review, legal coordination", escalation: "External comms, decisions > $500" },
-    { role: "Engineering Agent", model: "claude-sonnet-5", scope: "Code review, PR evaluation, migration verification", escalation: "Auth, payment, or schema PRs" },
-    { role: "Support Agent", model: "claude-haiku-4-5-20251001", scope: "Developer docs, skill guidance, triage", escalation: "Billing disputes, security reports" },
-    { role: "Registry Gatekeeper", model: "claude-sonnet-5", scope: "SDS v1.1 20-gate compliance, trial grading", escalation: "Policy revisions, new tiers" },
-    { role: "Analytics Agent", model: "gemini-3.8-flash", scope: "Daily executive digest compilation", escalation: "Stat anomaly, p95 latency spikes" },
+    { role: "Governance Agent", model: "Model not assigned", scope: "Strategy, ethics review, legal coordination", escalation: "External communications and consequential decisions" },
+    { role: "Engineering Agent", model: "Model not assigned", scope: "Code review, pull request evaluation, migration verification", escalation: "Auth, payment, or schema changes" },
+    { role: "Support Agent", model: "Model not assigned", scope: "Developer docs, skill guidance, triage", escalation: "Billing disputes, security reports" },
+    { role: "Registry Gatekeeper", model: "Model not assigned", scope: "SDS draft checks and trial grading", escalation: "Policy revisions, new tiers" },
+    { role: "Analytics Agent", model: "Model not assigned", scope: "Executive digest compilation", escalation: "Unexpected metric changes" },
   ];
 
   return (
@@ -256,9 +260,9 @@ export default async function OwnerCockpitPage() {
             <div className={adminStyles.statDelta}>{dataAvailable ? `Annualized: $${estimatedMRR * 12} · active/trialing Pro and Team only; Enterprise excluded` : "Subscription data is unavailable."}</div>
           </div>
           <div className={adminStyles.statCard}>
-            <div className={adminStyles.statLabel}>AI-Human Alignment</div>
+            <div className={adminStyles.statLabel}>AI-Human Alignment (reported)</div>
             <div className={adminStyles.statValue}>{dataAvailable && alignmentRate !== null ? `${alignmentRate}%` : "—"}</div>
-            <div className={adminStyles.statDelta}>{totalDecisions > 0 ? `${alignedDecisions} of ${totalDecisions} decisions` : "No recorded decisions yet."}</div>
+            <div className={adminStyles.statDelta}>{decisionComparisons > 0 ? `${alignedDecisions} aligned of ${decisionComparisons} decisions with an AI recommendation` : "No AI recommendation comparisons recorded."}</div>
           </div>
           <div className={adminStyles.statCard}>
             <div className={adminStyles.statLabel}>Knowledge Grounding</div>
@@ -310,29 +314,29 @@ export default async function OwnerCockpitPage() {
             <div className={styles.cardHeader}>
               <div className={styles.cardTitle}>
                 <Cpu size={20} weight="duotone" />
-                Multi-Model Resilience Chain
+                Provider Configuration
               </div>
-              <span className={styles.submetric}>Automatic Failover Priority</span>
+              <span className={styles.submetric}>Credential presence only</span>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              {modelProviders.map((prov, i) => (
+              {modelProviders.map((prov) => (
                 <div key={prov.name} className={styles.agentRoleCard}>
                   <div className={styles.agentInfo}>
                     <span className={styles.agentName}>
-                      {i + 1}. {prov.name}
+                      {prov.name}
                     </span>
-                    <span className={styles.agentModel}>{prov.tier}</span>
+                    <span className={styles.agentModel}>Server-side API key</span>
                   </div>
                   <span className={`${styles.statusTag} ${prov.configured ? styles.statusComplete : styles.statusPending}`}>
-                    {prov.configured ? "KEY CONFIGURED" : "KEY UNSET / UNAVAILABLE"}
+                    {prov.configured ? "KEY SET" : "KEY NOT SET"}
                   </span>
                 </div>
               ))}
             </div>
 
             <div style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
-              Failover is available only among configured providers and transient upstream failures. This screen does not perform a live provider-health check.
+              A set key does not verify connectivity, model availability, failover behavior, or data residency. This screen makes no provider request.
             </div>
           </div>
         </div>
@@ -423,7 +427,7 @@ export default async function OwnerCockpitPage() {
                 <Robot size={20} weight="duotone" />
                 Proposed AI Operating Model
               </div>
-              <span className={styles.submetric}>Not a live agent roster</span>
+              <span className={styles.submetric}>Planning only · no agents deployed from this list</span>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -466,7 +470,7 @@ export default async function OwnerCockpitPage() {
                 <thead>
                   <tr>
                     <th scope="col">Decision Type</th>
-                    <th scope="col">AI Rec / Human</th>
+                    <th scope="col">Recommendation / Human</th>
                     <th scope="col">Confidence</th>
                     <th scope="col">Alignment</th>
                     <th scope="col">Date</th>
@@ -476,11 +480,11 @@ export default async function OwnerCockpitPage() {
                   {recentDecisions.map((dec) => (
                     <tr key={dec.id}>
                       <td style={{ fontWeight: 600 }}>{dec.type}</td>
-                      <td style={{ fontSize: "11px" }}>{dec.aiRecommendation} → {dec.humanDecision}</td>
-                      <td>{dec.aiConfidence}</td>
+                      <td style={{ fontSize: "11px" }}>{dec.aiRecommendation ? `${dec.aiRecommendation} → ${dec.humanDecision}` : `Human only → ${dec.humanDecision}`}</td>
+                      <td>{dec.aiConfidence ?? "—"}</td>
                       <td>
-                        <span className={`${styles.statusTag} ${dec.alignedWithAi ? styles.statusComplete : styles.statusPending}`}>
-                          {dec.alignedWithAi ? "ALIGNED" : "OVERRIDDEN"}
+                        <span className={`${styles.statusTag} ${dec.alignedWithAi === true ? styles.statusComplete : styles.statusPending}`}>
+                          {dec.alignedWithAi === null ? "NOT COMPARED" : dec.alignedWithAi ? "ALIGNED" : "OVERRIDDEN"}
                         </span>
                       </td>
                       <td style={{ fontFamily: "var(--font-mono)", fontSize: "11px" }}>

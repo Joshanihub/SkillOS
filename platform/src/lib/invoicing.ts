@@ -19,6 +19,30 @@ export interface InvoiceData {
   taxRate?: number; // e.g., 0.16 for 16% VAT
 }
 
+export interface InvoiceDocumentFields {
+  id: string;
+  reference: string;
+  plan: string;
+  interval: string;
+  subtotal: number;
+  tax: number | null;
+  total: number;
+  currency: string;
+  issuedAt: Date;
+  periodStart: Date;
+  periodEnd: Date;
+  status?: string;
+  refunds?: Array<{ refundReference: string; amount: number; currency: string; providerProcessedAt: Date | null }>;
+}
+
+const PDF_PAGE_WIDTH = 612;
+const PDF_PAGE_HEIGHT = 792;
+const PDF_LEFT_MARGIN = 48;
+const PDF_TOP_MARGIN = 744;
+const PDF_LINE_LEADING = 16;
+const PDF_FONT_SIZE = 11;
+const PDF_LINE_MAX_CHARACTERS = 86;
+
 /**
  * Create an invoice record in the database.
  * Returns the created invoice.
@@ -26,7 +50,7 @@ export interface InvoiceData {
 export async function createInvoice(data: InvoiceData) {
   const subtotal = data.amount;
   const tax = data.taxRate ? Math.round(subtotal * data.taxRate) : null;
-  const total = tax ? subtotal + tax : subtotal;
+  const total = tax === null ? subtotal : subtotal + tax;
 
   const invoice = await prisma.invoice.create({
     data: {
@@ -57,6 +81,13 @@ export async function getInvoiceForUser(invoiceId: string, userId: string) {
       id: invoiceId,
       userId,
     },
+    include: {
+      refunds: {
+        where: { status: "processed" },
+        orderBy: { recordedAt: "asc" },
+        select: { refundReference: true, amount: true, currency: true, providerProcessedAt: true },
+      },
+    },
   });
 }
 
@@ -84,19 +115,11 @@ export async function listInvoicesForUser(userId: string, options?: { limit?: nu
  * Generate a plain-text invoice representation.
  * Can be rendered to PDF or HTML.
  */
-export function generateInvoiceText(invoice: {
-  id: string;
-  reference: string;
-  plan: string;
-  interval: string;
-  subtotal: number;
-  tax: number | null;
-  total: number;
-  currency: string;
-  issuedAt: Date;
-  periodStart: Date;
-  periodEnd: Date;
-}): string {
+function formatInvoiceDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function invoiceLines(invoice: InvoiceDocumentFields): string[] {
   const formatCurrency = (minorUnits: number, currency: string): string => {
     return `${currency} ${(minorUnits / 100).toFixed(2)}`;
   };
@@ -104,36 +127,142 @@ export function generateInvoiceText(invoice: {
   const planTitle = `${invoice.plan.charAt(0).toUpperCase() + invoice.plan.slice(1)} Plan (${invoice.interval})`;
 
   return [
-    "═══════════════════════════════════════════════════════════",
     "INVOICE",
     "SkillOS Labs Inc",
-    "═══════════════════════════════════════════════════════════",
     "",
     `Invoice #: ${invoice.reference}`,
-    `Issued: ${invoice.issuedAt.toLocaleDateString("en-US")}`,
-    `Period: ${invoice.periodStart.toLocaleDateString("en-US")} to ${invoice.periodEnd.toLocaleDateString("en-US")}`,
+    `Issued: ${formatInvoiceDate(invoice.issuedAt)}`,
+    `Period: ${formatInvoiceDate(invoice.periodStart)} to ${formatInvoiceDate(invoice.periodEnd)}`,
+    ...(invoice.status ? [`Status: ${invoice.status.replaceAll("_", " ")}`] : []),
     "",
-    "───────────────────────────────────────────────────────────",
     "ITEM DESCRIPTION",
-    "───────────────────────────────────────────────────────────",
-    `${planTitle}                  ${formatCurrency(invoice.subtotal, invoice.currency)}`,
+    planTitle,
+    `Subtotal: ${formatCurrency(invoice.subtotal, invoice.currency)}`,
     "",
-    ...(invoice.tax
+    ...(invoice.tax !== null
       ? [
-          `Tax (${((invoice.tax / invoice.subtotal) * 100).toFixed(2)}%)                            ${formatCurrency(invoice.tax, invoice.currency)}`,
-          "",
+          `Tax (${invoice.subtotal === 0 ? "0.00" : ((invoice.tax / invoice.subtotal) * 100).toFixed(2)}%): ${formatCurrency(invoice.tax, invoice.currency)}`,
         ]
       : []),
-    "───────────────────────────────────────────────────────────",
-    `TOTAL:                          ${formatCurrency(invoice.total, invoice.currency)}`,
-    "───────────────────────────────────────────────────────────",
+    `TOTAL: ${formatCurrency(invoice.total, invoice.currency)}`,
+    ...(invoice.refunds && invoice.refunds.length > 0
+      ? [
+          "",
+          "PROCESSED REFUNDS",
+          ...invoice.refunds.map((refund) =>
+            `${refund.refundReference}: ${formatCurrency(refund.amount, refund.currency)}${refund.providerProcessedAt ? ` on ${formatInvoiceDate(refund.providerProcessedAt)}` : ""}`,
+          ),
+          `Total refunded: ${formatCurrency(invoice.refunds.reduce((sum, refund) => sum + refund.amount, 0), invoice.currency)}`,
+        ]
+      : []),
     "",
-    "Payment Method: Paystack",
     `Invoice ID: ${invoice.id}`,
     "",
-    "Thank you for your business!",
-    "Questions? Contact billing@skillos.dev",
+    "Questions? Contact SkillOS support at https://founderskillos.xyz/support",
+  ];
+}
+
+/**
+ * Generate a plain-text invoice representation with timezone-stable dates.
+ */
+export function generateInvoiceText(invoice: InvoiceDocumentFields): string {
+  return invoiceLines(invoice).join("\n");
+}
+
+function escapePdfText(value: string): string {
+  return value.replace(/([\\()])/g, "\\$1");
+}
+
+function toPdfAscii(value: string): string {
+  return value
+    .replace(/[\r\n\t]/g, " ")
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7E]/g, "?");
+}
+
+function wrapPdfText(value: string): string[] {
+  const words = toPdfAscii(value).split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = "";
+
+  for (const word of words) {
+    if (word.length > PDF_LINE_MAX_CHARACTERS) {
+      if (line) lines.push(line);
+      line = "";
+      for (let offset = 0; offset < word.length; offset += PDF_LINE_MAX_CHARACTERS) {
+        lines.push(word.slice(offset, offset + PDF_LINE_MAX_CHARACTERS));
+      }
+      continue;
+    }
+
+    const candidate = line ? `${line} ${word}` : word;
+    if (candidate.length > PDF_LINE_MAX_CHARACTERS) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = candidate;
+    }
+  }
+
+  if (line) lines.push(line);
+  return lines;
+}
+
+function buildPdfDocument(content: string): Buffer {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_PAGE_WIDTH} ${PDF_PAGE_HEIGHT}] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${Buffer.byteLength(content, "ascii")} >>\nstream\n${content}endstream`,
+  ];
+
+  const chunks: Buffer[] = [Buffer.from("%PDF-1.4\n%SkillOS Invoice\n", "ascii")];
+  const offsets: number[] = [0];
+  let byteLength = chunks[0].length;
+
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(byteLength);
+    const objectBytes = Buffer.from(`${index + 1} 0 obj\n${objects[index]}\nendobj\n`, "ascii");
+    chunks.push(objectBytes);
+    byteLength += objectBytes.length;
+  }
+
+  const crossReferenceOffset = byteLength;
+  const crossReference = [
+    "xref",
+    `0 ${objects.length + 1}`,
+    "0000000000 65535 f ",
+    ...offsets.slice(1).map((offset) => `${offset.toString().padStart(10, "0")} 00000 n `),
+    "trailer",
+    `<< /Size ${objects.length + 1} /Root 1 0 R >>`,
+    "startxref",
+    String(crossReferenceOffset),
+    "%%EOF",
+    "",
   ].join("\n");
+  chunks.push(Buffer.from(crossReference, "ascii"));
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Render a one-page, dependency-free PDF from a persisted invoice.
+ * Non-ASCII glyphs are replaced with '?' because the built-in Helvetica font
+ * has no embedded Unicode font; invoice IDs and values remain safely escaped.
+ */
+export function generateInvoicePdf(invoice: InvoiceDocumentFields): Buffer {
+  const lines = invoiceLines(invoice).flatMap(wrapPdfText);
+  const commands = [
+    "BT",
+    `/F1 ${PDF_FONT_SIZE} Tf`,
+    `${PDF_LEFT_MARGIN} ${PDF_TOP_MARGIN} Td`,
+    `${PDF_LINE_LEADING} TL`,
+    ...lines.map((line) => `(${escapePdfText(line)}) Tj T*`),
+    "ET",
+    "",
+  ].join("\n");
+
+  return buildPdfDocument(commands);
 }
 
 /**

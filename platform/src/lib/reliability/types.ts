@@ -6,16 +6,15 @@ export interface ExtractedClaim {
   id: string;
   text: string;
   category: ClaimCategory;
-  confidence: number;
   offset?: { start: number; end: number };
 }
 
-export type VerificationVerdict = "supported" | "partially_supported" | "unsupported" | "contradicted";
+export type LexicalMatchBand = "high_overlap" | "partial_overlap" | "low_overlap" | "polarity_mismatch_candidate" | "no_evidence";
 
-export interface SourceVerification {
+export interface SourceMatchHeuristicResult {
   claimId: string;
   claimText: string;
-  verdict: VerificationVerdict;
+  matchBand: LexicalMatchBand;
   matchedEvidenceIndex?: number;
   evidenceSnippet?: string;
   evidenceUrl?: string;
@@ -23,51 +22,52 @@ export interface SourceVerification {
   rationale: string;
 }
 
-export interface ContradictionPair {
-  claimA: string;
-  claimB: string;
-  severity: "high" | "medium" | "low";
+export interface OppositionPatternMatch {
+  textA: string;
+  textB: string;
+  patternStrength: "high" | "medium" | "low";
   explanation: string;
 }
 
-export interface ContradictionResult {
-  hasContradiction: boolean;
-  pairs: ContradictionPair[];
+export interface OppositionPatternResult {
+  hasCandidates: boolean;
+  candidates: OppositionPatternMatch[];
 }
 
-export interface CrossModelAgreementResult {
-  agreementScore: number;
-  consensusClaims: string[];
-  divergentClaims: Array<{ claim: string; divergenceExplanation: string }>;
+export interface ResponseOverlapResult {
+  status: "MEASURED" | "NOT_MEASURED";
+  lexicalOverlapPercent: number | null;
+  overlappingClaims: string[];
+  claimsWithoutOverlap: Array<{ claim: string; explanation: string }>;
 }
 
-export interface CalibrationPenalties {
-  unsupportedClaims: number;
-  contradictions: number;
-  staleOrMissingDates: number;
+export interface HeuristicPenalties {
+  lowOverlapSignals: number;
+  oppositionPatternSignals: number;
+  missingPublicationDate: number;
   highStakesTopic: number;
 }
 
-export interface ConfidenceCalibration {
+export interface EvidenceConsistencyHeuristic {
   rawScore: number;
   penaltyTotal: number;
-  penalties: CalibrationPenalties;
-  calibratedScore: number;
+  penalties: HeuristicPenalties;
+  heuristicScore: number;
 }
 
-export interface TrustScoreResult {
-  trustScore: number;
-  confidenceLevel: "high" | "medium" | "low" | "critical_warning";
+export interface EvidenceConsistencyHeuristicResult {
+  heuristicScore: number;
+  heuristicBand: "high" | "medium" | "low" | "critical_warning";
   claims: ExtractedClaim[];
-  verifications: SourceVerification[];
-  contradictions: ContradictionResult;
-  crossModelAgreement?: CrossModelAgreementResult;
-  calibration: ConfidenceCalibration;
+  sourceMatches: SourceMatchHeuristicResult[];
+  oppositionPatterns: OppositionPatternResult;
+  responseOverlap?: ResponseOverlapResult;
+  heuristic: EvidenceConsistencyHeuristic;
   limitations: string[];
   requiresCaution: boolean;
 }
 
-export interface ReliabilityPipelineInput {
+export interface EvidenceConsistencyHeuristicInput {
   text: string;
   evidence: EvidenceRecord[];
   topic?: string;

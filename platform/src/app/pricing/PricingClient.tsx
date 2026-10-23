@@ -4,10 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle, MinusCircle, Clock } from "@phosphor-icons/react";
 import { PLAN_PRICING } from "@/lib/plan-pricing";
+import { API_KEY_LIMITS, type Plan } from "@/lib/plan-registry";
+import type { PlanQuotaMatrix } from "@/lib/entitlements";
 import styles from "./Pricing.module.css";
 
 interface PlanDef {
-  id: string;
+  id: Plan;
   name: string;
   monthlyPrice: string;
   annualPrice: string;
@@ -20,111 +22,68 @@ interface PlanDef {
   features: string[];
 }
 
-const PLANS: PlanDef[] = [
-  {
-    id: "free",
-    name: "Free",
-    monthlyPrice: "$0",
-    annualPrice: "$0",
-    annualMonthlyEquiv: "forever",
-    period: "forever",
-    description: "Open registry access. No credit card required.",
-    cta: "Get Started Free",
-    ctaHref: "/login",
-    highlight: false,
-    features: [
-      "+ Full registry browse",
-      "+ 10 ordinary-skill activations / day",
-      "+ GitHub or Google sign-in",
-      "+ 1 API key",
-      "+ Community support",
-      "- Premium skills",
-      "- Connectors",
-      "- Skill Studio",
-      "- Analytics dashboard",
-    ],
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    monthlyPrice: `$${PLAN_PRICING.pro.monthlyUsd}`,
-    annualPrice: `$${PLAN_PRICING.pro.annualUsd}`,
-    annualMonthlyEquiv: `$${Math.round(PLAN_PRICING.pro.annualUsd / 12)}/mo`,
-    period: "per month",
-    description: "For professionals who need premium skills and connectors.",
-    cta: "Start Pro",
-    ctaHref: "/login?plan=pro",
-    highlight: true,
-    features: [
-      "+ Everything in Free",
-      "+ 200 ordinary activations / day",
-      "+ 20 premium activations / day",
-      "+ All connectors (15+)",
-      "+ Skill Studio — record & publish",
-      "+ 5 API keys",
-      "+ Usage dashboard",
-      "+ Priority support",
-      "- Team pooling",
-      "- Enterprise-only skills",
-    ],
-  },
-  {
-    id: "team",
-    name: "Team",
-    monthlyPrice: `$${PLAN_PRICING.team.monthlyUsd}`,
-    annualPrice: `$${PLAN_PRICING.team.annualUsd}`,
-    annualMonthlyEquiv: `$${Math.round(PLAN_PRICING.team.annualUsd / 12)}/mo`,
-    period: "per month · up to 10 seats",
-    description: "Shared quota across your whole team. Admin controls included.",
-    cta: "Start Team",
-    ctaHref: "/login?plan=team",
-    highlight: false,
-    features: [
-      "+ Everything in Pro",
-      "+ 500 ordinary activations / day (pooled)",
-      "+ 100 premium activations / day (pooled)",
-      "+ Org shared connectors",
-      "+ Seat management + roles",
-      "+ Usage visibility per member",
-      "+ 25 API keys",
-      "+ Dedicated support",
-      "- Enterprise-only skills",
-      "- SSO / SAML",
-    ],
-  },
-  {
-    id: "enterprise",
-    name: "Enterprise",
-    monthlyPrice: "Custom",
-    annualPrice: "Custom",
-    annualMonthlyEquiv: "contact us",
-    period: "contact us",
-    description: "Unlimited usage, enterprise-only skills, SSO, on-prem, and SLA.",
-    cta: "Contact Sales",
-    ctaHref: "/contact?topic=enterprise",
-    highlight: false,
-    features: [
-      "+ Everything in Team",
-      "+ Unlimited activations",
-      "+ Enterprise-only skills (HIPAA, etc.)",
-      "+ SSO / SAML",
-      "+ On-premises deployment",
-      "+ Custom SLA",
-      "+ Dedicated success manager",
-      "+ Audit logs & compliance exports",
-      "+ Vertical add-ons included",
-      "+ Custom connector development",
-    ],
-  },
-];
+const formatQuota = (quota: number): string => quota === -1 ? "Unlimited" : quota.toLocaleString();
+const formatKeyLimit = (limit: number): string => `${limit.toLocaleString()} active API key${limit === 1 ? "" : "s"}`;
 
 interface PricingClientProps {
   billingConfigured: boolean;
+  quotaMatrix: PlanQuotaMatrix | null;
 }
 
-export function PricingClient({ billingConfigured }: PricingClientProps) {
+export function PricingClient({ billingConfigured, quotaMatrix }: PricingClientProps) {
   const [billing, setBilling] = useState<"monthly" | "annual">("monthly");
   const isAnnual = billing === "annual";
+  const planQuota = (plan: Plan, accessLevel: "ordinary" | "premium"): string =>
+    quotaMatrix ? formatQuota(quotaMatrix[plan][accessLevel]) : "temporarily unavailable";
+  const plans: PlanDef[] = [
+    {
+      id: "free", name: "Free", monthlyPrice: "$0", annualPrice: "$0", annualMonthlyEquiv: "forever", period: "forever",
+      description: "Browse the public registry and activate ordinary-access skills.", cta: "Get Started Free", ctaHref: "/login", highlight: false,
+      features: [
+        `+ ${planQuota("free", "ordinary")} ordinary-skill activations per day`,
+        `+ ${planQuota("free", "premium")} premium-skill activations per day`,
+        `+ ${formatKeyLimit(API_KEY_LIMITS.free)}`,
+        "- Premium and enterprise-only skill access",
+      ],
+    },
+    {
+      id: "pro", name: "Pro", monthlyPrice: `$${PLAN_PRICING.pro.monthlyUsd}`, annualPrice: `$${PLAN_PRICING.pro.annualUsd}`,
+      annualMonthlyEquiv: `$${Math.round(PLAN_PRICING.pro.annualUsd / 12)}/mo`, period: "per month",
+      description: "Ordinary and premium skill access with plan-based activation quotas.", cta: "Start Pro", ctaHref: "/login?plan=pro", highlight: true,
+      features: [
+        "+ Ordinary and premium skill access",
+        `+ ${planQuota("pro", "ordinary")} ordinary-skill activations per day`,
+        `+ ${planQuota("pro", "premium")} premium-skill activations per day`,
+        `+ ${formatKeyLimit(API_KEY_LIMITS.pro)}`,
+        "- Enterprise-only skill access",
+      ],
+    },
+    {
+      id: "team", name: "Team", monthlyPrice: `$${PLAN_PRICING.team.monthlyUsd}`, annualPrice: `$${PLAN_PRICING.team.annualUsd}`,
+      annualMonthlyEquiv: `$${Math.round(PLAN_PRICING.team.annualUsd / 12)}/mo`, period: "per month",
+      description: "Ordinary and premium skill access. Quotas are pooled when the account belongs to an organization.", cta: "Start Team", ctaHref: "/login?plan=team", highlight: false,
+      features: [
+        "+ Ordinary and premium skill access",
+        `+ ${planQuota("team", "ordinary")} ordinary-skill activations per day`,
+        `+ ${planQuota("team", "premium")} premium-skill activations per day`,
+        "+ Organization quota pooling when organization membership is configured",
+        `+ ${formatKeyLimit(API_KEY_LIMITS.team)}`,
+        "- Enterprise-only skill access",
+      ],
+    },
+    {
+      id: "enterprise", name: "Enterprise", monthlyPrice: "Custom", annualPrice: "Custom", annualMonthlyEquiv: "contact us", period: "contact us",
+      description: "Contact us to discuss enterprise access and requirements. No standard hosting or SLA commitment is published here.",
+      cta: "Contact Sales", ctaHref: "/contact?topic=enterprise", highlight: false,
+      features: [
+        "+ Ordinary, premium, and enterprise-only skill access",
+        `+ ${planQuota("enterprise", "ordinary")} ordinary-skill activations per day`,
+        `+ ${planQuota("enterprise", "premium")} premium-skill activations per day`,
+        `+ ${formatKeyLimit(API_KEY_LIMITS.enterprise)}`,
+        "+ Contracted services are scoped separately with the customer",
+      ],
+    },
+  ];
 
   return (
     <>
@@ -206,8 +165,13 @@ export function PricingClient({ billingConfigured }: PricingClientProps) {
       </div>
 
       {/* Plan cards */}
+      {!quotaMatrix && (
+        <p role="status" style={{ textAlign: "center", color: "var(--text-secondary)" }}>
+          Daily quota policies could not be loaded. Current limits are hidden until the policy store is available.
+        </p>
+      )}
       <div className={styles.pricingGrid}>
-        {PLANS.map((plan) => {
+        {plans.map((plan) => {
           const showAnnual = isAnnual && plan.id !== "enterprise" && plan.id !== "free";
           const displayPrice = billingConfigured || plan.id === "free"
             ? showAnnual ? plan.annualPrice : plan.monthlyPrice
@@ -224,9 +188,6 @@ export function PricingClient({ billingConfigured }: PricingClientProps) {
               className={`${styles.card} ${plan.highlight ? styles.cardHighlight : ""}`}
               id={`plan-${plan.id}`}
             >
-              {plan.highlight && (
-                <div className={styles.popularBadge}>Most Popular</div>
-              )}
               <div className={styles.planBadgeWrapper}>
                 <span className={`badge badge--${plan.id === "free" ? "free" : plan.id === "pro" ? "pro" : plan.id === "team" ? "team" : "enterprise"}`}>
                   {plan.name}

@@ -31,115 +31,90 @@ async function main() {
   console.log(`   Found ${skills.length} skills in registry\n`);
 
   if (skills.length === 0) {
-    console.log("⚠️  No skills found. Check registry path.\n");
-    return;
+    throw new Error("No skills found. Refusing to report an empty registry sync as successful.");
   }
 
-  // Sync each skill to database
-  let created = 0;
-  let updated = 0;
-  let errors = 0;
+  // Validate every manifest before writing any catalog rows.
   let manifestsValidated = 0;
   let manifestErrors = 0;
-
-  console.log("💾 Syncing to database...");
-
   for (const skill of skills) {
-    try {
-      // Check for manifest file
-      const skillDir = dirname(skill.filePath);
-      const manifestPath = join(skillDir, `${skill.skillName}-v${skill.version}.manifest.yaml`);
-      let hasValidManifest = false;
+    const skillDirectory = dirname(skill.filePath);
+    const manifestPath = join(skillDirectory, `${skill.skillName}-v${skill.version}.manifest.yaml`);
+    if (!existsSync(manifestPath)) continue;
 
-      if (existsSync(manifestPath)) {
-        console.log(`   📋 Validating manifest for ${skill.skillName}...`);
-        const manifestResult = await loadSkillManifest(manifestPath);
-
-        if (manifestResult.success) {
-          manifestsValidated++;
-          hasValidManifest = true;
-          console.log(`   ✓ Manifest valid: ${skill.skillName}`);
-        } else {
-          manifestErrors++;
-          console.error(`   ✗ Manifest invalid for ${skill.skillName}: ${manifestResult.error}`);
-        }
-      }
-
-      // Check if skill exists
-      const existing = await prisma.skill.findUnique({
-        where: { skillName: skill.skillName },
-        select: { id: true, activationCount: true },
-      });
-
-      if (existing) {
-        // Update existing skill, preserve activationCount
-        await prisma.skill.update({
-          where: { skillName: skill.skillName },
-          data: {
-            displayName: skill.displayName,
-            version: skill.version,
-            status: skill.status,
-            domain: skill.domain,
-            subdomain: skill.subdomain,
-            tier: skill.tier,
-            accessLevel: skill.accessLevel,
-            license: skill.license,
-            languages: skill.platforms.join(","), // Store platforms in languages field
-            platforms: "universal",
-            filePath: skill.filePath,
-            content: skill.content,
-            verticalTags: skill.vertical || "",
-            // Preserve activationCount, featured, featureFlag from existing record
-            updatedAt: new Date(),
-          },
-        });
-        updated++;
-        console.log(`   ✓ Updated: ${skill.skillName}${hasValidManifest ? ' (with manifest)' : ''}`);
-      } else {
-        // Create new skill
-        await prisma.skill.create({
-          data: {
-            skillName: skill.skillName,
-            displayName: skill.displayName,
-            version: skill.version,
-            status: skill.status,
-            domain: skill.domain,
-            subdomain: skill.subdomain,
-            tier: skill.tier,
-            accessLevel: skill.accessLevel,
-            license: skill.license,
-            languages: skill.platforms.join(","),
-            platforms: "universal",
-            filePath: skill.filePath,
-            content: skill.content,
-            verticalTags: skill.vertical || "",
-            activationCount: 0,
-            featured: false,
-            featureFlag: true,
-          },
-        });
-        created++;
-        console.log(`   + Created: ${skill.skillName}${hasValidManifest ? ' (with manifest)' : ''}`);
-      }
-    } catch (error) {
-      errors++;
-      console.error(`   ✗ Error syncing ${skill.skillName}:`, error);
+    const manifestResult = await loadSkillManifest(manifestPath);
+    if (manifestResult.success) {
+      manifestsValidated++;
+    } else {
+      manifestErrors++;
+      console.error(`   Invalid manifest for ${skill.skillName}: ${manifestResult.error}`);
     }
   }
 
-  console.log(`\n✅ Sync complete!`);
+  if (manifestErrors > 0) {
+    throw new Error(`${manifestErrors} registry skill manifest(s) failed validation; no database rows were written.`);
+  }
+
+  const skillNames = skills.map((skill) => skill.skillName);
+  const existingRows = await prisma.skill.findMany({
+    where: { skillName: { in: skillNames } },
+    select: { skillName: true },
+  });
+  const existingNames = new Set(existingRows.map((skill) => skill.skillName));
+  const created = skills.filter((skill) => !existingNames.has(skill.skillName)).length;
+  const updated = skills.length - created;
+
+  const upserts = skills.map((skill) => {
+    const catalogData = {
+      displayName: skill.displayName,
+      version: skill.version,
+      status: skill.status,
+      domain: skill.domain,
+      subdomain: skill.subdomain,
+      tier: skill.tier,
+      accessLevel: skill.accessLevel,
+      license: skill.license,
+      languages: skill.languages?.join(",") || "any",
+      platforms: skill.platforms.join(",") || "universal",
+      filePath: skill.filePath,
+      content: skill.content,
+      verticalTags: [skill.vertical, ...skill.tags].filter(Boolean).join(","),
+    };
+
+    return prisma.skill.upsert({
+      where: { skillName: skill.skillName },
+      update: catalogData,
+      create: {
+        skillName: skill.skillName,
+        ...catalogData,
+        activationCount: 0,
+        featured: false,
+        featureFlag: true,
+      },
+    });
+  });
+
+  console.log("💾 Applying an atomic catalog sync...");
+  await prisma.$transaction(upserts);
+
+  const persistedCount = await prisma.skill.count({ where: { skillName: { in: skillNames } } });
+  if (persistedCount !== skills.length) {
+    throw new Error(`Post-sync verification found ${persistedCount}/${skills.length} packaged skill rows.`);
+  }
+
+  console.log(`\n✅ Sync complete.`);
   console.log(`   Created: ${created}`);
   console.log(`   Updated: ${updated}`);
-  console.log(`   Errors:  ${errors}`);
+  console.log("   Errors:  0");
   console.log(`   Manifests validated: ${manifestsValidated}`);
-  console.log(`   Manifest errors: ${manifestErrors}`);
-  console.log(`   Total skills:   ${skills.length}\n`);
+  console.log(`   Manifest errors: 0`);
+  console.log(`   Verified skill rows: ${persistedCount}\n`);
 }
 
 main()
   .catch((error) => {
-    console.error("❌ Sync failed:", error);
-    process.exit(1);
+    console.error("❌ Sync failed:", error instanceof Error ? error.message : "unknown error");
+    process.exitCode = 1;
   })
   .finally(async () => {
     await prisma.$disconnect();

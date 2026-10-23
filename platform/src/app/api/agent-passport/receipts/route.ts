@@ -10,14 +10,13 @@ export const dynamic = "force-dynamic";
  *
  * GET /api/agent-passport/receipts
  *
- * Returns tamper-evident execution receipts for audit portability.
- * Each receipt links an authorization decision to an execution outcome,
- * allowing external systems to independently verify what was authorized,
- * attempted, and observed — without exposing plaintext secrets or user content.
+ * Returns recorded outcome assertions with Ed25519 signatures over the exported
+ * fields. Signature verification detects edits relative to the supplied key;
+ * it does not independently prove execution or establish key ownership.
  *
  * Access:
  *   - Admin: all receipts, all outcomes, all passports
- *   - Authenticated user: receipts for passports they issued only
+ *   - Authenticated user: receipts for passports they own or issued
  *   - Unauthenticated: 401
  *
  * Privacy:
@@ -65,8 +64,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const where: Record<string, unknown> = {};
 
   if (!isAdmin) {
-    // Non-admins may only see receipts for passports they issued (subject matches user id)
-    where.passport = { subject: session.user.id };
+    // Non-admins may only see receipts for passports they issued or own.
+    where.passport = { OR: [{ subject: session.user.id }, { issuer: session.user.id }] };
   }
   if (passportJti) {
     where.passport = {
@@ -116,6 +115,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           completedAt: true,
           durationMs: true,
           signature: true,
+          recordSource: true,
+          recordedByUserId: true,
+          costCurrency: true,
+          costAmount: true,
+          signingKey: { select: { keyId: true, publicKey: true } },
           createdAt: true,
         },
       }),
@@ -123,10 +127,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     ]);
 
     const formattedReceipts = receipts.map((r) => {
-      const { passport, ...rest } = r;
+      const { passportId: _passportId, passport, signingKey, costCurrency, costAmount, ...rest } = r;
       return {
         ...rest,
         passportJti: passport?.jti ?? null,
+        signingKeyId: signingKey.keyId,
+        signingPublicKeyHex: Buffer.from(signingKey.publicKey).toString("hex"),
+        cost: costCurrency !== null && costAmount !== null
+          ? { currency: costCurrency, amount: costAmount }
+          : null,
       };
     });
 
@@ -161,8 +170,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 }
 
 /**
- * GET /api/agent-passport/receipts/[receiptId] — fetch a single receipt for verification
- * POST /api/agent-passport/receipts — create a receipt after execution
+ * GET /api/agent-passport/receipts/[receiptId] — fetch a single receipt
+ * POST /api/evidence/collect — records an authenticated submitter assertion
  *
  * Both are in the [receiptId] sub-route and the collect route respectively.
  * This file handles bulk export.

@@ -1,7 +1,8 @@
 /**
  * GET /api/evidence/export
  * 
- * Export evidence receipts for external verification
+ * Export signed outcome assertions. JSON includes all signed fields and keys;
+ * a key supplied in this export still needs to be pinned through a trusted channel.
  * 
  * Authentication: Required
  * Authorization: User must own the passport

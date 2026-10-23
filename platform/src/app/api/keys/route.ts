@@ -11,11 +11,7 @@ import { auth }   from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createHash, randomBytes } from "crypto";
 import { z } from "zod";
-
-// Plan → max keys limit
-const MAX_KEYS: Record<string, number> = {
-  free: 1, pro: 5, team: 25, enterprise: 999,
-};
+import { API_KEY_LIMITS } from "@/lib/plan-registry";
 
 // Parse expiry shorthand like "30d", "90d", "365d"
 function parseExpiry(raw: string | null): Date | null {
@@ -46,7 +42,7 @@ export async function POST(req: NextRequest) {
 
   const { name, scope, expiresAt } = parsed.data;
   const plan      = session.user.plan ?? "free";
-  const maxKeys   = session.user.founderAccess === true ? MAX_KEYS.enterprise : (MAX_KEYS[plan] ?? 1);
+  const maxKeys   = session.user.founderAccess === true ? API_KEY_LIMITS.enterprise : (API_KEY_LIMITS[plan as keyof typeof API_KEY_LIMITS] ?? API_KEY_LIMITS.free);
 
   // Check current active key count
   let activeCount: number;

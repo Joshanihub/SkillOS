@@ -21,7 +21,7 @@
 import fs from "fs/promises";
 import fsSync from "fs";
 import path from "path";
-import matter from "gray-matter";
+import { parseMarkdownFrontmatter } from "./markdown-frontmatter";
 
 export type EdgeType =
   | "requires"
@@ -127,7 +127,7 @@ function parseCollaborationContract(content: string): {
   try {
     const rawYaml = match[1].trim();
     // Use matter to parse the snippet or basic regex parsing
-    const parsed = matter(`---\n${rawYaml}\n---`).data;
+    const parsed = parseMarkdownFrontmatter(`---\n${rawYaml}\n---`).data;
     return parsed as ReturnType<typeof parseCollaborationContract>;
   } catch {
     return {};
@@ -166,7 +166,7 @@ export async function buildSkillGraph(): Promise<SkillGraphData> {
       const fullPath = path.join(/*turbopackIgnore: true*/ dirPath, file);
       try {
         const raw = await fs.readFile(/*turbopackIgnore: true*/ fullPath, "utf-8");
-        const { data, content } = matter(raw);
+        const { data, content } = parseMarkdownFrontmatter(raw);
         if (!data.skill_name) continue;
 
         const rawName = String(data.skill_name);

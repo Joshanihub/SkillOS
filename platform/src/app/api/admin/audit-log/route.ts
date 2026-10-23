@@ -1,7 +1,7 @@
 /**
  * GET /api/admin/audit-log
  *
- * Admin-only API endpoint for retrieving immutable administrative audit logs.
+ * Admin-only API endpoint for retrieving application-recorded administrative audit rows.
  * Supports pagination, text search across targets & snapshots, and filtering by
  * action, targetType, targetId, and adminId.
  */

@@ -1,23 +1,23 @@
 /**
  * Evidence Receipt Generation
  * 
- * Create tamper-evident receipts linking authorization to execution
+ * Create signed records linking authorization data to a reported execution outcome.
  * 
  * Design principles:
- * - Immutable: receipts cannot be modified after creation
+ * - The signature detects changes to the signed receipt fields when verified
  * - Privacy-minimized: store hashes, not full content
- * - Independently verifiable: Ed25519 signatures
+ * - Ed25519 signatures are mathematically verifiable against a supplied public key
  * - Portable: can be exported and verified externally
  */
 
 import { prisma } from '@/lib/prisma';
-import { sha256, signJWT, generateSecureId } from './crypto';
+import { sha256, signPayload, generateSecureId } from './crypto';
+import { canonicalEvidenceReceiptPayload, verifyEvidenceReceiptSignature } from './evidence-receipt-signature';
 import type {
   EvidenceReceipt,
   ExecutionOutcome,
   MoneyAmount,
 } from './types';
-import type { Ed25519KeyPair } from '@prisma/client';
 
 /**
  * Evidence collection request
@@ -75,7 +75,16 @@ export interface CollectEvidenceRequest {
   /** Timing */
   startedAt: Date;
   completedAt: Date;
+
+  /** Provenance label for caller-submitted or server adapter assertions. */
+  recordSource?: EvidenceReceipt["recordSource"];
+
+  /** Account ID only for authenticated user-submitted assertions. */
+  recordedByUserId?: string;
 }
+
+const MAX_REQUEST_FINGERPRINT_INPUT_BYTES = 64 * 1024;
+const MAX_RESULT_ARTIFACT_BYTES = 2 * 1024 * 1024;
 
 /**
  * Create an evidence receipt
@@ -85,12 +94,23 @@ export interface CollectEvidenceRequest {
  * 2. Generate fingerprints (SHA-256) for request/response
  * 3. Calculate duration
  * 4. Sign receipt with Ed25519
- * 5. Store in database (append-only)
+ * 5. Store the signed record in the database
  * 6. Return signed receipt
  */
 export async function collectEvidence(
   request: CollectEvidenceRequest
 ): Promise<EvidenceReceipt> {
+  const durationMs = request.completedAt.getTime() - request.startedAt.getTime();
+  if (!Number.isFinite(durationMs) || durationMs < 0) {
+    throw new Error('Evidence timestamps are invalid or completion precedes start.');
+  }
+  if (!request.request.method.trim() || !request.request.path.trim()) {
+    throw new Error('Evidence request method and path are required.');
+  }
+  if (request.result?.size !== undefined && (!Number.isInteger(request.result.size) || request.result.size < 0)) {
+    throw new Error('Evidence result size must be a non-negative integer.');
+  }
+
   // Validate decision exists
   const decision = await prisma.policyDecision.findUnique({
     where: { decisionId: request.decisionId },
@@ -125,15 +145,18 @@ export async function collectEvidence(
 
   // Generate result artifact hash if present
   let resultArtifactHash: string | undefined;
-  if (request.result?.artifact) {
+  if (request.result?.artifact !== undefined) {
     const artifactString = typeof request.result.artifact === 'string'
       ? request.result.artifact
       : JSON.stringify(request.result.artifact);
+    if (artifactString === undefined) {
+      throw new Error('Evidence result artifact cannot be serialized as JSON.');
+    }
+    if (Buffer.byteLength(artifactString, 'utf8') > MAX_RESULT_ARTIFACT_BYTES) {
+      throw new Error('Evidence result artifact exceeds the configured hashing limit.');
+    }
     resultArtifactHash = await sha256(artifactString);
   }
-
-  // Calculate duration
-  const durationMs = request.completedAt.getTime() - request.startedAt.getTime();
 
   // Get signing key
   const signingKey = await prisma.ed25519KeyPair.findFirst({
@@ -155,8 +178,9 @@ export async function collectEvidence(
   // Generate unique receipt ID
   const receiptId = `rcpt_${generateSecureId()}`;
 
-  // Build receipt data for signing
-  const receiptData = {
+  const createdAt = new Date();
+  const unsignedReceipt: EvidenceReceipt = {
+    id: "",
     receiptId,
     decisionId: request.decisionId,
     passportJti: request.passportJti,
@@ -164,55 +188,80 @@ export async function collectEvidence(
     capability: request.capability,
     resource: request.resource,
     requestFingerprint,
+    requestMethod: request.request.method,
+    requestPath: request.request.path,
+    modelId: request.model?.id,
+    modelProvider: request.model?.provider,
+    modelConfigHash,
+    resultArtifactHash,
+    resultSize: request.result?.size,
+    approvalId: request.approvalId,
     outcome: request.outcome,
+    outcomeReason: request.outcomeReason,
+    errorCode: request.errorCode,
+    cost: request.cost,
     startedAt: request.startedAt.toISOString(),
     completedAt: request.completedAt.toISOString(),
+    durationMs,
+    signature: "",
+    signingKeyId: signingKey.keyId,
+    recordSource: request.recordSource ?? "SERVER_SIDE_ADAPTER_ASSERTION",
+    recordedByUserId: request.recordedByUserId,
+    createdAt: createdAt.toISOString(),
   };
 
-  // Sign receipt
-  const receiptString = JSON.stringify(receiptData, Object.keys(receiptData).sort());
-  const signature = await sha256(receiptString + signingKey.keyId);
+  // Sign every exported receipt field (except the database-local primary key).
+  const signature = await signPayload(
+    canonicalEvidenceReceiptPayload(unsignedReceipt),
+    new Uint8Array(signingKey.privateKey),
+  );
 
-  // Store receipt in database (append-only, immutable)
-  const storedReceipt = await prisma.evidenceReceipt.create({
-    data: {
-      receiptId,
-      decisionId: request.decisionId,
-      passportId: decision.passport.id,
-      policyHash: decision.passport.policyVersion,
-      capability: request.capability,
-      resource: request.resource,
-      requestFingerprint,
-      requestMethod: request.request.method,
-      requestPath: request.request.path,
-      modelId: request.model?.id,
-      modelProvider: request.model?.provider,
-      modelConfigHash,
-      resultArtifactHash,
-      resultSize: request.result?.size,
-      approvalId: request.approvalId,
-      outcome: request.outcome,
-      outcomeReason: request.outcomeReason,
-      errorCode: request.errorCode,
-      costCurrency: request.cost?.currency,
-      costAmount: request.cost?.amount,
-      startedAt: request.startedAt,
-      completedAt: request.completedAt,
-      durationMs,
-      signingKeyId: signingKey.id,
-      signature,
-    },
-  });
-
-  // Decrement grant uses if applicable
-  if (decision.grantType === 'COUNT_LIMITED' && decision.grantRemainingUses !== null) {
-    await prisma.policyDecision.update({
-      where: { id: decision.id },
+  const storedReceipt = await prisma.$transaction(async (transaction) => {
+    const receipt = await transaction.evidenceReceipt.create({
       data: {
-        grantRemainingUses: Math.max(0, decision.grantRemainingUses - 1),
+        receiptId,
+        decisionId: request.decisionId,
+        passportId: decision.passport.id,
+        policyHash: decision.passport.policyVersion,
+        capability: request.capability,
+        resource: request.resource,
+        requestFingerprint,
+        requestMethod: request.request.method,
+        requestPath: request.request.path,
+        modelId: request.model?.id,
+        modelProvider: request.model?.provider,
+        modelConfigHash,
+        resultArtifactHash,
+        resultSize: request.result?.size,
+        approvalId: request.approvalId,
+        outcome: request.outcome,
+        outcomeReason: request.outcomeReason,
+        errorCode: request.errorCode,
+        costCurrency: request.cost?.currency,
+        costAmount: request.cost?.amount,
+        startedAt: request.startedAt,
+        completedAt: request.completedAt,
+        durationMs,
+        signingKeyId: signingKey.id,
+        signature,
+        recordSource: unsignedReceipt.recordSource,
+        recordedByUserId: unsignedReceipt.recordedByUserId,
+        createdAt,
       },
     });
-  }
+
+    if (decision.grantType === 'COUNT_LIMITED' && decision.grantRemainingUses !== null) {
+      const useDecrement = await transaction.policyDecision.updateMany({
+        where: { id: decision.id, grantRemainingUses: { gt: 0 } },
+        data: { grantRemainingUses: { decrement: 1 } },
+      });
+      if (useDecrement.count !== 1) {
+        throw new Error('COUNT_LIMITED execution grant has no remaining uses.');
+      }
+    }
+
+    return receipt;
+  });
 
   // Return receipt
   return {
@@ -240,6 +289,9 @@ export async function collectEvidence(
     completedAt: request.completedAt.toISOString(),
     durationMs,
     signature,
+    signingKeyId: signingKey.keyId,
+    recordSource: unsignedReceipt.recordSource,
+    recordedByUserId: unsignedReceipt.recordedByUserId,
     createdAt: storedReceipt.createdAt.toISOString(),
   };
 }
@@ -259,6 +311,18 @@ async function generateRequestFingerprint(request: {
   body?: unknown;
   headers?: Record<string, string>;
 }): Promise<string> {
+  const bodyString = request.body === undefined || request.body === null
+    ? undefined
+    : typeof request.body === 'string'
+      ? request.body
+      : JSON.stringify(request.body);
+  if (bodyString === undefined && request.body !== undefined && request.body !== null) {
+    throw new Error('Evidence request body cannot be serialized as JSON.');
+  }
+  if (bodyString && Buffer.byteLength(bodyString, 'utf8') > MAX_REQUEST_FINGERPRINT_INPUT_BYTES) {
+    throw new Error('Evidence request body exceeds the configured fingerprinting limit.');
+  }
+
   // Filter headers (exclude sensitive ones)
   const safeHeaders: Record<string, string> = {};
   if (request.headers) {
@@ -285,10 +349,8 @@ async function generateRequestFingerprint(request: {
     method: request.method,
     path: request.path,
     headers: safeHeaders,
-    bodyType: request.body ? typeof request.body : 'none',
-    bodySize: request.body
-      ? (typeof request.body === 'string' ? request.body.length : JSON.stringify(request.body).length)
-      : 0,
+    bodyType: bodyString === undefined ? 'none' : typeof request.body,
+    bodySize: bodyString === undefined ? 0 : Buffer.byteLength(bodyString, 'utf8'),
   };
 
   const fingerprintString = JSON.stringify(fingerprintData, Object.keys(fingerprintData).sort());
@@ -296,38 +358,14 @@ async function generateRequestFingerprint(request: {
 }
 
 /**
- * Verify a receipt signature
- * 
- * Independent verification without database access
+ * Verify the signature math using a supplied public key. This does not establish
+ * that the key belongs to SkillOS or prove that the reported action occurred.
  */
 export async function verifyReceiptSignature(
   receipt: EvidenceReceipt,
   publicKey: Uint8Array
 ): Promise<boolean> {
-  try {
-    const receiptData = {
-      receiptId: receipt.receiptId,
-      decisionId: receipt.decisionId,
-      passportJti: receipt.passportJti,
-      policyHash: receipt.policyHash,
-      capability: receipt.capability,
-      resource: receipt.resource,
-      requestFingerprint: receipt.requestFingerprint,
-      outcome: receipt.outcome,
-      startedAt: receipt.startedAt,
-      completedAt: receipt.completedAt,
-    };
-
-    const receiptString = JSON.stringify(receiptData, Object.keys(receiptData).sort());
-
-    // Note: Full verification would require the signing key ID
-    // This is a simplified check
-    const expectedHash = await sha256(receiptString);
-
-    return receipt.signature.length === 64; // Basic sanity check
-  } catch {
-    return false;
-  }
+  return verifyEvidenceReceiptSignature(receipt, publicKey);
 }
 
 /**
@@ -389,24 +427,27 @@ export async function exportReceipts(
       capability: r.capability,
       resource: r.resource,
       requestFingerprint: r.requestFingerprint,
-      requestMethod: r.requestMethod || undefined,
-      requestPath: r.requestPath || undefined,
-      modelId: r.modelId || undefined,
-      modelProvider: r.modelProvider || undefined,
-      modelConfigHash: r.modelConfigHash || undefined,
-      resultArtifactHash: r.resultArtifactHash || undefined,
-      resultSize: r.resultSize || undefined,
-      approvalId: r.approvalId || undefined,
+      requestMethod: r.requestMethod ?? undefined,
+      requestPath: r.requestPath ?? undefined,
+      modelId: r.modelId ?? undefined,
+      modelProvider: r.modelProvider ?? undefined,
+      modelConfigHash: r.modelConfigHash ?? undefined,
+      resultArtifactHash: r.resultArtifactHash ?? undefined,
+      resultSize: r.resultSize ?? undefined,
+      approvalId: r.approvalId ?? undefined,
       outcome: r.outcome as ExecutionOutcome,
-      outcomeReason: r.outcomeReason || undefined,
-      errorCode: r.errorCode || undefined,
-      cost: r.costCurrency && r.costAmount
+      outcomeReason: r.outcomeReason ?? undefined,
+      errorCode: r.errorCode ?? undefined,
+      cost: r.costCurrency !== null && r.costAmount !== null
         ? { currency: r.costCurrency, amount: r.costAmount }
         : undefined,
       startedAt: r.startedAt.toISOString(),
       completedAt: r.completedAt.toISOString(),
-      durationMs: r.durationMs || undefined,
+      durationMs: r.durationMs ?? undefined,
       signature: r.signature,
+      signingKeyId: r.signingKey.keyId,
+      recordSource: r.recordSource as EvidenceReceipt["recordSource"],
+      recordedByUserId: r.recordedByUserId ?? undefined,
       createdAt: r.createdAt.toISOString(),
     })),
     publicKeys,

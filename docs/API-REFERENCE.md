@@ -1,9 +1,10 @@
 # SkillOS Labs Inc — API Reference Guide
-*Version 6.0.0 | Last Updated: September 2026*
+**Status:** Partial reference, source reconciliation in progress
+**Last reviewed:** 2026-10-22
 
-> **Complete API documentation for SkillOS Platform**  
+> This guide is not a complete API contract. Authentication and request/response shapes vary by route.
 > Interactive documentation: https://founderskillos.xyz/docs/api  
-> OpenAPI Specification: https://founderskillos.xyz/openapi.json
+> Partial OpenAPI Specification: https://founderskillos.xyz/openapi.json (7 operations as of 2026-10-22)
 
 ---
 
@@ -24,13 +25,13 @@
 
 ## Authentication
 
-### API Keys (Recommended)
+### API Keys
 
-Generate an API key at: https://founderskillos.xyz/dashboard/keys
+Generate an API key at: https://founderskillos.xyz/dashboard/api-keys
 
 **Format:** `sk-os_<random_hash>`
 
-**Usage:**
+**Usage on routes that accept API keys (for example, `GET /api/skills` and the MCP gateway):**
 ```bash
 curl https://founderskillos.xyz/api/skills \
   -H "Authorization: Bearer sk-os_YOUR_KEY_HERE"
@@ -42,6 +43,8 @@ curl https://founderskillos.xyz/api/skills \
 - Expiration: optional TTL
 - Last used tracking
 - Revocable via dashboard
+
+Bearer API keys are not accepted by every route. For example, the current `/api/workflows` routes require an authenticated SkillOS session. Check the route-specific contract before using a key.
 
 ### OAuth 2.0
 
@@ -62,52 +65,59 @@ For third-party integrations, use OAuth 2.0 flow:
 
 ## Rate Limits
 
-| Plan | Ordinary Skills/Day | Premium Skills/Day | API Requests/Min |
-|------|--------------------:|-------------------:|-----------------:|
-| Free | 10 | 0 | 30 |
-| Pro | 100 | 10 | 60 |
-| Team | 500 | 50 | 120 |
-| Enterprise | Custom | Custom | Custom |
+The current application proxy applies a best-effort per-IP request limit in each process: 60 requests per minute for API routes and 30 per minute for authentication routes. Health, Inngest, and billing webhook routes are exempt. The limiter is process-local, so these numbers are not a globally coordinated limit on a horizontally scaled deployment.
 
-**Headers:**
-- `X-RateLimit-Limit` — maximum requests allowed
-- `X-RateLimit-Remaining` — requests remaining in window
-- `X-RateLimit-Reset` — UTC timestamp when limit resets
+The proxy returns `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`; blocked requests also include `Retry-After`. These request limits are separate from daily skill activation entitlements.
+
+Default code-defined daily skill quotas are below. Database `RateLimitPolicy` records can override them, so these defaults do not establish the currently configured production quotas.
+
+| Plan | Ordinary skills/day | Premium skills/day |
+|---|---:|---:|
+| Free | 50 | 0 |
+| Pro | 500 | 50 |
+| Team | 2,000 | 200 |
+| Enterprise | Unlimited | Unlimited |
 
 **429 Response:**
 ```json
 {
-  "error": "Rate limit exceeded",
-  "code": "RATE_LIMIT_EXCEEDED",
-  "retryAfter": 60
+  "error": "Too many requests. Rate limit exceeded, please try again later.",
+  "code": "RATE_LIMIT_EXCEEDED"
 }
 ```
+Rate-limit headers carry the retry interval; the JSON body does not include `retryAfter`.
 
 ---
 
 ## Error Handling
 
-All errors follow RULE 7 contract:
+Routes using the shared API response helper return this envelope. Some handlers use route-specific `{ "error", "code" }` JSON, so check the individual route contract:
 
 ```json
 {
-  "error": "Human-readable error message",
-  "code": "SCREAMING_SNAKE_CASE",
-  "errorId": "err_1234567890_abc123def"
+  "success": false,
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "That resource could not be found.",
+    "retryable": false,
+    "requestId": "req_..."
+  }
 }
 ```
 
-### Common Error Codes
+### Example Error Codes
+
+These are examples, not a universal error catalog. Route handlers use different codes and response envelopes.
 
 | Code | HTTP | Description |
 |------|-----:|-------------|
-| `UNAUTHENTICATED` | 401 | Missing or invalid authentication |
+| `UNAUTHORIZED` | 401 | Missing or invalid authentication |
 | `FORBIDDEN` | 403 | Insufficient permissions |
 | `NOT_FOUND` | 404 | Resource does not exist |
-| `INVALID_INPUT` | 400 | Request validation failed |
-| `CONFLICT` | 409 | Resource already exists |
-| `RATE_LIMIT_EXCEEDED` | 429 | Too many requests |
-| `DATABASE_ERROR` | 503 | Database unavailable |
+| `VALIDATION_ERROR` | 400 | Request validation failed |
+| `DB_UNREACHABLE` | 503 | Database unavailable in routes using the shared response helper |
+| `SERVICE_UNAVAILABLE` | 503 | Service unavailable |
+| `RATE_LIMITED` or `RATE_LIMIT_EXCEEDED` | 429 | Too many requests; exact code depends on route/proxy |
 | `INTERNAL_ERROR` | 500 | Unexpected server error |
 
 ---
@@ -121,12 +131,12 @@ All errors follow RULE 7 contract:
 **Query Parameters:**
 - `tier` (integer 0-4) — filter by tier
 - `domain` (string) — filter by domain keyword
-- `search` (string) — search across names/descriptions
+- `q` (string) — search across skill name, display name, and domain
 - `skillName` (string) — fetch single skill by name
 
 **Example:**
 ```bash
-curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
+curl "https://founderskillos.xyz/api/skills?tier=1&domain=security&q=security" \
   -H "Authorization: Bearer sk-os_YOUR_KEY"
 ```
 
@@ -134,7 +144,6 @@ curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
 ```json
 [
   {
-    "id": "skill_abc123",
     "skillName": "security_specialist",
     "displayName": "Security Specialist",
     "version": "v1.0.2",
@@ -142,10 +151,13 @@ curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
     "domain": "security",
     "tier": 1,
     "accessLevel": "ordinary",
-    "license": "Apache-2.0"
+    "license": "Apache-2.0",
+    "filePath": "registry/skills/security_specialist.md"
   }
 ]
 ```
+
+The endpoint returns a JSON array. Each item contains skill metadata; authenticated requests may include artifact content. An empty array means no rows match the current database-backed catalog filters; it does not by itself mean the endpoint failed.
 
 ### Get Skill Graph
 
@@ -184,18 +196,7 @@ curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
 
 **Endpoint:** `GET /api/mcp`
 
-**Response:**
-```json
-{
-  "name": "SkillOS Labs Inc MCP Server",
-  "version": "6.0.0",
-  "transport": "stateless-json-rpc-over-http",
-  "oauth": {
-    "authorizationServer": "https://founderskillos.xyz/.well-known/oauth-authorization-server",
-    "scopes": ["openid", "mcp:read", "mcp:write"]
-  }
-}
-```
+`GET /api/mcp` returns protocol discovery fields including `status`, `service`, `version`, `protocolVersion`, live `toolsCount` and `skillsCount`, endpoint URLs, OAuth discovery, and `transport`. The deployed handler advertises `stateless-streamable-http`; counts and tool descriptors are dynamic, so use this response and `tools/list` as the live source of truth.
 
 ### Execute MCP Tools
 
@@ -214,30 +215,7 @@ curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
 }
 ```
 
-**Response:**
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "result": {
-    "tools": [
-      {
-        "name": "activate_skill",
-        "description": "Activate a SkillOS skill",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "skill_name": {
-              "type": "string"
-            }
-          },
-          "required": ["skill_name"]
-        }
-      }
-    ]
-  }
-}
-```
+**Response:** JSON-RPC `result.tools` contains the tools and input schemas exposed by the deployed server to the authenticated caller. The list can change with server code and authorization; this guide does not publish a fixed inventory.
 
 #### Activate Skill
 
@@ -272,52 +250,7 @@ curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
 }
 ```
 
-### Available MCP Tools (45 Total)
-
-**Skill Tools:**
-- `list_skills` — browse registry
-- `activate_skill` — load SDS artifact
-- `get_skill_info` — metadata
-- `get_skill_routing` — intelligent routing
-- `skill_validate` — SDS compliance check
-- `chain_skills` — multi-skill sequences
-
-**Workflow Tools:**
-- `create_workflow` — propose workflow
-- `workflow_list` — list workflows
-- `workflow_run` — execute workflow
-- `workflow_status` — check status
-
-**Memory Tools:**
-- `memory_save` — store project context
-- `memory_search` — retrieve memories
-- `memory_project_list` — list projects
-
-**Knowledge Tools:**
-- `knowledge_ingest` — add documents
-- `knowledge_search` — semantic search
-- `knowledge_list` — browse documents
-
-**Decision Tools:**
-- `boardroom_submit` — record decisions
-- `decision_outcome` — track results
-- `alignment_calibration` — AI alignment tracking
-
-**Agent Tools:**
-- `create_agent` — spawn agent
-- `list_agents` — list agents
-- `execute_agent` — run agent task
-- `pause_agent` / `resume_agent` / `terminate_agent`
-
-**Connector Tools:**
-- `list_connectors` — available connectors
-- `connector_status` — connection health
-- `connector_test` — test connectivity
-
-**Admin Tools:**
-- `audit_log` — system audit trail
-- `health_check` — system health
-- `get_stats` — platform statistics
+The available tools are determined by the current server build and caller authorization. Discover them with JSON-RPC `tools/list`; do not rely on a cached tool count or inventory.
 
 ---
 
@@ -327,37 +260,32 @@ curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
 
 **Endpoint:** `GET /api/workflows`
 
+**Authentication:** requires an authenticated SkillOS session; the current handler does not accept a bearer API key.
+
 **Response:**
 ```json
-[
-  {
-    "id": "wf_abc123",
-    "name": "API Development Workflow",
-    "status": "ready",
-    "triggerType": "manual",
-    "createdAt": "2026-09-30T10:00:00Z",
-    "updatedAt": "2026-09-30T10:00:00Z"
-  }
-]
+{ "workflows": [] }
 ```
 
 ### Create Workflow
 
 **Endpoint:** `POST /api/workflows`
 
+**Authentication:** requires an authenticated SkillOS session; the current handler does not accept a bearer API key.
+
 **Request:**
 ```json
 {
   "name": "Security Review Workflow",
   "triggerType": "manual",
-  "definition": {
-    "skills": ["security_specialist", "code_reviewer"],
-    "context": "Review authentication implementation"
-  }
+  "skillName": "security_specialist",
+  "steps": ["security_specialist", "code_reviewer"],
+  "outcome": "Review the authentication implementation",
+  "requiresApproval": true
 }
 ```
 
-**Response:** `201 Created` with workflow object
+`name`, `triggerType`, `skillName`, and `outcome` are required. The first step must equal `skillName`; every step must have a verified executable artifact. A successful response is `201 Created` with `{ "workflow": ... }`. The handler obtains the owner from the authenticated session.
 
 ### Get Workflow
 
@@ -378,6 +306,8 @@ curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
 ### Create Workflow Run
 
 **Endpoint:** `POST /api/workflows/{workflowId}/runs`
+
+This route also requires an authenticated SkillOS session. Its JSON body is `{ "input": { ... } }`; an approval-gated workflow returns an `awaiting_approval` run and is not dispatched. Queue delivery failures return HTTP 503 with an actionable code; check run status before retrying.
 
 ---
 
@@ -478,34 +408,9 @@ curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
 
 **Endpoint:** `GET /api/health`
 
-**Public Response:**
-```json
-{
-  "status": "ok",
-  "database": "connected",
-  "registry": "available",
-  "timestamp": "2026-09-30T10:00:00Z",
-  "latencyMs": 45
-}
-```
+**Current repository response:** public callers receive sanitized fields such as `status`, `database`, `registry`, `skillCatalog`, `casStorage`, `degradedServices`, `latencyMs`, `timestamp`, and a sanitized `services` summary. Healthy responses use HTTP 200; degraded responses use HTTP 207; an unhandled database probe failure uses HTTP 503. Public callers do not receive row counts or topology.
 
-**Admin Response:** (includes detailed telemetry)
-```json
-{
-  "status": "ok",
-  "database": "connected",
-  "registry": "available",
-  "skillCount": 50,
-  "memoryRecords": 1234,
-  "redis": "connected",
-  "mcpRuntime": "connected",
-  "connectors": {
-    "totalActive": 25,
-    "probedLast24h": 20,
-    "neverProbed": 5
-  }
-}
-```
+An authenticated admin or platform owner receives additional live fields: `dbCircuitState`, `skillCount`, `skillsInRegistry`, `memoryRecords`, `redis`, `mcpEndpointReachability`, `mcpRuntime`, and `connectors`. `mcpEndpointReachability: reachable_unverified` confirms only anonymous endpoint reachability; `mcpRuntime` remains `authenticated_tool_execution_unverified` until an authenticated tool call is checked. Counts and status values are live data, not constants.
 
 ### Monitoring Dashboard
 
@@ -514,6 +419,9 @@ curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
 **Admin-Only**
 
 **Response:**
+
+The following values are illustrative only; this endpoint returns live metrics.
+
 ```json
 {
   "timestamp": "2026-09-30T10:00:00Z",
@@ -581,97 +489,21 @@ curl "https://founderskillos.xyz/api/skills?tier=1&domain=security" \
 
 ---
 
-## SDK Examples
+## Client Libraries and Authentication
 
-### Node.js / TypeScript
+This repository does not define a public JavaScript or Python client package. The internal `SkillOSClient` documented in `docs/SDK-GUIDE.md` is a Prisma-backed server module, not a remote client. Do not use it as an API-key authentication boundary.
 
-```typescript
-import { SkillOSClient } from '@skillos/sdk';
+`GET /api/skills` accepts a SkillOS bearer API key or an authenticated session. The workflow REST routes currently require an authenticated SkillOS session and do not accept bearer API keys. The MCP gateway has its own API-key and OAuth authorization flow; use its discovery response and `/.well-known/oauth-authorization-server` metadata for the current contract.
 
-const client = new SkillOSClient({
-  apiKey: process.env.SKILLOS_API_KEY,
-  baseUrl: 'https://founderskillos.xyz/api'
-});
+`GET /api/skills` reads the database-backed catalog. An empty array means no rows match the request filters; it does not by itself mean that the endpoint failed.
 
-// List skills
-const skills = await client.listSkills({ tier: 1, domain: 'security' });
-
-// Activate skill
-const artifact = await client.activateSkill('security_specialist');
-
-// Create workflow
-const workflow = await client.createWorkflow({
-  name: 'Security Review',
-  definition: { skills: ['security_specialist'] }
-});
-
-// Run workflow
-const run = await client.runWorkflow(workflow.id, {
-  context: 'Review authentication flow'
-});
-```
-
-### Python
-
-```python
-from skillos import SkillOSClient
-
-client = SkillOSClient(
-    api_key=os.environ['SKILLOS_API_KEY'],
-    base_url='https://founderskillos.xyz/api'
-)
-
-# List skills
-skills = client.list_skills(tier=1, domain='security')
-
-# Activate skill
-artifact = client.activate_skill('security_specialist')
-
-# Create workflow
-workflow = client.create_workflow(
-    name='Security Review',
-    definition={'skills': ['security_specialist']}
-)
-```
+For the internal SDK integration suite, use `cd platform; npm run test:mcp` only with the prepared loopback Docker database. The wrapper pins Prisma URLs to local Postgres but does not start, reset, or seed it. Do not point the suite at Neon or production.
 
 ---
 
-## Webhook Events
+## Outbound Webhooks
 
-Configure webhooks at: https://founderskillos.xyz/dashboard/webhooks
-
-**Available Events:**
-- `skill.activated` — skill activation event
-- `workflow.completed` — workflow run finished
-- `decision.recorded` — decision logged
-- `subscription.updated` — plan changed
-
-**Webhook Payload:**
-```json
-{
-  "event": "workflow.completed",
-  "timestamp": "2026-09-30T10:00:00Z",
-  "data": {
-    "workflowId": "wf_abc123",
-    "runId": "run_def456",
-    "status": "completed"
-  }
-}
-```
-
-**Signature Verification:**
-```javascript
-const crypto = require('crypto');
-
-function verifyWebhook(payload, signature, secret) {
-  const hmac = crypto.createHmac('sha256', secret);
-  const digest = hmac.update(payload).digest('hex');
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(digest)
-  );
-}
-```
+The current source does not include a customer-managed webhook subscription page, event subscription store, or the `skill.activated`, `workflow.completed`, `decision.recorded`, and `subscription.updated` delivery pipeline described by the previous version of this section. Incoming billing-provider webhooks are separate. The environment-controlled decision audit sink is not a customer webhook product.
 
 ---
 
@@ -684,6 +516,6 @@ function verifyWebhook(payload, signature, secret) {
 
 ---
 
-*Last Updated: September 30, 2026*  
-*API Version: 6.0.0*  
+*Last reviewed: October 22, 2026*
+*OpenAPI metadata version: 6.0.0 (the published spec currently lists 7 operations)*
 *License: BSL 1.1 (Platform) / Apache 2.0 (Standards)*

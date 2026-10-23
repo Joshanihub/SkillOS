@@ -7,8 +7,9 @@ domain: Retail & E-Commerce
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: retail,ecommerce,consumer-protection,pci-dss,pricing,returns,merchandising,inventory,marketplace,omnichannel,africa,mobile-money
+tags: retail,ecommerce,consumer-protection,pci-dss,pricing,returns,merchandising,inventory,marketplace,omnichannel,mobile-money,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: retail,ecommerce,consumer,marketplace
 ---
 
 # Retail, E-Commerce & Consumer Protection Specialist — Skill Definition Standard v1.1

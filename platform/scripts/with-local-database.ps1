@@ -3,18 +3,19 @@
 Runs one child command with both Prisma connection URLs pinned to local Docker Postgres.
 
 .DESCRIPTION
-Uses the Postgres 18 service in the repository-root compose file. Does not start,
-seed, reset, or otherwise change the database. Selects from a small set of
-repository-owned commands rather than evaluating a caller-provided command.
+Uses the loopback Postgres service in the repository-root compose file. The
+wrapper does not start, seed, or reset the database; selected child tasks such
+as migrate, seed, registry sync, and tests can write to it. Selects from a small
+set of repository-owned commands rather than evaluating caller-provided code.
 The URLs are scoped to the child process and never written to an environment file.
 
 .PARAMETER Task
-The repository-owned command to run: dev, build, migrate, seed, sync-registry, test-all, test-mcp, or verify.
+The repository-owned command to run: dev, build, migrate, seed, sync-registry, test-all, test-mcp, test-changelog, test-entitlements-quota, test-governance-expansion, test-registry-artifacts, test-workflows, test-health, or verify.
 ##>
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet("dev", "build", "migrate", "seed", "sync-registry", "test-all", "test-mcp", "verify")]
+  [ValidateSet("dev", "build", "migrate", "seed", "sync-registry", "test-all", "test-mcp", "test-changelog", "test-entitlements-quota", "test-governance-expansion", "test-registry-artifacts", "test-workflows", "test-health", "verify")]
   [string]$Task
 )
 
@@ -41,11 +42,31 @@ switch ($Task) {
     $testFiles = Get-ChildItem -Path src -Recurse -Filter "*.test.ts" |
       Where-Object { $_.FullName -notlike "*\__tests__\sdk.test.ts" } |
       ForEach-Object { $_.FullName }
-    node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test $testFiles
+    # Keep database-backed files serial so the suite does not compete for one
+    # local Postgres pool and create transaction-timeout failures unrelated to
+    # the behavior under test. Concurrency inside the individual stress tests
+    # remains unchanged.
+    node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test-concurrency=1 --test $testFiles
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     node.exe --import tsx --import ./scripts/register-server-only-test.cjs src/__tests__/sdk.test.ts
   }
   "test-mcp" { node.exe --import tsx --import ./scripts/register-server-only-test.cjs src/__tests__/sdk.test.ts }
+  "test-changelog" { node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/app/api/changelog/feed.xml/route.test.ts src/app/api/changelog/route.test.ts src/lib/changelog-auto.test.ts }
+  "test-entitlements-quota" { node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/entitlements-quota.test.ts }
+  "test-governance-expansion" { node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/governance-expansion.test.ts }
+  "test-registry-artifacts" {
+    node.exe scripts/registry-integrity.mjs --check
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    node.exe scripts/registry-mirror.mjs --check
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/skill-reader.test.ts
+  }
+  "test-workflows" {
+    node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/workflow-executor.test.ts src/lib/workflow-designer.test.ts src/lib/workflow-execution.test.ts src/lib/workflow-run-quota.test.ts src/lib/workflow-queue.test.ts src/lib/workflow-mcp-auth.test.ts src/lib/workflow-mcp-client.test.ts src/lib/sdk-workflow-run.test.ts
+  }
+  "test-health" {
+    node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/app/api/health/route.test.ts src/lib/health-polling.test.ts src/lib/mcp-system-health.test.ts
+  }
   "verify" {
     $databaseHost = ([uri]$env:DATABASE_URL).Host
     $directHost = ([uri]$env:DIRECT_URL).Host

@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { validateStudioSdsComponents } from "@/lib/sds-submission-validation";
 
 const componentValue = z.string().trim().min(1).max(40_000);
 const submitDraftSchema = z.object({
@@ -35,10 +36,17 @@ function errorResponse(status: number, error: string, code: string): NextRespons
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
+  const authenticationAttempt = await auth()
+    .then((session) => ({ status: "resolved" as const, session }))
+    .catch(() => ({ status: "failed" as const }));
+  if (authenticationAttempt.status === "failed") {
+    return errorResponse(503, "Authentication service is unavailable. Retry the submission.", "AUTH_UNAVAILABLE");
+  }
+  const session = authenticationAttempt.session;
   if (!session?.user?.id) {
     return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
   }
+  const userId = session.user.id;
 
   let rawBody: unknown;
   try {
@@ -51,30 +59,28 @@ export async function POST(req: NextRequest) {
   if (!parsedBody.success) {
     return errorResponse(
       422,
-      "A complete, valid 13-component SDS draft is required for review.",
+      "All 13 component fields are required before a draft can be submitted for review.",
       "VALIDATION_ERROR"
     );
   }
   const { sessionId, skillName, displayName, components } = parsedBody.data;
+  const sdsReport = validateStudioSdsComponents(components);
+  if (!sdsReport.valid) {
+    return NextResponse.json({
+      error: "Each of the 13 draft components must contain substantive text, not an empty or placeholder value.",
+      code: "SDS_DRAFT_INCOMPLETE",
+      validationReport: sdsReport,
+    }, { status: 422 });
+  }
 
-  // Verify the recording belongs to this user
+  // Verify ownership before touching any of the linked draft/review records.
   const recording = await prisma.skillRecording.findUnique({ where: { id: sessionId } });
   if (!recording || recording.userId !== session.user.id) {
     return errorResponse(404, "Recording not found", "NOT_FOUND");
   }
 
-  // The submission remains a draft until the human review and validation gates pass.
-  await prisma.skillRecording.update({
-    where: { id: sessionId },
-    data:  {
-      title:      displayName,
-      status:     "pending_review",
-      publishedAt: null,
-    },
-  });
-
-  // Create a SkillDraft with each component stored separately
-  const existingDraft = await prisma.skillDraft.findUnique({ where: { recordingId: sessionId } });
+  // The recording, draft, contribution, and audit event commit together. A
+  // partial write must not leave a recording marked pending without a review item.
   const draftData = {
     component1:  components.metadata              ?? null,
     component2:  components.professional_identity ?? null,
@@ -91,53 +97,79 @@ export async function POST(req: NextRequest) {
     component13: components.validation_record     ?? null,
   };
 
-  if (existingDraft) {
-    await prisma.skillDraft.update({ where: { recordingId: sessionId }, data: draftData });
-  } else {
-    await prisma.skillDraft.create({ data: { recordingId: sessionId, ...draftData } });
-  }
-
-  // Re-submitting the same pending draft updates the existing review item instead
-  // of creating duplicate work for reviewers.
   const contributionData = {
     skillName,
     description: `Studio submission: ${displayName}. Recorded via Skill Studio guided interview. Awaiting human review and SDS validation.`,
   };
-  const existingContribution = await prisma.contribution.findFirst({
-    where: {
-      userId: session.user.id,
-      type: "studio_submission",
-      skillName,
-      status: { in: ["pending", "changes_requested"] },
-    },
-    orderBy: { updatedAt: "desc" },
-  });
-  const contribution = existingContribution
-    ? await prisma.contribution.update({
-        where: { id: existingContribution.id },
-        data: { ...contributionData, status: "pending" },
-      })
-    : await prisma.contribution.create({
-        data: { userId: session.user.id, type: "studio_submission", status: "pending", ...contributionData },
-      });
+  let contribution: Awaited<ReturnType<typeof prisma.contribution.create>> | null = null;
+  try {
+    contribution = await prisma.$transaction(async (transaction) => {
+    const recordingUpdate = await transaction.skillRecording.updateMany({
+      where: { id: sessionId, userId },
+      data: { title: displayName, status: "pending_review", publishedAt: null },
+    });
+    if (recordingUpdate.count !== 1) return null;
 
-  const forwardedFor = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  await prisma.adminAuditLog.create({
-    data: {
-      adminId: session.user.id,
-      action: "contribution.submitted",
-      targetType: "contribution",
-      targetId: contribution.id,
-      before: JSON.stringify(existingContribution ? { status: existingContribution.status } : null),
-      after: JSON.stringify({ status: contribution.status, skillName, sessionId }),
-      ipAddress: forwardedFor ?? req.headers.get("x-real-ip") ?? null,
-    },
-  });
+    const existingDraft = await transaction.skillDraft.findUnique({ where: { recordingId: sessionId } });
+    if (existingDraft) {
+      await transaction.skillDraft.update({ where: { recordingId: sessionId }, data: draftData });
+    } else {
+      await transaction.skillDraft.create({ data: { recordingId: sessionId, ...draftData } });
+    }
+
+    // Re-submitting the same pending draft updates the existing review item.
+    const existingContribution = await transaction.contribution.findFirst({
+      where: {
+        userId,
+        type: "studio_submission",
+        skillName,
+        status: { in: ["pending", "changes_requested"] },
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+    const savedContribution = existingContribution
+      ? await transaction.contribution.update({
+          where: { id: existingContribution.id },
+          data: { ...contributionData, status: "pending" },
+        })
+      : await transaction.contribution.create({
+          data: { userId, type: "studio_submission", status: "pending", ...contributionData },
+        });
+
+    await transaction.adminAuditLog.create({
+      data: {
+        adminId: userId,
+        action: "contribution.submitted",
+        targetType: "contribution",
+        targetId: savedContribution.id,
+        before: JSON.stringify(existingContribution ? { status: existingContribution.status } : null),
+        after: JSON.stringify({ status: savedContribution.status, skillName, sessionId }),
+        // Request forwarding headers are not trusted as an audit-grade client IP.
+        ipAddress: null,
+      },
+    });
+
+      return savedContribution;
+    });
+  } catch (error) {
+    console.error("[api/studio/submit] atomic save failed", {
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return errorResponse(503, "The draft could not be saved. No successful submission was recorded; retry shortly.", "SUBMISSION_UNAVAILABLE");
+  }
+
+  if (!contribution) return errorResponse(404, "Recording not found", "NOT_FOUND");
 
   return NextResponse.json({
     success:        true,
     contributionId: contribution.id,
     recordingId:    sessionId,
-    message:        `${displayName} submitted for review. An admin will review it shortly.`,
+    status: "pending_review",
+    validationReport: {
+      ...sdsReport,
+      validationLevel: "substantive_structure_only",
+      publicationApproved: false,
+    },
+    message: `${displayName} draft passed the non-placeholder presence check and is pending human SDS and security review. It is not published or approved.`,
   });
 }

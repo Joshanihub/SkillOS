@@ -1,4 +1,4 @@
-import matter from "gray-matter";
+import { parseMarkdownFrontmatter, stringifyMarkdownFrontmatter } from "./markdown-frontmatter";
 
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/skills";
 const ANTHROPIC_VERSION = "2023-06-01";
@@ -32,11 +32,11 @@ function anthropicSkillName(skillName: string): string {
 
 /** Converts the persisted SDS markdown into Anthropic's required top-level SKILL.md package file. */
 export function buildAnthropicSkillFile(skill: AnthropicSkillSource): { filename: string; content: string } {
-  const parsed = matter(skill.content);
+  const parsed = parseMarkdownFrontmatter(skill.content);
   const name = anthropicSkillName(skill.skillName);
   const sourceDescription = typeof parsed.data.description === "string" ? parsed.data.description.trim() : "";
   const description = sourceDescription || `SkillOS Labs Inc guidance for ${skill.displayName}. Use for ${skill.domain} tasks when its documented constraints apply.`;
-  const content = matter.stringify(parsed.content, { ...parsed.data, name, description });
+  const content = stringifyMarkdownFrontmatter(parsed.content, { ...parsed.data, name, description });
   return { filename: `${name}/SKILL.md`, content };
 }
 

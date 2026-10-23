@@ -1,0 +1,1 @@
+ALTER TABLE "UserConnector" ADD COLUMN "verificationLevel" TEXT;

@@ -9,6 +9,7 @@ import { addProjectMemory } from "./memory";
 import { knowledgeLayer } from "./knowledge";
 
 export interface ExecutionResult {
+  userId: string;
   skillName: string;
   workflowId?: string;
   success: boolean;
@@ -43,6 +44,9 @@ export class AutonomousEngine {
    */
   static async processExecutionFeedback(result: ExecutionResult) {
     if (result.success) return;
+    if (!result.userId.trim()) {
+      throw new Error("A user ID is required to persist execution feedback as private memory.");
+    }
 
     const memoryId = `feedback_${Date.now()}`;
     const lesson = `Correction for ${result.skillName}: ${result.userCorrection ?? "Unknown failure"}. Error: ${result.errorLog}`;
@@ -53,6 +57,8 @@ export class AutonomousEngine {
       title: `Execution Feedback: ${result.skillName}`,
       category: "execution_pattern",
       content: lesson,
+      userId: result.userId,
+      isSeeded: false,
     });
 
     console.log(`[AutonomousEngine] Feedback integrated for ${result.skillName}.`);

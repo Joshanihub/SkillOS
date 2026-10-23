@@ -55,7 +55,7 @@ export function Footer() {
             A structured operating system for grounded answers, specialist skills, and agent workflows that remain accountable.
           </p>
           <div className={styles.badges}>
-            <span>Apache 2.0 (standard) · BSL 1.1 (platform)</span>
+            <span>Apache 2.0 components · platform license parameters pending legal approval</span>
             <span>Model-agnostic</span>
             <span>MCP-native</span>
           </div>

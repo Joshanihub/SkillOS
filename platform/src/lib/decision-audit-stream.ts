@@ -4,10 +4,10 @@ export interface DecisionAuditEventData {
   id: string;
   type: string;
   createdAt: Date | string;
-  alignedWithAi: boolean;
+  alignedWithAi: boolean | null;
   context: string;
   aiModel?: string;
-  aiRecommendation: string;
+  aiRecommendation?: string;
   aiConfidence?: string;
   aiReasoning?: string;
   aiEvidenceCited?: string[];

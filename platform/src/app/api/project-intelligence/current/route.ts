@@ -7,7 +7,7 @@ function errorResponse(status: number, error: string, code: string): NextRespons
 }
 
 /**
- * Returns the caller's latest immutable Project Intelligence Document snapshot.
+ * Returns the caller's latest Project Intelligence Document snapshot.
  * Failure mode: no snapshot is represented as null; another user's snapshot is never queried or inferred.
  */
 export async function GET(): Promise<NextResponse> {

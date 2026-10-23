@@ -18,8 +18,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Enterprise — SkillOS Labs Inc",
-  description:
-    "Enterprise SSO, VPC data residency, audit streams, and custom deployment governance for regulated organisations.",
+  description: "Current enterprise feature availability and implementation status.",
 };
 
 const ENTERPRISE_FEATURES = [
@@ -27,43 +26,43 @@ const ENTERPRISE_FEATURES = [
     icon: Lock,
     title: "Enterprise SSO",
     description:
-      "SAML 2.0 and OIDC identity federation with your existing IdP — Okta, Entra ID, Google Workspace. Enforce MFA and just-in-time provisioning.",
-    status: "coming-soon" as const,
+      "SAML/OIDC federation, MFA enforcement, and just-in-time provisioning are not available in this deployment.",
+    status: "not-available" as const,
   },
   {
     icon: Database,
     title: "VPC Data Residency",
     description:
-      "Deploy the SkillOS Labs Inc runtime inside your private cloud boundary. All skill executions and knowledge retrieval stay within your VPC — zero egress to our infrastructure.",
-    status: "coming-soon" as const,
+      "Private VPC deployment and verified zero-egress isolation are not available in this deployment.",
+    status: "not-available" as const,
   },
   {
     icon: Certificate,
     title: "Audit Streams",
     description:
-      "Every skill activation, decision record, and governance action signed and streamed to your SIEM, Splunk, or DataDog via our HMAC-verified webhook protocol.",
-    status: "available" as const,
+      "A durable customer-configured SIEM stream with delivery acknowledgements and replay is not available in this deployment. The platform stores selected audit and execution records internally.",
+    status: "not-available" as const,
   },
   {
     icon: ShieldCheck,
     title: "Deployment Constitution Governance",
     description:
-      "Per-deployment constitutional governance documents enforcing tool permissions, autonomy ceilings, approval gates, and irreversibility checks.",
-    status: "available" as const,
+      "Constitution documents can be created and validated, but this does not establish that every runtime path enforces their rules. This is a limited configuration surface, not a complete deployment control.",
+    status: "limited" as const,
   },
   {
     icon: GitBranch,
     title: "Private Skill Registry",
     description:
-      "Maintain a private, access-controlled fork of the SkillOS Labs Inc registry. Author, validate, and publish skills under your organisation's namespace.",
-    status: "coming-soon" as const,
+      "Private registry hosting and organization-scoped publishing are not available in this deployment.",
+    status: "not-available" as const,
   },
   {
     icon: UsersThree,
     title: "Multi-Team Workforce Orchestration",
     description:
-      "Provision nested team hierarchies, delegate governance roles, and enforce skill access policies across business units.",
-    status: "available" as const,
+      "Basic organization membership, registry-skill seats, and recorded one-call runs are supported. Nested team hierarchies and cross-business-unit policy enforcement are not implemented.",
+    status: "limited" as const,
   },
 ];
 
@@ -125,7 +124,7 @@ export default async function EnterprisePage() {
                 color: "var(--text-secondary)",
               }}
             >
-              Regulated AI deployment infrastructure for enterprise teams
+              Current availability for enterprise controls. A plan label does not prove that a feature or compliance control is active.
             </p>
           </div>
         </div>
@@ -160,8 +159,7 @@ export default async function EnterprisePage() {
             >
               You&apos;re on the{" "}
               <strong style={{ textTransform: "capitalize" }}>{plan}</strong>{" "}
-              plan. Contact us to unlock SSO, VPC residency, and private
-              registries.
+              plan. Plan access alone does not activate SSO, VPC residency, or private registries; those capabilities are not available in this deployment.
             </p>
           </div>
           <div style={{ display: "flex", gap: "var(--space-3)", flexShrink: 0 }}>
@@ -216,10 +214,10 @@ export default async function EnterprisePage() {
                 <Icon size={20} weight="duotone" color="var(--accent)" />
               </div>
               <span
-                className={`badge badge--${status === "available" ? "pro" : "free"}`}
+                className={`badge badge--${status === "limited" ? "pro" : "free"}`}
                 style={{ fontSize: "var(--text-xs)" }}
               >
-                {status === "available" ? "Available" : "Coming soon"}
+                {status === "limited" ? "Limited implementation" : "Not available"}
               </span>
             </div>
             <div>

@@ -4,6 +4,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getBillingProvider } from "@/lib/billing-availability";
 import { buildPlanPresentation } from "@/lib/plan-presentation";
+import { loadPlanQuotaMatrix } from "@/lib/entitlements";
+import { isPlan } from "@/lib/plan-registry";
 import SubscriptionDashboard from "./SubscriptionDashboard";
 
 export const dynamic = "force-dynamic";
@@ -39,24 +41,48 @@ export default async function SubscriptionPage(props: PageProps) {
   todayStart.setUTCHours(0, 0, 0, 0);
   const todayISO = todayStart.toISOString().split("T")[0];
 
-  const [dbSubscription, ordinaryUsage, premiumUsage, ordinaryPolicy, premiumPolicy, founderSelection, activeOverrides] = await Promise.all([
+  const pooledQuotaMembership = userPlan === "team" && session.user.orgSlug
+    ? await prisma.orgMembership.findFirst({
+        where: {
+          userId,
+          joinedAt: { not: null },
+          org: { slug: session.user.orgSlug },
+        },
+        select: { orgId: true, org: { select: { name: true, plan: true } } },
+      })
+    : null;
+  const quotaUsageScope = pooledQuotaMembership
+    ? { userId: null, orgId: pooledQuotaMembership.orgId }
+    : { userId, orgId: null };
+
+  const [dbSubscription, ordinaryUsage, premiumUsage, quotaMatrix, founderSelection, activeOverrides] = await Promise.all([
     prisma.subscription.findUnique({
       where: { userId },
     }),
     prisma.rateLimitUsage.aggregate({
-      where: { userId, date: todayISO, skillAccessLevel: "ordinary" },
+      where: { ...quotaUsageScope, date: todayISO, skillAccessLevel: "ordinary" },
       _sum: { count: true },
-    }).catch(() => ({ _sum: { count: 0 } })),
+    }).catch((error: unknown) => {
+      console.error("[subscription] ordinary quota usage is unavailable", {
+        errorType: error instanceof Error ? error.name : "unknown",
+      });
+      return { _sum: { count: null } };
+    }),
     prisma.rateLimitUsage.aggregate({
-      where: { userId, date: todayISO, skillAccessLevel: "premium" },
+      where: { ...quotaUsageScope, date: todayISO, skillAccessLevel: "premium" },
       _sum: { count: true },
-    }).catch(() => ({ _sum: { count: 0 } })),
-    prisma.rateLimitPolicy.findUnique({
-      where: { plan_skillAccessLevel: { plan: userPlan, skillAccessLevel: "ordinary" } },
-    }).catch(() => null),
-    prisma.rateLimitPolicy.findUnique({
-      where: { plan_skillAccessLevel: { plan: userPlan, skillAccessLevel: "premium" } },
-    }).catch(() => null),
+    }).catch((error: unknown) => {
+      console.error("[subscription] premium quota usage is unavailable", {
+        errorType: error instanceof Error ? error.name : "unknown",
+      });
+      return { _sum: { count: null } };
+    }),
+    loadPlanQuotaMatrix().catch((error: unknown) => {
+      console.error("[subscription] live quota policies are unavailable", {
+        errorType: error instanceof Error ? error.name : "unknown",
+      });
+      return null;
+    }),
     prisma.founderSubscriptionSelection.findUnique({
       where: { userId },
       select: { selectedPlan: true, startsAt: true, endsAt: true },
@@ -69,11 +95,19 @@ export default async function SubscriptionPage(props: PageProps) {
     }),
   ]);
 
+  const quotaPlan = pooledQuotaMembership?.org.plan ?? userPlan;
+  const quotaPlanKnown = isPlan(quotaPlan);
   const quotaMetrics = {
-    ordinaryUsed: ordinaryUsage._sum.count ?? 0,
-    ordinaryQuota: ordinaryPolicy?.dailyQuota ?? (userPlan === "free" ? 10 : userPlan === "pro" ? 200 : userPlan === "team" ? 500 : null),
-    premiumUsed: premiumUsage._sum.count ?? 0,
-    premiumQuota: premiumPolicy?.dailyQuota ?? (userPlan === "free" ? 0 : userPlan === "pro" ? 20 : userPlan === "team" ? 100 : null),
+    ordinaryUsed: ordinaryUsage._sum.count,
+    ordinaryQuota: quotaMatrix && quotaPlanKnown
+      ? quotaMatrix[quotaPlan].ordinary
+      : null,
+    premiumUsed: premiumUsage._sum.count,
+    premiumQuota: quotaMatrix && quotaPlanKnown
+      ? quotaMatrix[quotaPlan].premium
+      : null,
+    scope: pooledQuotaMembership ? "organization" as const : "personal" as const,
+    orgName: pooledQuotaMembership?.org.name ?? null,
   };
 
   const serializedSubscription = dbSubscription
@@ -115,6 +149,7 @@ export default async function SubscriptionPage(props: PageProps) {
       billingProvider={billingProvider}
       searchParams={searchParams}
       quotaMetrics={quotaMetrics}
+      quotaMatrix={quotaMatrix}
     />
   );
 }

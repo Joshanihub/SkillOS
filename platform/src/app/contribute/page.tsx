@@ -139,7 +139,7 @@ const SUBMISSION_STEPS = [
   {
     step: 3,
     title: "Write all 13 SDS components",
-    description: "Every component is required. Incomplete skills are automatically rejected by the SDS validator. 15 failure modes minimum.",
+    description: "All 13 components are required once and must contain non-placeholder text. The current gate checks structure and presence; 15 failure modes and 3 validation scenarios are reported as recommendations, while semantic SDS and security review remain human gates.",
     action: null,
   },
   {
@@ -151,7 +151,7 @@ const SUBMISSION_STEPS = [
   {
     step: 5,
     title: "Choose your submission pathway",
-    description: "Submit online via Skill Studio for immediate browser-based SDS validation and admin review queue entry, or open a manual GitHub PR to Joshanihub/SkillOS.",
+    description: "Submit through Skill Studio for a server-side 13-component presence and substance check followed by admin review, or open a manual GitHub PR to Joshanihub/SkillOS. The automated check does not approve publication.",
     action: { label: "Launch Skill Studio", href: "/studio", external: false },
     secondaryAction: { label: "Open GitHub ↗", href: "https://github.com/Joshanihub/SkillOS", external: true },
   },
@@ -171,8 +171,8 @@ export default function ContributePage() {
             <span className="text-gradient"> SkillOS Labs Inc</span>
           </h1>
           <p className="contribute-hero__subtitle">
-            Every skill in the registry follows the 13-component Skill Definition Standard (SDS).
-            No shortcuts. No stubs. Production-grade or nothing.
+            Registry skills are governed by the 13-component Skill Definition Standard (SDS).
+            Contributions pass structural and security admission checks, then remain unavailable for execution until human review and publication gates are complete.
           </p>
           <div className="contribute-hero__stats">
             <div className="contribute-stat">
@@ -187,9 +187,9 @@ export default function ContributePage() {
               <span className="contribute-stat__value">3</span>
               <span className="contribute-stat__label">Validation tests required</span>
             </div>
-            <div className="contribute-stat" title="The SDS specification is Apache 2.0. The platform (founderskillos.xyz web app) is BSL 1.1. Contributions to skills are Apache 2.0.">
-              <span className="contribute-stat__value">Dual</span>
-              <span className="contribute-stat__label">Apache 2.0 (standard) · BSL 1.1 (platform)</span>
+            <div className="contribute-stat" title="See the repository scope notice and component license files. The platform license parameters are pending legal approval.">
+              <span className="contribute-stat__value">See</span>
+              <span className="contribute-stat__label">Component-specific license files</span>
             </div>
           </div>
           <div style={{ display: "flex", gap: "var(--space-3)", marginTop: "var(--space-6)", flexWrap: "wrap" }}>
@@ -234,8 +234,7 @@ export default function ContributePage() {
         <div className="container">
           <h2 className="section-title">Step 2: Complete All 13 SDS Components</h2>
           <p className="section-subtitle">
-            All 13 components are required. Missing any component causes automatic rejection by the SDS validator.
-            No exceptions.
+            All 13 components are required once and must contain substantive text. Missing, duplicated, or hollow sections are rejected; the automated structure check is not a semantic quality or publication approval.
           </p>
           <div className="sds-checklist" id="sds-checklist">
             {SDS_COMPONENTS.map((c) => (

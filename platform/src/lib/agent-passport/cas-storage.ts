@@ -17,6 +17,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs/promises";
+import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { pushToCloudTier, fetchFromCloudTier } from "./cas-cloud-adapters";
 
@@ -53,19 +54,26 @@ export interface CasStorageOptions {
 // ── In-Memory Cache (Tier 1) ──────────────────────────────────────────────────
 
 const memoryCasCache = new Map<string, Buffer>();
-const CAS_DEFAULT_DIR = path.join(process.cwd(), ".cas-storage");
+// Production serverless filesystems are ephemeral and may be read-only. Keep
+// their best-effort local cache under the OS temp directory; production writes
+// still require a confirmed cloud copy below.
+const CAS_DEFAULT_DIR = process.env.NODE_ENV === "production"
+  ? path.join(tmpdir(), "skillos-cas-storage")
+  : path.join(process.cwd(), ".cas-storage");
+const initializedCasDirectories = new Set<string>();
 
-// Ensure directory exists asynchronously on write
-let casDirInitialized = false;
+export class CasStorageUnavailableError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message, { cause });
+    this.name = "CasStorageUnavailableError";
+  }
+}
 
 async function ensureCasDir(dir: string = CAS_DEFAULT_DIR): Promise<void> {
-  if (casDirInitialized) return;
-  try {
-    await fs.mkdir(dir, { recursive: true });
-    casDirInitialized = true;
-  } catch {
-    // ignore if already exists
-  }
+  const resolvedDir = path.resolve(dir);
+  if (initializedCasDirectories.has(resolvedDir)) return;
+  await fs.mkdir(resolvedDir, { recursive: true });
+  initializedCasDirectories.add(resolvedDir);
 }
 
 // ── Digest Computation ────────────────────────────────────────────────────────
@@ -137,30 +145,62 @@ export async function putCasBlob(
   const digestHex = computeCasDigest(buffer, algorithm);
   const uri = `cas://${algorithm}:${digestHex}`;
 
-  // 1. Tier 1: Hot Memory Cache
-  memoryCasCache.set(uri, buffer);
-  memoryCasCache.set(digestHex, buffer);
-
-  // 2. Tier 2: Persistent Local Storage
+  // 1. Tier 2: confirm a local copy for development and local operation.
   const storageDir = options?.casStorageDir ?? CAS_DEFAULT_DIR;
+  const filePath = path.join(storageDir, `${digestHex}.blob`);
+  let localError: unknown;
+  let temporaryPath: string | undefined;
   try {
     await ensureCasDir(storageDir);
-    const filePath = path.join(storageDir, `${digestHex}.blob`);
-    await fs.writeFile(filePath, buffer);
-  } catch (err) {
-    // Non-fatal if filesystem is readonly in serverless edge environment
-    console.warn(`[CAS] Warning: failed to persist blob to disk:`, err);
+    temporaryPath = `${filePath}.${randomBytes(12).toString("hex")}.tmp`;
+    const handle = await fs.open(/*turbopackIgnore: true*/ temporaryPath, "wx");
+    try {
+      await handle.writeFile(buffer);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    try {
+      await fs.rename(temporaryPath, filePath);
+      temporaryPath = undefined;
+    } catch (error) {
+      // Concurrent content-addressed writes may race to publish the same key.
+      // Reuse an existing file only after checking its digest.
+      const existing = await fs.readFile(filePath).catch(() => null);
+      if (!existing || computeCasDigest(existing, algorithm) !== digestHex) throw error;
+      if (temporaryPath) await fs.unlink(temporaryPath).catch(() => undefined);
+      temporaryPath = undefined;
+    }
+  } catch (error) {
+    localError = error;
+    if (temporaryPath) await fs.unlink(temporaryPath).catch(() => undefined);
   }
 
-  // 3. Tier 3: Cloud Adapter (non-blocking, best-effort, idempotent)
-  // Fire-and-forget: Tier-2 is the durable layer; cloud is warm backup.
+  // 2. Tier 3: await the remote result. A Vercel/serverless filesystem is not
+  // a durable production store, so production requires a confirmed cloud copy.
+  let cloudResult: { success: boolean; error?: string } = {
+    success: false,
+    error: options?.cloudPush === false ? "Cloud push was disabled." : "Cloud adapter is not configured.",
+  };
   if (options?.cloudPush !== false) {
-    void pushToCloudTier(digestHex, buffer, {
+    cloudResult = await pushToCloudTier(digestHex, buffer, {
       casUri: uri,
       contentType: options?.contentType ?? "application/octet-stream",
       byteSize: buffer.length,
     });
   }
+
+  const cloudRequired = process.env.NODE_ENV === "production";
+  if (localError && !cloudResult.success) {
+    throw new CasStorageUnavailableError("CAS could not confirm a local or cloud copy.", localError);
+  }
+  if (cloudRequired && !cloudResult.success) {
+    throw new CasStorageUnavailableError("Production CAS storage did not confirm a durable cloud copy.");
+  }
+
+  // 3. Tier 1: publish only after at least one valid durability condition passed.
+  memoryCasCache.set(uri, buffer);
+  memoryCasCache.set(digestHex, buffer);
 
   return {
     uri,
@@ -190,6 +230,7 @@ export async function getCasBlob(
   let buffer = memoryCasCache.get(uri) ?? memoryCasCache.get(digest);
 
   // 2. Check Tier 2 Filesystem
+  let localReadError: unknown;
   if (!buffer) {
     const storageDir = options?.casStorageDir ?? CAS_DEFAULT_DIR;
     const filePath = path.join(storageDir, `${digest}.blob`);
@@ -198,7 +239,8 @@ export async function getCasBlob(
       // Populate memory cache on Tier-2 hit
       memoryCasCache.set(uri, buffer);
       memoryCasCache.set(digest, buffer);
-    } catch {
+    } catch (error) {
+      localReadError = error;
       // 3. Tier 3: Cloud Adapter fallback on Tier-1 and Tier-2 miss
       const cloudBuffer = await fetchFromCloudTier(uriOrDigest);
       if (cloudBuffer) {
@@ -210,8 +252,10 @@ export async function getCasBlob(
           await fs.writeFile(filePath, cloudBuffer);
         } catch { /* Tier-2 backfill is best-effort */ }
         buffer = cloudBuffer;
-      } else {
+      } else if (isNodeErrorWithCode(localReadError, "ENOENT")) {
         throw new Error(`CAS Blob Not Found: "${uriOrDigest}" does not exist in Tier-1 (memory), Tier-2 (disk), or Tier-3 (cloud).`);
+      } else {
+        throw new CasStorageUnavailableError("CAS could not read the local copy and cloud storage did not return the blob.", localReadError);
       }
     }
   }
@@ -342,6 +386,11 @@ export async function hydrateSignatureProof(
  */
 export function resetCasStorageForTesting(): void {
   memoryCasCache.clear();
+  initializedCasDirectories.clear();
 }
 
 export const clearCasMemoryCacheForTesting = resetCasStorageForTesting;
+
+function isNodeErrorWithCode(error: unknown, code: string): error is NodeJS.ErrnoException {
+  return error instanceof Error && "code" in error && error.code === code;
+}

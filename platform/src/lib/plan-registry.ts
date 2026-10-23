@@ -2,6 +2,14 @@
 export const PLAN_IDS = ["free", "pro", "team", "enterprise"] as const;
 export type Plan = (typeof PLAN_IDS)[number];
 
+/** Maximum concurrently active SkillOS API keys by plan. */
+export const API_KEY_LIMITS: Record<Plan, number> = {
+  free: 1,
+  pro: 5,
+  team: 25,
+  enterprise: 999,
+};
+
 export interface FounderPlanSelection {
   plan: string;
   startsAt: Date;

@@ -7,8 +7,9 @@ domain: Government & Public Sector
 status: stable
 temperature_mode: precise
 access_level: ordinary
-tags: government,public-sector,civic-tech,procurement,public-policy,digital-identity,govtech,open-data,data-sovereignty,e-government,africa
+tags: government,public-sector,civic-tech,procurement,public-policy,digital-identity,govtech,open-data,data-sovereignty,e-government,global,africa,americas,europe,asia-pacific,mena
 license: Apache-2.0
+vertical_tags: government,public-sector,govtech,policy
 ---
 
 # Government & Civic Technology Specialist — Skill Definition Standard v1.1

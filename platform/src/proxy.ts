@@ -12,6 +12,7 @@ import {
   createRateLimitExceededResponse,
   RateLimitResult,
 } from "@/lib/rate-limit";
+import { shouldRejectRateLimitedRequest } from "@/lib/rate-limit-policy";
 
 const PROTECTED_ROUTES = ["/dashboard", "/studio", "/admin", "/answers"];
 const ADMIN_API_ROUTES = ["/api/admin"];
@@ -90,7 +91,7 @@ export function proxy(req: NextRequest) {
         windowMs: 60_000,
       });
 
-      if (!rateLimitResult.success) {
+      if (shouldRejectRateLimitedRequest(rateLimitResult)) {
         const response = createRateLimitExceededResponse(rateLimitResult);
         applySecurityHeaders(response);
         return response;

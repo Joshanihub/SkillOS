@@ -26,6 +26,7 @@ interface Check {
   name: string;
   status: "ok" | "warn" | "error";
   detail: string;
+  evidence?: "live" | "configuration" | "static" | "stored_data";
   ms?: number;
 }
 
@@ -39,8 +40,8 @@ interface LayerResult {
 }
 
 interface ScanReport {
-  status: "healthy" | "degraded" | "critical";
-  score: number;
+  status: "healthy" | "degraded" | "critical" | "inconclusive";
+  scope: string;
   layers: LayerResult[];
   ts: string;
   durationMs: number;
@@ -66,6 +67,7 @@ const OVERALL_COLORS = {
   healthy: "#10b981",
   degraded: "#f59e0b",
   critical: "#ef4444",
+  inconclusive: "#60a5fa",
 };
 
 function StatusIcon({ status, size = 16 }: { status: "ok" | "warn" | "error"; size?: number }) {
@@ -74,35 +76,14 @@ function StatusIcon({ status, size = 16 }: { status: "ok" | "warn" | "error"; si
   return <XCircle size={size} weight="fill" color={STATUS_COLORS.error} />;
 }
 
-function ScoreRing({ score, status }: { score: number; status: ScanReport["status"] }) {
-  const radius = 54;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (score / 100) * circumference;
-  const color = OVERALL_COLORS[status];
+const EVIDENCE_LABELS: Record<NonNullable<Check["evidence"]>, string> = {
+  live: "Live probe",
+  configuration: "Configuration",
+  static: "Registry shape",
+  stored_data: "Stored data",
+};
 
-  return (
-    <div className={styles.scoreRing}>
-      <svg width={128} height={128} viewBox="0 0 128 128">
-        <circle cx={64} cy={64} r={radius} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth={10} />
-        <circle
-          cx={64} cy={64} r={radius} fill="none"
-          stroke={color} strokeWidth={10}
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          strokeLinecap="round"
-          transform="rotate(-90 64 64)"
-          style={{ transition: "stroke-dashoffset 1s ease" }}
-        />
-      </svg>
-      <div className={styles.scoreValue}>
-        <span style={{ color }}>{score}</span>
-        <small>/100</small>
-      </div>
-    </div>
-  );
-}
-
-export default function FullBodyScanClient() {
+export default function HealthScanClient() {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,11 +123,11 @@ export default function FullBodyScanClient() {
           <Link
             href="/admin/health-scan"
             className={`${adminStyles.navLink} ${adminStyles.navLinkActive}`}
-            aria-label="Full Body Scan"
+            aria-label="Health Checks"
             aria-current="page"
           >
             <Heartbeat size={16} weight="duotone" aria-hidden="true" />
-            Full Body Scan
+            Health Checks
           </Link>
         </nav>
       </aside>
@@ -158,17 +139,17 @@ export default function FullBodyScanClient() {
           <div>
             <h1 className={styles.title}>
               <Heartbeat size={24} weight="duotone" style={{ color: "#e8601f" }} />
-              Full Body Scan
+              Selected Health Checks
             </h1>
             <p className={styles.subtitle}>
-              7-layer automated platform health diagnostic — DB, registry, auth, integrations, MCP runtime, ingestion pipeline, and edge compatibility.
+              Selected database, registry, configuration, integration, MCP route, stored-data, and Node runtime checks. This scan does not certify end-to-end workflows or production readiness.
             </p>
           </div>
           <button
             onClick={runScan}
             disabled={loading}
             className={styles.runButton}
-            aria-label="Run full body scan"
+            aria-label="Run selected health checks"
           >
             <ArrowClockwise size={16} weight="bold" className={loading ? styles.spinning : ""} />
             {loading ? "Scanning…" : report ? "Re-scan" : "Run Scan"}
@@ -188,10 +169,7 @@ export default function FullBodyScanClient() {
           <div className={styles.emptyState}>
             <Heartbeat size={48} weight="duotone" style={{ color: "#e8601f", opacity: 0.5 }} />
             <h2>No scan data yet</h2>
-            <p>Click <strong>Run Scan</strong> to run a real-time diagnostic across all 7 platform layers.</p>
-            <p style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginTop: "var(--space-2)" }}>
-              Scan typically completes in 3–8 seconds
-            </p>
+            <p>Click <strong>Run Scan</strong> to run the checks listed on this page.</p>
           </div>
         )}
 
@@ -210,9 +188,8 @@ export default function FullBodyScanClient() {
         {/* Results */}
         {report && !loading && (
           <>
-            {/* Overall score */}
+            {/* Scoped result */}
             <div className={styles.overallCard}>
-              <ScoreRing score={report.score} status={report.status} />
               <div className={styles.overallInfo}>
                 <div
                   className={styles.overallBadge}
@@ -221,13 +198,17 @@ export default function FullBodyScanClient() {
                   {report.status.toUpperCase()}
                 </div>
                 <h2 style={{ margin: 0, fontSize: "var(--text-xl)", fontWeight: 700 }}>
-                  Platform is {report.status === "healthy" ? "fully operational" : report.status === "degraded" ? "running with warnings" : "experiencing issues"}
+                  {report.status === "healthy" ? "Included live checks passed" :
+                    report.status === "degraded" ? "Some included checks need attention" :
+                      report.status === "critical" ? "One or more included checks failed" :
+                        "The available evidence is inconclusive"}
                 </h2>
                 <div className={styles.overallMeta}>
                   <span><Clock size={13} /> Scanned {new Date(report.ts).toLocaleTimeString()}</span>
                   <span>Completed in {report.durationMs}ms</span>
-                  <span>{report.layers.filter(l => l.status === "ok").length}/7 layers healthy</span>
+                  <span>{report.layers.filter(l => l.status === "ok").length}/{report.layers.length} layers without flagged checks</span>
                 </div>
+                <p className={styles.scopeNote}>{report.scope}</p>
               </div>
             </div>
 
@@ -256,6 +237,9 @@ export default function FullBodyScanClient() {
                           <StatusIcon status={check.status} size={13} />
                           <div className={styles.checkContent}>
                             <span className={styles.checkName}>{check.name}</span>
+                            {check.evidence && (
+                              <span className={styles.evidenceBadge}>{EVIDENCE_LABELS[check.evidence]}</span>
+                            )}
                             <span
                               className={styles.checkDetail}
                               style={{ color: check.status === "error" ? STATUS_COLORS.error : check.status === "warn" ? STATUS_COLORS.warn : "var(--text-muted)" }}
@@ -278,7 +262,7 @@ export default function FullBodyScanClient() {
             <div className={styles.actions}>
               {report.layers.some(l => l.status !== "ok") && (
                 <p className={styles.actionsHint}>
-                  Warnings or errors found. Check Vercel environment variables for missing keys, and ensure the database migration is current.
+                  Follow each check’s evidence label and detail. This scan does not verify database migration parity or end-to-end user flows.
                 </p>
               )}
               <div className={styles.actionLinks}>

@@ -37,6 +37,28 @@ interface ValidationResult {
   warnings: string[];
 }
 
+interface TrusteeState {
+  did: string;
+  name: string;
+  role: string;
+  status: string;
+  expiresAt: string;
+}
+
+interface TrusteePossessionChallenge {
+  id: string;
+  nonce: string;
+  message: string;
+  expiresAt: number;
+}
+
+interface QuorumReadiness {
+  available: boolean;
+  activeTrusteeCount: number;
+  requiredTrusteeCount: number;
+  reason: string;
+}
+
 export default function ConsortiumPolicyEditor() {
   const [policies, setPolicies] = useState<ConsortiumPolicy[]>([]);
   const [globalDefault, setGlobalDefault] = useState<ConsortiumPolicy | null>(null);
@@ -57,6 +79,8 @@ export default function ConsortiumPolicyEditor() {
   const [requireQuantumResistance, setRequireQuantumResistance] = useState(false);
   const [quantumPosture, setQuantumPosture] = useState<"CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT">("CLASSICAL");
   const [trusteeDids, setTrusteeDids] = useState<string[]>([]);
+  const [trusteeStates, setTrusteeStates] = useState<Record<string, TrusteeState>>({});
+  const [quorumReadiness, setQuorumReadiness] = useState<QuorumReadiness | null>(null);
 
   // New Consortium ID (when creating)
   const [isCreatingNew, setIsCreatingNew] = useState(false);
@@ -69,13 +93,11 @@ export default function ConsortiumPolicyEditor() {
   const [newTrusteeRole, setNewTrusteeRole] = useState("Security Officer");
   const [newTrusteePubKey, setNewTrusteePubKey] = useState("");
   const [newTrusteeEmail, setNewTrusteeEmail] = useState("");
-  const [newTrusteeSignerType, setNewTrusteeSignerType] = useState<"WEBAUTHN_FIDO2" | "CLOUD_HSM" | "ED25519_RAW" | "PQC_MLDSA" | "HYBRID_COMPOSITE">("WEBAUTHN_FIDO2");
-  const [newTrusteeHsmArn, setNewTrusteeHsmArn] = useState("");
-  const [newTrusteeCredId, setNewTrusteeCredId] = useState("");
-  const [newTrusteeRequireUv, setNewTrusteeRequireUv] = useState(true);
-  const [newTrusteePqcKey, setNewTrusteePqcKey] = useState("");
-  const [newTrusteeQuantumSecurity, setNewTrusteeQuantumSecurity] = useState<"CLASSICAL" | "HYBRID_TRANSITIONAL" | "POST_QUANTUM_STRICT">("CLASSICAL");
   const [enrolling, setEnrolling] = useState(false);
+  const [trusteeChallenge, setTrusteeChallenge] = useState<TrusteePossessionChallenge | null>(null);
+  const [trusteeProofSignature, setTrusteeProofSignature] = useState("");
+  const [verifyingTrustee, setVerifyingTrustee] = useState(false);
+  const verifiedTrusteeCount = trusteeDids.filter((did) => trusteeStates[did]?.status === "ACTIVE").length;
 
   // Client-side real-time validation
   const [validation, setValidation] = useState<ValidationResult>({ valid: true, errors: [], warnings: [] });
@@ -104,6 +126,38 @@ export default function ConsortiumPolicyEditor() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!selectedId || isCreatingNew) {
+      setTrusteeStates({});
+      setQuorumReadiness(null);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/agent-passport/consortium-registry?consortiumId=${encodeURIComponent(selectedId)}`, { cache: "no-store" })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((json) => {
+        if (!cancelled && Array.isArray(json?.trustees)) {
+          setTrusteeStates(Object.fromEntries((json.trustees as TrusteeState[]).map((trustee) => [trustee.did, trustee])));
+          setQuorumReadiness({
+            available: json.quorumExecutionAvailable === true,
+            activeTrusteeCount: Number(json.activeTrusteeCount) || 0,
+            requiredTrusteeCount: Number(json.requiredTrusteeCount) || 0,
+            reason: typeof json.quorumReadinessReason === "string" ? json.quorumReadinessReason : "storage_unavailable",
+          });
+        } else if (!cancelled) {
+          setTrusteeStates({});
+          setQuorumReadiness(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTrusteeStates({});
+          setQuorumReadiness(null);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [selectedId, isCreatingNew]);
 
   const selectPolicy = (p: ConsortiumPolicy) => {
     setIsCreatingNew(false);
@@ -136,6 +190,7 @@ export default function ConsortiumPolicyEditor() {
     setRequireQuantumResistance(false);
     setQuantumPosture("HYBRID_TRANSITIONAL");
     setTrusteeDids([]);
+    setTrusteeStates({});
   };
 
   // Real-time validation computation
@@ -157,11 +212,9 @@ export default function ConsortiumPolicyEditor() {
         `Asymmetric Deactivation Quorum: lifting a freeze (${deactivationThreshold} sigs) requires fewer approvals than activating it (${activationThreshold} sigs). Ensure this aligns with your threat model.`
       );
     }
-    if (trusteeDids.length < totalTrustees) {
+    if (verifiedTrusteeCount < totalTrustees) {
       warns.push(
-        `Roster size (${trusteeDids.length}) is less than totalTrustees (${totalTrustees}). Enroll ${
-          totalTrustees - trusteeDids.length
-        } more trustee(s) so quorum can be satisfied.`
+        `Only ${verifiedTrusteeCount} trustee key(s) have verified proof of possession; ${totalTrustees} are configured for quorum. Complete trustee key verification before quorum could be achievable.`
       );
     }
     if (deactivationTimelockSeconds > 0 && deactivationTimelockSeconds < 300) {
@@ -169,7 +222,7 @@ export default function ConsortiumPolicyEditor() {
     }
 
     setValidation({ valid: errs.length === 0, errors: errs, warnings: warns });
-  }, [activationThreshold, deactivationThreshold, totalTrustees, trusteeDids, deactivationTimelockSeconds]);
+  }, [activationThreshold, deactivationThreshold, totalTrustees, trusteeDids, trusteeStates, verifiedTrusteeCount, deactivationTimelockSeconds]);
 
   const handleSavePolicy = async () => {
     const targetConsortiumId = isCreatingNew ? newConsortiumId.trim() : selectedId;
@@ -254,6 +307,11 @@ export default function ConsortiumPolicyEditor() {
       setNotice({ text: "Consortium ID and Trustee DID are required.", type: "error" });
       return;
     }
+    const publicKeyHex = newTrusteePubKey.trim();
+    if (!/^(?!0{64}$)[0-9a-f]{64}$/i.test(publicKeyHex)) {
+      setNotice({ text: "Enter a non-zero Ed25519 public key as exactly 64 hexadecimal characters.", type: "error" });
+      return;
+    }
 
     setEnrolling(true);
     try {
@@ -267,12 +325,8 @@ export default function ConsortiumPolicyEditor() {
             did: newTrusteeDid.trim(),
             name: newTrusteeName.trim() || newTrusteeDid.trim(),
             role: newTrusteeRole.trim() || "Trustee",
-            publicKeyHex: newTrusteePubKey.trim() || "0000000000000000000000000000000000000000000000000000000000000000",
+            publicKeyHex,
             contactEmail: newTrusteeEmail.trim() || undefined,
-            signerType: newTrusteeSignerType,
-            hsmKeyArn: newTrusteeHsmArn.trim() || undefined,
-            credentialId: newTrusteeCredId.trim() || undefined,
-            requireUserVerification: newTrusteeRequireUv,
             expiresAt: Math.floor(Date.now() / 1000) + 31536000, // 1 year
           },
         }),
@@ -280,15 +334,30 @@ export default function ConsortiumPolicyEditor() {
 
       const json = await res.json();
       if (res.ok) {
-        setNotice({ text: `Trustee ${newTrusteeDid} enrolled (${newTrusteeSignerType}).`, type: "success" });
         setTrusteeDids((prev) => (prev.includes(newTrusteeDid.trim()) ? prev : [...prev, newTrusteeDid.trim()]));
-        setShowEnrollModal(false);
-        setNewTrusteeDid("");
-        setNewTrusteeName("");
-        setNewTrusteePubKey("");
-        setNewTrusteeEmail("");
-        setNewTrusteeHsmArn("");
-        setNewTrusteeCredId("");
+        if (json.configured?.status === "ACTIVE") {
+          setNotice({ text: `The same unexpired key remains proof-verified for ${newTrusteeDid}.`, type: "success" });
+          setShowEnrollModal(false);
+          await loadData();
+          return;
+        }
+        const challengeResponse = await fetch("/api/agent-passport/consortium-registry", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "prepare_trustee_challenge",
+            consortiumId: targetConsortiumId,
+            did: newTrusteeDid.trim(),
+          }),
+        });
+        const challengeJson = await challengeResponse.json();
+        if (!challengeResponse.ok) {
+          setNotice({ text: challengeJson.error || "Trustee key was saved pending verification, but a possession challenge could not be issued.", type: "error" });
+        } else {
+          setTrusteeChallenge(challengeJson as TrusteePossessionChallenge);
+          setTrusteeProofSignature("");
+          setNotice({ text: "Key configuration is pending. Have the trustee sign the exact challenge below, then verify the signature.", type: "warn" });
+        }
         await loadData();
       } else {
         setNotice({ text: json.error || "Failed to enroll trustee.", type: "error" });
@@ -297,6 +366,88 @@ export default function ConsortiumPolicyEditor() {
       setNotice({ text: "Network error enrolling trustee.", type: "error" });
     } finally {
       setEnrolling(false);
+    }
+  };
+
+  const handleVerifyTrusteePossession = async () => {
+    if (!trusteeChallenge || !newTrusteeDid.trim()) return;
+    const signatureHex = trusteeProofSignature.trim();
+    if (!/^[0-9a-f]{128}$/i.test(signatureHex)) {
+      setNotice({ text: "Enter the trustee's 64-byte Ed25519 signature as 128 hexadecimal characters.", type: "error" });
+      return;
+    }
+
+    setVerifyingTrustee(true);
+    try {
+      const res = await fetch("/api/agent-passport/consortium-registry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify_trustee_possession",
+          consortiumId: isCreatingNew ? newConsortiumId.trim() : selectedId,
+          did: newTrusteeDid.trim(),
+          challengeId: trusteeChallenge.id,
+          nonce: trusteeChallenge.nonce,
+          signatureHex,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setNotice({ text: json.error || "Trustee key proof could not be verified.", type: "error" });
+        return;
+      }
+
+      setTrusteeChallenge(null);
+      setTrusteeProofSignature("");
+      setShowEnrollModal(false);
+      setNotice({
+        text: json.quorumExecutionAvailable === true
+          ? `Key possession verified for ${newTrusteeDid}. Persisted quorum controls are ready.`
+          : `Key possession verified for ${newTrusteeDid}. Quorum controls are not ready yet (${Number(json.activeTrusteeCount) || 0} of ${Number(json.requiredTrusteeCount) || 0} required active trustees).`,
+        type: "success",
+      });
+      setNewTrusteeDid("");
+      setNewTrusteeName("");
+      setNewTrusteePubKey("");
+      setNewTrusteeEmail("");
+      await loadData();
+    } catch {
+      setNotice({ text: "Network error verifying trustee key possession.", type: "error" });
+    } finally {
+      setVerifyingTrustee(false);
+    }
+  };
+
+  const handleIssueTrusteeChallenge = async (consortiumId: string, did: string) => {
+    setNewTrusteeDid(did);
+    setTrusteeProofSignature("");
+    setTrusteeChallenge(null);
+    setShowEnrollModal(true);
+    try {
+      const response = await fetch("/api/agent-passport/consortium-registry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "prepare_trustee_challenge", consortiumId, did }),
+      });
+      const json = await response.json();
+      if (!response.ok) {
+        setNotice({ text: json.error || "A trustee proof challenge could not be issued.", type: "error" });
+        return;
+      }
+      setTrusteeChallenge(json as TrusteePossessionChallenge);
+      setNotice({ text: "Sign the exact challenge below with the configured trustee private key.", type: "warn" });
+    } catch {
+      setNotice({ text: "Network error issuing trustee proof challenge.", type: "error" });
+    }
+  };
+
+  const handleCopyTrusteeChallenge = async () => {
+    if (!trusteeChallenge) return;
+    try {
+      await navigator.clipboard.writeText(trusteeChallenge.message);
+      setNotice({ text: "Challenge text copied. Sign the exact text before its expiry.", type: "success" });
+    } catch {
+      setNotice({ text: "Clipboard access was unavailable. Select and copy the challenge text manually.", type: "error" });
     }
   };
 
@@ -594,10 +745,10 @@ export default function ConsortiumPolicyEditor() {
                   checked={requireHardwareSigners}
                   onChange={(e) => setRequireHardwareSigners(e.target.checked)}
                 />
-                Mandate Hardware-Bound Signers (FIDO2 / Cloud HSM)
+                Require Verified Hardware Backing (currently unavailable)
               </label>
               <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)", margin: "4px 0 0 22px", lineHeight: 1.4 }}>
-                Strict Institutional Defense: Prohibits software-held private keys. Requires physical YubiKey / WebAuthn token or AWS CloudHSM / KMS.
+                The runtime cannot verify WebAuthn enrollment attestation or cloud-provider HSM evidence. Enabling this rejects all current signer proofs until those integrations are implemented.
               </p>
             </div>
 
@@ -640,7 +791,7 @@ export default function ConsortiumPolicyEditor() {
         <div style={{ background: "var(--surface-2)", padding: "1.25rem", borderRadius: "10px", border: "1px solid var(--border-default)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
             <h3 style={{ fontSize: "0.95rem", fontWeight: 650, margin: 0, display: "flex", alignItems: "center", gap: "6px" }}>
-              <UsersThree size={18} /> Enrolled Trustee Roster ({trusteeDids.length} of {totalTrustees})
+              <UsersThree size={18} /> Configured Trustee Roster ({verifiedTrusteeCount} verified / {trusteeDids.length} configured; {totalTrustees} required)
             </h3>
             <button
               type="button"
@@ -648,14 +799,14 @@ export default function ConsortiumPolicyEditor() {
               className="btn btn--secondary"
               style={{ fontSize: "0.75rem", padding: "4px 8px" }}
             >
-              + Enroll Trustee
+              + Configure Trustee Key
             </button>
           </div>
 
           <div style={{ maxHeight: "200px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "6px" }}>
             {trusteeDids.length === 0 ? (
               <div style={{ fontSize: "0.8rem", color: "var(--text-tertiary)", padding: "1rem", textAlign: "center", background: "var(--surface-1)", borderRadius: "6px" }}>
-                No custom trustee DIDs assigned. Using global directory trustees.
+                No trustee keys are configured for this policy. Proof of possession is required before a key counts as a signer.
               </div>
             ) : (
               trusteeDids.map((did) => (
@@ -674,6 +825,23 @@ export default function ConsortiumPolicyEditor() {
                   <span style={{ fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "260px" }}>
                     {did}
                   </span>
+                  <span style={{ fontSize: "0.7rem", color: trusteeStates[did]?.status === "ACTIVE" ? "#4ade80" : "#facc15" }}>
+                    {trusteeStates[did]?.status === "ACTIVE"
+                      ? "Key possession verified"
+                      : trusteeStates[did]?.status === "PENDING_VERIFICATION"
+                        ? "Pending key proof"
+                        : trusteeStates[did]?.status ?? "Status unavailable"}
+                  </span>
+                  {trusteeStates[did]?.status === "PENDING_VERIFICATION" && !isCreatingNew && (
+                    <button
+                      type="button"
+                      onClick={() => void handleIssueTrusteeChallenge(selectedId, did)}
+                      className="btn btn--secondary"
+                      style={{ fontSize: "0.7rem", padding: "3px 6px" }}
+                    >
+                      Verify key
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleRemoveTrusteeDid(did)}
@@ -740,7 +908,11 @@ export default function ConsortiumPolicyEditor() {
                   borderRadius: "4px",
                 }}
               >
-                <CheckCircle size={14} /> Quorum configuration is structurally sound and mathematically achievable.
+                <CheckCircle size={14} /> Policy values are structurally valid. {quorumReadiness?.available
+                  ? "Persisted quorum controls are ready."
+                  : quorumReadiness
+                    ? `Quorum is not ready: ${quorumReadiness.activeTrusteeCount} of ${quorumReadiness.requiredTrusteeCount} required active trustees; status: ${quorumReadiness.reason}.`
+                    : "Checking persisted trustee and storage readiness…"}
               </div>
             )}
           </div>
@@ -800,10 +972,10 @@ export default function ConsortiumPolicyEditor() {
             }}
           >
             <h3 style={{ fontSize: "1.1rem", fontWeight: 600, margin: 0, marginBottom: "0.5rem" }}>
-              Enroll Sovereign Governance Trustee
+              Configure Trustee Key
             </h3>
             <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginBottom: "1rem" }}>
-              Register a cryptographic trustee identity to participate in M-of-N consensus votes.
+              Store an admin-attested Ed25519 public key. The trustee remains pending until they prove possession. Quorum readiness updates from the persisted policy, verified trustee roster, and governance storage.
             </p>
 
             <form onSubmit={handleEnrollTrustee} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -863,72 +1035,57 @@ export default function ConsortiumPolicyEditor() {
 
               <div>
                 <label style={{ fontSize: "0.75rem", color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
-                  Signer Mechanism & Hardware Boundary
-                </label>
-                <select
-                  value={newTrusteeSignerType}
-                  onChange={(e) => setNewTrusteeSignerType(e.target.value as any)}
-                  style={{ width: "100%", padding: "8px", borderRadius: "6px", background: "var(--surface-2)", border: "1px solid var(--border-default)", color: "var(--text-primary)", fontSize: "0.85rem" }}
-                >
-                  <option value="WEBAUTHN_FIDO2">W3C WebAuthn / FIDO2 Hardware Token (YubiKey / Touch ID)</option>
-                  <option value="CLOUD_HSM">Cloud HSM / KMS (AWS KMS, Azure Key Vault, GCP KMS)</option>
-                  <option value="ED25519_RAW">Ed25519 Software Keypair (Legacy / Dev)</option>
-                </select>
-              </div>
-
-              {newTrusteeSignerType === "CLOUD_HSM" && (
-                <div>
-                  <label style={{ fontSize: "0.75rem", color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
-                    Cloud HSM Key ARN / Identifier
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newTrusteeHsmArn}
-                    onChange={(e) => setNewTrusteeHsmArn(e.target.value)}
-                    placeholder="arn:aws:kms:us-east-1:123456789012:key/b3b27b..."
-                    style={{ width: "100%", padding: "8px", borderRadius: "6px", background: "var(--surface-2)", border: "1px solid var(--border-default)", color: "var(--text-primary)", fontSize: "0.8rem", fontFamily: "monospace" }}
-                  />
-                </div>
-              )}
-
-              {newTrusteeSignerType === "WEBAUTHN_FIDO2" && (
-                <div>
-                  <label style={{ fontSize: "0.75rem", color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
-                    WebAuthn Credential ID (Base64url, optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={newTrusteeCredId}
-                    onChange={(e) => setNewTrusteeCredId(e.target.value)}
-                    placeholder="kXq7N_f1bZ9... (auto-bound on first ceremony if omitted)"
-                    style={{ width: "100%", padding: "8px", borderRadius: "6px", background: "var(--surface-2)", border: "1px solid var(--border-default)", color: "var(--text-primary)", fontSize: "0.8rem", fontFamily: "monospace" }}
-                  />
-                  <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "6px", cursor: "pointer" }}>
-                    <input
-                      type="checkbox"
-                      checked={newTrusteeRequireUv}
-                      onChange={(e) => setNewTrusteeRequireUv(e.target.checked)}
-                    />
-                    Mandate Biometric / PIN User Verification (UV flag)
-                  </label>
-                </div>
-              )}
-
-              <div>
-                <label style={{ fontSize: "0.75rem", color: "var(--text-secondary)", display: "block", marginBottom: "4px" }}>
-                  {newTrusteeSignerType === "WEBAUTHN_FIDO2" || newTrusteeSignerType === "CLOUD_HSM"
-                    ? "P-256 Public Key Hex (65-byte uncompressed 04... or SPKI hex)"
-                    : "Ed25519 Public Key Hex (32 bytes / 64 hex characters)"}
+                  Ed25519 Public Key Hex (32 bytes / 64 hex characters)
                 </label>
                 <input
                   type="text"
+                  required
                   value={newTrusteePubKey}
                   onChange={(e) => setNewTrusteePubKey(e.target.value)}
-                  placeholder="04a3b827bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da..."
+                  placeholder="64 hexadecimal characters"
                   style={{ width: "100%", padding: "8px", borderRadius: "6px", background: "var(--surface-2)", border: "1px solid var(--border-default)", color: "var(--text-primary)", fontSize: "0.8rem", fontFamily: "monospace" }}
                 />
               </div>
+
+              {trusteeChallenge && (
+                <div style={{ border: "1px solid var(--border-default)", borderRadius: "8px", padding: "12px", background: "var(--surface-2)" }}>
+                  <strong style={{ fontSize: "0.8rem" }}>Proof of possession challenge</strong>
+                  <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)", margin: "6px 0" }}>
+                    Ask the trustee to sign this exact message with the private key matching the configured public key. Expires {new Date(trusteeChallenge.expiresAt * 1000).toLocaleString()}.
+                  </p>
+                  <textarea
+                    readOnly
+                    value={trusteeChallenge.message}
+                    aria-label="Trustee proof of possession message"
+                    rows={5}
+                    style={{ width: "100%", resize: "vertical", padding: "8px", borderRadius: "6px", background: "var(--surface-1)", border: "1px solid var(--border-default)", color: "var(--text-primary)", fontSize: "0.72rem", fontFamily: "monospace" }}
+                  />
+                  <button type="button" onClick={() => void handleCopyTrusteeChallenge()} className="btn btn--secondary" style={{ marginTop: "6px", fontSize: "0.75rem" }}>
+                    Copy exact challenge text
+                  </button>
+                  <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "10px", marginBottom: "4px" }}>
+                    Trustee Ed25519 signature (128 hexadecimal characters)
+                  </label>
+                  <input
+                    type="text"
+                    value={trusteeProofSignature}
+                    onChange={(event) => setTrusteeProofSignature(event.target.value)}
+                    placeholder="64-byte signature in hex"
+                    maxLength={128}
+                    autoComplete="off"
+                    style={{ width: "100%", padding: "8px", borderRadius: "6px", background: "var(--surface-1)", border: "1px solid var(--border-default)", color: "var(--text-primary)", fontSize: "0.8rem", fontFamily: "monospace" }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleVerifyTrusteePossession()}
+                    disabled={verifyingTrustee || enrolling}
+                    className="btn btn--primary"
+                    style={{ marginTop: "8px", fontSize: "0.8rem" }}
+                  >
+                    {verifyingTrustee ? "Verifying key proof..." : "Verify key possession"}
+                  </button>
+                </div>
+              )}
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "10px" }}>
                 <button
@@ -941,11 +1098,11 @@ export default function ConsortiumPolicyEditor() {
                 </button>
                 <button
                   type="submit"
-                  disabled={enrolling}
+                  disabled={enrolling || verifyingTrustee || !!trusteeChallenge}
                   className="btn btn--primary"
                   style={{ fontSize: "0.85rem" }}
                 >
-                  {enrolling ? "Enrolling..." : "Enroll & Bind to Roster"}
+                  {enrolling ? "Saving key..." : "Store key configuration"}
                 </button>
               </div>
             </form>

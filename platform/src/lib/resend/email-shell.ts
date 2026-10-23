@@ -171,7 +171,7 @@ export function renderEnterpriseEmailShell(opts: ShellOptions): string {
                     <p style="margin: 0 0 8px 0; font-weight: 600; color: #0F172A;">SkillOS Labs Inc.</p>
                     <p style="margin: 0 0 12px 0;">
                       The Open Standard for Auditable AI Skills · MCP-Native &amp; Model-Agnostic.<br>
-                      Registered Developer Platform · License: Apache 2.0 / BSL 1.1
+                      SkillOS Labs Inc · See repository component license notices
                     </p>
                     <p style="margin: 0; font-size: 11px; color: #94A3B8;">
                       <a href="https://founderskillos.xyz" style="color: #64748B; text-decoration: underline;">Platform</a> &middot;

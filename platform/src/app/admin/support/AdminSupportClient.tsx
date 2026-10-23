@@ -187,7 +187,7 @@ export function AdminSupportClient({ initialTickets }: { initialTickets: Support
               Support Ticket Triage
             </h1>
             <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)", margin: "4px 0 0" }}>
-              Review, triage, and reply to developer issues, bug reports, and enterprise SLA inquiries.
+              Review, triage, and reply to developer issues, bug reports, and enterprise service inquiries.
             </p>
           </div>
         </div>

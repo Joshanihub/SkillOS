@@ -34,7 +34,6 @@ import {
 } from "./agent-passport/anomaly-sentry";
 import { encryptVaultSecret, decryptVaultSecret } from "./security/vault-client";
 import { resolveTrusteeDID, enrollTrustee } from "./agent-passport/trustee-directory";
-import { createEnclaveAttestation, verifyEnclaveAttestation } from "./agent-passport/tee-attestation";
 import { ledgerEventBroker } from "./agent-passport/ledger-stream";
 import { evaluateAbacPolicy } from "./agent-passport/abac-engine";
 import {
@@ -50,7 +49,6 @@ import {
   resetKillSwitchOrdersForTesting,
 } from "./agent-passport/kill-switch";
 import { generateKeyPair, signPayload } from "./agent-passport/crypto";
-import { verifyModelProvenance } from "./agent-passport/model-provenance";
 import {
   generateMLDSAKeyPair,
   signMLDSA,
@@ -61,7 +59,6 @@ import {
   computeQuantumResistantMerkleRoot,
   computeQuantumResistantMerkleProof,
   verifyQuantumResistantMerkleProof,
-  MLDSA_PARAMS,
 } from "./agent-passport/pqc-signatures";
 import {
   putCasBlob,
@@ -220,18 +217,15 @@ test("[vault-client] AES-256-GCM envelope encrypts and decrypts with authentic k
   assert.equal(failedDecryption, null, "Tampered or wrong key must return null fail-closed");
 });
 
-// ─── 6. Decentralized DID Trustee Resolution Tests ───────────────────────────
+// ─── 6. Process-Local Trustee Directory Prototype Tests ──────────────────────
 
-test("[trustee-directory] Resolves sovereign DID trustees and registers dynamic trustees", async () => {
-  const trustee = await resolveTrusteeDID("did:skillos:trustee:security-lead");
-  assert.ok(trustee, "Default bootstrap trustee must resolve");
-  assert.equal(trustee?.role, "CISO");
+test("[trustee-directory] Does not invent bootstrap identities and only returns enrolled local entries", async () => {
+  const dynamicDid = `did:web:example.test:governance-${Date.now()}`;
+  assert.equal(await resolveTrusteeDID(dynamicDid), null);
 
-  // Dynamic enrollment
-  const dynamicDid = "did:web:acme-corp.com:governance";
   enrollTrustee({
     did: dynamicDid,
-    name: "Acme Lead Trustee",
+    name: "Test Trustee",
     role: "External Auditor",
     publicKeyHex: "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff",
     expiresAt: Math.floor(Date.now() / 1000) + 7200,
@@ -239,32 +233,7 @@ test("[trustee-directory] Resolves sovereign DID trustees and registers dynamic 
 
   const resolved = await resolveTrusteeDID(dynamicDid);
   assert.ok(resolved);
-  assert.equal(resolved?.name, "Acme Lead Trustee");
-});
-
-// ─── 7. TEE Confidential Enclave Attestation Tests ───────────────────────────
-
-test("[tee-attestation] Creates and verifies hardware enclave attestation with PCR matching", async () => {
-  const doc = await createEnclaveAttestation({
-    enclaveType: "aws-nitro",
-    measurements: {
-      pcr0: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-      pcr1: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
-      pcr2: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
-    },
-    agentPublicKey: "pubkey_agent_nitro_instance_01",
-  });
-
-  assert.ok(doc.attestationId.startsWith("tee_"));
-  assert.equal(doc.enclaveType, "aws-nitro");
-
-  // Verify against expected PCR0
-  const verified = await verifyEnclaveAttestation(doc, doc.measurements.pcr0);
-  assert.equal(verified.valid, true);
-
-  // Mismatched PCR0 must fail
-  const mismatched = await verifyEnclaveAttestation(doc, "tampered_pcr0_measurement");
-  assert.equal(mismatched.valid, false);
+  assert.equal(resolved?.name, "Test Trustee");
 });
 
 // ─── 8. Real-Time Streaming Ledger Broker Tests ──────────────────────────────
@@ -569,29 +538,6 @@ test("[kill-switch-deactivation] Non-consensus local freeze permits immediate de
   assert.equal(localOrder.active, false);
 });
 
-// ─── 11. Sovereign Model Provenance Tests ────────────────────────────────────
-
-test("[model-provenance] Validates certified model digests and rejects tampered models", () => {
-  const verified = verifyModelProvenance({
-    modelId: "claude-3-7-sonnet-20250219",
-    expectedProvider: "anthropic",
-  });
-  assert.equal(verified.verified, true);
-
-  // Unknown model
-  const uncertified = verifyModelProvenance({
-    modelId: "unverified-shadow-llm-v1",
-  });
-  assert.equal(uncertified.verified, false);
-
-  // Tampered checkpoint digest
-  const tampered = verifyModelProvenance({
-    modelId: "claude-3-7-sonnet-20250219",
-    claimedCheckpointDigest: "tampered_checkpoint_hash_123",
-  });
-  assert.equal(tampered.verified, false);
-});
-
 // ─── Phase 10-B: Consortium Trustee Registry — Configurable M-of-N Tests ─────
 
 import {
@@ -614,10 +560,12 @@ import {
 } from "./agent-passport/consortium-registry-store";
 import {
   verifyTrusteeSignatureProof,
-  createMockWebAuthnAssertion,
-  createMockCloudHSMSignature,
   type TrusteeSignatureProof,
 } from "./agent-passport/hardware-signer";
+import {
+  createMockWebAuthnAssertion,
+  createMockCloudHSMSignature,
+} from "./agent-passport/hardware-signer.test-helpers";
 
 test("[consortium-registry] getEffectivePolicy falls back to global defaults for unknown consortiums", () => {
   resetConsortiumRegistryForTesting();
@@ -752,7 +700,7 @@ test("[consortium-registry] removeConsortiumPolicy reverts tenant to global defa
 test("[consortium-registry] enrollConsortiumTrustee adds DID to roster and auto-increments totalTrustees if needed", async () => {
   resetConsortiumRegistryForTesting();
 
-  const { policy, enrolled, warnings } = await enrollConsortiumTrustee({
+  const { policy, configured, warnings } = await enrollConsortiumTrustee({
     consortiumId: "consortium-delta",
     trustee: {
       did: "did:web:delta.corp:security",
@@ -764,7 +712,8 @@ test("[consortium-registry] enrollConsortiumTrustee adds DID to roster and auto-
     updatedBy: "admin@delta.com",
   });
 
-  assert.equal(enrolled.did, "did:web:delta.corp:security");
+  assert.equal(configured.did, "did:web:delta.corp:security");
+  assert.equal(configured.status, "PENDING_VERIFICATION");
   assert.ok(policy.trusteeDids.includes("did:web:delta.corp:security"));
 });
 
@@ -902,7 +851,7 @@ test("[consortium-registry-store] resolveDidWebEmail handles invalid domains gra
 
 // ─── Phase 10-C: Hardware Security Module (HSM) & WebAuthn / FIDO2 Tests ────
 
-test("[hardware-signer] WebAuthn FIDO2 assertion verifies with User Presence and User Verification", async () => {
+test("[signature-verifier] WebAuthn assertion signature and flags verify without proving hardware backing", async () => {
   const canonicalPayload = "ORDER_ID:kill_tenant_1001|SCOPE:TENANT|TARGET:org_healthcare|REASON:Active breach";
 
   const { proof, publicKeyHex } = await createMockWebAuthnAssertion({
@@ -929,7 +878,7 @@ test("[hardware-signer] WebAuthn FIDO2 assertion verifies with User Presence and
 
   assert.equal(result.valid, true);
   assert.equal(result.signerType, "WEBAUTHN_FIDO2");
-  assert.equal(result.hardwareBacked, true);
+  assert.equal(result.hardwareBacked, false);
   assert.equal(result.userPresent, true);
   assert.equal(result.userVerified, true);
 });
@@ -958,7 +907,7 @@ test("[hardware-signer] Rejects WebAuthn assertion when User Presence (UP bit 0)
   });
 
   assert.equal(result.valid, false);
-  assert.ok(result.reason?.includes("User Presence (UP) bit is not set"));
+  assert.ok(result.reason?.includes("User Presence (UP) flag"));
 });
 
 test("[hardware-signer] Rejects WebAuthn assertion when challenge does not match canonical payload", async () => {
@@ -989,7 +938,7 @@ test("[hardware-signer] Rejects WebAuthn assertion when challenge does not match
   assert.ok(result.reason?.includes("WebAuthn challenge mismatch"));
 });
 
-test("[hardware-signer] Cloud HSM signature verifies and validates Key ARN binding", async () => {
+test("[signature-verifier] Cloud HSM claim verifies signature and key label without provider attestation", async () => {
   const canonicalPayload = "ORDER_ID:kill_global_2001|SCOPE:GLOBAL|TARGET:*|REASON:Catastrophic failure";
   const expectedKeyArn = "arn:aws:kms:us-east-1:123456789012:key/c9f1823a-e99d-47be-a379-9921bcce0101";
 
@@ -1018,7 +967,7 @@ test("[hardware-signer] Cloud HSM signature verifies and validates Key ARN bindi
 
   assert.equal(validResult.valid, true);
   assert.equal(validResult.signerType, "CLOUD_HSM");
-  assert.equal(validResult.hardwareBacked, true);
+  assert.equal(validResult.hardwareBacked, false);
 
   // Rejection when Key ARN does not match
   const mismatchResult = await verifyTrusteeSignatureProof({
@@ -1041,7 +990,7 @@ test("[hardware-signer] Cloud HSM signature verifies and validates Key ARN bindi
   assert.ok(mismatchResult.reason?.includes("HSM Key ARN mismatch"));
 });
 
-test("[hardware-signer] submitKillSwitchConsensusVote accepts WebAuthn FIDO2 hardware token vote", async () => {
+test("[signature-verifier] kill-switch records a WebAuthn-claiming signature without hardware backing", async () => {
   resetKillSwitchOrdersForTesting();
 
   // Create an order pending consensus
@@ -1083,11 +1032,11 @@ test("[hardware-signer] submitKillSwitchConsensusVote accepts WebAuthn FIDO2 har
   assert.equal(voteResult.order.status, "ACTIVE");
   assert.equal(voteResult.order.active, true);
 
-  // Verify the recorded signature metadata reflects hardware backing
+  // Verify the record names the asserted mechanism without claiming hardware backing.
   const lastSig = voteResult.order.signatures?.find((s) => s.trusteeId === "did:skillos:trustee:security-lead");
   assert.ok(lastSig !== undefined);
   assert.equal(lastSig.signerType, "WEBAUTHN_FIDO2");
-  assert.equal(lastSig.hardwareBacked, true);
+  assert.equal(lastSig.hardwareBacked, false);
   assert.equal(lastSig.userPresent, true);
 
   resetKillSwitchOrdersForTesting();
@@ -1134,8 +1083,8 @@ test("[hardware-signer] Consortium policy with requireHardwareSigners rejects le
     },
     (err: Error) => {
       return (
-        err.message.includes("mandates hardware-bound credentials") ||
-        err.message.includes("Software keys are prohibited")
+        err.message.includes("hardware-required policy is active") ||
+        err.message.includes("hardware attestation")
       );
     }
   );
@@ -1146,17 +1095,21 @@ test("[hardware-signer] Consortium policy with requireHardwareSigners rejects le
 
 // ─── 13. Post-Quantum Cryptography & Hybrid Dual-Signatures (FIPS 204 ML-DSA) ───
 
-test("[pqc-mldsa] Generates valid FIPS 204 ML-DSA-44, 65, and 87 keys with correct byte lengths and signs/verifies deterministic payloads", async () => {
+const EXPECTED_ML_DSA_SIGNATURE_BYTES = {
+  "ML-DSA-44": 2420,
+  "ML-DSA-65": 3309,
+  "ML-DSA-87": 4627,
+} as const;
+
+test("[pqc-mldsa] Generates native ML-DSA-44, 65, and 87 keys and signs/verifies with standard signature sizes", async () => {
   for (const alg of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const) {
     const keyPair = await generateMLDSAKeyPair({ algorithm: alg });
-    const expected = MLDSA_PARAMS[alg];
-
-    assert.equal(Buffer.from(keyPair.publicKeyHex, "hex").length, expected.pkBytes);
-    assert.equal(Buffer.from(keyPair.privateKeyHex, "hex").length, expected.skBytes);
+    assert.ok(Buffer.from(keyPair.publicKeyHex, "hex").length > 0, "SPKI DER public key is present");
+    assert.ok(Buffer.from(keyPair.privateKeyHex, "hex").length > 0, "PKCS#8 DER private key is present");
 
     const payload = `PQC_FIPS204_TEST_PAYLOAD_${alg}`;
     const sigHex = await signMLDSA(payload, keyPair.privateKeyHex, alg);
-    assert.equal(Buffer.from(sigHex, "hex").length, expected.sigBytes);
+    assert.equal(Buffer.from(sigHex, "hex").length, EXPECTED_ML_DSA_SIGNATURE_BYTES[alg]);
 
     const isValid = await verifyMLDSA(payload, sigHex, keyPair.publicKeyHex, alg);
     assert.equal(isValid, true, `${alg} signature must verify against authentic payload`);
@@ -1227,7 +1180,7 @@ test("[pqc-hybrid] Rejects hybrid proof if classical signature is corrupted, eve
   assert.equal(result.valid, false);
   assert.equal(result.classicalValid, false);
   assert.equal(result.pqcValid, true);
-  assert.ok(result.reason?.includes("Classical Ed25519 signature component failed"));
+  assert.ok(result.reason?.includes("Classical signature component failed"));
 });
 
 test("[pqc-hybrid] Rejects hybrid proof if ML-DSA signature is corrupted, even if classical is valid", async () => {
@@ -1735,7 +1688,7 @@ test("[pqc-sunset] Elapsed sunset epoch strictly rejects classical hardware toke
   resetConsortiumRegistryForTesting();
 });
 
-// ─── Phase 12: CAS Cloud Adapters, QR Merkle & Model Provenance Batch ────────
+// ─── Phase 12: CAS Cloud Adapters and Merkle Hashing ────────────────────────
 
 import {
   InMemoryCasAdapter,
@@ -1747,21 +1700,14 @@ import {
   listRegisteredAdapters,
   CasCloudBlobNotFoundError,
 } from "./agent-passport/cas-cloud-adapters";
-import {
-  batchAnchorCertifications,
-  verifyModelBatchCheckpoint,
-  certifyCustomModel,
-  listCertifiedModels,
-  type ModelProvanceBatchCheckpoint,
-} from "./agent-passport/model-provenance";
 
 test("[cas-cloud] NullAdapter is default when no adapter registered", async () => {
   resetCasCloudAdaptersForTesting();
   const a = getCasCloudAdapter();
   assert.equal(a.driverName, "NullAdapter");
-  assert.equal(await a.put("x", Buffer.from("x")), "null://");
-  assert.equal(await a.has("x"), false);
-  assert.deepEqual(await a.list(), []);
+  await assert.rejects(() => a.put("x", Buffer.from("x")), /No cloud CAS adapter is configured/);
+  await assert.rejects(() => a.has("x"), /No cloud CAS adapter is configured/);
+  await assert.rejects(() => a.list(), /No cloud CAS adapter is configured/);
   resetCasCloudAdaptersForTesting();
 });
 
@@ -1843,10 +1789,12 @@ test("[cas-cloud] fetchFromCloudTier returns null on miss (never throws)", async
   resetCasCloudAdaptersForTesting();
 });
 
-test("[cas-cloud] pushToCloudTier success:true with NullAdapter (no-op)", async () => {
+test("[cas-cloud] pushToCloudTier reports unavailable with NullAdapter", async () => {
   resetCasCloudAdaptersForTesting();
   const r = await pushToCloudTier("d", Buffer.from("x"));
-  assert.equal(r.success, true); assert.equal(r.url, undefined);
+  assert.equal(r.success, false);
+  assert.equal(r.url, undefined);
+  assert.match(r.error ?? "", /No cloud CAS adapter is configured/);
   resetCasCloudAdaptersForTesting();
 });
 
@@ -1906,114 +1854,6 @@ test("[cold-ledger-qr] Empty leaf array gives deterministic non-empty QR root", 
 
 test("[cold-ledger-qr] Single-leaf QR root equals the leaf itself", () => {
   assert.equal(computeQuantumResistantMerkleRoot(["only"], "sha3-256"), "only");
-});
-
-test("[model-batch] rejects empty modelIds", async () => {
-  await assert.rejects(
-    () => batchAnchorCertifications([]),
-    (e: unknown) => (e as Error).message.includes("modelIds must be non-empty")
-  );
-});
-
-test("[model-batch] rejects uncertified model", async () => {
-  await assert.rejects(
-    () => batchAnchorCertifications(["ghost-xyz"]),
-    (e: unknown) => (e as Error).message.includes("not certified")
-  );
-});
-
-test("[model-batch] anchors certified models and returns valid checkpoint", async () => {
-  clearCasMemoryCacheForTesting();
-  const cp = await batchAnchorCertifications(
-    ["claude-3-7-sonnet-20250219", "gemini-3.8-flash"], { cloudPush: false }
-  );
-  assert.ok(cp.batchId.startsWith("provenance_batch_"));
-  assert.equal(cp.modelCount, 2);
-  assert.equal(cp.merkleHashAlgorithm, "sha3-256");
-  assert.ok(cp.casUri.startsWith("cas://"));
-  assert.equal(cp.casDigest.length, 64);
-  assert.ok(cp.merkleRoot.length > 0);
-  clearCasMemoryCacheForTesting();
-});
-
-test("[model-batch] Merkle root matches manual computation", async () => {
-  clearCasMemoryCacheForTesting();
-  const { createHash } = await import("node:crypto");
-  const ids = ["claude-3-7-sonnet-20250219"];
-  const leaves = listCertifiedModels().filter(m => ids.includes(m.modelId))
-    .map(m => createHash("sha3-256").update(`${m.modelId}:${m.checkpointDigest}:${m.certifiedAt}`).digest("hex"));
-  const expected = computeQuantumResistantMerkleRoot(leaves, "sha3-256");
-  const cp = await batchAnchorCertifications(ids, { cloudPush: false });
-  assert.equal(cp.merkleRoot, expected);
-  clearCasMemoryCacheForTesting();
-});
-
-test("[model-batch] verifyModelBatchCheckpoint passes for untampered registry", async () => {
-  clearCasMemoryCacheForTesting();
-  const cp = await batchAnchorCertifications(
-    ["claude-3-7-sonnet-20250219", "gemini-3.8-flash"], { cloudPush: false }
-  );
-  const r = await verifyModelBatchCheckpoint(cp);
-  assert.equal(r.valid, true); assert.equal(r.reason, undefined);
-  clearCasMemoryCacheForTesting();
-});
-
-test("[model-batch] verifyModelBatchCheckpoint fails for unknown model in checkpoint", async () => {
-  clearCasMemoryCacheForTesting();
-  const cp = await batchAnchorCertifications(["claude-3-7-sonnet-20250219"], { cloudPush: false });
-  const r = await verifyModelBatchCheckpoint({ ...cp, modelIds: ["ghost-model"] } as ModelProvanceBatchCheckpoint);
-  assert.equal(r.valid, false);
-  assert.ok(r.reason?.includes("no longer in the certified registry"));
-  clearCasMemoryCacheForTesting();
-});
-
-test("[model-batch] verifyModelBatchCheckpoint detects tampered Merkle root", async () => {
-  clearCasMemoryCacheForTesting();
-  const cp = await batchAnchorCertifications(
-    ["claude-3-7-sonnet-20250219", "gemini-3.8-flash"], { cloudPush: false }
-  );
-  const r = await verifyModelBatchCheckpoint({ ...cp, merkleRoot: "0".repeat(64) } as ModelProvanceBatchCheckpoint);
-  assert.equal(r.valid, false);
-  assert.ok(r.reason?.includes("Merkle root mismatch"));
-  clearCasMemoryCacheForTesting();
-});
-
-test("[model-batch] SHAKE-256 produces distinct root and CAS URI from SHA3-256", async () => {
-  clearCasMemoryCacheForTesting();
-  const ids = ["claude-3-7-sonnet-20250219", "gemini-3.8-flash"];
-  const sha3 = await batchAnchorCertifications(ids, { merkleHashAlgorithm: "sha3-256", cloudPush: false });
-  const shake = await batchAnchorCertifications(ids, { merkleHashAlgorithm: "shake256", cloudPush: false });
-  assert.notEqual(sha3.merkleRoot, shake.merkleRoot);
-  assert.notEqual(sha3.casUri, shake.casUri);
-  clearCasMemoryCacheForTesting();
-});
-
-test("[model-batch] CAS blob is retrievable and parseable", async () => {
-  clearCasMemoryCacheForTesting();
-  const cp = await batchAnchorCertifications(["claude-3-7-sonnet-20250219"], { cloudPush: false });
-  const blob = await getCasBlob(cp.casUri);
-  const parsed = JSON.parse(blob.toString("utf8"));
-  assert.equal(parsed.batchId, cp.batchId);
-  assert.equal(parsed.merkleRoot, cp.merkleRoot);
-  assert.ok(Array.isArray(parsed.leafHashes));
-  assert.ok(Array.isArray(parsed.models));
-  clearCasMemoryCacheForTesting();
-});
-
-test("[model-batch] certifyCustomModel + batchAnchorCertifications + verify round-trip", async () => {
-  clearCasMemoryCacheForTesting();
-  await certifyCustomModel({
-    modelId: "p12-enterprise-v1",
-    provider: "internal",
-    checkpointDigest: "a".repeat(64),
-    trainingDatasetDigest: "b".repeat(64),
-    certifier: "SkillOS Board / P12 Test",
-  });
-  const cp = await batchAnchorCertifications(["p12-enterprise-v1"], { cloudPush: false });
-  assert.equal(cp.modelCount, 1);
-  const r = await verifyModelBatchCheckpoint(cp);
-  assert.equal(r.valid, true);
-  clearCasMemoryCacheForTesting();
 });
 
 // ─── Phase 13: CAS Proof Sidecars, PQC Notaries & RFC 6962 Federation ────────
@@ -3606,11 +3446,7 @@ test("[consortium-bridge] verifyBridgedPassportToken rejects expired bridged tok
 });
 
 
-// ─── Phase 19: Zero-Knowledge Range Proofs for Privacy-Preserving Telemetry ───
-// THE ONE DECISION REQUIRING REVISIT AS THE SYSTEM GROWS
-// At cross-consortium scale, plaintext gossip (Phase 17) must transition to
-// ZK range proofs so foreign consortium aggregators cannot learn proprietary
-// resource paths, exact call rates, or agent identities.
+// ─── Phase 19: Zero-Knowledge telemetry must fail closed without a proof backend ───
 
 import {
   generateZkTelemetryProof,
@@ -3619,151 +3455,53 @@ import {
   type ZkTelemetryProof,
 } from "./agent-passport/zk-telemetry-proof";
 
-test("[zk-telemetry] generateZkTelemetryProof produces valid proof with no raw telemetry in output", async () => {
-  const kp = await generateKeyPair("zk-prover-node-1");
-  const pubHex = Buffer.from(kp.publicKey).toString("hex");
-
-  const proof = await generateZkTelemetryProof({
-    tenantId: "tenant-healthcare-corp",
-    agentId: "agent-claims-processor",
-    consortiumSalt: "salt-cross-consortium-1a2b",
-    anomalyScore: 0.72,
-    meanCallsPerMin: 3.8,
-    baselineCallsPerMin: 2.0,
-    sampleCount: 150,
-    epoch: 42,
-    signerPrivateKey: kp.privateKey,
-    signerPublicKey: pubHex,
-    anchorToCas: false,
-  });
-
-  // ZK property: no raw values appear in the proof output
-  const proofJson = JSON.stringify(proof);
-  assert.ok(!proofJson.includes("tenant-healthcare-corp"), "Raw tenant ID must not appear");
-  assert.ok(!proofJson.includes("agent-claims-processor"), "Raw agent ID must not appear");
-  assert.ok(!proofJson.includes("0.72"), "Raw anomaly score must not appear");
-  assert.ok(!proofJson.includes("3.8"), "Raw call rate must not appear");
-
-  // Pseudonymous IDs are present and are hashes (32 hex chars)
-  assert.equal(proof.pseudonymousTenantId.length, 32);
-  assert.equal(proof.pseudonymousAgentId.length, 32);
-
-  // Correct threshold signals: 0.72 > 0.3 → breached; 3.8/2.0 = 1.9x > 2x? No
-  assert.equal(proof.consensusSignals.anomalyScoreThresholdBreached, true);
-  assert.equal(proof.consensusSignals.sampleCountSufficient, true);
-
-  // Three field proofs generated
-  assert.equal(proof.fieldProofs.length, 3);
-  const labels = proof.fieldProofs.map(f => f.fieldLabel);
-  assert.ok(labels.includes("anomaly_score"));
-  assert.ok(labels.includes("call_rate_normalized"));
-  assert.ok(labels.includes("sample_count_normalized"));
-});
-
-test("[zk-telemetry] verifyZkTelemetryProof verifies all fields and prover attestation", async () => {
-  const kp = await generateKeyPair("zk-prover-node-2");
-  const pubHex = Buffer.from(kp.publicKey).toString("hex");
-
-  const proof = await generateZkTelemetryProof({
-    tenantId: "tenant-fintech-ltd",
-    agentId: "agent-fraud-detector",
-    consortiumSalt: "salt-external-bridge-3c4d",
-    anomalyScore: 0.15,
-    meanCallsPerMin: 1.2,
-    baselineCallsPerMin: 2.0,
-    sampleCount: 80,
-    epoch: 55,
-    signerPrivateKey: kp.privateKey,
-    signerPublicKey: pubHex,
-    anchorToCas: false,
-  });
-
-  const result = await verifyZkTelemetryProof(proof);
-
-  assert.equal(result.allFieldsValid, true);
-  assert.equal(result.attestationValid, true);
-  assert.equal(result.fieldResults.length, 3);
-  assert.ok(result.fieldResults.every(f => f.valid));
-
-  // Tamper: corrupt a field commitment and re-verify
-  const tamperedProof: ZkTelemetryProof = {
-    ...proof,
-    fieldProofs: proof.fieldProofs.map((f, i) =>
-      i === 0 ? { ...f, commitment: "00".repeat(32) } : f
-    ),
-  };
-  const tamperedResult = await verifyZkTelemetryProof(tamperedProof);
-  // Attestation must fail because commitment is part of the signed bundle hash
-  assert.equal(tamperedResult.attestationValid, false);
-});
-
-test("[zk-telemetry] generateZkTelemetryProof rejects anomaly scores outside [0,1]", async () => {
-  const kp = await generateKeyPair("zk-prover-node-3");
-
+test("[zk-telemetry] generation refuses to fabricate a zero-knowledge proof", async () => {
   await assert.rejects(
-    () => generateZkTelemetryProof({
-      tenantId: "t", agentId: "a", consortiumSalt: "s",
-      anomalyScore: 1.5, // invalid
-      meanCallsPerMin: 1.0, baselineCallsPerMin: 1.0,
-      sampleCount: 10, epoch: 1,
-      signerPrivateKey: kp.privateKey,
-      signerPublicKey: Buffer.from(kp.publicKey).toString("hex"),
-      anchorToCas: false,
+    generateZkTelemetryProof({
+      tenantId: "tenant-test", agentId: "agent-test", consortiumSalt: "salt-test",
+      anomalyScore: 0.5, meanCallsPerMin: 2, baselineCallsPerMin: 1,
+      sampleCount: 20, epoch: 1, signerPrivateKey: "00", signerPublicKey: "00",
     }),
-    /anomalyScore must be in \[0\.0, 1\.0\]/
+    /Zero-knowledge telemetry is unavailable/,
   );
 });
 
-test("[zk-telemetry] aggregateZkTelemetryConsensus recommends TENANT_QUARANTINE when majority breach both thresholds", async () => {
-  const kp1 = await generateKeyPair("zk-agg-node-1");
-  const kp2 = await generateKeyPair("zk-agg-node-2");
-  const kp3 = await generateKeyPair("zk-agg-node-3");
-  const salt = "shared-consortium-salt-bridge-5e6f";
+test("[zk-telemetry] unverifiable stored proof never reports fields or attestation as valid", async () => {
+  const proof: ZkTelemetryProof = {
+    proofId: "stored-untrusted-proof",
+    pseudonymousTenantId: "tenant-pseudonym",
+    pseudonymousAgentId: "agent-pseudonym",
+    epoch: 1,
+    reportingNodeCount: 1,
+    fieldProofs: [{
+      fieldLabel: "anomaly_score", commitment: "00", challenge: "00", responseS: "00", responseT: "00",
+      loBoundCommitment: "00", hiBoundCommitment: "00", thresholdExceeded: false,
+      claimedMinScaled: 0, claimedMaxScaled: 10000,
+    }],
+    consensusSignals: {
+      anomalyScoreThresholdBreached: false,
+      callRateThresholdBreached: false,
+      sampleCountSufficient: false,
+    },
+    proverPublicKey: "00",
+    proverSignature: "00",
+    proofGeneratedAt: new Date(0).toISOString(),
+  };
 
-  const makeProof = async (kp: Awaited<ReturnType<typeof generateKeyPair>>, score: number, callRate: number) =>
-    generateZkTelemetryProof({
-      tenantId: "tenant-shared", agentId: "agent-distributed", consortiumSalt: salt,
-      anomalyScore: score, meanCallsPerMin: callRate, baselineCallsPerMin: 2.0,
-      sampleCount: 50, epoch: 77,
-      signerPrivateKey: kp.privateKey,
-      signerPublicKey: Buffer.from(kp.publicKey).toString("hex"),
-      anchorToCas: false,
-    });
+  const result = await verifyZkTelemetryProof(proof);
 
-  // All three nodes breaching both thresholds (score > 0.3, callRate > 2x baseline)
-  const proofs = await Promise.all([
-    makeProof(kp1, 0.85, 5.5),
-    makeProof(kp2, 0.91, 6.1),
-    makeProof(kp3, 0.78, 4.8),
-  ]);
-
-  const consensus = await aggregateZkTelemetryConsensus(proofs, { requiredQuorum: 2 });
-
-  assert.equal(consensus.validProofCount, 3);
-  assert.equal(consensus.consensusAnomalyBreached, true);
-  assert.equal(consensus.consensusCallRateBreached, true);
-  assert.equal(consensus.recommendedAction, "TENANT_QUARANTINE");
-  assert.equal(consensus.privacyPreserved, true);
+  assert.equal(result.allFieldsValid, false);
+  assert.equal(result.attestationValid, false);
+  assert.equal(result.fieldResults[0]?.valid, false);
 });
 
-test("[zk-telemetry] aggregateZkTelemetryConsensus returns ALLOW when quorum not reached", async () => {
-  const kp = await generateKeyPair("zk-solo-node");
+test("[zk-telemetry] unavailable or missing quorum produces ESCALATE, never ALLOW", async () => {
+  const result = await aggregateZkTelemetryConsensus([], { requiredQuorum: 3 });
 
-  const singleProof = await generateZkTelemetryProof({
-    tenantId: "tenant-x", agentId: "agent-y", consortiumSalt: "salt-abc",
-    anomalyScore: 0.95, meanCallsPerMin: 10.0, baselineCallsPerMin: 2.0,
-    sampleCount: 5, epoch: 1,
-    signerPrivateKey: kp.privateKey,
-    signerPublicKey: Buffer.from(kp.publicKey).toString("hex"),
-    anchorToCas: false,
-  });
-
-  // Require quorum of 3 but only 1 proof provided → ALLOW (no consensus)
-  const result = await aggregateZkTelemetryConsensus([singleProof], { requiredQuorum: 3 });
-
-  assert.equal(result.recommendedAction, "ALLOW");
-  assert.equal(result.validProofCount, 1);
-  assert.equal(result.privacyPreserved, true);
+  assert.equal(result.recommendedAction, "ESCALATE");
+  assert.equal(result.validProofCount, 0);
+  assert.equal(result.privacyPreserved, false);
+  assert.equal(result.verificationStatus, "UNAVAILABLE");
 });
 
 
@@ -3794,7 +3532,7 @@ test("[phase-20-quantum-ratchet] ML-KEM-768 keypair generation and encapsulation
   assert.equal(aliceRecovered, sharedSecretHex);
 });
 
-test("[phase-20-quantum-ratchet] Ratchet state advances epoch and derives unique forward-secret message keys", async () => {
+test("[phase-20-quantum-ratchet] Ratchet state advances epoch and derives unique hash-chain message keys", async () => {
   const aliceKEM = await generateMLKEMKeyPair();
   const { sharedSecretHex } = await encapsulateSecret(aliceKEM.publicKeyHex);
 
@@ -3858,6 +3596,10 @@ test("[phase-20-quantum-ratchet] Encrypts, signs dual-notary, and decrypts ratch
   const { plaintext, nextState: bobNext, attestationValid } = await decryptRatchetMessage({
     state: bobState,
     encryptedMessage,
+    trustedNotary: {
+      classicalPublicKeyHex: Buffer.from(classicalNotary.publicKey).toString("hex"),
+      pqcPublicKeyHex: pqcNotary.publicKeyHex,
+    },
   });
 
   assert.equal(attestationValid, true);
@@ -4059,9 +3801,9 @@ test("[phase-22-ssi-did] Issues dual-notary credential, creates presentation wit
   assert.equal(replayAttempt.valid, false);
 });
 
-// ─── THE ONE DECISION REQUIRING REVISIT: Distributed State Consensus ─────────
-// Transitions in-memory ratchet & circuit breaker state to distributed consensus
-// across horizontally scaled edge nodes.
+// ─── THE ONE DECISION REQUIRING REVISIT: Shared State Adapter ────────────────
+// These tests exercise process-local in-memory state. They do not verify
+// cross-process consensus or Redis event subscription.
 
 import {
   InMemoryDistributedAdapter,
@@ -4069,7 +3811,7 @@ import {
   getDistributedStateAdapter,
 } from "./agent-passport/distributed-state-adapter";
 import {
-  advanceRatchetStateWithConsensus,
+  advanceRatchetStateWithLease,
 } from "./agent-passport/quantum-ratchet";
 
 test("[revisit-decision] DistributedStateAdapter provides atomic leases and monotonic CAS sequencing", async () => {
@@ -4107,7 +3849,7 @@ test("[revisit-decision] DistributedStateAdapter provides atomic leases and mono
   assert.equal(res2.newEpoch, 2);
 });
 
-test("[revisit-decision] advanceRatchetStateWithConsensus atomically advances epoch with lease", async () => {
+test("[revisit-decision] ratchet advance uses the configured adapter lease and epoch CAS", async () => {
   const adapter = new InMemoryDistributedAdapter();
   setDistributedStateAdapter(adapter);
 
@@ -4123,7 +3865,7 @@ test("[revisit-decision] advanceRatchetStateWithConsensus atomically advances ep
     sharedSecretHex: sharedSecret,
   });
 
-  const { nextState, messageKeyHex } = await advanceRatchetStateWithConsensus(initState, adapter);
+  const { nextState, messageKeyHex } = await advanceRatchetStateWithLease(initState, adapter);
   assert.equal(nextState.epoch, 1);
   assert.ok(messageKeyHex.length > 0);
 
@@ -4132,7 +3874,7 @@ test("[revisit-decision] advanceRatchetStateWithConsensus atomically advances ep
   assert.equal(storedEpoch, 1);
 });
 
-test("[revisit-decision] Circuit breaker syncs transitions across distributed edge node instances", async () => {
+test("[revisit-decision] Circuit breakers sync when sharing the in-memory adapter in one process", async () => {
   const adapter = new InMemoryDistributedAdapter();
   setDistributedStateAdapter(adapter);
 
@@ -4168,7 +3910,7 @@ test("[revisit-decision] Circuit breaker syncs transitions across distributed ed
   const classicalSigner = await generateKeyPair("cb-classical-notary");
   const pqcSigner = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
 
-  await nodeA.recordFailure({
+  const result = await nodeA.recordFailure({
     reason: "NOTARY_EQUIVOCATION",
     violatingEntityId: "notary-rogue-node-9",
     rawEvidence: "duplicate-conflicting-signature-hex",
@@ -4185,8 +3927,10 @@ test("[revisit-decision] Circuit breaker syncs transitions across distributed ed
     },
   });
 
+  assert.equal(result.transitionPublication, "local_only");
+  assert.equal(result.stateAdapterName, "in-memory");
   assert.equal(nodeA.getStatus().state, "OPEN");
-  // Node B immediately reflects OPEN state and fallback route via distributed broadcast
+  // Node B reflects the same-process event; this does not establish cross-process delivery.
   assert.equal(nodeB.getStatus().state, "OPEN");
   assert.equal(nodeB.getStatus().selectedActiveRoute, "bridge-frankfurt-secondary");
 
@@ -4264,67 +4008,43 @@ test("[phase-23-status-list] W3C Bitstring encoding, bit operations, and Merkle 
 // ─── Phase 24: Cross-Ledger Attestation Notarization & RFC 3161 Timestamp Proofs ─
 
 import {
+  buildReceiptMerkleTree,
   generateRfc3161TimestampToken,
   verifyRfc3161TimestampToken,
   createCrossLedgerBatch,
   verifyReceiptInclusionInBatch,
 } from "./agent-passport/cross-ledger-notary";
 
-test("[phase-24-cross-ledger] RFC 3161 TSA tokens and multi-ledger anchor inclusion verification", async () => {
-  const tsaSigner = await generateKeyPair("tsa-authority-stratum-0");
-  const pqcSigner = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
-
-  const tsaPubHex = Buffer.from(tsaSigner.publicKey).toString("hex");
-
-  // Generate RFC 3161 Timestamp Token
-  const testPayloadHex = createHash("sha256").update("governance-slash-receipt-evidence").digest("hex");
-  const token = await generateRfc3161TimestampToken({
-    payloadHex: testPayloadHex,
-    tsaPrivateKey: tsaSigner.privateKey,
-    tsaPublicKeyHex: tsaPubHex,
-  });
-
-  assert.equal(token.policy, "1.3.6.1.4.1.99999.1.1");
-  assert.ok(token.serialNumber.length > 0);
-
-  // Verify timestamp token
-  const tokenVerify = await verifyRfc3161TimestampToken(token, testPayloadHex);
-  assert.equal(tokenVerify.valid, true);
-
-  // Tampered payload fails verification
-  const tamperedVerify = await verifyRfc3161TimestampToken(token, "deadbeef".repeat(8));
-  assert.equal(tamperedVerify.valid, false);
-
-  // Create Cross-Ledger Batch
+test("[phase-24-cross-ledger] local Merkle membership is distinct from unavailable external notarization", async () => {
   const receipts = ["receipt_001", "receipt_002", "receipt_003", "receipt_004"];
-  const batch = await createCrossLedgerBatch({
-    epoch: 120,
-    receiptIds: receipts,
-    tsaSigner: {
-      privateKey: tsaSigner.privateKey,
-      publicKeyHex: tsaPubHex,
-    },
-    pqcSigner: {
-      privateKeyHex: pqcSigner.privateKeyHex,
-      publicKeyHex: pqcSigner.publicKeyHex,
-    },
-    anchorToCas: false,
-  });
+  const tree = buildReceiptMerkleTree(receipts);
+  const batch = { batchId: "local-batch", epoch: 120, receiptIds: receipts, merkleRoot: tree.root };
 
-  assert.equal(batch.receiptIds.length, 4);
-  assert.ok(batch.ledgerAnchors.evmAnchor?.blockHashHex.startsWith("0x"));
-  assert.ok(batch.ledgerAnchors.solanaAnchor?.cluster === "mainnet-beta");
-  assert.equal(batch.pqcAttestation.algorithm, "ML-DSA-65");
-
-  // Verify inclusion of single receipt in batch
   const inclusion = await verifyReceiptInclusionInBatch("receipt_002", batch);
-  assert.equal(inclusion.verified, true);
-  assert.equal(inclusion.receiptId, "receipt_002");
+  assert.equal(inclusion.merkleInclusionValid, true);
+  assert.equal(inclusion.externalAnchorsVerified, false);
+  assert.equal(inclusion.verified, false);
   assert.ok(inclusion.merklePath.length > 0);
 
-  // Non-existent receipt fails inclusion
-  const nonExistent = await verifyReceiptInclusionInBatch("receipt_missing", batch);
-  assert.equal(nonExistent.verified, false);
+  const missing = await verifyReceiptInclusionInBatch("receipt_missing", batch);
+  assert.equal(missing.merkleInclusionValid, false);
+  assert.equal(missing.verified, false);
+
+  const timestamp = await verifyRfc3161TimestampToken({ tokenDerBase64: "AA==", tsaCertificateChainPem: [] }, "00");
+  assert.equal(timestamp.valid, false);
+  await assert.rejects(
+    generateRfc3161TimestampToken({ payloadHex: "00", tsaPrivateKey: "00", tsaPublicKeyHex: "00" }),
+    /External timestamp and ledger anchoring are unavailable/,
+  );
+  await assert.rejects(
+    createCrossLedgerBatch({
+      epoch: 120,
+      receiptIds: receipts,
+      tsaSigner: { privateKey: "00", publicKeyHex: "00" },
+      pqcSigner: { privateKeyHex: "00", publicKeyHex: "00" },
+    }),
+    /External timestamp and ledger anchoring are unavailable/,
+  );
 });
 
 // ─── Phase 25: Autonomous Multi-Agent Capability Delegation Chains ────────────
@@ -4677,85 +4397,6 @@ test("[phase-27-interactive-fraud-proof] Bisection dispute game and atomic slash
   assert.equal(settlement.slashedConsortiumId, "consortium-tokyo");
   assert.equal(settlement.rewardRecipientConsortiumId, "consortium-london");
   assert.ok(settlement.dualAttestation.pqcSignatureHex.length > 0);
-});
-
-// ─── Phase 28: Post-Quantum Blinded Multi-Party Threshold Signature Scheme ────
-
-import {
-  generateThresholdKeyShares,
-  createPartialThresholdSignature,
-  aggregateThresholdSignatures,
-  verifyThresholdSignature,
-} from "./agent-passport/pqc-threshold-frost";
-
-test("[phase-28-threshold-frost] 3-of-5 threshold key generation, partial signing, and joint verification", async () => {
-  const pqcAttestor = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
-
-  // 1. Generate 3-of-5 threshold shares
-  const { config, shares } = generateThresholdKeyShares({
-    groupId: "consortium-senate-threshold-group-1",
-    threshold: 3,
-    totalParticipants: 5,
-  });
-
-  assert.equal(config.threshold, 3);
-  assert.equal(shares.length, 5);
-  assert.equal(config.participantPublicKeys.length, 5);
-
-  const payload = "CROSS_CONSORTIUM_EMERGENCY_INTERVENTION_DIRECTIVE_2026";
-
-  // 2. Create partial signatures from 3 distinct nodes (nodes 1, 3, and 5)
-  const sig1 = createPartialThresholdSignature({ share: shares[0]!, payload });
-  const sig3 = createPartialThresholdSignature({ share: shares[2]!, payload });
-  const sig5 = createPartialThresholdSignature({ share: shares[4]!, payload });
-
-  assert.equal(sig1.shareIndex, 1);
-  assert.equal(sig3.shareIndex, 3);
-  assert.equal(sig5.shareIndex, 5);
-
-  // 3. Aggregate 3 partial signatures into joint threshold signature
-  const aggregated = await aggregateThresholdSignatures({
-    config,
-    payload,
-    partialSignatures: [sig1, sig3, sig5],
-    pqcAttestationSigner: {
-      privateKeyHex: pqcAttestor.privateKeyHex,
-      publicKeyHex: pqcAttestor.publicKeyHex,
-    },
-  });
-
-  assert.equal(aggregated.participatingIndices.length, 3);
-  assert.deepEqual(aggregated.participatingIndices, [1, 3, 5]);
-  assert.ok(aggregated.thresholdSignatureHex.length > 0);
-  assert.equal(aggregated.pqcAttestation?.algorithm, "ML-DSA-65");
-
-  // 4. Verify joint threshold signature
-  const verification = await verifyThresholdSignature({
-    config,
-    payload,
-    signature: aggregated,
-  });
-  assert.equal(verification.valid, true);
-
-  // 5. Mismatched payload fails verification
-  const invalidPayloadVerification = await verifyThresholdSignature({
-    config,
-    payload: "TAMPERED_PAYLOAD_STRING",
-    signature: aggregated,
-  });
-  assert.equal(invalidPayloadVerification.valid, false);
-
-  // 6. Insufficient partial signatures (< 3) rejected at aggregation
-  await assert.rejects(
-    async () => {
-      await aggregateThresholdSignatures({
-        config,
-        payload,
-        partialSignatures: [sig1, sig3], // Only 2 of 3
-      });
-    },
-    /Insufficient signatures/
-  );
 });
 
 // ─── THE ONE DECISION REQUIRING REVISIT: Dispute Turn Timeout Clock ───────────
@@ -5820,134 +5461,6 @@ test("[phase-37-spend-governor] simulateGovernorConvergence proves Lyapunov traj
   for (const state of initialStates) {
     assert.ok(state.currentCapUsd >= governorParams.absoluteFloorUsd!);
   }
-});
-
-// ─── Phase 38: Multi-Party Computation Key Ceremony ──────────────────────────
-
-import {
-  runKeyGenerationCeremony,
-  verifyCeremonyTranscript,
-  InMemoryShareTransport,
-  type ShareTransport,
-  type CeremonyParticipant,
-} from "./agent-passport/mpc-key-ceremony";
-
-test("[phase-38-mpc-key-ceremony] Feldman VSS DKG ceremony completes with verified key shares and dual notary attestation", async () => {
-  const notaryKey = await generateKeyPair("notary-authority-mpc");
-  const pqcNotary = await generateMLDSAKeyPair({ algorithm: "ML-DSA-65" });
-
-  const participants: CeremonyParticipant[] = [
-    { participantId: "node-1", index: 1, publicKeyHex: "aa01" },
-    { participantId: "node-2", index: 2, publicKeyHex: "bb02" },
-    { participantId: "node-3", index: 3, publicKeyHex: "cc03" },
-    { participantId: "node-4", index: 4, publicKeyHex: "dd04" },
-  ];
-
-  const { transcript, keyShares } = await runKeyGenerationCeremony({
-    ceremonyId: "ceremony-genesis-2026",
-    threshold: 3,
-    participants,
-    notarySigner: {
-      privateKey: notaryKey.privateKey,
-      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
-    },
-    pqcSigner: {
-      privateKeyHex: pqcNotary.privateKeyHex,
-      publicKeyHex: pqcNotary.publicKeyHex,
-    },
-  });
-
-  // Verify transcript invariants
-  assert.equal(transcript.ceremonyId, "ceremony-genesis-2026");
-  assert.equal(transcript.threshold, 3);
-  assert.equal(transcript.totalParticipants, 4);
-  assert.equal(Object.keys(transcript.commitmentVectors).length, 4);
-  assert.equal(transcript.aggregatedPublicKeyHex.length, 64);
-
-  // Each participant receives 3 Feldman commitments per polynomial (degree t-1 = 2)
-  for (const pid of ["node-1", "node-2", "node-3", "node-4"]) {
-    assert.equal(transcript.commitmentVectors[pid]?.length, 3);
-  }
-
-  // Verify key shares
-  assert.equal(keyShares.length, 4);
-  for (const share of keyShares) {
-    assert.equal(share.ceremonyId, "ceremony-genesis-2026");
-    assert.equal(share.feldmanVerified, true);
-    assert.ok(share.keyShareHex.length > 0);
-  }
-
-  // Verify dual-notary attestation on transcript
-  const verification = await verifyCeremonyTranscript(transcript);
-  assert.equal(verification.valid, true);
-
-  // Negative test: invalid threshold
-  await assert.rejects(
-    async () => {
-      await runKeyGenerationCeremony({
-        ceremonyId: "ceremony-invalid",
-        threshold: 5, // exceeds n=4
-        participants,
-        notarySigner: {
-          privateKey: notaryKey.privateKey,
-          publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
-        },
-      });
-    },
-    /Invalid threshold 5 for 4 participants/
-  );
-});
-
-test("[revisit-decision-p2p-transport] Pluggable ShareTransport seam supports custom authenticated transport without ceremony changes", async () => {
-  const notaryKey = await generateKeyPair("notary-authority-p2p");
-
-  // Custom authenticated transport wrapper testing the interface seam
-  class AuthenticatedP2PShareTransport implements ShareTransport {
-    public broadcastCount = 0;
-    public routedShareCount = 0;
-    private inner = new InMemoryShareTransport();
-
-    broadcastCommitments(fromId: string, commitments: string[]): void {
-      this.broadcastCount++;
-      this.inner.broadcastCommitments(fromId, commitments);
-    }
-
-    sendShare(fromId: string, toId: string, shareHex: string): void {
-      this.routedShareCount++;
-      this.inner.sendShare(fromId, toId, shareHex);
-    }
-
-    getCommitments(fromId: string): string[] | undefined {
-      return this.inner.getCommitments(fromId);
-    }
-
-    getShare(fromId: string, toId: string): string | undefined {
-      return this.inner.getShare(fromId, toId);
-    }
-  }
-
-  const customTransport = new AuthenticatedP2PShareTransport();
-  const participants: CeremonyParticipant[] = [
-    { participantId: "did:skillos:alpha", index: 1, publicKeyHex: "11" },
-    { participantId: "did:skillos:beta", index: 2, publicKeyHex: "22" },
-    { participantId: "did:skillos:gamma", index: 3, publicKeyHex: "33" },
-  ];
-
-  const { transcript, keyShares } = await runKeyGenerationCeremony({
-    ceremonyId: "ceremony-p2p-seam-test",
-    threshold: 2,
-    participants,
-    transport: customTransport,
-    notarySigner: {
-      privateKey: notaryKey.privateKey,
-      publicKeyHex: Buffer.from(notaryKey.publicKey).toString("hex"),
-    },
-  });
-
-  assert.equal(customTransport.broadcastCount, 3); // 3 participants broadcast
-  assert.equal(customTransport.routedShareCount, 6); // 3 * (3-1) = 6 point-to-point shares
-  assert.equal(keyShares.every((s) => s.feldmanVerified), true);
-  assert.equal(transcript.aggregatedPublicKeyHex.length, 64);
 });
 
 // ─── Phase 39: Autonomous Agent Capability Marketplace ────────────────────────

@@ -7,8 +7,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Support & Help Center — SkillOS Labs Inc",
-  description:
-    "Direct engineering support, skill authoring assistance, MCP configuration, and enterprise SLA inquiries.",
+  description: "Help with SkillOS integrations, skill authoring, MCP configuration, and current enterprise service availability.",
 };
 
 export default async function SupportPage() {

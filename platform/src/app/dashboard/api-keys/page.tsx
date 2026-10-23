@@ -4,16 +4,13 @@ import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Database, Key, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { API_KEY_LIMITS } from "@/lib/plan-registry";
 
 export const dynamic = "force-dynamic";
 import { CreateKeyForm } from "./CreateKeyForm";
 import { RevokeKeyButton } from "./RevokeKeyButton";
 
 export const metadata: Metadata = { title: "API Keys — Dashboard — SkillOS Labs Inc" };
-
-const MAX_KEYS: Record<string, number> = {
-  free: 1, pro: 5, team: 25, enterprise: 999,
-};
 
 function formatAgo(date: Date): string {
   const diff = Date.now() - date.getTime();
@@ -29,7 +26,9 @@ export default async function ApiKeysPage() {
   if (!session) redirect("/login?from=/dashboard/api-keys");
 
   const plan = session.user.plan ?? "free";
-  const maxForPlan = MAX_KEYS[plan] ?? 1;
+  const maxForPlan = session.user.founderAccess === true
+    ? API_KEY_LIMITS.enterprise
+    : API_KEY_LIMITS[plan as keyof typeof API_KEY_LIMITS] ?? API_KEY_LIMITS.free;
 
   const apiKeys = await loadApiKeys(session.user.id);
   const canCreate = apiKeys !== null && apiKeys.length < maxForPlan;
@@ -47,7 +46,7 @@ export default async function ApiKeysPage() {
           <div>
             <h1 style={{ fontSize: "var(--text-2xl)", marginBottom: "var(--space-2)" }}>API Keys</h1>
             <p style={{ margin: 0, fontSize: "var(--text-sm)" }}>
-              {apiKeys === null ? "Key inventory is temporarily unavailable." : `${apiKeys.length} of ${maxForPlan === 999 ? "unlimited" : maxForPlan} keys used · `}
+              {apiKeys === null ? "Key inventory is temporarily unavailable." : `${apiKeys.length} of ${maxForPlan.toLocaleString()} active keys used · `}
               <strong style={{ color: "var(--accent)", textTransform: "capitalize" }}>{plan}</strong> plan
             </p>
           </div>

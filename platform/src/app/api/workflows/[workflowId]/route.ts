@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { revokeWorkflowApproval } from "@/lib/workflow-approval";
+import { cancelWorkflowRunsBeforePause } from "@/lib/workflow-lifecycle";
+import { verifyGitHubRepositoryAccess } from "@/lib/github-repository-access";
+import { normalizeGitHubRepositoryFullName } from "@/lib/github-workflow-event";
 
 const UpdateWorkflowSchema = z.object({
   name: z.string().trim().min(3).max(96).optional(),
@@ -19,6 +23,7 @@ const UpdateWorkflowSchema = z.object({
   skillName: z.string().trim().min(2).max(128).optional(),
   outcome: z.string().trim().min(3).max(500).optional(),
   requiresApproval: z.boolean().optional(),
+  githubRepository: z.string().trim().max(200).optional(),
 });
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
@@ -81,52 +86,116 @@ export async function PATCH(
   const data = parsed.data;
 
   try {
-    // Merge definition if skillName or outcome provided — fetch first to read existing JSON
+    // Merge executable workflow fields against the last read revision.
     const existing = await prisma.workflow.findFirst({
       where: { id: workflowId, userId: session.user.id },
-      select: { id: true, definition: true },
+      select: { id: true, definition: true, triggerType: true, githubRepository: true, requiresApproval: true, status: true },
     });
 
     if (!existing) {
       return errorResponse(404, "Workflow not found", "NOT_FOUND");
     }
 
-    // Merge definition if skillName or outcome provided
+    const nextTriggerType = data.triggerType ?? existing.triggerType;
+    const isGitHubTrigger = nextTriggerType === "github_issue" || nextTriggerType === "pull_request";
+    let githubRepository: string | null = null;
+    if (isGitHubTrigger) {
+      githubRepository = normalizeGitHubRepositoryFullName(data.githubRepository ?? existing.githubRepository);
+      if (!githubRepository) {
+        return errorResponse(400, "GitHub issue and pull request workflows require a repository in owner/repo format.", "GITHUB_REPOSITORY_REQUIRED");
+      }
+      if (githubRepository !== existing.githubRepository || nextTriggerType !== existing.triggerType) {
+        const access = await verifyGitHubRepositoryAccess(session.user.id, githubRepository);
+        if (access.state === "credential_missing") {
+          return errorResponse(409, "Connect and test your GitHub account before binding this workflow.", "GITHUB_CONNECTOR_REQUIRED");
+        }
+        if (access.state === "denied") {
+          return errorResponse(403, "The connected GitHub account cannot read that repository.", "GITHUB_REPOSITORY_ACCESS_DENIED");
+        }
+        if (access.state === "provider_unavailable") {
+          return errorResponse(503, "GitHub repository access could not be verified. Retry after GitHub or connector storage recovers.", "GITHUB_VERIFICATION_UNAVAILABLE");
+        }
+      }
+    } else if (data.githubRepository !== undefined) {
+      return errorResponse(400, "githubRepository is only valid for GitHub issue and pull request triggers.", "GITHUB_REPOSITORY_NOT_APPLICABLE");
+    }
+
+    // Merge definition if skillName, outcome, or triggerType provided.
     let definition = existing.definition;
-    if (data.skillName || data.outcome || data.triggerType) {
+    const hasExecutionEdit = data.skillName !== undefined || data.outcome !== undefined || data.triggerType !== undefined;
+    if (hasExecutionEdit) {
       try {
-        const parsedDef = JSON.parse(existing.definition);
-        if (data.skillName) parsedDef.skills = [data.skillName];
-        if (data.outcome) parsedDef.outcome = data.outcome;
-        if (data.triggerType) parsedDef.trigger = data.triggerType;
+        const parsedDef: Record<string, unknown> = JSON.parse(existing.definition);
+        if (data.skillName !== undefined) {
+          const priorSkills = Array.isArray(parsedDef.skills)
+            ? parsedDef.skills.filter((skill): skill is string => typeof skill === "string")
+            : Array.isArray(parsedDef.steps)
+              ? parsedDef.steps.filter((skill): skill is string => typeof skill === "string")
+              : [];
+          const nextSkills = [data.skillName, ...priorSkills.filter((skill) => skill !== data.skillName)];
+          parsedDef.skills = nextSkills;
+          parsedDef.skillName = data.skillName;
+          if (Array.isArray(parsedDef.steps)) parsedDef.steps = nextSkills;
+        }
+        if (data.outcome !== undefined) parsedDef.outcome = data.outcome;
+        if (data.triggerType !== undefined) parsedDef.trigger = data.triggerType;
         definition = JSON.stringify(parsedDef);
       } catch {
-        // preserve existing if parse fails
+        return errorResponse(409, "Workflow definition is invalid JSON and cannot be edited. Repair it before changing execution settings.", "INVALID_WORKFLOW_DEFINITION");
       }
     }
-
-    // Atomic ownership-enforced update: WHERE includes userId so a concurrent
-    // request from a different user cannot mutate this record even after our
-    // findFirst check above.
-    const updated = await prisma.workflow.updateMany({
-      where: { id: workflowId, userId: session.user.id },
-      data: {
-        ...(data.name ? { name: data.name } : {}),
-        ...(data.description !== undefined ? { description: data.description } : {}),
-        ...(data.status ? { status: data.status } : {}),
-        ...(data.triggerType ? { triggerType: data.triggerType } : {}),
-        ...(data.requiresApproval !== undefined ? { requiresApproval: data.requiresApproval } : {}),
-        definition,
-      },
-    });
-
-    if (updated.count === 0) {
-      return errorResponse(404, "Workflow not found or access denied", "NOT_FOUND");
+    const executionChanged = definition !== existing.definition ||
+      (data.triggerType !== undefined && data.triggerType !== existing.triggerType) ||
+      (data.requiresApproval !== undefined && data.requiresApproval !== existing.requiresApproval) ||
+      githubRepository !== existing.githubRepository;
+    if (executionChanged) {
+      definition = revokeWorkflowApproval(definition);
     }
 
-    // Re-fetch to return full updated record
-    const refreshed = await prisma.workflow.findUnique({ where: { id: workflowId } });
-    return NextResponse.json({ workflow: refreshed });
+    const nextStatus = data.status ?? existing.status;
+    const shouldCancelPendingRuns = executionChanged || nextStatus !== "ready";
+    const result = await prisma.$transaction(async (transaction) => {
+      // Compare every executable/state field read above so concurrent edits do
+      // not silently keep an approval that belongs to a prior revision.
+      const updated = await transaction.workflow.updateMany({
+        where: {
+          id: workflowId,
+          userId: session.user.id,
+          definition: existing.definition,
+          triggerType: existing.triggerType,
+          githubRepository: existing.githubRepository,
+          requiresApproval: existing.requiresApproval,
+          status: existing.status,
+        },
+        data: {
+          ...(data.name ? { name: data.name } : {}),
+          ...(data.description !== undefined ? { description: data.description } : {}),
+          ...(data.status ? { status: data.status } : {}),
+          ...(data.triggerType ? { triggerType: data.triggerType } : {}),
+          githubRepository,
+          ...(data.requiresApproval !== undefined ? { requiresApproval: data.requiresApproval } : {}),
+          definition,
+        },
+      });
+
+      if (updated.count !== 1) return null;
+      const cancellation = shouldCancelPendingRuns
+        ? await cancelWorkflowRunsBeforePause(
+          transaction,
+          workflowId,
+          executionChanged
+            ? "Workflow definition changed; this run was cancelled and must be reviewed again."
+            : `Workflow status changed to ${nextStatus}; this run was cancelled.`,
+        )
+        : null;
+      const refreshed = await transaction.workflow.findUnique({ where: { id: workflowId } });
+      return refreshed ? { workflow: refreshed, cancellation } : null;
+    });
+
+    if (!result) {
+      return errorResponse(409, "Workflow changed while this update was being prepared. Refresh and try again.", "WORKFLOW_CHANGED");
+    }
+    return NextResponse.json({ workflow: result.workflow, cancelledRuns: result.cancellation?.cancelledCount ?? 0, finalizingRuns: result.cancellation?.alreadyFinalizingCount ?? 0 });
   } catch (error) {
     console.error("[workflows] Error updating workflow:", error);
     return errorResponse(500, "Failed to update workflow", "SERVER_ERROR");

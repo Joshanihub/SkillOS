@@ -1,14 +1,14 @@
 {
   "_meta": {
-    "generated_at": "2026-10-06T06:55:10.062Z",
+    "generated_at": "2026-10-22T14:52:15.435Z",
     "generator": "scripts/generate-sds-golden.mjs",
     "sds_version": "1.0",
     "registry_root": "registry/",
     "note": "Phase 0 golden baseline. validateSDS output and message strings must be byte-identical to this file after Phase 1."
   },
   "summary": {
-    "total_skills": 53,
-    "valid": 53,
+    "total_skills": 54,
+    "valid": 54,
     "invalid": 0,
     "with_warnings": 0
   },
@@ -27,6 +27,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -103,6 +108,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -179,6 +189,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -255,6 +270,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2 — Professional Identity",
@@ -331,6 +351,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -407,6 +432,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2 — Professional Identity",
@@ -483,6 +513,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -559,6 +594,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -635,6 +675,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2 — Professional Identity",
@@ -711,6 +756,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -787,6 +837,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2 — Professional Identity",
@@ -863,6 +918,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2 — Professional Identity",
@@ -939,6 +999,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2 — Professional Identity",
@@ -1015,6 +1080,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1091,6 +1161,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1167,6 +1242,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1243,6 +1323,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1319,6 +1404,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1395,6 +1485,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1471,6 +1566,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1547,6 +1647,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1623,6 +1728,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1699,6 +1809,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1775,6 +1890,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1851,6 +1971,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -1927,6 +2052,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2003,6 +2133,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2079,6 +2214,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2155,6 +2295,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2 — Professional Identity",
@@ -2231,6 +2376,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2 — Professional Identity",
@@ -2294,6 +2444,87 @@
       }
     },
     {
+      "skill_name": "model_intelligence",
+      "display_name": "Model Intelligence Specialist",
+      "file": "tier-1/model-intelligence-v1.0.0.md",
+      "tier": "tier-1",
+      "version": "1.0.0",
+      "status": "stable",
+      "validation": {
+        "valid": true,
+        "skill_name": "model_intelligence",
+        "missing_components": [],
+        "warnings": []
+      },
+      "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
+        "identity": {
+          "detected": true,
+          "matched_heading": "## Component 2: Professional Identity",
+          "match_branch": "number_anchor"
+        },
+        "knowledge_taxonomy": {
+          "detected": true,
+          "matched_heading": "## Component 3: Knowledge Taxonomy",
+          "match_branch": "number_anchor"
+        },
+        "capability_boundaries": {
+          "detected": true,
+          "matched_heading": "## Component 4: Capability Boundaries",
+          "match_branch": "number_anchor"
+        },
+        "decision_engine": {
+          "detected": true,
+          "matched_heading": "## Component 5: Decision Engine",
+          "match_branch": "number_anchor"
+        },
+        "constraint_matrix": {
+          "detected": true,
+          "matched_heading": "## Component 6: Constraint Matrix",
+          "match_branch": "number_anchor"
+        },
+        "failure_mode_library": {
+          "detected": true,
+          "matched_heading": "## Component 7: Failure Mode Library",
+          "match_branch": "number_anchor"
+        },
+        "quality_gates": {
+          "detected": true,
+          "matched_heading": "## Component 8: Quality Gates",
+          "match_branch": "number_anchor"
+        },
+        "output_templates": {
+          "detected": true,
+          "matched_heading": "## Component 9: Output Templates",
+          "match_branch": "number_anchor"
+        },
+        "ethical_constraints": {
+          "detected": true,
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
+          "match_branch": "number_anchor"
+        },
+        "safety_layer": {
+          "detected": true,
+          "matched_heading": "## Component 11: Safety Layer",
+          "match_branch": "number_anchor"
+        },
+        "collaboration_contract": {
+          "detected": true,
+          "matched_heading": "## Component 12: Collaboration Contract",
+          "match_branch": "number_anchor"
+        },
+        "validation_record": {
+          "detected": true,
+          "matched_heading": "## Component 13: Validation Record",
+          "match_branch": "number_anchor"
+        }
+      }
+    },
+    {
       "skill_name": "real_estate_specialist",
       "display_name": "Real Estate & Property Systems Specialist",
       "file": "tier-1/real-estate-specialist-v1.0.0.md",
@@ -2307,6 +2538,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2383,6 +2619,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2459,6 +2700,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2535,6 +2781,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2611,6 +2862,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2687,6 +2943,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2763,6 +3024,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2839,6 +3105,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2915,6 +3186,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -2991,6 +3267,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3067,6 +3348,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2 — Professional Identity",
@@ -3143,6 +3429,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3219,6 +3510,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3295,6 +3591,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3371,6 +3672,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3447,6 +3753,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3523,6 +3834,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3599,6 +3915,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3675,6 +3996,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3751,6 +4077,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3827,6 +4158,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3903,6 +4239,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",
@@ -3979,6 +4320,11 @@
         "warnings": []
       },
       "components": {
+        "metadata": {
+          "detected": true,
+          "matched_heading": null,
+          "match_branch": "frontmatter_fields"
+        },
         "identity": {
           "detected": true,
           "matched_heading": "## Component 2: Professional Identity",

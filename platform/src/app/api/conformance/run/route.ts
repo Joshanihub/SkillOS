@@ -1,51 +1,76 @@
 /**
  * POST /api/conformance/run
  *
- * Public Conformance Evaluation Endpoint (Phase D - Item 3)
- *
- * Runs the automated conformance verification suite on any declared tool or adapter.
- * Produces an empirical ConformanceEvaluationResult with cryptographic digest.
+ * Accepts conformance declarations for review. It cannot execute arbitrary
+ * submitted tools, so all behavioral checks remain UNVERIFIED.
  */
 
-import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
-import { evaluateToolConformance } from '@/lib/conformance-runner';
+import { randomUUID } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { evaluateToolConformance } from "@/lib/conformance-runner";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
+
+const MAX_DECLARATION_BODY_BYTES = 8_192;
 
 const RunConformanceSchema = z.object({
-  toolName: z.string().min(1).max(100),
-  authRequirement: z.enum(['api_key', 'session', 'passport', 'none', 'unknown']).optional().default('api_key'),
-  sideEffectClass: z.enum(['read', 'mutate', 'execute', 'financial', 'undeclared']).optional().default('read'),
-  hasEvidence: z.boolean().optional().default(false),
-  handlesUnavailable: z.boolean().optional().default(true),
-  recordsPolicy: z.boolean().optional().default(false),
-});
+  toolName: z.string().trim().min(1).max(100),
+  authRequirement: z.enum(["api_key", "session", "passport", "none", "unknown"]).optional(),
+  sideEffectClass: z.enum(["read", "mutate", "execute", "financial", "undeclared"]).optional(),
+  hasEvidence: z.boolean().optional(),
+  handlesUnavailable: z.boolean().optional(),
+  recordsPolicy: z.boolean().optional(),
+}).strict();
 
-export async function POST(req: NextRequest) {
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const requestId = randomUUID();
+  const declaredLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_DECLARATION_BODY_BYTES) {
+    return NextResponse.json(
+      { error: "Declaration payload is too large.", requestId },
+      { status: 413, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  let json: unknown;
   try {
-    const json = await req.json();
-    const parsed = RunConformanceSchema.safeParse(json);
-
-    if (!parsed.success) {
+    const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_DECLARATION_BODY_BYTES) {
       return NextResponse.json(
-        { error: 'Invalid conformance test payload', details: parsed.error.issues },
-        { status: 400 }
+        { error: "Declaration payload is too large.", requestId },
+        { status: 413, headers: { "Cache-Control": "no-store" } },
       );
     }
+    json = JSON.parse(rawBody);
+  } catch {
+    return NextResponse.json(
+      { error: "Request body must be valid JSON.", requestId },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
-    const verdict = await evaluateToolConformance({
-      name: parsed.data.toolName,
-      authRequirement: parsed.data.authRequirement,
-      sideEffectClass: parsed.data.sideEffectClass,
-      hasEvidence: parsed.data.hasEvidence,
-      handlesUnavailable: parsed.data.handlesUnavailable,
-      recordsPolicy: parsed.data.recordsPolicy,
+  const parsed = RunConformanceSchema.safeParse(json);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid conformance declaration.", details: parsed.error.issues, requestId },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  try {
+    const { toolName, ...declarations } = parsed.data;
+    const receipt = await evaluateToolConformance({ name: toolName, ...declarations });
+    return NextResponse.json(receipt, {
+      status: 200,
+      headers: { "Cache-Control": "no-store", "X-Request-Id": requestId },
     });
-
-    return NextResponse.json(verdict, { status: 200 });
   } catch (error) {
-    console.error('[conformance/run] Evaluation error:', error);
-    return NextResponse.json({ error: 'Failed to run conformance evaluation' }, { status: 500 });
+    const errorType = error instanceof Error ? error.name : "unknown";
+    console.error(`[conformance/run] requestId=${requestId} stage=declaration_receipt errorType=${errorType}`);
+    return NextResponse.json(
+      { error: "Conformance declaration could not be recorded.", requestId },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    );
   }
 }

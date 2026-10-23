@@ -34,7 +34,7 @@ const TEMPLATES: Record<string, { name: string; icon: typeof Sparkle; descriptio
     description: "Production App Router, Prisma ORM, strict Zod schemas, and clean error handling.",
     content: `# SkillOS Labs Inc Global Workspace Rules
 # File: SkillOS Labs Inc.rules.yaml (or .SkillOS Labs Incrules)
-# These constraints are automatically injected into every activate_skill execution.
+# Saving these rules enables automatic injection into subsequent skill activations.
 
 version: "1.0"
 workspace:
@@ -218,12 +218,13 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
     });
   }
 
-  function handleCopy(textToCopy: string, label: string) {
-    navigator.clipboard.writeText(textToCopy);
-    setNotification({
-      type: "success",
-      message: `Copied ${label} to clipboard!`,
-    });
+  async function handleCopy(textToCopy: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setNotification({ type: "success", message: `Copied ${label} to clipboard.` });
+    } catch {
+      setNotification({ type: "error", message: "Clipboard access was denied. Select and copy the text manually." });
+    }
   }
 
   function handleDownload(filename: string) {
@@ -258,8 +259,7 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
               </span>
             </div>
             <p className={styles.subtitle}>
-              Global constraints, team standards, and operational guidelines.
-              Automatically injected into every <code>activate_skill</code> call by the MCP runtime.
+              Global constraints and operational guidelines. Saved account rules are fetched on each authenticated runtime activation. The preview shows the prompt section shape; it does not run a model.
             </p>
           </div>
         </div>
@@ -271,9 +271,8 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
       {/* Runtime Injection Explainer Banner */}
       <div className={styles.runtimeBanner}>
         <div className={styles.runtimeBannerText}>
-          <strong>How it works:</strong> When you execute a skill, the SkillOS Labs Inc MCP runtime searches for{" "}
-          <code>SkillOS Labs Inc.rules.yaml</code> or <code>.SkillOS Labs Incrules</code> in your project root and injects it as Section 14
-          into the model system prompt. Save your rules here to maintain your team standard or download the file into your local workspace.
+          <strong>Runtime behavior:</strong> With a platform API key, the runtime fetches saved account rules. It also searches the current project and parent directories for{" "}
+          <code>SkillOS Labs Inc.rules.yaml</code> or <code>.SkillOS Labs Incrules</code> and appends that local file. If saved account rules cannot be loaded, activation fails before quota is consumed.
         </div>
       </div>
 
@@ -372,22 +371,22 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
           <div className={styles.panelHeader}>
             <div className={styles.panelTitle}>
               <Eye size={16} weight="bold" />
-              <span>MCP Runtime Injection Preview</span>
+              <span>Local Rules Section Preview</span>
             </div>
             <div className={styles.panelActions}>
               <button
                 type="button"
                 className="btn btn--ghost btn--sm"
-                onClick={() => handleCopy(simulatedInjection, "runtime prompt injection")}
-                title="Copy full injected prompt section"
+                onClick={() => handleCopy(simulatedInjection, "runtime prompt preview")}
+                title="Copy prompt preview"
               >
                 <Copy size={16} />
-                <span>Copy Injection</span>
+                <span>Copy Preview</span>
               </button>
             </div>
           </div>
           <div className={styles.previewBody}>
-            <div className={styles.previewSectionHeader}>## 14. Project Rules & Constraints (Injected Prompt)</div>
+            <div className={styles.previewSectionHeader}>## 14. Project Rules & Constraints (Preview Only)</div>
             <div style={{ marginBottom: "var(--space-3)", color: "var(--text-secondary)" }}>
               You must strictly adhere to the following project-specific rules, structures, and guidelines in addition to the standard SDS definition:
             </div>
@@ -397,10 +396,10 @@ export function RulesEditor({ initialRules }: { initialRules: InitialRulesData }
           </div>
           <div className={styles.statusBar}>
             <div className={styles.statusStats}>
-              <span>Target: MCP activate_skill</span>
+              <span>Target shape: local activation prompt section</span>
             </div>
             <div>
-              <span>Auto-loaded from workspace</span>
+              <span>Applied when saved to the account or present in the local project</span>
             </div>
           </div>
         </div>

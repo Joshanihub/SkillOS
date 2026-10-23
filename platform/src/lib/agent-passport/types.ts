@@ -302,6 +302,12 @@ export interface AuthorizationResponse {
   /** Unique decision ID (for evidence linking) */
   decisionId: string;
 
+  /** Passport JTI whose claims were evaluated, when the token decoded successfully. */
+  passportJti?: string;
+
+  /** True only when the policy decision row was committed successfully. */
+  decisionRecorded?: boolean;
+
   /** Reason for decision */
   reason: string;
 
@@ -346,9 +352,9 @@ export interface ExecutionGrant {
 }
 
 /**
- * Evidence receipt for executed action
- * 
- * Append-only, immutable audit record linking authorization to execution
+ * Evidence receipt for an action recorded by a SkillOS execution path.
+ * The Ed25519 signature protects the listed fields from modification relative
+ * to the signing key; it does not independently prove the action occurred.
  */
 export interface EvidenceReceipt {
   /** Database primary key */
@@ -422,6 +428,15 @@ export interface EvidenceReceipt {
 
   /** Receipt signature (Ed25519) */
   signature: string;
+
+  /** Public identifier of the key used to sign the canonical receipt fields */
+  signingKeyId: string;
+
+  /** How the outcome entered the system; this is part of the signed payload. */
+  recordSource: "LEGACY_UNCLASSIFIED" | "SERVER_SIDE_ADAPTER_ASSERTION" | "AUTHENTICATED_USER_ASSERTION";
+
+  /** Account that submitted an authenticated user assertion, when applicable. */
+  recordedByUserId?: string;
 
   /** Receipt creation timestamp */
   createdAt: string;

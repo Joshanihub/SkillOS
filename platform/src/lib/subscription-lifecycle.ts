@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { effectivePaystackAccessPlan } from "@/lib/paystack-access";
 
 type SubscriptionSnapshot = {
   id: string;
@@ -55,19 +56,10 @@ export async function expireOneOffPaystackPeriodIfNeeded(
   return expiration.count === 1;
 }
 
-/** Returns the plan that may be used for this request after expiry handling. */
+/** Returns the plan this request may use after Paystack paid-period checks. */
 export function effectivePlanAfterOneOffPaystackExpiry(
-  subscription: Pick<SubscriptionSnapshot, "plan" | "paymentProvider" | "paymentSubscriptionId" | "currentPeriodEnd"> | null,
+  subscription: Pick<SubscriptionSnapshot, "plan" | "paymentProvider" | "paymentSubscriptionId" | "currentPeriodEnd"> & { status?: string } | null,
   now: Date = new Date(),
 ): string {
-  if (
-    subscription?.paymentProvider === "paystack" &&
-    subscription.plan !== "free" &&
-    subscription.currentPeriodEnd &&
-    subscription.currentPeriodEnd <= now &&
-    !subscription.paymentSubscriptionId?.startsWith("SUB_")
-  ) {
-    return "free";
-  }
-  return subscription?.plan ?? "free";
+  return effectivePaystackAccessPlan(subscription, now);
 }

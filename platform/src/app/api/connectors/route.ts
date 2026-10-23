@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
+import { resolveUserApiCaller } from "@/lib/user-api-auth";
 import { withCircuitBreaker } from "@/lib/db-circuit-breaker";
 import { createErrorResponse, classifyError, logServerError } from "@/lib/api-response";
 
@@ -19,8 +19,11 @@ export async function GET(req: NextRequest) {
   const category = searchParams.get("category");
   const region = searchParams.get("region");
 
-  const session = await auth().catch(() => null);
-  const userId = session?.user?.id;
+  const authorization = await resolveUserApiCaller(req, { allowAnonymous: true });
+  if (!authorization.ok) {
+    return NextResponse.json({ error: authorization.error, code: authorization.code }, { status: authorization.status, headers: { "Cache-Control": "private, no-store" } });
+  }
+  const userId = authorization.caller?.userId;
 
   try {
     const whereClause: Record<string, unknown> = {
@@ -59,7 +62,7 @@ export async function GET(req: NextRequest) {
         ? withCircuitBreaker(() =>
           prisma.userConnector.findMany({
             where: { userId, revokedAt: null },
-            select: { connectorId: true, connectedAt: true, testedAt: true },
+            select: { connectorId: true, connectedAt: true, testedAt: true, verificationLevel: true },
           })
         )
         : Promise.resolve([]),
@@ -73,9 +76,11 @@ export async function GET(req: NextRequest) {
       const conn = connectionMap.get(c.id);
       return {
         ...c,
-        connected: Boolean(conn),
+        connected: conn ? true : userId ? false : null,
+        connectionStatus: conn ? "connected" : userId ? "not_connected" : "unknown",
         connectedAt: conn?.connectedAt?.toISOString() ?? null,
         testedAt: conn?.testedAt?.toISOString() ?? null,
+        verificationLevel: conn?.verificationLevel ?? null,
       };
     });
 
@@ -83,7 +88,7 @@ export async function GET(req: NextRequest) {
       status: "ok",
       count: enriched.length,
       connectors: enriched,
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const classified = classifyError(error);
     logServerError(error, {

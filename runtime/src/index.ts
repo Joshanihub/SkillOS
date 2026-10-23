@@ -2,7 +2,7 @@
 /**
  * SkillOS Labs Inc MCP Runtime — Main Entry Point
  *
- * Initializes the McpServer, registers all four tools, connects via stdio.
+ * Initializes the McpServer, registers the runtime tools, connects via stdio.
  * Uses the high-level McpServer API from @modelcontextprotocol/sdk.
  *
  * IMPORTANT: Never use console.log() in an stdio MCP server — it corrupts
@@ -16,9 +16,12 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-import { loadRegistry } from "./skill-loader.js";
+import { detectComponents, extractSDSSection, hasValidSkillMetadata, loadRegistry, resolveSkillAccessLevel } from "./skill-loader.js";
 import { validateSDS, enforceSDSCompliance } from "./sds-validator.js";
+import { fetchCloudProjectRules, formatProjectRulesSection, MAX_PROJECT_RULES_BYTES, ProjectRulesUnavailableError } from "./project-rules.js";
 import { ParsedSkill, SkillMetadata, SkillRegistry, SessionContext } from "./types.js";
+
+const RUNTIME_VERSION = "3.0.3";
 
 // ─── Resolve the registry root (2 levels up from /runtime/src/) ──────────────
 
@@ -34,11 +37,20 @@ async function findProjectRules(currDir: string): Promise<string | null> {
   ];
 
   for (const p of possiblePaths) {
+    let stat;
     try {
-      await fs.access(p);
+      stat = await fs.stat(p);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile()) continue;
+    if (stat.size > MAX_PROJECT_RULES_BYTES) {
+      throw new ProjectRulesUnavailableError(`Local project rules exceed ${MAX_PROJECT_RULES_BYTES} bytes. Reduce the file size before activating a skill.`);
+    }
+    try {
       return await fs.readFile(p, "utf-8");
     } catch {
-      // Continue searching
+      throw new ProjectRulesUnavailableError("Local project rules could not be read. No skill prompt was returned.");
     }
   }
 
@@ -54,7 +66,7 @@ async function findProjectRules(currDir: string): Promise<string | null> {
 export const server = new McpServer(
   {
     name: "skillos-runtime",
-    version: "3.0.2",
+    version: RUNTIME_VERSION,
   },
   {
     capabilities: {
@@ -98,7 +110,7 @@ export async function initRegistry(registryRoot: string): Promise<void> {
   const archivedCount = [...registry.keys()].filter(k => k.includes("@")).length;
 
   process.stderr.write(
-    `[SkillOS Labs Inc Runtime v3.0.2] Registry loaded\n` +
+    `[SkillOS Labs Inc Runtime v${RUNTIME_VERSION}] Registry loaded\n` +
     `  Active skills:   ${skillCount}\n` +
     `  Archived skills: ${archivedCount}\n` +
     `  Registry root:   ${registryRoot}\n`
@@ -112,7 +124,8 @@ const sessions = new Map<string, SessionContext>();
 // Validates an API key against the platform and checks plan entitlements.
 // Non-blocking when PLATFORM_API_URL is not set (open-source / self-hosted mode).
 
-const PLATFORM_API_URL = process.env.PLATFORM_API_URL ?? "https://founderskillos.xyz";
+// Remote entitlement checks are opt-in. An unset URL keeps the bundled runtime local.
+const PLATFORM_API_URL = process.env.PLATFORM_API_URL?.trim() || undefined;
 
 interface EntitlementResponse {
   allowed: boolean;
@@ -124,9 +137,8 @@ interface EntitlementResponse {
 }
 
 function unavailableEntitlement(accessLevel: string): EntitlementResponse {
-  // Ordinary skills remain usable in open/self-hosted mode. Paid access never
-  // bypasses verification merely because the billing service is unavailable.
-  if (accessLevel === "ordinary") return { allowed: true, reason: "entitlement_unavailable" };
+  // This helper is only used after a configured platform could not verify the
+  // request. Offline ordinary access is handled before any network request.
   return {
     allowed: false,
     reason: "entitlement_unavailable",
@@ -145,6 +157,14 @@ async function checkPlatformEntitlement(
     return {
       allowed: false,
       reason: "no_platform",
+      upgradeUrl: "https://founderskillos.xyz/pricing",
+    };
+  }
+
+  if (!apiKey) {
+    return {
+      allowed: false,
+      reason: "authentication_required",
       upgradeUrl: "https://founderskillos.xyz/pricing",
     };
   }
@@ -172,25 +192,6 @@ async function checkPlatformEntitlement(
   }
 }
 
-// ─── Activation Telemetry Post-Back ──────────────────────────────────────────
-// Fire-and-forget: notifies the platform that a skill was activated so that the
-// DB gets a real SkillActivation row for metrics. Never blocks the MCP response.
-
-function postActivationTelemetry(skillName: string, apiKey?: string): void {
-  if (!PLATFORM_API_URL || !apiKey) return;
-  fetch(`${PLATFORM_API_URL}/api/mcp/activate`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({ skillName }),
-    signal: AbortSignal.timeout(3000),
-  }).catch((err) => {
-    process.stderr.write(`[SkillOS Labs Inc] Activation telemetry failed (non-blocking): ${err}\n`);
-  });
-}
-
 // ─── Optional: Load Registry from Platform API ────────────────────────────────
 // When PLATFORM_API_URL is configured, hydrate the in-memory registry from the
 // platform's read-cache (the Skill table) instead of reading raw .md files.
@@ -216,8 +217,8 @@ async function loadRegistryFromAPI(): Promise<SkillRegistry | null> {
     const skills: Array<Record<string, any>> = await resp.json();
     const registry: SkillRegistry = new Map();
     for (const s of skills) {
-      // Reconstruct a ParsedSkill from the DB record so that all in-process
-      // validation logic (validateSDS, enforceSDSCompliance) continues to work.
+      // Parse the fetched body; never synthesize component presence.
+      if (typeof s.skillName !== "string" || typeof s.content !== "string" || s.content.length === 0) continue;
       const parsed: ParsedSkill = {
         metadata: {
           skill_name: s.skillName,
@@ -228,6 +229,7 @@ async function loadRegistryFromAPI(): Promise<SkillRegistry | null> {
           domain: s.domain,
           subdomain: s.subdomain ?? "",
           temperature_mode: "balanced" as const,
+          access_level: resolveSkillAccessLevel(s.accessLevel, Number(s.tier)),
           compatible_with: [],
           dependencies: [],
           license: s.license ?? "MIT",
@@ -242,22 +244,9 @@ async function loadRegistryFromAPI(): Promise<SkillRegistry | null> {
         raw_content: s.content,
         file_path: s.filePath,
         is_archived: false,
-        components: {
-          identity: true,
-          knowledge_taxonomy: true,
-          capability_boundaries: true,
-          decision_engine: true,
-          constraint_matrix: true,
-          failure_mode_library: true,
-          quality_gates: true,
-          output_templates: true,
-          ethical_constraints: true,
-          safety_layer: true,
-          collaboration_contract: true,
-          validation_record: true,
-        },
-        collaboration_contract_raw: "",
-        validation_record_raw: "",
+        components: detectComponents(s.content, hasValidSkillMetadata(s.content)),
+        collaboration_contract_raw: extractSDSSection(s.content, "collaboration_contract"),
+        validation_record_raw: extractSDSSection(s.content, "validation_record"),
       };
       registry.set(s.skillName, parsed);
     }
@@ -273,7 +262,9 @@ async function loadRegistryFromAPI(): Promise<SkillRegistry | null> {
 
 function formatSkillSummary(skill: ParsedSkill): string {
   const validation = validateSDS(skill);
-  const sdsStatus = validation.valid ? "✅ SDS-compliant" : `⚠️ Missing: ${validation.missing_components.join(", ")}`;
+  const sdsStatus = validation.valid
+    ? "✅ Required metadata and section headings present; content is not independently reviewed"
+    : `⚠️ Missing required sections: ${validation.missing_components.join(", ")}`;
   const warnings = validation.warnings.length > 0 ? `\n  ⚠ ${validation.warnings.join("\n  ⚠ ")}` : "";
 
   return [
@@ -289,7 +280,7 @@ function formatSkillSummary(skill: ParsedSkill): string {
 
 server.tool(
   "list_skills",
-  "List all available SkillOS Labs Inc skills in the registry. Filter by tier (0-4) or domain keyword. Shows SDS compliance status for each skill.",
+  "List locally available SkillOS Labs Inc skills. Filter by tier (0-4) or domain keyword. Shows required SDS section-heading presence, not content quality or independent review.",
   {
     tier: z.number().int().min(0).max(4).optional().describe(
       "Filter by tier (0=Foundational, 1=Domain, 2=Technology, 3=Pattern, 4=Orchestration). Omit for all tiers."
@@ -362,7 +353,7 @@ server.tool(
 
 server.tool(
   "activate_skill",
-  "Activate a SkillOS Labs Inc skill. The model will operate under that skill's full professional identity, decision engine, constraint matrix, failure mode library, and quality gates. SDS compliance is enforced — incomplete skills cannot be activated.",
+  "Activate a SkillOS Labs Inc skill. Activation checks required metadata and SDS section headings; it does not independently verify skill claims, safety, or effectiveness.",
   {
     skill_name: z.string().describe(
       "The skill_name from list_skills (e.g., 'software_architect', 'mobile_specialist')"
@@ -406,8 +397,34 @@ server.tool(
       };
     }
 
-    // ── Entitlement gate ──────────────────────────────────────────────────
-    const skillAccessLevel = (skill.metadata as any).access_level ?? "ordinary";
+    // Enforce SDS compliance — throws SDSValidationError if invalid
+    try {
+      enforceSDSCompliance(skill);
+    } catch (err) {
+      const error = err as Error;
+      return {
+        content: [{
+          type: "text",
+          text: `❌ SDS Structure Check Failed\n\n${error.message}\n\nThis skill cannot be activated until its required metadata and all 12 SDS section headings are present. This structural check does not establish content quality or safety.`,
+        }],
+        isError: true,
+      };
+    }
+
+    const validation = validateSDS(skill);
+    let localRules: string | null;
+    let accountRules;
+    try {
+      localRules = await findProjectRules(process.cwd());
+      accountRules = await fetchCloudProjectRules(api_key, PLATFORM_API_URL);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Project rules could not be loaded.";
+      return { content: [{ type: "text", text: `❌ Project rules unavailable. ${message}` }], isError: true };
+    }
+
+    // ── Entitlement gate and one-time quota consumption ───────────────────
+    // Do this after local artifact validation and before returning its content.
+    const skillAccessLevel = skill.metadata.access_level;
     const entitlement = await checkPlatformEntitlement(api_key, skill_name, skillAccessLevel);
 
     if (!entitlement.allowed) {
@@ -426,61 +443,42 @@ server.tool(
             ? `Daily rate limit reached.${resetMsg} ${upgradeMsg}`
             : reason === "no_platform"
               ? `Premium skills require a SkillOS Labs Inc platform subscription. ${upgradeMsg}`
-              : reason === "entitlement_unavailable"
-                ? `Premium access cannot be verified right now. Please retry shortly. ${upgradeMsg}`
-                : `Access denied: ${reason}.`;
+              : reason === "authentication_required"
+                ? `A SkillOS API key is required when PLATFORM_API_URL is configured. ${upgradeMsg}`
+                : reason === "entitlement_unavailable"
+                  ? `Access could not be verified. No activation was performed; retry when the platform is available. ${upgradeMsg}`
+                  : `Access denied: ${reason}.`;
 
       return {
         content: [{
           type: "text",
-          text: `🔒 **SkillOS Labs Inc Entitlement Check Failed**\n\n${reasonText}\n\nOrdinary skills are always free to use. To access premium skills, add your API key as the \`api_key\` parameter.`,
+          text: `🔒 **SkillOS Labs Inc Entitlement Check Failed**\n\n${reasonText}\n\nOffline ordinary skills remain available when PLATFORM_API_URL is unset.`,
         }],
         isError: true,
       };
     }
 
-    // Soft quota warning — show but don't block
     const quotaWarning = entitlement.warningMessage
       ? `\n\n> ⚠️ **Quota Notice:** ${entitlement.warningMessage}\n`
       : "";
-    // ─────────────────────────────────────────────────────────────────────
-
-    // Post activation telemetry to platform (fire-and-forget, non-blocking)
-    postActivationTelemetry(skill_name, api_key);
-
-    // Enforce SDS compliance — throws SDSValidationError if invalid
-    try {
-      enforceSDSCompliance(skill);
-    } catch (err) {
-      const error = err as Error;
-      return {
-        content: [{
-          type: "text",
-          text: `❌ SDS Validation Failed\n\n${error.message}\n\nThis skill cannot be activated until all 13 SDS components are present. Open a PR to complete the missing components.`,
-        }],
-        isError: true,
-      };
-    }
-
-    const validation = validateSDS(skill);
     const effectiveTemperature = temperature_override || skill.metadata.temperature_mode;
 
     const warnings = validation.warnings.length > 0
       ? `\n\n⚠️ **Warnings:**\n${validation.warnings.map(w => `- ${w}`).join("\n")}`
       : "";
 
-    // Dynamically check for local project rules
-    const rulesYaml = await findProjectRules(process.cwd());
-    const rulesSection = rulesYaml
-      ? `\n\n---\n\n## 14. Project Rules & Constraints\nYou must strictly adhere to the following project-specific rules, structures, and guidelines in addition to the standard SDS definition:\n\n\`\`\`yaml\n${rulesYaml}\n\`\`\`\n`
-      : "";
+    const ruleDocuments = [
+      ...(accountRules ? [accountRules] : []),
+      ...(localRules ? [{ content: localRules, updatedAt: null, source: "workspace" as const }] : []),
+    ];
+    const rulesSection = formatProjectRulesSection(ruleDocuments);
 
     const activationPrompt = [
       `# SkillOS Labs Inc Skill Activated: ${skill.metadata.display_name} v${skill.metadata.version}`,
       ``,
       `**Temperature Mode:** ${effectiveTemperature}`,
       `**Tier:** ${skill.metadata.tier} | **Domain:** ${skill.metadata.domain}`,
-      `**SDS Compliance:** ✅ All 13 components verified`,
+      `**SDS structure:** ✅ Required metadata and all 12 section headings are present; content and claims have not been independently reviewed.`,
       warnings,
       quotaWarning,
       ``,
@@ -533,6 +531,7 @@ server.tool(
       `## Metadata`,
       `- **Skill Name:** \`${skill.metadata.skill_name}\``,
       `- **Tier:** ${skill.metadata.tier}`,
+      `- **Access Level:** ${skill.metadata.access_level}`,
       `- **Status:** ${skill.metadata.status}`,
       `- **Domain:** ${skill.metadata.domain}`,
       `- **Subdomain:** ${skill.metadata.subdomain}`,
@@ -542,10 +541,10 @@ server.tool(
       `- **License:** ${skill.metadata.license}`,
       `- **Last Reviewed:** ${skill.metadata.last_reviewed}`,
       ``,
-      `## SDS Compliance Report`,
+      `## SDS Structure Report (metadata plus 12 required section headings)`,
       validation.valid
-        ? `✅ **All 13 components present — skill is SDS-compliant**`
-        : `❌ **${validation.missing_components.length} missing components — skill cannot be activated**`,
+        ? `✅ **Required metadata and section headings are present. Content and claims are not independently verified.**`
+        : `❌ **${validation.missing_components.length} required SDS components are missing — activation is blocked.**`,
       ...complianceLines,
       ``,
       ...(validation.warnings.length > 0
@@ -589,13 +588,13 @@ async function withStepTimeout<T>(promise: Promise<T>, ms: number, step: number)
 
 server.tool(
   "chain_skills",
-  "Execute a multi-skill workflow in sequence. Each skill in the chain receives the output of the previous one as additional context, with constraints (regional_context, compliance requirements) propagating automatically through the chain.",
+  "Validate access to a sequence of skills and assemble them into a prompt package. This tool does not invoke a model or execute workflow steps; the connected client/model must follow the returned instructions.",
   {
     workflow: z.array(z.string()).min(2).describe(
       "Ordered list of skill_names to activate in sequence (minimum 2). E.g. ['software_architect', 'backend_specialist', 'database_specialist']"
     ),
     initial_context: z.string().describe(
-      "The user's request or project description to feed into the first skill in the chain."
+      "The user's request or project description included as the initial context in the returned prompt package."
     ),
     temperature_override: z.enum(["conservative", "balanced", "creative"]).optional().describe(
       "Apply the same temperature mode to all skills in the chain."
@@ -612,7 +611,7 @@ server.tool(
   },
   { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: "Chain Skills" },
   async ({ workflow, initial_context, temperature_override, api_key, permission_scope, handoff_constraints }) => {
-    // Validate all skills exist and are SDS-compliant before starting
+    // Validate every referenced skill has required metadata and sections before starting.
     const validationErrors: string[] = [];
     const skillsInChain: ParsedSkill[] = [];
 
@@ -628,12 +627,12 @@ server.tool(
         const validation = validateSDS(skill);
         if (!validation.valid) {
           validationErrors.push(
-            `Skill '${skillName}' is not SDS-compliant: missing ${validation.missing_components.join(", ")}.`
+            `Skill '${skillName}' is missing required SDS components: ${validation.missing_components.join(", ")}.`
           );
           continue;
         }
         // Entitlement gate per skill in chain with bounded 30s timeout
-        const accessLevel = ((skill.metadata as unknown) as Record<string, string>).access_level ?? "ordinary";
+        const accessLevel = skill.metadata.access_level;
         const entitlement = await withStepTimeout(
           checkPlatformEntitlement(api_key, skillName, accessLevel),
           30000,
@@ -654,7 +653,7 @@ server.tool(
           content: [{
             type: "text",
             text: JSON.stringify({
-              error: "Chain execution timed out",
+              error: "Skill entitlement verification timed out before a prompt package was generated; no workflow steps were executed.",
               code: "CHAIN_TIMEOUT",
               step: err.step,
             }, null, 2),
@@ -670,7 +669,7 @@ server.tool(
         content: [{
           type: "text",
           text: [
-            `❌ Workflow validation failed. Fix these issues before running the chain:`,
+            `❌ Workflow prompt validation failed. Fix these issues before generating the prompt package:`,
             ...validationErrors.map(e => `  - ${e}`),
           ].join("\n"),
         }],
@@ -678,9 +677,11 @@ server.tool(
       };
     }
 
-    // Build the chained activation prompt
+    // Assemble a prompt package for a connected model; this runtime does not execute it.
     const chainOutput: string[] = [
       `# SkillOS Labs Inc Multi-Skill Workflow`,
+      ``,
+      `**Execution status:** Prompt package only. This tool did not invoke a model or execute any skill step.`,
       ``,
       `**Workflow:** ${workflow.join(" → ")}`,
       `**Total Steps:** ${skillsInChain.length}`,
@@ -707,7 +708,7 @@ server.tool(
     }
 
     chainOutput.push(
-      `## Instructions for This Workflow`,
+      `## Instructions for the Connected Model`,
       ``,
       `Execute each skill in the workflow sequence below. For each step:`,
       `1. Operate fully under that skill's identity, decision engine, and quality gates.`,
@@ -749,7 +750,7 @@ server.tool(
     }
 
     chainOutput.push(`---`);
-    chainOutput.push(`*Workflow generated by SkillOS Labs Inc Runtime v3.0 · MIT License*`);
+    chainOutput.push(`*Prompt package assembled by SkillOS Labs Inc Runtime v3.0.3 · MIT License*`);
 
     return { content: [{ type: "text", text: chainOutput.join("\n") }] };
   }
@@ -1189,20 +1190,20 @@ async function main(): Promise<void> {
   await initRegistry(REGISTRY_ROOT);
 
   process.stderr.write(
-    `[SkillOS Labs Inc Runtime v3.0.2] Starting stdio transport\n` +
+    `[SkillOS Labs Inc Runtime v${RUNTIME_VERSION}] Starting stdio transport\n` +
     `  Tools: list_skills, activate_skill, get_skill_info, chain_skills, create_workflow, get_skill_routing, list_connectors, test_connector\n`
   );
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
-  process.stderr.write(`[SkillOS Labs Inc Runtime v3.0.2] Connected via stdio — ready\n`);
+  process.stderr.write(`[SkillOS Labs Inc Runtime v${RUNTIME_VERSION}] Connected via stdio — ready\n`);
 }
 
 // Only run when this file is the direct entry point, not when imported by http-server.ts
 if (fileURLToPath(import.meta.url) === path.resolve(process.argv[1] ?? "")) {
   main().catch((err) => {
-    process.stderr.write(`[SkillOS Labs Inc Runtime v3.0.2] Fatal error: ${err.message}\n`);
+    process.stderr.write(`[SkillOS Labs Inc Runtime v${RUNTIME_VERSION}] Fatal error: ${err.message}\n`);
     process.exit(1);
   });
 }

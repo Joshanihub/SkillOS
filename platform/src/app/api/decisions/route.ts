@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import { auth } from "@/lib/auth";
 import {
   createDecisionRecordSchema,
@@ -29,8 +30,7 @@ async function requireAdmin(): Promise<{ userId: string } | NextResponse> {
 }
 
 /**
- * Resolves the author for a new decision record. Falls back to the seeded administrator
- * in demo/sandbox modes if no interactive session is active.
+ * Resolves the authenticated author for a new decision record.
  */
 async function getDecisionAuthor(): Promise<{ userId: string } | NextResponse> {
   const session = await auth();
@@ -109,7 +109,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 }
 
 /**
- * Creates an immutable decision record from an actual AI recommendation and final human decision.
+ * Creates an owner-scoped human decision record and records AI fields only when a recommendation was actually supplied.
  * Failure mode: malformed records, non-admin callers, duplicate retries, and unavailable persistence return explicit states.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -127,11 +127,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!parsed.success) {
     return errorResponse(422, "The decision record is incomplete or invalid.", "INVALID_DECISION_RECORD");
   }
+  const payloadHash = createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex");
 
-  const alignedWithAi = isHumanDecisionAligned(
-    parsed.data.aiRecommendation.recommendation,
-    parsed.data.humanDecision.decision,
-  );
+  const aiRecommendation = parsed.data.aiRecommendation;
+  const alignedWithAi = aiRecommendation
+    ? isHumanDecisionAligned(aiRecommendation.recommendation, parsed.data.humanDecision.decision)
+    : null;
   const triggers = deriveAccountabilityTriggers({
     alignedWithAi,
     aiWasCorrect: null,
@@ -141,24 +142,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const existing = await prisma.decisionRecord.findUnique({
       where: { idempotencyKey: parsed.data.idempotencyKey },
-      select: { id: true, createdAt: true, alignedWithAi: true },
+      select: { id: true, createdAt: true, alignedWithAi: true, humanDecidedById: true, idempotencyPayloadHash: true },
     });
     if (existing) {
-      return NextResponse.json({ decision: existing, idempotent: true });
+      if (existing.humanDecidedById !== access.userId) {
+        return errorResponse(404, "Decision record was not found.", "DECISION_NOT_FOUND");
+      }
+      if (existing.idempotencyPayloadHash && existing.idempotencyPayloadHash !== payloadHash) {
+        return errorResponse(409, "This idempotency key was already used for a different decision.", "IDEMPOTENCY_KEY_REUSED");
+      }
+      return NextResponse.json({
+        decision: { id: existing.id, createdAt: existing.createdAt, alignedWithAi: existing.alignedWithAi },
+        idempotent: true,
+      });
     }
 
     const decision = await prisma.$transaction(async (transaction) => {
       const created = await transaction.decisionRecord.create({
         data: {
           idempotencyKey: parsed.data.idempotencyKey,
+          idempotencyPayloadHash: payloadHash,
           type: parsed.data.type,
           context: parsed.data.context,
-          aiModel: parsed.data.aiRecommendation.model,
-          aiRecommendation: parsed.data.aiRecommendation.recommendation,
-          aiReasoning: parsed.data.aiRecommendation.reasoning,
-          aiConfidence: parsed.data.aiRecommendation.confidence,
-          aiEvidenceCited: JSON.stringify(parsed.data.aiRecommendation.evidenceCited),
-          aiWarningsIssued: JSON.stringify(parsed.data.aiRecommendation.warningsIssued),
+          aiModel: aiRecommendation?.model ?? null,
+          aiRecommendation: aiRecommendation?.recommendation ?? null,
+          aiReasoning: aiRecommendation?.reasoning ?? null,
+          aiConfidence: aiRecommendation?.confidence ?? null,
+          aiEvidenceCited: JSON.stringify(aiRecommendation?.evidenceCited ?? []),
+          aiWarningsIssued: JSON.stringify(aiRecommendation?.warningsIssued ?? []),
           humanDecision: parsed.data.humanDecision.decision,
           humanDecisionConfidence: parsed.data.humanDecision.confidence,
           humanStatedReason: parsed.data.humanDecision.statedReason,
@@ -190,12 +201,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       createdAt: decision.createdAt,
       alignedWithAi: decision.alignedWithAi,
       context: parsed.data.context,
-      aiModel: parsed.data.aiRecommendation.model,
-      aiRecommendation: parsed.data.aiRecommendation.recommendation,
-      aiConfidence: parsed.data.aiRecommendation.confidence,
-      aiReasoning: parsed.data.aiRecommendation.reasoning,
-      aiEvidenceCited: parsed.data.aiRecommendation.evidenceCited,
-      aiWarningsIssued: parsed.data.aiRecommendation.warningsIssued,
+      ...(aiRecommendation ? {
+        aiModel: aiRecommendation.model,
+        aiRecommendation: aiRecommendation.recommendation,
+        aiConfidence: aiRecommendation.confidence,
+        aiReasoning: aiRecommendation.reasoning,
+        aiEvidenceCited: aiRecommendation.evidenceCited,
+        aiWarningsIssued: aiRecommendation.warningsIssued,
+      } : {}),
       humanDecision: parsed.data.humanDecision.decision,
       humanDecisionConfidence: parsed.data.humanDecision.confidence,
       humanStatedReason: parsed.data.humanDecision.statedReason,
@@ -214,9 +227,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       try {
         const idempotentDecision = await prisma.decisionRecord.findUnique({
           where: { idempotencyKey: parsed.data.idempotencyKey },
-          select: { id: true, createdAt: true, alignedWithAi: true },
+          select: { id: true, createdAt: true, alignedWithAi: true, humanDecidedById: true, idempotencyPayloadHash: true },
         });
-        if (idempotentDecision) return NextResponse.json({ decision: idempotentDecision, idempotent: true });
+        if (idempotentDecision) {
+          if (idempotentDecision.humanDecidedById !== access.userId) {
+            return errorResponse(404, "Decision record was not found.", "DECISION_NOT_FOUND");
+          }
+          if (idempotentDecision.idempotencyPayloadHash && idempotentDecision.idempotencyPayloadHash !== payloadHash) {
+            return errorResponse(409, "This idempotency key was already used for a different decision.", "IDEMPOTENCY_KEY_REUSED");
+          }
+          return NextResponse.json({
+            decision: {
+              id: idempotentDecision.id,
+              createdAt: idempotentDecision.createdAt,
+              alignedWithAi: idempotentDecision.alignedWithAi,
+            },
+            idempotent: true,
+          });
+        }
       } catch {
         // Fall through to the storage-unavailable response below.
       }

@@ -4,17 +4,25 @@ import {
   classifyDecisionScenario,
   completeDecisionReviewSchema,
   createDecisionRecordSchema,
+  decisionHistoryVisibilityFilter,
   DEMO_DECISION_IDEMPOTENCY_PREFIX,
   deriveAccountabilityTriggers,
   isHumanDecisionAligned,
   recordDecisionOutcomeSchema,
-  summarizeCalibration,
+  MIN_REPORTED_OUTCOMES_FOR_RATE,
+  summarizeReportedOutcomeAccuracy,
 } from "./decision-accountability";
 
 test("marks the reserved demo decision namespace explicitly", () => {
   assert.equal(DEMO_DECISION_IDEMPOTENCY_PREFIX, "demo-decision-");
   assert.equal(`${DEMO_DECISION_IDEMPOTENCY_PREFIX}clinical-protocol-002`.startsWith(DEMO_DECISION_IDEMPOTENCY_PREFIX), true);
   assert.equal("production-decision-001".startsWith(DEMO_DECISION_IDEMPOTENCY_PREFIX), false);
+});
+
+test("decision history is owner-scoped unless the caller is an administrator", () => {
+  assert.deepEqual(decisionHistoryVisibilityFilter({ userId: "user-a", role: "user" }), { humanDecidedById: "user-a" });
+  assert.deepEqual(decisionHistoryVisibilityFilter({ userId: "admin-a", role: "admin" }), {});
+  assert.deepEqual(decisionHistoryVisibilityFilter({ userId: "owner-a", role: "platform_owner" }), {});
 });
 
 test("maps semantic AI and human decisions before determining alignment", () => {
@@ -45,9 +53,34 @@ test("requires a substantive reason for a human override", () => {
   assert.equal(parsed.success, false);
 });
 
+test("accepts a human-only decision without inventing an AI recommendation", () => {
+  const parsed = createDecisionRecordSchema.safeParse({
+    idempotencyKey: "decision-human-key-0001",
+    type: "EVIDENCE_REVIEW",
+    context: "A reviewer assessed the retrieved source excerpts and recorded a separate human decision.",
+    humanDecision: {
+      decision: "DEFERRED",
+      confidence: "MEDIUM",
+      statedReason: "The source excerpts need to be checked against primary guidance before action.",
+    },
+  });
+
+  assert.equal(parsed.success, true);
+  if (parsed.success) assert.equal(parsed.data.aiRecommendation, undefined);
+});
+
 test("keeps partial or ambiguous outcomes inconclusive", () => {
   assert.equal(classifyDecisionScenario({
     alignedWithAi: false,
+    outcomeRecordedAt: new Date(),
+    aiWasCorrect: null,
+    humanWasCorrect: true,
+  }), "INCONCLUSIVE");
+});
+
+test("does not compare a human-only decision against a missing AI recommendation", () => {
+  assert.equal(classifyDecisionScenario({
+    alignedWithAi: null,
     outcomeRecordedAt: new Date(),
     aiWasCorrect: null,
     humanWasCorrect: true,
@@ -65,16 +98,23 @@ test("flags the appropriate review obligation for a harmful override", () => {
   });
 });
 
-test("does not publish calibration rates below the 50-outcome evidence threshold", () => {
-  const records = Array.from({ length: 49 }, () => ({ aiConfidence: "HIGH" as const, outcomeAiWasCorrect: true }));
-  const summaries = summarizeCalibration(records);
+test("does not publish user-reported correctness rates below the minimum count", () => {
+  const records = Array.from({ length: MIN_REPORTED_OUTCOMES_FOR_RATE - 1 }, () => ({ reportedConfidence: "HIGH" as const, aiWasReportedCorrect: true }));
+  const summaries = summarizeReportedOutcomeAccuracy(records);
 
   assert.deepEqual(summaries.HIGH, {
-    evaluatedOutcomes: 49,
-    correctOutcomes: 49,
-    accuracyPercent: null,
-    state: "INSUFFICIENT_EVIDENCE",
+    evaluatedReports: MIN_REPORTED_OUTCOMES_FOR_RATE - 1,
+    correctReports: MIN_REPORTED_OUTCOMES_FOR_RATE - 1,
+    reportedAccuracyPercent: null,
+    state: "INSUFFICIENT_REPORTED_OUTCOMES",
   });
+});
+
+test("shows a reported rate only after the configured outcome count", () => {
+  const records = Array.from({ length: MIN_REPORTED_OUTCOMES_FOR_RATE }, () => ({ reportedConfidence: "HIGH" as const, aiWasReportedCorrect: true }));
+  const summaries = summarizeReportedOutcomeAccuracy(records);
+  assert.equal(summaries.HIGH.state, "SUFFICIENT_REPORTED_OUTCOMES");
+  assert.equal(summaries.HIGH.reportedAccuracyPercent, 100);
 });
 
 test("requires a substantive immutable-review note", () => {

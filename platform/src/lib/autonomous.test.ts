@@ -5,6 +5,13 @@ import { AutonomousEngine, SyntheticBenchmarkGenerationError } from "./autonomou
 const unavailableCaller = async (): Promise<{ output: string }> => { throw new Error("provider unavailable"); };
 const emptyGrounder = { retrieveAndTag: async () => ({ query: "", items: [], taggedClaims: [], primaryState: "UNKNOWN" as const, overallAuthorityScore: 0, retrievedAt: "2026-09-24T00:00:00.000Z" }) };
 
+test("execution feedback refuses to persist without a user owner", async () => {
+  await assert.rejects(
+    () => AutonomousEngine.processExecutionFeedback({ userId: "", skillName: "support", success: false }),
+    /user ID is required/,
+  );
+});
+
 test("benchmark generation never fabricates a fallback when its provider is unavailable", async () => {
   await assert.rejects(
     () => AutonomousEngine.generateSyntheticBenchmark("support", "missing citation", unavailableCaller, emptyGrounder),

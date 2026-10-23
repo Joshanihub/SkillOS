@@ -1,68 +1,37 @@
-import type { ContradictionPair, ContradictionResult, ExtractedClaim } from "./types";
+import type { ExtractedClaim, OppositionPatternMatch } from "./types";
+import { findOppositionPatternCandidates } from "./opposition-patterns";
 
-interface OppositionRule {
-  patternA: RegExp;
-  patternB: RegExp;
+export interface ContradictionPair extends OppositionPatternMatch {
+  claimA: string;
+  claimB: string;
   severity: "high" | "medium" | "low";
-  description: string;
 }
 
-const OPPOSITION_RULES: OppositionRule[] = [
-  {
-    patternA: /\b(?:is|are|was|were)\s+(?:required|mandatory|obligatory)\b/i,
-    patternB: /\b(?:is|are|was|were)\s+(?:optional|voluntary|discretionary|not required)\b/i,
-    severity: "high",
-    description: "Mandatory requirement contradicts optional designation.",
-  },
-  {
-    patternA: /\b(?:permitted|allowed|authorized|legal)\b/i,
-    patternB: /\b(?:prohibited|forbidden|illegal|banned|not allowed)\b/i,
-    severity: "high",
-    description: "Permission contradicts prohibition.",
-  },
-  {
-    patternA: /\b(?:increased|growth|surge|expanded|grew)\b/i,
-    patternB: /\b(?:decreased|decline|drop|contracted|fell)\b/i,
-    severity: "medium",
-    description: "Trend trajectory claims point in opposite directions.",
-  },
-  {
-    patternA: /\b(?:always|all|every|unanimously)\b/i,
-    patternB: /\b(?:never|none|zero|no)\b/i,
-    severity: "high",
-    description: "Universal inclusion contradicts absolute exclusion.",
-  },
-];
-
 /**
- * Deterministically detects logical and semantic contradictions across extracted claims.
+ * `hasContradiction` remains null for compatibility with the old surface:
+ * keyword opposition can identify review candidates, but cannot prove a
+ * contradiction or prove that no contradiction exists.
  */
+export interface ContradictionResult {
+  hasContradiction: null;
+  pairs: ContradictionPair[];
+  candidates: OppositionPatternMatch[];
+  status: "CANDIDATES_FOUND" | "NO_PATTERN_FOUND_NOT_PROOF_OF_ABSENCE";
+}
+
+/** @deprecated Use findOppositionPatternCandidates; results are candidates, not contradiction verdicts. */
 export function detectContradictions(claims: ExtractedClaim[]): ContradictionResult {
-  const pairs: ContradictionPair[] = [];
-
-  for (let i = 0; i < claims.length; i++) {
-    for (let j = i + 1; j < claims.length; j++) {
-      const claimA = claims[i].text;
-      const claimB = claims[j].text;
-
-      for (const rule of OPPOSITION_RULES) {
-        const matchesAB = rule.patternA.test(claimA) && rule.patternB.test(claimB);
-        const matchesBA = rule.patternA.test(claimB) && rule.patternB.test(claimA);
-
-        if (matchesAB || matchesBA) {
-          pairs.push({
-            claimA,
-            claimB,
-            severity: rule.severity,
-            explanation: rule.description,
-          });
-        }
-      }
-    }
-  }
-
+  const result = findOppositionPatternCandidates(claims);
+  const pairs = result.candidates.map((candidate) => ({
+    ...candidate,
+    claimA: candidate.textA,
+    claimB: candidate.textB,
+    severity: candidate.patternStrength,
+  }));
   return {
-    hasContradiction: pairs.length > 0,
+    hasContradiction: null,
     pairs,
+    candidates: result.candidates,
+    status: result.hasCandidates ? "CANDIDATES_FOUND" : "NO_PATTERN_FOUND_NOT_PROOF_OF_ABSENCE",
   };
 }

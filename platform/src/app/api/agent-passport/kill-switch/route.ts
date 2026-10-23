@@ -1,283 +1,175 @@
+import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { isConfiguredAdmin } from "@/lib/admin-access";
 import {
-  isKillSwitchActive,
-  activateKillSwitch,
-  proposeKillSwitchConsensus,
-  submitKillSwitchConsensusVote,
-  proposeKillSwitchDeactivation,
-  submitDeactivationConsensusVote,
-  deactivateKillSwitch,
-  listKillSwitchOrders,
-  type KillSwitchOrder,
-} from "@/lib/agent-passport/kill-switch";
+  createDurableKillSwitchOrder,
+  getDurableKillSwitchOrder,
+  listDurableKillSwitchOrders,
+  proposeDurableKillSwitchDeactivation,
+  submitDurableKillSwitchDeactivationVote,
+  submitDurableKillSwitchVote,
+} from "@/lib/agent-passport/durable-kill-switch-store";
+import { GovernanceStoreError } from "@/lib/agent-passport/governance-store-shared";
 
 export const dynamic = "force-dynamic";
 
-const signatureSchema = z.object({
-  trusteeId: z.string().min(1),
-  signature: z.union([z.string().min(1), z.record(z.any())]),
-  timestamp: z.number().optional(),
-});
+const noStoreHeaders = { "Cache-Control": "no-store" };
+const SCOPE_VALUES = ["GLOBAL", "CAPABILITY", "AGENT", "TENANT"] as const;
 
-const activateSchema = z.object({
-  scope: z.enum(["GLOBAL", "CAPABILITY", "AGENT", "TENANT"]),
-  target: z.string().min(1),
-  reason: z.string().min(5),
+const createOrderSchema = z.object({
+  action: z.enum(["activate", "propose"]).optional(),
+  scope: z.enum(SCOPE_VALUES),
+  target: z.string().trim().min(1).max(256),
+  reason: z.string().trim().min(10).max(1_000),
+  tenantId: z.string().trim().min(1).max(128).optional(),
+  consortiumId: z.string().trim().min(1).max(128).optional(),
   consensusRequired: z.boolean().optional(),
-  threshold: z.number().int().min(1).max(10).optional(),
-  signatures: z.array(signatureSchema).optional(),
-  tenantId: z.string().optional(),
-  consortiumId: z.string().optional(),
+}).strict();
+
+const activationVoteSchema = z.object({
+  action: z.enum(["vote", "sign"]),
+  orderId: z.string().trim().min(1).max(128),
+  trusteeDid: z.string().trim().min(8).max(256).optional(),
+  trusteeId: z.string().trim().min(8).max(256).optional(),
+  signature: z.string().trim().min(1).max(256),
+}).strict().refine((value) => Boolean(value.trusteeDid ?? value.trusteeId), {
+  message: "trusteeDid is required.",
+  path: ["trusteeDid"],
 });
 
-const proposeSchema = z.object({
-  scope: z.enum(["GLOBAL", "CAPABILITY", "AGENT", "TENANT"]),
-  target: z.string().min(1),
-  reason: z.string().min(5),
-  tenantId: z.string().optional(),
-  consortiumId: z.string().optional(),
-  threshold: z.number().int().min(1).max(10).optional(),
-  totalTrustees: z.number().int().min(1).max(10).optional(),
-  expiresInSeconds: z.number().int().positive().optional(),
-  initialSignature: z.union([z.string(), z.record(z.any())]).optional(),
+const deactivationSchema = z.object({
+  action: z.enum(["deactivate", "propose_deactivation"]),
+  orderId: z.string().trim().min(1).max(128),
+  reason: z.string().trim().min(10).max(1_000).optional(),
+}).strict();
+
+const deactivationVoteSchema = z.object({
+  action: z.literal("vote_deactivation"),
+  proposalId: z.string().trim().min(1).max(128),
+  trusteeDid: z.string().trim().min(8).max(256).optional(),
+  trusteeId: z.string().trim().min(8).max(256).optional(),
+  signature: z.string().trim().min(1).max(256),
+}).strict().refine((value) => Boolean(value.trusteeDid ?? value.trusteeId), {
+  message: "trusteeDid is required.",
+  path: ["trusteeDid"],
 });
 
-const voteSchema = z.object({
-  orderId: z.string().min(1),
-  trusteeId: z.string().min(1),
-  signature: z.union([z.string().min(1), z.record(z.any())]),
-  publicKey: z.string().optional(),
-  signatureProof: z.any().optional(),
-});
-
-const deactivateSchema = z.object({
-  orderId: z.string().min(1),
-  reason: z.string().optional(),
-  signatures: z.array(signatureSchema).optional(),
-});
-
-const voteDeactivationSchema = z.object({
-  orderId: z.string().min(1),
-  trusteeId: z.string().min(1),
-  signature: z.union([z.string().min(1), z.record(z.any())]),
-  publicKey: z.string().optional(),
-  signatureProof: z.any().optional(),
-});
-
-/**
- * GET /api/agent-passport/kill-switch
- *
- * Public/operational endpoint checking if a capability/agent/tenant is frozen,
- * or listing all active, pending activation, and pending deactivation consensus orders.
- */
-export async function GET(req: NextRequest) {
-  const { searchParams } = req.nextUrl;
-  const capability = searchParams.get("capability");
-  const agentId = searchParams.get("agentId") || undefined;
-  const tenantId = searchParams.get("tenantId") || undefined;
-  const orderId = searchParams.get("orderId") || undefined;
-
-  if (orderId) {
-    const orders = listKillSwitchOrders();
-    const order = orders.find((o) => o.orderId === orderId);
-    if (!order) {
-      return NextResponse.json({ error: "Kill switch order not found" }, { status: 404 });
-    }
-    return NextResponse.json({ order });
+async function currentAdmin(): Promise<{ actor: string } | null> {
+  try {
+    const session = await auth();
+    const user = session?.user as ({ email?: string | null; githubUsername?: string | null } | undefined);
+    if (!isConfiguredAdmin({ email: user?.email, githubHandle: user?.githubUsername })) return null;
+    const actor = user?.email?.trim() || user?.githubUsername?.trim();
+    return actor ? { actor } : null;
+  } catch {
+    return null;
   }
-
-  if (capability) {
-    const status = isKillSwitchActive({ capability, agentId, tenantId });
-    return NextResponse.json(status);
-  }
-
-  const allOrders = listKillSwitchOrders();
-  const activeCount = allOrders.filter((o) => o.active && o.status !== "PENDING_CONSENSUS").length;
-  const pendingConsensusCount = allOrders.filter((o) => o.status === "PENDING_CONSENSUS").length;
-  const pendingDeactivationCount = allOrders.filter(
-    (o) => o.deactivationProposal?.status === "PENDING_CONSENSUS"
-  ).length;
-
-  return NextResponse.json({
-    orders: allOrders,
-    activeCount,
-    pendingConsensusCount,
-    pendingDeactivationCount,
-  });
 }
 
-/**
- * POST /api/agent-passport/kill-switch
- *
- * Admin emergency endpoint to activate, propose, vote, or deactivate a kill switch order.
- * Symmetric Governance: Both activating and deactivating consortium-wide or tenant-wide
- * kill switches mandate 2-of-3 multi-signature consensus to protect against single-operator compromise.
- */
-export async function POST(req: NextRequest) {
-  const session = await auth();
-  const isAdmin = isConfiguredAdmin({
-    email: session?.user?.email,
-    githubHandle: (session?.user as any)?.githubUsername,
-  });
+function errorResponse(error: unknown, requestId: string): NextResponse {
+  if (error instanceof GovernanceStoreError) {
+    return NextResponse.json(
+      { error: error.message, code: error.code, requestId },
+      { status: error.status, headers: noStoreHeaders },
+    );
+  }
+  const errorType = error instanceof Error ? error.name : "UnknownError";
+  console.error(JSON.stringify({ component: "kill-switch-route", check: "durable-governance-operation", requestId, errorType }));
+  return NextResponse.json(
+    { error: "Emergency control storage is unavailable. Retry after checking the platform status.", code: "KILL_SWITCH_STORE_UNAVAILABLE", requestId },
+    { status: 503, headers: noStoreHeaders },
+  );
+}
 
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized: Emergency administrator access required." }, { status: 403 });
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const requestId = randomUUID();
+  const admin = await currentAdmin();
+  if (!admin) {
+    return NextResponse.json({ error: "Administrator access required.", code: "FORBIDDEN", requestId }, { status: 403, headers: noStoreHeaders });
   }
 
-  let body: any;
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  // Deactivate
-  if (body.action === "deactivate") {
-    const parsed = deactivateSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid deactivation request", issues: parsed.error.issues }, { status: 400 });
+    const orderId = request.nextUrl.searchParams.get("orderId");
+    if (orderId) {
+      const order = await getDurableKillSwitchOrder(orderId);
+      if (!order) return NextResponse.json({ error: "Kill-switch order was not found.", code: "KILL_SWITCH_ORDER_NOT_FOUND", requestId }, { status: 404, headers: noStoreHeaders });
+      return NextResponse.json({ order, requestId }, { headers: noStoreHeaders });
     }
-
-    const result = await deactivateKillSwitch(parsed.data.orderId, {
-      deactivatedBy: session?.user?.email || "admin",
-      reason: parsed.data.reason || "Administrative request to lift emergency freeze",
-      signatures: parsed.data.signatures?.map((s) => ({
-        trusteeId: s.trusteeId,
-        signature: typeof s.signature === "object" ? JSON.stringify(s.signature) : s.signature,
-        timestamp: s.timestamp ?? Date.now(),
-      })),
-    });
-
-    if (result.status === "PENDING_CONSENSUS") {
-      return NextResponse.json({
-        success: false,
-        requiresConsensus: true,
-        orderId: parsed.data.orderId,
-        proposal: result.proposal,
-        message: "Lifting a consortium kill switch mandates 2-of-3 multi-signature consensus. Deactivation proposal initiated in PENDING_CONSENSUS.",
-      }, { status: 202 });
-    }
-
+    const orders = await listDurableKillSwitchOrders();
     return NextResponse.json({
-      success: result.success,
-      orderId: parsed.data.orderId,
-      order: result.order,
-    });
+      orders,
+      activeCount: orders.filter((order) => order.active).length,
+      pendingCount: orders.filter((order) => order.status === "PENDING_CONSENSUS").length,
+      requestId,
+    }, { headers: noStoreHeaders });
+  } catch (error) {
+    return errorResponse(error, requestId);
+  }
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const requestId = randomUUID();
+  const admin = await currentAdmin();
+  if (!admin) {
+    return NextResponse.json({ error: "Administrator access required.", code: "FORBIDDEN", requestId }, { status: 403, headers: noStoreHeaders });
+  }
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > 16_384) {
+    return NextResponse.json({ error: "Request body exceeds 16 KiB.", code: "REQUEST_TOO_LARGE", requestId }, { status: 413, headers: noStoreHeaders });
   }
 
-  // Vote on deactivation proposal
-  if (body.action === "vote_deactivation") {
-    const parsed = voteDeactivationSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid deactivation vote request", issues: parsed.error.issues }, { status: 400 });
-    }
-    try {
-      const result = await submitDeactivationConsensusVote({
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Request body must be valid JSON.", code: "INVALID_JSON", requestId }, { status: 400, headers: noStoreHeaders });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Request body must be a JSON object.", code: "INVALID_BODY", requestId }, { status: 400, headers: noStoreHeaders });
+  }
+
+  try {
+    const action = (body as { action?: unknown }).action;
+    if (action === "vote" || action === "sign") {
+      const parsed = activationVoteSchema.safeParse(body);
+      if (!parsed.success) return NextResponse.json({ error: "Invalid activation vote.", code: "INVALID_VOTE", issues: parsed.error.issues, requestId }, { status: 400, headers: noStoreHeaders });
+      const result = await submitDurableKillSwitchVote({
         orderId: parsed.data.orderId,
-        trusteeId: parsed.data.trusteeId,
-        signature: (typeof parsed.data.signature === "object" ? parsed.data.signature : parsed.data.signature) as any,
-        publicKey: parsed.data.publicKey,
+        trusteeDid: parsed.data.trusteeDid ?? parsed.data.trusteeId!,
+        signatureHex: parsed.data.signature,
       });
-      return NextResponse.json({ success: true, ...result });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Deactivation vote submission failed";
-      return NextResponse.json({ error: msg }, { status: 400 });
+      return NextResponse.json({ success: true, ...result, requestId }, { status: result.approved ? 200 : 202, headers: noStoreHeaders });
     }
-  }
 
-  // Explicit proposal for deactivation
-  if (body.action === "propose_deactivation") {
-    const parsed = deactivateSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid deactivation proposal request", issues: parsed.error.issues }, { status: 400 });
-    }
-    try {
-      const proposal = await proposeKillSwitchDeactivation({
+    if (action === "deactivate" || action === "propose_deactivation") {
+      const parsed = deactivationSchema.safeParse(body);
+      if (!parsed.success) return NextResponse.json({ error: "Invalid deactivation request.", code: "INVALID_DEACTIVATION", issues: parsed.error.issues, requestId }, { status: 400, headers: noStoreHeaders });
+      const result = await proposeDurableKillSwitchDeactivation({
         orderId: parsed.data.orderId,
-        reason: parsed.data.reason || "Manual deactivation proposal",
-        initiatedBy: session?.user?.email || "admin",
+        reason: parsed.data.reason ?? "Administrator requested deactivation of an emergency order.",
+        initiatedBy: admin.actor,
       });
-      return NextResponse.json({ success: true, proposal }, { status: 202 });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Deactivation proposal failed";
-      return NextResponse.json({ error: msg }, { status: 400 });
+      return NextResponse.json({ success: true, ...result, requestId }, { status: result.status === "DEACTIVATED" ? 200 : 202, headers: noStoreHeaders });
     }
-  }
 
-  // Vote on pending activation consensus order
-  if (body.action === "vote" || body.action === "sign") {
-    const parsed = voteSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid vote request", issues: parsed.error.issues }, { status: 400 });
-    }
-    try {
-      const result = await submitKillSwitchConsensusVote({
-        orderId: parsed.data.orderId,
-        trusteeId: parsed.data.trusteeId,
-        signature: (typeof parsed.data.signature === "object" ? parsed.data.signature : parsed.data.signature) as any,
-        publicKey: parsed.data.publicKey,
+    if (action === "vote_deactivation") {
+      const parsed = deactivationVoteSchema.safeParse(body);
+      if (!parsed.success) return NextResponse.json({ error: "Invalid deactivation vote.", code: "INVALID_DEACTIVATION_VOTE", issues: parsed.error.issues, requestId }, { status: 400, headers: noStoreHeaders });
+      const result = await submitDurableKillSwitchDeactivationVote({
+        proposalId: parsed.data.proposalId,
+        trusteeDid: parsed.data.trusteeDid ?? parsed.data.trusteeId!,
+        signatureHex: parsed.data.signature,
       });
-      return NextResponse.json({ success: true, ...result });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Vote submission failed";
-      return NextResponse.json({ error: msg }, { status: 400 });
+      return NextResponse.json({ success: true, ...result, requestId }, { status: result.approved ? 200 : 202, headers: noStoreHeaders });
     }
+
+    const parsed = createOrderSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: "Invalid kill-switch order.", code: "INVALID_ORDER", issues: parsed.error.issues, requestId }, { status: 400, headers: noStoreHeaders });
+    const order = await createDurableKillSwitchOrder({ ...parsed.data, initiatedBy: admin.actor });
+    return NextResponse.json({ success: true, order, requestId }, { status: order.active ? 201 : 202, headers: noStoreHeaders });
+  } catch (error) {
+    return errorResponse(error, requestId);
   }
-
-  // Explicit proposal for 2-of-3 activation consensus
-  if (body.action === "propose") {
-    const parsed = proposeSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid proposal request", issues: parsed.error.issues }, { status: 400 });
-    }
-    const order = await proposeKillSwitchConsensus({
-      scope: parsed.data.scope,
-      target: parsed.data.target,
-      reason: parsed.data.reason,
-      initiatedBy: session?.user?.email || "admin",
-      tenantId: parsed.data.tenantId,
-      consortiumId: parsed.data.consortiumId,
-      threshold: parsed.data.threshold ?? 2,
-      totalTrustees: parsed.data.totalTrustees ?? 3,
-      expiresInSeconds: parsed.data.expiresInSeconds,
-      initialSignature: typeof parsed.data.initialSignature === "object" ? JSON.stringify(parsed.data.initialSignature) : parsed.data.initialSignature,
-    });
-    return NextResponse.json({ success: true, order }, { status: 202 });
-  }
-
-  // Activate
-  const parsed = activateSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid activation request", issues: parsed.error.issues }, { status: 400 });
-  }
-
-  const order = await activateKillSwitch({
-    scope: parsed.data.scope,
-    target: parsed.data.target,
-    reason: parsed.data.reason,
-    activatedBy: session?.user?.email || "admin",
-    consensusRequired: parsed.data.consensusRequired,
-    threshold: parsed.data.threshold,
-    signatures: parsed.data.signatures?.map((s) => ({
-      trusteeId: s.trusteeId,
-      signature: typeof s.signature === "object" ? JSON.stringify(s.signature) : s.signature,
-      timestamp: s.timestamp ?? Date.now(),
-    })),
-    tenantId: parsed.data.tenantId,
-    consortiumId: parsed.data.consortiumId,
-  });
-
-  const statusCode = order.status === "PENDING_CONSENSUS" ? 202 : 201;
-
-  return NextResponse.json({
-    success: true,
-    order,
-    consensusNotice:
-      order.status === "PENDING_CONSENSUS"
-        ? `Consortium security policy mandates 2-of-3 multi-signature consensus for ${order.scope} freeze. Order created in PENDING_CONSENSUS.`
-        : undefined,
-  }, { status: statusCode });
 }

@@ -30,6 +30,7 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
   // Governance & Multi-Model Metrics
   let totalDecisions = 0;
   let alignedDecisions = 0;
+  let decisionComparisons = 0;
   let decisionsWithOutcome = 0;
   let activeOrgs = 0;
   let byokKeysCount = 0;
@@ -50,6 +51,7 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
       sevenDayActivationCount,
       decisionsCount,
       alignedCount,
+      comparisonsCount,
       outcomeCount,
       orgsCount,
       byokCount,
@@ -69,6 +71,7 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
       prisma.skillActivation.count({ where: { createdAt: { gte: sevenDaysAgo } } }),
       prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } } } }),
       prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, alignedWithAi: true } }),
+      prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, aiRecommendation: { not: null }, alignedWithAi: { not: null } } }),
       prisma.decisionRecord.count({ where: { idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } }, outcomeRecordedAt: { not: null } } }),
       prisma.orgAccount.count(),
       prisma.userConnector.count({
@@ -88,6 +91,8 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
         where: {
           createdAt: { gte: thirtyDaysAgo },
           idempotencyKey: { not: { startsWith: DEMO_DECISION_IDEMPOTENCY_PREFIX } },
+          aiRecommendation: { not: null },
+          alignedWithAi: { not: null },
         },
         select: { createdAt: true, alignedWithAi: true },
         orderBy: { createdAt: "asc" },
@@ -105,6 +110,7 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
 
     totalDecisions = decisionsCount;
     alignedDecisions = alignedCount;
+    decisionComparisons = comparisonsCount;
     decisionsWithOutcome = outcomeCount;
     activeOrgs = orgsCount;
     byokKeysCount = byokCount;
@@ -148,7 +154,7 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
     contribMap[row.status] = row.count;
   }
 
-  const alignmentPct = totalDecisions > 0 ? Math.round((alignedDecisions / totalDecisions) * 100) : null;
+  const alignmentPct = decisionComparisons > 0 ? Math.round((alignedDecisions / decisionComparisons) * 100) : null;
 
   return (
     <div className={styles.adminLayout}>
@@ -228,8 +234,9 @@ export default async function AnalyticsPage(): Promise<React.JSX.Element> {
             <span className={analyticsStyles.statValue}>{dataAvailable ? totalDecisions.toLocaleString() : "—"}</span>
           </div>
           <div className={analyticsStyles.stat}>
-            <span className={analyticsStyles.statLabel}>AI/Human Alignment</span>
+            <span className={analyticsStyles.statLabel}>AI/Human Alignment (reported)</span>
             <span className={analyticsStyles.statValue}>{dataAvailable && alignmentPct !== null ? `${alignmentPct}%` : "—"}</span>
+            <span className={analyticsStyles.statLabel}>{decisionComparisons > 0 ? `${alignedDecisions} aligned of ${decisionComparisons} records with an AI recommendation` : "No comparable AI recommendations recorded"}</span>
           </div>
         </div>
 

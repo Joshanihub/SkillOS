@@ -46,23 +46,23 @@ interface SupportClientProps {
 const FAQ_ITEMS = [
   {
     q: "How do I connect SkillOS to Cursor or Claude Desktop via MCP?",
-    a: "Run `npx skillos connect` or open the Connect IDE modal to copy your MCP server configuration JSON. Paste it into your Claude Desktop or Cursor config file, restart your IDE, and all 45+ tools will register automatically.",
+    a: "Follow the MCP setup guide or open the Connect IDE dialog to configure your client. The tools available to you depend on the deployed server and your account's authorization.",
   },
   {
     q: "What is the Skill Definition Standard (SDS)?",
-    a: "SDS is our model-agnostic specification for defining deterministic AI skills. Each skill defines inputs, output schemas, failure modes, temperature modes, and platform compatibility across Anthropic, OpenAI, and Gemini.",
+    a: "SDS is the schema used to describe and validate SkillOS skill artifacts. A passing structural check does not guarantee that a model will produce deterministic or correct outputs.",
   },
   {
     q: "How do subscriptions and pay-per-execution billing work?",
-    a: "Free tier includes community skills and local MCP access. Pro and Team tiers unlock premium skills, autonomous workflow execution, and priority worker slots. Billing is processed securely with Paystack.",
+    a: "Plan access is determined by the current account entitlements. Payment actions are available only when a payment provider is configured; check Pricing and your Subscription page for the options currently shown to your account.",
   },
   {
     q: "How can I publish my own custom skills to the registry?",
-    a: "Use Skill Studio (/studio) to author or record your workflow, validate it deterministically against our test suites, and submit it for community or marketplace review via /contribute.",
+    a: "Use Skill Studio to draft a skill, validate its artifact structure, and submit it for review through Contribute. Structural validation does not guarantee model behavior or publication; review is a separate step.",
   },
   {
-    q: "What is your enterprise SLA and uptime guarantee?",
-    a: "Enterprise tier includes dedicated runner instances, 99.9% uptime SLA, custom connector development, private tenant data boundaries, and a designated support engineer.",
+    q: "What enterprise service levels are currently available?",
+    a: "This page does not publish an uptime SLA or promise dedicated hosting or support. Contact us to confirm current availability before relying on an enterprise service commitment.",
   },
 ];
 
@@ -187,8 +187,7 @@ export function SupportClient({ userSession, initialTickets = [] }: SupportClien
             How can we help you <em>build</em>?
           </h1>
           <p className={styles.subtitle}>
-            Direct engineering support for integrations, skill authoring, MCP configuration, and
-            enterprise SLA inquiries.
+            Help with integrations, skill authoring, MCP configuration, and current enterprise service availability.
           </p>
 
           {/* Quick Links */}
@@ -216,7 +215,7 @@ export function SupportClient({ userSession, initialTickets = [] }: SupportClien
                 <Sparkle size={18} color="var(--accent)" /> Skill Registry
               </div>
               <div className={styles.quickCardDesc}>
-                Explore verified skills and autonomous workflows.
+                Explore the registry and check each skill's status, access level, and implementation limits.
               </div>
             </Link>
 
@@ -314,7 +313,7 @@ export function SupportClient({ userSession, initialTickets = [] }: SupportClien
                     <option value="general">General Inquiry</option>
                     <option value="bug">Bug Report / Execution Failure</option>
                     <option value="billing">Billing & Subscription</option>
-                    <option value="enterprise">Enterprise & Dedicated Hosting</option>
+                    <option value="enterprise">Enterprise service availability</option>
                     <option value="feature">Feature Request</option>
                     <option value="security">Security Vulnerability</option>
                   </select>

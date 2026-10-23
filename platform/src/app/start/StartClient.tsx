@@ -32,10 +32,9 @@ interface GoalOption {
   icon: React.ReactNode;
   title: string;
   description: string;
-  recommendedSkill: string;
   sampleTask: string;
   promptTemplate: string;
-  whatHappened: string;
+  whatToExpect: string;
 }
 
 const GOALS: GoalOption[] = [
@@ -44,9 +43,8 @@ const GOALS: GoalOption[] = [
     icon: <PencilSimple size={24} />,
     title: "Draft or Write Something",
     description: "Write executive summaries, client proposals, policy drafts, or professional agreements.",
-    recommendedSkill: "Legal Specialist / Software Architect",
     sampleTask: "Draft a clean data protection agreement for a client project.",
-    promptTemplate: `You are acting with the standard of a SkillOS Senior Specialist.
+    promptTemplate: `You are an AI assistant helping draft a professional document.
 
 TASK:
 Draft a professional, clear document for: [Describe what you need, e.g. a Non-Disclosure Agreement or Project Proposal].
@@ -55,16 +53,15 @@ REQUIREMENTS:
 1. State the key terms clearly without confusing jargon.
 2. Highlight any potential risks or decisions I need to make.
 3. Review your draft against industry standards before giving the final version.`,
-    whatHappened: "SkillOS gave your AI a structured 3-part framework so it didn't just generate generic text, but actively checked for clarity, business risk, and real-world compliance.",
+    whatToExpect: "This starter prompt asks the AI you choose to organize a draft and list risks. It does not check legal compliance; have a qualified professional review consequential documents.",
   },
   {
     id: "research",
     icon: <MagnifyingGlass size={24} />,
-    title: "Research with Verified Facts",
-    description: "Look up market trends, regulatory rules, or technical questions with real citations.",
-    recommendedSkill: "Answer Studio (Fact-Checked Research)",
+    title: "Research with Source Citations",
+    description: "Ask for sources when researching market, regulatory, or technical questions.",
     sampleTask: "Find the latest compliance rules for AI tools in European companies.",
-    promptTemplate: `You are acting with the standard of a SkillOS Research Specialist.
+    promptTemplate: `You are an AI assistant helping research a question.
 
 TOPIC TO RESEARCH:
 [Describe your question, e.g. What are the key AI compliance requirements under the EU AI Act for 2026?]
@@ -73,16 +70,15 @@ RULES:
 1. Provide concrete facts and cite specific sources or regulatory articles.
 2. Separate what is known for sure from what is estimated.
 3. Highlight the 3 most important actions my team should take today.`,
-    whatHappened: "Instead of hallucinating plausible-sounding answers, the AI structured the output into proven facts, confidence levels, and immediate next steps.",
+    whatToExpect: "This prompt asks the AI you choose to cite sources and separate known information from estimates. It does not verify the claims or citations; open the sources and check their dates.",
   },
   {
     id: "analyze",
     icon: <ChartBar size={24} />,
     title: "Analyze & Evaluate Information",
     description: "Break down financial numbers, evaluate business models, or compare competing options.",
-    recommendedSkill: "Finance Specialist / Systems Thinker",
     sampleTask: "Evaluate our Q3 budget allocation and identify cost-saving opportunities.",
-    promptTemplate: `You are acting with the standard of a SkillOS Strategic Analyst.
+    promptTemplate: `You are an AI assistant helping analyze information.
 
 DATA OR SITUATION:
 [Paste your numbers, budget summary, or project options here]
@@ -92,16 +88,15 @@ Analyze this situation and provide:
 1. The top 3 strengths and top 3 vulnerabilities.
 2. The trade-offs between my options (what I gain vs what I lose).
 3. A clear recommendation for what to do first.`,
-    whatHappened: "The AI followed a rigorous trade-off matrix rather than giving you vague advice, helping you make a defensible business decision.",
+    whatToExpect: "This prompt asks the AI you choose to compare trade-offs and recommend a next step. Check the inputs and arithmetic before relying on the result.",
   },
   {
     id: "review",
     icon: <Lightning size={24} />,
     title: "Review or Improve Existing Work",
     description: "Catch hidden mistakes, audit compliance, or polish a document before sending it.",
-    recommendedSkill: "Quality Auditor / Cybersecurity Specialist",
     sampleTask: "Review an email to our executive board or a technical specification for hidden gaps.",
-    promptTemplate: `You are acting with the standard of a SkillOS Quality Reviewer.
+    promptTemplate: `You are an AI assistant reviewing a draft.
 
 CONTENT TO REVIEW:
 [Paste your draft, proposal, or email here]
@@ -110,16 +105,15 @@ REVIEW CHECKLIST:
 1. Tone & Clarity: Is anything confusing or easily misunderstood?
 2. Risks & Blindspots: What questions will a tough reviewer ask?
 3. Polish: Provide a revised version that fixes any weaknesses.`,
-    whatHappened: "The AI performed an adversarial pre-mortem on your work, catching mistakes before your boss, client, or auditor sees them.",
+    whatToExpect: "This prompt asks the AI you choose to review tone and identify possible risks. It may miss issues; use a qualified reviewer for consequential work.",
   },
   {
     id: "specialist",
     icon: <Robot size={24} />,
     title: "Turn Your AI into a Domain Specialist",
-    description: "Equip your AI assistant with verified professional operating procedures from 54 fields.",
-    recommendedSkill: "54 Canonical Registry Skills (Healthcare, Legal, Engineering, Finance)",
+    description: "Use structured starter instructions, or browse the live registry for a published skill that fits your task.",
     sampleTask: "Activate full Senior Specialist mode for your current project.",
-    promptTemplate: `You are operating as a SkillOS Governed Specialist.
+    promptTemplate: `You are an AI assistant using a structured, cautious working style.
 
 DOMAINS AVAILABLE: Healthcare, Fintech, Legal, Software Architecture, Cybersecurity, Agriculture, and more.
 
@@ -130,7 +124,7 @@ OPERATING PRINCIPLES:
 4. Verify your own output against quality gates before finishing.
 
 Ready. What task shall we tackle?`,
-    whatHappened: "Your AI assistant adopted the 13 required components of the Skill Definition Standard (SDS), behaving like an experienced senior colleague rather than a generic chatbot.",
+    whatToExpect: "This copies a general starter prompt. It does not activate or load a SkillOS registry skill; use the registry or a supported connection to select a published skill.",
   },
 ];
 
@@ -160,7 +154,7 @@ Timestamp: ${new Date().toISOString()}
 Selected Goal: ${selectedGoal.title}
 Browser: ${typeof navigator !== "undefined" ? navigator.userAgent : "Unknown"}
 Screen Width: ${typeof window !== "undefined" ? window.innerWidth : "Unknown"}px
-Platform Status: Operational`;
+Platform Status: Not checked by this report`;
 
     try {
       await navigator.clipboard.writeText(diagnosticInfo);
@@ -180,11 +174,11 @@ Platform Status: Operational`;
             <Sparkle size={14} weight="fill" /> For Any AI Assistant (ChatGPT, Claude, Cursor, Local)
           </div>
           <h1 className={styles.title}>
-            Get useful work done with AI — <em>without the guesswork.</em>
+            Start complex work with AI — <em>with a clearer structure.</em>
           </h1>
           <p className={styles.subtitle}>
-            SkillOS turns any AI assistant into a senior domain specialist. No technical setup, no APIs, and no coding required.
-            Pick what you want to do below, copy the expert instructions, and get immediate results.
+            SkillOS provides structured starter prompts and a registry of skill artifacts. Copying a prompt does not activate a registry skill or verify the AI&apos;s response.
+            Pick a task to see a prompt you can adapt, or open a SkillOS tool to use its connected features.
           </p>
 
           {/* Stepper */}
@@ -246,9 +240,9 @@ Platform Status: Operational`;
                 <div className={styles.goalIcon}>
                   <ClipboardText size={20} />
                 </div>
-                <div className={styles.goalTitle}>Stop Rewriting Prompts</div>
+              <div className={styles.goalTitle}>Start with Structure</div>
                 <p className={styles.goalDesc}>
-                  Never spend 20 minutes tweaking prompts again. Use pre-tested blueprints built by domain experts.
+                  Start from a structured prompt you can adapt to the task and the AI assistant you use.
                 </p>
               </div>
               <div className={styles.goalCard}>
@@ -257,7 +251,7 @@ Platform Status: Operational`;
                 </div>
                 <div className={styles.goalTitle}>Catch Hidden Mistakes</div>
                 <p className={styles.goalDesc}>
-                  Every SkillOS blueprint includes quality checks and a &ldquo;Failure Mode Library&rdquo; to prevent costly errors.
+                Registry skills use structured sections. Their scope and review state vary, and the instructions cannot guarantee that an AI will catch every error.
                 </p>
               </div>
               <div className={styles.goalCard}>
@@ -266,7 +260,7 @@ Platform Status: Operational`;
                 </div>
                 <div className={styles.goalTitle}>Works Everywhere You Work</div>
                 <p className={styles.goalDesc}>
-                  Use directly inside ChatGPT, Claude, your phone browser, or on our web platform.
+                  Copy a prompt into an AI assistant, or use SkillOS features in your browser. These are separate paths with different capabilities.
                 </p>
               </div>
             </div>
@@ -290,7 +284,7 @@ Platform Status: Operational`;
               What would you like to accomplish today?
             </h2>
             <p className={styles.subtitle}>
-              Pick the task that matches your work right now. We will give you the exact blueprint to do it.
+              Pick the task that matches your work right now. We will show a starter prompt you can adapt.
             </p>
 
             <div className={styles.cardGrid}>
@@ -333,7 +327,7 @@ Platform Status: Operational`;
                 </div>
                 <div className={styles.goalTitle}>Option 1: Use in your AI Assistant</div>
                 <p className={styles.goalDesc}>
-                  <strong>Fastest (10 seconds):</strong> We format the expert blueprint for you. Just click Copy, paste it into ChatGPT, Claude, or your preferred AI, and start working.
+                  Copy the starter prompt, then paste it into ChatGPT, Claude, or another assistant. The external provider processes anything you paste there under its own terms and settings.
                 </p>
                 <div style={{ marginTop: "auto", paddingTop: "var(--space-4)" }}>
                   <button
@@ -352,7 +346,7 @@ Platform Status: Operational`;
                 </div>
                 <div className={styles.goalTitle}>Option 2: Use Inside SkillOS Web</div>
                 <p className={styles.goalDesc}>
-                  Use our built-in <strong>Answer Studio</strong> right here in your browser to research facts with source links.
+                  Use <strong>Answer Studio</strong> to submit a question and inspect the evidence links returned by its configured sources.
                 </p>
                 <div style={{ marginTop: "auto", paddingTop: "var(--space-4)" }}>
                   <Link href="/answers" className={styles.secondaryButton}>
@@ -377,10 +371,10 @@ Platform Status: Operational`;
         {currentStep === 4 && (
           <section className={styles.contentSection} aria-labelledby="task-heading">
             <h2 id="task-heading" className={styles.title} style={{ fontSize: "1.75rem" }}>
-              Your Ready-to-Use Blueprint: {selectedGoal.title}
+              Starter Prompt: {selectedGoal.title}
             </h2>
             <p className={styles.subtitle}>
-              Follow these simple steps to get your first result in your AI assistant right now:
+              Copy this prompt into an AI assistant you choose. SkillOS does not inspect or verify the answer returned by that service.
             </p>
 
             <div className={styles.actionPanel}>
@@ -453,23 +447,23 @@ Platform Status: Operational`;
         {currentStep === 5 && (
           <section className={styles.contentSection} aria-labelledby="explain-heading">
             <h2 id="explain-heading" className={styles.title} style={{ fontSize: "1.75rem" }}>
-              What just happened?
+              What this setup does
             </h2>
             <p className={styles.subtitle}>
-              Here is how SkillOS helps you get better results than standard prompting:
+              You copied or viewed a prompt template. The template guides a separate AI assistant; it does not run a SkillOS skill by itself.
             </p>
 
             <div className={styles.actionPanel}>
               <h3 style={{ fontSize: "var(--text-lg)", color: "var(--text-primary)", marginBottom: "var(--space-2)" }}>
-                The SkillOS Advantage
+                What to expect
               </h3>
               <p style={{ color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                {selectedGoal.whatHappened}
+                {selectedGoal.whatToExpect}
               </p>
 
               <div className={styles.buttonRow} style={{ marginTop: "var(--space-6)" }}>
                 <Link href="/marketplace" className={styles.copyButton}>
-                  Browse All 54 Expert Blueprints <ArrowRight size={16} />
+                  Browse Registry Skills <ArrowRight size={16} />
                 </Link>
                 <button
                   type="button"
@@ -491,14 +485,14 @@ Platform Status: Operational`;
               <div className={styles.faqItem}>
                 <div className={styles.faqQuestion}>What if my AI gives an answer that is too brief?</div>
                 <p className={styles.faqAnswer}>
-                  Simply reply: <em>&ldquo;Please expand on step 2 and walk me through the specific decisions I need to make.&rdquo;</em> Because the SkillOS blueprint is already active, your AI will automatically provide structured professional depth.
+                  Simply reply: <em>&ldquo;Please expand on step 2 and walk me through the specific decisions I need to make.&rdquo;</em> The AI may follow the instructions in the conversation, but the copied prompt is not a persisted or verified SkillOS skill.
                 </p>
               </div>
 
               <div className={styles.faqItem}>
                 <div className={styles.faqQuestion}>Can I save my favorite blueprints?</div>
                 <p className={styles.faqAnswer}>
-                  Yes! You can bookmark any skill from our <Link href="/marketplace" style={{ color: "var(--accent)" }}>Marketplace</Link> or add it to your AI&apos;s custom instructions / system prompt.
+                  You can browse skills in the <Link href="/marketplace" style={{ color: "var(--accent)" }}>Marketplace</Link> and copy them into a system prompt where your AI provider supports that. SkillOS does not sync those instructions to external assistants automatically.
                 </p>
               </div>
 
