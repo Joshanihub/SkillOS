@@ -62,7 +62,7 @@ switch ($Task) {
     node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/skill-reader.test.ts
   }
   "test-workflows" {
-    node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/workflow-executor.test.ts src/lib/workflow-designer.test.ts src/lib/workflow-execution.test.ts src/lib/workflow-run-quota.test.ts src/lib/workflow-queue.test.ts src/lib/workflow-mcp-auth.test.ts src/lib/workflow-mcp-client.test.ts src/lib/sdk-workflow-run.test.ts
+    node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/workflow-graph.test.ts src/lib/workflow-executor.test.ts src/lib/workflow-designer.test.ts src/lib/workflow-execution.test.ts src/lib/workflow-run-quota.test.ts src/lib/workflow-queue.test.ts src/lib/workflow-mcp-auth.test.ts src/lib/workflow-mcp-client.test.ts src/lib/sdk-workflow-run.test.ts
   }
   "test-health" {
     node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/app/api/health/route.test.ts src/lib/health-polling.test.ts src/lib/mcp-system-health.test.ts

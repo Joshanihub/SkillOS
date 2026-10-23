@@ -5,8 +5,21 @@ import { prisma } from "@/lib/prisma";
 import { loadVerifiedSkillArtifact } from "@/lib/skill-reader";
 import { verifyGitHubRepositoryAccess } from "@/lib/github-repository-access";
 import { normalizeGitHubRepositoryFullName } from "@/lib/github-workflow-event";
+import { MAX_WORKFLOW_GRAPH_STAGES, normalizeWorkflowGraph, WorkflowGraphValidationError, type WorkflowGraph, type WorkflowGraphStageInput } from "@/lib/workflow-graph";
 
-const MAX_WORKFLOW_STEP_COUNT = 10;
+const MAX_WORKFLOW_STEP_COUNT = MAX_WORKFLOW_GRAPH_STAGES;
+const WorkflowStageSchema = z.object({
+  id: z.string().trim().min(1).max(40).optional(),
+  skillName: z.string().trim().min(2).max(128),
+  purpose: z.string().trim().min(1).max(500),
+  dependsOn: z.array(z.string().trim().min(1).max(40)).max(MAX_WORKFLOW_STEP_COUNT).optional(),
+  dependencyPolicy: z.enum(["all", "any"]).optional(),
+  condition: z.object({
+    path: z.string().trim().min(1).max(256),
+    operator: z.enum(["equals", "not_equals"]),
+    value: z.string().min(1).max(256),
+  }).optional(),
+});
 
 const WorkflowSchema = z.object({
   name: z.string().trim().min(3, "Name must be at least 3 characters").max(96),
@@ -22,9 +35,11 @@ const WorkflowSchema = z.object({
   ]),
   skillName: z.string().trim().min(2, "Skill name must be at least 2 characters").max(128),
   outcome: z.string().trim().min(3, "Outcome must be at least 3 characters").max(500),
-  delivery: z.string().default("none"),
+  delivery: z.enum(["none", "slack"]).default("none"),
   requiresApproval: z.boolean().default(true),
   steps: z.array(z.string().trim().min(2).max(128)).max(MAX_WORKFLOW_STEP_COUNT).optional(),
+  topology: z.enum(["linear", "concurrent", "dag", "conditional"]).optional(),
+  stages: z.array(WorkflowStageSchema).min(1).max(MAX_WORKFLOW_STEP_COUNT).optional(),
   githubRepository: z.string().trim().max(200).optional(),
 });
 
@@ -67,6 +82,9 @@ export async function POST(req: NextRequest) {
   }
 
   const data = parsed.data;
+  if ((data.stages === undefined) !== (data.topology === undefined)) {
+    return errorResponse(400, "Stages and topology must be supplied together.", "WORKFLOW_GRAPH_REQUIRED");
+  }
   const isGitHubTrigger = data.triggerType === "github_issue" || data.triggerType === "pull_request";
   let githubRepository: string | null = null;
   if (isGitHubTrigger) {
@@ -88,12 +106,32 @@ export async function POST(req: NextRequest) {
     return errorResponse(400, "githubRepository is only valid for GitHub issue and pull request triggers.", "GITHUB_REPOSITORY_NOT_APPLICABLE");
   }
 
-  const skillSequence = data.steps?.length ? data.steps : [data.skillName];
+  const legacySkillSequence = data.steps?.length ? data.steps : [data.skillName];
+  let graph: WorkflowGraph;
+  try {
+    const graphStages = data.stages ?? legacySkillSequence.map((skillName, index) => ({
+      id: `stage_${index + 1}`,
+      skillName,
+      purpose: `Execute ${skillName} for this workflow's requested outcome.`,
+      dependsOn: index === 0 ? [] : [`stage_${index}`],
+    }));
+    graph = normalizeWorkflowGraph(graphStages as WorkflowGraphStageInput[], data.topology ?? "linear");
+  } catch (error) {
+    if (error instanceof WorkflowGraphValidationError) {
+      return errorResponse(400, error.message, "INVALID_WORKFLOW_GRAPH");
+    }
+    throw error;
+  }
+
+  const skillSequence = graph.stages.map((stage) => stage.skillName);
   if (skillSequence[0] !== data.skillName) {
     return errorResponse(422, "skillName must match the first workflow step.", "WORKFLOW_STEP_MISMATCH");
   }
+  if (data.steps && (data.steps.length !== skillSequence.length || data.steps.some((skillName, index) => skillName !== skillSequence[index]))) {
+    return errorResponse(422, "steps must match the saved graph's skill order.", "WORKFLOW_STEPS_GRAPH_MISMATCH");
+  }
 
-  const verifiedArtifacts = await Promise.all(skillSequence.map((skillName) => loadVerifiedSkillArtifact(skillName).catch(() => null)));
+  const verifiedArtifacts = await Promise.all([...new Set(skillSequence)].map((skillName) => loadVerifiedSkillArtifact(skillName).catch(() => null)));
   if (verifiedArtifacts.some((artifact, index) => !artifact || artifact.skill.status === "draft" || artifact.skill.status === "deprecated")) {
     return errorResponse(422, "Every workflow step must reference an active skill with a verified registry artifact.", "WORKFLOW_STEP_NOT_EXECUTABLE");
   }
@@ -115,7 +153,9 @@ export async function POST(req: NextRequest) {
           skillName: data.skillName,
           outcome: data.outcome,
           delivery: data.delivery,
-          steps: data.steps ?? [],
+          steps: skillSequence,
+          topology: graph.topology,
+          stages: graph.stages,
         }),
       },
     });

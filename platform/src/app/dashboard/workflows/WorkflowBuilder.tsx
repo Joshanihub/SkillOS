@@ -18,7 +18,8 @@ import {
   LockKey,
   Robot,
 } from "@phosphor-icons/react";
-import { WorkflowDagVisualizer, type WorkflowStage } from "@/components/WorkflowDagVisualizer";
+import { WorkflowDagVisualizer, type TopologyMode, type WorkflowStage } from "@/components/WorkflowDagVisualizer";
+import { applyWorkflowTopologyPreset, MAX_WORKFLOW_RUN_INPUT_BYTES, normalizeWorkflowGraph } from "@/lib/workflow-graph";
 
 type Template = "issue" | "research" | "review";
 const RUN_STATUS_POLL_INTERVAL_MS = 2_000;
@@ -217,6 +218,8 @@ export function WorkflowBuilder({
   const [customCustomSkillText, setCustomCustomSkillText] = useState("");
   const [customOutcome, setCustomOutcome] = useState("");
   const [customRequiresApproval, setCustomRequiresApproval] = useState(true);
+  const [customTopologyMode, setCustomTopologyMode] = useState<TopologyMode>("linear");
+  const [manualRunInputJson, setManualRunInputJson] = useState('{"source":"workflow-studio"}');
   const [customStages, setCustomStages] = useState<WorkflowStage[]>([
     {
       id: "stage-1",
@@ -224,6 +227,7 @@ export function WorkflowBuilder({
       purpose: "Deconstruct inputs, evaluate technical constraints, and draft execution strategy",
       tier: 3,
       status: "idle",
+      dependsOn: [],
     },
   ]);
 
@@ -232,9 +236,33 @@ export function WorkflowBuilder({
   const [aiDesigning, setAiDesigning] = useState(false);
   const [aiProposal, setAiProposal] = useState<AiWorkflowProposal | null>(null);
   const [aiStages, setAiStages] = useState<WorkflowStage[]>([]);
+  const [aiTopologyMode, setAiTopologyMode] = useState<TopologyMode>("dag");
+  const [aiRequiresApproval, setAiRequiresApproval] = useState(true);
   const [aiError, setAiError] = useState<string | null>(null);
 
   const activeTemplate = templates[template];
+  const activeStages = activeTab === "template"
+    ? activeTemplate.stages
+    : activeTab === "ai"
+      ? aiStages
+      : customStages;
+  const activeTopologyMode: TopologyMode = activeTab === "template"
+    ? "linear"
+    : activeTab === "ai"
+      ? aiTopologyMode
+      : customTopologyMode;
+
+  function handleTopologyModeChange(nextTopology: TopologyMode) {
+    if (activeTab === "template") return;
+    const normalizedStages = applyWorkflowTopologyPreset(activeStages, nextTopology) as WorkflowStage[];
+    if (activeTab === "ai") {
+      setAiStages(normalizedStages);
+      setAiTopologyMode(nextTopology);
+    } else {
+      setCustomStages(normalizedStages);
+      setCustomTopologyMode(nextTopology);
+    }
+  }
 
   // Active configuration displayed on canvas
   const displayConfig =
@@ -256,7 +284,7 @@ export function WorkflowBuilder({
           skill: aiStages[0]?.skillName ?? "software_architect",
           outcome: "AI-designed outcome with human review gate",
           description: aiProposal.rationale,
-          requiresApproval: aiProposal.requiresApproval,
+          requiresApproval: aiRequiresApproval,
         }
       : {
           title: customName.trim() || "Custom Agent Automation",
@@ -316,17 +344,27 @@ export function WorkflowBuilder({
       const raw = envelope.result?.content?.[0]?.text ?? "{}";
       const proposal = JSON.parse(raw) as AiWorkflowProposal;
 
-      const mapped: WorkflowStage[] = proposal.stages.map((s, idx) => ({
-        id: s.id || `stage-${idx + 1}`,
-        skillName: s.skillName,
-        purpose: s.purpose,
-        dependsOn: s.dependsOn,
+      if (!Array.isArray(proposal.stages) || typeof proposal.requiresApproval !== "boolean") {
+        throw new Error("AI returned a workflow proposal with an invalid shape.");
+      }
+      const mapped: WorkflowStage[] = proposal.stages.map((stage, index) => ({
+        id: stage.id || `stage-${index + 1}`,
+        skillName: stage.skillName,
+        purpose: stage.purpose,
+        dependsOn: Array.isArray(stage.dependsOn)
+          ? stage.dependsOn
+          : index === 0
+            ? []
+            : [proposal.stages[index - 1].id || `stage-${index}`],
         tier: 2,
         status: "idle",
       }));
+      const validatedProposalGraph = normalizeWorkflowGraph(mapped, "dag");
 
       setAiProposal(proposal);
-      setAiStages(mapped);
+      setAiStages(validatedProposalGraph.stages.map((stage) => ({ ...stage, tier: 2, status: "idle" })));
+      setAiTopologyMode("dag");
+      setAiRequiresApproval(proposal.requiresApproval);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : "AI design failed. Check your model configuration.");
     } finally {
@@ -338,35 +376,23 @@ export function WorkflowBuilder({
     setSaving(true);
     setNotice(null);
 
-    const resolvedSkill =
-      activeTab === "template"
-        ? displayConfig.skill
-        : activeTab === "ai"
-        ? aiStages[0]?.skillName || "software_architect"
-        : customStages[0]?.skillName || displayConfig.skill;
-
-    const resolvedSteps =
-      activeTab === "template"
-        ? activeTemplate.stages.map((s) => s.skillName)
-        : activeTab === "ai"
-        ? aiStages.map((s) => s.skillName)
-        : customStages.map((s) => s.skillName);
-
-    const payloadBody = {
-      name: displayConfig.title,
-      description: displayConfig.description || undefined,
-      triggerType: displayConfig.triggerType,
-      skillName: resolvedSkill,
-      outcome: displayConfig.outcome,
-      delivery: "none",
-      requiresApproval: displayConfig.requiresApproval,
-      steps: resolvedSteps,
-      ...((displayConfig.triggerType === "github_issue" || displayConfig.triggerType === "pull_request")
-        ? { githubRepository: githubRepository.trim() }
-        : {}),
-    };
-
     try {
+      const graph = normalizeWorkflowGraph(activeStages, activeTopologyMode);
+      const payloadBody = {
+        name: displayConfig.title,
+        description: displayConfig.description || undefined,
+        triggerType: displayConfig.triggerType,
+        skillName: graph.stages[0].skillName,
+        outcome: displayConfig.outcome,
+        delivery: "none",
+        requiresApproval: displayConfig.requiresApproval,
+        topology: graph.topology,
+        stages: graph.stages,
+        steps: graph.stages.map((stage) => stage.skillName),
+        ...((displayConfig.triggerType === "github_issue" || displayConfig.triggerType === "pull_request")
+          ? { githubRepository: githubRepository.trim() }
+          : {}),
+      };
       const response = await fetch("/api/workflows", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -392,10 +418,21 @@ export function WorkflowBuilder({
         setCustomName("");
         setCustomDescription("");
         setCustomOutcome("");
+        setCustomTopologyMode("linear");
+        setCustomStages([{
+          id: "stage-1",
+          skillName: "software_architect",
+          purpose: "Deconstruct inputs, evaluate technical constraints, and draft execution strategy",
+          tier: 3,
+          status: "idle",
+          dependsOn: [],
+        }]);
       } else if (activeTab === "ai") {
         setAiTaskInput("");
         setAiProposal(null);
         setAiStages([]);
+        setAiTopologyMode("dag");
+        setAiRequiresApproval(true);
       }
     } catch (error) {
       setNotice({
@@ -554,6 +591,16 @@ export function WorkflowBuilder({
     if (runActionIds.has(id)) return;
     setRunActionPending(id, true);
     try {
+      let runInput: unknown;
+      try {
+        runInput = JSON.parse(manualRunInputJson);
+      } catch {
+        throw new Error("Manual run input must be valid JSON.");
+      }
+      if (typeof runInput !== "object" || runInput === null || Array.isArray(runInput)) {
+        throw new Error("Manual run input must be a JSON object.");
+      }
+
       const current = workflows.find((w) => w.id === id);
       if (current && current.status === "draft") {
         const updateResponse = await fetch(`/api/workflows/${id}`, {
@@ -567,7 +614,7 @@ export function WorkflowBuilder({
       const res = await fetch(`/api/workflows/${id}/runs`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: { source: "workflow-studio", triggeredAt: new Date().toISOString() } }),
+        body: JSON.stringify({ input: runInput }),
       });
       const data = await res.json().catch(() => ({})) as { run?: { id: string; status: string }; error?: string };
       if (!res.ok) {
@@ -1033,21 +1080,17 @@ export function WorkflowBuilder({
               label: displayConfig.trigger,
               detail: displayConfig.description,
             }}
-            stages={
-              activeTab === "template"
-                ? activeTemplate.stages
-                : activeTab === "ai"
-                ? aiStages
-                : customStages
-            }
+            stages={activeStages}
+            topologyMode={activeTopologyMode}
+            onTopologyModeChange={handleTopologyModeChange}
             requiresApproval={displayConfig.requiresApproval}
             outcome={{
               label: displayConfig.outcome,
               detail: "Run output is recorded for review; correctness is not independently verified",
             }}
-            editable={activeTab === "custom"}
-            onStagesChange={setCustomStages}
-            onApprovalChange={setCustomRequiresApproval}
+            editable={activeTab !== "template" && (activeTab !== "ai" || aiProposal !== null)}
+            onStagesChange={activeTab === "ai" ? setAiStages : setCustomStages}
+            onApprovalChange={activeTab === "ai" ? setAiRequiresApproval : setCustomRequiresApproval}
           />
         </div>
       )}
@@ -1101,6 +1144,25 @@ export function WorkflowBuilder({
           {notice.type === "success" ? <Check size={18} /> : <WarningCircle size={18} />} {notice.text}
         </p>
       )}
+
+      <div style={{ display: "grid", gap: "var(--space-2)", marginTop: "var(--space-6)", padding: "var(--space-4)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)", background: "var(--surface-1)" }}>
+        <label htmlFor="workflow-manual-run-input" style={{ fontSize: "var(--text-xs)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-secondary)" }}>
+          Manual run input (JSON object)
+        </label>
+        <textarea
+          id="workflow-manual-run-input"
+          rows={4}
+          maxLength={MAX_WORKFLOW_RUN_INPUT_BYTES}
+          value={manualRunInputJson}
+          onChange={(event) => setManualRunInputJson(event.target.value)}
+          aria-describedby="workflow-manual-run-input-help"
+          spellCheck={false}
+          style={{ width: "100%", padding: "var(--space-3) var(--space-4)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-subtle)", background: "var(--bg-surface)", color: "var(--text-primary)", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", boxSizing: "border-box", resize: "vertical" }}
+        />
+        <p id="workflow-manual-run-input-help" style={{ margin: 0, color: "var(--text-tertiary)", fontSize: "var(--text-xs)", lineHeight: 1.6 }}>
+          Conditional stages read explicit scalar fields from this input. Runs reject invalid JSON, non-object values, and inputs over {MAX_WORKFLOW_RUN_INPUT_BYTES.toLocaleString("en-US")} UTF-8 bytes.
+        </p>
+      </div>
 
       {/* Saved Workflows Library */}
       <section style={{ marginTop: "var(--space-12)" }} aria-labelledby="saved-workflows-title">

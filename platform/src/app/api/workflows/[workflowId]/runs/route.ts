@@ -6,7 +6,10 @@ import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
 import { createWorkflowRunWithinQuota, WorkflowRunQuotaUnavailableError } from "@/lib/workflow-run-quota";
 import { dispatchWorkflowQueueEvent } from "@/lib/workflow-queue";
 import { createWorkflowRunRevisionMetadata } from "@/lib/workflow-approval";
+import { MAX_WORKFLOW_RUN_INPUT_BYTES, normalizeWorkflowRunInput, WorkflowRunInputValidationError } from "@/lib/workflow-graph";
 
+const WORKFLOW_RUN_REQUEST_ENVELOPE_BYTES = 2_000;
+const MAX_WORKFLOW_RUN_REQUEST_BYTES = MAX_WORKFLOW_RUN_INPUT_BYTES + WORKFLOW_RUN_REQUEST_ENVELOPE_BYTES;
 const RunSchema = z.object({ input: z.record(z.string(), z.unknown()).default({}) });
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
@@ -43,10 +46,37 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
     return errorResponse(503, "Workflow execution is not enabled in this environment", "EXECUTION_DISABLED");
   }
   const { workflowId } = await params;
-  const body = await req.json().catch(() => ({}));
+  const declaredLength = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_WORKFLOW_RUN_REQUEST_BYTES) {
+    return errorResponse(413, "Workflow run input exceeds the 10,000-byte limit.", "INPUT_TOO_LARGE");
+  }
+  let bodyText: string;
+  try {
+    bodyText = await req.text();
+  } catch {
+    return errorResponse(400, "Workflow run request body could not be read.", "INVALID_INPUT");
+  }
+  if (Buffer.byteLength(bodyText, "utf8") > MAX_WORKFLOW_RUN_REQUEST_BYTES) {
+    return errorResponse(413, "Workflow run input exceeds the 10,000-byte limit.", "INPUT_TOO_LARGE");
+  }
+  let body: unknown = {};
+  try {
+    body = bodyText ? JSON.parse(bodyText) as unknown : {};
+  } catch {
+    return errorResponse(400, "Workflow run request must be valid JSON.", "INVALID_INPUT");
+  }
   const parsed = RunSchema.safeParse(body);
   if (!parsed.success) {
     return errorResponse(400, "Invalid run input", "INVALID_INPUT");
+  }
+  let runInput: Record<string, unknown>;
+  try {
+    runInput = normalizeWorkflowRunInput(parsed.data.input);
+  } catch (error) {
+    if (error instanceof WorkflowRunInputValidationError && error.code === "too_large") {
+      return errorResponse(413, error.message, "INPUT_TOO_LARGE");
+    }
+    return errorResponse(400, error instanceof Error ? error.message : "Invalid run input", "INVALID_INPUT");
   }
 
   const workflow = await prisma.workflow.findFirst({ where: { id: workflowId, userId: session.user.id } });
@@ -69,7 +99,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
         workflowId,
         initiatedBy: session.user.id,
         status,
-        input: JSON.stringify(parsed.data.input),
+        input: JSON.stringify(runInput),
         events: {
           create: {
             type: status === "queued" ? "queued" : "approval_requested",

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useRef } from "react";
+import { useMemo, useState, useRef } from "react";
 import styles from "./WorkflowDagVisualizer.module.css";
 import {
   Lightning,
@@ -13,11 +13,6 @@ import {
   Trash,
   X,
   LockKey,
-  ShieldWarning,
-  GitPullRequest,
-  Clock,
-  Globe,
-  Gear,
   TreeStructure,
   WarningCircle,
   ArrowsSplit,
@@ -27,8 +22,13 @@ import {
   computeDagLayout,
   type DagNode,
   type DagEdge,
-  type LayoutNode,
 } from "@/lib/dag-layout";
+import {
+  applyWorkflowTopologyPreset,
+  MAX_WORKFLOW_GRAPH_STAGES,
+  type WorkflowInputCondition,
+  type WorkflowTopology,
+} from "@/lib/workflow-graph";
 
 export type WorkflowStage = {
   id: string;
@@ -37,6 +37,8 @@ export type WorkflowStage = {
   tier?: number;
   status?: "idle" | "running" | "succeeded" | "failed" | "awaiting_approval";
   dependsOn?: string[];
+  dependencyPolicy?: "all" | "any";
+  condition?: WorkflowInputCondition;
 };
 
 export type WorkflowTriggerConfig = {
@@ -50,7 +52,7 @@ export type WorkflowOutcomeConfig = {
   detail?: string;
 };
 
-export type TopologyMode = "linear" | "concurrent" | "conditional";
+export type TopologyMode = WorkflowTopology;
 
 export interface WorkflowDagVisualizerProps {
   title?: string;
@@ -59,6 +61,8 @@ export interface WorkflowDagVisualizerProps {
   requiresApproval: boolean;
   outcome: WorkflowOutcomeConfig;
   editable?: boolean;
+  topologyMode?: TopologyMode;
+  onTopologyModeChange?: (topology: TopologyMode) => void;
   onStagesChange?: (stages: WorkflowStage[]) => void;
   onApprovalChange?: (requiresApproval: boolean) => void;
 }
@@ -69,16 +73,6 @@ const TIER_COLORS: Record<number, string> = {
   2: "#10b981", // emerald
   3: "#8b5cf6", // purple
   4: "#f59e0b", // amber
-};
-
-const TRIGGER_ICONS: Record<string, React.ElementType> = {
-  manual: Lightning,
-  github_issue: GitPullRequest,
-  pull_request: GitPullRequest,
-  research_request: Globe,
-  webhook: Globe,
-  scheduled_cron: Clock,
-  custom_event: Gear,
 };
 
 const STAGE_SKILL_OPTIONS = [
@@ -98,11 +92,12 @@ export function WorkflowDagVisualizer({
   requiresApproval,
   outcome,
   editable = false,
+  topologyMode = "linear",
+  onTopologyModeChange,
   onStagesChange,
   onApprovalChange,
 }: WorkflowDagVisualizerProps) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>("trigger");
-  const [topologyMode, setTopologyMode] = useState<TopologyMode>("linear");
   const [zoom, setZoom] = useState(1);
   const viewportRef = useRef<HTMLDivElement>(null);
 
@@ -117,163 +112,8 @@ export function WorkflowDagVisualizer({
     }
   };
 
-  const TriggerIcon = TRIGGER_ICONS[trigger.type] ?? Lightning;
-
-  // ── Construct Graph (Nodes & Edges) Based on Mode & Stages ────────────────
+  // The canvas is a view of the persisted graph; it must never invent execution nodes.
   const { rawNodes, rawEdges } = useMemo(() => {
-    if (topologyMode === "concurrent") {
-      // Non-linear Multi-Branch DAG: Concurrent Fan-Out -> Fan-In (Synthesis) -> Gate -> Outcome
-      const parallelStages =
-        stages.length >= 2
-          ? stages
-          : [
-              {
-                id: "sec_auditor",
-                skillName: "security_auditor",
-                purpose: "Scan dependencies and endpoints for CVEs & SSRF vectors",
-                tier: 3,
-                status: "idle" as const,
-              },
-              {
-                id: "fact_checker",
-                skillName: "fact_checker",
-                purpose: "Extract and cite primary evidence receipts",
-                tier: 2,
-                status: "idle" as const,
-              },
-              {
-                id: "compliance_officer",
-                skillName: "compliance_officer",
-                purpose: "Evaluate against HIPAA, SOC2, and data residency",
-                tier: 3,
-                status: "idle" as const,
-              },
-            ];
-
-      const nodes: DagNode[] = [
-        {
-          id: "trigger",
-          label: trigger.label,
-          sublabel: trigger.detail || trigger.type,
-          type: "trigger",
-          status: "idle",
-        },
-      ];
-
-      parallelStages.forEach((st) => {
-        nodes.push({
-          id: st.id,
-          label: st.skillName.replace(/_/g, " "),
-          sublabel: st.purpose,
-          type: "skill",
-          tier: st.tier ?? 2,
-          status: st.status ?? "idle",
-        });
-      });
-
-      nodes.push({
-        id: "synthesis_join",
-        label: "Multi-Skill Synthesis",
-        sublabel: "Reconcile concurrent findings into unified risk draft",
-        type: "skill",
-        tier: 3,
-        status: "idle",
-      });
-
-      nodes.push({
-        id: "gate",
-        label: requiresApproval ? "Peer Review Gate" : "Direct Pass-through",
-        sublabel: requiresApproval ? "Human sign-off required" : "Automated bypass",
-        type: "gate",
-        status: requiresApproval ? "awaiting_approval" : "idle",
-      });
-
-      nodes.push({
-        id: "outcome",
-        label: outcome.label,
-        sublabel: outcome.detail || "Synthesized deliverable",
-        type: "outcome",
-        status: "idle",
-      });
-
-      const edges: DagEdge[] = [];
-      parallelStages.forEach((st) => {
-        edges.push({ from: "trigger", to: st.id, animated: true });
-        edges.push({ from: st.id, to: "synthesis_join", animated: true });
-      });
-      edges.push({ from: "synthesis_join", to: "gate", animated: true });
-      edges.push({ from: "gate", to: "outcome", animated: true });
-
-      return { rawNodes: nodes, rawEdges: edges };
-    }
-
-    if (topologyMode === "conditional") {
-      // Conditional Split: Trigger -> Triage -> [Fast Path, Deep Specialist] -> Gate -> Outcome
-      const primarySkill = stages[0]?.skillName ? stages[0].skillName.replace(/_/g, " ") : "Principal Architect";
-      const primarySublabel = stages[0]?.purpose ?? "Deep invariant inspection for complex changes";
-      const primaryTier = stages[0]?.tier ?? 3;
-
-      const nodes: DagNode[] = [
-        {
-          id: "trigger",
-          label: trigger.label,
-          sublabel: trigger.detail || trigger.type,
-          type: "trigger",
-          status: "idle",
-        },
-        {
-          id: "triage_router",
-          label: "Triage & Risk Classifier",
-          sublabel: "Determine urgency, risk tier, and optimal routing",
-          type: "skill",
-          tier: 1,
-          status: "idle",
-        },
-        {
-          id: "standard_resolver",
-          label: "Fast-Path Auto-Resolver",
-          sublabel: "Pre-approved templates for low-risk changes",
-          type: "skill",
-          tier: 1,
-          status: "idle",
-        },
-        {
-          id: "deep_specialist",
-          label: primarySkill,
-          sublabel: primarySublabel,
-          type: "skill",
-          tier: primaryTier,
-          status: "idle",
-        },
-        {
-          id: "gate",
-          label: requiresApproval ? "Peer Review Gate" : "Direct Pass-through",
-          sublabel: requiresApproval ? "Mandatory for high-risk path" : "Bypass for fast path",
-          type: "gate",
-          status: requiresApproval ? "awaiting_approval" : "idle",
-        },
-        {
-          id: "outcome",
-          label: outcome.label,
-          sublabel: outcome.detail || "Synthesized deliverable",
-          type: "outcome",
-          status: "idle",
-        },
-      ];
-
-      const edges: DagEdge[] = [
-        { from: "trigger", to: "triage_router", animated: true },
-        { from: "triage_router", to: "standard_resolver", label: "Low Risk", animated: true },
-        { from: "triage_router", to: "deep_specialist", label: "High Risk", animated: true },
-        { from: "standard_resolver", to: "outcome", animated: true },
-        { from: "deep_specialist", to: "gate", animated: true },
-        { from: "gate", to: "outcome", animated: true },
-      ];
-
-      return { rawNodes: nodes, rawEdges: edges };
-    }
-
-    // Dynamic Pipeline Mode: Trigger -> Stages sequentially / dependencies -> Gate -> Outcome
     const nodes: DagNode[] = [
       {
         id: "trigger",
@@ -285,10 +125,13 @@ export function WorkflowDagVisualizer({
     ];
 
     stages.forEach((st) => {
+      const conditionLabel = st.condition
+        ? `Run when ${st.condition.path} ${st.condition.operator === "equals" ? "equals" : "does not equal"} ${JSON.stringify(st.condition.value)}`
+        : undefined;
       nodes.push({
         id: st.id,
         label: st.skillName.replace(/_/g, " "),
-        sublabel: st.purpose,
+        sublabel: conditionLabel ? `${st.purpose} · ${conditionLabel}` : st.purpose,
         type: "skill",
         tier: st.tier ?? 2,
         status: st.status ?? "idle",
@@ -316,15 +159,20 @@ export function WorkflowDagVisualizer({
       edges.push({ from: "trigger", to: "gate", animated: true });
       edges.push({ from: "gate", to: "outcome", animated: true });
     } else {
-      stages.forEach((st, idx) => {
-        if (st.dependsOn && st.dependsOn.length > 0) {
-          st.dependsOn.forEach((dep) => {
-            edges.push({ from: dep, to: st.id, animated: true });
-          });
-        } else {
-          const prevId = idx === 0 ? "trigger" : stages[idx - 1].id;
-          edges.push({ from: prevId, to: st.id, animated: true });
+      const stageIds = new Set(stages.map((stage) => stage.id));
+      stages.forEach((stage, stageIndex) => {
+        const dependencies = topologyMode === "linear"
+          ? stageIndex > 0 ? [stages[stageIndex - 1].id] : []
+          : topologyMode === "concurrent"
+            ? []
+            : (stage.dependsOn ?? []).filter((dependencyId) => stageIds.has(dependencyId));
+        if (dependencies.length === 0) {
+          edges.push({ from: "trigger", to: stage.id, animated: true });
+          return;
         }
+        dependencies.forEach((dependencyId) => {
+          edges.push({ from: dependencyId, to: stage.id, animated: true });
+        });
       });
 
       // Find all stages that have at least one downstream dependent stage
@@ -371,15 +219,20 @@ export function WorkflowDagVisualizer({
     return set;
   }, [selectedNodeId, layout.edges]);
 
-  // Actions for custom linear mode
+  // Add/remove only real workflow stages; topology changes are owned by the builder.
   const handleAddStage = () => {
-    if (!editable || !onStagesChange) return;
+    if (!editable || !onStagesChange || stages.length >= MAX_WORKFLOW_GRAPH_STAGES) return;
+    const priorStage = stages.at(-1);
+    const existingIds = new Set(stages.map((stage) => stage.id));
+    let nextStageNumber = stages.length + 1;
+    while (existingIds.has(`stage_${nextStageNumber}`)) nextStageNumber += 1;
     const newStage: WorkflowStage = {
-      id: `stage-${Date.now()}`,
+      id: `stage_${nextStageNumber}`,
       skillName: "hallucination_guard",
       purpose: "Verify factual citations and validate outputs against source evidence",
       tier: 2,
       status: "idle",
+      dependsOn: topologyMode === "concurrent" ? [] : priorStage ? [priorStage.id] : [],
     };
     onStagesChange([...stages, newStage]);
     setSelectedNodeId(newStage.id);
@@ -388,13 +241,24 @@ export function WorkflowDagVisualizer({
   const handleRemoveStage = (id: string) => {
     if (!editable || !onStagesChange) return;
     if (stages.length <= 1) return;
-    const updated = stages.filter((s) => s.id !== id);
+    const remaining = stages.filter((stage) => stage.id !== id).map((stage) => {
+      const dependsOn = stage.dependsOn?.filter((dependencyId) => dependencyId !== id);
+      return {
+        ...stage,
+        dependsOn,
+        ...(dependsOn && dependsOn.length < 2 ? { dependencyPolicy: "all" as const } : {}),
+      };
+    });
+    const updated = topologyMode === "linear"
+      ? applyWorkflowTopologyPreset(remaining, "linear")
+      : remaining;
     if (selectedNodeId === id) setSelectedNodeId("trigger");
     onStagesChange(updated);
   };
 
   // Node Inspector renderer
   const selectedNode = layout.nodes.find((n) => n.id === selectedNodeId);
+  const selectedStage = stages.find((stage) => stage.id === selectedNodeId);
 
   const renderInspector = () => {
     if (!selectedNode) return null;
@@ -457,7 +321,7 @@ export function WorkflowDagVisualizer({
             </div>
           )}
 
-          {selectedNode.type === "skill" && editable && onStagesChange && stages.some((s) => s.id === selectedNode.id) && (
+          {selectedNode.type === "skill" && editable && onStagesChange && selectedStage && (
             <div
               className={styles.inspectorItem}
               style={{
@@ -476,7 +340,7 @@ export function WorkflowDagVisualizer({
                     Specialist Skill
                   </label>
                   <select
-                    value={stages.find((s) => s.id === selectedNode.id)?.skillName ?? ""}
+                    value={selectedStage.skillName}
                     onChange={(e) => {
                       const selectedOpt = STAGE_SKILL_OPTIONS.find((o) => o.id === e.target.value);
                       const updated = stages.map((s) =>
@@ -509,7 +373,7 @@ export function WorkflowDagVisualizer({
                   </label>
                   <input
                     type="text"
-                    value={stages.find((s) => s.id === selectedNode.id)?.purpose ?? ""}
+                    value={selectedStage.purpose}
                     onChange={(e) => {
                       const updated = stages.map((s) =>
                         s.id === selectedNode.id ? { ...s, purpose: e.target.value } : s
@@ -527,6 +391,102 @@ export function WorkflowDagVisualizer({
                     }}
                   />
                 </div>
+                {(topologyMode === "dag" || topologyMode === "conditional") && (
+                  <div>
+                    <label htmlFor={`workflow-dependencies-${selectedStage.id}`} style={{ display: "block", fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px" }}>
+                      Run after these stages
+                    </label>
+                    <select
+                      id={`workflow-dependencies-${selectedStage.id}`}
+                      multiple
+                      size={Math.min(4, Math.max(2, stages.length - 1))}
+                      value={selectedStage.dependsOn ?? []}
+                      onChange={(event) => {
+                        const dependsOn = Array.from(event.target.selectedOptions, (option) => option.value);
+                        onStagesChange(stages.map((stage) => stage.id === selectedStage.id
+                          ? { ...stage, dependsOn, dependencyPolicy: dependsOn.length < 2 ? "all" : stage.dependencyPolicy ?? "all" }
+                          : stage));
+                      }}
+                      aria-describedby={`workflow-dependencies-help-${selectedStage.id}`}
+                      style={{ width: "100%", minHeight: "82px", padding: "var(--space-2)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-subtle)", background: "var(--surface-1)", color: "var(--text-primary)", fontSize: "var(--text-xs)" }}
+                    >
+                      {stages.filter((stage) => stage.id !== selectedStage.id).map((stage) => (
+                        <option key={stage.id} value={stage.id}>{stage.skillName} · {stage.id}</option>
+                      ))}
+                    </select>
+                    <span id={`workflow-dependencies-help-${selectedStage.id}`} style={{ display: "block", color: "var(--text-tertiary)", fontSize: "11px", marginTop: "4px" }}>
+                      Leave empty to start this stage directly from the trigger.
+                    </span>
+                    {(selectedStage.dependsOn?.length ?? 0) >= 2 && (
+                      <label style={{ display: "grid", gap: "4px", fontSize: "11px", color: "var(--text-tertiary)", marginTop: "var(--space-2)" }}>
+                        Dependency rule
+                        <select
+                          value={selectedStage.dependencyPolicy ?? "all"}
+                          onChange={(event) => onStagesChange(stages.map((stage) => stage.id === selectedStage.id
+                            ? { ...stage, dependencyPolicy: event.target.value as "all" | "any" }
+                            : stage))}
+                          style={{ width: "100%", padding: "var(--space-2)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-subtle)", background: "var(--surface-1)", color: "var(--text-primary)", fontSize: "var(--text-xs)" }}
+                        >
+                          <option value="all">Wait for every selected stage</option>
+                          <option value="any">After dependencies settle, run if any selected stage succeeds</option>
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
+                {topologyMode === "conditional" && (
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <label style={{ display: "block", fontSize: "11px", color: "var(--text-tertiary)", marginBottom: "4px" }}>
+                      Run condition from manual run input
+                    </label>
+                    <div style={{ display: "grid", gridTemplateColumns: "minmax(120px, 1fr) minmax(120px, 0.8fr) minmax(120px, 1fr)", gap: "var(--space-2)" }}>
+                      <input
+                        type="text"
+                        aria-label="Condition input path"
+                        placeholder="risk.level"
+                        value={selectedStage.condition?.path ?? ""}
+                        onChange={(event) => {
+                          const path = event.target.value;
+                          const condition = path
+                            ? { path, operator: selectedStage.condition?.operator ?? "equals", value: selectedStage.condition?.value ?? "" }
+                            : undefined;
+                          onStagesChange(stages.map((stage) => stage.id === selectedStage.id ? { ...stage, condition } : stage));
+                        }}
+                        style={{ width: "100%", padding: "var(--space-2)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-subtle)", background: "var(--surface-1)", color: "var(--text-primary)", fontSize: "var(--text-xs)" }}
+                      />
+                      <select
+                        aria-label="Condition operator"
+                        value={selectedStage.condition?.operator ?? "equals"}
+                        onChange={(event) => {
+                          const operator = event.target.value as "equals" | "not_equals";
+                          const condition = selectedStage.condition ? { ...selectedStage.condition, operator } : undefined;
+                          onStagesChange(stages.map((stage) => stage.id === selectedStage.id ? { ...stage, condition } : stage));
+                        }}
+                        style={{ width: "100%", padding: "var(--space-2)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-subtle)", background: "var(--surface-1)", color: "var(--text-primary)", fontSize: "var(--text-xs)" }}
+                      >
+                        <option value="equals">equals</option>
+                        <option value="not_equals">does not equal</option>
+                      </select>
+                      <input
+                        type="text"
+                        aria-label="Condition comparison value"
+                        placeholder="high"
+                        value={selectedStage.condition?.value ?? ""}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          const condition = selectedStage.condition?.path
+                            ? { ...selectedStage.condition, value }
+                            : undefined;
+                          onStagesChange(stages.map((stage) => stage.id === selectedStage.id ? { ...stage, condition } : stage));
+                        }}
+                        style={{ width: "100%", padding: "var(--space-2)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-subtle)", background: "var(--surface-1)", color: "var(--text-primary)", fontSize: "var(--text-xs)" }}
+                      />
+                    </div>
+                    <span style={{ display: "block", color: "var(--text-tertiary)", fontSize: "11px", marginTop: "4px" }}>
+                      Conditions compare a scalar in the JSON run input. A missing or non-scalar path skips this stage.
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -548,35 +508,32 @@ export function WorkflowDagVisualizer({
 
         <div className={styles.dagActions}>
           {/* Topology Mode Switcher */}
-          <div className={styles.topologyControls} role="group" aria-label="Select workflow topology">
-            <button
-              type="button"
-              className={`${styles.topologyBtn} ${topologyMode === "linear" ? styles.topologyBtnActive : ""}`}
-              onClick={() => setTopologyMode("linear")}
-              title="Sequential single-path pipeline"
-            >
-              <FlowArrow size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }} />
-              Linear Chain
-            </button>
-            <button
-              type="button"
-              className={`${styles.topologyBtn} ${topologyMode === "concurrent" ? styles.topologyBtnActive : ""}`}
-              onClick={() => setTopologyMode("concurrent")}
-              title="Concurrent fan-out to parallel analyst skills with fan-in synthesis"
-            >
-              <ArrowsSplit size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }} />
-              Concurrent Fan-Out & Join
-            </button>
-            <button
-              type="button"
-              className={`${styles.topologyBtn} ${topologyMode === "conditional" ? styles.topologyBtnActive : ""}`}
-              onClick={() => setTopologyMode("conditional")}
-              title="Conditional branching split based on risk classification"
-            >
-              <TreeStructure size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }} />
-              Conditional Split
-            </button>
-          </div>
+          {editable && onTopologyModeChange ? (
+            <div className={styles.topologyControls} role="group" aria-label="Select workflow topology">
+              {([
+                { mode: "linear" as const, label: "Linear", title: "Run each stage after the previous stage succeeds.", icon: FlowArrow },
+                { mode: "concurrent" as const, label: "Concurrent", title: "Run every root stage in parallel, then follow saved dependencies.", icon: ArrowsSplit },
+                { mode: "dag" as const, label: "Custom DAG", title: "Run saved dependencies in topological order.", icon: TreeStructure },
+                { mode: "conditional" as const, label: "Conditional", title: "Run only stages whose JSON input conditions match.", icon: TreeStructure },
+              ]).map(({ mode, label, title: description, icon: ModeIcon }) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`${styles.topologyBtn} ${topologyMode === mode ? styles.topologyBtnActive : ""}`}
+                  onClick={() => onTopologyModeChange(mode)}
+                  aria-pressed={topologyMode === mode}
+                  title={description}
+                >
+                  <ModeIcon size={14} style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }} />
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className={styles.dagHeaderBadge} aria-label={`Read-only ${topologyMode} workflow topology`}>
+              {topologyMode} topology · read only
+            </span>
+          )}
 
           {/* Viewport Zoom & Fit Controls (Revisiting Decision: Large Graph Viewport) */}
           <div className={styles.zoomControls} role="group" aria-label="Canvas zoom controls">
@@ -620,6 +577,14 @@ export function WorkflowDagVisualizer({
             </button>
           </div>
         </div>
+        {editable && (
+          <p style={{ gridColumn: "1 / -1", margin: 0, color: "var(--text-tertiary)", fontSize: "var(--text-xs)", lineHeight: 1.5 }}>
+            {topologyMode === "linear" && "Stages run one after another in saved order."}
+            {topologyMode === "concurrent" && "Independent root stages run in parallel, capped at four at once; each stage still runs once."}
+            {topologyMode === "dag" && "Saved dependencies determine parallel branches and joins."}
+            {topologyMode === "conditional" && "Conditions read scalar values from manual run JSON; missing or non-scalar fields skip that stage."}
+          </p>
+        )}
       </div>
 
       {/* Cycle Detection Banner (Adversary Guard) */}
@@ -773,7 +738,7 @@ export function WorkflowDagVisualizer({
                       </span>
                     )}
 
-                    {editable && topologyMode === "linear" && node.type === "skill" && (
+                    {editable && stages.length > 1 && node.type === "skill" && (
                       <button
                         type="button"
                         className={`${styles.stageActionBtn} ${styles.stageActionBtnDanger}`}
@@ -818,8 +783,7 @@ export function WorkflowDagVisualizer({
         </div>
       </div>
 
-      {/* Editable Stage Adder (Linear Mode) */}
-      {editable && topologyMode === "linear" && stages.length < 5 && (
+      {editable && stages.length < MAX_WORKFLOW_GRAPH_STAGES && (
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button
             type="button"
@@ -828,7 +792,7 @@ export function WorkflowDagVisualizer({
             style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
           >
             <Plus size={14} weight="bold" />
-            <span>Add Step to Pipeline</span>
+            <span>Add Stage</span>
           </button>
         </div>
       )}

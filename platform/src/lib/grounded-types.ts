@@ -54,7 +54,7 @@ export interface WorkflowArtifact {
 }
 
 export interface ExecutorResult {
-  status: "succeeded" | "failed" | "skipped";
+  status: "succeeded" | "failed" | "skipped" | "cancelled";
   artifacts: WorkflowArtifact[];
   error?: string;
 }

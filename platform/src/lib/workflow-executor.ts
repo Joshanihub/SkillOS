@@ -2,7 +2,7 @@
  * SkillOS Labs Inc Platform — Workflow Execution Engine
  *
  * Connects to the SkillOS Labs Inc MCP endpoint over Streamable HTTP and
- * sequentially executes the skills defined in a workflow definition.
+ * Executes persisted workflow graphs and preserves sequential semantics for legacy definitions.
  *
  * Architecture (stateless Vercel endpoint):
  *   workflow worker ──Streamable HTTP──► /api/mcp (MCP_SERVER_URL)
@@ -31,6 +31,16 @@ import { createWorkflowMcpToken, isWorkflowMcpSigningKeyConfigured, type Workflo
 import { createWorkflowRunQuotaChecker } from "./workflow-run-quota";
 import { getWorkflowExecutionFingerprint, readWorkflowRunRevisionFingerprint } from "./workflow-approval";
 import { getDurableKillSwitchStatus } from "./agent-passport/durable-kill-switch-store";
+import {
+  boundWorkflowStageContext,
+  executeWorkflowGraph,
+  normalizeWorkflowGraph,
+  parseWorkflowRunInput,
+  WorkflowGraphValidationError,
+  type WorkflowGraph,
+  type WorkflowGraphStageInput,
+  type WorkflowTopology,
+} from "./workflow-graph";
 
 // ─── Named Error Class ──────────────────────────────────────────────────────────
 
@@ -307,7 +317,12 @@ export interface InitializedWorkflowRun {
     steps?: string[];
     outcome?: string;
     delivery?: "slack" | "none";
+    topology?: WorkflowTopology;
+    stages?: WorkflowGraphStageInput[];
   };
+  graph: WorkflowGraph;
+  hasPersistedGraph: boolean;
+  runInput: Record<string, unknown>;
   skillsToRun: string[];
   initialContext: string;
   attempt: number;
@@ -360,37 +375,68 @@ export async function initializeWorkflowRun(runId: string): Promise<InitializedW
     );
   }
 
-  let definition: {
-    trigger?: string;
-    skills?: string[];
-    skillName?: string;
-    steps?: string[];
-    outcome?: string;
-    delivery?: "slack" | "none";
-  };
+  let definition: InitializedWorkflowRun["definition"];
+  let parsedDefinition: unknown;
   try {
-    definition = JSON.parse(run.workflow.definition);
+    parsedDefinition = JSON.parse(run.workflow.definition);
   } catch {
     throw new WorkflowExecutionError(
       "Workflow definition contains invalid JSON — cannot execute.",
       { workflowId: run.workflow.id, step: "definition_parse" }
     );
   }
+  if (typeof parsedDefinition !== "object" || parsedDefinition === null || Array.isArray(parsedDefinition)) {
+    throw new WorkflowExecutionError(
+      "Workflow definition must be a JSON object — cannot execute.",
+      { workflowId: run.workflow.id, step: "definition_parse" }
+    );
+  }
+  definition = parsedDefinition as InitializedWorkflowRun["definition"];
 
-  let runInput: Record<string, unknown> = {};
+  let runInput: Record<string, unknown>;
   try {
-    runInput = run.input ? JSON.parse(run.input) : {};
-  } catch {
-    console.warn(`[SkillOS Labs Inc Executor] Malformed run.input for run=${run.id} — using empty input.`);
+    runInput = parseWorkflowRunInput(run.input);
+  } catch (error) {
+    throw new WorkflowExecutionError(
+      `Workflow run input is invalid: ${error instanceof Error ? error.message : "expected a JSON object"}.`,
+      { workflowId: run.workflow.id, step: "run_input_validation" },
+    );
   }
 
-  const skillsToRun = definition.skills ?? definition.steps ?? (definition.skillName ? [definition.skillName] : []);
-  if (skillsToRun.length === 0) {
-    throw new WorkflowExecutionError("Workflow definition does not contain a skill to execute.", {
-      workflowId: run.workflow.id,
-      step: "definition",
-    });
+  const hasPersistedGraph = Array.isArray(definition.stages);
+  let graph: WorkflowGraph;
+  try {
+    if (hasPersistedGraph) {
+      if (!definition.topology) throw new WorkflowGraphValidationError("Saved workflow graph is missing its topology.");
+      graph = normalizeWorkflowGraph(definition.stages!, definition.topology);
+      const graphSkills = graph.stages.map((stage) => stage.skillName);
+      for (const legacySkills of [definition.skills, definition.steps]) {
+        if (legacySkills && (legacySkills.length !== graphSkills.length || legacySkills.some((skill, index) => skill !== graphSkills[index]))) {
+          throw new WorkflowGraphValidationError("Saved graph stages do not match the compatibility skill sequence.");
+        }
+      }
+      if (definition.skillName && definition.skillName !== graphSkills[0]) {
+        throw new WorkflowGraphValidationError("Saved graph's first stage does not match skillName.");
+      }
+    } else {
+      const legacySkills = definition.skills ?? definition.steps ?? (definition.skillName ? [definition.skillName] : []);
+      if (!Array.isArray(legacySkills) || legacySkills.length === 0 || legacySkills.some((skill) => typeof skill !== "string" || skill.trim().length === 0)) {
+        throw new WorkflowGraphValidationError("Workflow definition does not contain a valid skill sequence.");
+      }
+      graph = normalizeWorkflowGraph(legacySkills.map((skillName, index) => ({
+        id: `legacy_${index + 1}`,
+        skillName,
+        purpose: `Execute ${skillName} as a legacy sequential workflow stage.`,
+        dependsOn: index === 0 ? [] : [`legacy_${index}`],
+      })), "linear");
+    }
+  } catch (error) {
+    throw new WorkflowExecutionError(
+      `Workflow graph is invalid: ${error instanceof Error ? error.message : "validation failed"}.`,
+      { workflowId: run.workflow.id, step: "definition_graph_validation" },
+    );
   }
+  const skillsToRun = graph.stages.map((stage) => stage.skillName);
 
   return {
     runId: run.id,
@@ -400,6 +446,9 @@ export async function initializeWorkflowRun(runId: string): Promise<InitializedW
     orgId: run.workflow.orgId,
     tenantId: run.workflow.orgId ?? run.workflow.userId,
     definition,
+    graph,
+    hasPersistedGraph,
+    runInput,
     skillsToRun,
     initialContext: `Input Variables: ${JSON.stringify(runInput)}`,
     attempt,
@@ -417,6 +466,7 @@ export interface SkillStepExecutionParams {
   stepIndex: number;
   currentContext: string;
   cumulativeTokens: number;
+  stagePurpose?: string;
   /** Pre-connected MCP client — when provided, this step does NOT open/close the connection */
   mcpClient?: Client;
 }
@@ -431,6 +481,9 @@ export async function executeWorkflowSkillStep(
   params: SkillStepExecutionParams
 ): Promise<SkillStepExecutionResult> {
   const { workflowId, userId, workflowName, skillName, currentContext, cumulativeTokens } = params;
+  const stageContext = boundWorkflowStageContext(params.stagePurpose
+    ? `## Stage objective\n${params.stagePurpose}\n\n## Workflow input and dependencies\n${currentContext}`
+    : currentContext);
 
   let killSwitchStatus;
   try {
@@ -520,7 +573,7 @@ export async function executeWorkflowSkillStep(
     // authorized and returned usable content.
     const [groundingResult] = await Promise.allSettled([
       knowledgeLayer.retrieveAndTag(
-        `${workflowName} ${skillName} ${currentContext.slice(0, 300)}`,
+        `${workflowName} ${skillName} ${stageContext.slice(0, 300)}`,
         [],
         { maxResults: 6 }
       ),
@@ -546,7 +599,7 @@ export async function executeWorkflowSkillStep(
         systemContent;
     }
 
-    const { output, tokensUsed } = await runLLMWithRetry(groundedSystemContent, currentContext, {
+    const { output, tokensUsed } = await runLLMWithRetry(groundedSystemContent, stageContext, {
       workflowId,
       userId,
       skillName,
@@ -700,7 +753,7 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
     return { status: "failed", artifacts: [], error: message };
   }
 
-  const { workflowId, workflowName, userId, orgId, tenantId, definition, skillsToRun, initialContext, attempt } = initialized;
+  const { workflowId, workflowName, userId, orgId, tenantId, definition, graph, hasPersistedGraph, runInput, skillsToRun, initialContext, attempt } = initialized;
   const artifacts: WorkflowArtifact[] = [];
   let currentContext = initialContext;
   let cumulativeTokens = 0;
@@ -735,27 +788,122 @@ export async function executeSingleWorkflowRun(runId: string): Promise<ExecutorR
   }
 
   try {
-    for (let i = 0; i < skillsToRun.length; i++) {
-      const skillName = skillsToRun[i];
-      const stepIndex = i + 1;
-
-      const stepResult = await executeWorkflowSkillStep({
-        runId,
-        workflowId,
-        userId,
-        orgId,
-        tenantId,
-        workflowName,
-        skillName,
-        stepIndex,
-        currentContext,
-        cumulativeTokens,
-        mcpClient: sharedMcpClient, // reuse connection — no reconnect per step
+    if (hasPersistedGraph) {
+      const graphSummary = await executeWorkflowGraph<SkillStepExecutionResult>({
+        graph,
+        runInput,
+        initialContext,
+        executeStage: async (stage, stageIndex, stageContext, tokensSoFar) => {
+          try {
+            const stepResult = await executeWorkflowSkillStep({
+              runId,
+              workflowId,
+              userId,
+              orgId,
+              tenantId,
+              workflowName,
+              skillName: stage.skillName,
+              stagePurpose: stage.purpose,
+              stepIndex: stageIndex + 1,
+              currentContext: stageContext,
+              cumulativeTokens: tokensSoFar,
+              mcpClient: sharedMcpClient,
+            });
+            return { kind: "executed" as const, value: stepResult };
+          } catch (error) {
+            if (error instanceof WorkflowExecutionError && error.context?.step === "kill_switch") {
+              return { kind: "blocked" as const, orderId: error.context.orderId ?? "unknown" };
+            }
+            if (error instanceof WorkflowExecutionError && error.context?.step === "kill_switch_check_failed") {
+              return { kind: "control_unavailable" as const };
+            }
+            throw error;
+          }
+        },
+        onStageSkipped: async (stage, reason) => {
+          await prisma.workflowEvent.create({
+            data: {
+              runId,
+              type: "stage_skipped",
+              message: `Workflow stage ${stage.id} was skipped because its condition or dependencies did not match.`,
+              metadata: JSON.stringify({ stageId: stage.id, skillName: stage.skillName, reason }),
+            },
+          });
+        },
       });
 
-      artifacts.push(stepResult.artifact);
-      currentContext = `Previous step (${skillName}) output:\n${stepResult.output}`;
-      cumulativeTokens += stepResult.tokensUsed;
+      artifacts.push(...graphSummary.stages.flatMap((stageRun) =>
+        stageRun.status === "succeeded" && stageRun.value ? [stageRun.value.artifact] : []
+      ));
+      cumulativeTokens = graphSummary.cumulativeTokens;
+      currentContext = graphSummary.finalContext;
+
+      const stoppedGraph = graphSummary.stopped;
+      if (stoppedGraph) {
+        const controlUnavailable = stoppedGraph.kind === "control_unavailable";
+        const reason = stoppedGraph.kind === "control_unavailable"
+          ? "Workflow failed closed because emergency-control state could not be verified."
+          : `Workflow cancelled by active emergency order ${stoppedGraph.orderId}.`;
+        const finalStatus = stoppedGraph.kind === "control_unavailable" ? "failed" : "cancelled";
+        await prisma.$transaction(async (transaction) => {
+          const changed = await transaction.workflowRun.updateMany({
+            where: { id: runId, status: "running" },
+            data: { status: finalStatus, error: reason, finishedAt: new Date() },
+          });
+          const failedAttempt = await transaction.workflowRunAttempt.updateMany({
+            where: { runId, attempt, status: "claimed" },
+            data: { status: "failed", error: reason, finishedAt: new Date() },
+          });
+          if (changed.count > 0 || failedAttempt.count > 0) {
+            await transaction.workflowEvent.create({
+              data: {
+                runId,
+                type: "status_changed",
+                message: controlUnavailable
+                  ? "Workflow failed closed because emergency-control state was unavailable."
+                  : "Workflow cancelled because an active emergency control blocked a graph stage.",
+                metadata: JSON.stringify({
+                  stageId: stoppedGraph.stageId,
+                  orderId: stoppedGraph.kind === "blocked" ? stoppedGraph.orderId : undefined,
+                  controlUnavailable,
+                }),
+              },
+            });
+          }
+        });
+        return { status: finalStatus, artifacts, error: reason };
+      }
+
+      if (!graphSummary.stages.some((stageRun) => stageRun.status === "succeeded")) {
+        throw new WorkflowExecutionError("No workflow stage matched the run input or completed dependencies.", {
+          workflowId,
+          step: "graph_no_executable_stages",
+        });
+      }
+    } else {
+      // Keep the old memoized sequential behavior for definitions created before graph persistence.
+      for (let i = 0; i < skillsToRun.length; i++) {
+        const skillName = skillsToRun[i];
+        const stepIndex = i + 1;
+
+        const stepResult = await executeWorkflowSkillStep({
+          runId,
+          workflowId,
+          userId,
+          orgId,
+          tenantId,
+          workflowName,
+          skillName,
+          stepIndex,
+          currentContext,
+          cumulativeTokens,
+          mcpClient: sharedMcpClient,
+        });
+
+        artifacts.push(stepResult.artifact);
+        currentContext = `Previous step (${skillName}) output:\n${stepResult.output}`;
+        cumulativeTokens += stepResult.tokensUsed;
+      }
     }
 
     return await finalizeWorkflowExecution({
