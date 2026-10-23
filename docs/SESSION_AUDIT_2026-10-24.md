@@ -1,0 +1,118 @@
+# SkillOS Session Audit
+
+**Status:** DRAFT — readiness checkpoint, not a release sign-off
+**Owner:** SkillOS builder (accountable); prepared by Codex
+**Date:** 2026-10-24 (Africa/Nairobi)
+**Version:** 1.0
+
+This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
+
+## Executive assessment
+
+**The local project has materially improved, but it is not fully green or production-verified.** Workflow MCP transport and owner scoping, marketplace update links, database-backed checks, security input bounds, dependency patches, CLI behavior, billing/governance paths, and several misleading UI/assistant claims have been addressed in source and tested locally. Temporary Neon has all 32 repository migrations and 54 skill rows; the workflow graph end-to-end test passed and cleaned its test records.
+
+Production is still degraded. The latest anonymous production health probe, at **2026-10-23 23:27:11 UTC**, returned HTTP 207 `degraded` because CAS storage was unavailable. Database and skill-catalog services were reported operational; the public health payload had no MCP-runtime field. The public `/api/mcp` GET returned HTTP 200 discovery metadata (49 tools, 54 advertised skills), not an authenticated tool call. The changelog feed returned zero entries. A legacy marketplace detail URL returned HTTP 200 while rendering the site's `404 · Not found` page. The UI warning **“Service Degraded: MCP runtime need attention” remains unresolved as a user-visible issue**: no authenticated production health probe, signed-in banner, or production tool call was verified.
+
+The copy corrections are committed locally as `2f4716c` (`fix(copy): report current skill access accurately`). At this report's code checkpoint, local `main` was at `2f4716c`, 13 commits ahead of `origin/main`; this audit is the following documentation commit. **Nothing was pushed or deployed.** `platform/next-env.d.ts` is generated-file noise and remains excluded. A project-wide audit of every page, route, mock, duplicate, accessibility state, and scale limit is still open.
+
+## Evidence and scope
+
+- **Directly verified this continuation:** public production GET responses; local source and Git state; CLI test/build; platform full-suite exit code; changed-file ESLint and TypeScript checks; temporary-Neon inventory and the workflow-graph E2E result recorded after the credential rotation.
+- **Builder-reported:** temporary Neon is the production-like database until the original Neon quota resets; credentials have been rotated; if users arrive before cutover, keep the temporary database as the active source and plan a deliberate transfer and cutover.
+- **Historical evidence:** the durable-governance Neon E2E, dependency audits, builds, and other feature checks described below were run at earlier checkpoints and are not all rerun by this continuation. See the linked audit history for dates and boundaries.
+- **Not established:** authenticated production MCP behavior, tenant isolation in production, the signed-in health banner, production entitlement state, production deployment of local fixes, provider-side checkout/refund delivery, or complete product coverage.
+
+## Decisions and approvals recorded
+
+1. Use temporary Neon as the production-like database during development and end-to-end verification until the original database quota resets. If users arrive first, continue treating the temporary database as production and cut over only after a deliberate, reconciled transfer with rollback steps.
+2. Do not call an empty database-backed list healthy or populate release history with invented records. The current temporary database has skill rows, but no changelog entries or update events; a truthful empty changelog is preferable to fabricated history.
+3. The builder approved applying the pending migrations to temporary Neon, including the trustee-possession state transition, and approved hardening kill-switch voting to require unique, cryptographically verified votes from eligible registered trustees. The recorded database state now has 32/32 migrations applied. No migration was run during this continuation.
+4. Migrate workflow MCP calls to Streamable HTTP with short-lived, server-created, workflow-owner-scoped authorization. Do not repoint production environment variables until authenticated tool calls and tenant-isolation checks pass.
+5. Local commits may be merged into local `main`; production push/deploy and production environment changes remain separate release actions. No push, deployment, or production-setting change occurred in this session.
+6. The builder reports rotating the temporary-Neon credential. The secret was not requested, displayed, or written into this report. Temporary-Neon workflow E2E succeeded with the rotated configuration.
+
+## Work completed or verified
+
+### MCP, workflows, and SDK
+
+- The workflow executor uses the Streamable HTTP transport against the platform MCP route. The source rejects unexpected origin/path/query/fragment and redirects, and mints short-lived authorization per request with user, organization, workflow, run, scope, and allowed-skill claims.
+- The MCP route verifies token signature and claims, rechecks active run/workflow ownership and readiness, account status, organization membership, and skill allowlist. Workflow tokens are limited to the `activate_skill` tool. Invalid workflow tokens do not fall through to broader OAuth handling.
+- Local route/client regression tests exercise authenticated Streamable HTTP tool calls, workflow ownership, and disallowed tools/skills. They do not prove production authentication or tenant isolation.
+- SDK workflow execution now checks ownership, execution flags, readiness, and approval before enqueueing, and reports queue failures instead of claiming success.
+- A temporary-Neon workflow-graph E2E passed **1/1** and verified its test rows were cleaned up. The durable-governance E2E passed **1/1** at the 2026-10-23 checkpoint; it was not rerun in this continuation.
+
+### Database and governance
+
+Latest recorded read-only temporary-Neon snapshot: **54 skills; 0 connectors; 5 workflow templates; 1 workflow; 0 update events; 0 changelog entries; 3 trustees; 9 kill-switch orders**. All **32 migrations** were applied. The snapshot is not empty; the empty changelog is specifically due to no persisted changelog entries.
+
+Trustee state: **0 active, 2 pending verification, 1 revoked**. Kill-switch state: **5 active, 4 deactivated**. One active order targets `CAPABILITY billing.*`; four active orders target `AGENT agent-seat-e2e-a`, for which no matching `AgentSeat` row was found. The authorization helpers deny the matching capability/agent checks. This does not establish that the direct billing checkout API itself is blocked. These existing control rows were not altered; trustee proof-of-possession and an authorized review of the active orders remain necessary before declaring these paths operational.
+
+The governance implementation requires unique active trustees and verifies signatures against registered keys for activation and deactivation. The migration intentionally moved the former active trustee to pending proof-of-possession. This is a fail-closed security state, not a reason to mark quorum-based control as operational.
+
+### UI, changelog, and claim accuracy
+
+- Local marketplace update-link resolution now handles persisted skill references, IDs, slug aliases, connectors, workflows, removed items, and changelog detail links. Regression tests cover the link mappings. The fix is local and has not reached production.
+- The login page no longer states a hard-coded “10 activations/day”; it links to current plan details. CLI welcome text reads the package version and no longer claims a fixed skill count or universal availability. MCP descriptions and Live/User Guide assistant fallbacks no longer claim a fixed catalog size, universal free access, or that every skill can be copied without requirements; offline responses now say when live access cannot be checked.
+- Earlier in this session, Getting Started skill/connector examples were moved to live `/api/skills` and `/api/connectors` data with loading/error/empty/retry states. The CLI validator replaced a canned success transcript with structural checks that explicitly do not certify model behavior or injection resistance.
+- The changelog popup's “New Skill” entries are assembled from current database-backed catalog records. Changelog entries and update events are separate persisted data; both tables currently contain zero rows. No release history was synthesized.
+
+### Security, billing, docs, and operations
+
+- Agent Passport IP constraints evaluate IPv4/IPv6 CIDRs and delegated-range containment; invalid time windows/timezones deny access, and untrusted forwarded IP headers are not used outside Vercel. The code is included in local `main` at `d37a755`.
+- Request-body and schema limits were added to high-risk routes, runtime skill chaining has a bound, and affected parser dependencies were patched. The prior dependency audits reported zero advisories for platform, CLI, and runtime after remediation. See [Zod GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) and [body-parser GHSA-27r3-jxmh-p828](https://github.com/expressjs/body-parser/security/advisories/GHSA-27r3-jxmh-p828).
+- Billing/refund, invoice persistence, webhook idempotency, subscription state, credential handling, governance persistence, OpenAPI accuracy, community aggregates, and SDK authorization fixes are recorded in the detailed release audit. Their provider and production boundaries remain as recorded there; local UI/API presence alone is not provider verification.
+- Prior platform production build generated 116 pages/routes. Runtime build/tests and clean registry mirror checks passed at their recorded checkpoints. Those earlier results are not a substitute for fresh production checks.
+- A prior session note reports `b38d3ac` was pushed and marked Ready on Vercel; the exact currently deployed commit was not independently confirmed in this continuation. Founder subscription controls were reported implemented as `97dbc8b`, but authenticated entitlement and protected-feature behavior remain unverified.
+
+## Verification in this continuation
+
+| Surface | Command or probe | Result | Boundary |
+|---|---|---|---|
+| Platform | `npm run test:all` in the isolated dependency-equipped worktree | Exit 0; SDK suite reported 32/32 | Local suite using the repository's local-database wrapper; not a production test |
+| Platform | ESLint on login, MCP route, assistants, and assistant tests | Passed | Changed files only |
+| Platform | `npx tsc --noEmit` | Passed | Isolated verification worktree |
+| Platform | `npm run build:local` | Passed; 116/116 static pages generated; route manifest includes the legacy marketplace detail route | Isolated worktree. Build warned that dynamic CAS filesystem access traces the whole project and that `MCP_SERVER_URL`, Auth.js signing secret, and `OPENAI_API_KEY` were unset. No Neon migration or production deployment |
+| CLI | `npm test` | 29/29 passed (5 DCS + 24 CLI) | Local tests; includes runtime-backed MCP client tests |
+| CLI | `npm run build` | Passed | Does not test production service credentials |
+| Temporary Neon | Workflow graph E2E | 1/1 passed; cleanup assertions passed | Temporary Neon only; existing control rows preserved |
+| Production health | `GET /api/health` | HTTP 207 `degraded`; CAS unavailable, database and skill catalog operational; public payload has no MCP-runtime field | Anonymous public probe at 2026-10-23 23:27:11 UTC |
+| Production MCP | `GET /api/mcp` | HTTP 200; 49 tools and 54 advertised skills | Public discovery metadata only; no authenticated call |
+| Production changelog | `GET /api/changelog?page=1&limit=10` | HTTP 200; 0 entries | Read-only; matches temporary-Neon state |
+| Production legacy detail | `/marketplace/skills/agentic_orchestrator` | HTTP 200 but page renders `404 · Not found` | Confirms a content-level 404 despite success status |
+| Repository | `git diff --check` | Passed | Excludes unrelated generated `platform/next-env.d.ts` |
+
+An initial attempt to run platform tests from the main checkout failed because that checkout has no installed `tsx` dependency. It is a setup failure, not a product test result. The full suite was rerun in the isolated worktree with dependencies and completed successfully.
+
+## Open findings and release gates
+
+1. **MCP degraded banner / CAS storage:** production still reports CAS storage unavailable. The banner says MCP runtime needs attention, but the public health payload reports CAS-only degradation and does not expose an MCP runtime result. The source has authenticated health-probe logic, but its signed-in production result and visible banner have not been verified. Do not call this fixed.
+2. **Marketplace detail 404:** production still renders a not-found page at the legacy marketplace URL despite HTTP 200. Local compatibility/link changes are not deployed. Verify the actual tooltip target and content after deployment; test status and rendered page content.
+3. **Real release data:** temporary Neon has no changelog or update-event rows. Do not invent them. Publish real release events through the operator flow and verify feed, read-state, and detail links end to end.
+4. **Governance state:** no active verified trustees and five active kill-switch orders remain. Complete trustee proof-of-possession, have the accountable owner review each existing active order, then run positive and negative authorization checks. No order cleanup was performed.
+5. **Production MCP authorization:** no authenticated `tools/list` or tool execution was performed on production, and no production cross-tenant denial test was run. Production `MCP_SERVER_URL` was not changed.
+6. **Provider and account verification:** Stripe/Paystack provider round trips, Founder entitlement in a fresh authenticated session, and a protected feature/API check are not verified in this continuation.
+7. **Incomplete execution paths:** agent provider streaming, persisted checkpoints/resume, and cancellation of in-flight provider work remain gaps. Generic quorum proposals have no application action consumer. Conformance endpoints report unverified declarations and do not execute a trusted conformance suite.
+8. **Requested project-wide audit:** exhaustive per-page/per-route state coverage (loading, empty, partial, error, retry, disabled, rate-limited, offline, expired session), mocks/placeholders, duplicated implementations, accessibility, security, API contracts, and failure behavior is incomplete. No global load, p50/p99, 10x/100x, or cost-per-user test was run. Do not claim the entire repository has been audited.
+9. **Build/runtime configuration:** the local build completed while `MCP_SERVER_URL`, Auth.js signing secret, and `OPENAI_API_KEY` were absent, so those execution paths are not proven by the build. Turbopack also warned that dynamic filesystem resolution in CAS storage causes the whole project, including public assets/source, to be traced into server output. Measure/fix that deployment-size risk before scale claims.
+10. **Catalog expansion:** no broad new-skill expansion across tiers was performed in this continuation. Existing rows and packaged artifacts must remain aligned with subscription entitlements and activation tests before claiming coverage.
+11. **Database cutover:** original Neon quota reset and a transfer/cutover are pending. Keep temporary Neon as the active source until row/content reconciliation, credential handling, rollback, and a user-visible cutover check are written and executed.
+
+## Next actions, in priority order
+
+1. Review and commit this report on local `main`. Keep `platform/next-env.d.ts` out of the commit.
+2. Diagnose the production CAS adapter: verify configured provider availability, write/read/delete round trip, and health mapping; then compare the signed-in health response and banner with the public response. Do not conflate a CAS failure with MCP runtime failure.
+3. Review the five active temporary-Neon kill-switch rows individually, complete trustee proof-of-possession, and test the affected capability and agent paths. Preserve the existing rows until the owner has approved the specific disposition.
+4. After local commits are reviewed and explicitly released, deploy and smoke-test `/api/health`, the authenticated `/api/mcp` handshake/tool call, tenant denial, the legacy marketplace detail link, and the changelog empty/populated/read-state flows. Confirm the deployed commit before reporting success.
+5. Continue the repository-wide audit with a route/page inventory and evidence matrix; record each route's data source, auth/entitlement rule, async states, external provider dependency, tests, and production status. Add scale tests only after establishing request/load baselines and a cost ceiling.
+
+## STATE_SNAPSHOT
+
+- **Objective:** make SkillOS pages and services truthful, data-backed, secure, testable, and operational across local, temporary Neon, and production.
+- **Stage:** build/verify; production operates with a known CAS degradation.
+- **Decisions:** temporary Neon is production-like until quota reset; preserve it if users arrive; no fabricated changelog data; Streamable HTTP workflow auth remains owner-scoped; production settings/deploy remain a separate release gate.
+- **Assumptions:** builder's credential rotation is accepted as reported; current temporary-Neon connection and E2E success are evidence that the rotated configuration is usable. Original Neon reset timing remains unknown.
+- **Repository:** local `main` includes copy correction commit `2f4716c` and was 13 commits ahead of `origin/main` at the report's code checkpoint. This report is committed separately afterward. Generated `platform/next-env.d.ts` remains excluded. No push/deploy occurred.
+- **Production:** health HTTP 207 degraded (CAS); public MCP metadata HTTP 200; changelog has 0 entries; legacy skill detail path renders a not-found page with HTTP 200; authenticated banner/tool execution unverified.
+- **Temporary Neon:** 32 migrations; 54 skills; 0 connectors; 5 workflow templates; 1 workflow; 0 changelog entries/events; 0 active trustees; 5 active kill-switch orders; workflow graph E2E 1/1 passed with cleanup.
+- **Next 3 actions:** commit this audit; resolve/verify CAS and the signed-in banner; review governance rows and run authenticated MCP/tenant tests before production release.
+- **Date:** 2026-10-24 Africa/Nairobi.
