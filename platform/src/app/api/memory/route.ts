@@ -4,12 +4,17 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getMemoryReadWhere } from "@/lib/memory-access";
 import { getCursorPage } from "@/lib/memory-cursor-page";
+import { readBoundedJsonRequest } from "@/lib/bounded-json-request";
+
+const MAX_MEMORY_TAGS = 50;
+const MAX_MEMORY_TAG_LENGTH = 100;
+const MAX_MEMORY_REQUEST_BYTES = 64 * 1024;
 
 const CreateMemorySchema = z.object({
   title: z.string().trim().min(3, "Title must be at least 3 characters").max(200),
   category: z.enum(["adr", "standard", "execution_pattern", "agent_context"]),
   content: z.string().trim().min(5, "Content must be at least 5 characters").max(10000),
-  tags: z.array(z.string().trim().min(1)).default([]),
+  tags: z.array(z.string().max(MAX_MEMORY_TAG_LENGTH).trim().min(1)).max(MAX_MEMORY_TAGS).default([]),
   authorSkill: z.string().trim().max(100).optional(),
 });
 
@@ -73,8 +78,15 @@ export async function POST(req: NextRequest) {
     return errorResponse(401, "Unauthorized", "UNAUTHORIZED");
   }
 
-  const body = await req.json().catch(() => null);
-  const parsed = CreateMemorySchema.safeParse(body);
+  const boundedBody = await readBoundedJsonRequest(req, { maxBytes: MAX_MEMORY_REQUEST_BYTES });
+  if (boundedBody.status === "too_large") {
+    return errorResponse(413, "Request body is too large", "BODY_TOO_LARGE");
+  }
+  if (boundedBody.status === "invalid_json") {
+    return errorResponse(400, "Request body must be valid JSON", "INVALID_JSON");
+  }
+
+  const parsed = CreateMemorySchema.safeParse(boundedBody.body);
   if (!parsed.success) {
     return errorResponse(
       400,

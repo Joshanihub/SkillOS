@@ -39,7 +39,7 @@ const WorkflowSchema = z.object({
   requiresApproval: z.boolean().default(true),
   steps: z.array(z.string().trim().min(2).max(128)).max(MAX_WORKFLOW_STEP_COUNT).optional(),
   topology: z.enum(["linear", "concurrent", "dag", "conditional"]).optional(),
-  stages: z.array(WorkflowStageSchema).min(1).max(MAX_WORKFLOW_STEP_COUNT).optional(),
+  stages: z.array(WorkflowStageSchema).max(MAX_WORKFLOW_STEP_COUNT).min(1).optional(),
   githubRepository: z.string().trim().max(200).optional(),
 });
 

@@ -19,6 +19,7 @@ import { z } from "zod";
 import { detectComponents, extractSDSSection, hasValidSkillMetadata, loadRegistry, resolveSkillAccessLevel } from "./skill-loader.js";
 import { validateSDS, enforceSDSCompliance } from "./sds-validator.js";
 import { fetchCloudProjectRules, formatProjectRulesSection, MAX_PROJECT_RULES_BYTES, ProjectRulesUnavailableError } from "./project-rules.js";
+import { chainSkillsInputSchema } from "./chain-skills-schema.js";
 import { ParsedSkill, SkillMetadata, SkillRegistry, SessionContext } from "./types.js";
 
 const RUNTIME_VERSION = "3.0.3";
@@ -589,26 +590,7 @@ async function withStepTimeout<T>(promise: Promise<T>, ms: number, step: number)
 server.tool(
   "chain_skills",
   "Validate access to a sequence of skills and assemble them into a prompt package. This tool does not invoke a model or execute workflow steps; the connected client/model must follow the returned instructions.",
-  {
-    workflow: z.array(z.string()).min(2).describe(
-      "Ordered list of skill_names to activate in sequence (minimum 2). E.g. ['software_architect', 'backend_specialist', 'database_specialist']"
-    ),
-    initial_context: z.string().describe(
-      "The user's request or project description included as the initial context in the returned prompt package."
-    ),
-    temperature_override: z.enum(["conservative", "balanced", "creative"]).optional().describe(
-      "Apply the same temperature mode to all skills in the chain."
-    ),
-    api_key: z.string().optional().describe(
-      "SkillOS Labs Inc platform API key (sk-os_...). Required if any skill in the workflow is premium or enterprise-only."
-    ),
-    permission_scope: z.array(z.string()).optional().describe(
-      "Bounded permission scopes that propagate across all skills in the chain (e.g. ['read:only', 'env:staging'])"
-    ),
-    handoff_constraints: z.array(z.string()).optional().describe(
-      "Mandatory constraints and contracts passed between skill transitions."
-    ),
-  },
+  chainSkillsInputSchema,
   { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: "Chain Skills" },
   async ({ workflow, initial_context, temperature_override, api_key, permission_scope, handoff_constraints }) => {
     // Validate every referenced skill has required metadata and sections before starting.

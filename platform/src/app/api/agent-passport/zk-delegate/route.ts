@@ -1,18 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifyPassport } from "@/lib/agent-passport/verify";
 import { issueBlindedDelegationToken } from "@/lib/agent-passport/zk-delegation";
+import { ZkDelegateRequestSchema } from "@/lib/agent-passport/request-schemas";
+import { readBoundedJsonRequest } from "@/lib/bounded-json-request";
+import { MAX_PASSPORT_JSON_BODY_BYTES } from "@/lib/agent-passport/schema-limits";
 
 export const dynamic = "force-dynamic";
-
-const zkDelegateSchema = z.object({
-  parentPassport: z.string().min(1),
-  targetAudience: z.string().min(1),
-  capabilities: z.array(z.string()).min(1),
-  resources: z.array(z.string()).min(1),
-  validitySeconds: z.number().int().min(60).max(86400).default(3600),
-});
 
 /**
  * POST /api/agent-passport/zk-delegate
@@ -23,14 +17,15 @@ const zkDelegateSchema = z.object({
  * without leaking caller identity.
  */
 export async function POST(req: NextRequest) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
+  const boundedBody = await readBoundedJsonRequest(req, { maxBytes: MAX_PASSPORT_JSON_BODY_BYTES });
+  if (boundedBody.status === "too_large") {
+    return NextResponse.json({ error: "Request body is too large", code: "BODY_TOO_LARGE" }, { status: 413 });
+  }
+  if (boundedBody.status === "invalid_json") {
     return NextResponse.json({ error: "Invalid JSON request body" }, { status: 400 });
   }
 
-  const parsed = zkDelegateSchema.safeParse(body);
+  const parsed = ZkDelegateRequestSchema.safeParse(boundedBody.body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: "Invalid delegation request", issues: parsed.error.issues },

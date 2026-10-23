@@ -14,47 +14,9 @@ import { issuePassport } from '@/lib/agent-passport/issue';
 import { verifyPassport } from '@/lib/agent-passport/verify';
 import { sha256 } from '@/lib/agent-passport/crypto';
 import type { IssuePassportRequest } from '@/lib/agent-passport/types';
-import { z } from 'zod';
-
-// Validation schema
-const IssuePassportSchema = z.object({
-  agent: z.object({
-    name: z.string().min(1).max(100),
-    clientId: z.string().min(1).max(100),
-    version: z.string().regex(/^\d+\.\d+\.\d+$/), // Semantic version
-    platform: z.enum(['cursor', 'claude-desktop', 'skillos-sdk', 'windsurf', 'zed', 'custom']),
-  }),
-  purpose: z.string().min(10).max(500),
-  capabilities: z.array(z.string().regex(/^[a-z_]+\.[a-z_]+$/)).min(1).max(50),
-  resources: z.array(z.string().regex(/^[a-z_]+:[a-zA-Z0-9_/*-]+$/)).min(1).max(100),
-  constraints: z.object({
-    durationSeconds: z.number().min(60).max(86400 * 30), // 1 min to 30 days
-    maxSpend: z.object({
-      currency: z.string().length(3),
-      amount: z.string().regex(/^\d+(\.\d{1,2})?$/),
-    }).optional(),
-    maxActions: z.number().min(1).max(10000).optional(),
-    humanApprovalRequired: z.array(z.string()).optional(),
-    rateLimit: z.object({
-      actions: z.number().min(1),
-      windowSeconds: z.number().min(1),
-    }).optional(),
-    allowedIpRanges: z.array(z.string()).optional(),
-    allowedTimeWindows: z.array(z.object({
-      startTime: z.string().regex(/^\d{2}:\d{2}$/),
-      endTime: z.string().regex(/^\d{2}:\d{2}$/),
-      timezone: z.string(),
-    })).optional(),
-  }),
-  parentPassport: z.string().optional(),
-  policyBundleId: z.string().optional(),
-  metadata: z.object({
-    issuerContext: z.string().optional(),
-    requestIp: z.string().optional(),
-    userAgent: z.string().optional(),
-    tags: z.array(z.string()).optional(),
-  }).optional(),
-});
+import { IssuePassportRequestSchema } from '@/lib/agent-passport/request-schemas';
+import { readBoundedJsonRequest } from '@/lib/bounded-json-request';
+import { MAX_PASSPORT_JSON_BODY_BYTES } from '@/lib/agent-passport/schema-limits';
 
 export async function POST(request: NextRequest) {
   try {
@@ -67,16 +29,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Parse and validate request
-    const body = await request.json();
-    const validationResult = IssuePassportSchema.safeParse(body);
+    const boundedBody = await readBoundedJsonRequest(request, { maxBytes: MAX_PASSPORT_JSON_BODY_BYTES });
+    if (boundedBody.status === "too_large") {
+      return NextResponse.json({ error: "Request body is too large", code: "BODY_TOO_LARGE" }, { status: 413 });
+    }
+    if (boundedBody.status === "invalid_json") {
+      return NextResponse.json({ error: "Request body must be valid JSON", code: "INVALID_JSON" }, { status: 400 });
+    }
+    const validationResult = IssuePassportRequestSchema.safeParse(boundedBody.body);
 
     if (!validationResult.success) {
       return NextResponse.json(
         {
           error: 'Invalid request format',
           code: 'VALIDATION_FAILED',
-          details: validationResult.error.errors,
+          details: validationResult.error.issues,
         },
         { status: 400 }
       );

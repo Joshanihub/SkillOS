@@ -25,12 +25,12 @@ const CollectEvidenceSchema = z.object({
     method: z.string(),
     path: z.string(),
     body: z.unknown().optional(),
-    headers: z.record(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
   }),
   model: z.object({
     id: z.string(),
     provider: z.string(),
-    config: z.record(z.unknown()),
+    config: z.record(z.string(), z.unknown()),
   }).optional(),
   result: z.object({
     artifact: z.unknown().optional(),
@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
         {
           error: 'Invalid request format',
           code: 'VALIDATION_FAILED',
-          details: validationResult.error.errors,
+          details: validationResult.error.issues,
         },
         { status: 400 }
       );

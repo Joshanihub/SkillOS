@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import path from "path";
 import { fileURLToPath } from "url";
+import { MAX_CHAIN_SKILL_COUNT } from "../chain-skills-schema.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,6 +49,18 @@ async function testChainTimeout() {
   }
   if (!content.includes("Prompt package only") || !content.includes("did not invoke a model")) {
     console.error("FAIL: Missing disclosure that the runtime only assembles a prompt package");
+    process.exit(1);
+  }
+
+  const oversizedWorkflow = await client.callTool({
+    name: "chain_skills",
+    arguments: {
+      workflow: Array.from({ length: MAX_CHAIN_SKILL_COUNT + 1 }, () => "software_architect"),
+      initial_context: "Verify the runtime rejects over-limit workflow input.",
+    },
+  });
+  if (!oversizedWorkflow.isError) {
+    console.error(`FAIL: chain_skills accepted a workflow longer than the declared ${MAX_CHAIN_SKILL_COUNT}-skill limit`);
     process.exit(1);
   }
 

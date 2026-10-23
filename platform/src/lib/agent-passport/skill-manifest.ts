@@ -10,6 +10,14 @@ import * as yaml from 'yaml';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
 
+export const MAX_SKILL_MANIFEST_ITEMS = 100;
+export const MAX_SKILL_MANIFEST_ITEM_LENGTH = 256;
+export const MAX_SKILL_MANIFEST_BYTES = 64 * 1024;
+
+const manifestStringListSchema = z.array(
+  z.string().max(MAX_SKILL_MANIFEST_ITEM_LENGTH)
+).max(MAX_SKILL_MANIFEST_ITEMS);
+
 /**
  * Skill Manifest Schema v2
  * 
@@ -30,21 +38,21 @@ export const SkillManifestSchema = z.object({
   description: z.string(),
   
   /** Capabilities this skill requires */
-  inputs: z.array(z.string()).optional().default([]),
+  inputs: manifestStringListSchema.optional().default([]),
   
   /** Capabilities this skill can execute */
-  allowedActions: z.array(z.string()),
+  allowedActions: manifestStringListSchema,
   
   /** Actions that require explicit human approval */
-  requiresApproval: z.array(z.string()).optional().default([]),
+  requiresApproval: manifestStringListSchema.optional().default([]),
   
   /** Actions explicitly prohibited for this skill */
-  prohibitedActions: z.array(z.string()).optional().default([]),
+  prohibitedActions: manifestStringListSchema.optional().default([]),
   
   /** Evidence requirements for executions */
   evidenceRequirements: z.object({
     /** Always capture these fields in receipts */
-    requiredFields: z.array(z.string()).optional().default([]),
+    requiredFields: manifestStringListSchema.optional().default([]),
     
     /** Minimum evidence retention period (days) */
     retentionDays: z.number().min(1).optional(),
@@ -66,13 +74,13 @@ export const SkillManifestSchema = z.object({
   /** Resource scope restrictions */
   resourceConstraints: z.object({
     /** Allowed resource types (e.g., ['repository', 'creative_asset']) */
-    allowedTypes: z.array(z.string()).optional(),
+    allowedTypes: manifestStringListSchema.optional(),
     
     /** Maximum resource size (bytes) */
     maxSize: z.number().optional(),
     
     /** Allowed file extensions */
-    allowedExtensions: z.array(z.string()).optional(),
+    allowedExtensions: manifestStringListSchema.optional(),
   }).optional(),
   
   /** Cost and rate limits */
@@ -93,13 +101,13 @@ export const SkillManifestSchema = z.object({
   /** Compliance and regulatory requirements */
   compliance: z.object({
     /** Data residency requirements (ISO 3166 country codes) */
-    dataResidency: z.array(z.string()).optional(),
+    dataResidency: manifestStringListSchema.optional(),
     
     /** Required certifications */
-    certifications: z.array(z.string()).optional(),
+    certifications: manifestStringListSchema.optional(),
     
     /** PII handling level */
-    piiHandling: z.enum(['none', 'limited', 'standard', 'sensitive']).optional(),
+    piiHandling: z.enum(['none', 'limited', 'standard', 'sensitive', 'prohibited']).optional(),
     
     /** Encryption requirements */
     encryptionRequired: z.boolean().optional(),
@@ -108,25 +116,25 @@ export const SkillManifestSchema = z.object({
   /** Model requirements */
   modelRequirements: z.object({
     /** Minimum model capabilities */
-    minCapabilities: z.array(z.string()).optional(),
+    minCapabilities: manifestStringListSchema.optional(),
     
     /** Prohibited models */
-    prohibitedModels: z.array(z.string()).optional(),
+    prohibitedModels: manifestStringListSchema.optional(),
     
     /** Required model certifications */
-    requiredCertifications: z.array(z.string()).optional(),
+    requiredCertifications: manifestStringListSchema.optional(),
   }).optional(),
   
   /** External dependencies */
   dependencies: z.object({
     /** Required external services */
-    services: z.array(z.string()).optional(),
+    services: manifestStringListSchema.optional(),
     
     /** Required APIs */
-    apis: z.array(z.string()).optional(),
+    apis: manifestStringListSchema.optional(),
     
     /** Required credentials */
-    credentials: z.array(z.string()).optional(),
+    credentials: manifestStringListSchema.optional(),
   }).optional(),
   
   /** Metadata */
@@ -138,7 +146,7 @@ export const SkillManifestSchema = z.object({
     license: z.string().optional(),
     
     /** Tags for categorization */
-    tags: z.array(z.string()).optional(),
+    tags: manifestStringListSchema.optional(),
     
     /** Documentation URL */
     documentationUrl: z.string().url().optional(),
@@ -159,6 +167,12 @@ export async function loadSkillManifest(
   try {
     // Read YAML file
     const content = await readFile(manifestPath, 'utf-8');
+    if (Buffer.byteLength(content, 'utf8') > MAX_SKILL_MANIFEST_BYTES) {
+      return {
+        success: false,
+        error: `Manifest exceeds the ${MAX_SKILL_MANIFEST_BYTES}-byte size limit`,
+      };
+    }
     
     // Parse YAML
     const parsed = yaml.parse(content);
@@ -169,7 +183,7 @@ export async function loadSkillManifest(
     if (!validation.success) {
       return {
         success: false,
-        error: `Manifest validation failed: ${validation.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`,
+        error: `Manifest validation failed: ${validation.error.issues.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`,
       };
     }
     

@@ -11,6 +11,7 @@ export interface HealthSnapshot {
   database?: string;
   timestamp?: string;
   degradedServices?: string[];
+  casStorage?: "not_configured" | "reachable" | "unavailable" | "local_only";
   skillCatalog?: "available" | "empty" | "unavailable";
   services?: {
     database?: string;
@@ -22,6 +23,7 @@ const HEALTH_SERVICE_LABELS: Record<string, string> = {
   database: "Database",
   registry: "Skill registry",
   "skill-catalog": "Public skill catalog",
+  "cas-storage": "CAS storage probe failed",
   redis: "Redis cache",
   "mcp-runtime": "MCP runtime (unavailable or unconfigured)",
   "mcp-runtime-auth-unverified": "MCP authenticated tool execution (unverified)",
@@ -34,7 +36,12 @@ const HEALTH_SERVICE_LABELS: Record<string, string> = {
 /** Turns safe service identifiers from /api/health into actionable UI copy. */
 export function getHealthDegradationMessage(health: HealthSnapshot): string | null {
   const affectedServices = (health.degradedServices ?? [])
-    .map((service) => HEALTH_SERVICE_LABELS[service])
+    .map((service) => {
+      if (service === "cas-storage" && health.casStorage === "not_configured") {
+        return "CAS storage is not configured";
+      }
+      return HEALTH_SERVICE_LABELS[service];
+    })
     .filter((label): label is string => Boolean(label));
 
   if (affectedServices.length === 0) return null;

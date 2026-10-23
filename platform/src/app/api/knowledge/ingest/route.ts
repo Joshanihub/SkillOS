@@ -55,7 +55,7 @@ const ingestSchema = z.object({
   authorityScore: z.number().int().min(0).max(100).optional(),
   expiresAt: z.string().datetime().nullable().optional(),
   ttlDays: z.number().int().min(1).max(3650).optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 }).refine(
   (d) => d.url || d.text,
   { message: "Provide either url (to scrape) or text (raw content)." }

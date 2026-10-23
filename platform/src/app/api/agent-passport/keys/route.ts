@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
         {
           error: 'Invalid request format',
           code: 'VALIDATION_FAILED',
-          details: validationResult.error.errors,
+          details: validationResult.error.issues,
         },
         { status: 400 }
       );
@@ -217,7 +217,7 @@ export async function PATCH(request: NextRequest) {
         {
           error: 'Invalid request format',
           code: 'VALIDATION_FAILED',
-          details: validationResult.error.errors,
+          details: validationResult.error.issues,
         },
         { status: 400 }
       );

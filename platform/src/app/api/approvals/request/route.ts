@@ -12,9 +12,9 @@ const requestSchema = z.object({
   deploymentId: z.string().trim().min(3).max(120).regex(/^[a-z0-9][a-z0-9_-]*$/i),
   action: z.string().trim().min(1).max(160).regex(/^[a-z0-9][a-z0-9_.:-]*$/i),
   description: z.string().trim().min(1).max(8_000),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
   userCanDelegate: z.boolean().default(false),
-  delegateScope: z.record(z.unknown()).optional(),
+  delegateScope: z.record(z.string(), z.unknown()).optional(),
   requireTypedConfirmation: z.string().trim().min(1).max(500).optional(),
   timeoutSeconds: z.number().int().min(15).max(86_400).default(300),
 }).strict();

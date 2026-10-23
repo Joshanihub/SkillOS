@@ -45,6 +45,10 @@
     "ora": "^5.4.1",
     "yaml": "2.9.1"
   },
+  "overrides": {
+    "body-parser": "2.4.0",
+    "zod": "4.6.7"
+  },
   "devDependencies": {
     "@types/inquirer": "^9.0.10",
     "@types/node": "^20.0.0",

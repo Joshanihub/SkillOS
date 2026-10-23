@@ -40,7 +40,7 @@ const authorizeBodySchema = z.object({
   intent: z.string().trim().min(1).max(1_000),
 
   /** Optional context (IP, UA, etc.) — not used for the decision itself */
-  context: z.record(z.unknown()).optional(),
+  context: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function POST(request: NextRequest): Promise<NextResponse> {

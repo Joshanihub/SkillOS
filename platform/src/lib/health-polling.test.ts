@@ -27,6 +27,25 @@ test("degraded health details name affected services without exposing unknown id
   assert.equal(getHealthDegradationMessage({ status: "degraded" }), null);
 });
 
+test("CAS degradation copy identifies an unconfigured adapter or a failed health probe", () => {
+  assert.equal(
+    getHealthDegradationMessage({
+      status: "degraded",
+      degradedServices: ["cas-storage"],
+      casStorage: "unavailable",
+    }),
+    "Affected services: CAS storage probe failed.",
+  );
+  assert.equal(
+    getHealthDegradationMessage({
+      status: "degraded",
+      degradedServices: ["cas-storage"],
+      casStorage: "not_configured",
+    }),
+    "Affected services: CAS storage is not configured.",
+  );
+});
+
 test("MCP degradation copy distinguishes reachability, authentication, and execution states", () => {
   assert.equal(
     getHealthDegradationMessage({ status: "degraded", degradedServices: ["mcp-runtime-auth-unverified"] }),

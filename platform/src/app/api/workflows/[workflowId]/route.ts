@@ -38,7 +38,7 @@ const UpdateWorkflowSchema = z.object({
       operator: z.enum(["equals", "not_equals"]),
       value: z.string().min(1).max(256),
     }).optional(),
-  })).min(1).max(MAX_WORKFLOW_STAGES).optional(),
+  })).max(MAX_WORKFLOW_STAGES).min(1).optional(),
   requiresApproval: z.boolean().optional(),
   githubRepository: z.string().trim().max(200).optional(),
 });

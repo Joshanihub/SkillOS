@@ -20,7 +20,7 @@ const AuthorizeRequestSchema = z.object({
   capability: z.string().regex(/^[a-z_]+\.[a-z_]+$/),
   resource: z.string().regex(/^[a-z_]+:[a-zA-Z0-9_/*-]+$/),
   intent: z.string().min(10).max(500),
-  context: z.record(z.unknown()).optional(),
+  context: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
         {
           error: 'Invalid request format',
           code: 'VALIDATION_FAILED',
-          details: validationResult.error.errors,
+          details: validationResult.error.issues,
         },
         { status: 400 }
       );

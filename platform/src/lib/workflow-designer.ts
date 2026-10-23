@@ -17,7 +17,7 @@ export const WorkflowStageSchema = z.object({
 export const WorkflowDesignSchema = z.object({
   rationale: z.string().trim().min(1).max(2_000),
   requiresApproval: z.boolean(),
-  stages: z.array(WorkflowStageSchema).min(1).max(10),
+  stages: z.array(WorkflowStageSchema).max(10).min(1),
   limitations: z.array(z.string().trim().min(1).max(500)).max(10),
 }).strict();
 
