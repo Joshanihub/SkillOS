@@ -3,7 +3,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { countMarketplaceUpdateEvents, getMarketplaceUpdateSnapshot, listPublicMarketplaceSkillUpdates, type SectionUpdate } from '@/lib/section-updates';
 import { deduplicateUpdateEvents, getSectionViewKey, getUpdateEventSections } from '@/lib/updates-query-policy';
-import { getMarketplaceUpdateHref } from '@/lib/marketplace-update-links';
+import { getMarketplaceUpdateHref, getUpdateEventHref } from '@/lib/marketplace-update-links';
 import { getChangelogEntryHref } from '@/lib/changelog-links';
 
 /**
@@ -64,18 +64,20 @@ export async function GET(request: NextRequest) {
     }), section === 'marketplace'
       ? countMarketplaceUpdateEvents(now)
       : prisma.updateEvent.count({ where: eventWhere })]);
-    const eventUpdates: SectionUpdate[] = updateEvents.flatMap((event) => event.publishedAt ? [{
-      id: `event:${event.id}`,
-      itemType: event.itemType,
-      title: event.title,
-      description: event.summary,
-      createdAt: event.publishedAt,
-      readAt: event.userStates[0]?.readAt ?? null,
-      itemRef: event.itemRef,
-      ...(event.itemType === 'changelog' && event.itemRef
-        ? { link: getChangelogEntryHref(event.itemRef) }
-        : event.href ? { link: event.href } : {}),
-    }] : []);
+    const eventUpdates: SectionUpdate[] = updateEvents.flatMap((event) => {
+      if (!event.publishedAt) return [];
+      const link = getUpdateEventHref(event);
+      return [{
+        id: `event:${event.id}`,
+        itemType: event.itemType,
+        title: event.title,
+        description: event.summary,
+        createdAt: event.publishedAt,
+        readAt: event.userStates[0]?.readAt ?? null,
+        itemRef: event.itemRef,
+        ...(link ? { link } : {}),
+      }];
+    });
 
     if (section === 'marketplace') {
       const snapshot = await getMarketplaceUpdateSnapshot(session.user.id, limit);
