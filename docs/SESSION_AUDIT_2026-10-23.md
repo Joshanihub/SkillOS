@@ -3,7 +3,7 @@
 **Status:** DRAFT — active readiness work, not a release sign-off
 **Owner:** Builder
 **Date:** 2026-10-23
-**Version:** 2.3
+**Version:** 2.4
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
@@ -13,7 +13,15 @@ The repository contains committed local changes across MCP/workflows, billing, g
 
 **MCP banner answer:** it is not verified as resolved. At `2026-10-23T20:41:39Z`, anonymous production `/api/health` returned HTTP 207 `degraded`: database connected, registry and skill catalog available, circuit breaker closed, and `casStorage: unavailable`. The public response had no `mcpRuntime` field. `/api/mcp` returned HTTP 200 at 20:21Z with JSON status `ok`, 49 tools, and 54 advertised skills. This proves unauthenticated gateway metadata/reachability only. No authenticated production tool call, signed-in banner, or deployment of the current local health probe was verified. The stale marketplace detail alias currently returns the home page with HTTP 200 in production; the canonical `/skills/agentic-orchestrator` page returns the expected skill content. The local compatibility redirect is not yet deployed.
 
-## Latest audit checkpoint — 2026-10-23 20:33Z
+## Latest audit checkpoint — 2026-10-23 20:43Z
+
+- **Workflow MCP transport, source verified on local `main`:** `workflow-executor.ts` uses `StreamableHTTPClientTransport` and requires `MCP_SERVER_URL` to be the same-origin `/api/mcp` URL (localhost is allowed for development). Its fetch wrapper rejects unexpected origin/path/query/fragment, disables redirects, and mints a fresh HS256 workflow token per request. The token expires after 120 seconds and carries user, organization, workflow, run, scope, and allowed-skill claims.
+- **Authorization boundary, source verified:** `/api/mcp` validates token signature, issuer, audience, time, scope, and claims, then rechecks the run is active, workflow is ready and belongs to the token owner/organization, the account is active, and organization membership still exists. Workflow tokens can call only `activate_skill`, and only for a skill on the allowlist. Invalid workflow tokens do not fall through to broader OAuth handling.
+- **Regression evidence:** `workflow-mcp-client.test.ts` connects the SDK transport to the actual route handlers with mocked Prisma lookups, checks fresh per-request tokens and owner/run/skill claims, and verifies a workflow token cannot call `workflow_list`. The recorded full platform test suite passed 848, failed 0, skipped 5; this route test is local test evidence, not a production authentication or tenant-isolation check.
+- **Production distinction:** no production environment variable was changed and no deployment occurred. The production `/api/mcp` GET probe is public metadata only; authenticated tool execution and the signed-in banner remain unverified. The current public health result is degraded for CAS storage. Thus the source transport migration is complete locally, while the production “Service Degraded: MCP runtime need attention” banner is not confirmed fixed.
+- **Repository state:** local `main` is at `f9b91c7`, nine commits ahead of `origin/main`; only generated `platform/next-env.d.ts` is modified and remains excluded. The compatibility route for the legacy marketplace skill link is present locally but not deployed; the production legacy URL still renders the generic home page with HTTP 200.
+
+## Historical audit checkpoint — 2026-10-23 20:33Z
 
 - **Correction to the 19:47Z database note:** `SKILLOS_INTEGRATION_DATABASE_URL` currently targets the loopback integration container (`127.0.0.1:54329`), not Neon. The earlier aggregate attempt that reported missing tables queried that local integration database. It did not show Neon schema drift. Prisma's earlier status check had inherited `.env` `DIRECT_URL`; a fresh check with process `DATABASE_URL` and `DIRECT_URL` cleared loaded both `.env` URLs, confirmed both are Neon pooler/direct endpoints for the same `neondb`, and reported **32 migrations found; schema up to date**. No schema change was made.
 - **Temporary Neon data snapshot, read-only:** 54 `Skill` rows, 0 `Connector` rows, 5 workflow templates, 1 workflow, 0 `UpdateEvent` rows, 0 `ChangelogEntry` rows, 3 trustees (1 revoked, 2 pending verification, 0 active), and 9 kill-switch orders (5 active, 4 deactivated). One active `billing.*` order remains. The zero connector/changelog/update-event counts are real database contents, not health results. No seeding was needed for skills; no rows were added or overwritten in this checkpoint.

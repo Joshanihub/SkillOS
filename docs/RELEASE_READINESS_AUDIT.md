@@ -3,7 +3,7 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-23
-**Version:** 1.7
+**Version:** 1.8
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
@@ -15,7 +15,13 @@ Track verified release-readiness findings across the SkillOS web platform, MCP r
 
 The user's approved branch was fast-forwarded into local `main` at `3ab20a7` (`fix(deps): patch workspace security advisories`); this report update is committed on local `main`. `origin/main` remains at `5330636`; no push, deployment, Vercel setting change, or production database mutation occurred. The only remaining working-tree change is generated `platform/next-env.d.ts`, excluded from the merge. This local merge does not clear the production release gate: public health is still degraded for CAS storage, and authenticated MCP execution and the signed-in banner have not been verified.
 
-## Latest follow-up checkpoint — 2026-10-23 20:33 UTC
+## Latest checkpoint — 2026-10-23 20:43 UTC
+
+Workflow MCP transport is implemented and locally verified: workflow execution uses Streamable HTTP to the same-origin `/api/mcp`; requests carry fresh, short-lived tokens bound to user, organization, workflow, run, and allowed skills. Route authorization rechecks the live run, owner, organization membership, workflow readiness, and account state, then permits only approved skill activation. The regression test uses real local route handlers with mocked Prisma records and rejects a broader tool call. This closes the local transport migration gap.
+
+Production verification is still incomplete. At 20:41:39 UTC, anonymous `/api/health` returned HTTP 207 `degraded` with `cas-storage` unavailable; `/api/mcp` returned public metadata but no authenticated tool call was made. The signed-in banner and production owner-scoped workflow call remain unverified. The production legacy marketplace detail URL still returns the generic home page with HTTP 200; the local compatibility redirect is not deployed. No production setting, database row, remote branch, or deployment was changed during this checkpoint. The all-pages/API/mock/duplicate/accessibility/security/scale audit remains unfinished.
+
+## Historical follow-up checkpoint — 2026-10-23 20:33 UTC
 
 ### Database target correction and state
 
