@@ -4,10 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { serializeQuorumPayload } from "./quorum";
 import {
   countEligibleCurrentVotes,
+  GOVERNANCE_TRANSACTION_OPTIONS,
   GovernanceStoreError,
   loadTrusteeSnapshot,
   parseEligibleTrusteeDids,
   verifyRegisteredTrusteeSignature,
+  type EligibleTrustee,
 } from "./governance-store-shared";
 
 export interface CreateQuorumProposalInput {
@@ -217,7 +219,7 @@ export async function createDurableQuorumProposal(input: CreateQuorumProposalInp
       },
       include: quorumRelations,
     });
-  });
+  }, GOVERNANCE_TRANSACTION_OPTIONS);
   return view(await withCurrentTrusteeKeys(proposal));
 }
 
@@ -234,17 +236,33 @@ export async function submitDurableQuorumVote(input: {
 }> {
   return prisma.$transaction(async (transaction) => {
     await transaction.$queryRaw`SELECT "proposalId" FROM "agent_governance_quorum_proposals" WHERE "proposalId" = ${input.proposalId} FOR UPDATE`;
-    const proposal = await transaction.agentGovernanceQuorumProposal.findUnique({ where: { proposalId: input.proposalId } });
+    const proposal = await transaction.agentGovernanceQuorumProposal.findUnique({
+      where: { proposalId: input.proposalId },
+      include: quorumRelations,
+    });
     if (!proposal) throw new GovernanceStoreError("QUORUM_PROPOSAL_NOT_FOUND", 404, "Quorum proposal was not found.");
     if (proposal.status !== "PENDING") throw new GovernanceStoreError("QUORUM_PROPOSAL_NOT_PENDING", 409, "This quorum proposal is no longer pending.");
     const now = new Date();
     if (proposal.expiresAt <= now) throw new GovernanceStoreError("QUORUM_PROPOSAL_EXPIRED", 410, "This quorum proposal expired; create a fresh proposal.");
     const eligibleTrusteeDids = parseEligibleTrusteeDids(proposal.eligibleTrusteeDids);
-    const existingVote = await transaction.agentGovernanceQuorumVote.findUnique({
-      where: { proposalId_trusteeDid: { proposalId: proposal.proposalId, trusteeDid: input.trusteeDid } },
-    });
-    if (existingVote) throw new GovernanceStoreError("TRUSTEE_ALREADY_VOTED", 409, "This trustee already voted on this proposal.");
+    if (proposal.votes.some((vote) => vote.trusteeDid === input.trusteeDid)) {
+      throw new GovernanceStoreError("TRUSTEE_ALREADY_VOTED", 409, "This trustee already voted on this proposal.");
+    }
     const signaturePayload = canonicalPayload(proposal);
+    const activeTrustees = await transaction.consortiumTrustee.findMany({
+      where: {
+        consortiumId: proposal.consortiumId,
+        did: { in: eligibleTrusteeDids },
+        status: "ACTIVE",
+        expiresAt: { gt: BigInt(Math.floor(now.getTime() / 1000)) },
+      },
+      select: { did: true, publicKeyHex: true, expiresAt: true },
+    });
+    const currentTrusteeKeys: EligibleTrustee[] = activeTrustees.map((trustee) => ({
+      did: trustee.did,
+      publicKeyHex: trustee.publicKeyHex.toLowerCase(),
+      expiresAt: Number(trustee.expiresAt),
+    }));
     const verified = await verifyRegisteredTrusteeSignature({
       database: transaction,
       consortiumId: proposal.consortiumId,
@@ -253,29 +271,20 @@ export async function submitDurableQuorumVote(input: {
       signatureHex: input.signatureHex,
       payload: signaturePayload,
       now,
+      registeredTrustee: currentTrusteeKeys.find((trustee) => trustee.did === input.trusteeDid) ?? null,
     });
-    await transaction.agentGovernanceQuorumVote.create({
+    const newVote = await transaction.agentGovernanceQuorumVote.create({
       data: {
         proposalId: proposal.proposalId,
         trusteeDid: input.trusteeDid,
         signature: input.signatureHex.toLowerCase(),
         publicKeyFingerprint: verified.publicKeyFingerprint,
+        signedAt: now,
       },
     });
 
-    const [votes, activeTrustees] = await Promise.all([
-      transaction.agentGovernanceQuorumVote.findMany({ where: { proposalId: proposal.proposalId } }),
-      transaction.consortiumTrustee.findMany({
-        where: {
-          consortiumId: proposal.consortiumId,
-          did: { in: eligibleTrusteeDids },
-          status: "ACTIVE",
-          expiresAt: { gt: BigInt(Math.floor(now.getTime() / 1000)) },
-        },
-        select: { did: true, publicKeyHex: true, expiresAt: true },
-      }).then((trustees) => trustees.map((trustee) => ({ did: trustee.did, publicKeyHex: trustee.publicKeyHex.toLowerCase(), expiresAt: Number(trustee.expiresAt) }))),
-    ]);
-    const validSignatureCount = countEligibleCurrentVotes({ votes, currentlyActiveTrustees: activeTrustees, eligibleTrusteeDids });
+    const votes = [...proposal.votes, newVote];
+    const validSignatureCount = countEligibleCurrentVotes({ votes, currentlyActiveTrustees: currentTrusteeKeys, eligibleTrusteeDids });
     const approved = validSignatureCount >= proposal.requiredSignatures;
     if (approved) {
       await transaction.agentGovernanceQuorumProposal.update({
@@ -283,12 +292,12 @@ export async function submitDurableQuorumVote(input: {
         data: { status: "APPROVED" },
       });
     }
-    const updated = await transaction.agentGovernanceQuorumProposal.findUniqueOrThrow({
-      where: { proposalId: proposal.proposalId },
-      include: quorumRelations,
+    const proposalView = view({
+      ...proposal,
+      status: approved ? "APPROVED" : proposal.status,
+      votes,
+      currentTrusteeKeys,
     });
-    const withKeys = await withCurrentTrusteeKeys(updated, now);
-    const proposalView = view(withKeys);
     return {
       proposal: proposalView,
       approved,
@@ -296,5 +305,5 @@ export async function submitDurableQuorumVote(input: {
       requiredSignatures: proposal.requiredSignatures,
       remainingNeeded: Math.max(0, proposal.requiredSignatures - validSignatureCount),
     };
-  });
+  }, GOVERNANCE_TRANSACTION_OPTIONS);
 }

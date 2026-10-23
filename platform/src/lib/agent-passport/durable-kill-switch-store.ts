@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   countEligibleCurrentVotes,
+  GOVERNANCE_TRANSACTION_OPTIONS,
   GovernanceStoreError,
   loadTrusteeSnapshot,
   parseEligibleTrusteeDids,
@@ -12,12 +13,6 @@ import {
 
 const MAX_ACTIVE_ORDER_CANDIDATES = 1_000;
 const MAX_KILL_SWITCH_REASON_LENGTH = 1_000;
-const GOVERNANCE_TRANSACTION_MAX_WAIT_MS = 10_000;
-const GOVERNANCE_TRANSACTION_TIMEOUT_MS = 15_000;
-const GOVERNANCE_TRANSACTION_OPTIONS = {
-  maxWait: GOVERNANCE_TRANSACTION_MAX_WAIT_MS,
-  timeout: GOVERNANCE_TRANSACTION_TIMEOUT_MS,
-} as const;
 
 export type KillSwitchScope = "GLOBAL" | "CAPABILITY" | "AGENT" | "TENANT";
 
@@ -570,13 +565,14 @@ export async function submitDurableKillSwitchDeactivationVote(input: {
     const votes = [...proposal.votes, newVote];
     const validSignatureCount = countEligibleCurrentVotes({ votes, currentlyActiveTrustees: trustees, eligibleTrusteeDids });
     const approved = validSignatureCount >= proposal.threshold;
+    const approvedAt = approved ? new Date() : now;
     const effectiveAt = approved
-      ? new Date(now.getTime() + proposal.timelockSeconds * 1000)
+      ? new Date(approvedAt.getTime() + proposal.timelockSeconds * 1000)
       : null;
     if (approved) {
       await transaction.agentKillSwitchDeactivationProposal.update({
         where: { proposalId: proposal.proposalId },
-        data: { status: "APPROVED", approvedAt: now },
+        data: { status: "APPROVED", approvedAt },
       });
       await transaction.agentKillSwitchOrder.update({
         where: { orderId: proposal.orderId },
@@ -598,7 +594,7 @@ export async function submitDurableKillSwitchDeactivationVote(input: {
       eligibleTrusteeDids: proposal.eligibleTrusteeDids,
       expiresAt: proposal.expiresAt,
       timelockSeconds: proposal.timelockSeconds,
-      approvedAt: approved ? now : proposal.approvedAt,
+      approvedAt: approved ? approvedAt : proposal.approvedAt,
       createdAt: proposal.createdAt,
       votes,
     };

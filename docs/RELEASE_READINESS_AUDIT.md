@@ -3,7 +3,7 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-23
-**Version:** 0.5
+**Version:** 0.6
 
 ## Purpose and scope
 
@@ -27,9 +27,9 @@ Track verified release-readiness findings across the SkillOS web platform, MCP r
 
 **Local verification:** `npm run test:governance-expansion` passed 155/155; shared governance-store tests passed 7/7; `npm run test:all` passed 739, failed 0, with 2 environment-gated skips (741 total); SDK tests passed 32/32; ESLint on changed files, `npx tsc --noEmit`, `npm run build:local`, and `git diff --check` passed. The build generated the production bundle and all 116 static pages.
 
-**Temporary Neon verification:** `npx prisma migrate status` reported all 32 migrations applied after the builder-approved migration run. The first durable E2E attempt reached cleanup but failed because the deactivation-proposal transaction exceeded Prisma's default 5-second limit (5.314 seconds observed). The production store now removes the redundant read and uses bounded 15-second transaction / 10-second acquisition limits. A later E2E attempt could not reach the temporary Neon pooler during initial fixture creation; Prisma queries against both the pooler and direct endpoint also failed to connect. This is not a passing E2E result, and the cause is unconfirmed. Test-prefix fixtures from the earlier run were cleaned and verified at zero before the latest attempt; the latest failed attempt's final fixture count could not be rechecked because the database connection failed.
+**Temporary Neon verification, latest run 2026-10-23:** `npm run test:durable-governance:e2e` passed 1/1 in 181.2 seconds against the explicitly marked temporary-Neon target. The test exercised registered-key trustee votes, mandatory quorum, activation/deactivation, timelock timing, concurrent deactivation, scoped capability behavior, tenant isolation, and durable quorum voting. Its `finally` cleanup used a separately verified direct endpoint for the same database project and asserted zero remaining policy, trustee, kill-switch-order, and quorum-proposal fixtures. The migration status check reported all 32 migrations applied. Earlier E2E failures from pooler loss and default transaction timeouts are historical and were addressed by bounded transaction settings, fewer round trips, and direct-endpoint cleanup; they do not describe the latest passing run.
 
-**Release gate:** changes are committed on the feature branch only after local review; they are not merged, pushed, or deployed. The builder approved merging after checks pass, so merge and production deployment remain held until the temporary-Neon E2E passes and its disposable fixture counts are verified clean.
+**Release gate:** local verification and temporary-Neon E2E now pass. The builder approved the trustee-consensus change and the merge to `main`. At this report checkpoint, the final follow-up changes are being committed on `codex/readiness-hardening`; merge/push and any resulting production deployment are not yet confirmed.
 
 ### Marketplace update links
 

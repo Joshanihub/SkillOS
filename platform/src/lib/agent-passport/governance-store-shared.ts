@@ -2,6 +2,12 @@ import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { verifySignature } from "./crypto";
 
+// Hosted governance writes use bounded pool acquisition and transaction time.
+export const GOVERNANCE_TRANSACTION_OPTIONS = {
+  maxWait: 10_000,
+  timeout: 15_000,
+} as const;
+
 export type GovernanceDatabase = Prisma.TransactionClient | PrismaClient;
 export type GovernanceQuorumKind = "activation" | "deactivation" | "general";
 

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
+import { PrismaClient } from "@prisma/client";
 import { generateKeyPairSync, randomUUID, sign as signPossessionProof, type KeyObject } from "node:crypto";
 import { test } from "node:test";
+
+const E2E_DEACTIVATION_TIMELOCK_SECONDS = 30;
+const E2E_DEACTIVATION_EXPIRY_MARGIN_MS = 1_000;
+const E2E_DEACTIVATION_WAIT_MS = E2E_DEACTIVATION_TIMELOCK_SECONDS * 1_000 + E2E_DEACTIVATION_EXPIRY_MARGIN_MS;
+const E2E_CONCURRENT_DEACTIVATION_TIMELOCK_SECONDS = 1;
+const E2E_CONCURRENT_DEACTIVATION_WAIT_MS = E2E_CONCURRENT_DEACTIVATION_TIMELOCK_SECONDS * 1_000 + E2E_DEACTIVATION_EXPIRY_MARGIN_MS;
+const E2E_CLEANUP_TRANSACTION_OPTIONS = { maxWait: 15_000, timeout: 30_000 } as const;
 
 interface TestTrusteeKey {
   did: string;
@@ -31,7 +39,15 @@ test("durable governance persists, verifies, enforces, deactivates, and isolates
   loadEnvConfig(process.cwd(), false, { info: () => {}, error: () => {} });
   const databaseUrl = process.env.DATABASE_URL;
   assert.ok(databaseUrl, "DATABASE_URL must be configured for the explicitly enabled E2E run.");
-  const databaseHost = new URL(databaseUrl).hostname;
+  const pooledDatabaseUrl = new URL(databaseUrl);
+  const databaseHost = pooledDatabaseUrl.hostname;
+  const directDatabaseUrl = new URL(process.env.DIRECT_URL ?? databaseUrl);
+  assert.equal(
+    directDatabaseUrl.hostname.toLowerCase().replace("-pooler", ""),
+    databaseHost.toLowerCase().replace("-pooler", ""),
+    "DIRECT_URL must resolve to the same database project as DATABASE_URL.",
+  );
+  assert.equal(directDatabaseUrl.pathname, pooledDatabaseUrl.pathname, "DIRECT_URL must select the same database as DATABASE_URL.");
   const expectedTarget = process.env.SKILLOS_GOVERNANCE_E2E_TARGET;
   if (expectedTarget === "temporary-neon") {
     assert.match(databaseHost, /neon\.tech$/i, "The temporary-neon target marker requires a hosted Neon DATABASE_URL.");
@@ -48,6 +64,8 @@ test("durable governance persists, verifies, enforces, deactivates, and isolates
     import("./durable-quorum-store"),
     import("./crypto"),
   ]);
+  directDatabaseUrl.searchParams.set("connect_timeout", "5");
+  const cleanupPrisma = new PrismaClient({ datasourceUrl: directDatabaseUrl.toString(), log: [] });
   const suffix = randomUUID();
   const consortiumId = `governance-e2e-${suffix}`;
   const executionTestUserId = `governance-e2e-owner-${suffix}`;
@@ -66,7 +84,7 @@ test("durable governance persists, verifies, enforces, deactivates, and isolates
         totalTrustees: 2,
         activationWindowSeconds: 3_600,
         deactivationWindowSeconds: 3_600,
-        deactivationTimelockSeconds: 1,
+        deactivationTimelockSeconds: E2E_DEACTIVATION_TIMELOCK_SECONDS,
         updatedBy: "durable-governance-e2e",
       },
     });
@@ -186,10 +204,21 @@ test("durable governance persists, verifies, enforces, deactivates, and isolates
     });
     assert.equal(approvedDeactivation.approved, true);
     assert.equal(approvedDeactivation.order.status, "DEACTIVATION_SCHEDULED");
+    const approvedProposal = approvedDeactivation.order.deactivationProposals.find((proposal) => proposal.proposalId === deactivation.proposal!.proposalId);
+    assert.ok(approvedProposal?.approvedAt);
+    assert.ok(approvedDeactivation.order.deactivatedAt);
+    assert.equal(
+      Date.parse(approvedDeactivation.order.deactivatedAt) - Date.parse(approvedProposal.approvedAt),
+      E2E_DEACTIVATION_TIMELOCK_SECONDS * 1_000,
+    );
     assert.equal((await killSwitch.getDurableKillSwitchStatus({ capability: "skill.review" })).blocked, true);
-    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    await new Promise((resolve) => setTimeout(resolve, E2E_DEACTIVATION_WAIT_MS));
     assert.equal((await killSwitch.getDurableKillSwitchStatus({ capability: "skill.review" })).blocked, false);
 
+    await prisma.consortiumPolicy.update({
+      where: { consortiumId },
+      data: { deactivationTimelockSeconds: E2E_CONCURRENT_DEACTIVATION_TIMELOCK_SECONDS },
+    });
     const concurrentOrder = await killSwitch.createDurableKillSwitchOrder({
       scope: "GLOBAL",
       target: "*",
@@ -230,7 +259,7 @@ test("durable governance persists, verifies, enforces, deactivates, and isolates
       }),
     ]);
     assert.equal(concurrentDeactivationVotes.filter((vote) => vote.approved).length, 1);
-    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    await new Promise((resolve) => setTimeout(resolve, E2E_CONCURRENT_DEACTIVATION_WAIT_MS));
 
     const scopedCapabilityOrder = await killSwitch.createDurableKillSwitchOrder({
       scope: "CAPABILITY",
@@ -321,21 +350,22 @@ test("durable governance persists, verifies, enforces, deactivates, and isolates
     assert.equal(approvedQuorum.proposal.status, "APPROVED");
   } finally {
     try {
-      await prisma.$transaction(async (transaction) => {
+      await cleanupPrisma.$transaction(async (transaction) => {
+        await transaction.agentSeat.deleteMany({ where: { userId: executionTestUserId } });
         await transaction.user.deleteMany({ where: { id: executionTestUserId } });
         await transaction.agentGovernanceQuorumProposal.deleteMany({ where: { consortiumId } });
         await transaction.agentKillSwitchOrder.deleteMany({ where: { consortiumId } });
         await transaction.consortiumPolicy.deleteMany({ where: { consortiumId } });
-      }, { maxWait: 15_000, timeout: 30_000 });
+      }, E2E_CLEANUP_TRANSACTION_OPTIONS);
       const [remainingPolicies, remainingTrustees, remainingOrders, remainingProposals] = await Promise.all([
-        prisma.consortiumPolicy.count({ where: { consortiumId } }),
-        prisma.consortiumTrustee.count({ where: { consortiumId } }),
-        prisma.agentKillSwitchOrder.count({ where: { consortiumId } }),
-        prisma.agentGovernanceQuorumProposal.count({ where: { consortiumId } }),
+        cleanupPrisma.consortiumPolicy.count({ where: { consortiumId } }),
+        cleanupPrisma.consortiumTrustee.count({ where: { consortiumId } }),
+        cleanupPrisma.agentKillSwitchOrder.count({ where: { consortiumId } }),
+        cleanupPrisma.agentGovernanceQuorumProposal.count({ where: { consortiumId } }),
       ]);
       assert.deepEqual([remainingPolicies, remainingTrustees, remainingOrders, remainingProposals], [0, 0, 0, 0], "all disposable governance E2E fixtures are removed");
     } finally {
-      await prisma.$disconnect();
+      await Promise.all([prisma.$disconnect(), cleanupPrisma.$disconnect()]);
     }
   }
 });
