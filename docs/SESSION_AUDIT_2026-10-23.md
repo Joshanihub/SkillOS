@@ -5,6 +5,8 @@
 **Date:** 2026-10-23
 **Version:** 2.3
 
+**History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
+
 ## Executive assessment
 
 The repository contains committed local changes across MCP/workflows, billing, governance, agent execution, catalog-backed documentation, Studio publication, CLI, runtime, and SDS validation. The dependency and audit updates are committed as `3ab20a7` and fast-forwarded into local `main`; the post-merge report correction is also committed on `main`. A fresh read-only connection using the `.env` runtime and direct Neon URLs confirms all 32 migrations are applied. The temporary Neon snapshot has 54 skills, 5 workflow templates, 1 workflow, 0 connectors, 0 changelog entries, 0 update events, 3 trustees, and 9 kill-switch orders. Neon workflow-graph and durable-governance E2Es passed and removed their isolated fixtures. The full platform, SDK, CLI, and runtime checks pass; npm audit reports zero vulnerabilities in all three application package roots. Production health remains degraded for CAS storage; authenticated MCP execution and the signed-in banner are unverified. The exhaustive page/API, mock, duplicate, accessibility, security, and scale audit is unfinished. Local `main` includes the merge while `origin/main` remains at `5330636`; nothing has been pushed or deployed.
