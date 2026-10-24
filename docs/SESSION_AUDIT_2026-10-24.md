@@ -3,17 +3,19 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-24 (Africa/Nairobi)
-**Version:** 1.2
+**Version:** 1.3
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
 
 ## Executive assessment
 
+**Latest evidence update — 2026-10-24:** the builder now designates temporary Neon as the active primary database for incoming users, with a deliberate transfer to the original Neon planned after its quota reset (the roughly six-day timing is builder-reported, not independently verified). A fresh public production health response at `2026-10-24T08:07:39.768Z` was HTTP 207 and degraded only for CAS storage. Production MCP GET returned HTTP 200 with 49 tools, 54 registry artifacts, and `stateless-streamable-http`; POST initialize, tools/list, and the read-only `system_health` call all returned HTTP 200. The health tool confirmed `SELECT 1`, 54 loaded artifacts, and 54 entitlement metadata matches, but explicitly reported that the caller was unauthenticated and live execution remained unverified. Unauthenticated `activate_skill` was denied with HTTP 401. This proves the public transport and health path respond; it does not prove an authenticated skill activation, workflow run, or tenant-isolation denial in production. The same read-only checks found 52 entries from the anonymous/free-tier `/api/skills` view, zero public changelog entries, and a 401 from the authenticated updates-feed API. The old `/marketplace/agentic-orchestrator` path is a real HTTP 404; the canonical `/skills/agentic-orchestrator` page returns 200. These production observations are separate from local code and the temporary database.
+
 **The local project has materially improved, but it is not fully green or production-verified.** Workflow MCP transport and owner scoping, marketplace update links, database-backed checks, security input bounds, dependency patches, CLI behavior, billing/governance paths, and several misleading UI/assistant claims have been addressed in source and tested locally. Temporary Neon has all 32 repository migrations and 54 skill rows; the workflow graph end-to-end test passed and cleaned its test records.
 
-Production is still degraded. The latest anonymous production health probe, at **2026-10-24 00:31:10 UTC**, returned HTTP 207 `degraded` because CAS storage was unavailable. Database, registry, and skill-catalog services were available; the public health payload had no MCP-runtime field. The public `/api/mcp` GET returned HTTP 200 discovery metadata (49 tools, 54 advertised skills), not an authenticated tool call. The changelog feed returned zero entries. A legacy marketplace detail URL returned HTTP 200 while rendering the site's `404 · Not found` page. The UI warning **“Service Degraded: MCP runtime need attention” remains unresolved as a user-visible issue**: no authenticated production health probe, signed-in banner, or production tool call was verified.
+Production is still degraded. The latest anonymous health probe identifies CAS storage as unavailable; it does not report an MCP runtime failure. The MCP public endpoint and its read-only unauthenticated health call respond, but no authenticated production tool call, tenant-isolation test, workflow execution, signed-in banner, or authenticated updates-feed view has been verified. The old marketplace detail path remains a real 404 while the canonical skill route works. The screenshot's exact warning **“Service Degraded: MCP runtime need attention” remains unresolved as a user-visible issue** because no signed-in production session was used. The anonymous `/api/skills` count and MCP registry-artifact count use different scopes: the former applies free-plan entitlements, while the latter reports loaded registry artifacts; their difference alone does not establish missing rows.
 
-The copy corrections were committed locally as `2f4716c` (`fix(copy): report current skill access accurately`). Subsequent readiness work was fast-forwarded into local `main`; its current HEAD is `b92eb2d` (`docs: record local readiness merge`), 24 commits ahead of `origin/main`. The billing implementation commits are `62fa3c6` and `3d629dc`. **Nothing was pushed or deployed.** Three unrelated workspace edits (`platform/AGENTS.md`, `platform/next.config.ts`, and `platform/scripts/with-local-database.ps1`) remain uncommitted and were preserved. `platform/next-env.d.ts` is clean. A project-wide audit of every page, route, mock, duplicate, accessibility state, and scale limit is still open.
+The copy corrections were committed locally as `2f4716c` (`fix(copy): report current skill access accurately`). The prior checkpoint had local `main` at `b92eb2d` (`docs: record local readiness merge`), 24 commits ahead of `origin/main`; billing implementation commits are `62fa3c6` and `3d629dc`. This follow-up records the current agent checkpoint and build-configuration commits and the local-main fast-forward below. Nothing has been pushed or deployed. A project-wide audit of every page, route, mock, duplicate, accessibility state, and scale limit remains open.
 
 ## Evidence and scope
 
@@ -24,7 +26,7 @@ The copy corrections were committed locally as `2f4716c` (`fix(copy): report cur
 
 ## Decisions and approvals recorded
 
-1. Use temporary Neon as the production-like database during development and end-to-end verification until the original database quota resets. If users arrive first, continue treating the temporary database as production and cut over only after a deliberate, reconciled transfer with rollback steps.
+1. The builder designates temporary Neon as the active primary database for incoming users until the planned transfer to the original Neon after quota reset. The builder reports roughly six days remain; that timing is not independently verified. Cut over only after a deliberate data reconciliation, backup, and rollback plan.
 2. Do not call an empty database-backed list healthy or populate release history with invented records. The current temporary database has skill rows, but no changelog entries or update events; a truthful empty changelog is preferable to fabricated history.
 3. The builder approved applying the pending migrations to temporary Neon, including the trustee-possession state transition, and approved hardening kill-switch voting to require unique, cryptographically verified votes from eligible registered trustees. The recorded database state now has 32/32 migrations applied. No migration was run during this continuation.
 4. Migrate workflow MCP calls to Streamable HTTP with short-lived, server-created, workflow-owner-scoped authorization. Do not repoint production environment variables until authenticated tool calls and tenant-isolation checks pass.
@@ -190,3 +192,57 @@ The Vercel CLI and linked-project metadata are unavailable in this workspace, so
 2. Verify the authenticated production health payload and rendered banner in the builder's account, then perform an authenticated production MCP health tool call and an explicit wrong-tenant denial test only after the deployed code and owner-scoped configuration are confirmed.
 3. Deploy the reviewed local changes only after the production CAS and release gates have named owners and rollback steps; then recheck the legacy detail link and billing UI against the actual deployed commit.
 4. Continue the remaining route/page audit and record each finding with source, owner, test, and production evidence. The project-wide audit is not complete.
+
+## Follow-up — execution checkpoints, production probes, and active database decision (2026-10-24)
+
+**Status:** DRAFT — locally verified implementation checkpoint; not a production release sign-off.
+
+### Implemented in this follow-up
+
+- Agent execution now persists the provider response in the existing `AgentExecution.output` and `.metadata` fields before marking the run successful or acknowledging a requested pause. Conditional status transitions handle pause/termination races. A paused run with a valid checkpoint can resume from the saved response; a malformed checkpoint or an execution marked unsafe to retry is blocked with an actionable conflict instead of silently repeating provider work.
+- The Inngest worker recognizes durable response checkpoints when recovering interrupted work. Run history now returns only allowlisted checkpoint metadata; the Workforce UI labels a saved-response resume accurately and disables unsafe retries.
+- No schema change was required. The temporary-Neon integration test creates a uniquely named disposable user, seat, and execution, verifies pause/checkpoint/resume/finalization transitions, and asserts all fixture rows were deleted.
+- **Limit:** the Neon test uses a deterministic stub response and exercises the checkpoint persistence/transition helper; it does not call the real model provider or the full Inngest worker. It therefore does not prove provider idempotency or end-to-end model execution. A provider result can still be lost in the narrow process-crash/database-failure window before its checkpoint commits; no exactly-once guarantee is claimed. Current provider execution remains non-streaming, and pause/terminate does not cancel an in-flight provider request.
+
+### Verification performed
+
+| Surface | Check | Result | Boundary |
+|---|---|---|---|
+| Agent checkpoint/control/lifecycle | Focused Node tests | **27 passed, 0 failed** | Local unit/route tests; not a production provider call |
+| Platform | `npm run test:all` | **880 passed, 0 failed, 7 skipped** out of 887 | Repository's local Docker database; opt-in service integrations are skipped |
+| SDK | Suite invoked by `test:all` | **32 passed, 0 failed** | Local test environment |
+| TypeScript | `npx tsc --noEmit` | Passed | Changed source tree |
+| ESLint | Changed source and tests | Passed | Changed files only; not a claim that the whole repository has no lint findings |
+| Production build | `npm run build:local` | Passed; **116/116 routes** generated | Local build using the current `next.config.ts`; no deployment |
+| Temporary Neon | Agent response checkpoint E2E | **1 passed, 0 failed** | Disposable fixture rows created and verified deleted; stub response, no provider call |
+| Temporary Neon | `npx prisma migrate status` | **32 migrations found; schema up to date** | Read-only; no migration applied in this follow-up |
+| Production health | Anonymous `GET /api/health` | HTTP **207** at `2026-10-24T08:07:39.768Z`; `degradedServices=[cas-storage]` | Public health only; CAS provider cause remains undiagnosed |
+| Production MCP | GET metadata; POST initialize/tools/list/system_health | HTTP **200**; 49 tools, 54 registry artifacts, Streamable HTTP; health probe passed `SELECT 1`, artifact canary, and 54 entitlement metadata matches | `system_health` reported unauthenticated; no skill activation, provider call, workflow run, or tenant-isolation test |
+| Production MCP auth boundary | Anonymous `activate_skill` request | HTTP **401** | Expected denial; does not prove a valid user key works |
+| Production skill list | Anonymous `GET /api/skills` | HTTP **200**, 52 visible entries | Free-tier access filter; its count is not the same measure as all 54 loaded registry artifacts |
+| Production changelog | `GET /api/changelog` | HTTP **200**, total **0** public entries | No release history was inserted; authenticated update-feed API returned 401 without a session |
+| Production detail links | `/marketplace/agentic-orchestrator` and `/skills/agentic-orchestrator` | Legacy route HTTP **404**; canonical route HTTP **200** | Production remains on a deployment that has not received the local link correction |
+
+### Active database and deployment decision
+
+- The builder now designates temporary Neon as the primary database for incoming users. The builder reports the original Neon quota reset is about six days away; this timing was not checked with the provider. If users arrive before cutover, keep temporary Neon as the source of truth and use a planned backup, reconciliation, migration, validation, and rollback before changing databases.
+- The local Neon configuration used by the E2E test was checked to target the same Neon project in `DATABASE_URL` and `DIRECT_URL`. All 32 migrations are applied. This follow-up made no migration or seed/catalog/changelog writes; only temporary disposable test fixtures were written and then removed.
+- The workspace has no Vercel CLI or linked Vercel project metadata. The deployed Vercel `DATABASE_URL`, `MCP_SERVER_URL`, production commit, and release rollback configuration were not inspected or changed. The production domain may therefore still be connected to different settings or code than the locally tested workspace.
+- Commits on the readiness branch: `e797bc5` (`fix(agents): checkpoint provider responses on pause`) and `048655d` (`chore(platform): align build tracing and local test runner`). The included local `next.config.ts` change passed the production build; the test-runner wrapper passed the full suite. These commits were fast-forwarded to local `main`; neither was pushed or deployed.
+
+### Security note and remaining launch gates
+
+- A diagnostic command inadvertently printed a local `SKILLOS_API_KEY` value to tool output. The value is not reproduced here and was not used for any production request. Its live/production scope was not verified. Treat it as exposed: revoke/rotate it separately from the Neon credential, then verify the old key is rejected and a fresh key can perform an authenticated read-only MCP call. No key rotation was performed here.
+- Before calling MCP end-to-end operational for users: verify Vercel points to the builder-designated temporary Neon and `/api/mcp`, use a fresh authenticated identity for read-only tool execution, and run a wrong-tenant denial check against the deployed commit. Confirm the signed-in health banner separately.
+- Diagnose the confirmed production CAS storage degradation using the safe provider probe fields and provider-side configuration; do not treat MCP discovery as proof that CAS is healthy.
+- Deploy the local commits only after the authenticated checks and rollback path are confirmed; then verify the update-card detail link and signed-in updates feed. Changelog remains honestly empty until a real reviewed release entry is published.
+- Provider-side billing/checkout/refund behavior, fresh-session Founder entitlements, all page/route state combinations, remaining mocks/placeholders, duplicated paths, accessibility coverage, load limits, latency percentiles, and cost at 10x/100x are not fully audited. These are still substantial work, so the project-wide audit and launch readiness are not complete.
+
+### Final state snapshot
+
+- **Objective:** launch SkillOS with truthful status, scoped MCP authorization, real database-backed behavior, and a safe path to a later database transfer.
+- **Stage:** local implementation verified; production remains partially degraded and not fully authenticated or release-verified.
+- **Decisions:** temporary Neon is the active primary by builder instruction; do not point production MCP configuration at the endpoint or deploy this batch until authenticated production checks and rollback are confirmed; preserve the honest empty changelog.
+- **Artifacts:** agent checkpoint implementation and build-configuration changes committed locally; report committed locally; production probes executed read-only; temporary Neon disposable E2E executed and cleaned up; no production deploy or persistent production data changes.
+- **Next 3 actions:** (1) builder rotates the separately exposed SkillOS API key and confirms only completion, not the value; (2) with a fresh key/session, verify deployed MCP health/tool call plus wrong-tenant denial and inspect Vercel DB/MCP settings; (3) diagnose CAS, resolve the production stale update link, then make a deliberate deploy/cutover decision and continue the per-surface audit.
+- **Date:** 2026-10-24 Africa/Nairobi.
