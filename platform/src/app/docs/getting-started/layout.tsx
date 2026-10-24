@@ -9,7 +9,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Getting Started — SkillOS Labs Inc",
   description:
-    "Interactive five-chapter tutorial: install the CLI, browse the skill registry, activate skills in Antigravity, Claude, Cursor, Windsurf, Zed, and 14+ AI tools, connect external tools, and publish your own skill.",
+    "Interactive five-chapter tutorial: install the CLI, browse the skill registry, activate skills in MCP-compatible clients, connect external tools, and publish your own skill.",
   openGraph: {
     title: "Getting Started with SkillOS Labs Inc",
     description:

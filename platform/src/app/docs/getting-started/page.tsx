@@ -287,7 +287,7 @@ function ChapterInstall({ onDone }: { onDone: () => void }) {
           {
             icon: <Robot size={18} />,
             title: "Model-agnostic",
-            desc: "Works with Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 14+ MCP clients.",
+            desc: "Works with MCP-compatible clients, including the clients shown in the setup examples.",
           },
         ].map((f) => (
           <div key={f.title} className={styles.featureCard}>

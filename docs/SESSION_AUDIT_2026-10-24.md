@@ -49,6 +49,8 @@ The authenticated dashboard previously substituted a remembered `54` skill count
 
 The marketplace copy was also tightened to remove an unverified “world's first” claim and the broader “Free forever” label. The page now describes an open registry and the ordinary-access tier using language that matches the live entitlement model.
 
+The documentation hub and MCP/getting-started pages no longer advertise a fixed eight-tool surface or an unverified “14+ AI tools” compatibility count. They now refer to the live MCP inventory and MCP-compatible clients. The MCP architecture text also distinguishes local protocol support from what a deployed environment has actually advertised.
+
 ## Prior verified checkpoint — 2026-10-24 09:48 UTC (superseded by the final follow-up below)
 
 **Main and worktrees:** At the start of this checkpoint, `main` was at `89be6d7`, two local commits ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. The two managed worktrees were archived with recoverable snapshots; `git worktree list` contains only the main checkout. Their current implementation and test files are already on `main`; the remaining differences are stale or regressive. No valid worktree-only implementation was missing from `main`.

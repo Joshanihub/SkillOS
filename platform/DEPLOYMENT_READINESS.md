@@ -463,3 +463,7 @@ secret values were displayed or recorded.
 - Marketplace marketing copy no longer claims an unverified “world's first”
   position or “Free forever” access. It now uses ordinary-access wording that
   matches the entitlement model.
+- Documentation copy no longer advertises a fixed eight-tool MCP surface or an
+  unverified “14+ AI tools” compatibility count. It points readers to the live
+  tool inventory and MCP-compatible clients, and distinguishes local protocol
+  support from deployed protocol evidence.

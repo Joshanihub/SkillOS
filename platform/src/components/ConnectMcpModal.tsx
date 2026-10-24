@@ -262,7 +262,7 @@ export function ConnectMcpModal({ isOpen, onClose }: ConnectMcpModalProps) {
                 Connect SkillOS to your Agent
               </h2>
               <p style={{ fontSize: "var(--text-xs, 0.75rem)", color: "var(--text-secondary, #a1a1aa)", margin: 0 }}>
-                MCP plug-and-play for 14+ AI tools
+                MCP plug-and-play for compatible AI tools
               </p>
             </div>
           </div>

@@ -103,7 +103,7 @@ export default function McpIntegrationPage() {
             MCP Integration
           </h1>
           <p style={{ fontSize: "var(--text-lg)", color: "var(--text-secondary)", lineHeight: 1.7, maxWidth: "54ch", marginBottom: "var(--space-6)" }}>
-            SkillOS Labs Inc exposed 49 tools through the Model Context Protocol (MCP) at the production endpoint on October 22, 2026. AI clients like Cursor, Claude Desktop, and VS Code can access skills, workflows, agents, and connectors programmatically.
+            SkillOS Labs Inc exposes its currently advertised tool inventory through the Model Context Protocol (MCP). AI clients like Cursor, Claude Desktop, and VS Code can access the capabilities that the deployed gateway advertises, subject to authentication, entitlement, and provider configuration.
           </p>
 
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-4)", padding: "var(--space-4) var(--space-5)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)", background: "var(--bg-surface)" }}>
@@ -208,8 +208,7 @@ export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
           <div style={{ marginBottom: "var(--space-16)" }}>
             <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-5)" }}>Architecture</h2>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
-              The SkillOS MCP server uses the Streamable HTTP transport at <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>/api/mcp</code> on the configured site origin.
-              It supports the legacy <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>2025-03-26</code> handshake protocol and the modern stateless <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>2026-07-28</code> protocol. It advertises its current tools dynamically. The live tool list below shows what this deployment exposes; it does not imply that a provider, credential, entitlement, or external integration is configured.
+              The SkillOS MCP server uses the Streamable HTTP transport at <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>/api/mcp</code> on the configured site origin. The gateway advertises its supported protocol versions and tools dynamically; local source supports both the legacy and modern adapters, while a deployed environment must be checked after each release. The live tool list below shows what this deployment exposes; it does not imply that a provider, credential, entitlement, or external integration is configured.
             </p>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
               Skill activation and user-scoped tools require an authenticated <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>Authorization: Bearer sk-os_...</code> header. Discovery calls such as <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>tools/list</code> are public.
