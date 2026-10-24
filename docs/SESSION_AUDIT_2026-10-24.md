@@ -593,3 +593,12 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 2. Select and configure a real CAS object-storage provider, then verify write/read/digest/missing-object behavior; do not suppress its degraded health state.
 3. Obtain the explicit database-migration checkpoint for this new OAuth migration, apply it first to the builder-designated temporary database, verify its target and migration status, then deploy reviewed code and run post-deploy OAuth revocation, tenant-isolation, and workflow checks.
 4. Continue the broad page/API audit. Billing provider behavior, per-route tenant isolation, remaining UI state coverage, accessibility, static/mock claims, scale/load limits, cost thresholds, and rollback rehearsal are still not completely verified.
+
+## Follow-up — changelog “View details” route check (2026-10-24 13:16 UTC)
+
+**Status:** DRAFT — the selected production skill-detail route responds; the original localhost click could not be reproduced in this environment.
+
+- The browser evidence selected “New Skill: Agentic Orchestrator.” Current source generates canonical skill links under `/skills/<skillName>`; historical `/marketplace/skills/<id-or-name>` links resolve through the compatibility redirect.
+- Read-only production checks returned HTTP 200 for `/skills/agentic-orchestrator` with the expected page heading, and HTTP 200 for `/marketplace/skills/agentic-orchestrator` after redirect to that canonical page. The specific production skill page therefore did not reproduce the reported 404.
+- Public production `GET /api/changelog?limit=3` returned an empty entry list, and `/api/changelog/latest` returned `entry: null`. There is no published production changelog detail target to click-test; no synthetic release data was inserted.
+- The browser comment refers to `localhost:3000`, but no process was listening on that port during this check. The authenticated local tooltip link and its destination could not be captured from the original run. No code change was justified by the evidence collected; if the issue recurs locally, capture the exact href and response status from the click.
