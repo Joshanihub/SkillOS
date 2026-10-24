@@ -6,8 +6,8 @@
  * validated training lineage, and statistical watermark signatures.
  */
 
-import { createHash } from "node:crypto";
-import { getOrCreateSigningKey, sha256 } from "./crypto";
+import { createHash, createPublicKey, verify as verifyNodeSignature } from "node:crypto";
+import { getOrCreateSigningKey, signPayload, sha256 } from "./crypto";
 import { computeQuantumResistantMerkleRoot } from "./pqc-signatures";
 import { putCasBlob } from "./cas-storage";
 
@@ -20,6 +20,9 @@ export interface ModelLineageManifest {
   certifiedAt: number;
   certifier: string;
   signature: string;
+  /** Key material required to verify the certification receipt. */
+  signingKeyId?: string;
+  signingPublicKeyHex?: string;
 }
 
 export interface ModelVerificationResult {
@@ -94,6 +97,40 @@ const modelRegistry = new Map<string, ModelLineageManifest>([
   ],
 ]);
 
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+
+export function serializeModelManifestForSignature(manifest: Pick<ModelLineageManifest, "modelId" | "provider" | "checkpointDigest" | "trainingDatasetDigest" | "certifiedAt" | "signingKeyId">): string {
+  return `${manifest.modelId}:${manifest.provider}:${manifest.checkpointDigest}:${manifest.trainingDatasetDigest}:${manifest.certifiedAt}:${manifest.signingKeyId ?? ""}`;
+}
+
+function isVerifiableManifest(manifest: ModelLineageManifest): boolean {
+  return Boolean(
+    manifest.signingKeyId &&
+    manifest.signingPublicKeyHex &&
+    /^[0-9a-f]{64}$/i.test(manifest.signingPublicKeyHex) &&
+    /^[0-9a-f]{128}$/i.test(manifest.signature),
+  );
+}
+
+export function verifyModelManifestSignature(manifest: ModelLineageManifest): boolean {
+  if (!isVerifiableManifest(manifest)) return false;
+  try {
+    const publicKey = createPublicKey({
+      key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(manifest.signingPublicKeyHex!, "hex")]),
+      format: "der",
+      type: "spki",
+    });
+    return verifyNodeSignature(
+      null,
+      Buffer.from(serializeModelManifestForSignature(manifest), "utf8"),
+      publicKey,
+      Buffer.from(manifest.signature, "hex"),
+    );
+  } catch {
+    return false;
+  }
+}
+
 
 /**
  * Verifies model provenance against certified checkpoint digests.
@@ -126,6 +163,16 @@ export function verifyModelProvenance(params: {
     };
   }
 
+  if (!verifyModelManifestSignature(manifest)) {
+    return {
+      verified: false,
+      modelId,
+      lineageValid: false,
+      watermarkVerified: false,
+      reason: "No cryptographically verifiable certification receipt is registered for this model.",
+    };
+  }
+
   if (claimedCheckpointDigest && manifest.checkpointDigest.toLowerCase() !== claimedCheckpointDigest.toLowerCase()) {
     return {
       verified: false,
@@ -152,13 +199,17 @@ export async function certifyCustomModel(
 ): Promise<ModelLineageManifest> {
   const certifiedAt = Date.now();
   const signingKey = await getOrCreateSigningKey();
-  const serialized = `${doc.modelId}:${doc.provider}:${doc.checkpointDigest}:${doc.trainingDatasetDigest}:${certifiedAt}`;
-  const signature = await sha256(serialized + signingKey.keyId);
-
-  const manifest: ModelLineageManifest = {
+  const manifestForSigning = {
     ...doc,
     certifiedAt,
+    signingKeyId: signingKey.keyId,
+  };
+  const signature = await signPayload(serializeModelManifestForSignature(manifestForSigning), signingKey.privateKey);
+
+  const manifest: ModelLineageManifest = {
+    ...manifestForSigning,
     signature,
+    signingPublicKeyHex: Buffer.from(signingKey.publicKey).toString("hex"),
   };
 
   modelRegistry.set(doc.modelId, manifest);
@@ -169,7 +220,7 @@ export async function certifyCustomModel(
  * Lists all certified models.
  */
 export function listCertifiedModels(): ModelLineageManifest[] {
-  return Array.from(modelRegistry.values());
+  return Array.from(modelRegistry.values()).filter(verifyModelManifestSignature);
 }
 
 // ── Phase 12B: Batch Merkle Anchoring for Cold-Ledger Provenance ──────────────
@@ -245,6 +296,11 @@ export async function batchAnchorCertifications(
         `batchAnchorCertifications: model '${modelId}' is not certified. Certify it first via certifyCustomModel().`
       );
     }
+    if (!verifyModelProvenance({ modelId }).verified) {
+      throw new Error(
+        `batchAnchorCertifications: model '${modelId}' has no cryptographically verifiable certification receipt.`,
+      );
+    }
     const leaf = createHash("sha3-256")
       .update(`${manifest.modelId}:${manifest.checkpointDigest}:${manifest.certifiedAt}`)
       .digest("hex");
@@ -309,6 +365,9 @@ export async function verifyModelBatchCheckpoint(
     const manifest = modelRegistry.get(modelId);
     if (!manifest) {
       return { valid: false, reason: `Model '${modelId}' is no longer in the certified registry` };
+    }
+    if (!verifyModelProvenance({ modelId }).verified) {
+      return { valid: false, reason: `Model '${modelId}' has no cryptographically verifiable certification receipt` };
     }
     const leaf = createHash("sha3-256")
       .update(`${manifest.modelId}:${manifest.checkpointDigest}:${manifest.certifiedAt}`)
