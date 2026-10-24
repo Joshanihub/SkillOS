@@ -74,7 +74,11 @@ export function resolveAdminEmails(): Set<string> {
         parseEmailsIntoSet(decrypted, adminSet);
       }
     } catch (err) {
-      console.error("[admin-access] Failed to decrypt ADMIN_EMAILS_ENCRYPTED:", err);
+      console.error("[admin-access] Failed to decrypt ADMIN_EMAILS_ENCRYPTED.", {
+        component: "admin-access",
+        check: "encrypted-email-allowlist-decrypt",
+        errorType: err instanceof Error ? err.name : "unknown",
+      });
     }
   }
 

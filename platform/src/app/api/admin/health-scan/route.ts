@@ -24,6 +24,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isWorkflowMcpSigningKeyConfigured } from "@/lib/workflow-mcp-auth";
 import { getAllSkills } from "@/lib/skill-reader";
+import { isAdminConfigVersioned, resolveAdminEmails, resolveAdminGitHubHandles } from "@/lib/admin-access";
+import { getAdminIdentityHealth } from "@/lib/admin-identity-health";
 import {
   HEALTH_SCAN_SCOPE,
   summarizeHealthScan,
@@ -271,15 +273,16 @@ async function checkAuthSecurity(): Promise<LayerResult> {
     evidence: "configuration",
   });
 
-  // Admin handle config
-  const handles = process.env.ADMIN_GITHUB_HANDLES;
-  const isHandleConfigured = handles && handles.trim().length > 0 && handles.trim() !== "your-github-handle";
+  // Admin identity mode and both resolved allowlists; no identity values are returned.
+  const adminIdentityHealth = getAdminIdentityHealth({
+    configVersioned: isAdminConfigVersioned(),
+    resolvedEmailCount: resolveAdminEmails().size,
+    resolvedGitHubHandleCount: resolveAdminGitHubHandles().size,
+  });
   checks.push({
-    name: "Admin handle config",
-    status: isHandleConfigured ? "ok" : "error",
-    detail: isHandleConfigured
-      ? `${handles!.split(",").filter((handle) => handle.trim().length > 0).length} handle(s) configured`
-      : "ADMIN_GITHUB_HANDLES is missing or still set to placeholder",
+    name: "Admin identity config",
+    status: adminIdentityHealth.status,
+    detail: adminIdentityHealth.detail,
     evidence: "configuration",
   });
 
