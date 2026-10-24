@@ -238,7 +238,7 @@ export interface VerifiedDatabaseSkillSource {
   approvedArtifactSha256: string | null;
 }
 
-function isPackagedRegistryPath(filePath: string): boolean {
+export function isPackagedRegistryPath(filePath: string): boolean {
   return /^(?:\.\.\/)*registry\/tier-[0-4]\//.test(filePath.replace(/\\/g, "/"));
 }
 

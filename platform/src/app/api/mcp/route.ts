@@ -13,6 +13,7 @@ import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNee
 import { validateDeploymentConstitution } from "@/lib/dcs/validator";
 import type { DeploymentConstitution } from "@/lib/dcs/types";
 import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { resolveSkillActivation } from "@/lib/skill-activation-eligibility";
 import {
   AI_CONFIDENCES,
   AI_RECOMMENDATIONS,
@@ -2396,56 +2397,44 @@ async function handleMcpPost(req: NextRequest) {
 
       if (toolName === "activate_skill") {
         const skillName = args.skill_name || args.skillName;
-        if (!skillName) {
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: "❌ Missing required parameter: 'skill_name'" }],
-              isError: true,
-            },
-          });
-        }
-
-        const normalized = skillName.replace(/-/g, "_");
-        const hyphenated = skillName.replace(/_/g, "-");
-
-        const [record, artifact] = await Promise.all([
-          prisma.skill.findFirst({
-            where: {
-              featureFlag: true,
-              status: { not: "deprecated" },
-              OR: [{ skillName }, { skillName: normalized }, { skillName: hyphenated }],
-            },
-          }),
-          loadVerifiedSkillArtifact(skillName),
-        ]);
-
-        if (!artifact) {
-          return toolError(id, "SKILL_NOT_FOUND", `Skill '${skillName}' not found in SkillOS Labs Inc registry.`, 404, requestId);
-        }
-
-        const registrySkill = artifact.skill;
-
-        if (registrySkill.content.trim().length < 100) {
-          return toolError(id, "SKILL_ARTIFACT_UNLOADABLE", `Skill '${skillName}' has no loadable registry artifact. No activation was performed.`, 503, requestId);
-        }
-
-        const effectiveRecord = record ?? {
-          skillName: registrySkill.skillName,
-          accessLevel: registrySkill.accessLevel,
-          featureFlag: true,
-          status: registrySkill.status,
-        };
-
         if (!canActivateMcpSkill(caller.authorizationMethod, caller.scope)) {
           return toolError(id, "FORBIDDEN", "This credential does not have MCP read permission for skill activation.", 403, requestId);
         }
 
+        const resolution = await resolveSkillActivation(skillName, {
+          findDatabaseRecords: (skillNameAliases) => prisma.skill.findMany({
+            where: { skillName: { in: skillNameAliases, mode: "insensitive" } },
+            select: { skillName: true, featureFlag: true, status: true, accessLevel: true },
+          }),
+          loadVerifiedArtifact: loadVerifiedSkillArtifact,
+        });
+
+        if (!resolution.allowed) {
+          if (resolution.reason === "invalid_skill_name") {
+            return toolError(id, "INVALID_INPUT", "A valid skill_name is required for activation.", 400, requestId);
+          }
+          if (resolution.reason === "not_publishable" || resolution.reason === "skill_not_found") {
+            return toolError(id, "SKILL_NOT_FOUND", "Skill not found in the published SkillOS registry.", 404, requestId);
+          }
+          if (resolution.reason === "database_unavailable") {
+            console.error("[mcp] skill activation eligibility failed", { requestId, component: "skill-catalog", check: "database-lookup" });
+            return toolError(id, "SKILL_CATALOG_UNAVAILABLE", "Skill publication status could not be verified. No activation was performed.", 503, requestId);
+          }
+          if (resolution.reason === "artifact_unavailable") {
+            console.error("[mcp] skill activation eligibility failed", { requestId, component: "skill-artifact", check: "verified-artifact-load" });
+            return toolError(id, "SKILL_ARTIFACT_UNAVAILABLE", "The canonical skill artifact could not be loaded or verified. No activation was performed.", 503, requestId);
+          }
+          console.error("[mcp] skill activation eligibility failed", { requestId, component: "skill-catalog", check: resolution.reason });
+          return toolError(id, "SKILL_PUBLICATION_INVALID", "Skill publication metadata could not be verified. No activation was performed.", 503, requestId);
+        }
+
+        const { artifact, skillName: effectiveSkillName, accessLevel } = resolution;
+        const registrySkill = artifact.skill;
+
         // API-key skill-name allowlists must not be confused with OAuth scopes,
         // permission scopes, or OAuth identity scopes such as openid/profile/email.
         const allowedSkillNames = getMcpSkillAllowlist(caller.authorizationMethod, caller.scope);
-        if (allowedSkillNames && !allowedSkillNames.includes(effectiveRecord.skillName) && !allowedSkillNames.includes(skillName)) {
+        if (allowedSkillNames && !allowedSkillNames.includes(effectiveSkillName) && !allowedSkillNames.includes(String(skillName))) {
           return toolError(id, "FORBIDDEN", "This skill is outside the API key's permitted scope.", 403, requestId);
         }
 
@@ -2457,8 +2446,8 @@ async function handleMcpPost(req: NextRequest) {
             orgId: caller.orgId,
             role: caller.role,
             founderAccess: caller.role === "platform_owner",
-            skillAccessLevel: effectiveRecord.accessLevel as SkillAccessLevel,
-            skillName: effectiveRecord.skillName,
+            skillAccessLevel: accessLevel as SkillAccessLevel,
+            skillName: effectiveSkillName,
           });
         } catch (error) {
           console.error("[mcp] entitlement check failed", {
@@ -2479,7 +2468,7 @@ async function handleMcpPost(req: NextRequest) {
           `- **Tier:** ${registrySkill.tier}`,
           `- **Domain:** ${registrySkill.domain}`,
           `- **Status:** ${registrySkill.status}`,
-          `- **Access Level:** ${effectiveRecord.accessLevel}`,
+          `- **Access Level:** ${accessLevel}`,
           `- **Artifact SHA-256:** ${artifactSha256}`,
           "",
           "---",

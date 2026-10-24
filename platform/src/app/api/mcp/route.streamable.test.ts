@@ -270,7 +270,7 @@ test("/api/mcp activates a skill for OAuth read scope when identity scopes are a
   process.env.NEXT_PUBLIC_URL = "https://skillos.example";
 
   type TestUserDelegate = { findFirst: (...args: unknown[]) => Promise<unknown> };
-  type TestSkillDelegate = { findFirst: (...args: unknown[]) => Promise<unknown> };
+  type TestSkillDelegate = { findMany: (...args: unknown[]) => Promise<unknown> };
   type TestMutationDelegate = { create: (...args: unknown[]) => Promise<unknown> };
   type TestMembershipDelegate = { findMany: (...args: unknown[]) => Promise<unknown> };
   type TestTransaction = {
@@ -287,7 +287,7 @@ test("/api/mcp activates a skill for OAuth read scope when identity scopes are a
   const membershipDelegate = prisma.orgMembership as unknown as TestMembershipDelegate;
   const rawPrisma = prisma as unknown as { $transaction: (...args: unknown[]) => Promise<unknown> };
   const originalUserLookup = userDelegate.findFirst;
-  const originalSkillLookup = skillDelegate.findFirst;
+  const originalSkillLookup = skillDelegate.findMany;
   const originalActivationCreate = activationDelegate.create;
   const originalMembershipLookup = membershipDelegate.findMany;
   const originalTransaction = rawPrisma.$transaction;
@@ -301,7 +301,7 @@ test("/api/mcp activates a skill for OAuth read scope when identity scopes are a
     subscription: null,
     accessOverrides: [],
   });
-  skillDelegate.findFirst = async () => null;
+  skillDelegate.findMany = async () => [];
   activationDelegate.create = async () => ({});
   membershipDelegate.findMany = async () => [];
   rawPrisma.$transaction = async (...args: unknown[]) => {
@@ -358,7 +358,7 @@ test("/api/mcp activates a skill for OAuth read scope when identity scopes are a
     assert.equal(activationQuotaReserved, true);
   } finally {
     userDelegate.findFirst = originalUserLookup;
-    skillDelegate.findFirst = originalSkillLookup;
+    skillDelegate.findMany = originalSkillLookup;
     activationDelegate.create = originalActivationCreate;
     membershipDelegate.findMany = originalMembershipLookup;
     rawPrisma.$transaction = originalTransaction;
@@ -377,7 +377,7 @@ test("/api/mcp activates a skill for a platform-owner API key from a remote MCP 
     findUnique: (...args: unknown[]) => Promise<unknown>;
     update: (...args: unknown[]) => Promise<unknown>;
   };
-  type TestSkillDelegate = { findFirst: (...args: unknown[]) => Promise<unknown> };
+  type TestSkillDelegate = { findMany: (...args: unknown[]) => Promise<unknown> };
   type TestTransaction = {
     $queryRaw: (...args: unknown[]) => Promise<unknown>;
     rateLimitUsage: {
@@ -391,7 +391,7 @@ test("/api/mcp activates a skill for a platform-owner API key from a remote MCP 
   const rawPrisma = prisma as unknown as { $transaction: (...args: unknown[]) => Promise<unknown> };
   const originalApiKeyLookup = apiKeyDelegate.findUnique;
   const originalApiKeyUpdate = apiKeyDelegate.update;
-  const originalSkillLookup = skillDelegate.findFirst;
+  const originalSkillLookup = skillDelegate.findMany;
   const originalTransaction = rawPrisma.$transaction;
   let activationQuotaReserved = false;
 
@@ -418,7 +418,7 @@ test("/api/mcp activates a skill for a platform-owner API key from a remote MCP 
     };
   };
   apiKeyDelegate.update = async () => ({});
-  skillDelegate.findFirst = async () => null;
+  skillDelegate.findMany = async () => [];
   rawPrisma.$transaction = async (...args: unknown[]) => {
     const operation = args[0];
     assert.equal(typeof operation, "function");
@@ -461,7 +461,7 @@ test("/api/mcp activates a skill for a platform-owner API key from a remote MCP 
   } finally {
     apiKeyDelegate.findUnique = originalApiKeyLookup;
     apiKeyDelegate.update = originalApiKeyUpdate;
-    skillDelegate.findFirst = originalSkillLookup;
+    skillDelegate.findMany = originalSkillLookup;
     rawPrisma.$transaction = originalTransaction;
   }
 });

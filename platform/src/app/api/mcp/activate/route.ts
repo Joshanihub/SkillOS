@@ -22,10 +22,10 @@ import {
   consumeEntitlement,
   EntitlementQuotaUnavailableError,
   type Plan,
-  type SkillAccessLevel,
 } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { getSkillActivationNameAliases, resolveSkillActivation } from "@/lib/skill-activation-eligibility";
 import { canActivateMcpSkill, getMcpSkillAllowlist } from "@/lib/mcp-skill-scope";
 import { z } from "zod";
 
@@ -96,33 +96,34 @@ export async function POST(req: NextRequest) {
     }
 
     const { skillName } = parsed.data;
-    const normalized = skillName.replace(/-/g, "_");
-    const hyphenated = skillName.replace(/_/g, "-");
 
-    // ── 3. Look up the skill's access level from the database ─────────────
-    const skillRecord = await prisma.skill.findFirst({
-      where: {
-        OR: [
-          { skillName },
-          { skillName: normalized },
-          { skillName: hyphenated },
-        ],
-      },
-      select: { skillName: true, accessLevel: true },
+    // ── 3. Resolve publication eligibility and the verified source artifact ─
+    const resolution = await resolveSkillActivation(skillName, {
+      findDatabaseRecords: (skillNameAliases) => prisma.skill.findMany({
+        where: { skillName: { in: skillNameAliases, mode: "insensitive" } },
+        select: { skillName: true, featureFlag: true, status: true, accessLevel: true },
+      }),
+      loadVerifiedArtifact: loadVerifiedSkillArtifact,
     });
-
-    let effectiveSkillName = skillRecord?.skillName ?? skillName;
-    let skillAccessLevel: SkillAccessLevel = (skillRecord?.accessLevel as SkillAccessLevel) ?? "ordinary";
-
-    if (!skillRecord) {
-      const artifact = await loadVerifiedSkillArtifact(skillName);
-      if (artifact) {
-        effectiveSkillName = artifact.skill.skillName;
-        skillAccessLevel = artifact.skill.accessLevel as SkillAccessLevel;
-      } else {
-        return errorResponse("SKILL_NOT_FOUND", "Skill not found in registry", 404);
+    if (!resolution.allowed) {
+      if (resolution.reason === "invalid_skill_name") {
+        return errorResponse("INVALID_INPUT", "A valid skillName is required for activation", 400);
       }
+      if (resolution.reason === "not_publishable" || resolution.reason === "skill_not_found") {
+        return errorResponse("SKILL_NOT_FOUND", "Skill not found in the published registry", 404);
+      }
+      if (resolution.reason === "database_unavailable") {
+        console.error("[MCP /activate] skill eligibility failed", { requestId, component: "skill-catalog", check: "database-lookup" });
+        return errorResponse("SKILL_CATALOG_UNAVAILABLE", "Skill publication status could not be verified. No activation was performed.", 503);
+      }
+      if (resolution.reason === "artifact_unavailable") {
+        console.error("[MCP /activate] skill eligibility failed", { requestId, component: "skill-artifact", check: "verified-artifact-load" });
+        return errorResponse("SKILL_ARTIFACT_UNAVAILABLE", "The canonical skill artifact could not be loaded or verified. No activation was performed.", 503);
+      }
+      console.error("[MCP /activate] skill eligibility failed", { requestId, component: "skill-catalog", check: resolution.reason });
+      return errorResponse("SKILL_PUBLICATION_INVALID", "Skill publication metadata could not be verified. No activation was performed.", 503);
     }
+    const { artifact, skillName: effectiveSkillName, accessLevel: skillAccessLevel } = resolution;
 
     // ── 4. Validate API key scope (if the key has a scope defined) ────────
     if (apiKeyScope !== null) {
@@ -132,18 +133,11 @@ export async function POST(req: NextRequest) {
       const allowedSkills = getMcpSkillAllowlist("api_key", apiKeyScope);
       if (
         allowedSkills &&
-        !allowedSkills.includes(effectiveSkillName) &&
-        !allowedSkills.includes(normalized) &&
-        !allowedSkills.includes(hyphenated)
+        !getSkillActivationNameAliases(effectiveSkillName).some((alias) => allowedSkills.includes(alias))
       ) {
         return errorResponse("FORBIDDEN", "This skill is outside your API key's permitted scope", 403);
       }
     }
-
-    // Load and verify the immutable artifact before consuming quota, so a broken
-    // registry artifact does not charge an activation that never happened.
-    const artifact = await loadVerifiedSkillArtifact(skillName);
-    if (!artifact) return errorResponse("SKILL_ARTIFACT_UNAVAILABLE", "The canonical skill artifact could not be loaded or verified. No activation was performed.", 503);
 
     // ── 5. Atomically enforce and consume entitlement ──────────────────────
     let entitlement;
@@ -153,7 +147,7 @@ export async function POST(req: NextRequest) {
         plan: callerPlan,
         orgId: callerOrgId,
         skillAccessLevel,
-        skillName,
+        skillName: effectiveSkillName,
         founderAccess,
       });
     } catch (error) {

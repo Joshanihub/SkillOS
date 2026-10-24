@@ -840,3 +840,32 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - Updated CLI help/reference copy to describe the shipped behavior and dynamic catalog; removed fixed sample skill/account/tool/version values. Clarified that HTTP/SSE server mode requires runtime files from a repository checkout and is not bundled in the published CLI package. Updated package metadata wording.
 - Added the existing connector command tests to the CLI package’s normal `npm test` script; they were previously omitted.
 - Verification: CLI `npm test` passed **41 tests** (5 DCS tests plus 36 CLI tests), `npm run build` passed, platform ESLint for the CLI docs page passed, platform `npx tsc --noEmit` passed, and `git diff --check` passed. The live route probes verify the reported examples, not every current or future update reference.
+
+## Follow-up — fail-closed skill activation eligibility (2026-10-24 20:50 UTC)
+
+**Status:** The shared activation gate is implemented and verified by route tests and an in-process endpoint check against the builder-designated temporary Neon database. The public Vercel deployment has not yet been confirmed to contain this change.
+
+### Finding and policy
+
+- `/api/mcp` queried only rows already filtered to `featureFlag=true` and `status != deprecated`. A disabled row could therefore look absent, allowing a previously cached packaged registry artifact to be used as fallback. It also allowed `draft` rows.
+- `/api/mcp/activate` looked up the skill access level without enforcing `featureFlag` or publication status.
+- Both routes now use one resolver. A matching database row is authoritative: disabled, draft, deprecated, malformed, or ambiguous rows deny activation and never fall back. Database lookup errors also deny.
+- With no matching database row, fallback requires a packaged artifact from the verified registry, explicit `stable` or `experimental` frontmatter, valid name/version/tier/access metadata, substantive content, and a matching content SHA-256. The two existing Tier-0 `access_level: core` artifacts retain their established `ordinary` entitlement meaning; unknown access labels deny.
+- Existing API-key/OAuth authorization, allowlists, and entitlement checks remain in place. Eligibility is resolved before quota reservation or activation telemetry.
+
+### Changes
+
+- Added `platform/src/lib/skill-activation-eligibility.ts` and focused unit coverage.
+- Updated both activation routes to query all matching rows (including disabled or malformed rows) before resolving the verified artifact.
+- Added endpoint regression tests for disabled, draft, deprecated, missing, unknown, and malformed metadata, invalid credentials, successful registry fallback, quota reservation, and activation side effects across both routes.
+- Added the new activation tests to the normal `test:mcp` command.
+- No schema migration or persistent catalog change was made.
+
+### Verification
+
+- Before the fix, the new stale-cache endpoint regression cases reproduced successful activation/content disclosure and failed. After the fix, `npm run test:mcp` passed: **35 route/helper tests**, plus **32/32 SDK checks**; no failures.
+- `npm run test:registry-artifacts` passed the 54-skill integrity check, 65-file registry mirror check, and all 3 skill-reader tests (plus 2 registry mirror tests).
+- `npx tsc --noEmit`, ESLint on all changed TypeScript files, and `git diff --check` passed. `npm run build:local` completed successfully and generated **116/116** pages.
+- The repository's development guard blocked an initial Neon probe before it made a database write. The probe was rerun with `NODE_ENV=production` and an explicit guard for temporary project `ep-square-poetry-azvjppw3` / `neondb`. A unique temporary disabled skill, registry fixture, API key, and user were created solely for the check. Both in-process endpoint handlers returned HTTP **404** / `SKILL_NOT_FOUND`, exposed no skill content, and left **0** quota rows, **0** activation rows, and activation count **0**. Cleanup verification found **0** synthetic skills, keys, users, quota rows, and activation rows; no cleanup errors. The temporary registry file was removed and the integrity manifest restored.
+- This verifies the changed local handlers against the actual temporary Neon database and real artifact-verification path. It does not prove that Vercel has deployed this commit or that the previously reported production owner-key 403 has no separate authorization or entitlement cause. Recheck authenticated activation after deployment with a fresh key.
+- CAS storage remains unconfigured and continues to be a separate production health degradation; this batch did not add an object-store key or change CAS configuration.
