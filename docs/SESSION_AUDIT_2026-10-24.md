@@ -3,11 +3,15 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-24 (Africa/Nairobi)
-**Version:** 1.5
+**Version:** 1.6
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
 
 ## Executive assessment
+
+**Repository checkpoint — 2026-10-24 09:07 UTC:** commit `c4d39ab` was pushed to `origin/main`. It adds the missing Agent Passports link to the admin navigation and a regression test for the link and duplicate route targets. The local production build completed; TypeScript passed; static page generation completed **116/116**; the focused navigation tests passed **2/2**; and ESLint passed for the changed files.
+
+**Worktree reconciliation:** all five named local `codex/*` branches have zero commits absent from `main`. The two attached detached worktrees are behind `main` and contain no unique commits. Most readiness-worktree edits are byte-for-byte already present on `main`; the remaining differences would restore an older Next.js build-root configuration, weaken CAS health-log sanitization, or downgrade the platform lockfile's `fast-uri` from 3.1.9 to 3.1.8. The other worktree contains older dependency ranges that would undo pinned versions and remove the CLI welcome-message regression test from its test command. Those stale/regressive copies were not applied. The worktree-only `audit-body-parser.json` is an audit artifact, not an implementation change, and was not added.
 
 **Latest evidence update — 2026-10-24 08:54 UTC:** local `main` was pushed to `origin/main` at `01e758f`. Fresh public production checks returned HTTP **307** from both tested legacy marketplace URLs to `/skills/agentic-orchestrator`; the canonical page returned **200**. This verifies the redirect behavior is live, though the exact Vercel deployment SHA was not retrieved. `/api/mcp` returned **200** with stateless Streamable HTTP and 49 tools. `/api/health` returned **207 degraded** with `casStorage=not_configured` as its only public degraded service; the anonymous payload does not expose admin MCP probe results.
 
@@ -17,7 +21,7 @@ The release is not fully green. CAS storage remains unconfigured in production; 
 
 ## Evidence and scope
 
-- **Directly verified in the latest checkpoint:** public production GET responses at 2026-10-24 08:54 UTC; `origin/main` at `01e758f`; full local platform, SDK, workflow, CLI, and runtime test/build results below. The current integration URL target was classified without printing credentials; no hosted database test was run.
+- **Directly verified:** public production GET responses at 2026-10-24 08:54 UTC; `origin/main` at `c4d39ab` after the 09:07 push; the local production build and focused admin-navigation checks at 09:07; and the platform, SDK, workflow, CLI, and runtime checks recorded below. The current integration URL target was classified without printing credentials; no hosted database test was run.
 - **Builder-reported:** temporary Neon is the production-like database until the original Neon quota resets; credentials have been rotated; if users arrive before cutover, keep the temporary database as the active source and plan a deliberate transfer and cutover.
 - **Historical evidence:** the durable-governance Neon E2E, dependency audits, builds, and other feature checks described below were run at earlier checkpoints and are not all rerun by this continuation. See the linked audit history for dates and boundaries.
 - **Not established:** authenticated production MCP behavior, tenant isolation in production, the signed-in health banner, production entitlement state, exact Vercel deployment SHA, provider-side checkout/refund delivery, or complete product coverage. The specific legacy redirects are live and verified.

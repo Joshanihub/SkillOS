@@ -3,13 +3,21 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-24
-**Version:** 1.9
+**Version:** 2.0
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
 ## Purpose and scope
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
+
+## Latest checkpoint — 2026-10-24 09:07 UTC
+
+**Main delivery:** `c4d39ab` was pushed to `origin/main`. The admin nav now links to the existing `/admin/agent-passports` page. A focused regression test confirms the entry exists once and the nav has no duplicate route targets. The local production build completed with TypeScript passing and **116/116** static page generation; the focused test passed **2/2**, and ESLint passed for the changed files.
+
+**Worktree merge review:** five named local `codex/*` branches have no commits absent from `main`; both attached worktrees are detached and behind `main`, with zero worktree-only commits. The readiness worktree's remaining differences are stale copies of changes already merged, an older Next.js build-root config that was later reverted, a CAS error logger that would expose provider-controlled error names, a platform lockfile downgrade from `fast-uri` 3.1.9 to 3.1.8, and a generated audit report. The other worktree's remaining differences restore older dependency ranges and remove a current CLI regression test from the test command. No such stale or regressive files were merged. The source changes that were valid and current are already present in `main`.
+
+The last production probe remains the 08:54 UTC checkpoint below; this local navigation commit did not change production settings, data, or deployment configuration.
 
 ## Latest checkpoint — 2026-10-24 08:54 UTC
 
