@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Marketplace — SkillOS Labs Inc",
   description:
-    "Discover and activate specialist AI skills for your team. Free core skills plus premium verticals for healthcare, fintech, legal, and cybersecurity.",
+    "Discover and activate specialist AI skills for your team. Ordinary-access skills plus premium verticals for healthcare, fintech, legal, and cybersecurity.",
   openGraph: {
     title: "SkillOS Labs Inc Marketplace",
     description: "An open AI skill marketplace with ordinary-access skills and premium domain specialists.",
