@@ -2,14 +2,26 @@
 
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
-**Date:** 2026-10-23
-**Version:** 1.8
+**Date:** 2026-10-24
+**Version:** 1.9
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
 ## Purpose and scope
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
+
+## Latest checkpoint — 2026-10-24 08:54 UTC
+
+**Branch and delivery:** all project work remained on `main`, as requested. Commits `64f6efd` (legacy marketplace redirects) and `01e758f` (audit update) were pushed successfully to `origin/main`. The public site initially still served the old route immediately after the push. At 08:54 UTC, production returned HTTP **307** from both `/marketplace/agentic-orchestrator` and `/marketplace/skills/agentic_orchestrator` to `/skills/agentic-orchestrator`; the canonical page returned **200**. This verifies the behavior is live, but the Vercel deployment SHA was not independently retrieved.
+
+**MCP source and local verification:** the Streamable HTTP workflow migration is already implemented on `main`; it is not a remaining code migration. `workflow-executor.ts` targets `/api/mcp` and mints short-lived tokens scoped to user, organization, workflow, run, and allowed skills. Local checks passed: MCP/SDK suite **36/36** (32 SDK plus 4 Streamable HTTP route tests); workflow suite **49/49**, including owner-scoped transport tokens and cross-tenant/tool denial; full platform suite **884 passed, 0 failed, 7 skipped** across 891 tests, plus SDK **32/32**. CLI tests passed **29/29** and build passed; runtime tests passed **68/68**, build passed, and the canonical registry mirror matched **65/65** files with **54** skill artifacts. These are local checks, not authenticated production tool execution.
+
+**Fresh anonymous production probes:** at 08:54 UTC `/api/mcp` returned **200** and advertised `stateless-streamable-http` with **49 tools**. `/api/health` returned **207 degraded**; the database, skill catalog, and registry were operational, and `casStorage=not_configured` was the only public degraded service. This does not establish a signed-in health-banner result or authenticated MCP tool call. Production still needs CAS provider configuration or an explicit product decision backed by feature-use evidence.
+
+**Database target boundary:** no database test or write was run in this checkpoint. The user-scoped `SKILLOS_INTEGRATION_DATABASE_URL` currently resolves to loopback, not Neon. The platform-loaded `DATABASE_URL` and `DIRECT_URL` resolve to Neon, but their project identity was not matched to the designated temporary database in this checkpoint; no hosted test was attempted. The builder reports that the temporary credential was rotated; no credential was read into output or used here.
+
+**Other gates:** Vercel CLI/project linkage is unavailable in this checkout, and the exact deployed SHA, production MCP environment, authenticated banner, Stripe provider round trip, CAS object read/write, full page-state matrix, and 10x/100x load and cost behavior remain unverified. `localhost:3000` was not responding, so the attached local banner screenshot could not be reproduced. The current source does not contain its exact “MCP runtime need attention” wording; do not treat the screenshot as proof of current production state.
 
 ## Delivery update — 2026-10-23 20:39 UTC
 
@@ -249,37 +261,37 @@ The current admin health path also reports `mcp-runtime-auth-unverified` as degr
 
 **Residual scope:** possession proof establishes control of the private key, not independent DID identity or hardware backing; identity remains admin-attested. WebAuthn/FIDO2, provider-backed HSM/KMS, and PQC/hybrid signature verification remain unsupported. The persisted generic quorum proposal API also has no execution consumer, so an approved generic proposal does not itself authorize an application action. Do not claim these capabilities are operational.
 
-- The branch changes many files across the web platform, CLI, runtime, registry, and documentation. They are committed as requested, but have not received a file-by-file independent review; review the diff before merge or deploy.
+- The 2026-10-23 audit noted that a large branch spanning the web platform, CLI, runtime, registry, and documentation had not received a file-by-file independent review. The legacy-link fix has since been reviewed, tested, pushed to `main`, and verified by live route behavior; the broader review remains incomplete.
 
 - Agent execution is a single non-streaming Anthropic call. Lifecycle status now stays `pausing` or `terminating` until the provider step ends; the request does not interrupt the active provider call. Resume starts from the original input and does not use a saved execution checkpoint. MCP descriptions and workforce history disclose the boundary. Hosted transition behavior and provider billing implications remain unverified.
 - `RedisDistributedAdapter` now implements cross-process transition subscription through best-effort Redis Pub/Sub, but missed events are not replayed after disconnect and this is not durable consensus. The process default remains unavailable; no runtime is silently switched to Redis. Production synchronization still requires an explicitly configured Redis adapter and an operational Redis service.
 - Admin identity resolution has a documented hard-coded bootstrap fallback when `ADMIN_CONFIG_VERSION` is unset. Production admin configuration was not inspected. Whether that fallback is active is unknown; any change would alter a security control and needs an explicit human checkpoint.
 - The full project audit is not complete. Several production-facing integrations and all page states have not been verified end to end.
 - Authenticated production MCP tool execution, production billing webhooks, runtime behavior of the current feature branch against the newly migrated database, and all UI states have not been verified end to end.
-- The local MCP endpoint setting does not match the current `/api/mcp` health-probe path. The signed-in banner's exact payload and production's admin-only health response remain unverified; do not infer authenticated MCP readiness from the public GET result.
+- The current local `MCP_SERVER_URL` points to `/api/mcp` on a loopback host alias with the same protocol and port as the local application origin; the health probe explicitly supports this same-port alias. Production's Vercel value and admin-only health response remain unverified. Do not infer authenticated MCP readiness from public discovery.
 - After endpoint reachability, authenticated MCP execution is still explicitly unverified by the health route and currently contributes to admin degraded status. A separate authenticated canary needs owner-scoped credentials, tenant-isolation checks, and a safe no-op/read-only tool before that status can be upgraded honestly.
 
 ## Production and data controls
 
 - Per the builder, the live production domain is currently using the temporary Neon database. Before migration, a read-only comparison found its 54 skill rows matched the 54 packaged skills. After explicit approval, all 11 pending migrations were applied; Prisma reports the schema up to date and read-only checks confirm 54 skill rows and the intended trustee transition. The reset-bound primary database was not queried or modified.
 - The refund ledger migration is applied. It creates an empty ledger table with a unique provider refund reference and restricts invoice deletion when refund evidence exists. Local isolated PostgreSQL billing integration passed 2/2 in the 2026-10-23 follow-up; hosted provider behavior and a live refund round trip remain unverified.
-- No production deploy or environment-variable change was made. Do not claim the legacy link fix, refund reconciliation, or current source changes are live in production.
+- No production deploy or environment-variable change was made at the 2026-10-23 checkpoint. The legacy-link behavior was later verified live after pushing `01e758f` on 2026-10-24. Refund-provider behavior and other current source changes are not thereby proven live.
 - The additive schema can remain during an application-code rollback. Do not drop the refund table or rows as a rollback shortcut. Do not manually restore the trustee to `ACTIVE`; require the proof-of-possession flow.
 
 ## Next actions
 
-1. Reconcile the failing default `.env` `DATABASE_URL` with the working rotated `SKILLOS_INTEGRATION_DATABASE_URL` without exposing credentials; then re-run read-only migration status and any database-backed test that has changed since its last successful Neon run. All 32 migrations are currently applied, and the earlier workflow-graph and durable-governance E2Es passed with fixture cleanup.
-2. Run an authenticated Stripe test-mode checkout/portal/webhook round trip; verify duplicate delivery, out-of-order events, and provider/database partial failure without touching a live subscription.
-3. Add token streaming and durable checkpoints to agent execution, or keep the existing one-call mode and implement a verified provider-abort path; test pause, termination, worker interruption, and resume against a disposable database before claiming checkpointed execution.
-4. Finish authenticated MCP, all-skill, CLI/runtime, and page/API verification against the current temporary production-like database; record provider prerequisites and results by surface.
-5. Review push/deployment and later primary-database cutover as separate release gates after provider checks, with rollback and a deliberate data-transfer plan.
+1. In the Vercel production deployment view, verify the deployed Git SHA is `01e758f` or later and record the rollback deployment; the live redirects are correct, but this checkout cannot inspect Vercel metadata.
+2. Confirm the exact temporary Neon target using a credential-safe host/project identity check. The integration variable currently points to loopback, so do not use it for a hosted E2E. Then re-run read-only migration status and the workflow/governance fixture tests only against the confirmed temporary DB.
+3. With a fresh authenticated owner session or newly rotated API identity, run production MCP `system_health` and a safe owner-scoped workflow activation; verify a wrong-owner/tenant request is denied. Do not use the key reported for revocation.
+4. Configure and verify a production CAS provider (write, read, digest match, and missing-object behavior) or make a documented product decision about CAS-dependent features; then verify the signed-in health banner.
+5. Complete test-mode Stripe checkout/portal/webhook round trips, agent pause/termination/checkpoint behavior, and the remaining page/API loading-empty-error-success audit. Record provider prerequisites and measured load/cost ceilings before claiming full readiness.
 
 ## Assumptions ledger
 
 | Assumption | Evidence | Revisit trigger |
 |---|---|---|
 | The temporary Neon database contains the complete packaged skill catalog. | Read-only comparison found 54 packaged skills and 54 matching database rows; no sync was needed. | Recheck after any registry or database migration. |
-| Existing update-event `href` values may use legacy marketplace paths. | Latest anonymous production probe returned HTTP 200 for both the legacy marketplace path and canonical skill path; historical event rows and authenticated click-through were not inspected. | Read event hrefs and verify detail content/click-through after a reviewed deployment. |
+| Existing update-event `href` values may use legacy marketplace paths. | Production now returns HTTP 307 from the tested legacy aliases to the canonical skill page. Historical event rows and authenticated click-through were not inspected. | Read persisted event hrefs and verify each click-through after an authenticated release feed is available. |
 
 ## Follow-up — executable workflow graphs — 2026-10-23
 
