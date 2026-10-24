@@ -26,6 +26,16 @@ write or deployment was performed by this checkpoint. Public production health
 still reports `casStorage=not_configured`; CAS credentials are the remaining
 required storage configuration before that banner can become fully healthy.
 
+### Current-source suite rerun — 2026-10-25
+
+After the latest source and documentation changes, `npm run test:all`
+completed **1,011 tests: 1,002 passed, 0 failed, 9 skipped** and the SDK
+suite completed **32/32**. The nine skips are explicit hosted/provider checks,
+not simulated successes. This rerun was local and read-only with respect to
+production settings and database rows; the public CAS degradation and the
+unverified production activation, modern-protocol, provider, and tenant gates
+remain unchanged.
+
 ### Fresh production MCP canary — 2026-10-24 22:41 UTC
 
 Using a user-scoped API key without printing or persisting the secret, the

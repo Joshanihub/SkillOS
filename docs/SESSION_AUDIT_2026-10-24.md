@@ -23,6 +23,19 @@ This report consolidates the work and decisions recorded in this session and sup
 
 **Remaining release gates:** configure and verify durable CAS credentials; run an authenticated legacy and modern production MCP tool call; verify the signed-in admin banner and same-origin health probe; run a wrong-owner/tenant workflow denial; verify at least one real model/provider execution; run provider-backed billing and connector checks; and complete the page/API/static/mock/duplicate/accessibility/load audit. These are evidence gaps or provider prerequisites, not claims of hidden success. The empty changelog/update feed remains a valid data state when no rows exist; release history must not be fabricated to hide it.
 
+## Current-source regression rerun — 2026-10-25
+
+The full local platform suite was rerun after the current documentation and
+truthfulness changes. `npm run test:all` completed **1,011 tests: 1,002
+passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine
+skips remain explicit hosted/provider checks (real Redis, hosted Neon
+activation/checkpoint/graph, OAuth migration, Paystack refund persistence,
+Stripe invoice persistence, and billing preference persistence). The run used
+the local verification path and did not change production settings, deploy
+code, or write database rows. This is stronger current-source regression
+evidence, but it does not close the production CAS, modern-protocol,
+provider-execution, or tenant-isolation gates listed above.
+
 ## Fresh authenticated production canary — 2026-10-24 22:41 UTC
 
 **Production read-only MCP result:** a user-scoped API key loaded from the local environment (the secret was not printed) completed the legacy Streamable HTTP `system_health` call with HTTP 200. The response identified the caller as an authenticated `platform_owner` on the Enterprise plan; `tools/list` exposed 49 tools, including `activate_skill`. This proves the deployed legacy path can authenticate and execute a read-only tool. It does not prove activation, writes, quota mutations, or tenant isolation.
