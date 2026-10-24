@@ -968,6 +968,17 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
   all-pages/API/mock/duplicate/accessibility/scale audit remain open.
 - No temporary Neon or original production database changes, Vercel settings,
   push, or deployment were made for this protocol implementation.
+
+## Current database target read-only check — 2026-10-25
+
+- `npx prisma migrate status` against the repository-loaded `.env` target
+  reported all **35** checked-in migrations applied and the schema up to date.
+- A read-only Prisma count on that same target reported **54** skill rows, **54**
+  published skill rows (`featureFlag=true` and status not deprecated), and **6**
+  connector catalog rows. This disproves an empty catalog for the current local
+  environment target; it does not identify the target as the future reset Neon
+  database or prove the public deployment uses it.
+- No row, migration, provider setting, or deployment was changed by this check.
 - Local source was compiled and exercised; this continuation must be committed
   on `main` before the local-main changes are complete. The global project
   release-readiness goal remains active.

@@ -379,3 +379,14 @@ secret values were displayed or recorded.
   same-origin resolver, verify Vercel `NEXT_PUBLIC_URL` is the exact HTTPS
   origin and redeploy. Do not point the production workflow client at the old
   SSE runtime.
+
+### Current repository-loaded database check — 2026-10-25
+
+- Read-only `npx prisma migrate status` against the `.env` target reported all
+  **35** checked-in migrations applied and the schema up to date.
+- Read-only Prisma counts on that target reported **54** skill rows, **54**
+  published skill rows, and **6** connector catalog rows. This confirms the
+  current environment target is populated; it does not prove the public
+  deployment points at this target or identify it as the future reset database.
+- No database rows, migrations, provider settings, or deployments changed in
+  this check.
