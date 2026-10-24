@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { isAccountActive } from "@/lib/account-status";
+import { activeOAuthTokenUserWhere } from "@/lib/oauth-security";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +25,10 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  let payload: Awaited<ReturnType<typeof jwtVerify>>["payload"];
   try {
     const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET ?? "";
+    if (new TextEncoder().encode(secret).byteLength < 32) throw new Error("OAuth signing secret is unavailable.");
     const key = await crypto.subtle.importKey(
       "raw",
       new TextEncoder().encode(secret),
@@ -34,35 +37,52 @@ export async function GET(req: NextRequest) {
       ["sign", "verify"]
     );
     const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
-    const { payload } = await jwtVerify(token, key, {
+    ({ payload } = await jwtVerify(token, key, {
       issuer: base,
       audience: `${base}/api/mcp`,
-    });
-
-    const userId = typeof payload.sub === "string" ? payload.sub : null;
-    if (!userId) return NextResponse.json({ error: "invalid_token" }, { status: 401 });
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, name: true, email: true, image: true, role: true, githubHandle: true, accountStatus: true },
-    });
-    if (!user) return NextResponse.json({ error: "user_not_found" }, { status: 404 });
-    if (!isAccountActive(user.accountStatus)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-
-    return NextResponse.json({
-      sub: user.id,
-      name: user.name,
-      email: user.email,
-      picture: user.image,
-      role: user.role,
-      github_handle: user.githubHandle,
-    }, {
-      headers: { "Cache-Control": "no-store" },
-    });
+    }));
   } catch {
     return NextResponse.json({ error: "invalid_token" }, {
       status: 401,
       headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' },
     });
   }
+
+  const userId = typeof payload.sub === "string" ? payload.sub : null;
+  if (!userId) return NextResponse.json({ error: "invalid_token" }, { status: 401 });
+
+  let user;
+  try {
+    user = await prisma.user.findFirst({
+      where: activeOAuthTokenUserWhere({
+        userId,
+        jti: typeof payload.jti === "string" ? payload.jti : undefined,
+        familyId: typeof payload.family_id === "string" ? payload.family_id : undefined,
+      }),
+      select: { id: true, name: true, email: true, image: true, role: true, githubHandle: true, accountStatus: true },
+    });
+  } catch {
+    return NextResponse.json({ error: "temporarily_unavailable" }, {
+      status: 503,
+      headers: { "Cache-Control": "no-store", "Retry-After": "30" },
+    });
+  }
+
+  if (!user || !isAccountActive(user.accountStatus)) {
+    return NextResponse.json({ error: "invalid_token" }, {
+      status: 401,
+      headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' },
+    });
+  }
+
+  return NextResponse.json({
+    sub: user.id,
+    name: user.name,
+    email: user.email,
+    picture: user.image,
+    role: user.role,
+    github_handle: user.githubHandle,
+  }, {
+    headers: { "Cache-Control": "no-store" },
+  });
 }

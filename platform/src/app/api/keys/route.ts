@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { createHash, randomBytes } from "crypto";
 import { z } from "zod";
 import { API_KEY_LIMITS } from "@/lib/plan-registry";
+import { activeApiKeyWhere } from "@/lib/api-key-state";
 
 // Parse expiry shorthand like "30d", "90d", "365d"
 function parseExpiry(raw: string | null): Date | null {
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
   let activeCount: number;
   try {
     activeCount = await prisma.apiKey.count({
-      where: { userId: session.user.id, revokedAt: null },
+      where: activeApiKeyWhere(session.user.id),
     });
   } catch {
     console.error("[api-keys] Unable to read active key count.");
@@ -116,7 +117,7 @@ export async function GET(req: NextRequest) {
   let keys;
   try {
     keys = await prisma.apiKey.findMany({
-      where: { userId: session.user.id, revokedAt: null },
+      where: activeApiKeyWhere(session.user.id),
       orderBy: { createdAt: "desc" },
       select: {
         id: true,

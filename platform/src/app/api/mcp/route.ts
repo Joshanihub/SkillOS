@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { isAccountActive } from "@/lib/account-status";
+import { activeOAuthTokenUserWhere } from "@/lib/oauth-security";
 import { auth } from "@/lib/auth";
 import { consumeEntitlement, describeEffectiveEntitlements, validateApiKey, type Plan, type SkillAccessLevel } from "@/lib/entitlements";
 import { resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-registry";
@@ -1237,6 +1238,14 @@ async function resolveMcpCaller(
     // ── 1. Try OAuth JWT (issued by /api/oauth/token) ──────────────────────
     // JWTs are compact (3 dot-separated base64url segments)
     if (rawBearer.split(".").length === 3) {
+      let oauthPayload: {
+        sub?: unknown;
+        role?: unknown;
+        scope?: unknown;
+        token_use?: unknown;
+        jti?: unknown;
+        family_id?: unknown;
+      } | null = null;
       try {
         const { jwtVerify } = await import("jose");
         const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET ?? "";
@@ -1248,18 +1257,29 @@ async function resolveMcpCaller(
           ["sign", "verify"]
         );
         const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
-        const { payload } = await jwtVerify(rawBearer, key, {
+        const verified = await jwtVerify(rawBearer, key, {
           issuer: base,
           audience: `${base}/api/mcp`,
         });
-        // A malformed workflow token must never fall through to the broader OAuth path.
-        if (payload.token_use === "workflow_execution") return null;
-        const userId = typeof payload.sub === "string" ? payload.sub : null;
-        if (userId) {
-          const tokenRole = typeof payload.role === "string" ? payload.role : "user";
-          const scope = typeof payload.scope === "string" ? payload.scope : "mcp:read";
-          const currentUser = await prisma.user.findUnique({
-            where: { id: userId },
+        oauthPayload = verified.payload;
+      } catch {
+        // Not a valid OAuth JWT; continue to the API-key check.
+      }
+
+      if (oauthPayload) {
+        // A malformed workflow token must never fall through to broader OAuth or API-key auth.
+        if (oauthPayload.token_use === "workflow_execution") return null;
+        const userId = typeof oauthPayload.sub === "string" ? oauthPayload.sub : null;
+        if (!userId) return null;
+
+        const jti = typeof oauthPayload.jti === "string" ? oauthPayload.jti : undefined;
+        const familyId = typeof oauthPayload.family_id === "string" ? oauthPayload.family_id : undefined;
+        const tokenRole = typeof oauthPayload.role === "string" ? oauthPayload.role : "user";
+        const scope = typeof oauthPayload.scope === "string" ? oauthPayload.scope : "mcp:read";
+        let currentUser;
+        try {
+          currentUser = await prisma.user.findFirst({
+            where: activeOAuthTokenUserWhere({ userId, jti, familyId }),
             select: {
               role: true,
               accountStatus: true,
@@ -1272,23 +1292,27 @@ async function resolveMcpCaller(
               },
             },
           });
-          // A signed token can outlive a role change. Revalidate DB authorization
-          // and effective access on every call rather than trusting stale claims.
-          const currentRole = currentUser?.platformOwnership ? "platform_owner" : currentUser?.role;
-          if (!currentUser || !isAccountActive(currentUser.accountStatus) || currentRole !== tokenRole) return null;
-          if (reconcileSubscriptionLifecycle) await expireOneOffPaystackPeriodIfNeeded(currentUser.subscription);
-          const overridePlan = currentUser.accessOverrides[0]?.plan;
-          const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(currentUser.subscription);
-          const plan = currentRole === "platform_owner"
-            ? resolveFounderSelectedPlan(purchasedPlan, overridePlan, currentUser.founderSubscriptionSelection
-              ? { plan: currentUser.founderSubscriptionSelection.selectedPlan, startsAt: currentUser.founderSubscriptionSelection.startsAt, endsAt: currentUser.founderSubscriptionSelection.endsAt }
-              : null)
-            : resolveEffectivePlan(purchasedPlan, overridePlan);
-          const role = currentRole ?? "user";
-          return { userId, role, plan: plan as Plan, orgId: null, scope, authorizationMethod: "oauth" };
+        } catch (error) {
+          console.error("[mcp] OAuth authorization state lookup failed", {
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
+          return null;
         }
-      } catch {
-        // Not a valid JWT — fall through to API key check
+
+        // A signed token can outlive a role change. Revalidate DB authorization,
+        // revocation, and effective access on every call rather than trusting claims.
+        const currentRole = currentUser?.platformOwnership ? "platform_owner" : currentUser?.role;
+        if (!currentUser || !isAccountActive(currentUser.accountStatus) || currentRole !== tokenRole) return null;
+        if (reconcileSubscriptionLifecycle) await expireOneOffPaystackPeriodIfNeeded(currentUser.subscription);
+        const overridePlan = currentUser.accessOverrides[0]?.plan;
+        const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(currentUser.subscription);
+        const plan = currentRole === "platform_owner"
+          ? resolveFounderSelectedPlan(purchasedPlan, overridePlan, currentUser.founderSubscriptionSelection
+            ? { plan: currentUser.founderSubscriptionSelection.selectedPlan, startsAt: currentUser.founderSubscriptionSelection.startsAt, endsAt: currentUser.founderSubscriptionSelection.endsAt }
+            : null)
+          : resolveEffectivePlan(purchasedPlan, overridePlan);
+        const role = currentRole ?? "user";
+        return { userId, role, plan: plan as Plan, orgId: null, scope, authorizationMethod: "oauth" };
       }
     }
 

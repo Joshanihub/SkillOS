@@ -1,8 +1,7 @@
 /**
  * POST /api/keys/revoke — Revoke an API key (soft delete via revokedAt).
  *
- * Accepts: FormData { keyId } (from the dashboard table's revoke form)
- *          or JSON   { keyId }
+ * Accepts JSON { keyId } from the dashboard table.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -38,7 +37,12 @@ export async function POST(req: NextRequest) {
       data: { revokedAt: new Date() },
     });
 
-    void invalidateApiKeyCache(targetKey.keyHash);
+    const cacheInvalidated = await invalidateApiKeyCache(targetKey.keyHash);
+    if (!cacheInvalidated) {
+      // With no reachable cache, auth falls back to the database; with a
+      // degraded cache, its positive entry remains bounded by the 120s TTL.
+      console.warn("[api-keys] Revocation committed; cache eviction was not confirmed.");
+    }
   } catch {
     console.error("[api-keys] Unable to revoke API key.");
     return NextResponse.json({ error: "API key service is temporarily unavailable" }, { status: 503 });

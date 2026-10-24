@@ -11,32 +11,27 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { createHash, randomBytes, timingSafeEqual } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 import { resolveEffectivePlan } from "@/lib/plan-registry";
 import { effectivePlanAfterOneOffPaystackExpiry } from "@/lib/subscription-lifecycle";
-import { SignJWT, importJWK, type JWK } from "jose";
+import { SignJWT } from "jose";
+import { isAccountActive } from "@/lib/account-status";
+import { revokeOAuthTokenFamily } from "@/lib/oauth-token-state";
+import {
+  isOAuthClientAuthenticated,
+  OAUTH_ACCESS_TOKEN_TTL_SECONDS,
+  OAUTH_REFRESH_TOKEN_TTL_DAYS,
+  parseOAuthClientCredentials,
+  supportsOAuthGrant,
+  verifyS256CodeVerifier,
+} from "@/lib/oauth-security";
 
 export const dynamic = "force-dynamic";
+
 
 function scopeForRole(scope: string, role: string): string {
   if (role === "admin" || role === "platform_owner") return scope;
   return scope.split(/\s+/).filter((entry) => entry && entry !== "mcp:admin").join(" ");
-}
-
-// ─── PKCE Verification ───────────────────────────────────────────────────────
-
-function verifyCodeVerifier(codeVerifier: string, codeChallenge: string, method: string): boolean {
-  if (method === "S256") {
-    const computed = createHash("sha256")
-      .update(codeVerifier)
-      .digest("base64url");
-    try {
-      return timingSafeEqual(Buffer.from(computed), Buffer.from(codeChallenge));
-    } catch {
-      return false;
-    }
-  }
-  return false;
 }
 
 // ─── JWT Signing ─────────────────────────────────────────────────────────────
@@ -47,185 +42,328 @@ async function signAccessToken({
   scope,
   role,
   plan,
+  familyId,
 }: {
   userId: string;
   clientId: string;
   scope: string;
   role: string;
   plan: string;
+  familyId: string;
 }): Promise<string> {
-  const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET ?? "";
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign", "verify"]
-  );
+  const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+  const signingKey = secret ? new TextEncoder().encode(secret) : null;
+  if (!signingKey || signingKey.byteLength < 32) {
+    throw new Error("OAuth token signing secret is missing or too short.");
+  }
 
   const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
-  const expiresIn = 3600; // 1 hour
-
   return new SignJWT({
     sub: userId,
     client_id: clientId,
     scope,
     role,
     plan,
+    family_id: familyId,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(base)
     .setAudience(`${base}/api/mcp`)
+    .setJti(randomUUID())
     .setIssuedAt()
-    .setExpirationTime(`${expiresIn}s`)
-    .sign(key);
+    .setExpirationTime(`${OAUTH_ACCESS_TOKEN_TTL_SECONDS}s`)
+    .sign(signingKey);
+}
+
+const TOKEN_RESPONSE_HEADERS = {
+  "Cache-Control": "no-store",
+  Pragma: "no-cache",
+};
+const MAX_TOKEN_REQUEST_BYTES = 16 * 1024;
+
+function oauthError(error: string, description: string, status: number): NextResponse {
+  return NextResponse.json({ error, error_description: description }, { status, headers: TOKEN_RESPONSE_HEADERS });
+}
+
+async function readTokenRequest(req: NextRequest): Promise<Record<string, string> | null> {
+  const contentType = req.headers.get("content-type") ?? "";
+  const declaredLength = req.headers.get("content-length");
+  if (declaredLength && Number(declaredLength) > MAX_TOKEN_REQUEST_BYTES) return null;
+  let body: unknown;
+  try {
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_TOKEN_REQUEST_BYTES) return null;
+    if (contentType.includes("application/x-www-form-urlencoded")) {
+      const form = new URLSearchParams(rawBody);
+      const entries = Array.from(form.entries());
+      if (new Set(entries.map(([key]) => key)).size !== entries.length) return null;
+      body = Object.fromEntries(entries);
+    } else {
+      body = JSON.parse(rawBody) as unknown;
+    }
+  } catch {
+    return null;
+  }
+
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  const fields = Object.entries(body);
+  if (fields.some(([key, value]) => !/^[a-z_]{1,64}$/.test(key) || typeof value !== "string" || value.length > 8192)) return null;
+  return Object.fromEntries(fields) as Record<string, string>;
+}
+
+async function loadAndAuthenticateClient(req: NextRequest, body: Record<string, string>, clientId: string | null) {
+  const credentials = parseOAuthClientCredentials({
+    authorization: req.headers.get("authorization"),
+    clientId: body.client_id ?? clientId ?? undefined,
+    clientSecret: body.client_secret,
+  });
+  if (!credentials.clientId) return { client: null, error: oauthError("invalid_client", "A registered client_id is required", 401) };
+
+  let client: { clientId: string; clientSecret: string | null; grantTypes: string } | null;
+  try {
+    client = await prisma.oAuthClient.findUnique({
+      where: { clientId: credentials.clientId },
+      select: { clientId: true, clientSecret: true, grantTypes: true },
+    });
+  } catch {
+    return { client: null, error: oauthError("server_error", "OAuth client lookup is temporarily unavailable", 503) };
+  }
+  if (!client || !isOAuthClientAuthenticated(client.clientId, client.clientSecret, credentials)) {
+    return { client: null, error: oauthError("invalid_client", "Client authentication failed", 401) };
+  }
+  return { client, error: null };
 }
 
 // ─── Route Handler ─────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
-  let body: Record<string, string>;
-  try {
-    // Token endpoint accepts both JSON and form-encoded
-    const contentType = req.headers.get("content-type") ?? "";
-    if (contentType.includes("application/x-www-form-urlencoded")) {
-      const text = await req.text();
-      body = Object.fromEntries(new URLSearchParams(text));
-    } else {
-      body = await req.json();
-    }
-  } catch {
-    return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+  const body = await readTokenRequest(req);
+  if (!body) return oauthError("invalid_request", "Token request body must be a valid object of string fields", 400);
+
+  const { grant_type: grantType, code, redirect_uri: redirectUri, code_verifier: codeVerifier, refresh_token: refreshToken } = body;
+  if (grantType !== "authorization_code" && grantType !== "refresh_token") {
+    return oauthError("unsupported_grant_type", "Only authorization_code and refresh_token are supported", 400);
   }
 
-  const { grant_type, code, redirect_uri, client_id, code_verifier, refresh_token } = body;
+  const authenticated = await loadAndAuthenticateClient(req, body, body.client_id ?? null);
+  if (authenticated.error || !authenticated.client) return authenticated.error;
+  const client = authenticated.client;
+  if (!supportsOAuthGrant(client.grantTypes, grantType)) {
+    return oauthError("unauthorized_client", "Client is not registered for this grant type", 400);
+  }
 
-  // ── Authorization Code grant ──────────────────────────────────────────────
-  if (grant_type === "authorization_code") {
-    if (!code || !redirect_uri || !client_id) {
-      return NextResponse.json(
-        { error: "invalid_request", error_description: "code, redirect_uri, and client_id are required" },
-        { status: 400 }
-      );
+  if (grantType === "authorization_code") {
+    if (!code || !redirectUri) {
+      return oauthError("invalid_request", "code and redirect_uri are required", 400);
     }
 
-    // Look up the auth code
-    const authCode = await prisma.oAuthAuthorizationCode.findUnique({
-      where: { code },
-      include: { user: { select: { role: true, platformOwnership: { select: { id: true } }, subscription: { select: { id: true, plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } }, accessOverrides: { where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 1, select: { plan: true } } } } },
-    }).catch(() => null);
-
-    if (!authCode) {
-      return NextResponse.json({ error: "invalid_grant", error_description: "Authorization code not found" }, { status: 400 });
+    let authCode;
+    try {
+      authCode = await prisma.oAuthAuthorizationCode.findUnique({
+        where: { code },
+        include: {
+          user: {
+            select: {
+              role: true,
+              accountStatus: true,
+              platformOwnership: { select: { id: true } },
+              subscription: { select: { id: true, plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } },
+              accessOverrides: {
+                where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+                orderBy: { createdAt: "desc" }, take: 1, select: { plan: true },
+              },
+            },
+          },
+        },
+      });
+    } catch {
+      return oauthError("server_error", "Authorization code lookup is temporarily unavailable", 503);
     }
 
-    // Check expiry
-    if (authCode.expiresAt < new Date()) {
-      await prisma.oAuthAuthorizationCode.delete({ where: { code } }).catch(() => { });
-      return NextResponse.json({ error: "invalid_grant", error_description: "Authorization code expired" }, { status: 400 });
+    if (!authCode || authCode.clientId !== client.clientId || authCode.redirectUri !== redirectUri) {
+      return oauthError("invalid_grant", "Authorization code, client_id, or redirect_uri is invalid", 400);
     }
-
-    // Validate client_id and redirect_uri
-    if (authCode.clientId !== client_id || authCode.redirectUri !== redirect_uri) {
-      return NextResponse.json({ error: "invalid_grant", error_description: "client_id or redirect_uri mismatch" }, { status: 400 });
+    const now = new Date();
+    if (authCode.expiresAt <= now) {
+      return oauthError("invalid_grant", "Authorization code expired", 400);
     }
-
-    // Verify PKCE if code_challenge was stored
-    if (authCode.codeChallenge) {
-      if (!code_verifier) {
-        return NextResponse.json({ error: "invalid_grant", error_description: "code_verifier required" }, { status: 400 });
-      }
-      const valid = verifyCodeVerifier(
-        code_verifier,
-        authCode.codeChallenge,
-        authCode.codeChallengeMethod ?? "S256"
-      );
-      if (!valid) {
-        return NextResponse.json({ error: "invalid_grant", error_description: "PKCE verification failed" }, { status: 400 });
-      }
+    if (!isAccountActive(authCode.user?.accountStatus)) {
+      return oauthError("invalid_grant", "The account is not active", 400);
     }
-
-    // Delete the code (single-use)
-    await prisma.oAuthAuthorizationCode.delete({ where: { code } }).catch(() => { });
+    if (!authCode.codeChallenge || authCode.codeChallengeMethod !== "S256") {
+      return oauthError("invalid_grant", "Restart authorization with S256 PKCE", 400);
+    }
+    if (!codeVerifier) return oauthError("invalid_grant", "code_verifier is required", 400);
+    if (!verifyS256CodeVerifier(codeVerifier, authCode.codeChallenge)) {
+      return oauthError("invalid_grant", "PKCE verification failed", 400);
+    }
 
     const role = authCode.user?.platformOwnership ? "platform_owner" : authCode.user?.role ?? "user";
     const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(authCode.user?.subscription);
     const plan = resolveEffectivePlan(purchasedPlan, authCode.user?.accessOverrides[0]?.plan);
     const effectiveScope = scopeForRole(authCode.scope, role);
-
-    // Sign access token
-    const accessToken = await signAccessToken({
-      userId: authCode.userId,
-      clientId: client_id,
-      scope: effectiveScope,
-      role,
-      plan,
-    });
-
-    // Issue refresh token
-    const refreshTokenValue = randomBytes(48).toString("hex");
-    await prisma.oAuthRefreshToken.create({
-      data: {
-        token: refreshTokenValue,
-        clientId: client_id,
+    const tokenFamilyId = randomUUID();
+    let accessToken: string;
+    try {
+      accessToken = await signAccessToken({
         userId: authCode.userId,
+        clientId: client.clientId,
         scope: effectiveScope,
-        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
-      },
-    }).catch(() => { }); // Non-fatal if refresh token storage fails
+        role,
+        plan,
+        familyId: tokenFamilyId,
+      });
+    } catch (error) {
+      console.error("[oauth/token] Access token signing failed", { errorType: error instanceof Error ? error.name : "unknown" });
+      return oauthError("server_error", "Token signing is temporarily unavailable", 503);
+    }
+
+    const issueRefreshToken = supportsOAuthGrant(client.grantTypes, "refresh_token");
+    const refreshTokenValue = issueRefreshToken ? randomBytes(48).toString("hex") : null;
+    try {
+      const consumed = await prisma.$transaction(async (tx) => {
+        const result = await tx.oAuthAuthorizationCode.deleteMany({
+          where: { id: authCode.id, code, clientId: client.clientId, redirectUri, expiresAt: { gt: now } },
+        });
+        if (result.count !== 1) return false;
+        if (refreshTokenValue) {
+          await tx.oAuthRefreshToken.create({
+            data: {
+              token: refreshTokenValue,
+              clientId: client.clientId,
+              userId: authCode.userId,
+              familyId: tokenFamilyId,
+              scope: effectiveScope,
+              expiresAt: new Date(now.getTime() + OAUTH_REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000),
+            },
+          });
+        }
+        return true;
+      });
+      if (!consumed) return oauthError("invalid_grant", "Authorization code has already been used or expired", 400);
+    } catch (error) {
+      console.error("[oauth/token] Authorization code consumption failed", { errorType: error instanceof Error ? error.name : "unknown" });
+      return oauthError("server_error", "Token issuance is temporarily unavailable; retry authorization", 503);
+    }
 
     return NextResponse.json({
       access_token: accessToken,
       token_type: "Bearer",
-      expires_in: 3600,
-      refresh_token: refreshTokenValue,
+      expires_in: OAUTH_ACCESS_TOKEN_TTL_SECONDS,
+      ...(refreshTokenValue ? { refresh_token: refreshTokenValue } : {}),
       scope: effectiveScope,
-    });
+    }, { headers: TOKEN_RESPONSE_HEADERS });
   }
 
-  // ── Refresh Token grant ───────────────────────────────────────────────────
-  if (grant_type === "refresh_token") {
-    if (!refresh_token || !client_id) {
-      return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+  if (!refreshToken) return oauthError("invalid_request", "refresh_token is required", 400);
+
+  let storedToken;
+  try {
+    storedToken = await prisma.oAuthRefreshToken.findUnique({
+      where: { token: refreshToken },
+      include: {
+        user: {
+          select: {
+            role: true,
+            accountStatus: true,
+            platformOwnership: { select: { id: true } },
+            subscription: { select: { id: true, plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } },
+            accessOverrides: {
+              where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } },
+              orderBy: { createdAt: "desc" }, take: 1, select: { plan: true },
+            },
+          },
+        },
+      },
+    });
+  } catch {
+    return oauthError("server_error", "Refresh token lookup is temporarily unavailable", 503);
+  }
+
+  const now = new Date();
+  if (!storedToken || storedToken.clientId !== client.clientId || storedToken.expiresAt <= now) {
+    return oauthError("invalid_grant", "Refresh token is invalid, expired, or revoked", 400);
+  }
+  if (storedToken.revokedAt) {
+    try {
+      await prisma.$transaction(async (tx) => {
+        await revokeOAuthTokenFamily(tx, {
+          familyId: storedToken.familyId,
+          clientId: client.clientId,
+          userId: storedToken.userId,
+          now,
+        });
+      });
+    } catch (error) {
+      console.error("[oauth/token] Refresh-token replay containment failed", { errorType: error instanceof Error ? error.name : "unknown" });
+      return oauthError("server_error", "Refresh-token replay containment is temporarily unavailable", 503);
     }
+    return oauthError("invalid_grant", "Refresh token was already used; authorize again to protect this session", 400);
+  }
+  if (!isAccountActive(storedToken.user?.accountStatus)) {
+    return oauthError("invalid_grant", "The account is not active", 400);
+  }
 
-    const storedToken = await prisma.oAuthRefreshToken.findUnique({
-      where: { token: refresh_token },
-      include: { user: { select: { role: true, platformOwnership: { select: { id: true } }, subscription: { select: { id: true, plan: true, status: true, paymentProvider: true, paymentSubscriptionId: true, currentPeriodEnd: true } }, accessOverrides: { where: { status: { in: ["active", "scheduled"] }, startsAt: { lte: new Date() }, endsAt: { gt: new Date() } }, orderBy: { createdAt: "desc" }, take: 1, select: { plan: true } } } } },
-    }).catch(() => null);
-
-    if (!storedToken || storedToken.clientId !== client_id) {
-      return NextResponse.json({ error: "invalid_grant" }, { status: 400 });
-    }
-    if (storedToken.expiresAt < new Date() || storedToken.revokedAt) {
-      return NextResponse.json({ error: "invalid_grant", error_description: "Refresh token expired or revoked" }, { status: 400 });
-    }
-
-    const role = storedToken.user?.platformOwnership ? "platform_owner" : storedToken.user?.role ?? "user";
-    const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(storedToken.user?.subscription);
-    const plan = resolveEffectivePlan(purchasedPlan, storedToken.user?.accessOverrides[0]?.plan);
-    const effectiveScope = scopeForRole(storedToken.scope, role);
-
-    const accessToken = await signAccessToken({
+  const role = storedToken.user?.platformOwnership ? "platform_owner" : storedToken.user?.role ?? "user";
+  const purchasedPlan = effectivePlanAfterOneOffPaystackExpiry(storedToken.user?.subscription);
+  const plan = resolveEffectivePlan(purchasedPlan, storedToken.user?.accessOverrides[0]?.plan);
+  const effectiveScope = scopeForRole(storedToken.scope, role);
+  let accessToken: string;
+  try {
+    accessToken = await signAccessToken({
       userId: storedToken.userId,
-      clientId: client_id,
+      clientId: client.clientId,
       scope: effectiveScope,
       role,
       plan,
+      familyId: storedToken.familyId,
     });
-
-    return NextResponse.json({
-      access_token: accessToken,
-      token_type: "Bearer",
-      expires_in: 3600,
-      scope: effectiveScope,
-    });
+  } catch (error) {
+    console.error("[oauth/token] Access token signing failed", { errorType: error instanceof Error ? error.name : "unknown" });
+    return oauthError("server_error", "Token signing is temporarily unavailable", 503);
   }
 
-  return NextResponse.json(
-    { error: "unsupported_grant_type", error_description: `Unsupported grant_type: ${grant_type}` },
-    { status: 400 }
-  );
+  const rotatedRefreshToken = randomBytes(48).toString("hex");
+  try {
+    const rotated = await prisma.$transaction(async (tx) => {
+      const result = await tx.oAuthRefreshToken.updateMany({
+        where: { id: storedToken.id, clientId: client.clientId, revokedAt: null, expiresAt: { gt: now } },
+        data: { revokedAt: now },
+      });
+      if (result.count !== 1) {
+        await revokeOAuthTokenFamily(tx, {
+          familyId: storedToken.familyId,
+          clientId: client.clientId,
+          userId: storedToken.userId,
+          now,
+        });
+        return false;
+      }
+      await tx.oAuthRefreshToken.create({
+        data: {
+          token: rotatedRefreshToken,
+          clientId: client.clientId,
+          userId: storedToken.userId,
+          familyId: storedToken.familyId,
+          scope: effectiveScope,
+          expiresAt: new Date(now.getTime() + OAUTH_REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000),
+        },
+      });
+      return true;
+    });
+    if (!rotated) return oauthError("invalid_grant", "Refresh token has already been used or expired", 400);
+  } catch (error) {
+    console.error("[oauth/token] Refresh token rotation failed", { errorType: error instanceof Error ? error.name : "unknown" });
+    return oauthError("server_error", "Refresh token rotation is temporarily unavailable; retry the request", 503);
+  }
+
+  return NextResponse.json({
+    access_token: accessToken,
+    token_type: "Bearer",
+    expires_in: OAUTH_ACCESS_TOKEN_TTL_SECONDS,
+    refresh_token: rotatedRefreshToken,
+    scope: effectiveScope,
+  }, { headers: TOKEN_RESPONSE_HEADERS });
 }
 
 export async function OPTIONS() {

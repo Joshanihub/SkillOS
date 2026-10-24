@@ -25,6 +25,7 @@ import { invalidateSkillCache } from "@/lib/skill-reader";
 import { recordActivationTelemetry } from "@/lib/telemetry/activation-stream";
 import { isPlan, resolveEffectivePlan, resolveFounderSelectedPlan, type Plan } from "@/lib/plan-registry";
 import { getApiKeyCacheKey, parseApiKeyCacheResult } from "@/lib/api-key-cache";
+import { activeApiKeyUserWhere, isApiKeyExpired } from "@/lib/api-key-state";
 import { sendQuotaWarningEmail } from "@/lib/email";
 import { crossesQuotaWarningThreshold, getQuotaWarningThreshold } from "@/lib/quota-warning-policy";
 export { isPlan, PLAN_IDS, type Plan } from "@/lib/plan-registry";
@@ -472,8 +473,8 @@ export interface ValidateApiKeyResult {
 const API_KEY_CACHE_TTL_SECONDS = 120; // 2 minutes cache for high-throughput MCP/agent calls
 const API_KEY_TOUCH_INTERVAL_SECONDS = 300; // 5 minutes throttle on lastUsedAt writes
 
-export async function invalidateApiKeyCache(keyHash: string): Promise<void> {
-  await redisDel([`auth:apikey:${keyHash}`, `auth:apikey:hash:${keyHash}`]).catch(() => null);
+export async function invalidateApiKeyCache(keyHash: string): Promise<boolean> {
+  return redisDel([`auth:apikey:${keyHash}`, `auth:apikey:hash:${keyHash}`]).catch(() => false);
 }
 
 export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResult> {
@@ -500,7 +501,7 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
       if (parsed.valid && parsed.keyId) {
         // Enforce expiry even for cached results — the cache TTL (120 s) means
         // an expired key could otherwise authenticate for up to 2 more minutes.
-        if (parsed.expiresAt && new Date(parsed.expiresAt) < new Date()) {
+        if (isApiKeyExpired(parsed.expiresAt)) {
           // Evict the stale positive cache entry so the next call goes to DB
           void redisDel(cacheKey).catch(() => null);
           void redisSet(cacheKey, JSON.stringify({ valid: false }), 15).catch(() => null);
@@ -508,8 +509,8 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
         }
 
         // Account status is authoritative; do not let a cached key survive suspension.
-        accountState = parsed.userId ? await prisma.user.findUnique({
-          where: { id: parsed.userId },
+        accountState = parsed.userId && parsed.keyId ? await prisma.user.findFirst({
+          where: activeApiKeyUserWhere(parsed.userId, parsed.keyId),
           select: {
             accountStatus: true,
             role: true,
@@ -598,7 +599,7 @@ export async function validateApiKey(rawKey: string): Promise<ValidateApiKeyResu
     },
   });
 
-  if (!apiKey || apiKey.revokedAt || !isAccountActive(apiKey.user.accountStatus) || (apiKey.expiresAt && apiKey.expiresAt < new Date())) {
+  if (!apiKey || apiKey.revokedAt || !isAccountActive(apiKey.user.accountStatus) || isApiKeyExpired(apiKey.expiresAt)) {
     // Cache negative lookup briefly (15s) to defend against brute-force invalid key floods
     void redisSet(cacheKey, JSON.stringify({ valid: false }), 15).catch(() => null);
     return { valid: false };

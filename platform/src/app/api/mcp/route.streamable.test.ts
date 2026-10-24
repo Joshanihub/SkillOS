@@ -50,7 +50,10 @@ test("/api/mcp executes the read-only system_health tool with the authenticated 
   process.env.AUTH_SECRET = secret;
   process.env.NEXT_PUBLIC_URL = "https://skillos.example";
 
-  type TestLookupDelegate = { findUnique: (...args: unknown[]) => Promise<unknown> };
+  type TestLookupDelegate = {
+    findUnique: (...args: unknown[]) => Promise<unknown>;
+    findFirst: (...args: unknown[]) => Promise<unknown>;
+  };
   type TestReadDelegate = {
     findMany: (...args: unknown[]) => Promise<unknown>;
     count: (...args: unknown[]) => Promise<unknown>;
@@ -60,21 +63,25 @@ test("/api/mcp executes the read-only system_health tool with the authenticated 
   const connectorDelegate = prisma.connector as unknown as Pick<TestReadDelegate, "count">;
   const memoryDelegate = prisma.memoryRecord as unknown as Pick<TestReadDelegate, "count">;
   const rawPrisma = prisma as unknown as { $queryRaw: (...args: unknown[]) => Promise<unknown> };
-  const originalUserLookup = userDelegate.findUnique;
+  const originalUserLookup = userDelegate.findFirst;
   const originalSkillFindMany = skillDelegate.findMany;
   const originalSkillCount = skillDelegate.count;
   const originalConnectorCount = connectorDelegate.count;
   const originalMemoryCount = memoryDelegate.count;
   const originalRawQuery = rawPrisma.$queryRaw;
+  const oauthUserLookups: Record<string, unknown>[] = [];
 
-  userDelegate.findUnique = async () => ({
-    role: "admin",
-    accountStatus: "active",
-    platformOwnership: null,
-    founderSubscriptionSelection: null,
-    subscription: null,
-    accessOverrides: [],
-  });
+  userDelegate.findFirst = async (...args: unknown[]) => {
+    oauthUserLookups.push((args[0] as { where: Record<string, unknown> }).where);
+    return {
+      role: "admin",
+      accountStatus: "active",
+      platformOwnership: null,
+      founderSubscriptionSelection: null,
+      subscription: null,
+      accessOverrides: [],
+    };
+  };
   skillDelegate.findMany = async () => [];
   skillDelegate.count = async () => 0;
   connectorDelegate.count = async () => 0;
@@ -82,17 +89,19 @@ test("/api/mcp executes the read-only system_health tool with the authenticated 
   rawPrisma.$queryRaw = async () => [];
 
   const endpoint = new URL("https://skillos.example/api/mcp");
+  const oauthToken = await new SignJWT({ role: "admin", scope: "full", client_id: "mcp-health-client", family_id: "mcp-health-family" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer("https://skillos.example")
+    .setAudience("https://skillos.example/api/mcp")
+    .setSubject("health-probe-admin")
+    .setJti("mcp-health-jti")
+    .setIssuedAt()
+    .setExpirationTime("5m")
+    .sign(new TextEncoder().encode(secret));
   const transport = new StreamableHTTPClientTransport(endpoint, {
     requestInit: {
       headers: {
-        Authorization: `Bearer ${await new SignJWT({ role: "admin", scope: "full" })
-          .setProtectedHeader({ alg: "HS256" })
-          .setIssuer("https://skillos.example")
-          .setAudience("https://skillos.example/api/mcp")
-          .setSubject("health-probe-admin")
-          .setIssuedAt()
-          .setExpirationTime("5m")
-          .sign(new TextEncoder().encode(secret))}`,
+        Authorization: `Bearer ${oauthToken}`,
       },
     },
     fetch: async (input, init) => {
@@ -117,9 +126,32 @@ test("/api/mcp executes the read-only system_health tool with the authenticated 
       .join("\n");
     assert.notEqual(result.isError, true);
     assert.match(report, /\*\*Authentication:\*\* authenticated \(role: admin,/);
+    const oauthUserLookup = oauthUserLookups[0];
+    assert.ok(oauthUserLookup);
+    assert.deepEqual(
+      ((oauthUserLookup.oauthAccessTokenRevocations as { none: { OR: unknown[] } }).none).OR,
+      [{ jti: "mcp-health-jti" }, { familyId: "mcp-health-family" }],
+    );
+
+    userDelegate.findFirst = async () => null;
+    const revokedTokenResponse = await POST(new NextRequest(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${oauthToken}`,
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2025-03-26",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "revoked-token",
+        method: "tools/call",
+        params: { name: "activate_skill", arguments: { skill_name: "software_architect" } },
+      }),
+    }));
+    assert.equal(revokedTokenResponse.status, 401);
   } finally {
     await transport.close();
-    userDelegate.findUnique = originalUserLookup;
+    userDelegate.findFirst = originalUserLookup;
     skillDelegate.findMany = originalSkillFindMany;
     skillDelegate.count = originalSkillCount;
     connectorDelegate.count = originalConnectorCount;

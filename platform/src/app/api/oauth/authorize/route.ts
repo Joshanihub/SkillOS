@@ -18,36 +18,67 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { randomBytes } from "crypto";
+import { validateUrlSafety } from "@/lib/security/ssrf-guard";
+import {
+  areSupportedOAuthScopes,
+  isRegisteredOAuthRedirectUriAllowed,
+  isSafeOAuthRedirectUri,
+  isValidS256CodeChallenge,
+  supportsOAuthGrant,
+} from "@/lib/oauth-security";
 
 export const dynamic = "force-dynamic";
 
-const SUPPORTED_SCOPES = new Set(["openid", "profile", "email", "mcp:read", "mcp:write", "mcp:admin"]);
+const CIMD_MAX_RESPONSE_BYTES = 32 * 1024;
 
-function validateRedirectUri(clientRedirectUris: string, requested: string): boolean {
-  try {
-    const stored: string[] = JSON.parse(clientRedirectUris);
-    return stored.some((uri) => {
-      // Exact match
-      if (uri === requested) return true;
-      // RFC 8252 loopback: match any port on 127.0.0.1 / localhost
-      const storedUrl = new URL(uri);
-      const requestedUrl = new URL(requested);
-      if (
-        (storedUrl.hostname === "127.0.0.1" || storedUrl.hostname === "localhost") &&
-        (requestedUrl.hostname === "127.0.0.1" || requestedUrl.hostname === "localhost") &&
-        storedUrl.pathname === requestedUrl.pathname
-      ) {
-        return true;
-      }
-      return false;
-    });
-  } catch {
-    return false;
+async function readBoundedJson(response: Response, maximumBytes: number): Promise<unknown> {
+  const declaredLength = response.headers.get("content-length");
+  if (declaredLength !== null && Number(declaredLength) > maximumBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("CIMD metadata response exceeds the configured size limit.");
   }
+
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maximumBytes) {
+      throw new Error("CIMD metadata response exceeds the configured size limit.");
+    }
+    return JSON.parse(text) as unknown;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maximumBytes) throw new Error("CIMD metadata response exceeds the configured size limit.");
+      chunks.push(value);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
 }
 
 export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams;
+  const parameterNames = ["client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method"];
+  if (parameterNames.some((name) => p.getAll(name).length > 1)) {
+    return NextResponse.json({ error: "invalid_request", error_description: "OAuth parameters must not be repeated" }, { status: 400 });
+  }
+
   const clientId = p.get("client_id");
   const redirectUri = p.get("redirect_uri");
   const responseType = p.get("response_type");
@@ -64,27 +95,33 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  if (codeChallenge && codeChallengeMethod !== "S256") {
-    const errorUrl = new URL(redirectUri);
-    errorUrl.searchParams.set("error", "invalid_request");
-    errorUrl.searchParams.set("error_description", "Only S256 code_challenge_method is supported");
-    if (state) errorUrl.searchParams.set("state", state);
-    return NextResponse.redirect(errorUrl.toString());
-  }
-
   // Look up client (supports pre-registered clients and CIMD URL-based client_ids)
-  let client = await prisma.oAuthClient.findUnique({ where: { clientId } }).catch(() => null);
+  let client;
+  try {
+    client = await prisma.oAuthClient.findUnique({ where: { clientId } });
+  } catch {
+    return NextResponse.json({ error: "server_error", error_description: "OAuth client lookup is temporarily unavailable" }, { status: 503 });
+  }
 
   // CIMD: Client Identity Metadata Document (draft-ietf-oauth-client-id-metadata-document)
   // Claude passes an HTTPS URL as client_id: e.g. https://claude.ai/oauth/client_metadata.json
   if (!client && clientId.startsWith("https://")) {
     try {
+      const safety = validateUrlSafety(clientId);
+      if (!safety.safe || new URL(clientId).protocol !== "https:") {
+        return NextResponse.json({ error: "invalid_client", error_description: "Client metadata URL must be a safe public HTTPS URL" }, { status: 400 });
+      }
       const res = await fetch(clientId, {
         headers: { Accept: "application/json" },
+        redirect: "manual",
         signal: AbortSignal.timeout(5000),
       });
       if (res.ok) {
-        const metadata = (await res.json()) as {
+        const parsedMetadata = await readBoundedJson(res, CIMD_MAX_RESPONSE_BYTES);
+        if (!parsedMetadata || typeof parsedMetadata !== "object" || Array.isArray(parsedMetadata)) {
+          return NextResponse.json({ error: "invalid_client", error_description: "Client metadata document is invalid" }, { status: 400 });
+        }
+        const metadata = parsedMetadata as {
           client_name?: string;
           redirect_uris?: string[];
           grant_types?: string[];
@@ -93,7 +130,19 @@ export async function GET(req: NextRequest) {
           client_uri?: string;
           logo_uri?: string;
         };
-        const redirectUris = Array.isArray(metadata.redirect_uris) ? metadata.redirect_uris : [];
+        const redirectUris = Array.isArray(metadata.redirect_uris) && metadata.redirect_uris.length <= 20 &&
+          metadata.redirect_uris.every((uri) => typeof uri === "string" && uri.length > 0 && isSafeOAuthRedirectUri(uri))
+          ? metadata.redirect_uris
+          : [];
+        const grantTypes = metadata.grant_types ?? ["authorization_code", "refresh_token"];
+        const responseTypes = metadata.response_types ?? ["code"];
+        const scopes = metadata.scope ?? "openid profile mcp:read mcp:write";
+        const supportedGrantTypes = Array.isArray(grantTypes) && grantTypes.length > 0 &&
+          grantTypes.every((grant) => grant === "authorization_code" || grant === "refresh_token") && grantTypes.includes("authorization_code");
+        const supportedResponseTypes = Array.isArray(responseTypes) && responseTypes.length === 1 && responseTypes[0] === "code";
+        if (!supportedGrantTypes || !supportedResponseTypes || typeof scopes !== "string" || !areSupportedOAuthScopes(scopes)) {
+          return NextResponse.json({ error: "invalid_client", error_description: "Client metadata contains unsupported grants, response types, or scopes" }, { status: 400 });
+        }
         if (redirectUris.length > 0) {
           client = await prisma.oAuthClient.upsert({
             where: { clientId },
@@ -101,9 +150,9 @@ export async function GET(req: NextRequest) {
               clientId,
               clientName: metadata.client_name ?? "Claude (CIMD)",
               redirectUris: JSON.stringify(redirectUris),
-              grantTypes: JSON.stringify(metadata.grant_types ?? ["authorization_code", "refresh_token"]),
-              responseTypes: JSON.stringify(metadata.response_types ?? ["code"]),
-              scopes: metadata.scope ?? "openid profile mcp:read mcp:write",
+              grantTypes: JSON.stringify(grantTypes),
+              responseTypes: JSON.stringify(responseTypes),
+              scopes,
               clientUri: metadata.client_uri ?? null,
               logoUri: metadata.logo_uri ?? null,
               clientMetadataUrl: clientId,
@@ -116,8 +165,10 @@ export async function GET(req: NextRequest) {
           });
         }
       }
-    } catch (err) {
-      console.error("[oauth/authorize] Failed to fetch CIMD client metadata from:", clientId, err);
+    } catch (error) {
+      console.error("[oauth/authorize] CIMD metadata lookup failed", {
+        errorType: error instanceof Error ? error.name : "unknown",
+      });
     }
   }
 
@@ -129,22 +180,30 @@ export async function GET(req: NextRequest) {
   }
 
   // Validate redirect_uri
-  if (!validateRedirectUri(client.redirectUris, redirectUri)) {
+  if (!isRegisteredOAuthRedirectUriAllowed(client.redirectUris, redirectUri)) {
     return NextResponse.json(
       { error: "invalid_request", error_description: "redirect_uri does not match registered URIs" },
       { status: 400 }
     );
   }
 
+  if (!supportsOAuthGrant(client.grantTypes, "authorization_code")) {
+    return NextResponse.json({ error: "unauthorized_client", error_description: "Client is not registered for the authorization code grant" }, { status: 400 });
+  }
+
+  if (!isValidS256CodeChallenge(codeChallenge, codeChallengeMethod)) {
+    return NextResponse.json({
+      error: "invalid_request",
+      error_description: "A valid S256 PKCE code_challenge and code_challenge_method are required",
+    }, { status: 400 });
+  }
+
   // Validate requested scopes
-  const requestedScopes = scope.split(" ").filter(Boolean);
-  const invalidScopes = requestedScopes.filter((s) => !SUPPORTED_SCOPES.has(s));
-  if (invalidScopes.length > 0) {
-    const errorUrl = new URL(redirectUri);
-    errorUrl.searchParams.set("error", "invalid_scope");
-    errorUrl.searchParams.set("error_description", `Unsupported scopes: ${invalidScopes.join(", ")}`);
-    if (state) errorUrl.searchParams.set("state", state);
-    return NextResponse.redirect(errorUrl.toString());
+  const requestedScopes = scope.split(/\s+/).filter(Boolean);
+  const registeredScopes = new Set(client.scopes.split(/\s+/).filter(Boolean));
+  const invalidScopes = requestedScopes.filter((requestedScope) => !registeredScopes.has(requestedScope));
+  if (!areSupportedOAuthScopes(scope) || invalidScopes.length > 0) {
+    return NextResponse.json({ error: "invalid_scope", error_description: `Unsupported scopes: ${invalidScopes.join(", ")}` }, { status: 400 });
   }
 
   // Check if already authenticated

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Database, Key, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { API_KEY_LIMITS } from "@/lib/plan-registry";
+import { activeApiKeyWhere } from "@/lib/api-key-state";
 
 export const dynamic = "force-dynamic";
 import { CreateKeyForm } from "./CreateKeyForm";
@@ -172,7 +173,7 @@ export default async function ApiKeysPage() {
 async function loadApiKeys(userId: string) {
   try {
     return await prisma.apiKey.findMany({
-      where: { userId, revokedAt: null },
+      where: activeApiKeyWhere(userId),
       orderBy: { createdAt: "desc" },
       select: {
         id: true,

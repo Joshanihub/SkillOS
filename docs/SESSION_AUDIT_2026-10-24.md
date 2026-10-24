@@ -558,3 +558,38 @@ The inventory is not the full UI/API audit. Next, review authentication, owner/t
 ### Open items
 
 Inspect production ADMIN_CONFIG_VERSION and identity-source presence through authorized Vercel access; only then can the actual deployed admin configuration be classified. Keep the source fallback until a deliberate, reviewed configuration cutover avoids locking out the owner. The toy MPC module needs a product decision and a vetted cryptographic design before any production use; do not describe it as a real threshold-key ceremony. Continue the route-by-route authorization and UI-state audit.
+
+## Follow-up — OAuth/API-key hardening and live MCP verification (2026-10-24 13:08 UTC)
+
+**Status:** DRAFT — local security slice verified; production remains degraded and this slice is not deployed.
+**Owner:** SkillOS builder (accountable); prepared by Codex.
+
+### Live production evidence
+
+- A direct authenticated MCP check at 2026-10-24T12:37:02Z completed health, registry listing, caller identity, `get_skill_info`, and one `activate_skill` call. The activation succeeded for the tested identity and skill. The user-provided HTTP 403 therefore did not reproduce with that test credential; it may be specific to another client, identity, or authorization context. This is one live tool execution, not proof that all 49 advertised tools work.
+- The authenticated admin health endpoint at 2026-10-24T13:00:40.987Z returned `status=degraded`, database connected, registry/catalog available with 54 skills, `casStorage=not_configured`, and `mcpRuntime=unavailable` with `failureReason=invalid_configuration`; `degradedServices` included `cas-storage` and `mcp-runtime`. The production home page displayed the corresponding degraded banner.
+- Source inspection confirms the workflow executor already uses Streamable HTTP and only accepts `MCP_SERVER_URL` at the application origin and `/api/mcp`. The source is not using the old SSE transport. The production environment value cannot be inspected here: Vercel CLI is unavailable and the checkout has no Vercel project link. No deployment variable, provider configuration, or production code was changed.
+- The user-provided report of successful database health and 54 registry artifacts is consistent with the fresh health probe. The direct activation pass does not clear the separate workflow-runtime warning or CAS warning.
+
+### OAuth and API-key implementation
+
+- New OAuth clients store high-entropy client secrets as SHA-256 digests; existing plaintext registrations remain accepted for compatibility and still need planned rotation.
+- Authorization validates redirect schemes and exact registered URIs (with loopback-port handling), grant registration, declared scopes, and S256 PKCE. The token endpoint now requires S256 PKCE for confidential and public clients, consumes codes atomically, verifies account state, rotates refresh tokens, and revokes a token family if a refresh token is replayed.
+- OAuth revocation now records access-token JTI and family revocations. MCP and userinfo authorization consult that state and fail closed on database lookup failures. The additive migration `20261024120000_oauth_token_revocation_and_replay_protection` creates the family/revocation state and indexes.
+- API-key listing/counts exclude revoked and expired keys. Authorization rechecks that a cached key is still active in the existing user lookup, so failed Redis invalidation cannot preserve a revoked key's access.
+- Compatibility note: an authorization code created before this change without an S256 challenge can no longer be exchanged; the client must restart authorization. Previously issued JWTs without a JTI/family claim remain unrevocable individually until they expire. The existing access-token TTL bounds new tokens to one hour.
+
+### Verification and data boundary
+
+- Focused OAuth, API-key, MCP Streamable HTTP, authenticated `system_health`, and workflow authorization tests passed **21/21** with `node --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/oauth-security.test.ts src/lib/api-key-state.test.ts src/app/api/oauth/token/route.test.ts src/app/api/oauth/revoke/route.test.ts src/app/api/mcp/route.streamable.test.ts`.
+- ESLint passed on all modified source and test files; `npx tsc --noEmit` passed; `git diff --check` passed.
+- `npm run build` passed against an isolated loopback-only, no-volume PostgreSQL 16.4 container after all 33 migrations were applied there; Next.js generated 116 static pages. The container was removed by the wrapper. The OAuth token-family PostgreSQL integration test previously passed 1/1 against a separate disposable Postgres instance.
+- No migration or test fixture was applied to temporary Neon or the original database. The new migration must be reviewed and applied to the selected shared database before deploying this code; do not deploy first, because the new Prisma queries require its columns and table.
+- No push or deployment was made. This source change is local to the `main` checkout and is not present in `origin/main` or production.
+
+### Remaining release blockers
+
+1. Inspect and correct the production `MCP_SERVER_URL` through an authenticated Vercel project session; set it to the canonical `https://founderskillos.xyz/api/mcp` only after confirming the actual project and environment, then rerun authenticated admin health and an owner-scoped workflow run plus wrong-owner denial.
+2. Select and configure a real CAS object-storage provider, then verify write/read/digest/missing-object behavior; do not suppress its degraded health state.
+3. Obtain the explicit database-migration checkpoint for this new OAuth migration, apply it first to the builder-designated temporary database, verify its target and migration status, then deploy reviewed code and run post-deploy OAuth revocation, tenant-isolation, and workflow checks.
+4. Continue the broad page/API audit. Billing provider behavior, per-route tenant isolation, remaining UI state coverage, accessibility, static/mock claims, scale/load limits, cost thresholds, and rollback rehearsal are still not completely verified.
