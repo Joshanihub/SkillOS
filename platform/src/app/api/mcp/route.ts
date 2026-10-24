@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomUUID } from "node:crypto";
+import { isJsonContentType, type CallToolResult, type ToolAnnotations } from "@modelcontextprotocol/server";
 import { prisma } from "@/lib/prisma";
 import { isAccountActive } from "@/lib/account-status";
 import { activeOAuthTokenUserWhere } from "@/lib/oauth-security";
@@ -59,7 +60,16 @@ import {
 import { sanitizeAgentExecutionLogs, sanitizeAgentExecutionMetadata } from "@/lib/agent-execution-lifecycle";
 import { MCP_ADAPTERS, MCP_TOOL_DESCRIPTIONS, MCP_TOOL_NAMES } from "@/lib/mcp-conformance-inventory";
 import { formatMcpSystemHealthReport } from "@/lib/mcp-system-health";
-import { MCP_PROTOCOL_VERSION } from "@/lib/mcp-protocol";
+import {
+  MCP_MODERN_PROTOCOL_VERSION,
+  MCP_PROTOCOL_VERSION,
+  MCP_SUPPORTED_PROTOCOL_VERSIONS,
+} from "@/lib/mcp-protocol";
+import {
+  createModernMcpHandler,
+  isLegacyMcpRequest,
+  type ModernMcpToolDefinition,
+} from "@/lib/mcp-modern-http";
 import { MCP_DEFAULT_APPLICATION_URL, resolveMcpApplicationOrigin } from "@/lib/mcp-endpoint";
 import { canActivateMcpSkill, getMcpSkillAllowlist } from "@/lib/mcp-skill-scope";
 import { truncateSkillInfoSection } from "@/lib/mcp-skill-content";
@@ -76,7 +86,7 @@ const MCP_RESEARCH_REQUEST_LIMIT_PER_MINUTE = 8;
 const MCP_RESEARCH_RATE_WINDOW_MS = 60_000;
 const MCP_IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
-interface McpToolAnnotation {
+interface McpToolAnnotation extends ToolAnnotations {
   readOnlyHint: boolean;
   destructiveHint: boolean;
   idempotentHint: boolean;
@@ -1052,6 +1062,8 @@ const MCP_CORS_ALLOWED_HEADERS = [
   "authorization",
   "content-type",
   "last-event-id",
+  "mcp-method",
+  "mcp-name",
   "mcp-protocol-version",
   "mcp-session-id",
   "x-request-id",
@@ -1112,7 +1124,7 @@ function varyByOrigin(headers: Headers): void {
   headers.set("Vary", existing.join(", "));
 }
 
-function withMcpCorsHeaders(request: NextRequest, response: NextResponse): NextResponse {
+function withMcpCorsHeaders(request: NextRequest, response: Response): Response {
   const origin = parseMcpOrigin(request.headers.get("origin"));
   if (!origin) return response;
 
@@ -1479,6 +1491,7 @@ export async function GET(request: NextRequest) {
     service: "skillos-mcp-gateway",
     version: "3.1.0",
     protocolVersion: MCP_PROTOCOL_VERSION,
+    supportedProtocolVersions: MCP_SUPPORTED_PROTOCOL_VERSIONS,
     description: "SkillOS Labs Inc Model Context Protocol (MCP) Cloud Gateway",
     toolsCount: MCP_TOOLS.length,
     skillsCount: skillCount,
@@ -4642,6 +4655,137 @@ async function handleMcpPost(req: NextRequest) {
   });
 }
 
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function toModernCallToolResult(payload: unknown, status: number): CallToolResult {
+  if (isObjectRecord(payload) && isObjectRecord(payload.result) && Array.isArray(payload.result.content)) {
+    const result: CallToolResult = {
+      content: payload.result.content as CallToolResult["content"],
+    };
+    if (payload.result.isError === true) result.isError = true;
+    if (isObjectRecord(payload.result.structuredContent)) {
+      result.structuredContent = payload.result.structuredContent;
+    }
+    return result;
+  }
+
+  if (isObjectRecord(payload) && isObjectRecord(payload.error)) {
+    const code = typeof payload.error.code === "string" || typeof payload.error.code === "number"
+      ? String(payload.error.code)
+      : "MCP_REQUEST_FAILED";
+    const message = typeof payload.error.message === "string"
+      ? payload.error.message
+      : "The MCP tool request could not be completed.";
+    return {
+      content: [{ type: "text", text: `${code}: ${message}` }],
+      isError: true,
+    };
+  }
+
+  return {
+    content: [{ type: "text", text: `The MCP tool handler returned an invalid response (HTTP ${status}).` }],
+    isError: true,
+  };
+}
+
+async function invokeModernMcpTool(
+  requestInfo: Request | undefined,
+  toolName: string,
+  arguments_: Record<string, unknown>,
+): Promise<CallToolResult> {
+  if (!requestInfo) {
+    return {
+      content: [{ type: "text", text: "The MCP request context is unavailable. Retry the tool call." }],
+      isError: true,
+    };
+  }
+
+  const requestId = requestInfo.headers.get("x-request-id")?.trim() || randomUUID();
+  try {
+    const headers = new Headers(requestInfo.headers);
+    // The existing dispatcher remains the single owner of authorization,
+    // tenant policy, entitlements, and tool behavior. Only its protocol
+    // envelope is translated for this internal call.
+    headers.set("mcp-protocol-version", MCP_PROTOCOL_VERSION);
+    headers.delete("mcp-method");
+    headers.delete("mcp-name");
+
+    const legacyRequest = new NextRequest(requestInfo.url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: `modern-${requestId}`,
+        method: "tools/call",
+        params: { name: toolName, arguments: arguments_ },
+      }),
+    });
+    const response = await handleMcpPost(legacyRequest);
+    const payload: unknown = await response.json().catch(() => null);
+    if (response.status >= 500) {
+      console.error("[mcp] modern tool bridge returned a server error", {
+        requestId,
+        component: "mcp-protocol-adapter",
+        check: "legacy-tool-dispatch",
+        toolName,
+        status: response.status,
+      });
+    }
+    return toModernCallToolResult(payload, response.status);
+  } catch (error) {
+    console.error("[mcp] modern tool bridge failed", {
+      requestId,
+      component: "mcp-protocol-adapter",
+      check: "legacy-tool-dispatch",
+      toolName,
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return {
+      content: [{ type: "text", text: "The MCP tool call could not be completed. Retry shortly." }],
+      isError: true,
+    };
+  }
+}
+
+const modernMcpHandler = createModernMcpHandler(
+  MCP_TOOLS as ModernMcpToolDefinition[],
+  invokeModernMcpTool,
+  (error) => {
+    console.error("[mcp] modern protocol request rejected or failed", {
+      component: "mcp-protocol-adapter",
+      check: "official-sdk-handler",
+      errorType: error.name,
+    });
+  },
+);
+
+async function handleModernMcpPost(request: NextRequest): Promise<Response> {
+  if (!isAllowedMcpOrigin(request)) {
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32003, message: "Origin is not allowed." } },
+      { status: 403 },
+    );
+  }
+
+  if (request.nextUrl.searchParams.has("api_key")) {
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32600, message: "API keys must be sent in the Authorization header." } },
+      { status: 400 },
+    );
+  }
+
+  if (!isJsonContentType(request.headers.get("content-type"))) {
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Modern MCP requests require an application/json content type." } },
+      { status: 415 },
+    );
+  }
+
+  return modernMcpHandler.fetch(request);
+}
+
 /**
  * CORS preflight is not an authorization decision. It exposes no MCP data and
  * grants no cookie credentials to remote origins; POST still enforces the
@@ -4676,6 +4820,11 @@ export async function OPTIONS(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
-export async function POST(request: NextRequest): Promise<NextResponse> {
-  return withMcpCorsHeaders(request, await handleMcpPost(request));
+export async function POST(request: NextRequest): Promise<Response> {
+  const isModern = request.headers.get("mcp-protocol-version") === MCP_MODERN_PROTOCOL_VERSION
+    || !(await isLegacyMcpRequest(request));
+  const response = isModern
+    ? await handleModernMcpPost(request)
+    : await handleMcpPost(request);
+  return withMcpCorsHeaders(request, response);
 }

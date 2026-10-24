@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
+import {
+  Client as ModernClient,
+  StreamableHTTPClientTransport as ModernStreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { SignJWT } from "jose";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { NextRequest } from "next/server";
 import { prisma } from "../../../lib/prisma";
+import { MCP_MODERN_PROTOCOL_VERSION, MCP_SUPPORTED_PROTOCOL_VERSIONS } from "../../../lib/mcp-protocol";
 import { POST, GET, OPTIONS } from "./route";
 
 test("/api/mcp preflight permits Bearer-capable remote origins without granting cookie credentials", async () => {
@@ -14,7 +19,7 @@ test("/api/mcp preflight permits Bearer-capable remote origins without granting 
     headers: {
       Origin: "https://chatgpt.com",
       "Access-Control-Request-Method": "POST",
-      "Access-Control-Request-Headers": "authorization,content-type,mcp-protocol-version",
+      "Access-Control-Request-Headers": "authorization,content-type,mcp-method,mcp-name,mcp-protocol-version",
     },
   }));
 
@@ -22,6 +27,8 @@ test("/api/mcp preflight permits Bearer-capable remote origins without granting 
   assert.equal(response.headers.get("access-control-allow-origin"), "https://chatgpt.com");
   assert.match(response.headers.get("access-control-allow-methods") ?? "", /POST/);
   assert.match(response.headers.get("access-control-allow-headers") ?? "", /authorization/i);
+  assert.match(response.headers.get("access-control-allow-headers") ?? "", /mcp-method/i);
+  assert.match(response.headers.get("access-control-allow-headers") ?? "", /mcp-name/i);
   assert.equal(response.headers.get("access-control-allow-credentials"), null);
   assert.equal(response.headers.get("vary"), "Origin");
 });
@@ -97,6 +104,7 @@ test("/api/mcp completes a Streamable HTTP handshake and tools/list with the MCP
   const discoveryBody = await discoveryResponse.json();
   assert.equal(discoveryResponse.status, 200);
   assert.ok(discoveryBody.skillsCount > 0, "discovery reports the filtered canonical registry count");
+  assert.deepEqual(discoveryBody.supportedProtocolVersions, MCP_SUPPORTED_PROTOCOL_VERSIONS);
 
   const transport = new StreamableHTTPClientTransport(endpoint, {
     fetch: async (input, init) => {
@@ -124,6 +132,95 @@ test("/api/mcp completes a Streamable HTTP handshake and tools/list with the MCP
     assert.equal(optionalEventStream.headers.get("allow"), "POST");
   } finally {
     await transport.close();
+  }
+});
+
+test("/api/mcp negotiates the modern MCP protocol and executes the shared tool dispatcher", async () => {
+  const endpoint = new URL("https://skillos.example/api/mcp");
+  const transport = new ModernStreamableHTTPClientTransport(endpoint, {
+    fetch: async (input, init) => {
+      const request = new NextRequest(input, {
+        method: init?.method,
+        headers: init?.headers,
+        body: init?.body,
+        signal: init?.signal ?? undefined,
+      });
+      return request.method === "GET" ? GET(request) : POST(request);
+    },
+  });
+  const client = new ModernClient(
+    { name: "skillos-modern-protocol-test", version: "1.0.0" },
+    { capabilities: {}, versionNegotiation: { mode: "auto" } },
+  );
+
+  try {
+    await client.connect(transport);
+    assert.equal(client.getProtocolEra(), "modern");
+
+    const listed = await client.listTools();
+    assert.equal(listed.tools.length, 49);
+    assert.ok(listed.tools.some((tool) => tool.name === "activate_skill"));
+
+    const result = await client.callTool({ name: "list_skills", arguments: { search: "software" } });
+    assert.notEqual(result.isError, true);
+    const report = (result.content ?? [])
+      .flatMap((block) => block.type === "text" ? [block.text] : [])
+      .join("\n");
+    assert.match(report, /SkillOS Labs Inc Registry/);
+    assert.match(report, /Software Architect/i);
+
+    const invalidActivation = await client.callTool({ name: "activate_skill", arguments: {} });
+    assert.equal(invalidActivation.isError, true);
+    const validationMessage = (invalidActivation.content ?? [])
+      .flatMap((block) => block.type === "text" ? [block.text] : [])
+      .join("\n");
+    assert.match(validationMessage, /skill_name/i);
+  } finally {
+    await transport.close();
+  }
+});
+
+test("/api/mcp rejects a modern method-header mismatch before tool execution", async () => {
+  const rawPrisma = prisma as unknown as { skill: { findMany: (...args: unknown[]) => Promise<unknown> } };
+  const originalFindMany = rawPrisma.skill.findMany;
+  let skillLookupCount = 0;
+  rawPrisma.skill.findMany = async () => {
+    skillLookupCount += 1;
+    return [];
+  };
+
+  try {
+    const response = await POST(new NextRequest("https://skillos.example/api/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": MCP_MODERN_PROTOCOL_VERSION,
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "get_skill_info",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "modern-header-mismatch",
+        method: "tools/call",
+        params: {
+          name: "list_skills",
+          arguments: {},
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": MCP_MODERN_PROTOCOL_VERSION,
+            "io.modelcontextprotocol/clientInfo": { name: "header-mismatch-test", version: "1.0.0" },
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      }),
+    }));
+
+    assert.equal(response.status, 400);
+    assert.equal(skillLookupCount, 0, "the method/name mismatch must be rejected before list_skills reaches Prisma");
+    const body = await response.json();
+    assert.equal(body.id, "modern-header-mismatch");
+    assert.ok(body.error, "the MCP client receives a protocol error response");
+  } finally {
+    rawPrisma.skill.findMany = originalFindMany;
   }
 });
 

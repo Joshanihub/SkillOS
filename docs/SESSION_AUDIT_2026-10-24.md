@@ -903,3 +903,71 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - Added `platform/scripts/test-mcp-activation-gate-db.ps1`; `npm run test:mcp` now creates a uniquely named loopback-only test database, applies the checked-in migrations, runs the database-backed route test, and drops that database in a `finally` block. This is a real database and route-handler check, but it runs in-process rather than through a deployed HTTP server.
 - Verification on 2026-10-25: `npm run test:mcp` passed the 32 SDK checks, 35 existing MCP/helper/route tests, and the new PostgreSQL route-handler test; `npx tsc --noEmit`, ESLint on the new TypeScript test, and `git diff --check` passed. The disposable database was removed after the run.
 - This does not prove the current production deployment contains the gate, nor does it recheck the temporary Neon database or the live authenticated MCP path. Those remain separate release checks after the readiness branch is reviewed and deployed.
+
+## Follow-up — modern MCP protocol compatibility (2026-10-25)
+
+**Status:** Implemented and verified locally on `main`; not pushed or deployed.
+
+### Gap and decision
+
+- `/api/mcp` accepted only the `2025-03-26` initialize handshake and returned
+  that single protocol version. The current official MCP TypeScript SDK docs
+  describe `2026-07-28` as a separate stateless protocol era with
+  `server/discover`, per-request metadata, and modern routing headers.
+- Kept the old route intact for existing clients and workflow code. Added an
+  official SDK v2 modern handler for the modern protocol and adapted its tool
+  calls into the existing business/authentication dispatcher. This avoids
+  maintaining two copies of 49 tools and their policies.
+- Origins are checked before either protocol handler. The SDK itself does not
+  validate authorization tokens or origins; the existing dispatcher continues
+  to validate bearer/session identity, workflow owner and scope, tool access,
+  entitlement, and quota. Modern CORS preflight now permits `Mcp-Method` and
+  `Mcp-Name` while keeping cookie credentials limited to configured origins.
+- Added exact dependency pins for `@modelcontextprotocol/server@2.4.0` and
+  `@modelcontextprotocol/client@2.4.0`. No schema migration or hosted database
+  write was necessary for this change.
+
+### Files changed
+
+- `platform/src/lib/mcp-protocol.ts` records both protocol versions.
+- `platform/src/lib/mcp-modern-http.ts` builds the modern official SDK handler
+  from the existing tool definitions.
+- `platform/src/app/api/mcp/route.ts` classifies and serves modern requests,
+  adapts tool calls to the shared dispatcher, and updates CORS headers.
+- `platform/src/app/api/mcp/route.streamable.test.ts` checks modern negotiation,
+  49-tool listing, a live in-process tool call, argument validation, and header
+  mismatch denial; the existing legacy SDK checks remain.
+- `platform/src/app/api/mcp/activation-gate.database.integration.test.ts`
+  extends the real PostgreSQL gate test to cover modern MCP in addition to the
+  legacy MCP and direct activation routes.
+- `platform/package.json` and `platform/package-lock.json` pin official MCP v2
+  server/client packages. MCP docs and the deployment readiness guide now
+  describe both protocol eras and separate local from production evidence.
+
+### Verification
+
+- Official MCP modern client negotiation and tool checks passed; existing
+  legacy handshake tests passed.
+- `npm run test:mcp`: 32 SDK checks, 37 MCP/helper/route tests, and 1 real
+  PostgreSQL test passed. The PostgreSQL test used a uniquely named disposable
+  loopback database; the test script removed it after the run. No Neon or
+  production database was used.
+- `npx tsc --noEmit`, ESLint on changed files, `npm run build:local`
+  (116/116 generated pages), and `git diff --check` passed.
+- npm install reported zero vulnerabilities for the installed dependency tree
+  during the install operations; this is not a substitute for a future
+  production lockfile audit.
+
+### Remaining evidence and next steps
+
+- The production deployment still needs a verified SHA and authenticated
+  modern/legacy `server/discover`, `tools/list`, `system_health`, and activation
+  checks, including wrong-owner and wrong-tenant denials.
+- CAS storage remains the known provider-configuration health degradation.
+  Billing provider round trips, agent-provider execution, and the wider
+  all-pages/API/mock/duplicate/accessibility/scale audit remain open.
+- No temporary Neon or original production database changes, Vercel settings,
+  push, or deployment were made for this protocol implementation.
+- Local source was compiled and exercised; this continuation must be committed
+  on `main` before the local-main changes are complete. The global project
+  release-readiness goal remains active.

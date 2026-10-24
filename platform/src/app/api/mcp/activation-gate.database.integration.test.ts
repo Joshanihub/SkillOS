@@ -10,27 +10,41 @@ import { POST as postLegacyActivation } from "./activate/route";
 const DATABASE_TEST_ENABLED = process.env.SKILLOS_ACTIVATION_GATE_DATABASE_TEST === "1";
 const MCP_ORIGIN = "https://skillos.example";
 const MCP_PROTOCOL_VERSION = "2025-03-26";
+const MCP_MODERN_PROTOCOL_VERSION = "2026-07-28";
 
-type ActivationEndpoint = "mcp" | "legacy";
+type ActivationEndpoint = "mcp" | "mcp-modern" | "legacy";
 
 async function postActivation(
   endpoint: ActivationEndpoint,
   apiKey: string,
   skillName: string,
 ): Promise<Response> {
-  if (endpoint === "mcp") {
+  if (endpoint === "mcp" || endpoint === "mcp-modern") {
+    const modern = endpoint === "mcp-modern";
+    const protocolVersion = modern ? MCP_MODERN_PROTOCOL_VERSION : MCP_PROTOCOL_VERSION;
     return postMcp(new NextRequest(`${MCP_ORIGIN}/api/mcp`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
+        "MCP-Protocol-Version": protocolVersion,
+        ...(modern ? { "Mcp-Method": "tools/call", "Mcp-Name": "activate_skill" } : {}),
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: `activation-gate-${endpoint}`,
         method: "tools/call",
-        params: { name: "activate_skill", arguments: { skill_name: skillName } },
+        params: {
+          name: "activate_skill",
+          arguments: { skill_name: skillName },
+          ...(modern ? {
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": protocolVersion,
+              "io.modelcontextprotocol/clientInfo": { name: "activation-gate-database-test", version: "1.0.0" },
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          } : {}),
+        },
       }),
     }));
   }
@@ -69,7 +83,7 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-test("both activation endpoints enforce publication, authorization, entitlements, and quota on disposable PostgreSQL", {
+test("legacy, modern, and direct activation endpoints enforce publication, authorization, entitlements, and quota on disposable PostgreSQL", {
   skip: !DATABASE_TEST_ENABLED,
 }, async () => {
   const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
@@ -138,29 +152,47 @@ test("both activation endpoints enforce publication, authorization, entitlements
         },
       });
 
-      for (const endpoint of ["mcp", "legacy"] as const) {
+      for (const endpoint of ["mcp", "mcp-modern", "legacy"] as const) {
         const response = await postActivation(endpoint, validApiKey, blockedSkill.skillName);
-        const responseText = JSON.stringify(await response.json());
-        assert.notEqual(response.status, 200, `${endpoint} must deny ${blockedRow.label}`);
+        const responseBody = await response.json();
+        const responseText = JSON.stringify(responseBody);
+        if (endpoint === "mcp-modern") {
+          assert.equal(response.status, 200, "modern MCP returns tool failures inside a successful JSON-RPC exchange");
+          assert.equal(responseBody.result?.isError, true, `${endpoint} must report ${blockedRow.label} as a tool error`);
+        } else {
+          assert.notEqual(response.status, 200, `${endpoint} must deny ${blockedRow.label}`);
+        }
         assert.doesNotMatch(responseText, /Skill Activated|"systemPrompt"|Skill Definition Standard v1\.1/);
         assert.equal(await prisma.rateLimitUsage.count({ where: { userId } }), 0, `${endpoint} ${blockedRow.label} must not reserve quota`);
         assert.equal(await prisma.skillActivation.count({ where: { userId } }), 0, `${endpoint} ${blockedRow.label} must not record activation`);
       }
     }
 
-    for (const endpoint of ["mcp", "legacy"] as const) {
+    for (const endpoint of ["mcp", "mcp-modern", "legacy"] as const) {
       const response = await postActivation(endpoint, writeOnlyApiKey, fallbackSkill.skillName);
-      const responseText = JSON.stringify(await response.json());
-      assert.equal(response.status, 403, `${endpoint} must preserve the activation read-scope policy`);
+      const responseBody = await response.json();
+      const responseText = JSON.stringify(responseBody);
+      if (endpoint === "mcp-modern") {
+        assert.equal(response.status, 200);
+        assert.equal(responseBody.result?.isError, true);
+      } else {
+        assert.equal(response.status, 403, `${endpoint} must preserve the activation read-scope policy`);
+      }
       assert.doesNotMatch(responseText, /Skill Activated|"systemPrompt"/);
       assert.equal(await prisma.rateLimitUsage.count({ where: { userId } }), 0, `${endpoint} authorization denial must not reserve quota`);
       assert.equal(await prisma.skillActivation.count({ where: { userId } }), 0, `${endpoint} authorization denial must not record activation`);
     }
 
-    for (const endpoint of ["mcp", "legacy"] as const) {
+    for (const endpoint of ["mcp", "mcp-modern", "legacy"] as const) {
       const response = await postActivation(endpoint, validApiKey, premiumSkill.skillName);
-      const responseText = JSON.stringify(await response.json());
-      assert.equal(response.status, 403, `${endpoint} must enforce the free-plan entitlement`);
+      const responseBody = await response.json();
+      const responseText = JSON.stringify(responseBody);
+      if (endpoint === "mcp-modern") {
+        assert.equal(response.status, 200);
+        assert.equal(responseBody.result?.isError, true);
+      } else {
+        assert.equal(response.status, 403, `${endpoint} must enforce the free-plan entitlement`);
+      }
       assert.doesNotMatch(responseText, /Skill Activated|"systemPrompt"/);
       assert.equal(await prisma.rateLimitUsage.count({ where: { userId } }), 0, `${endpoint} entitlement denial must not reserve quota`);
       assert.equal(await prisma.skillActivation.count({ where: { userId } }), 0, `${endpoint} entitlement denial must not record activation`);
@@ -169,14 +201,15 @@ test("both activation endpoints enforce publication, authorization, entitlements
     // No database row exists for this packaged artifact. Both handlers must
     // use the verified registry fallback and reserve quota exactly once.
     assert.equal(await prisma.skill.count({ where: { skillName: fallbackSkill.skillName } }), 0, "registry fallback requires a true database-row absence");
-    for (const endpoint of ["mcp", "legacy"] as const) {
+    for (const endpoint of ["mcp", "mcp-modern", "legacy"] as const) {
       const response = await postActivation(endpoint, validApiKey, fallbackSkill.skillName);
       const responseText = JSON.stringify(await response.json());
       assert.equal(response.status, 200, `${endpoint} should allow a verified registry-only artifact`);
-      assert.match(responseText, endpoint === "mcp" ? /Skill Activated/ : /"systemPrompt"/);
+      assert.match(responseText, endpoint === "legacy" ? /"systemPrompt"/ : /Skill Activated/);
       const usage = await prisma.rateLimitUsage.findMany({ where: { userId, orgId: null, skillAccessLevel: "ordinary" } });
-      assert.equal(usage.reduce((count, row) => count + row.count, 0), endpoint === "mcp" ? 1 : 2);
-      await waitForActivationRows(userId, fallbackSkill.skillName, endpoint === "mcp" ? 1 : 2);
+      const completedEndpoints = ["mcp", "mcp-modern", "legacy"].indexOf(endpoint) + 1;
+      assert.equal(usage.reduce((count, row) => count + row.count, 0), completedEndpoints);
+      await waitForActivationRows(userId, fallbackSkill.skillName, completedEndpoints);
     }
   } finally {
     invalidateSkillCache();

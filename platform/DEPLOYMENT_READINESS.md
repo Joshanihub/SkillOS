@@ -11,7 +11,7 @@ live. Features fail closed when their corresponding entries are absent.
 | Authentication | Auth secret plus GitHub/Google OAuth callback configuration | Sign-in succeeds for a consented test account |
 | Connector credentials | A 64-hex-character `CONNECTOR_ENCRYPTION_KEY` | Store then explicitly test one connector credential |
 | MCP client configuration | User signs in through supported MCP OAuth, or configures a user-scoped SkillOS Labs Inc API key in the client | Imported configuration contains no service secret and a real client completes an authenticated `list_skills` call |
-| MCP protocol compatibility | Current workflow client and `/api/mcp` use the `2025-03-26` handshake-based Streamable HTTP revision | The checked-in SDK handshake and `tools/list` test passes; the `2026-07-28` stateless protocol still needs a separate compatibility test before claiming support for modern-only clients |
+| MCP protocol compatibility | `/api/mcp` preserves the `2025-03-26` handshake path and also serves the `2026-07-28` stateless protocol through the official MCP TypeScript SDK v2 | Local legacy and modern SDK clients negotiate, list tools, and execute a tool; modern header-mismatch rejection and both activation paths are tested. Production deployment identity and authenticated live calls remain unverified |
 | Workflow endpoint | Production derives same-origin `/api/mcp` from `NEXT_PUBLIC_URL`; non-production requires a same-origin `MCP_SERVER_URL` ending in `/api/mcp` | Authenticated health probe completes `system_health`; workflow client uses owner-scoped tokens only on that endpoint |
 | Workflow safety gate | `WORKFLOW_EXECUTION_ENABLED=true`, `WORKER_SECRET`, Auth.js signing secret, `OPENAI_API_KEY`, and production Inngest event/signing keys | An approval-required workflow records `awaiting_approval`; a worker run is tested with the owning user's entitlement and a cross-tenant denial |
 | Agent Passport CAS storage | CAS-specific Cloudflare R2 or S3 credentials (`CAS_R2_*` or `CAS_S3_*`) | Health reports `casStorage=reachable`; object write/read, digest verification, and missing-object behavior pass |
@@ -97,10 +97,11 @@ allowing an overage.
   the API does not claim an email was delivered. Owner-scoped invoice downloads
   support both PDF and text. Provider-backed billing lifecycle and delivery
   still require test-mode provider verification before enabling live billing.
-- MCP workflow execution is verified against the `2025-03-26` handshake-based
-  Streamable HTTP protocol. Modern-only clients using `2026-07-28` are not
-  verified by this implementation; do not describe all MCP client versions as
-  compatible until the dual-era protocol path is implemented and tested.
+- MCP workflow execution retains the `2025-03-26` handshake-based Streamable
+  HTTP path. `/api/mcp` additionally supports modern stateless
+  `2026-07-28` requests through the official MCP TypeScript SDK v2. The local
+  suite tests both eras and the activation bridge; production deployment
+  identity and authenticated live behavior still require a separate check.
 
 ## Current release checkpoint — 2026-10-24 20:56 UTC
 
@@ -226,6 +227,41 @@ Streamable HTTP, 49 tools, and 54 packaged skill artifacts. Anonymous
 `GET /api/skills` returned 52 ordinary-access records; a lookup for
 `agentic_orchestrator` returned `403 FORBIDDEN`, consistent with an existing
 enterprise-only row. The canonical skill detail route returned HTTP 200.
+
+## MCP dual-protocol implementation checkpoint — 2026-10-25
+
+**Status:** Implemented and locally verified on `main`; not pushed or deployed.
+
+- `/api/mcp` retains the existing `2025-03-26` handshake route and adds the
+  modern `2026-07-28` stateless route using the official
+  `@modelcontextprotocol/server` SDK. The current 49-tool catalog is reused;
+  each modern tool call bridges to the existing dispatcher so current caller,
+  tenant, entitlement, quota, and tool behavior remain centralized.
+- The modern bridge preserves authorization and request headers, strips modern
+  routing headers before its internal legacy-dispatch call, and converts the
+  internal JSON-RPC tool result into a protocol tool result. Origin validation
+  remains in the route; the SDK handler does not authenticate or validate
+  origins by itself.
+- CORS preflight accepts the modern `Mcp-Method` and `Mcp-Name` headers while
+  retaining the current remote-Bearer and configured-origin/session policies.
+- Pinned `@modelcontextprotocol/server@2.4.0` as a production dependency and
+  `@modelcontextprotocol/client@2.4.0` as a development dependency. No database
+  migration or row change was needed for this protocol work.
+- The local official SDK client negotiated the modern protocol, listed all 49
+  tools, called `list_skills`, and rejected invalid `activate_skill` arguments.
+  A modern method/name mismatch was rejected before tool dispatch. The real
+  PostgreSQL test exercised blocked activation, authorization denial,
+  entitlement denial, and verified registry fallback through both MCP
+  protocol paths plus `/api/mcp/activate`.
+- Verification on 2026-10-25: MCP suite passed 32 SDK checks, 37 MCP/helper/
+  route tests, and 1 disposable PostgreSQL test. TypeScript, ESLint on changed
+  files, the local production build (116/116 generated pages), and
+  `git diff --check` passed. Temporary Neon and production data/settings were
+  not changed.
+- This is local source verification only. The production deployment SHA,
+  authenticated live modern and legacy MCP calls, live tenant isolation, and
+  health-banner status remain unverified. Do not claim public production MCP
+  now supports the modern protocol until the code is deployed and probed.
 These public checks do not verify owner-authorized activation or cross-tenant
 isolation.
 

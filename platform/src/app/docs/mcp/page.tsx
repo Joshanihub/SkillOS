@@ -209,15 +209,15 @@ export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
             <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "var(--space-5)" }}>Architecture</h2>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
               The SkillOS MCP server uses the Streamable HTTP transport at <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>/api/mcp</code> on the configured site origin.
-              It advertises its current tools dynamically. The live tool list below shows what this deployment exposes; it does not imply that a provider, credential, entitlement, or external integration is configured.
+              It supports the legacy <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>2025-03-26</code> handshake protocol and the modern stateless <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>2026-07-28</code> protocol. It advertises its current tools dynamically. The live tool list below shows what this deployment exposes; it does not imply that a provider, credential, entitlement, or external integration is configured.
             </p>
             <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-6)" }}>
               Skill activation and user-scoped tools require an authenticated <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>Authorization: Bearer sk-os_...</code> header. Discovery calls such as <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>tools/list</code> are public.
               MCP clients reference the API key using environment variable syntax (e.g., <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>\${`{env:SKILLOS_API_KEY}`}</code> in Cursor).
             </p>
 
-            {/* Handshake sequence */}
-            <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, color: "var(--text-primary)", marginBottom: "var(--space-4)" }}>JSON-RPC 2.0 Handshake Sequence</h3>
+            {/* Legacy handshake sequence */}
+            <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, color: "var(--text-primary)", marginBottom: "var(--space-4)" }}>Legacy JSON-RPC 2.0 Handshake (2025-03-26)</h3>
             <div style={{ background: "#0F1117", borderRadius: "var(--radius-lg)", overflow: "hidden", border: "1px solid rgba(255,255,255,0.07)", marginBottom: "var(--space-6)" }}>
               <div style={{ display: "flex", gap: 6, padding: "10px 16px", background: "rgba(255,255,255,0.04)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
                 <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#FF5F57", display: "inline-block" }} />
@@ -241,11 +241,16 @@ export SKILLOS_API_KEY="sk-os_YOUR_KEY_HERE"`}</pre>
 ← Server responds: Full SDS system prompt + metadata
 
 Status codes:
-  200 OK       - Request succeeded
-  401/403      - Missing or invalid API key (see MCP-SETUP.md)
-  429          - Rate limit exceeded
-  500          - Internal server error`}
+  200 OK       - JSON-RPC response; inspect result.isError for tool failures
+  4xx/5xx      - HTTP or protocol-level rejection`}
               </pre>
+            </div>
+            <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, color: "var(--text-primary)", marginBottom: "var(--space-4)" }}>Modern stateless requests (2026-07-28)</h3>
+            <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-4)" }}>
+              Modern clients use <code style={{ fontFamily: "var(--font-mono)", fontSize: "0.88em", background: "var(--surface-2)", padding: "1px 5px", borderRadius: 4 }}>server/discover</code> instead of the initialize handshake. The official client SDK handles protocol discovery and required routing headers. The same authenticated tool dispatcher and entitlement checks serve both protocol versions.
+            </p>
+            <div style={{ background: "#0F1117", borderRadius: "var(--radius-lg)", overflow: "hidden", border: "1px solid rgba(255,255,255,0.07)", marginBottom: "var(--space-6)" }}>
+              <pre style={{ padding: "var(--space-5) var(--space-6)", fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "#E2E8F0", lineHeight: 1.7, margin: 0, overflowX: "auto" }}>{"→ Modern client sends: POST /api/mcp\n  MCP-Protocol-Version: 2026-07-28\n  Mcp-Method: server/discover\n  { \"jsonrpc\": \"2.0\", \"method\": \"server/discover\", \"id\": 1, \"params\": { \"_meta\": { \"io.modelcontextprotocol/protocolVersion\": \"2026-07-28\", \"io.modelcontextprotocol/clientInfo\": { \"name\": \"client\", \"version\": \"1.0\" }, \"io.modelcontextprotocol/clientCapabilities\": {} } } }\n\n→ Tool calls carry the same per-request _meta envelope plus matching\n  Mcp-Method: tools/call and Mcp-Name: <tool-name> headers.\n\n← Discovery, tools/list, and tools/call use stateless JSON-RPC exchanges.\n  Authentication and tool errors follow the same policies as the legacy path."}</pre>
             </div>
           </div>
 
