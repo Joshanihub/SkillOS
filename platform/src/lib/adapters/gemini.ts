@@ -3,6 +3,7 @@ import {
   EgressPolicyBoundary,
   type DataClassification,
 } from "../security/egress-policy-boundary";
+import { createGoogleGenerativeLanguageRequest } from "../google-generative-language-request";
 
 export class GeminiAdapter implements ModelAdapter {
   readonly id = "gemini";
@@ -10,10 +11,12 @@ export class GeminiAdapter implements ModelAdapter {
   readonly defaultModel: string;
 
   private readonly apiKey?: string;
+  private readonly fetchImplementation: typeof fetch;
 
-  constructor(model?: string, apiKey?: string) {
+  constructor(model?: string, apiKey?: string, fetchImplementation: typeof fetch = fetch) {
     this.defaultModel = model || process.env.GEMINI_DEFAULT_MODEL || "gemini-3.8-flash";
     this.apiKey = apiKey;
+    this.fetchImplementation = fetchImplementation;
   }
 
   isConfigured(): boolean {
@@ -82,17 +85,19 @@ export class GeminiAdapter implements ModelAdapter {
 
     for (let attempt = 0; attempt < candidateModels.length; attempt++) {
       const currentModel = candidateModels[attempt];
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${apiKey}`;
-
-      try {
-        const response = await fetch(url, {
+      const authenticatedRequest = createGoogleGenerativeLanguageRequest(
+        `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent`,
+        apiKey,
+        {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
           signal: request.signal ?? AbortSignal.timeout(60_000),
-        });
+        },
+      );
+
+      try {
+        const response = await this.fetchImplementation(authenticatedRequest.url, authenticatedRequest.init);
 
         const data = (await response.json()) as {
           error?: { code?: number; message?: string; status?: string };

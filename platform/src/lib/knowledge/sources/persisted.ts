@@ -2,9 +2,8 @@ import type { KnowledgeItem, KnowledgeQueryOptions, KnowledgeSource } from "../t
 import { prisma } from "@/lib/prisma";
 import type { KnowledgeDocument } from "@prisma/client";
 import {
-  generateEmbedding,
-  getEmbeddingModel,
-  cosineSimilarity,
+  generateEmbeddingWithModel,
+  compatibleEmbeddingSimilarity,
   computeLexicalScore,
   computeHybridScore,
 } from "../embeddings";
@@ -83,35 +82,33 @@ export class PersistedKnowledgeSource implements KnowledgeSource {
       if (candidateDocs.length === 0) return [];
 
       // Compute query embedding once for the whole candidate set.
-      const queryVector = await generateEmbedding(query);
-      const currentModel = getEmbeddingModel();
+      const queryEmbedding = await generateEmbeddingWithModel(query, "query");
 
       // Score each candidate with hybrid fusion (semantic + lexical + authority).
-      // Uses the pre-computed embeddingVector from the DB row (stored at ingest).
-      // Falls back to live generateEmbedding() only for:
-      //   – Documents ingested before the embeddingVector column was added (null).
-      //   – Documents whose stored model differs from the current query model
-      //     (provider changed — dimension mismatch would produce sim=0 silently).
-      const scored = await Promise.all(
-        candidateDocs.map(async (doc: KnowledgeDocument) => {
-          const combinedText = `${doc.title}\n${doc.content}`;
+      // Only compare pre-computed vectors from the same embedding space. Stale
+      // or missing vectors retain lexical/authority ranking without triggering
+      // one provider request per candidate on every search.
+      const scored = candidateDocs.map((doc: KnowledgeDocument) => {
+        const combinedText = `${doc.title}\n${doc.content}`;
 
-          let docVector: number[];
-          if (doc.embeddingVector && doc.embeddingModel === currentModel) {
-            // Happy path: stored vector matches current provider — free retrieval.
-            docVector = JSON.parse(doc.embeddingVector) as number[];
-          } else {
-            // Fallback: re-embed live (pre-migration doc or provider changed).
-            docVector = await generateEmbedding(combinedText);
+        let docVector: number[] | undefined;
+        if (doc.embeddingVector && doc.embeddingModel === queryEmbedding.model) {
+          try {
+            const parsed = JSON.parse(doc.embeddingVector) as unknown;
+            if (Array.isArray(parsed) && parsed.every((value) => typeof value === "number" && Number.isFinite(value))) {
+              docVector = parsed;
+            }
+          } catch {
+            // Keep lexical and authority ranking available for corrupt vectors.
           }
+        }
 
-          const sim = cosineSimilarity(queryVector, docVector);
-          const lex = computeLexicalScore(query, combinedText);
-          const hybridScore = computeHybridScore(sim, lex, doc.authorityScore);
+        const sim = compatibleEmbeddingSimilarity(queryEmbedding, doc.embeddingModel, docVector);
+        const lex = computeLexicalScore(query, combinedText);
+        const hybridScore = computeHybridScore(sim, lex, doc.authorityScore);
 
-          return { doc, hybridScore };
-        })
-      );
+        return { doc, hybridScore };
+      });
 
       // Sort by hybrid composite rank
       scored.sort(

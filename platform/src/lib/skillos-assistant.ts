@@ -1,4 +1,5 @@
 import { getModelAdapter } from "./adapters";
+import { createGoogleGenerativeLanguageRequest } from "./google-generative-language-request";
 
 if (typeof window !== "undefined") {
   throw new Error("skillos-assistant cannot be imported from a client component.");
@@ -317,15 +318,19 @@ export async function* streamAssistant(
   // Try Gemini streaming first
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const currentModel = candidateModels[attempt % candidateModels.length];
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:streamGenerateContent?key=${apiKey}&alt=sse`;
-    
-    try {
-      const res = await fetch(url, {
+    const authenticatedRequest = createGoogleGenerativeLanguageRequest(
+      `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:streamGenerateContent?alt=sse`,
+      apiKey,
+      {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(12_000)
-      });
+        signal: AbortSignal.timeout(12_000),
+      },
+    );
+
+    try {
+      const res = await fetch(authenticatedRequest.url, authenticatedRequest.init);
       
       if ((res.status === 503 || res.status === 429) && attempt < maxAttempts - 1) {
         await new Promise(resolve => setTimeout(resolve, 200));

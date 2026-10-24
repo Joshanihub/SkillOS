@@ -5,7 +5,7 @@
  *
  * Provides dense vector representations for queries and documents:
  *   1. OpenAI text-embedding-3-small (when OPENAI_API_KEY is configured)
- *   2. Gemini text-embedding-004 (when GEMINI_API_KEY is configured)
+ *   2. Gemini Embedding 001 (when GEMINI_API_KEY is configured)
  *   3. Universal Dense Local Embeddings (256-dim n-gram & word hashing)
  *      guarantees zero external dependency, zero latency, and deterministic
  *      semantic matching even without external API credentials.
@@ -17,8 +17,34 @@
  */
 
 import { createHash } from "crypto";
+import { createGoogleGenerativeLanguageRequest } from "../google-generative-language-request";
 
 const LOCAL_EMBEDDING_DIM = 256;
+const GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
+const OPENAI_EMBEDDING_MODEL = "text-embedding-3-small";
+
+export type EmbeddingPurpose = "query" | "document";
+
+export interface GeneratedEmbedding {
+  vector: number[];
+  /** The provider/model that produced this vector, including fallback selection. */
+  model: string;
+}
+
+export function compatibleEmbeddingSimilarity(
+  queryEmbedding: GeneratedEmbedding,
+  documentModel: string | null,
+  documentVector: number[] | undefined,
+): number {
+  if (documentModel !== queryEmbedding.model || !documentVector) return 0;
+  return cosineSimilarity(queryEmbedding.vector, documentVector);
+}
+
+function normalizeEmbedding(values: number[]): number[] {
+  const magnitude = Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
+  if (!Number.isFinite(magnitude) || magnitude === 0) return values;
+  return values.map((value) => value / magnitude);
+}
 
 /**
  * Computes cosine similarity between two vectors.
@@ -97,7 +123,10 @@ export function generateLocalDenseEmbedding(text: string): number[] {
  * Generates an embedding vector using available external AI APIs (OpenAI or Gemini)
  * or falls back to the local dense embedding algorithm.
  */
-export async function generateEmbedding(text: string): Promise<number[]> {
+export async function generateEmbeddingWithModel(
+  text: string,
+  purpose: EmbeddingPurpose = "query",
+): Promise<GeneratedEmbedding> {
   const truncated = text.slice(0, 8000);
 
   // 1. Try OpenAI text-embedding-3-small if key is configured
@@ -111,7 +140,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
           Authorization: `Bearer ${openaiKey}`,
         },
         body: JSON.stringify({
-          model: "text-embedding-3-small",
+          model: OPENAI_EMBEDDING_MODEL,
           input: truncated,
         }),
         signal: AbortSignal.timeout(5000),
@@ -121,7 +150,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
         const body = (await res.json()) as { data?: Array<{ embedding?: number[] }> };
         const emb = body?.data?.[0]?.embedding;
         if (Array.isArray(emb) && emb.length > 0) {
-          return emb;
+          return { vector: emb, model: `openai-${OPENAI_EMBEDDING_MODEL}` };
         }
       }
     } catch {
@@ -129,28 +158,37 @@ export async function generateEmbedding(text: string): Promise<number[]> {
     }
   }
 
-  // 2. Try Google Gemini text-embedding-004 if key is configured
+  // 2. Try the active Gemini text embedding model if a key is configured.
   const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey) {
     try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key=${geminiKey}`,
+      const authenticatedRequest = createGoogleGenerativeLanguageRequest(
+        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_EMBEDDING_MODEL}:embedContent`,
+        geminiKey,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            model: "models/text-embedding-004",
+            model: `models/${GEMINI_EMBEDDING_MODEL}`,
             content: { parts: [{ text: truncated }] },
+            embedContentConfig: {
+              taskType: purpose === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
+              outputDimensionality: LOCAL_EMBEDDING_DIM,
+            },
           }),
           signal: AbortSignal.timeout(5000),
-        }
+        },
       );
+      const res = await fetch(authenticatedRequest.url, authenticatedRequest.init);
 
       if (res.ok) {
         const body = (await res.json()) as { embedding?: { values?: number[] } };
         const vals = body?.embedding?.values;
         if (Array.isArray(vals) && vals.length > 0) {
-          return vals;
+          return {
+            vector: normalizeEmbedding(vals),
+            model: `google-${GEMINI_EMBEDDING_MODEL}-${LOCAL_EMBEDDING_DIM}`,
+          };
         }
       }
     } catch {
@@ -159,19 +197,21 @@ export async function generateEmbedding(text: string): Promise<number[]> {
   }
 
   // 3. High-performance local dense embedding (zero external dependencies)
-  return generateLocalDenseEmbedding(truncated);
+  return { vector: generateLocalDenseEmbedding(truncated), model: "local-256" };
+}
+
+export async function generateEmbedding(text: string): Promise<number[]> {
+  return (await generateEmbeddingWithModel(text)).vector;
 }
 
 /**
- * Returns the identifier of the embedding provider that generateEmbedding()
- * would currently use, without making any API calls.
- * Used to tag stored vectors so dimension mismatches can be detected at
- * query time (e.g. a vector stored with "local-256" has 256 dims and must
- * not be compared against an OpenAI query vector with 1536 dims).
+ * Returns the configured provider preference without making an API call.
+ * Persisted vectors must use generateEmbeddingWithModel()'s returned model,
+ * because a failed provider request may fall back to a different provider.
  */
 export function getEmbeddingModel(): string {
-  if (process.env.OPENAI_API_KEY) return "openai-3-small";
-  if (process.env.GEMINI_API_KEY) return "gemini-3.8-flash";
+  if (process.env.OPENAI_API_KEY) return `openai-${OPENAI_EMBEDDING_MODEL}`;
+  if (process.env.GEMINI_API_KEY) return `google-${GEMINI_EMBEDDING_MODEL}-${LOCAL_EMBEDDING_DIM}`;
   return "local-256";
 }
 

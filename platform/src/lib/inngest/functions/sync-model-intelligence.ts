@@ -9,6 +9,7 @@
 import "server-only";
 
 import { inngest } from "../client";
+import { createGoogleGenerativeLanguageRequest } from "../../google-generative-language-request";
 
 interface ProviderModelSummary {
   provider: string;
@@ -16,6 +17,10 @@ interface ProviderModelSummary {
   modelCount: number;
   sampleModels: string[];
   error?: string;
+}
+
+export function createUnconfiguredProviderModelSummary(provider: string): ProviderModelSummary {
+  return { provider, configured: false, modelCount: 0, sampleModels: [] };
 }
 
 export const syncModelIntelligence = inngest.createFunction(
@@ -33,12 +38,7 @@ export const syncModelIntelligence = inngest.createFunction(
     const anthropicResult = await step.run("sync-anthropic-models", async (): Promise<ProviderModelSummary> => {
       const apiKey = process.env.ANTHROPIC_API_KEY;
       if (!apiKey) {
-        return {
-          provider: "Anthropic",
-          configured: false,
-          modelCount: 0,
-          sampleModels: ["claude-3-7-sonnet-20250219", "claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022", "claude-sonnet-5"],
-        };
+        return createUnconfiguredProviderModelSummary("Anthropic");
       }
 
       try {
@@ -82,12 +82,7 @@ export const syncModelIntelligence = inngest.createFunction(
     const openaiResult = await step.run("sync-openai-models", async (): Promise<ProviderModelSummary> => {
       const apiKey = process.env.OPENAI_API_KEY;
       if (!apiKey) {
-        return {
-          provider: "OpenAI",
-          configured: false,
-          modelCount: 0,
-          sampleModels: ["gpt-4o", "gpt-4o-mini", "o1", "o3-mini"],
-        };
+        return createUnconfiguredProviderModelSummary("OpenAI");
       }
 
       try {
@@ -130,16 +125,15 @@ export const syncModelIntelligence = inngest.createFunction(
     const googleResult = await step.run("sync-google-models", async (): Promise<ProviderModelSummary> => {
       const apiKey = process.env.GEMINI_API_KEY;
       if (!apiKey) {
-        return {
-          provider: "Google",
-          configured: false,
-          modelCount: 0,
-          sampleModels: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "gemini-3.8-flash"],
-        };
+        return createUnconfiguredProviderModelSummary("Google");
       }
 
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+        const authenticatedRequest = createGoogleGenerativeLanguageRequest(
+          "https://generativelanguage.googleapis.com/v1beta/models",
+          apiKey,
+        );
+        const res = await fetch(authenticatedRequest.url, authenticatedRequest.init);
         if (!res.ok) {
           return {
             provider: "Google",

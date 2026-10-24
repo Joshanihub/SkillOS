@@ -180,3 +180,73 @@ test("live assistant offline response does not claim a fixed catalog size or uni
     else process.env.SKILLOSASSISTANT_API_KEY = previousApiKey;
   }
 });
+
+test("user-guide assistant sends Gemini credentials in a header during streaming calls", async () => {
+  const previousApiKey = process.env.SKILLOSUSERGUIDE_API_KEY;
+  const previousModel = process.env.GEMINI_DEFAULT_MODEL;
+  const previousFetch = globalThis.fetch;
+  const requests: Array<{ url: URL; headers: Headers }> = [];
+  process.env.SKILLOSUSERGUIDE_API_KEY = "test-user-guide-gemini-key";
+  process.env.GEMINI_DEFAULT_MODEL = "gemini-3.8-flash";
+  globalThis.fetch = async (input, init) => {
+    requests.push({
+      url: input instanceof Request ? new URL(input.url) : new URL(String(input)),
+      headers: new Headers(init?.headers),
+    });
+    const event = { candidates: [{ content: { parts: [{ text: "Generated user guide response." }] } }] };
+    return new Response(`data: ${JSON.stringify(event)}\n\n`, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    });
+  };
+
+  try {
+    const response = await askUserGuideAssistant({ query: "How do I use a specialist?" });
+    assert.equal(response.operational, true);
+    assert.match(response.answer, /Generated user guide response/);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url.search, "?alt=sse");
+    assert.equal(requests[0].headers.get("x-goog-api-key"), "test-user-guide-gemini-key");
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousApiKey === undefined) delete process.env.SKILLOSUSERGUIDE_API_KEY;
+    else process.env.SKILLOSUSERGUIDE_API_KEY = previousApiKey;
+    if (previousModel === undefined) delete process.env.GEMINI_DEFAULT_MODEL;
+    else process.env.GEMINI_DEFAULT_MODEL = previousModel;
+  }
+});
+
+test("live assistant sends Gemini credentials in a header during streaming calls", async () => {
+  const previousApiKey = process.env.SKILLOSASSISTANT_API_KEY;
+  const previousModel = process.env.GEMINI_DEFAULT_MODEL;
+  const previousFetch = globalThis.fetch;
+  const requests: Array<{ url: URL; headers: Headers }> = [];
+  process.env.SKILLOSASSISTANT_API_KEY = "test-live-assistant-gemini-key";
+  process.env.GEMINI_DEFAULT_MODEL = "gemini-3.8-flash";
+  globalThis.fetch = async (input, init) => {
+    requests.push({
+      url: input instanceof Request ? new URL(input.url) : new URL(String(input)),
+      headers: new Headers(init?.headers),
+    });
+    const event = { candidates: [{ content: { parts: [{ text: "Generated live assistant response." }] } }] };
+    return new Response(`data: ${JSON.stringify(event)}\n\n`, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    });
+  };
+
+  try {
+    const response = await askSkillOsLiveAssistant({ query: "How do I use a specialist?" });
+    assert.equal(response.operational, true);
+    assert.match(response.answer, /Generated live assistant response/);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url.search, "?alt=sse");
+    assert.equal(requests[0].headers.get("x-goog-api-key"), "test-live-assistant-gemini-key");
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousApiKey === undefined) delete process.env.SKILLOSASSISTANT_API_KEY;
+    else process.env.SKILLOSASSISTANT_API_KEY = previousApiKey;
+    if (previousModel === undefined) delete process.env.GEMINI_DEFAULT_MODEL;
+    else process.env.GEMINI_DEFAULT_MODEL = previousModel;
+  }
+});

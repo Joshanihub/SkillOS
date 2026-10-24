@@ -173,6 +173,29 @@ test("GeminiAdapter recognizes GEMINI_API_KEY / WORKFLOW_API_KEY and enforces is
   }
 });
 
+test("GeminiAdapter sends its API key in the header instead of the request URL", async () => {
+  let capturedUrl: URL | undefined;
+  let capturedHeaders: Headers | undefined;
+  const fakeFetch: typeof fetch = async (input, init) => {
+    capturedUrl = input instanceof Request ? new URL(input.url) : new URL(String(input));
+    capturedHeaders = new Headers(init?.headers);
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: "Gemini response" }] }, finishReason: "STOP" }],
+      usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 3, totalTokenCount: 5 },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const adapter = new GeminiAdapter("gemini-3.8-flash", "test-gemini-key", fakeFetch);
+
+  const response = await adapter.execute({
+    messages: [{ role: "user", content: "Test" }],
+    metadata: { classification: "public" },
+  });
+
+  assert.equal(response.content, "Gemini response");
+  assert.equal(capturedUrl?.search, "");
+  assert.equal(capturedHeaders?.get("x-goog-api-key"), "test-gemini-key");
+});
+
 test("MistralAdapter instantiates with mistral-large default", () => {
   const adapter = new MistralAdapter();
   assert.equal(adapter.provider, "mistral");

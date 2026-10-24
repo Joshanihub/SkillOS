@@ -14,7 +14,7 @@
  * a single bad document does not abort the rest of the batch.
  */
 import { prisma } from "@/lib/prisma";
-import { generateEmbedding, getEmbeddingModel } from "./embeddings";
+import { generateEmbeddingWithModel } from "./embeddings";
 import type { KnowledgeItem } from "./types";
 
 export interface PersistOptions {
@@ -63,9 +63,9 @@ export async function persistKnowledgeItemsDetailed(
       let embeddingModel: string | undefined;
       try {
         const combinedText = `${item.title}\n${item.content}`;
-        const vector = await generateEmbedding(combinedText);
-        embeddingVector = JSON.stringify(vector);
-        embeddingModel = getEmbeddingModel();
+        const result = await generateEmbeddingWithModel(combinedText, "document");
+        embeddingVector = JSON.stringify(result.vector);
+        embeddingModel = result.model;
       } catch (embErr) {
         console.error(
           `[KnowledgePersist] Embedding generation skipped for "${item.title}": ` +

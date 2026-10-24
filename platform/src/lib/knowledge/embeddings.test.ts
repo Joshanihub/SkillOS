@@ -6,12 +6,93 @@ import {
   computeLexicalScore,
   computeHybridScore,
   getEmbeddingModel,
+  compatibleEmbeddingSimilarity,
+  generateEmbeddingWithModel,
 } from "./embeddings";
 
 describe("Semantic Embeddings & Hybrid Similarity (BQ-10)", () => {
   it("resolves the current active embedding model identifier", () => {
     const model = getEmbeddingModel();
-    assert.ok(["openai-3-small", "gemini-3.8-flash", "local-256"].includes(model));
+    assert.ok([
+      "openai-text-embedding-3-small",
+      "google-gemini-embedding-001-256",
+      "local-256",
+    ].includes(model));
+  });
+
+  it("sends Gemini embedding credentials in the API key header, not the URL", async () => {
+    const previousOpenAiKey = process.env.OPENAI_API_KEY;
+    const previousGeminiKey = process.env.GEMINI_API_KEY;
+    const previousFetch = globalThis.fetch;
+    const requests: Array<{ url: URL; headers: Headers; body: Record<string, unknown> }> = [];
+    delete process.env.OPENAI_API_KEY;
+    process.env.GEMINI_API_KEY = "test-gemini-embedding-key";
+    globalThis.fetch = async (input, init) => {
+      requests.push({
+        url: input instanceof Request ? new URL(input.url) : new URL(String(input)),
+        headers: new Headers(init?.headers),
+        body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+      });
+      return new Response(JSON.stringify({ embedding: { values: [0.25, 0.75] } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    try {
+      const queryEmbedding = await generateEmbeddingWithModel("sample query", "query");
+      const documentEmbedding = await generateEmbeddingWithModel("sample document", "document");
+      assert.ok(Math.abs(queryEmbedding.vector[0] - 0.25 / Math.sqrt(0.625)) < 1e-12);
+      assert.ok(Math.abs(queryEmbedding.vector[1] - 0.75 / Math.sqrt(0.625)) < 1e-12);
+      assert.equal(queryEmbedding.model, "google-gemini-embedding-001-256");
+      assert.equal(documentEmbedding.model, "google-gemini-embedding-001-256");
+      assert.equal(requests.length, 2);
+      for (const request of requests) {
+        assert.equal(request.url.pathname, "/v1beta/models/gemini-embedding-001:embedContent");
+        assert.equal(request.url.search, "");
+        assert.equal(request.headers.get("x-goog-api-key"), "test-gemini-embedding-key");
+        assert.equal(request.headers.has("authorization"), false);
+        assert.equal(request.body.model, "models/gemini-embedding-001");
+      }
+      assert.deepEqual(requests.map((request) => request.body.embedContentConfig), [
+        { taskType: "RETRIEVAL_QUERY", outputDimensionality: 256 },
+        { taskType: "RETRIEVAL_DOCUMENT", outputDimensionality: 256 },
+      ]);
+    } finally {
+      globalThis.fetch = previousFetch;
+      if (previousOpenAiKey === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = previousOpenAiKey;
+      if (previousGeminiKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = previousGeminiKey;
+    }
+  });
+
+  it("reports local fallback identity when the configured Gemini provider fails", async () => {
+    const previousOpenAiKey = process.env.OPENAI_API_KEY;
+    const previousGeminiKey = process.env.GEMINI_API_KEY;
+    const previousFetch = globalThis.fetch;
+    delete process.env.OPENAI_API_KEY;
+    process.env.GEMINI_API_KEY = "test-gemini-embedding-key";
+    globalThis.fetch = async () => new Response("unavailable", { status: 503 });
+
+    try {
+      const result = await generateEmbeddingWithModel("sample text", "document");
+      assert.equal(result.model, "local-256");
+      assert.equal(result.vector.length, 256);
+    } finally {
+      globalThis.fetch = previousFetch;
+      if (previousOpenAiKey === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = previousOpenAiKey;
+      if (previousGeminiKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = previousGeminiKey;
+    }
+  });
+
+  it("scores stored vectors only when their recorded model matches the query model", () => {
+    const queryEmbedding = { model: "google-gemini-embedding-001-256", vector: [1, 0] };
+    assert.equal(compatibleEmbeddingSimilarity(queryEmbedding, queryEmbedding.model, [1, 0]), 1);
+    assert.equal(compatibleEmbeddingSimilarity(queryEmbedding, "legacy-gemini-vector", [1, 0]), 0);
+    assert.equal(compatibleEmbeddingSimilarity(queryEmbedding, queryEmbedding.model, undefined), 0);
   });
 
   it("computes cosine similarity accurately", () => {
