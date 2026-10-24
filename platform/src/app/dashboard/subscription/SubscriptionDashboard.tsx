@@ -24,6 +24,7 @@ import { API_KEY_LIMITS, type Plan } from "@/lib/plan-registry";
 import type { PlanQuotaMatrix } from "@/lib/entitlements";
 import { BillingPreferencesPanel } from "./BillingPreferencesPanel";
 import { InvoiceHistoryPanel } from "./InvoiceHistoryPanel";
+import { getPaystackSummaryActionState } from "./paystack-summary-action";
 
 export interface SubscriptionData {
   id: string;
@@ -154,6 +155,10 @@ export default function SubscriptionDashboard({
   const canManagePaystackSubscription = subscription?.paymentProvider === "paystack" &&
     (subscriptionStatus === "active" || subscriptionStatus === "past_due") &&
     purchasedPlan !== "free" && subscription.canManagePaystackSubscription;
+  const paystackSummaryActionState = getPaystackSummaryActionState({
+    canManage: canManagePaystackSubscription,
+    hasActivePaidSubscription: hasActivePaystackSubscription,
+  });
   const hasPaystackPaymentIssue = canManagePaystackSubscription && subscriptionStatus === "past_due";
   const hasStripeSubscription = subscription?.paymentProvider === "stripe" &&
     ["active", "trialing", "past_due", "paused"].includes(subscriptionStatus) &&
@@ -498,9 +503,9 @@ export default function SubscriptionDashboard({
                   </>
                 )}
               </button>
-            ) : canManagePaystackSubscription ? (
+            ) : paystackSummaryActionState !== "none" ? (
               <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                {canManagePaystackSubscription ? (
+                {paystackSummaryActionState === "manage" ? (
                   <button type="button" onClick={handlePaystackManagement} disabled={portalLoading} className="btn btn--secondary" aria-busy={portalLoading}>
                     {portalLoading ? <><CircleNotch size={16} className="animate-spin" /> Opening Paystack…</> : <><ArrowUpRight size={16} aria-hidden="true" /> Manage or cancel in Paystack</>}
                   </button>
