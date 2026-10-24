@@ -13,6 +13,16 @@ export interface HealthSnapshot {
   degradedServices?: string[];
   casStorage?: "not_configured" | "reachable" | "unavailable" | "local_only";
   skillCatalog?: "available" | "empty" | "unavailable";
+  mcpRuntimeFailureReason?:
+    | "configuration_missing"
+    | "invalid_configuration"
+    | "endpoint_unavailable"
+    | "transport_mismatch"
+    | "session_unavailable"
+    | "protocol_handshake_failed"
+    | "authentication_failed"
+    | "tool_execution_failed"
+    | null;
   services?: {
     database?: string;
     circuitBreaker?: string;
@@ -33,12 +43,26 @@ const HEALTH_SERVICE_LABELS: Record<string, string> = {
   "connector-fleet": "Connector fleet metrics",
 };
 
+const MCP_FAILURE_LABELS: Record<NonNullable<HealthSnapshot["mcpRuntimeFailureReason"]>, string> = {
+  configuration_missing: "MCP_SERVER_URL is not configured",
+  invalid_configuration: "MCP workflow endpoint configuration is invalid",
+  endpoint_unavailable: "MCP workflow endpoint is unreachable",
+  transport_mismatch: "MCP endpoint did not return the expected Streamable HTTP response",
+  session_unavailable: "Authenticated MCP execution could not be verified for this request",
+  protocol_handshake_failed: "MCP protocol handshake failed",
+  authentication_failed: "MCP authentication failed",
+  tool_execution_failed: "MCP system health tool execution failed",
+};
+
 /** Turns safe service identifiers from /api/health into actionable UI copy. */
 export function getHealthDegradationMessage(health: HealthSnapshot): string | null {
   const affectedServices = (health.degradedServices ?? [])
     .map((service) => {
       if (service === "cas-storage" && health.casStorage === "not_configured") {
         return "CAS storage is not configured";
+      }
+      if (service.startsWith("mcp-runtime") && health.mcpRuntimeFailureReason) {
+        return MCP_FAILURE_LABELS[health.mcpRuntimeFailureReason];
       }
       return HEALTH_SERVICE_LABELS[service];
     })

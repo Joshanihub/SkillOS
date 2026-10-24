@@ -4,6 +4,7 @@ import {
   getMcpRuntimeDegradedService,
   MCP_HEALTH_MAX_ENDPOINT_RESPONSE_BYTES,
   MCP_HEALTH_MAX_TOOL_RESPONSE_BYTES,
+  probeMcpRuntimeDetailed,
   probeMcpRuntime,
 } from "./mcp-health-probe";
 
@@ -145,6 +146,49 @@ test("MCP health probe reports unavailable configuration and transport", async (
   assert.equal(await probeMcpRuntime({ mcpServerUrl: "https://other.example/api/mcp", fetcher }), "unavailable");
   assert.equal(await probeMcpRuntime({ mcpServerUrl: MCP_URL, publicBaseUrl: "https://skillos.example", fetcher }), "unavailable");
   assert.equal(fetchCount, 1);
+});
+
+test("MCP health diagnostics identify configuration, reachability, and transport failure stages", async () => {
+  assert.deepEqual(await probeMcpRuntimeDetailed({}), {
+    status: "not_configured",
+    failureReason: "configuration_missing",
+  });
+
+  assert.deepEqual(await probeMcpRuntimeDetailed({
+    mcpServerUrl: "https://other.example/api/mcp",
+    publicBaseUrl: "https://skillos.example",
+  }), {
+    status: "unavailable",
+    failureReason: "invalid_configuration",
+  });
+
+  assert.deepEqual(await probeMcpRuntimeDetailed({
+    mcpServerUrl: MCP_URL,
+    publicBaseUrl: "https://skillos.example",
+    fetcher: async () => { throw new TypeError("network failure with sensitive details"); },
+  }), {
+    status: "unavailable",
+    failureReason: "endpoint_unavailable",
+  });
+
+  assert.deepEqual(await probeMcpRuntimeDetailed({
+    mcpServerUrl: MCP_URL,
+    publicBaseUrl: "https://skillos.example",
+    fetcher: async () => Response.json({ status: "ok", transport: "sse" }),
+  }), {
+    status: "unavailable",
+    failureReason: "transport_mismatch",
+  });
+
+  assert.deepEqual(await probeMcpRuntimeDetailed({
+    mcpServerUrl: MCP_URL,
+    publicBaseUrl: "https://skillos.example",
+    requestOrigin: "https://skillos.example",
+    fetcher: async () => Response.json({ status: "ok", transport: "stateless-streamable-http" }),
+  }), {
+    status: "authenticated_tool_execution_unverified",
+    failureReason: "session_unavailable",
+  });
 });
 
 test("MCP reachability probe cancels an oversized streaming response at its byte limit", async () => {

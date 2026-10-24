@@ -3,7 +3,7 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-24
-**Version:** 2.2
+**Version:** 2.3
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
@@ -11,17 +11,21 @@
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
 
-## Latest checkpoint — 2026-10-24 09:34 UTC
+## Latest checkpoint — 2026-10-24 09:48 UTC
 
-**Main branch and archived worktrees:** at the start of this checkpoint `main` was at `5bac638`, one local commit ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. Both managed worktrees were archived with recoverable snapshots, and only the main checkout remains in `git worktree list`. Their current implementation and test contents are already on `main`; remaining differences are stale or regressive dependency/build-root edits, weaker CAS sanitization/tests, generated audit output, and removal of a CLI test. No valid worktree-only implementation was missing from `main`.
+**Main branch and archived worktrees:** at the start of this checkpoint `main` was at `89be6d7`, two local commits ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. Both managed worktrees were archived with recoverable snapshots, and only the main checkout remains in `git worktree list`. Their current implementation and test contents are already on `main`; remaining differences are stale or regressive. No valid worktree-only implementation was missing from `main`.
 
 **Production skill detail check:** the earlier streamed-body search for “404 · Not found” was a false positive: the payload includes a hidden not-found boundary even when the page renders successfully. The legacy URL /marketplace/skills/agentic_orchestrator now returns HTTP 307 to /skills/agentic-orchestrator. An authenticated production browser session rendered the skill title, full specification, and MCP actions. The skill-detail route is working for this account. The authenticated /changelog page displayed “No changelog entries have been published yet”; the exact local updates-tooltip record and click target remain unverified.
 
-**Current public service probes:** /api/health returned HTTP 207 degraded for cas-storage=not_configured. /api/mcp returned HTTP 200 with stateless Streamable HTTP, 49 tools, and 54 advertised skills. Anonymous /api/skills returned 52 metadata rows. None of these checks proves authenticated MCP tool execution, CAS object storage, or complete release readiness.
+**Current production probes, 2026-10-24 09:40 UTC:** `/api/mcp` returned HTTP 200 with `stateless-streamable-http`, 49 tools, and 54 advertised skills; anonymous `/api/skills` returned 52 metadata rows. Authenticated admin `/api/health` returned HTTP 207 with database, registry, and catalog available; `skillCount=54`, `skillsInRegistry=54`; CAS `not_configured`; and `mcpRuntime=unavailable` (`mcpEndpointReachability=unavailable`). The public route is reachable, but the configured MCP health endpoint fails before authenticated tool execution. Vercel settings redirected to login, so the configured URL could not be inspected. Production settings were not changed.
 
 No production setting, database record, or deployment was changed at this checkpoint.
 
 **Agent execution pause/termination:** local code now polls durable control state every two seconds, aborts the active Anthropic request on pause/termination, fails closed if the control-state read fails, and preserves the existing 60-second provider timeout. API, MCP, and Workforce descriptions match the implemented behavior and disclose possible partial provider charges. Focused lifecycle, checkpoint, policy, control-route, and provider-control suites passed **42/42**; TypeScript, changed-file ESLint, and `git diff --check` passed. This did not call a model provider, run a fresh temporary-Neon E2E, exercise the full Inngest worker, or verify production. Token streaming remains unimplemented.
+
+**MCP health diagnosis, local implementation:** admin health now returns a safe `mcpRuntimeFailureReason` distinguishing missing/invalid configuration, endpoint reachability, Streamable HTTP contract, session availability, protocol handshake, authentication, and tool execution. The UI maps those finite codes to actionable copy. The failure reason is not exposed to anonymous health callers. This is diagnostic work; the production runtime remains unavailable until its configuration or endpoint issue is verified and fixed.
+
+**Verification:** `npm run test:health` passed **22/22** with the repository's loopback database wrapper; `npm run build:local` compiled successfully and generated **116/116** pages/routes; TypeScript, changed-file ESLint, and `git diff --check` passed. An initial direct route test inherited a non-loopback Neon URL and could not connect; it only performed a read-only health check. The wrapper rerun used loopback Postgres. No production DB/settings, migrations, or provider calls were involved.
 
 ## Previous checkpoint — 2026-10-24 09:07 UTC
 
@@ -125,7 +129,7 @@ Nine historical governance-test kill-switch rows remain in temporary Neon, inclu
 
 **Verification, executed 2026-10-23:** focused marketplace, changelog-link/event, workflow-owner authorization, approval fingerprint, and Streamable HTTP tests passed 21/21; ESLint passed on the changed files; `npx tsc --noEmit` passed; `npm run build:local` passed on the committed implementation and registered `/changelog/[entryId]` while generating all 116 static pages; `git diff --check` passed. The local build uses the loopback database wrapper and did not run migrations, seed, or sync commands. No Neon data, production settings, or deployments were changed. Authenticated production click-through remains unverified.
 
-**Still open:** authenticated Stripe test-mode checkout/portal/webhook round trip and duplicate-event/provider-database partial-failure verification; fresh temporary-Neon workflow and agent execution E2Es; agent token streaming and full Inngest/provider integration for pause/termination; and the full authenticated MCP, CLI/runtime, page/API, and production audit. Invoice persistence and current-state reconciliation are locally implemented and tested, but provider behavior remains unverified. This checkpoint does not establish full-project release readiness.
+**Still open:** production `MCP_SERVER_URL` diagnosis and authenticated tool/tenant-isolation checks; CAS provider configuration and object read/write verification; authenticated Stripe checkout/portal/webhook round trip and partial-failure checks; fresh temporary-Neon workflow and agent execution E2Es; agent token streaming and full Inngest/provider pause/termination integration; and the full authenticated MCP, CLI/runtime, page/API, and production audit. Invoice persistence and current-state reconciliation are locally implemented and tested, but provider behavior remains unverified. This checkpoint does not establish full-project release readiness.
 
 ## Current decisions
 

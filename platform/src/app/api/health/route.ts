@@ -8,7 +8,7 @@ import { checkDatabaseHealth } from "@/lib/db-optimizer";
 import { getCircuitBreaker, withCircuitBreaker } from "@/lib/db-circuit-breaker";
 import { classifyPublicSkillCatalogCount, isPublicSkillCatalogProbeDegraded } from "@/lib/health-catalog";
 import { probeCasCloudStorageHealth } from "@/lib/agent-passport/cas-cloud-adapters";
-import { getMcpRuntimeDegradedService, probeMcpRuntime } from "@/lib/mcp-health-probe";
+import { getMcpRuntimeDegradedService, probeMcpRuntimeDetailed } from "@/lib/mcp-health-probe";
 
 /**
  * REPAIR 7 / Phase 5: System Health & Connectivity Endpoint
@@ -169,20 +169,21 @@ export async function GET(request: NextRequest) {
 
         if (isAdmin) {
           // Run extended probes concurrently — individual failures must not crash the endpoint
-          const [skillCount, memoryCount, redisStatus, mcpRuntimeStatus, connectorSummary] =
+          const [skillCount, memoryCount, redisStatus, mcpRuntimeProbe, connectorSummary] =
             await Promise.all([
               prisma.skill.count().catch(() => null),
               prisma.memoryRecord.count().catch(() => null),
               probeRedis().catch(() => "unavailable" as const),
-              probeMcpRuntime({
+              probeMcpRuntimeDetailed({
                 mcpServerUrl: process.env.MCP_SERVER_URL,
                 publicBaseUrl: process.env.NEXT_PUBLIC_URL,
                 requestOrigin: request.nextUrl.origin,
                 cookie: request.headers.get("cookie"),
-              }).catch(() => "unavailable" as const),
+              }).catch(() => ({ status: "unavailable" as const, failureReason: "endpoint_unavailable" as const })),
               connectorFleetSummary().catch(() => null),
             ]);
 
+          const mcpRuntimeStatus = mcpRuntimeProbe.status;
           data.dbCircuitState = circuitState;
           data.skillCount = skillCount;
           data.skillsInRegistry = registrySkills.length;
@@ -192,6 +193,7 @@ export async function GET(request: NextRequest) {
             ? mcpRuntimeStatus
             : "reachable";
           data.mcpRuntime = mcpRuntimeStatus;
+          data.mcpRuntimeFailureReason = mcpRuntimeProbe.failureReason ?? null;
           data.connectors = connectorSummary;
 
           if (redisStatus === "unavailable") degradedServices.push("redis");

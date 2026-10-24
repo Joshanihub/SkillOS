@@ -15,14 +15,17 @@ test("GET /api/health - returns sanitized operational status without leaking DB 
     // Public responses must NEVER leak internal table counts to anonymous callers
     assert.equal("skillCount" in json, false);
     assert.equal("memoryRecords" in json, false);
+    assert.equal("mcpRuntimeFailureReason" in json, false);
   } else if (res.status === 207) {
     assert.equal(json.status, "degraded");
     assert.equal(Array.isArray(json.degradedServices), true);
     assert.equal("skillCount" in json, false);
     assert.equal("memoryRecords" in json, false);
+    assert.equal("mcpRuntimeFailureReason" in json, false);
   } else {
     assert.equal(json.status, "degraded");
     assert.equal(json.database, "unavailable");
     assert.equal(json.code, "DATABASE_UNAVAILABLE");
+    assert.equal("mcpRuntimeFailureReason" in json, false);
   }
 });

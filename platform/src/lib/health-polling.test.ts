@@ -55,6 +55,22 @@ test("MCP degradation copy distinguishes reachability, authentication, and execu
     getHealthDegradationMessage({ status: "degraded", degradedServices: ["mcp-runtime-auth-failed", "mcp-runtime-tool-failed"] }),
     "Affected services: MCP authentication (failed), MCP tool execution (failed)."
   );
+  assert.equal(
+    getHealthDegradationMessage({
+      status: "degraded",
+      degradedServices: ["mcp-runtime"],
+      mcpRuntimeFailureReason: "invalid_configuration",
+    }),
+    "Affected services: MCP workflow endpoint configuration is invalid."
+  );
+  assert.equal(
+    getHealthDegradationMessage({
+      status: "degraded",
+      degradedServices: ["mcp-runtime"],
+      mcpRuntimeFailureReason: "endpoint_unavailable",
+    }),
+    "Affected services: MCP workflow endpoint is unreachable."
+  );
 });
 
 test("a healthy status check performs one request and returns the response", async () => {

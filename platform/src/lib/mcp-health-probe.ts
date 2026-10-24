@@ -20,6 +20,21 @@ export type McpRuntimeDegradedService =
   | "mcp-runtime-auth-failed"
   | "mcp-runtime-tool-failed";
 
+export type McpRuntimeProbeFailureReason =
+  | "configuration_missing"
+  | "invalid_configuration"
+  | "endpoint_unavailable"
+  | "transport_mismatch"
+  | "session_unavailable"
+  | "protocol_handshake_failed"
+  | "authentication_failed"
+  | "tool_execution_failed";
+
+export interface McpRuntimeProbeResult {
+  status: McpRuntimeProbeStatus;
+  failureReason?: McpRuntimeProbeFailureReason;
+}
+
 export function getMcpRuntimeDegradedService(status: McpRuntimeProbeStatus): McpRuntimeDegradedService | null {
   switch (status) {
     case "not_configured":
@@ -194,37 +209,48 @@ function hasAuthenticatedSystemHealthResult(result: unknown): boolean {
  * session can be forwarded safely, execute the existing read-only system_health
  * MCP tool through the official client transport.
  */
-export async function probeMcpRuntime(input: McpRuntimeProbeInput): Promise<McpRuntimeProbeStatus> {
+export async function probeMcpRuntimeDetailed(input: McpRuntimeProbeInput): Promise<McpRuntimeProbeResult> {
   const endpoint = resolveMcpEndpoint(input.mcpServerUrl, input.publicBaseUrl);
-  if (!input.mcpServerUrl) return "not_configured";
-  if (!endpoint) return "unavailable";
+  if (!input.mcpServerUrl) return { status: "not_configured", failureReason: "configuration_missing" };
+  if (!endpoint) return { status: "unavailable", failureReason: "invalid_configuration" };
 
   const fetcher = input.fetcher ?? fetch;
   const reachabilityController = new AbortController();
   const reachabilityTimeout = setTimeout(() => reachabilityController.abort(), MCP_HEALTH_PROBE_TIMEOUT_MS);
+  let response: Response;
   try {
-    const response = await fetcher(endpoint, {
+    response = await fetcher(endpoint, {
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "no-store",
       redirect: "error",
       signal: reachabilityController.signal,
     });
-    if (!response.ok) return "unavailable";
-
-    const boundedResponse = limitResponseBodyBytes(response, MCP_HEALTH_MAX_ENDPOINT_RESPONSE_BYTES);
-    const responseText = await boundedResponse.text();
-    const payload = JSON.parse(responseText) as { status?: string; transport?: string };
-    if (payload.status !== "ok" || payload.transport !== "stateless-streamable-http") return "unavailable";
   } catch {
-    return "unavailable";
+    return { status: "unavailable", failureReason: "endpoint_unavailable" };
   } finally {
     clearTimeout(reachabilityTimeout);
   }
 
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    return { status: "unavailable", failureReason: "endpoint_unavailable" };
+  }
+
+  try {
+    const boundedResponse = limitResponseBodyBytes(response, MCP_HEALTH_MAX_ENDPOINT_RESPONSE_BYTES);
+    const responseText = await boundedResponse.text();
+    const payload = JSON.parse(responseText) as { status?: string; transport?: string };
+    if (payload.status !== "ok" || payload.transport !== "stateless-streamable-http") {
+      return { status: "unavailable", failureReason: "transport_mismatch" };
+    }
+  } catch {
+    return { status: "unavailable", failureReason: "transport_mismatch" };
+  }
+
   const cookie = input.cookie?.trim() ?? "";
   if (!cookie || new TextEncoder().encode(cookie).byteLength > MCP_HEALTH_MAX_COOKIE_BYTES || !mayForwardSessionCookie(endpoint, input.requestOrigin)) {
-    return "authenticated_tool_execution_unverified";
+    return { status: "authenticated_tool_execution_unverified", failureReason: "session_unavailable" };
   }
 
   const deadline = Date.now() + MCP_HEALTH_PROBE_TIMEOUT_MS;
@@ -274,17 +300,23 @@ export async function probeMcpRuntime(input: McpRuntimeProbeInput): Promise<McpR
     await client.connect(transport);
   } catch {
     await transport.close().catch(() => undefined);
-    return "unavailable";
+    return { status: "unavailable", failureReason: "protocol_handshake_failed" };
   }
 
   try {
     const result = await client.callTool({ name: "system_health", arguments: {} }, undefined, { timeout: MCP_HEALTH_PROBE_TIMEOUT_MS });
-    return hasAuthenticatedSystemHealthResult(result)
-      ? "authenticated_tool_execution_verified"
-      : isToolResultError(result) ? "tool_execution_failed" : "authentication_failed";
+    if (hasAuthenticatedSystemHealthResult(result)) return { status: "authenticated_tool_execution_verified" };
+    return isToolResultError(result)
+      ? { status: "tool_execution_failed", failureReason: "tool_execution_failed" }
+      : { status: "authentication_failed", failureReason: "authentication_failed" };
   } catch {
-    return "tool_execution_failed";
+    return { status: "tool_execution_failed", failureReason: "tool_execution_failed" };
   } finally {
     await transport.close().catch(() => undefined);
   }
+}
+
+/** Preserve the compact status API for existing callers and focused tests. */
+export async function probeMcpRuntime(input: McpRuntimeProbeInput): Promise<McpRuntimeProbeStatus> {
+  return (await probeMcpRuntimeDetailed(input)).status;
 }
