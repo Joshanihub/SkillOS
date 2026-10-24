@@ -459,3 +459,7 @@ secret values were displayed or recorded.
   tests, TypeScript, changed-file ESLint, and the local production build
   (116/116 routes) passed. No database, provider setting, or deployment
   changed.
+
+- Marketplace marketing copy no longer claims an unverified “world's first”
+  position or “Free forever” access. It now uses ordinary-access wording that
+  matches the entitlement model.

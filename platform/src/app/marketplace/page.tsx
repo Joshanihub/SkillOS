@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     "Discover and activate specialist AI skills for your team. Free core skills plus premium verticals for healthcare, fintech, legal, and cybersecurity.",
   openGraph: {
     title: "SkillOS Labs Inc Marketplace",
-    description: "The world's first open AI skill marketplace. Free core skills, premium domain specialists.",
+    description: "An open AI skill marketplace with ordinary-access skills and premium domain specialists.",
   },
 };
 
@@ -59,11 +59,11 @@ export default async function MarketplacePage({
             <Globe size={16} weight="duotone" aria-hidden="true" /> Open Skill Marketplace
           </div>
           <h1 className={styles.heroTitle}>
-            The world's first<br />
-            <em>open AI skill registry.</em>
+            An open AI<br />
+            <em>skill registry.</em>
           </h1>
           <p className={styles.heroSub}>
-            Free core skills for every developer. Premium domain specialists for healthcare,
+            Ordinary-access skills for developers. Premium domain specialists for healthcare,
             fintech, legal, and cybersecurity teams. Model-agnostic. MCP-native.
           </p>
           <div className={styles.heroStats}>
@@ -73,7 +73,7 @@ export default async function MarketplacePage({
             </div>
             <div className={styles.heroStat}>
               <span className={styles.heroStatValue}>{marketplaceSkills.filter((skill) => skill.accessLevel === "ordinary").length}</span>
-              <span className={styles.heroStatLabel}>Free forever</span>
+              <span className={styles.heroStatLabel}>Ordinary access</span>
             </div>
             <div className={styles.heroStat}>
               <span className={styles.heroStatValue}>{marketplaceSkills.filter((skill) => skill.accessLevel === "premium").length}</span>
