@@ -26,6 +26,19 @@ write or deployment was performed by this checkpoint. Public production health
 still reports `casStorage=not_configured`; CAS credentials are the remaining
 required storage configuration before that banner can become fully healthy.
 
+### Fresh production MCP canary — 2026-10-24 22:41 UTC
+
+Using a user-scoped API key without printing or persisting the secret, the
+deployed legacy Streamable HTTP route completed the read-only `system_health`
+call with HTTP 200 and authenticated the caller as `platform_owner` on
+Enterprise. `tools/list` exposed 49 tools, including `activate_skill`.
+
+The deployed discovery response still advertises only `2025-03-26`, and a
+direct `2026-07-28` request returned HTTP 400. The modern protocol adapter is
+therefore local and tested but not verified in the current deployment.
+Production activation, write/quota behavior, tenant isolation, and deployment
+SHA remain separate gates.
+
 ## Free or existing-platform configuration
 
 | Capability | Required setup | Status to verify after deploy |

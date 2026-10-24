@@ -23,6 +23,16 @@ This report consolidates the work and decisions recorded in this session and sup
 
 **Remaining release gates:** configure and verify durable CAS credentials; run an authenticated legacy and modern production MCP tool call; verify the signed-in admin banner and same-origin health probe; run a wrong-owner/tenant workflow denial; verify at least one real model/provider execution; run provider-backed billing and connector checks; and complete the page/API/static/mock/duplicate/accessibility/load audit. These are evidence gaps or provider prerequisites, not claims of hidden success. The empty changelog/update feed remains a valid data state when no rows exist; release history must not be fabricated to hide it.
 
+## Fresh authenticated production canary — 2026-10-24 22:41 UTC
+
+**Production read-only MCP result:** a user-scoped API key loaded from the local environment (the secret was not printed) completed the legacy Streamable HTTP `system_health` call with HTTP 200. The response identified the caller as an authenticated `platform_owner` on the Enterprise plan; `tools/list` exposed 49 tools, including `activate_skill`. This proves the deployed legacy path can authenticate and execute a read-only tool. It does not prove activation, writes, quota mutations, or tenant isolation.
+
+**Modern protocol result:** the public discovery response still reports only `protocolVersion=2025-03-26` and does not include the local implementation's `supportedProtocolVersions` field. A read-only modern `2026-07-28` request was rejected with HTTP 400. The modern SDK adapter is therefore verified locally but not present in the deployment observed by this probe; deploy identity and source SHA remain unverified.
+
+**Current public status:** `/api/health` returned HTTP 207 with `casStorage=not_configured` and `degradedServices=["cas-storage"]`; `/api/mcp` returned HTTP 200 with 49 tools and 54 skills; `/api/skills` and `/changelog` returned HTTP 200. No production mutation was made.
+
+**Branch reconciliation:** `git worktree list` contains only the main checkout. The tracked readiness, hardening, health-containment, and workflow branches contain no commits absent from `main`; there is no worktree-only implementation to merge. Current local `main` is clean at `29d3b8f` and six commits ahead of `origin/main`.
+
 ## Prior verified checkpoint — 2026-10-24 09:48 UTC (superseded by the final follow-up below)
 
 **Main and worktrees:** At the start of this checkpoint, `main` was at `89be6d7`, two local commits ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. The two managed worktrees were archived with recoverable snapshots; `git worktree list` contains only the main checkout. Their current implementation and test files are already on `main`; the remaining differences are stale or regressive. No valid worktree-only implementation was missing from `main`.
