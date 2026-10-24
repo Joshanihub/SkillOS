@@ -488,3 +488,27 @@ Green locally: platform test suite (with seven explicit skips), lint, typecheck,
 Not green in production: CAS storage is unconfigured; authenticated MCP runtime probe is unavailable due to invalid configuration; no authenticated production MCP workflow call or wrong-owner denial was proven; /answers 307 behavior needs source/contract verification; Neon-specific hosted E2E tests remain unrun until the target is confirmed. This is not a production release sign-off.
 
 The next safe audit slice is to inspect /answers route/auth contracts and each skipped test’s setup/cleanup guard, then run only integration tests whose disposable target is positively identified. Production MCP/CAS settings require an authorized Vercel/provider configuration path and post-change verification; this checkout alone cannot change them.
+
+## Follow-up — opt-in integration closure and fresh public production probe (2026-10-24 12:19 UTC)
+
+**Status:** DRAFT — all seven opt-in integration scenarios exercised successfully; production is still degraded.
+
+### Opt-in integration results
+
+- Temporary-Neon-designated E2Es passed **3/3** in one serial run, with no migration command: agent response checkpoint/resume (15.7s), persisted quota-warning preference (7.2s), and conditional workflow graph persistence/routing (21.2s). Each test creates UUID-scoped fixtures and has cleanup in a finally block with deletion checks where implemented.
+- Durable governance integration passed **1/1** (38.2s) against a fresh loopback-only Postgres container with no persistent volume. The test applied the 32 Prisma migrations only inside that disposable container; its fixture cleanup assertions passed, then the container was stopped and removed.
+- Billing integration wrapper passed **2/2** against its dedicated loopback-only, no-volume Postgres container. Its Paystack refund idempotency/concurrency and Stripe invoice owner/idempotency checks passed; the wrapper restored environment variables and removed the container.
+- Redis distributed-state test file passed **9/9**, including real cross-connection lease exclusion/release, monotonic epoch CAS, and Pub/Sub, against a no-volume Redis container bound to loopback. The test cleared its UUID-scoped keys; the container was removed afterward. The local image was selected by its immutable image digest; the lockfile resolved ioredis 6.0.0.
+- One initial disposable-Redis readiness wrapper timed out before the test started. A diagnostic showed the container was running and returned PONG; I corrected the wrapper to use Docker's direct port mapping plus ping exit status, reran, and the real test passed. No product-code change was needed.
+- Sanitized environment inspection confirmed the loaded DATABASE_URL is Neon and DATABASE_URL/DIRECT_URL resolve to the same host and database. Per the builder's prior direction and credential rotation, the three Neon tests were designated temporary-Neon runs. This session did not compare the provider project identity against Vercel configuration; no migration was issued and test fixtures were cleaned.
+
+### Route and production recheck
+
+- Source confirms /answers is authenticated: its server page redirects sessions without a user id to /login?from=/answers. The public 307 is expected, not a page failure. Its API separately checks authentication and per-user rate limits.
+- Read-only production probe at 2026-10-24T12:18:41.379Z: /api/health returned HTTP 207 and status=degraded with degradedServices=[cas-storage]; /api/mcp returned HTTP 200, stateless Streamable HTTP, protocol 2025-03-26, 49 tools; /api/skills returned HTTP 200 with 52 visible skills.
+- The latest public health response exposes CAS as degraded. The last authenticated admin response recorded earlier at 10:29:38Z additionally reported MCP runtime unavailable with invalid_configuration; I could not refresh that authenticated probe. Public MCP discovery does not verify authenticated tool calls or workflow tenant isolation.
+- There is no Vercel CLI, project link, or Vercel deployment/configuration tool in this checkout/session. No provider configuration, code deployment, production database, or public data was changed. CAS remains unconfigured; the authenticated MCP configuration remains unresolved.
+
+### Combined test status
+
+The default platform suite remains recorded as 895 passed, 0 failed, 7 opt-in skipped, while each of those seven opt-in cases has now passed in the targeted safe environment described above. CLI and runtime suites/builds and platform lint/typecheck/build remain green from the prior checkpoint. This combined evidence is not a production readiness sign-off; provider-backed production health and owner-authenticated MCP remain open.
