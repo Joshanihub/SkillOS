@@ -43,6 +43,10 @@ This report consolidates the work and decisions recorded in this session and sup
 
 **Current production boundary:** the authenticated legacy `system_health` canary remains verified read-only (HTTP 200, platform owner/Enterprise, 49 tools); production discovery still advertises the legacy `2025-03-26` protocol, and a direct modern `2026-07-28` request still returned HTTP 400. Public health remains HTTP 207 with CAS storage not configured as the only degraded service observed. This does not prove production activation, writes, quota mutations, wrong-tenant denial, modern deployment, or CAS durability.
 
+## Dashboard catalog truthfulness — 2026-10-24 23:02 UTC
+
+The authenticated dashboard previously substituted a remembered `54` skill count and `5` tiers whenever its live registry read returned an empty array. That could present a populated catalog during a registry failure. `src/lib/catalog-summary.ts` now derives the count and distinct tier count from the completed registry read and reports an explicit empty state when no definitions are available. Two regression tests cover the empty and populated cases. TypeScript, changed-file ESLint, the focused tests, and the local production build (116/116 routes) passed. No database or production setting changed.
+
 ## Prior verified checkpoint — 2026-10-24 09:48 UTC (superseded by the final follow-up below)
 
 **Main and worktrees:** At the start of this checkpoint, `main` was at `89be6d7`, two local commits ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. The two managed worktrees were archived with recoverable snapshots; `git worktree list` contains only the main checkout. Their current implementation and test files are already on `main`; the remaining differences are stale or regressive. No valid worktree-only implementation was missing from `main`.

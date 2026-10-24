@@ -30,6 +30,7 @@ import { WhatsNew } from "@/components/WhatsNew";
 import { DEFAULT_QUOTAS, type Plan } from "@/lib/entitlements";
 import { getAggregatedDashboardUsage } from "@/lib/aggregated-stats";
 import { getAllSkills } from "@/lib/skill-reader";
+import { summarizeSkillCatalog } from "@/lib/catalog-summary";
 
 export const metadata: Metadata = { title: "Dashboard — SkillOS Labs Inc" };
 
@@ -44,7 +45,7 @@ export default async function DashboardPage() {
     loadDashboardData(user.id, plan, orgId),
     getAllSkills().catch(() => []),
   ]);
-  const skillCount = allSkills.length || 54;
+  const catalogSummary = summarizeSkillCatalog(allSkills);
 
   // Detect first-time user: account has no activations and no API keys, or created within last 24 hours without activations
   const userRecord = await prisma.user.findUnique({
@@ -134,7 +135,7 @@ export default async function DashboardPage() {
         <section className={styles.activitySection} aria-labelledby="platform-apps-heading">
           <h2 id="platform-apps-heading">Platform Apps</h2>
           <div className={styles.appGrid}>
-            {getPlatformApps(skillCount).map(({ icon: Icon, href, title, description, status }) =>
+            {getPlatformApps(catalogSummary).map(({ icon: Icon, href, title, description, status }) =>
               status === "available" ? (
                 <Link
                   key={href}
@@ -189,11 +190,11 @@ export default async function DashboardPage() {
   );
 }
 
-function getPlatformApps(skillCount: number) {
+function getPlatformApps(catalogSummary: ReturnType<typeof summarizeSkillCatalog>) {
   return [
     { href: "/dashboard/api-keys", icon: Key, title: "API Keys", description: "Manage programmatic access.", status: "available" },
     { href: "/answers", icon: Sparkle, title: "Answer Studio (Research)", description: "Grounded research engine with web receipts and decision recording.", status: "available" },
-    { href: "/marketplace", icon: MagnifyingGlass, title: "Search Skills", description: `Search and filter ${skillCount} registry definitions across 5 tiers.`, status: "available" },
+    { href: "/marketplace", icon: MagnifyingGlass, title: "Search Skills", description: catalogSummary.description, status: "available" },
     { href: "/dashboard/workflows", icon: Robot, title: "Workflow Drafts", description: "Save automation designs before activation.", status: "available" },
     { href: "/connectors", icon: PuzzlePiece, title: "Connectors", description: "Review supported connection types.", status: "available" },
     { href: "/studio", icon: Microphone, title: "Skill Studio", description: "Record a skill for governance review.", status: "available" },

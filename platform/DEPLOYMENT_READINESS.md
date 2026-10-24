@@ -449,3 +449,13 @@ secret values were displayed or recorded.
   HTTP 400. Public health remains HTTP 207 with CAS storage not configured.
   Activation, writes, quota mutation, wrong-tenant denial, modern deployment,
   and CAS durability therefore remain release gates.
+
+### Dashboard catalog truthfulness — 2026-10-25
+
+- The dashboard no longer falls back to a remembered skill count or tier count
+  when the live registry read is empty. `src/lib/catalog-summary.ts` derives
+  both values from the returned records and reports an explicit empty state.
+- Regression tests cover empty and populated registry results. The focused
+  tests, TypeScript, changed-file ESLint, and the local production build
+  (116/116 routes) passed. No database, provider setting, or deployment
+  changed.
