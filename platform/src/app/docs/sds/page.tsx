@@ -15,13 +15,13 @@ const COMPONENTS = [
   { num: 4, name: "Capability Boundaries", desc: "Explicit in-scope and out-of-scope definitions with deterministic routing table to other specialist skills." },
   { num: 5, name: "Decision Engine", desc: "Multi-phase cognitive reasoning process: Ethics check → Classification → Assessment → Deterministic generation." },
   { num: 6, name: "Constraint Matrix", desc: "Non-negotiable operational boundaries across performance, security, data sovereignty, reversibility, and accessibility." },
-  { num: 7, name: "Failure Mode Library", desc: "Exactly 15 named production failure modes: trigger conditions, symptoms, and concrete recovery procedures." },
-  { num: 8, name: "Quality Gates", desc: "Verifiable pre-delivery verification checklist ensuring zero unresolved syntax, security, or domain hallucinations." },
-  { num: 9, name: "Output Templates", desc: "3+ deterministic, structured output modes with typed fields and reusable execution schemas." },
+  { num: 7, name: "Failure Mode Library", desc: "At least 15 named production failure modes: trigger conditions, symptoms, and concrete recovery procedures." },
+  { num: 8, name: "Quality Gates", desc: "A pre-delivery verification checklist for syntax, security, and domain-specific failure risks; semantic review remains a separate gate." },
+  { num: 9, name: "Output Templates", desc: "Structured output modes with typed fields and reusable execution schemas." },
   { num: 10, name: "Ethical Constraint Layer", desc: "Hard invariants: absolute refusals, anti-manipulation, transparency, and regulatory compliance anchors." },
   { num: 11, name: "Safety Layer", desc: "Reversibility classification (LOW/MEDIUM/HIGH/CRITICAL), blast radius containment, and data minimalism." },
   { num: 12, name: "Collaboration Contract", desc: "Typed I/O specification: upstream inputs (receives_from) and downstream outputs (outputs_to) with other skills." },
-  { num: 13, name: "Validation Record", desc: "3 empirical test scenarios (simple, ambiguous, edge-case) run against frontier LLMs with explicit verdicts." },
+  { num: 13, name: "Validation Record", desc: "At least 3 documented test scenarios (simple, ambiguous, edge-case) with explicit verdicts." },
 ];
 
 const TIERS = [
@@ -158,9 +158,9 @@ depends_on:                        # lower-tier skill slugs
                 "version follows semver (MAJOR.MINOR.PATCH)",
                 "tier is 0–4 and matches content complexity",
                 "All depends_on skills exist in registry at current tier – 1",
-                "Failure Mode Library contains exactly 15 named failure modes",
-                "Output Templates section contains exactly 4 named templates",
-                "Validation Record contains exactly 3 scenarios with valid verdicts",
+                "Failure Mode Library documents at least 15 named failure modes",
+                "Output Templates section contains structured reusable templates",
+                "Validation Record documents at least 3 scenarios with explicit verdicts",
                 "Ethics Layer declares at least one hard invariant",
               ].map((gate, i) => (
                 <div key={i} style={{ display: "flex", gap: "var(--space-3)", alignItems: "flex-start" }}>

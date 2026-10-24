@@ -51,6 +51,8 @@ The marketplace copy was also tightened to remove an unverified “world's first
 
 The documentation hub and MCP/getting-started pages no longer advertise a fixed eight-tool surface or an unverified “14+ AI tools” compatibility count. They now refer to the live MCP inventory and MCP-compatible clients. The MCP architecture text also distinguishes local protocol support from what a deployed environment has actually advertised.
 
+The SDS reference page now matches the generated validation rules: failure modes and validation scenarios are minimum documented counts, output templates are structural, and semantic/model review is not implied by static checks.
+
 ## Prior verified checkpoint — 2026-10-24 09:48 UTC (superseded by the final follow-up below)
 
 **Main and worktrees:** At the start of this checkpoint, `main` was at `89be6d7`, two local commits ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. The two managed worktrees were archived with recoverable snapshots; `git worktree list` contains only the main checkout. Their current implementation and test files are already on `main`; the remaining differences are stale or regressive. No valid worktree-only implementation was missing from `main`.

@@ -467,3 +467,6 @@ secret values were displayed or recorded.
   unverified “14+ AI tools” compatibility count. It points readers to the live
   tool inventory and MCP-compatible clients, and distinguishes local protocol
   support from deployed protocol evidence.
+- The SDS reference page now describes the generated minimum-count and
+  structural rules without claiming that static validation proves semantic
+  quality or model behavior.
