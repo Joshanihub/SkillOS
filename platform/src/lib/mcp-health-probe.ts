@@ -1,5 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { resolveMcpEndpoint } from "./mcp-endpoint";
 
 export const MCP_HEALTH_PROBE_TIMEOUT_MS = 3_000;
 export const MCP_HEALTH_MAX_COOKIE_BYTES = 8_192;
@@ -57,37 +58,13 @@ export interface McpRuntimeProbeInput {
   requestOrigin?: string;
   cookie?: string | null;
   fetcher?: typeof fetch;
+  useSameOriginDefault?: boolean;
 }
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 function isLoopback(url: URL): boolean {
   return LOOPBACK_HOSTS.has(url.hostname);
-}
-
-function resolveMcpEndpoint(mcpServerUrl: string | undefined, publicBaseUrl: string | undefined): URL | null {
-  if (!mcpServerUrl) return null;
-
-  try {
-    const endpoint = new URL(mcpServerUrl);
-    const isLocal = isLoopback(endpoint);
-    endpoint.pathname = endpoint.pathname.replace(/\/+$/, "");
-    if (
-      endpoint.pathname !== "/api/mcp" || endpoint.search || endpoint.hash || endpoint.username || endpoint.password ||
-      (endpoint.protocol !== "https:" && !(endpoint.protocol === "http:" && isLocal))
-    ) {
-      return null;
-    }
-
-    if (!isLocal) {
-      const canonicalOrigin = new URL(publicBaseUrl ?? "https://founderskillos.xyz").origin;
-      if (endpoint.origin !== canonicalOrigin) return null;
-    }
-
-    return endpoint;
-  } catch {
-    return null;
-  }
 }
 
 function mayForwardSessionCookie(endpoint: URL, requestOrigin: string | undefined): boolean {
@@ -210,9 +187,17 @@ function hasAuthenticatedSystemHealthResult(result: unknown): boolean {
  * MCP tool through the official client transport.
  */
 export async function probeMcpRuntimeDetailed(input: McpRuntimeProbeInput): Promise<McpRuntimeProbeResult> {
-  const endpoint = resolveMcpEndpoint(input.mcpServerUrl, input.publicBaseUrl);
-  if (!input.mcpServerUrl) return { status: "not_configured", failureReason: "configuration_missing" };
-  if (!endpoint) return { status: "unavailable", failureReason: "invalid_configuration" };
+  const endpointResolution = resolveMcpEndpoint({
+    configuredUrl: input.mcpServerUrl,
+    publicBaseUrl: input.publicBaseUrl,
+    useSameOriginDefault: input.useSameOriginDefault,
+  });
+  if (!endpointResolution.ok) {
+    return endpointResolution.reason === "configuration_missing"
+      ? { status: "not_configured", failureReason: "configuration_missing" }
+      : { status: "unavailable", failureReason: "invalid_configuration" };
+  }
+  const endpoint = endpointResolution.endpoint;
 
   const fetcher = input.fetcher ?? fetch;
   const reachabilityController = new AbortController();

@@ -92,6 +92,26 @@ test("MCP health probe executes an authenticated read-only tool through Streamab
   assert.ok(mock.observedCookies.every((cookie) => cookie === "session=opaque-session-value"));
 });
 
+test("production MCP health ignores a legacy SSE URL and verifies the same-origin route", async () => {
+  const mock = createMcpProtocolFetcher(AUTHENTICATED_REPORT);
+  const observedUrls: string[] = [];
+  const status = await probeMcpRuntime({
+    mcpServerUrl: "https://legacy-runtime.example/sse",
+    publicBaseUrl: "https://skillos.example",
+    requestOrigin: "https://skillos.example",
+    cookie: "session=opaque-session-value",
+    useSameOriginDefault: true,
+    fetcher: async (input, init) => {
+      observedUrls.push(input instanceof Request ? input.url : String(input));
+      return mock.fetcher(input, init);
+    },
+  });
+
+  assert.equal(status, "authenticated_tool_execution_verified");
+  assert.ok(observedUrls.length >= 3);
+  assert.ok(observedUrls.every((url) => url === MCP_URL));
+});
+
 test("MCP health probe permits same-port loopback host aliases in local development", async () => {
   const mock = createMcpProtocolFetcher(AUTHENTICATED_REPORT, { origin: "http://127.0.0.1:3000" });
   const status = await probeMcpRuntime({

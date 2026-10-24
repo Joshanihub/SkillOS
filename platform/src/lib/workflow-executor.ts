@@ -5,12 +5,13 @@
  * Executes persisted workflow graphs and preserves sequential semantics for legacy definitions.
  *
  * Architecture (stateless Vercel endpoint):
- *   workflow worker ──Streamable HTTP──► /api/mcp (MCP_SERVER_URL)
+ *   workflow worker ──Streamable HTTP──► same-origin /api/mcp in production
+ *   workflow worker ──Streamable HTTP──► configured MCP_SERVER_URL in development
  *
  * Fail-fast contract:
- *   - Missing MCP_SERVER_URL → WorkflowExecutionError at client construction
+ *   - Invalid endpoint configuration → WorkflowExecutionError at client construction
  *   - Missing OPENAI_API_KEY → WorkflowExecutionError at first LLM call
- *   - No mock paths, no silent fallbacks — if something is missing, it throws
+ *   - No mock execution paths — missing provider credentials or invalid origins fail closed
  *
  * Token tracking:
  *   - Every LLM call logs approximate token usage to stderr
@@ -28,6 +29,7 @@ import { callLLM } from "./llm";
 import { matchesGitHubSignature } from "./workflow-signature";
 import { knowledgeLayer } from "./knowledge";
 import { createWorkflowMcpToken, isWorkflowMcpSigningKeyConfigured, type WorkflowMcpAuthorizationContext } from "./workflow-mcp-auth";
+import { resolveMcpEndpoint } from "./mcp-endpoint";
 import { createWorkflowRunQuotaChecker } from "./workflow-run-quota";
 import { getWorkflowExecutionFingerprint, readWorkflowRunRevisionFingerprint } from "./workflow-approval";
 import { getDurableKillSwitchStatus } from "./agent-passport/durable-kill-switch-store";
@@ -51,14 +53,16 @@ export class WorkflowExecutionError extends Error {
   }
 }
 
+let loggedIgnoredProductionMcpUrl = false;
+
 // ─── Env Validation (fail fast at import time) ─────────────────────────────────
 // We log a warning here so it appears in startup logs, not buried in a workflow run.
 
-if (!process.env.MCP_SERVER_URL) {
+if (!process.env.MCP_SERVER_URL && process.env.NODE_ENV !== "production") {
   console.error(
     "[SkillOS Labs Inc Executor] WARNING: MCP_SERVER_URL is not set.\n" +
     "  Workflow execution will fail when triggered.\n" +
-    "  Set MCP_SERVER_URL to the absolute HTTPS MCP endpoint ending in /api/mcp.\n"
+    "  Set MCP_SERVER_URL to the absolute local MCP endpoint ending in /api/mcp.\n"
   );
 }
 if (!isWorkflowMcpSigningKeyConfigured()) {
@@ -92,46 +96,29 @@ function approxTokens(text: string): number {
 
 // ─── MCP Client Factory ─────────────────────────────────────────────────────────
 
-function getWorkflowMcpEndpoint(): URL {
-  const configuredUrl = process.env.MCP_SERVER_URL;
-  if (!configuredUrl) {
+export function getWorkflowMcpEndpoint(): URL {
+  const resolution = resolveMcpEndpoint({
+    configuredUrl: process.env.MCP_SERVER_URL,
+    publicBaseUrl: process.env.NEXT_PUBLIC_URL,
+    useSameOriginDefault: process.env.NODE_ENV === "production",
+  });
+
+  if (!resolution.ok) {
     throw new WorkflowExecutionError(
-      "MCP_SERVER_URL is not configured. " +
-      "Set it to the absolute HTTPS MCP endpoint ending in /api/mcp."
+      resolution.reason === "configuration_missing"
+        ? "MCP_SERVER_URL is not configured. Set it to the absolute local MCP endpoint ending in /api/mcp."
+        : "MCP endpoint configuration is invalid. Use a same-origin HTTPS endpoint ending in /api/mcp."
     );
   }
 
-  let endpoint: URL;
-  try {
-    endpoint = new URL(configuredUrl);
-  } catch {
-    throw new WorkflowExecutionError(
-      "MCP_SERVER_URL must be an absolute URL ending in /api/mcp."
+  if (resolution.ignoredConfiguredUrl && !loggedIgnoredProductionMcpUrl) {
+    console.warn(
+      "[SkillOS Labs Inc Executor] Production ignores the legacy MCP_SERVER_URL value and uses the same-origin /api/mcp endpoint."
     );
+    loggedIgnoredProductionMcpUrl = true;
   }
 
-  const isLocalHost = ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
-  if (endpoint.protocol !== "https:" && !(endpoint.protocol === "http:" && isLocalHost)) {
-    throw new WorkflowExecutionError("MCP_SERVER_URL must use HTTPS; plain HTTP is allowed only for localhost development.");
-  }
-
-  if (!isLocalHost) {
-    const applicationOrigin = new URL(process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz").origin;
-    if (endpoint.origin !== applicationOrigin) {
-      throw new WorkflowExecutionError("MCP_SERVER_URL must use the SkillOS application origin so workflow authorization tokens stay within the trusted service.");
-    }
-  }
-
-  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
-    throw new WorkflowExecutionError("MCP_SERVER_URL must not contain credentials, a query string, or a fragment.");
-  }
-
-  endpoint.pathname = endpoint.pathname.replace(/\/+$/, "");
-  if (endpoint.pathname !== "/api/mcp") {
-    throw new WorkflowExecutionError("MCP_SERVER_URL must point directly to the /api/mcp endpoint.");
-  }
-
-  return endpoint;
+  return resolution.endpoint;
 }
 
 export function buildWorkflowMcpClient(

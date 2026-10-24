@@ -3,23 +3,36 @@ import { after, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { NextRequest } from "next/server";
 import { prisma } from "./prisma";
-import { buildWorkflowMcpClient } from "./workflow-executor";
+import { buildWorkflowMcpClient, getWorkflowMcpEndpoint } from "./workflow-executor";
 import { verifyWorkflowMcpToken } from "./workflow-mcp-auth";
 import { GET, POST } from "../app/api/mcp/route";
 
 const originalEnvironment = {
+  nodeEnv: process.env.NODE_ENV,
   authSecret: process.env.AUTH_SECRET,
   publicUrl: process.env.NEXT_PUBLIC_URL,
   mcpServerUrl: process.env.MCP_SERVER_URL,
 };
 
 after(() => {
+  if (originalEnvironment.nodeEnv === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+  else Reflect.set(process.env, "NODE_ENV", originalEnvironment.nodeEnv);
   if (originalEnvironment.authSecret === undefined) delete process.env.AUTH_SECRET;
   else process.env.AUTH_SECRET = originalEnvironment.authSecret;
   if (originalEnvironment.publicUrl === undefined) delete process.env.NEXT_PUBLIC_URL;
   else process.env.NEXT_PUBLIC_URL = originalEnvironment.publicUrl;
   if (originalEnvironment.mcpServerUrl === undefined) delete process.env.MCP_SERVER_URL;
   else process.env.MCP_SERVER_URL = originalEnvironment.mcpServerUrl;
+});
+
+test("production workflow endpoint ignores stale or missing MCP_SERVER_URL", () => {
+  Reflect.set(process.env, "NODE_ENV", "production");
+  process.env.NEXT_PUBLIC_URL = "https://skillos.example";
+  process.env.MCP_SERVER_URL = "https://legacy-runtime.example/sse";
+  assert.equal(getWorkflowMcpEndpoint().href, "https://skillos.example/api/mcp");
+
+  delete process.env.MCP_SERVER_URL;
+  assert.equal(getWorkflowMcpEndpoint().href, "https://skillos.example/api/mcp");
 });
 
 test("workflow MCP client connects to the Streamable HTTP route with fresh owner-scoped tokens", async () => {

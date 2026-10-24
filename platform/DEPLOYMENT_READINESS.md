@@ -12,7 +12,9 @@ live. Features fail closed when their corresponding entries are absent.
 | Connector credentials | A 64-hex-character `CONNECTOR_ENCRYPTION_KEY` | Store then explicitly test one connector credential |
 | MCP client configuration | User signs in through supported MCP OAuth, or configures a user-scoped SkillOS Labs Inc API key in the client | Imported configuration contains no service secret and a real client completes an authenticated `list_skills` call |
 | MCP protocol compatibility | Current workflow client and `/api/mcp` use the `2025-03-26` handshake-based Streamable HTTP revision | The checked-in SDK handshake and `tools/list` test passes; the `2026-07-28` stateless protocol still needs a separate compatibility test before claiming support for modern-only clients |
-| Workflow safety gate | `WORKFLOW_EXECUTION_ENABLED=true`, `WORKER_SECRET`, `MCP_SERVER_URL=https://<deployment>/api/mcp`, Auth.js signing secret, `OPENAI_API_KEY`, and production Inngest event/signing keys | An approval-required workflow records `awaiting_approval`; a worker run is tested with the owning user's entitlement and a cross-tenant denial |
+| Workflow endpoint | Production derives same-origin `/api/mcp` from `NEXT_PUBLIC_URL`; non-production requires a same-origin `MCP_SERVER_URL` ending in `/api/mcp` | Authenticated health probe completes `system_health`; workflow client uses owner-scoped tokens only on that endpoint |
+| Workflow safety gate | `WORKFLOW_EXECUTION_ENABLED=true`, `WORKER_SECRET`, Auth.js signing secret, `OPENAI_API_KEY`, and production Inngest event/signing keys | An approval-required workflow records `awaiting_approval`; a worker run is tested with the owning user's entitlement and a cross-tenant denial |
+| Agent Passport CAS storage | CAS-specific Cloudflare R2 or S3 credentials (`CAS_R2_*` or `CAS_S3_*`) | Health reports `casStorage=reachable`; object write/read, digest verification, and missing-object behavior pass |
 | Private media storage | Cloudflare R2 bucket, bucket-scoped Object Read/Write token, and documented CORS | A small JPEG uploads and remains owner-bound |
 
 ## Services that may need credits or paid plans
@@ -133,19 +135,34 @@ skills, and protocol `2025-03-26`. `GET /api/skills` returned an empty array.
 These are anonymous discovery checks only; they do not verify activation,
 owner authorization, tenant isolation, or workflow execution.
 
+### Latest verification — 2026-10-24
+
+At `2026-10-24T14:07:33.408Z`, public `GET /api/health` returned HTTP 207:
+database, registry, and skill catalog were available; CAS storage was
+`not_configured`. Public `GET /api/mcp` at `14:12:56 GMT` returned HTTP 200,
+Streamable HTTP, 49 tools, and 54 packaged skill artifacts. Anonymous
+`GET /api/skills` returned 52 ordinary-access records; a lookup for
+`agentic_orchestrator` returned `403 FORBIDDEN`, consistent with an existing
+enterprise-only row. The canonical skill detail route returned HTTP 200.
+These public checks do not verify owner-authorized activation or cross-tenant
+isolation.
+
 ### Release blockers
 
-- Production skill rows have not been inspected directly. The empty public API
-  response does not prove that the database has no hidden or manually managed
-  rows. `sync:registry` performs creates and updates, can replace canonical
-  fields for matching skill names, preserves selected operational fields, and
-  does not delete rows. Inspect the target database before any production sync.
-- No authenticated production MCP call or negative cross-tenant authorization
-  check has been completed. `MCP_SERVER_URL` was not changed in this work. After
-  deploying the readiness branch, confirm it points to the same-origin
-  `/api/mcp`, then run the authenticated owner and cross-tenant checks before
-  claiming workflows are live. Changing this setting requires the builder's
-  explicit approval because workflow authorization tokens are sent to it.
+- The local registry sync has not been run against the remote database. Do not
+  infer missing skills from the anonymous count: plan filtering hides
+  enterprise-only rows. `sync:registry` can replace canonical fields on
+  matching rows, preserves selected operational fields, and does not delete
+  rows; inspect any intended catalog changes before running it remotely.
+- The owner API-key activation fix is in `main`. Production workflow endpoint
+  resolution derives the same-origin `/api/mcp` route and ignores legacy
+  runtime URLs; local workflow and health regression tests cover this. A fresh
+  authenticated production activation and negative cross-tenant check remain
+  unverified until the deployment is confirmed; never paste the API key into
+  chat.
+- Production health reported CAS storage as `not_configured` on 2026-10-24.
+  Configure the intended R2 or S3-compatible bucket in Vercel and verify the
+  health probe before claiming durable CAS storage is operational.
 - Production Inngest, OAuth/account linking, billing-provider transactions,
   founder entitlements, and third-party connectors still require their own
   authenticated or provider-backed checks. Local tests do not certify them.

@@ -179,6 +179,7 @@ export async function GET(request: NextRequest) {
                 publicBaseUrl: process.env.NEXT_PUBLIC_URL,
                 requestOrigin: request.nextUrl.origin,
                 cookie: request.headers.get("cookie"),
+                useSameOriginDefault: process.env.NODE_ENV === "production",
               }).catch(() => ({ status: "unavailable" as const, failureReason: "endpoint_unavailable" as const })),
               connectorFleetSummary().catch(() => null),
             ]);
