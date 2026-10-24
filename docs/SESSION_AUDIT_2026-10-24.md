@@ -726,3 +726,37 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - The authenticated production activation and wrong-owner denial still need replay after the current `main` commit is deployed, using a fresh user-owned credential entered only in the MCP client. Do not paste the key into chat.
 - CAS remains the sole public production health degradation at the latest read-only check. Configure and verify an R2/S3 write-read-digest round trip before calling production health green.
 - No Vercel environment values, production records, or deployments were changed. The current audit and deployment checklist document the exact values the builder must add through the provider dashboard; after that, rerun authenticated admin health, MCP activation, workflow ownership denial, and CAS object round-trip.
+
+## Follow-up — temporary Neon feedback migration and MCP CORS (2026-10-24 18:17 UTC)
+
+**Status:** The approved temporary-Neon migration and its write/read smoke are verified. The CORS source fix is committed and pushed, but the live deployment has not yet exposed its new headers. Production is still not fully green.
+
+### Temporary Neon migration and smoke
+
+- The builder explicitly approved `20261024145500_add_durable_assistant_feedback` for the temporary Neon target. Before the write, Prisma reported 34 migrations and exactly this one pending. `npx prisma migrate deploy --schema=prisma/schema.prisma` applied that migration successfully. An immediate status retry hit a transient `P1001`; the next status check reported **34 migrations found; database schema is up to date**.
+- A disposable `user_guide` feedback row was written through `recordAssistantFeedback`, read back by its unique source/key, and counted. Cleanup deleted that exact generated fixture and verified its count returned to zero. The smoke checked the configured Neon project and matching pooled/direct database paths before connecting; it did not read existing feedback or other user rows.
+- The repo-configured Neon project was treated as the builder-designated temporary target. Its project identifier was not independently compared against the quota-limited original database, so that distinction rests on the builder's designation and active repo configuration. No second database connection was made, and no catalog rows or release events were seeded.
+
+### Cross-origin MCP gap and code change
+
+- A production probe at 18:17 UTC observed `OPTIONS /api/mcp` from `https://chatgpt.com` returning **204 without `Access-Control-Allow-Origin`**. `GET /api/mcp` returned discovery status `ok`, Streamable HTTP transport, and 54 skills; this does not prove authenticated MCP tool execution. Public `/api/health` returned **degraded**, with `cas-storage` as the listed degraded service.
+- The route's Bearer-origin check previously admitted a remote POST at the authorization-screening layer but the route lacked an explicit CORS preflight handler and did not add CORS headers to POST responses. Browser-based clients therefore could not complete/read that cross-origin exchange.
+- Commit `cdb2383` adds a bounded POST/OPTIONS preflight, validates requested headers, reflects the requesting origin, adds `Vary: Origin`, and exposes CORS to external POSTs only when an explicit Bearer header is present. External origins receive no cookie credentials. Configured origins retain credentials, while the route continues to reject foreign session-only requests and validates every Bearer token before tool execution.
+- The deployed endpoint still returned the pre-fix `204` with no allow-origin header in the first check after pushing. Deployment completion is not established; do not report the remote browser MCP path as fixed until a fresh production preflight and authenticated tool call pass.
+
+### Source, branches, and verification
+
+- `cdb2383` (`fix(mcp): support authorized cross-origin clients`) is pushed to `origin/main`. The changes are on `main`, not a separate implementation branch.
+- The tips of `codex/local-health-containment`, `codex/readiness-hardening`, `codex/readiness-hardening-next`, `codex/readiness-release`, and `codex/workflow-mcp-streamable` are all ancestors of `main`; each has zero commits that are unique to that branch. There are no active Git worktrees. Both archived build-check worktree restore attempts reported missing snapshots, and their checkout paths do not exist; any uncommitted archived-only content is therefore unavailable for comparison.
+- MCP checks passed: 49 registered tool names matched inventory; **32/32 SDK checks** and **13/13 route tests** passed. `npx tsc --noEmit`, ESLint on the changed MCP route/tests, and `git diff --check` passed. `npm run build:local` passed and generated **116/116** pages using the loopback Docker database wrapper.
+- These are local source/build and temporary-Neon migration/write-read results. They are not evidence of a full production audit, authenticated production activation, wrong-tenant denial, CAS round-trip, or a green production health state.
+
+## Follow-up — production MCP CORS rollout probe (2026-10-24 18:19 UTC)
+
+**Status:** Live cross-origin preflight and invalid-token rejection are verified. A successful authenticated production MCP tool call and fully healthy production services are still unverified.
+
+- After the push had time to roll out, `OPTIONS /api/mcp` from `https://chatgpt.com` returned **204**, `Access-Control-Allow-Origin: https://chatgpt.com`, methods `POST, OPTIONS`, the bounded MCP header list, and `Vary: Origin`; it did not return `Access-Control-Allow-Credentials` for that remote origin.
+- A cross-origin `tools/call` using a deliberately invalid test Bearer token returned **401** with MCP error code `AUTH_REQUIRED` and the matching allow-origin header. This verifies the deployed path does not treat CORS as authentication and does not execute the tool for an invalid credential.
+- Public `GET /api/mcp` returned discovery `ok`, `stateless-streamable-http`, and 54 skills. Public `/api/health` remained **degraded** with `cas-storage` as the reported degraded service. These checks do not prove a successful authenticated activation, workflow ownership isolation, or CAS storage operation.
+- No production credential, configuration, or user data was changed. A live activation still requires a user-owned valid key in the MCP client; no key was copied into the terminal or chat.
+- The live header behavior now matches the pushed CORS fix. The Vercel deployment identifier and exact deployed commit were not available from this workspace, so the verified claim is the observed production behavior, not a provider-side deployment record.
