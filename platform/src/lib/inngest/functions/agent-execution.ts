@@ -8,8 +8,9 @@
 
 import { inngest } from "@/lib/inngest/client";
 import { executeAgentWorkflow } from "@/lib/agent-executor";
-import { getInterruptedAgentExecutionRecoveryStatus, isAgentExecutionClaimable } from "@/lib/agent-execution-lifecycle";
+import { getInterruptedAgentExecutionRecoveryStatus, isAgentExecutionClaimable, isAgentExecutionManualRetryBlocked } from "@/lib/agent-execution-lifecycle";
 import { prisma } from "@/lib/prisma";
+import { readAgentResponseCheckpoint } from "@/lib/agent-execution-checkpoint";
 
 export const agentExecutionJob = inngest.createFunction(
   {
@@ -24,14 +25,23 @@ export const agentExecutionJob = inngest.createFunction(
     // Check whether a prior control request or terminal state prevents a new run.
     const execution = await prisma.agentExecution.findUnique({
       where: { id: executionId },
-      select: { status: true, metadata: true },
+      select: { status: true, metadata: true, output: true },
     });
 
     if (!execution) {
       return { status: "not_found", skipped: true };
     }
 
-    const recoveryStatus = getInterruptedAgentExecutionRecoveryStatus(execution.status, attempt);
+    if (isAgentExecutionManualRetryBlocked(execution.metadata)) {
+      return { executionId, status: execution.status, skipped: true, manualReviewRequired: true };
+    }
+
+    const responseCheckpoint = readAgentResponseCheckpoint(execution.metadata, execution.output);
+    const recoveryStatus = getInterruptedAgentExecutionRecoveryStatus(
+      execution.status,
+      attempt,
+      responseCheckpoint.kind === "valid",
+    );
     if (recoveryStatus) {
       const metadata = execution.metadata && typeof execution.metadata === "object" && !Array.isArray(execution.metadata)
         ? execution.metadata as Record<string, unknown>
@@ -41,16 +51,19 @@ export const agentExecutionJob = inngest.createFunction(
         : recoveryStatus === "paused"
           ? { ...metadata, pauseAcknowledgedAt: new Date().toISOString() }
           : metadata;
+      const recoveryReason = recoveryStatus === "paused"
+        ? responseCheckpoint.kind === "valid"
+          ? "Worker restarted after a provider response was checkpointed. Resume will finalize it without another model call."
+          : "Pause acknowledged after worker restart. The previous provider call may have completed, but its response was not checkpointed; resume will invoke the provider again."
+        : recoveryStatus === "failed"
+          ? "Worker restarted before completion. Start a new run; the previous model call may already have completed."
+          : "Termination acknowledged after worker restart.";
       const recovered = await prisma.agentExecution.updateMany({
         where: { id: executionId, status: execution.status },
         data: {
           status: recoveryStatus,
           completedAt: recoveryStatus === "paused" ? null : new Date(),
-          pausedReason: recoveryStatus === "paused"
-            ? "Pause acknowledged after worker restart. The previous provider call may have completed, but its output was not checkpointed; resume reruns the original input."
-            : recoveryStatus === "failed"
-              ? "Worker restarted before completion. Start a new run; the previous model call may already have completed."
-              : "Termination acknowledged after worker restart.",
+          pausedReason: recoveryReason,
           metadata: recoveryMetadata as any,
         },
       });

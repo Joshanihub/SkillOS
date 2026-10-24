@@ -3,7 +3,7 @@
  *
  * Runtime engine for executing AI agents with skills from the registry.
  * Handles skill loading, one model invocation, pause/termination checks, and
- * error recovery. Execution output is stored when the provider call completes.
+ * error recovery. Provider output is stored before success or pause is acknowledged.
  *
  * This module is called by Inngest background jobs for long-running executions.
  */
@@ -13,6 +13,10 @@ import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
 import { AnthropicAdapter } from "@/lib/adapters/anthropic";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { AGENT_EXECUTION_CLAIMABLE_STATUSES } from "@/lib/agent-execution-lifecycle";
+import {
+  commitAgentExecutionResponse,
+  readAgentResponseCheckpoint,
+} from "@/lib/agent-execution-checkpoint";
 import { AGENT_EXECUTION_DATA_CLASSIFICATION, AgentExecutionPolicyError, validateAgentExecutionConfiguration } from "@/lib/agent-execution-policy";
 import { getDurableKillSwitchStatus } from "@/lib/agent-passport/durable-kill-switch-store";
 
@@ -58,6 +62,10 @@ function safeExecutionErrorMessage(errorCode: string): string {
       return "Emergency control status could not be verified, so execution was stopped.";
     case "AGENT_SEAT_NOT_FOUND":
       return "The assigned agent is no longer available. Refresh the agent configuration and retry.";
+    case "EXECUTION_CHECKPOINT_INVALID":
+      return "The saved provider response could not be verified. The run was not repeated to avoid an unexpected duplicate provider call.";
+    case "RESPONSE_CHECKPOINT_FAILED":
+      return "The provider response could not be saved. Check the execution state before retrying.";
     default:
       return "Agent execution failed. Review platform logs for the failure.";
   }
@@ -135,6 +143,37 @@ async function finalizeExecutionControlRequest(executionId: string, status: stri
   return status === "paused" || status === "terminated";
 }
 
+async function commitProviderResponse(params: {
+  executionId: string;
+  output: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
+  reusedCheckpoint?: boolean;
+}): Promise<"completed" | "paused_checkpointed" | "terminated" | "already_finalized"> {
+  return commitAgentExecutionResponse({
+    ...params,
+    store: {
+      read: async (executionId) => prisma.agentExecution.findUnique({
+        where: { id: executionId },
+        select: { status: true, metadata: true, output: true },
+      }),
+      transition: async (executionId, expectedStatus, update) => {
+        const { status, completedAt, pausedReason, output, metadata } = update;
+        const changed = await prisma.agentExecution.updateMany({
+          where: { id: executionId, status: expectedStatus },
+          data: {
+            status,
+            completedAt,
+            ...(pausedReason !== undefined ? { pausedReason } : {}),
+            ...(output !== undefined ? { output: output as any } : {}),
+            metadata: metadata as any,
+          },
+        });
+        return changed.count > 0;
+      },
+    },
+  });
+}
+
 /**
  * Main agent executor.
  * Loads a verified skill, invokes one hosted model call, and records its output.
@@ -143,6 +182,7 @@ export async function executeAgentWorkflow(
   params: ExecuteAgentWorkflowParams
 ): Promise<void> {
   const { executionId, agentSeatId, skillName, input, config } = params;
+  let providerResponseReceived = false;
 
   try {
     const claimed = await prisma.agentExecution.updateMany({
@@ -184,6 +224,45 @@ export async function executeAgentWorkflow(
         scope: killSwitchStatus.matchingOrder?.scope,
       });
       throw new AgentExecutionError(safeExecutionErrorMessage("KILL_SWITCH_ACTIVE"), "KILL_SWITCH_ACTIVE");
+    }
+
+    const savedExecution = await prisma.agentExecution.findUnique({
+      where: { id: executionId },
+      select: { metadata: true, output: true },
+    });
+    const savedResponse = readAgentResponseCheckpoint(savedExecution?.metadata, savedExecution?.output);
+    if (savedResponse.kind === "invalid") {
+      throw new AgentExecutionError(
+        safeExecutionErrorMessage("EXECUTION_CHECKPOINT_INVALID"),
+        "EXECUTION_CHECKPOINT_INVALID",
+      );
+    }
+    if (savedResponse.kind === "valid") {
+      const currentStatus = await checkExecutionStatus(executionId);
+      if (await finalizeExecutionControlRequest(executionId, currentStatus)) {
+        await addLog(executionId, "info", `Execution control request acknowledged before reusing its saved provider response (${currentStatus}).`);
+        return;
+      }
+
+      let result: "completed" | "paused_checkpointed" | "terminated" | "already_finalized";
+      try {
+        result = await commitProviderResponse({
+          executionId,
+          output: savedResponse.output,
+          reusedCheckpoint: true,
+        });
+      } catch {
+        throw new AgentExecutionError(
+          safeExecutionErrorMessage("RESPONSE_CHECKPOINT_FAILED"),
+          "RESPONSE_CHECKPOINT_FAILED",
+        );
+      }
+      if (result === "completed" || result === "already_finalized") {
+        await addLog(executionId, "info", "Saved provider response finalized without another model invocation.");
+      } else {
+        await addLog(executionId, "info", `Saved provider response retained while execution entered ${result}.`);
+      }
+      return;
     }
 
     // ── Step 1: Load skill from registry ────────────────────────────────────
@@ -258,9 +337,8 @@ export async function executeAgentWorkflow(
     }
 
     // ── Step 4: Execute model invocation with pause checks ─────────────────
-    let fullResponse = "";
     const startTime = Date.now();
-
+    let fullResponse: string;
     try {
       // This is one non-streaming provider request. Inngest cancellation does not
       // interrupt an active step, so pause/terminate are finalized at its boundary.
@@ -274,57 +352,12 @@ export async function executeAgentWorkflow(
         metadata: { classification: AGENT_EXECUTION_DATA_CLASSIFICATION },
       });
 
+      providerResponseReceived = true;
       fullResponse = response.content;
-
-      // Check if execution was paused or terminated during model call
-      const currentStatus = await checkExecutionStatus(executionId);
-      if (await finalizeExecutionControlRequest(executionId, currentStatus)) {
-        await addLog(executionId, "info", `Execution control request acknowledged after provider call (${currentStatus}).`);
-        return; // Exit without marking as failed
-      }
-
-      const duration = Date.now() - startTime;
-      await addLog(executionId, "info", "Model invocation completed", {
-        durationMs: duration,
-        responseLength: fullResponse.length,
-      });
-
-      // ── Step 5: Parse and store output ────────────────────────────────────
-      let structuredOutput: Record<string, unknown>;
-      try {
-        // Try to parse as JSON first
-        structuredOutput = JSON.parse(fullResponse);
-      } catch {
-        // If not JSON, wrap in object
-        structuredOutput = {
-          raw: fullResponse,
-          type: "text",
-        };
-      }
-
-      const completed = await prisma.agentExecution.updateMany({
-        where: { id: executionId, status: "running" },
-        data: {
-          output: structuredOutput as any,
-          status: "success",
-          completedAt: new Date(),
-          metadata: {
-            skillName,
-            modelName,
-            durationMs: duration,
-          } as any,
-        },
-      });
-      if (completed.count === 0) {
-        // Pause or termination won the race with completion. Keep that state.
-        return;
-      }
-
-      await addLog(executionId, "info", "Execution completed successfully");
     } catch (error) {
       const currentStatus = await checkExecutionStatus(executionId);
       if (await finalizeExecutionControlRequest(executionId, currentStatus)) {
-        await addLog(executionId, "info", `Execution control request acknowledged after provider call ended (${currentStatus}).`);
+        await addLog(executionId, "info", `Execution control request acknowledged after provider call failed (${currentStatus}).`);
         return;
       }
 
@@ -338,10 +371,96 @@ export async function executeAgentWorkflow(
         "MODEL_INVOCATION_FAILED"
       );
     }
+
+    const duration = Date.now() - startTime;
+    let structuredOutput: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(fullResponse);
+      structuredOutput = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed as Record<string, unknown>
+        : { value: parsed, type: "json" };
+    } catch {
+      structuredOutput = { raw: fullResponse, type: "text" };
+    }
+
+    let responseOutcome: "completed" | "paused_checkpointed" | "terminated" | "already_finalized";
+    try {
+      responseOutcome = await commitProviderResponse({
+        executionId,
+        output: structuredOutput,
+        metadata: { skillName, modelName, durationMs: duration },
+      });
+    } catch (error) {
+      try {
+        await addLog(executionId, "error", "Provider response could not be durably saved.", {
+          errorCode: "RESPONSE_CHECKPOINT_FAILED",
+          errorType: error instanceof Error ? error.constructor.name : "Unknown",
+        });
+      } catch {
+        // Preserve the checkpoint failure; logs must not hide the primary error.
+      }
+      throw new AgentExecutionError(
+        safeExecutionErrorMessage("RESPONSE_CHECKPOINT_FAILED"),
+        "RESPONSE_CHECKPOINT_FAILED",
+      );
+    }
+
+    if (responseOutcome === "paused_checkpointed") {
+      await addLog(executionId, "info", "Pause acknowledged; provider response checkpointed for resume.");
+    } else if (responseOutcome === "completed" || responseOutcome === "already_finalized") {
+      await addLog(executionId, "info", "Execution completed successfully");
+    } else {
+      await addLog(executionId, "info", "Termination acknowledged after the provider response was received.");
+    }
   } catch (error) {
     const errorCode =
       error instanceof AgentExecutionError ? error.code : "EXECUTION_FAILED";
     const safeErrorMessage = safeExecutionErrorMessage(errorCode);
+
+    if (errorCode === "RESPONSE_CHECKPOINT_FAILED" || errorCode === "EXECUTION_CHECKPOINT_INVALID") {
+      try {
+        const current = await prisma.agentExecution.findUnique({
+          where: { id: executionId },
+          select: { status: true, metadata: true },
+        });
+        if (current && ["running", "pausing", "failed", "paused"].includes(current.status)) {
+          const previousMetadata = current.metadata && typeof current.metadata === "object" && !Array.isArray(current.metadata)
+            ? current.metadata as Record<string, unknown>
+            : {};
+          const timestamp = new Date().toISOString();
+          const metadata = {
+            ...previousMetadata,
+            error: safeErrorMessage,
+            errorCode,
+            automaticRetryDisabled: true,
+          };
+          if (current.status === "pausing") {
+            await prisma.agentExecution.updateMany({
+              where: { id: executionId, status: "pausing" },
+              data: {
+                status: "paused",
+                completedAt: null,
+                pausedReason: "The provider response could not be verified or saved. Resume is blocked to avoid an unexpected duplicate provider call; start a new run after reviewing this execution.",
+                metadata: { ...metadata, pauseAcknowledgedAt: timestamp } as any,
+              },
+            });
+          } else if (current.status === "running") {
+            await prisma.agentExecution.updateMany({
+              where: { id: executionId, status: "running" },
+              data: { status: "failed", completedAt: new Date(), metadata: metadata as any },
+            });
+          } else {
+            await prisma.agentExecution.updateMany({
+              where: { id: executionId, status: current.status },
+              data: { metadata: metadata as any },
+            });
+          }
+        }
+      } catch {
+        // Leave the worker state recoverable if the database cannot record the safety marker.
+      }
+      throw error;
+    }
 
     await addLog(executionId, "error", "Execution failed.", {
       errorCode,
@@ -362,7 +481,7 @@ export async function executeAgentWorkflow(
 
     if (failed.count === 0) {
       const latestStatus = await checkExecutionStatus(executionId);
-      if (await finalizeExecutionControlRequest(executionId, latestStatus)) return;
+      if (!providerResponseReceived && await finalizeExecutionControlRequest(executionId, latestStatus)) return;
     }
 
     // Re-throw for Inngest retry logic

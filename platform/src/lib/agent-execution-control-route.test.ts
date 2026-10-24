@@ -229,6 +229,23 @@ test("coordinator rejection is recorded with the failed outcome", async () => {
   assert.equal(setup.auditUpdates[0].input.details.errorCode, "INVALID_EXECUTION_STATUS");
 });
 
+test("resume checkpoint errors are actionable conflicts and are audited as rejected", async () => {
+  const setup = createTestSetup({
+    initialStatus: "paused",
+    controlError: new AgentCoordinatorError(
+      "The provider response could not be verified. Review this run before starting another.",
+      "RESPONSE_CHECKPOINT_FAILED",
+    ),
+  });
+  const response = await setup.invoke(JSON.stringify({ action: "resume" }));
+  const payload = await response.json();
+
+  assert.equal(response.status, 409);
+  assert.equal(payload.code, "RESPONSE_CHECKPOINT_FAILED");
+  assert.equal(payload.actionOutcome, "rejected");
+  assert.equal(setup.auditUpdates[0].input.details.errorCode, "RESPONSE_CHECKPOINT_FAILED");
+});
+
 test("audit outcome write failure reports that the execution action was applied", async () => {
   const setup = createTestSetup({ failAuditUpdate: true });
   const response = await setup.invoke(JSON.stringify({ action: "terminate" }));

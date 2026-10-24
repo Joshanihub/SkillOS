@@ -11,7 +11,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
-import { AGENT_EXECUTION_ACTIVE_STATUSES, AGENT_EXECUTION_TERMINATABLE_STATUSES, isAgentPauseAcknowledged } from "@/lib/agent-execution-lifecycle";
+import { AGENT_EXECUTION_ACTIVE_STATUSES, AGENT_EXECUTION_TERMINATABLE_STATUSES, isAgentExecutionManualRetryBlocked, isAgentPauseAcknowledged } from "@/lib/agent-execution-lifecycle";
 import { Prisma } from "@prisma/client";
 import type { AgentSeat, AgentExecution } from "@prisma/client";
 import { consumeEntitlement, EntitlementQuotaUnavailableError, recordConsumedEntitlementSideEffects, type EntitlementResult, type Plan, type QuotaCheckContext } from "@/lib/entitlements";
@@ -21,6 +21,7 @@ import { resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-reg
 import { getSkill, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
 import { AgentExecutionPolicyError, canAccessAgentSeat, validateAgentExecutionConfiguration, validateAgentExecutionRequest } from "@/lib/agent-execution-policy";
 import { getDurableKillSwitchStatus } from "@/lib/agent-passport/durable-kill-switch-store";
+import { readAgentResponseCheckpoint } from "@/lib/agent-execution-checkpoint";
 
 export class AgentCoordinatorError extends Error {
   constructor(
@@ -603,10 +604,7 @@ export async function pauseExecution(
   return await prisma.agentExecution.findUniqueOrThrow({ where: { id: executionId } });
 }
 
-/**
- * Restart a paused execution from its original input.
- * No per-provider checkpoint exists, so completed model work may be repeated.
- */
+/** Resume a paused execution, reusing a durable provider response when one exists. */
 export async function resumeExecution(
   executionId: string,
   userId: string
@@ -637,6 +635,12 @@ export async function resumeExecution(
   const metadata = execution.metadata && typeof execution.metadata === "object" && !Array.isArray(execution.metadata)
     ? execution.metadata as Record<string, unknown>
     : {};
+  if (isAgentExecutionManualRetryBlocked(metadata)) {
+    throw new AgentCoordinatorError(
+      "This execution is blocked from automatic resume because its provider response could not be verified or saved. Review the execution and start a new run only if repeating the provider call is acceptable.",
+      "RESPONSE_CHECKPOINT_FAILED",
+    );
+  }
   if (!isAgentPauseAcknowledged(execution.status, metadata)) {
     throw new AgentCoordinatorError(
       "The worker has not confirmed that this execution is paused yet. Check status again before restarting it.",
@@ -645,6 +649,13 @@ export async function resumeExecution(
   }
   const resumeMetadata = { ...metadata };
   delete resumeMetadata.pauseAcknowledgedAt;
+  const savedResponse = readAgentResponseCheckpoint(execution.metadata, execution.output);
+  if (savedResponse.kind === "invalid") {
+    throw new AgentCoordinatorError(
+      "The saved provider response checkpoint is incomplete or unsupported. The execution was not restarted to avoid an unexpected duplicate provider call.",
+      "EXECUTION_CHECKPOINT_INVALID",
+    );
+  }
 
   const changed = await prisma.agentExecution.updateMany({
     where: { id: executionId, status: "paused" },
@@ -652,7 +663,7 @@ export async function resumeExecution(
       status: "pending",
       pausedReason: null,
       completedAt: null,
-      output: Prisma.DbNull,
+      ...(savedResponse.kind === "none" ? { output: Prisma.DbNull } : {}),
       metadata: {
         ...resumeMetadata,
         resumeRequestedAt: new Date().toISOString(),

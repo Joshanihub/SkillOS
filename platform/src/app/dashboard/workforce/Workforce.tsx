@@ -31,7 +31,9 @@ import {
   canResumeAgentExecution,
   canTerminateAgentExecution,
   isAgentExecutionPollable,
+  isAgentExecutionManualRetryBlocked,
 } from "@/lib/agent-execution-lifecycle";
+import { readAgentResponseCheckpoint } from "@/lib/agent-execution-checkpoint";
 
 export interface OrgMember {
   id: string;
@@ -87,6 +89,7 @@ interface WorkforceExecution {
   input: unknown;
   output: unknown;
   logs: unknown;
+  metadata: unknown;
   startedAt: string;
   completedAt: string | null;
 }
@@ -933,11 +936,23 @@ export function Workforce({
                                     Request pause
                                   </button>
                                 ) : null}
-                                {canResumeAgentExecution(execution.status) ? (
-                                  <button type="button" className="btn btn--secondary btn--sm" onClick={() => void handleExecutionControl(execution, "resume")} disabled={isPending}>
-                                    Restart from original input
-                                  </button>
-                                ) : null}
+                                {canResumeAgentExecution(execution.status) ? (() => {
+                                  const checkpoint = readAgentResponseCheckpoint(execution.metadata, execution.output);
+                                  const retryBlocked = isAgentExecutionManualRetryBlocked(execution.metadata) || checkpoint.kind === "invalid";
+                                  return (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="btn btn--secondary btn--sm"
+                                        onClick={() => void handleExecutionControl(execution, "resume")}
+                                        disabled={isPending || retryBlocked}
+                                      >
+                                        {checkpoint.kind === "valid" ? "Resume saved response" : "Restart from original input"}
+                                      </button>
+                                      {retryBlocked ? <span role="status">Resume is blocked because this execution has an unverified response checkpoint. Review it and start a new run.</span> : null}
+                                    </>
+                                  );
+                                })() : null}
                                 {canTerminateAgentExecution(execution.status) ? confirmTerminateExecutionId === execution.id ? (
                                   <>
                                     <span role="alert">{execution.status === "running" || execution.status === "pausing" ? "The current provider call may finish before termination." : "This execution cannot be resumed after termination."}</span>

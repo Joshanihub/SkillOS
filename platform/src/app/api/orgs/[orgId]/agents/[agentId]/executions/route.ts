@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { AgentCoordinatorError, listExecutions, startExecution } from "@/lib/agent-coordinator";
 import { AGENT_EXECUTION_MAX_INPUT_CHARACTERS } from "@/lib/agent-execution-policy";
+import { sanitizeAgentExecutionMetadata } from "@/lib/agent-execution-lifecycle";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -64,6 +65,7 @@ export async function GET(
       input: run.input,
       output: run.output,
       logs: run.logs,
+      metadata: sanitizeAgentExecutionMetadata(run.metadata),
       startedAt: run.startedAt.toISOString(),
       completedAt: run.completedAt?.toISOString() ?? null,
     })) }, { headers: { "Cache-Control": "private, no-store" } });

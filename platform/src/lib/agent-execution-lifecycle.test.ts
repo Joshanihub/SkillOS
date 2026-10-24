@@ -10,6 +10,7 @@ import {
   isAgentExecutionPollable,
   isInterruptedAgentExecutionRetry,
   isAgentPauseAcknowledged,
+  isAgentExecutionManualRetryBlocked,
   sanitizeAgentExecutionLogs,
   sanitizeAgentExecutionMetadata,
 } from "./agent-execution-lifecycle";
@@ -35,6 +36,8 @@ test("only an Inngest retry with an in-progress record is treated as an interrup
 
 test("interrupted control requests recover to the status the caller requested", () => {
   assert.equal(getInterruptedAgentExecutionRecoveryStatus("running", 1), "failed");
+  assert.equal(getInterruptedAgentExecutionRecoveryStatus("running", 1, true), "paused");
+  assert.equal(getInterruptedAgentExecutionRecoveryStatus("running", 2, true), "paused");
   assert.equal(getInterruptedAgentExecutionRecoveryStatus("pausing", 1), "paused");
   assert.equal(getInterruptedAgentExecutionRecoveryStatus("terminating", 1), "terminated");
   assert.equal(getInterruptedAgentExecutionRecoveryStatus("pausing", 0), null);
@@ -77,6 +80,14 @@ test("agent execution metadata excludes raw errors and stack traces", () => {
     errorCode: "MODEL_INVOCATION_FAILED",
     durationMs: 125,
   });
+});
+
+test("agent response persistence failures require an explicit new run instead of automatic replay", () => {
+  assert.equal(isAgentExecutionManualRetryBlocked({ automaticRetryDisabled: true }), true);
+  assert.equal(isAgentExecutionManualRetryBlocked({ automaticRetryDisabled: false }), false);
+  assert.equal(isAgentExecutionManualRetryBlocked({ automaticRetryDisabled: "true" }), false);
+  assert.equal(isAgentExecutionManualRetryBlocked(null), false);
+  assert.equal(isAgentExecutionManualRetryBlocked([]), false);
 });
 
 test("agent execution logs redact failure details and bound returned entries", () => {

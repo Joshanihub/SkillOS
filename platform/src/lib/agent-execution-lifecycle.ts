@@ -33,10 +33,12 @@ export function isInterruptedAgentExecutionRetry(status: string, attempt: number
 export function getInterruptedAgentExecutionRecoveryStatus(
   status: string,
   attempt: number,
+  hasDurableResponseCheckpoint = false,
 ): InterruptedAgentExecutionRecoveryStatus | null {
   if (!isInterruptedAgentExecutionRetry(status, attempt)) return null;
   if (status === "pausing") return "paused";
   if (status === "terminating") return "terminated";
+  if (hasDurableResponseCheckpoint) return "paused";
   return "failed";
 }
 
@@ -47,15 +49,31 @@ export function isAgentPauseAcknowledged(status: string, metadata: unknown): boo
   return typeof (metadata as Record<string, unknown>).pauseAcknowledgedAt === "string";
 }
 
+export function isAgentExecutionManualRetryBlocked(metadata: unknown): boolean {
+  return Boolean(metadata && typeof metadata === "object" && !Array.isArray(metadata) &&
+    (metadata as Record<string, unknown>).automaticRetryDisabled === true);
+}
+
 export function sanitizeAgentExecutionMetadata(metadata: unknown): Record<string, unknown> {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return {};
   const source = metadata as Record<string, unknown>;
   const sanitized: Record<string, unknown> = {};
 
-  for (const field of ["skillName", "modelName", "pauseRequestedAt", "pauseAcknowledgedAt", "resumeRequestedAt"] as const) {
+  for (const field of [
+    "skillName",
+    "modelName",
+    "pauseRequestedAt",
+    "pauseAcknowledgedAt",
+    "resumeRequestedAt",
+    "responseCheckpointedAt",
+    "providerResponseResumedAt",
+  ] as const) {
     const value = source[field];
     if (typeof value === "string") sanitized[field] = value.slice(0, 160);
   }
+
+  if (source.responseCheckpointVersion === 1) sanitized.responseCheckpointVersion = 1;
+  if (source.automaticRetryDisabled === true) sanitized.automaticRetryDisabled = true;
 
   const errorCode = source.errorCode;
   if (typeof errorCode === "string" && /^[A-Z0-9_]{1,64}$/.test(errorCode)) sanitized.errorCode = errorCode;

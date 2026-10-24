@@ -129,6 +129,8 @@ function statusForCoordinatorError(error: AgentCoordinatorError): number {
       return 403;
     case "INVALID_EXECUTION_STATUS":
     case "PAUSE_NOT_ACKNOWLEDGED":
+    case "RESPONSE_CHECKPOINT_FAILED":
+    case "EXECUTION_CHECKPOINT_INVALID":
     case "EXECUTION_ALREADY_RUNNING":
       return 409;
     case "JOB_DISPATCH_FAILED":
