@@ -1,7 +1,7 @@
 {
   "name": "skillos-cli",
   "version": "1.3.3",
-  "description": "Official CLI for SkillOS Labs Inc — install MCP connectors, serve runtime, list, inspect, and validate SDS skills",
+  "description": "Official SkillOS CLI — configure MCP clients, browse and inspect skills, validate SDS, and manage account connector credentials",
   "main": "dist/index.js",
   "bin": {
     "skillos": "dist/index.js",
@@ -31,7 +31,7 @@
   ],
   "scripts": {
     "build": "tsc",
-    "test": "npm run test:dcs && tsx --test src/mcp-client.test.ts src/commands/init.test.ts src/commands/inspect.test.ts src/commands/list.test.ts src/commands/validate.test.ts src/index.test.ts",
+    "test": "npm run test:dcs && tsx --test src/mcp-client.test.ts src/commands/connectors.test.ts src/commands/init.test.ts src/commands/inspect.test.ts src/commands/list.test.ts src/commands/validate.test.ts src/index.test.ts",
     "test:dcs": "tsx --test src/commands/validate-deployment.test.ts",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts"

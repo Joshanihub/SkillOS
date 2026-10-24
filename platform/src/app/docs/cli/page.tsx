@@ -16,6 +16,21 @@ export const metadata: Metadata = {
 
 const COMMANDS = [
   {
+    cmd: "skillos init",
+    usage: "skillos init",
+    desc: "Runs the interactive first-time setup wizard for supported AI clients and optional local tools.",
+    flags: [],
+    example: `$ skillos init
+  # Follow the prompts to configure this machine's AI client and optional local tools.`,
+  },
+  {
+    cmd: "skillos help",
+    usage: "skillos help [command]",
+    desc: "Prints the CLI command guide or examples for a named command. Use --help for Commander-generated option details.",
+    flags: [],
+    example: "$ skillos help connectors\n  # Prints the connector command examples supported by this CLI release.",
+  },
+  {
     cmd: "skillos install",
     usage: "skillos install [--client <name>] [--all] [--dry-run] [--force]",
     desc: "Auto-detects supported AI clients (Claude Desktop, Antigravity/Gemini CLI, Cursor, Windsurf, Zed, Continue, Cline, Warp, Amp, Goose) on the current machine and writes the MCP server config to each client's config file. Existing files receive timestamped backups; malformed or incompatible JSON is left unchanged.",
@@ -25,12 +40,9 @@ const COMMANDS = [
       { flag: "--dry-run", desc: "Preview target paths and entries without creating files, directories, or backups" },
       { flag: "--force", desc: "Replace an existing SkillOS or connector entry; otherwise it is preserved" },
     ],
-    example: `$ skillos install
-  Detected: Claude Desktop, Antigravity, Cursor
-  Writing MCP config…
-  ✓ Installed for Claude Desktop
-  ✓ Installed for Antigravity
-  ✓ Installed for Cursor`,
+    example: `$ skillos install --dry-run
+  # Lists only client config paths detected on this machine.
+  # A dry run does not create or modify files.`,
   },
   {
     cmd: "skillos list",
@@ -42,21 +54,17 @@ const COMMANDS = [
       { flag: "--json", desc: "Output as newline-delimited JSON for scripting" },
     ],
     example: `$ skillos list --tier 2
-  senior-rails-engineer    tier:2  Software Engineering
-  ui-design-critic         tier:2  Design
-  industry-intelligence    tier:2  Cross-vertical`,
+  # Prints the Tier 2 skills currently returned by the live registry.
+  # Results depend on the catalog and can change over time.`,
   },
   {
     cmd: "skillos inspect",
     usage: "skillos inspect <slug>",
     desc: "Fetches the full SDS manifest for a skill by slug. Displays tier, vertical, tools, prompt template, and all 13 SDS component statuses.",
     flags: [],
-    example: `$ skillos inspect senior-rails-engineer
-  Name:     Senior Rails Engineer
-  Tier:     2 (Technology)
-  Vertical: Software Engineering
-  Status:   stable
-  SDS:      13/13 components present`,
+    example: `$ skillos inspect <skill-slug>
+  # Prints the manifest and component status returned by the registry.
+  # Use a slug shown by skillos list; unavailable slugs return an error.`,
   },
   {
     cmd: "skillos validate",
@@ -71,52 +79,73 @@ const COMMANDS = [
   # Add --json to emit a machine-readable validation report.`,
   },
   {
+    cmd: "skillos validate-deployment",
+    usage: "skillos validate-deployment <path> [--json]",
+    desc: "Validates a local DCS v1 JSON or YAML document. Validation does not issue a certificate or prove that a deployment is safe or operating as declared.",
+    flags: [
+      { flag: "--json", desc: "Output a machine-readable validation report" },
+    ],
+    example: `$ skillos validate-deployment deployment.json
+  # Validates the supplied local document and reports errors and warnings.`,
+  },
+  {
+    cmd: "skillos activate",
+    usage: "skillos activate <skill-name> [--local] [--transport <mode>] [--api-key <key>] [--json] [--remote <url>]",
+    desc: "Fetches and prints a skill's SDS prompt through the configured MCP client. Local mode uses stdio; remote entitlement checks run only when PLATFORM_API_URL is configured.",
+    flags: [
+      { flag: "--local", desc: "Use the local stdio MCP runtime" },
+      { flag: "--transport <mode>", desc: "Select auto, stdio, SSE, or HTTP transport" },
+      { flag: "--api-key <key>", desc: "Use a bearer API key; SKILLOS_API_KEY is the environment alternative" },
+      { flag: "--json", desc: "Output the activation result as JSON" },
+      { flag: "--remote <url>", desc: "Override the registry or platform endpoint" },
+    ],
+    example: `$ skillos activate <skill-name>
+  # Retrieves the selected skill through MCP; availability and entitlement checks apply.`,
+  },
+  {
     cmd: "skillos serve",
     usage: "skillos serve [--port <n>] [--stdio]",
-    desc: "Starts the SkillOS MCP runtime locally. Defaults to stdio transport (used by Antigravity, Claude Desktop, Cursor, Windsurf, Zed, and 12+ clients). Use --port for HTTP/SSE transport.",
+    desc: "Starts the local MCP runtime using stdio by default. HTTP mode with --port requires the runtime source or built HTTP server from a SkillOS repository checkout; the published CLI package does not include that server.",
     flags: [
-      { flag: "--stdio", desc: "stdio transport (default — used by Claude, Cursor, Antigravity, & 12+ tools)" },
-      { flag: "--port <n>", desc: "HTTP/SSE transport on the specified port" },
+      { flag: "--stdio", desc: "Use stdio transport (the default)" },
+      { flag: "--port <n>", desc: "Run the checkout's HTTP/SSE runtime on this port; unavailable in the published CLI package" },
     ],
     example: `$ skillos serve
-  [SkillOS MCP] Connected via stdio
-  [SkillOS MCP] 8 tools registered`,
+  # Starts the local stdio runtime. Tool availability depends on its configuration.`,
   },
   {
     cmd: "skillos doctor",
     usage: "skillos doctor",
-    desc: "Runs a full diagnostic: verifies the MCP runtime is reachable, performs a JSON-RPC handshake, and lists all registered tools with their response times.",
+    desc: "Lists detected supported AI-client installations and checks the local stdio MCP handshake. It does not inspect the remote platform or report tool response times.",
     flags: [],
     example: `$ skillos doctor
-  ✓ Runtime reachable
-  ✓ JSON-RPC handshake ok (988ms)
-  ✓ 8 tools discovered
-    activate_skill, list_skills, query_memory …`,
+  # Reports detected client config paths and the local stdio handshake result.
+  # A failed handshake exits with a nonzero status.`,
   },
   {
     cmd: "skillos connectors",
     usage: "skillos connectors <list|connect|disconnect|test> [slug]",
-    desc: "Manage external tool connectors (GitHub, Notion, Jira, Slack, Linear, Google Drive). Uses OAuth 2.0 — no credentials stored locally.",
+    desc: "Reads the live connector catalog. `connect` prints the signed-in dashboard setup link; it does not launch OAuth or save credentials. `test` and `disconnect` call owner-scoped platform APIs using SKILLOS_API_KEY.",
     flags: [
-      { flag: "list", desc: "Show all connectors and their connection status" },
-      { flag: "connect <slug>", desc: "Open OAuth flow for the named connector" },
-      { flag: "disconnect <slug>", desc: "Revoke and remove the connector token" },
-      { flag: "test <slug>", desc: "Send a live test request to verify the connection" },
+      { flag: "list", desc: "Show current catalog entries; without an API key, account connection state is unknown" },
+      { flag: "connect <slug>", desc: "Print the dashboard setup URL; sign in there to save a credential" },
+      { flag: "disconnect <slug>", desc: "Revoke access; the encrypted credential record remains in account history" },
+      { flag: "test <slug>", desc: "Request a provider check or format-only validation; output states which ran" },
     ],
     example: `$ skillos connectors list
-  github      ● connected  (repo, issues)
-  notion      ○ not connected
+  # Prints entries from the current platform catalog.
+  # Account state is unknown unless SKILLOS_API_KEY is set.
 
-$ skillos connectors connect notion
-  Opening browser for OAuth …
-  ✓ Notion connected — scope: pages, databases`,
+$ skillos connectors connect <slug>
+  # Prints a dashboard URL. Complete credential setup in the signed-in web app.`,
   },
   {
     cmd: "skillos --version",
     usage: "skillos --version",
     desc: "Prints the installed CLI version.",
     flags: [],
-    example: `$ skillos --version\n1.2.0`,
+    example: `$ skillos --version
+  # Prints the version bundled in the installed CLI package.`,
   },
 ];
 

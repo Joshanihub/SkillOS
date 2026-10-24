@@ -133,7 +133,7 @@ program
 /* ── connectors ── */
 program
   .command("connectors [action] [slug]")
-  .description("Manage external tool connectors (GitHub, Notion, Jira, Slack, Linear, Google Drive)")
+  .description("Browse the live connector catalog, open dashboard setup, test, or revoke a saved connector credential")
   .action(async (action = "list", slug) => {
     await connectorsCommand(action, slug);
   });
