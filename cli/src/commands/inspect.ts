@@ -1,6 +1,7 @@
 import chalk from "chalk";
 import fs from "fs";
 import path from "path";
+import { parse as parseYaml } from "yaml";
 
 export interface InspectOptions {
   json?: boolean;
@@ -31,6 +32,78 @@ const TIER_NAMES: Record<number, string> = {
   3: "Pattern",
   4: "Orchestration",
 };
+
+type SkillMetadata = Record<string, unknown>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseSkillFrontmatter(content: string): SkillMetadata {
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!match) return {};
+
+  try {
+    const parsed: unknown = parseYaml(match[1]);
+    return isRecord(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Build the canonical platform endpoint without losing a base URL's origin. */
+export function remoteSkillManifestUrl(registryUrl: string, slug: string): string {
+  return new URL(`/api/skills/manifests/${encodeURIComponent(slug)}`, registryUrl).toString();
+}
+
+/**
+ * Normalize both the current prose/manifest response and older CLI response
+ * shapes. The prose frontmatter remains the source for fields omitted by an
+ * older or partial API response.
+ */
+export function normalizeRemoteSkillArtifact(
+  payload: unknown,
+): {
+  content: string;
+  metadata: SkillMetadata;
+  manifest?: SkillMetadata;
+  manifestGenerated?: boolean;
+} | null {
+  if (!isRecord(payload)) return null;
+
+  const prose = isRecord(payload.prose) ? payload.prose : {};
+  const content = [prose.content, payload.content, payload.body].find(
+    (candidate): candidate is string => typeof candidate === "string" && candidate.trim().length > 0,
+  );
+  if (!content) return null;
+
+  const nestedMetadata = isRecord(payload.metadata) ? payload.metadata : {};
+  const metadata: SkillMetadata = {
+    ...parseSkillFrontmatter(content),
+    ...nestedMetadata,
+  };
+
+  const skillName = typeof payload.skillName === "string" ? payload.skillName : undefined;
+  const title = typeof prose.title === "string" ? prose.title : undefined;
+  const version = typeof prose.version === "string" ? prose.version : undefined;
+  const tier = typeof prose.tier === "number" || typeof prose.tier === "string" ? prose.tier : undefined;
+  const domain = typeof prose.domain === "string" ? prose.domain : undefined;
+
+  if (skillName) metadata.skill_name = skillName;
+  if (title) metadata.display_name = title;
+  if (version) metadata.version = version;
+  if (tier !== undefined) metadata.tier = tier;
+  if (domain) metadata.domain = domain;
+
+  const manifest = isRecord(payload.manifest) ? payload.manifest : undefined;
+  const manifestGenerated = typeof payload.manifestGenerated === "boolean" ? payload.manifestGenerated : undefined;
+  return {
+    content,
+    metadata,
+    ...(manifest ? { manifest } : {}),
+    ...(manifestGenerated !== undefined ? { manifestGenerated } : {}),
+  };
+}
 
 function findLocalSkillFile(slug: string): string | null {
   const dirs = [
@@ -66,15 +139,11 @@ function findLocalSkillFile(slug: string): string | null {
         // Check frontmatter skill_name
         try {
           const content = fs.readFileSync(path.join(tierDir, f), "utf-8");
-          const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-          if (fmMatch) {
-            for (const line of fmMatch[1].split("\n")) {
-              if (line.startsWith("skill_name:")) {
-                const sn = line.slice("skill_name:".length).trim().replace(/^['"]|['"]$/g, "").toLowerCase();
-                if (sn === slug.toLowerCase() || sn.replace(/_/g, "-") === normalizedSlug) {
-                  return path.join(tierDir, f);
-                }
-              }
+          const skillName = parseSkillFrontmatter(content).skill_name;
+          if (typeof skillName === "string") {
+            const normalizedName = skillName.toLowerCase();
+            if (normalizedName === slug.toLowerCase() || normalizedName.replace(/_/g, "-") === normalizedSlug) {
+              return path.join(tierDir, f);
             }
           }
         } catch {
@@ -89,40 +158,44 @@ function findLocalSkillFile(slug: string): string | null {
 export async function inspectSkillCommand(slug: string, opts: InspectOptions): Promise<void> {
   const registryUrl = opts.remote || DEFAULT_REGISTRY_URL;
   let rawContent: string | null = null;
-  let metadata: Record<string, any> = {};
+  let metadata: SkillMetadata = {};
+  let manifest: SkillMetadata | undefined;
+  let manifestGenerated: boolean | undefined;
+  let source: "platform" | "local" = "platform";
+  let fallbackReason: string | undefined;
 
   // 1. Try remote API
   try {
-    const res = await fetch(`${registryUrl}/api/skills/${slug}`, {
+    const res = await fetch(remoteSkillManifestUrl(registryUrl, slug), {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(4000),
     });
     if (res.ok) {
-      const data = await res.json();
-      metadata = data.metadata || data;
-      rawContent = data.content || data.body || "";
+      const artifact = normalizeRemoteSkillArtifact(await res.json());
+      if (artifact) {
+        metadata = artifact.metadata;
+        manifest = artifact.manifest;
+        manifestGenerated = artifact.manifestGenerated;
+        rawContent = artifact.content;
+      } else {
+        fallbackReason = "The platform returned an unsupported or empty skill artifact.";
+      }
+    } else {
+      fallbackReason = `The platform returned HTTP ${res.status}.`;
     }
-  } catch {
-    // Silent network fallback
+  } catch (error) {
+    fallbackReason = error instanceof Error && error.name === "TimeoutError"
+      ? "The platform request timed out after 4 seconds."
+      : "The platform request failed; check the registry URL and network connection.";
   }
 
   // 2. Fallback to local filesystem
   if (!rawContent) {
+    source = "local";
     const filePath = findLocalSkillFile(slug);
     if (filePath) {
       rawContent = fs.readFileSync(filePath, "utf-8");
-      const fmMatch = rawContent.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-      if (fmMatch) {
-        for (const line of fmMatch[1].split("\n")) {
-          const colon = line.indexOf(":");
-          if (colon === -1) continue;
-          const k = line.slice(0, colon).trim();
-          const v = line.slice(colon + 1).trim().replace(/^['"]|['"]$/g, "");
-          if (k && !k.startsWith("#")) {
-            metadata[k] = v;
-          }
-        }
-      }
+      metadata = parseSkillFrontmatter(rawContent);
     }
   }
 
@@ -139,12 +212,13 @@ export async function inspectSkillCommand(slug: string, opts: InspectOptions): P
     }
   }
 
-  const tierNum = parseInt(metadata.tier ?? "0", 10);
-  const tierName = TIER_NAMES[tierNum] || "Unknown";
+  const parsedTier = Number.parseInt(String(metadata.tier ?? "0"), 10);
+  const tierNum = Number.isInteger(parsedTier) && parsedTier >= 0 && parsedTier <= 4 ? parsedTier : null;
+  const tierName = tierNum === null ? "Unknown" : TIER_NAMES[tierNum] || "Unknown";
 
   const result = {
     slug,
-    name: metadata.name || metadata.skill_name || slug,
+    name: metadata.display_name || metadata.displayName || metadata.name || metadata.skill_name || slug,
     tier: tierNum,
     tierName,
     vertical: metadata.vertical || metadata.domain || "General",
@@ -155,6 +229,9 @@ export async function inspectSkillCommand(slug: string, opts: InspectOptions): P
     componentsCount: detectedComponents.length,
     componentsTotal: 13,
     components: detectedComponents,
+    ...(manifest ? { manifest, manifestGenerated } : {}),
+    source,
+    ...(fallbackReason ? { fallbackReason } : {}),
   };
 
   if (opts.json) {
@@ -163,6 +240,9 @@ export async function inspectSkillCommand(slug: string, opts: InspectOptions): P
   }
 
   console.log(chalk.bold.cyan(`\nSkill Manifest: ${result.slug}\n`));
+  console.log(`  ${chalk.bold("Source:")}      ${source === "platform" ? "Platform API" : "Local registry"}`);
+  if (fallbackReason) console.log(chalk.yellow(`  Remote lookup: ${fallbackReason}`));
+  if (manifest) console.log(`  ${chalk.bold("Policy:")}      ${manifestGenerated ? "Generated from SDS metadata" : "Explicitly published manifest"}`);
   console.log(`  ${chalk.bold("Name:")}        ${result.name}`);
   console.log(`  ${chalk.bold("Slug:")}        ${chalk.cyan(result.slug)}`);
   console.log(`  ${chalk.bold("Tier:")}        ${result.tier} (${tierName})`);

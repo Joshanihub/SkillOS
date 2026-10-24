@@ -655,3 +655,28 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 
 - All code changes in this follow-up are local to `main`; no database, production environment, or deployment was changed. Production health remains at the prior read-only observation: degraded because CAS is not configured, with authenticated admin health previously reporting invalid MCP workflow endpoint configuration.
 - The checkout still has no Vercel CLI or linked project. Before production use, commit this slice, apply the approved database migration checkpoint in order, then correct the Vercel MCP endpoint and configure/verify CAS through authenticated project access.
+
+## Follow-up — MCP API-key activation regression and CLI inspection (2026-10-24 13:52 UTC)
+
+**Status:** DRAFT — source-level fixes and local verification passed; production remains partially degraded pending deployment and provider configuration.
+
+### Activation 403 diagnosis
+
+- Compared the reported `platform_owner` / Enterprise API-key case with the code at `origin/main` (`9d7bbb2`). That code treated every non-`full`/`read_only` API-key scope as a comma-separated skill-name allowlist. A conventional permission scope such as `read,write,admin` therefore denied `software_architect` with HTTP 403 even though the credential had read permission.
+- The local `main` commits `a5ede5c` and `24ffc5b` replace that parsing with separate permission-scope and legacy skill-allowlist handling. This matches the observed symptom and removes the source-level false denial.
+- Added an `/api/mcp` route regression using the exact `read,write,admin` scope shape and a platform-owner test identity. The full route loads the canonical `software_architect` artifact and reserves the test quota successfully. This proves local behavior with test delegates; it does not prove the deployed production route has the fix.
+
+### CLI inspection correction
+
+- `skillos inspect` requested the removed/unsupported `/api/skills/<slug>` path and expected a legacy `content` response. It silently fell back to local files, so users could see stale data without knowing its source.
+- It now requests `/api/skills/manifests/<slug>`, parses the current `prose.content` and metadata fields plus historical response shapes, reads YAML frontmatter, and reports whether the result came from the platform or local registry. It also returns the machine-readable manifest and its generated/explicit status. Fallback output includes the remote failure reason.
+- The live built CLI returned `software_architect` from `https://founderskillos.xyz`: source `platform`, title `Software Architect`, version `1.0.3`, 13 recognized components (metadata plus 12 body components), and the generated policy manifest. The direct platform manifest endpoint returned HTTP 200. One earlier CLI invocation fell back to the local copy; two later live invocations succeeded remotely. The initial fallback reason was not captured, so that first failure remains unexplained.
+
+### Verification and live state
+
+- `cli`: `npm test` passed (5 DCS tests plus 30 CLI tests); `npm run build` passed. Six focused inspection tests cover endpoint construction, current and historical response shapes, malformed payloads, remote output, and visible local fallback.
+- `platform`: `npm run test:mcp` passed (32 SDK checks and 6 MCP route tests), including OAuth identity scopes, the new standard API-key scope regression, Streamable HTTP, and workflow tenant/skill denials. ESLint on the changed route test and `npx tsc --noEmit` passed.
+- Read-only production recheck at 2026-10-24 13:50 UTC: `/api/health` returned HTTP 207 degraded with `cas-storage`; public `/api/mcp` returned HTTP 200 with Streamable HTTP discovery and 54 skills; `/api/skills` returned HTTP 200 with 52 entries. These public routes do not establish owner-authenticated activation.
+- Current local process environment has no `MCP_SERVER_URL` or R2/S3 CAS configuration variables. This says nothing about hidden Vercel environment values. The earlier authenticated health evidence still reports an invalid MCP workflow endpoint; public discovery does not contradict it.
+- No live API key was available for a fresh authenticated production activation request. The user's supplied 403 test is consistent with the exact source defect, but only a deployed fix plus a fresh tool call can close it.
+- No push, deployment, database migration, CAS write, or Vercel environment change occurred. Production CAS is still unconfigured according to live public health; user-authenticated MCP workflow status remains unresolved. Remaining provider setup requires Vercel project access and a configured durable S3-compatible CAS provider, followed by authenticated runtime and object round-trip checks.

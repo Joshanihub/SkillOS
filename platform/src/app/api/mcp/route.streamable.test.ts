@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createHash } from "node:crypto";
 import { SignJWT } from "jose";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -268,6 +269,100 @@ test("/api/mcp activates a skill for OAuth read scope when identity scopes are a
     else process.env.AUTH_SECRET = originalAuthSecret;
     if (originalPublicUrl === undefined) delete process.env.NEXT_PUBLIC_URL;
     else process.env.NEXT_PUBLIC_URL = originalPublicUrl;
+  }
+});
+
+test("/api/mcp activates a skill for a platform-owner API key with standard permission scopes", async () => {
+  const rawApiKey = "sk_test_mcp_activation_permission_scopes_20261024";
+  const apiKeyHash = createHash("sha256").update(rawApiKey).digest("hex");
+
+  type TestApiKeyDelegate = {
+    findUnique: (...args: unknown[]) => Promise<unknown>;
+    update: (...args: unknown[]) => Promise<unknown>;
+  };
+  type TestSkillDelegate = { findFirst: (...args: unknown[]) => Promise<unknown> };
+  type TestTransaction = {
+    $queryRaw: (...args: unknown[]) => Promise<unknown>;
+    rateLimitUsage: {
+      findMany: (...args: unknown[]) => Promise<Array<{ id: string; count: number; skillBreakdown: string }>>;
+      create: (...args: unknown[]) => Promise<unknown>;
+    };
+  };
+
+  const apiKeyDelegate = prisma.apiKey as unknown as TestApiKeyDelegate;
+  const skillDelegate = prisma.skill as unknown as TestSkillDelegate;
+  const rawPrisma = prisma as unknown as { $transaction: (...args: unknown[]) => Promise<unknown> };
+  const originalApiKeyLookup = apiKeyDelegate.findUnique;
+  const originalApiKeyUpdate = apiKeyDelegate.update;
+  const originalSkillLookup = skillDelegate.findFirst;
+  const originalTransaction = rawPrisma.$transaction;
+  let activationQuotaReserved = false;
+
+  apiKeyDelegate.findUnique = async (...args: unknown[]) => {
+    const query = args[0] as { where?: { keyHash?: string } };
+    assert.equal(query.where?.keyHash, apiKeyHash);
+    return {
+      id: "mcp-activation-test-key",
+      keyHash: apiKeyHash,
+      userId: "activation-owner",
+      scope: "read,write,admin",
+      revokedAt: null,
+      expiresAt: null,
+      user: {
+        id: "activation-owner",
+        role: "user",
+        accountStatus: "active",
+        platformOwnership: { id: "owner-capability" },
+        founderSubscriptionSelection: null,
+        subscription: null,
+        accessOverrides: [],
+        orgMemberships: [],
+      },
+    };
+  };
+  apiKeyDelegate.update = async () => ({});
+  skillDelegate.findFirst = async () => null;
+  rawPrisma.$transaction = async (...args: unknown[]) => {
+    const operation = args[0];
+    assert.equal(typeof operation, "function");
+    const transaction: TestTransaction = {
+      $queryRaw: async () => null,
+      rateLimitUsage: {
+        findMany: async () => [],
+        create: async () => {
+          activationQuotaReserved = true;
+          return {};
+        },
+      },
+    };
+    return (operation as (tx: TestTransaction) => Promise<unknown>)(transaction);
+  };
+
+  try {
+    const response = await POST(new NextRequest("https://skillos.example/api/mcp", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${rawApiKey}`,
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2025-03-26",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "api-key-permission-scope-activation",
+        method: "tools/call",
+        params: { name: "activate_skill", arguments: { skill_name: "software_architect" } },
+      }),
+    }));
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.notEqual(body.result?.isError, true);
+    assert.match(body.result?.content?.[0]?.text ?? "", /Skill Activated:.*Software Architect/i);
+    assert.equal(activationQuotaReserved, true);
+  } finally {
+    apiKeyDelegate.findUnique = originalApiKeyLookup;
+    apiKeyDelegate.update = originalApiKeyUpdate;
+    skillDelegate.findFirst = originalSkillLookup;
+    rawPrisma.$transaction = originalTransaction;
   }
 });
 
