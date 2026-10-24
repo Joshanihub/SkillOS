@@ -689,3 +689,12 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - The eight skips are opt-in hosted-database/provider scenarios, not passing results. Several have separate targeted evidence earlier in this audit; this full-suite run itself touched only the loopback Docker database and did not mutate Neon.
 - Reconfirmed `cli` after exposing the machine-readable manifest and making fallback visible: `npm test` passed (**5 DCS + 30 CLI**), `npm run build` passed, and the live CLI returned the platform manifest with `manifestGenerated=true`. An earlier live invocation fell back once; the following two returned platform data, so intermittent remote fallback remains observable but its initial cause is unknown.
 - These results improve local confidence only. Production MCP activation still needs a fresh authenticated call after deployment; CAS and workflow endpoint configuration still need provider-side correction and health verification.
+
+## Follow-up — transient public database health result (2026-10-24 14:02 UTC)
+
+**Status:** DRAFT — production public endpoints were rechecked; no configuration or data changed.
+
+- One public `/api/health` response at `2026-10-24T14:01:22.495Z` returned HTTP 207 with database unavailable. A later response at `2026-10-24T14:01:58.202Z` returned HTTP 207 with database connected and CAS `not_configured`. A post-cache-window request at `2026-10-24T14:02:44.002Z` was a Vercel cache miss and again returned HTTP 207 with database connected and CAS `not_configured`. The health handler caches public snapshots for 30 seconds, so three identical responses within one window were one cached observation, not three independent database probes.
+- At the later check, public `/api/mcp` returned HTTP 200 (`stateless-streamable-http`, 54 skills), `/api/skills` returned HTTP 200 (52 entries), and the `software_architect` manifest returned HTTP 200 with prose and a machine manifest. These are read/discovery paths and do not verify authenticated activation, writes, or continuous database availability.
+- Production health is therefore not fully green: CAS remains unconfigured, a transient database health failure occurred, and the authenticated MCP workflow status remains unverified after the local authorization fix. A fresh health probe after the cache window plus an authenticated production tool call is still required.
+- The workspace still has no connected Vercel account or local Vercel CLI/project link. No deployment or production setting was changed.
