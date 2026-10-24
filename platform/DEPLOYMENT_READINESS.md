@@ -482,3 +482,13 @@ secret values were displayed or recorded.
 - `/api/health` returned HTTP 207 because CAS remains degraded. No route in
   this sweep authenticated, activated a skill, changed quota, or tested tenant
   isolation.
+
+### Cross-project verification — 2026-10-25
+
+- On local `main` commit `c0ea1bc`, repository-wide ESLint and TypeScript
+  passed, the local production build generated **116/116** routes, registry
+  integrity matched **54** skills, the **65-file** mirror matched, SDS generated
+  artifacts were in sync, SDS spec lint passed with zero errors and warnings,
+  documentation propagation passed, and `git diff --check` passed.
+- The SDS checker changed generated timestamps only; those changes were
+  restored and were not committed.
