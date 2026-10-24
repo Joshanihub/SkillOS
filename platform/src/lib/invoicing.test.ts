@@ -25,6 +25,16 @@ test("invoice text uses stable UTC dates and does not claim an unrecorded paymen
   assert.doesNotMatch(text, /Payment Method: Paystack/);
 });
 
+test("invoice totals use the currency's actual minor-unit precision", () => {
+  const zeroDecimalCurrency = generateInvoiceText({ ...invoice, currency: "JPY", subtotal: 1200, tax: 0, total: 1200 });
+  const threeDecimalCurrency = generateInvoiceText({ ...invoice, currency: "KWD", subtotal: 1200, tax: 10, total: 1210 });
+
+  assert.match(zeroDecimalCurrency, /Subtotal: JPY 1200/);
+  assert.match(zeroDecimalCurrency, /TOTAL: JPY 1200/);
+  assert.match(threeDecimalCurrency, /Subtotal: KWD 1\.200/);
+  assert.match(threeDecimalCurrency, /TOTAL: KWD 1\.210/);
+});
+
 test("invoice text and PDF expose only provider-confirmed refund records", () => {
   const refundedInvoice = {
     ...invoice,
@@ -57,10 +67,29 @@ test("invoice PDF contains valid object offsets and escapes user-controlled text
   assert.match(contents, /\/Type \/Catalog/);
   assert.match(contents, /\/BaseFont \/Helvetica/);
 
-  const crossReferenceRows = contents.slice(crossReferenceOffset).split("\n").slice(3, 8);
-  for (let index = 0; index < crossReferenceRows.length; index += 1) {
-    const objectOffset = Number(crossReferenceRows[index].slice(0, 10));
+  const crossReferenceRows = contents.slice(crossReferenceOffset).split("\n");
+  const objectCount = Number(crossReferenceRows[1].split(" ")[1]);
+  for (let objectId = 1; objectId < objectCount; objectId += 1) {
+    const objectOffset = Number(crossReferenceRows[objectId + 2].slice(0, 10));
     assert.ok(Number.isInteger(objectOffset));
-    assert.ok(contents.startsWith(`${index + 1} 0 obj\n`, objectOffset));
+    assert.ok(contents.startsWith(`${objectId} 0 obj\n`, objectOffset));
   }
+});
+
+test("invoice PDF paginates when refunds exceed one page", () => {
+  const manyRefunds = Array.from({ length: 50 }, (_, index) => ({
+    refundReference: `REF-${index + 1}`,
+    amount: 100,
+    currency: "KES",
+    providerProcessedAt: null,
+  }));
+  const contents = generateInvoicePdf({ ...invoice, refunds: manyRefunds }).toString("ascii");
+  const pageTree = contents.match(/\/Type \/Pages \/Kids \[[^\]]+\] \/Count (\d+)/);
+  const pageObjects = contents.match(/\/Type \/Page (?=\/Parent)/g) ?? [];
+
+  assert.equal(pageTree?.[1], "2");
+  assert.equal(pageObjects.length, 2);
+  assert.match(contents, /REF-1: KES 1\.00/);
+  assert.match(contents, /REF-50: KES 1\.00/);
+  assert.match(contents, /%%EOF/);
 });

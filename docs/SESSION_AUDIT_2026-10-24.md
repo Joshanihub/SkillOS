@@ -727,7 +727,7 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - CAS remains the sole public production health degradation at the latest read-only check. Configure and verify an R2/S3 write-read-digest round trip before calling production health green.
 - No Vercel environment values, production records, or deployments were changed. The current audit and deployment checklist document the exact values the builder must add through the provider dashboard; after that, rerun authenticated admin health, MCP activation, workflow ownership denial, and CAS object round-trip.
 
-## Follow-up — temporary Neon feedback migration and MCP CORS (2026-10-24 18:17 UTC)
+## Follow-up — temporary Neon feedback migration and initial MCP CORS probe (2026-10-24 18:17 UTC; historical checkpoint)
 
 **Status:** The approved temporary-Neon migration and its write/read smoke are verified. The CORS source fix is committed and pushed, but the live deployment has not yet exposed its new headers. Production is still not fully green.
 
@@ -751,13 +751,38 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - MCP checks passed: 49 registered tool names matched inventory; **32/32 SDK checks** and **13/13 route tests** passed. `npx tsc --noEmit`, ESLint on the changed MCP route/tests, and `git diff --check` passed. `npm run build:local` passed and generated **116/116** pages using the loopback Docker database wrapper.
 - These are local source/build and temporary-Neon migration/write-read results. They are not evidence of a full production audit, authenticated production activation, wrong-tenant denial, CAS round-trip, or a green production health state.
 
-## Follow-up — production MCP CORS rollout probe (2026-10-24 18:19 UTC)
+## Follow-up — production MCP CORS rollout probe (2026-10-24 18:19 UTC; updated by later checks below)
 
-**Status:** Live cross-origin preflight and invalid-token rejection are verified. A successful authenticated production MCP tool call and fully healthy production services are still unverified.
+**Status at this checkpoint:** Live cross-origin preflight and invalid-token rejection were verified; authenticated tool execution was not yet tested. The later update below records one successful read-only tool call.
 
 - After the push had time to roll out, `OPTIONS /api/mcp` from `https://chatgpt.com` returned **204**, `Access-Control-Allow-Origin: https://chatgpt.com`, methods `POST, OPTIONS`, the bounded MCP header list, and `Vary: Origin`; it did not return `Access-Control-Allow-Credentials` for that remote origin.
 - A cross-origin `tools/call` using a deliberately invalid test Bearer token returned **401** with MCP error code `AUTH_REQUIRED` and the matching allow-origin header. This verifies the deployed path does not treat CORS as authentication and does not execute the tool for an invalid credential.
 - A short-lived `read_only` API key for a uniquely named synthetic user was inserted into the builder-designated temporary Neon project, then used from a cross-origin production request to call `get_skill_info(software_architect)`. The production endpoint returned HTTP **200**, a valid JSON-RPC result containing the canonical “Skill Information: Software Architect”, and `Access-Control-Allow-Origin: https://chatgpt.com`. The exact synthetic API key and user were deleted; a separate cleanup query found **zero** rows remaining with the test-only user prefix or key name. Existing users and credentials were not read or changed.
+- The initial post-delete count check raised a Prisma client error; a separate direct Neon query then confirmed both test-only user and API-key counts were zero. Do not interpret the first failed count request as an unverified cleanup.
 - Public `GET /api/mcp` returned discovery `ok`, `stateless-streamable-http`, and 54 skills. Public `/api/health` remained **degraded** with `cas-storage` as the reported degraded service. These checks do not prove a successful authenticated activation, workflow ownership isolation, or CAS storage operation.
 - No production credential or configuration was changed. The authenticated call proves one live read-only MCP tool path against the temporary database; it does not prove `activate_skill`, workflow execution, wrong-tenant denial, all registered tools, or long-running reliability. No user's valid key was copied into the terminal or chat.
-- The live header behavior now matches the pushed CORS fix. The Vercel deployment identifier and exact deployed commit were not available from this workspace, so the verified claim is the observed production behavior, not a provider-side deployment record.
+- The live header behavior matched the pushed CORS fix. The Vercel deployment identifier and exact deployed commit were not available from this workspace, so the verified claim is the observed production behavior, not a provider-side deployment record.
+
+## Follow-up — legacy marketplace links and billing edge audit (2026-10-24 19:45 UTC)
+
+**Status:** The marketplace legacy-link behavior is verified live. Two invoice-rendering defects are fixed and locally verified. Provider-managed pause/resume remains intentionally unavailable because Paystack's disable/enable operations do not represent a safe pause.
+
+### Production link check
+
+- `GET https://founderskillos.xyz/marketplace/agentic-orchestrator` returned **307** to `/skills/agentic-orchestrator`.
+- `GET https://founderskillos.xyz/marketplace/skills/agentic-orchestrator` returned **307** to `/skills/agentic-orchestrator`.
+- The canonical page `/skills/agentic_orchestrator` returned **200**; following the first legacy URL ended at `/skills/agentic-orchestrator` with **200**. This confirms the known skill-name legacy paths do not yield the reported 404. The public `/api/changelog` endpoint returned zero rows at this check, and `/api/sections/updates` requires authentication; therefore the exact authenticated update card's persisted `itemRef` was not inspected.
+- The public changelog API returned `200` with **zero entries**; `/api/changelog/latest` returned no entry, and the authenticated updates/user-content routes returned **401** without a session. The browser screenshot was from localhost, so it does not prove that those same update records exist in production. Production `/api/mcp` discovery at 19:42 UTC reported **49 tools** and **54 skills**; health was still degraded only for CAS storage.
+
+### Invoice implementation correction and fixes
+
+- Source inspection confirms invoice PDF generation was already implemented in `src/lib/invoicing.ts`, served by the owner-scoped `/api/billing/invoices/[invoiceId]?format=pdf` route, and linked from the invoice-history UI. Earlier audit wording that suggested PDF generation might be unavailable was an unverified lead and is incorrect; provider-issued invoice coverage remains separate from SkillOS-rendered invoice documents.
+- The existing renderer treated every currency's minor units as cents. It now uses the currency's `Intl.NumberFormat` fraction digits (with a deterministic two-digit fallback only for invalid historical currency codes), so zero-decimal and three-decimal currencies render correctly.
+- The existing one-page PDF renderer clipped invoices containing enough refund lines. It now paginates at a named page line limit and builds a page tree, per-page content objects, and cross-reference offsets for every page.
+- Focused invoice tests passed **5/5**, covering UTC date/text facts, currency precision (KES/JPY/KWD), processed refunds, escaped user content, valid cross-reference offsets, and two-page output for 50 refunds. ESLint, `npx tsc --noEmit`, and the local production build passed; the build generated **116/116** pages against loopback Docker Postgres. No invoice rows or provider billing state were modified.
+- The payment-method API's GET/POST are not called from the UI. The active subscription UI instead sends Stripe customers to Stripe's portal and Paystack customers to the existing Paystack management route. Paystack, not SkillOS, controls the available payment methods; the payment-method POST explicitly returns `requestedPaymentChannelApplied: false`. This is a redundant provider-handoff API, not evidence that a new card/bank/USSD method was added or stored. No payment-method data or provider state was read or changed.
+
+### Paystack pause/resume decision evidence
+
+- As of 2026-10-24, Paystack's official subscription API exposes `POST /subscription/disable` and `POST /subscription/enable`, each requiring a subscription code and email token. Its hosted management link supports subscription management, including updating a payment authorization and cancellation. These are provider lifecycle controls, not a neutral pause operation. [Paystack Subscription API](https://paystack.com/docs/api/subscription/) and [Paystack Subscriptions](https://paystack.com/docs/payments/subscriptions/).
+- SkillOS's current webhook handler treats `subscription.not_renew` as period-end cancellation and `subscription.disable` as immediate subscription teardown. The current `/api/billing/paystack/pause` and `/resume` routes return explicit 409 responses without changing local or provider state, and the UI does not present them as active controls. Keep these honest 409s until a user-approved product contract models stop-renewal, access through the paid-through date, the required email token, provider confirmation, webhook ordering, idempotency, and compensation. No billing-provider request was made in this audit.

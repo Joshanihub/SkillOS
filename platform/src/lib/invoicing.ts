@@ -39,9 +39,12 @@ const PDF_PAGE_WIDTH = 612;
 const PDF_PAGE_HEIGHT = 792;
 const PDF_LEFT_MARGIN = 48;
 const PDF_TOP_MARGIN = 744;
+const PDF_BOTTOM_MARGIN = 48;
 const PDF_LINE_LEADING = 16;
 const PDF_FONT_SIZE = 11;
 const PDF_LINE_MAX_CHARACTERS = 86;
+const DEFAULT_CURRENCY_FRACTION_DIGITS = 2;
+const PDF_LINES_PER_PAGE = Math.floor((PDF_TOP_MARGIN - PDF_BOTTOM_MARGIN) / PDF_LINE_LEADING) + 1;
 
 /**
  * Create an invoice record in the database.
@@ -121,7 +124,16 @@ function formatInvoiceDate(date: Date): string {
 
 function invoiceLines(invoice: InvoiceDocumentFields): string[] {
   const formatCurrency = (minorUnits: number, currency: string): string => {
-    return `${currency} ${(minorUnits / 100).toFixed(2)}`;
+    let fractionDigits = DEFAULT_CURRENCY_FRACTION_DIGITS;
+    try {
+      fractionDigits = new Intl.NumberFormat("en", { style: "currency", currency })
+        .resolvedOptions()
+        .maximumFractionDigits ?? DEFAULT_CURRENCY_FRACTION_DIGITS;
+    } catch {
+      // Preserve deterministic output for historical rows with invalid currency codes.
+    }
+    const minorUnitScale = 10 ** fractionDigits;
+    return `${currency} ${(minorUnits / minorUnitScale).toFixed(fractionDigits)}`;
   };
 
   const planTitle = `${invoice.plan.charAt(0).toUpperCase() + invoice.plan.slice(1)} Plan (${invoice.interval})`;
@@ -208,13 +220,23 @@ function wrapPdfText(value: string): string[] {
   return lines;
 }
 
-function buildPdfDocument(content: string): Buffer {
+function buildPdfDocument(pageContents: string[]): Buffer {
+  const fontObjectId = 3;
+  const firstPageObjectId = 4;
+  const pageObjectIds = pageContents.map((_, pageIndex) => firstPageObjectId + pageIndex * 2);
+  const pageReferences = pageObjectIds.map((objectId) => `${objectId} 0 R`).join(" ");
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_PAGE_WIDTH} ${PDF_PAGE_HEIGHT}] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>`,
+    `<< /Type /Pages /Kids [${pageReferences}] /Count ${pageContents.length} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    `<< /Length ${Buffer.byteLength(content, "ascii")} >>\nstream\n${content}endstream`,
+    ...pageContents.flatMap((content, pageIndex) => {
+      const pageObjectId = pageObjectIds[pageIndex];
+      const contentObjectId = pageObjectId + 1;
+      return [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_PAGE_WIDTH} ${PDF_PAGE_HEIGHT}] /Resources << /Font << /F1 ${fontObjectId} 0 R >> >> /Contents ${contentObjectId} 0 R >>`,
+        `<< /Length ${Buffer.byteLength(content, "ascii")} >>\nstream\n${content}endstream`,
+      ];
+    }),
   ];
 
   const chunks: Buffer[] = [Buffer.from("%PDF-1.4\n%SkillOS Invoice\n", "ascii")];
@@ -252,17 +274,21 @@ function buildPdfDocument(content: string): Buffer {
  */
 export function generateInvoicePdf(invoice: InvoiceDocumentFields): Buffer {
   const lines = invoiceLines(invoice).flatMap(wrapPdfText);
-  const commands = [
-    "BT",
-    `/F1 ${PDF_FONT_SIZE} Tf`,
-    `${PDF_LEFT_MARGIN} ${PDF_TOP_MARGIN} Td`,
-    `${PDF_LINE_LEADING} TL`,
-    ...lines.map((line) => `(${escapePdfText(line)}) Tj T*`),
-    "ET",
-    "",
-  ].join("\n");
+  const pageContents: string[] = [];
+  for (let start = 0; start < lines.length; start += PDF_LINES_PER_PAGE) {
+    const pageLines = lines.slice(start, start + PDF_LINES_PER_PAGE);
+    pageContents.push([
+      "BT",
+      `/F1 ${PDF_FONT_SIZE} Tf`,
+      `${PDF_LEFT_MARGIN} ${PDF_TOP_MARGIN} Td`,
+      `${PDF_LINE_LEADING} TL`,
+      ...pageLines.map((line) => `(${escapePdfText(line)}) Tj T*`),
+      "ET",
+      "",
+    ].join("\n"));
+  }
 
-  return buildPdfDocument(commands);
+  return buildPdfDocument(pageContents.length > 0 ? pageContents : ["BT\nET\n"]);
 }
 
 /**
