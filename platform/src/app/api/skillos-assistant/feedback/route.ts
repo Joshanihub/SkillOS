@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { writeFile, mkdir } from "fs/promises";
-import { join } from "path";
 import { auth } from "@/lib/auth";
+import { AssistantFeedbackStorageError, recordAssistantFeedback } from "@/lib/assistant-feedback";
+import { checkRateLimit, getRateLimitHeaders } from "@/lib/rate-limit";
+
+const AUTHENTICATED_FEEDBACK_RATE_LIMIT = { limit: 120, windowMs: 60 * 60 * 1000 };
 
 const feedbackSchema = z.object({
   sessionId: z.string().trim().min(1).max(128),
@@ -11,77 +14,83 @@ const feedbackSchema = z.object({
   comment: z.string().trim().max(1000).optional(),
 });
 
-export async function POST(req: NextRequest) {
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  let session: { user?: { id?: string | null } } | null;
   try {
-    // Auth guard - session required
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: "Authentication required" },
-        { status: 401 }
-      );
-    }
+    session = await auth();
+  } catch {
+    return NextResponse.json(
+      { error: "Sign-in could not be verified. Retry after refreshing the page.", code: "AUTH_UNAVAILABLE" },
+      { status: 503 },
+    );
+  }
 
-    const body = await req.json();
-    const parseResult = feedbackSchema.safeParse(body);
+  if (!session?.user?.id) {
+    return NextResponse.json(
+      { error: "Authentication required", code: "UNAUTHENTICATED" },
+      { status: 401 },
+    );
+  }
 
-    if (!parseResult.success) {
-      return NextResponse.json(
-        {
-          error: "Invalid feedback data",
-          details: parseResult.error.flatten().fieldErrors,
-        },
-        { status: 400 }
-      );
-    }
+  const rateLimit = checkRateLimit(`skillos-assistant-feedback:${session.user.id}`, AUTHENTICATED_FEEDBACK_RATE_LIMIT);
+  if (!rateLimit.success) {
+    return NextResponse.json(
+      { error: "Too many feedback submissions. Please try again later.", code: "RATE_LIMITED" },
+      { status: 429, headers: getRateLimitHeaders(rateLimit) },
+    );
+  }
 
-    const { sessionId, messageIndex, rating, comment } = parseResult.data;
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Request body must be valid JSON.", code: "INVALID_JSON" },
+      { status: 400 },
+    );
+  }
 
-    // Create feedback log entry
-    const feedbackEntry = {
-      timestamp: new Date().toISOString(),
+  const parsed = feedbackSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid feedback data", details: parsed.error.flatten().fieldErrors, code: "INVALID_FEEDBACK" },
+      { status: 400 },
+    );
+  }
+
+  const { sessionId, messageIndex, rating, comment } = parsed.data;
+  const feedbackKey = createHash("sha256")
+    .update(`${session.user.id}\0${sessionId}\0${messageIndex}`)
+    .digest("hex");
+
+  try {
+    await recordAssistantFeedback({
+      source: "skillos_assistant",
+      feedbackKey,
       userId: session.user.id,
-      sessionId,
-      messageIndex,
       rating,
-      comment: comment || null,
-      userAgent: req.headers.get("user-agent") || "unknown",
-    };
+      comment,
+    });
 
-    // Write to log file (since no AssistantFeedback model exists in schema)
-    const logDir = join(process.cwd(), "logs");
-    const logFile = join(logDir, "skillos-assistant-feedback.jsonl");
-
-    try {
-      await mkdir(logDir, { recursive: true });
-      await writeFile(
-        logFile,
-        JSON.stringify(feedbackEntry) + "\n",
-        { flag: "a" }
-      );
-    } catch (writeErr) {
-      console.warn(
-        "[API/skillos-assistant/feedback] Failed to write feedback log:",
-        writeErr instanceof Error ? writeErr.name : "unknown"
-      );
-      return NextResponse.json(
-        { error: "Feedback could not be saved. Please try again later.", code: "FEEDBACK_STORAGE_UNAVAILABLE" },
-        { status: 503 }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: "Feedback recorded",
+    return NextResponse.json({ success: true, message: "Feedback recorded" }, {
+      headers: getRateLimitHeaders(rateLimit),
     });
   } catch (error) {
-    console.warn(
-      "[API/skillos-assistant/feedback] Unexpected error:",
-      error instanceof Error ? error.message : "unknown"
-    );
+    if (error instanceof AssistantFeedbackStorageError) {
+      return NextResponse.json(
+        { error: "Feedback could not be saved. Please try again later.", code: "FEEDBACK_STORAGE_UNAVAILABLE" },
+        { status: 503 },
+      );
+    }
+
+    console.error("[API/skillos-assistant/feedback] request failed", {
+      component: "skillos-assistant-feedback",
+      check: "feedback-write",
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
     return NextResponse.json(
-      { error: "Unable to record feedback" },
-      { status: 500 }
+      { error: "Unable to record feedback", code: "FEEDBACK_WRITE_FAILED" },
+      { status: 500 },
     );
   }
 }

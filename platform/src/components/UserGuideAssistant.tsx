@@ -17,6 +17,7 @@ import {
   ArrowCounterClockwise,
   ArrowRight,
 } from "@phosphor-icons/react";
+import { submitUserGuideFeedback } from "@/lib/user-guide-feedback-client";
 import styles from "./UserGuideAssistant.module.css";
 
 export type AssistantStatus =
@@ -140,6 +141,10 @@ export function UserGuideAssistant({
   // Negative feedback follow-up state
   const [activeFeedbackMsgId, setActiveFeedbackMsgId] = useState<string | null>(null);
   const [feedbackComment, setFeedbackComment] = useState("");
+  const [feedbackSubmittingMsgId, setFeedbackSubmittingMsgId] = useState<string | null>(null);
+  const [feedbackErrorMsgId, setFeedbackErrorMsgId] = useState<string | null>(null);
+  const feedbackSubmittingMsgIdRef = useRef<string | null>(null);
+  const feedbackKeysByMessageRef = useRef(new Map<string, string>());
 
   // Human support escalation modal
   const [showSupportModal, setShowSupportModal] = useState(false);
@@ -440,18 +445,25 @@ export function UserGuideAssistant({
     rating: "helpful" | "unhelpful",
     reasonCategory?: "not_answered" | "confusing" | "not_useful" | "broken" | "needed_human" | "other"
   ) => {
+    if (feedbackSubmittingMsgIdRef.current !== null) return;
     const targetMsg = messages.find((m) => m.id === msgId);
+    let feedbackKey = feedbackKeysByMessageRef.current.get(msgId);
+    if (!feedbackKey) {
+      feedbackKey = globalThis.crypto?.randomUUID?.() ?? `feedback-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      feedbackKeysByMessageRef.current.set(msgId, feedbackKey);
+    }
+
+    feedbackSubmittingMsgIdRef.current = msgId;
+    setFeedbackSubmittingMsgId(msgId);
+    setFeedbackErrorMsgId(null);
     try {
-      await fetch("/api/user-guide/feedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          rating,
-          reasonCategory,
-          userComment: feedbackComment || undefined,
-          messageQuery: targetMsg?.content,
-          currentPath: pathname,
-        }),
+      await submitUserGuideFeedback({
+        feedbackKey,
+        rating,
+        reasonCategory,
+        userComment: feedbackComment || undefined,
+        messageQuery: targetMsg?.content,
+        currentPath: pathname,
       });
 
       setMessages((prev) =>
@@ -459,8 +471,17 @@ export function UserGuideAssistant({
       );
       setActiveFeedbackMsgId(null);
       setFeedbackComment("");
-    } catch {
-      // silent
+      feedbackKeysByMessageRef.current.delete(msgId);
+    } catch (error) {
+      console.warn("[UserGuideAssistant] Feedback save was not confirmed", {
+        check: "feedback-write",
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+      setFeedbackErrorMsgId(msgId);
+      setSrAnnouncement("Feedback was not saved. You can choose an option again to retry.");
+    } finally {
+      feedbackSubmittingMsgIdRef.current = null;
+      setFeedbackSubmittingMsgId(null);
     }
   };
 
@@ -550,7 +571,7 @@ export function UserGuideAssistant({
                 </span>
               </div>
               <div className={styles.headerSubtitle}>
-                Instant product guidance & task support
+                Instant product guidance & task support. Ratings, optional details, and a short answer excerpt are stored for 90 days; avoid sharing secrets.
               </div>
             </div>
 
@@ -703,6 +724,7 @@ export function UserGuideAssistant({
                         <button
                           type="button"
                           className={styles.feedbackButton}
+                          disabled={feedbackSubmittingMsgId !== null}
                           onClick={() => submitFeedback(m.id, "helpful")}
                           title="This was helpful"
                         >
@@ -711,7 +733,11 @@ export function UserGuideAssistant({
                         <button
                           type="button"
                           className={styles.feedbackButton}
-                          onClick={() => setActiveFeedbackMsgId(m.id)}
+                          disabled={feedbackSubmittingMsgId !== null}
+                          onClick={() => {
+                            setFeedbackErrorMsgId(null);
+                            setActiveFeedbackMsgId(m.id);
+                          }}
                           title="This wasn't helpful"
                         >
                           <ThumbsDown size={13} /> Not really
@@ -719,17 +745,40 @@ export function UserGuideAssistant({
                       </>
                     )}
                     {m.feedbackGiven && <span>• ✓ Feedback received</span>}
+                    {feedbackSubmittingMsgId === m.id && <span role="status">Saving feedback…</span>}
+                    {feedbackErrorMsgId === m.id && (
+                      <span className={styles.feedbackError} role="alert">
+                        Not saved. Choose an option again to retry.
+                      </span>
+                    )}
                   </div>
                 )}
 
                 {/* Negative feedback follow-up card */}
                 {activeFeedbackMsgId === m.id && (
-                  <div className={styles.feedbackCard}>
+                  <div className={styles.feedbackCard} aria-busy={feedbackSubmittingMsgId === m.id}>
                     <strong>What could we improve?</strong>
+                    <label className={styles.feedbackCommentLabel} htmlFor={`feedback-comment-${m.id}`}>
+                      Optional detail
+                    </label>
+                    <textarea
+                      id={`feedback-comment-${m.id}`}
+                      className={styles.feedbackComment}
+                      value={feedbackComment}
+                      onChange={(event) => setFeedbackComment(event.target.value.slice(0, 1000))}
+                      maxLength={1000}
+                      rows={3}
+                      disabled={feedbackSubmittingMsgId !== null}
+                      placeholder="Tell us what would have helped. Avoid passwords, API keys, or other secrets."
+                    />
+                    <p className={styles.feedbackPrivacyNote}>
+                      Your rating, optional detail, and a short answer excerpt are retained for 90 days to improve guidance.
+                    </p>
                     <div className={styles.feedbackChipRow}>
                       <button
                         type="button"
                         className={styles.feedbackChip}
+                        disabled={feedbackSubmittingMsgId !== null}
                         onClick={() => submitFeedback(m.id, "unhelpful", "not_answered")}
                       >
                         Didn't answer question
@@ -737,6 +786,7 @@ export function UserGuideAssistant({
                       <button
                         type="button"
                         className={styles.feedbackChip}
+                        disabled={feedbackSubmittingMsgId !== null}
                         onClick={() => submitFeedback(m.id, "unhelpful", "confusing")}
                       >
                         Confusing instructions
@@ -744,6 +794,7 @@ export function UserGuideAssistant({
                       <button
                         type="button"
                         className={styles.feedbackChip}
+                        disabled={feedbackSubmittingMsgId !== null}
                         onClick={() => submitFeedback(m.id, "unhelpful", "needed_human")}
                       >
                         Need human help
@@ -751,6 +802,7 @@ export function UserGuideAssistant({
                       <button
                         type="button"
                         className={styles.feedbackChip}
+                        disabled={feedbackSubmittingMsgId !== null}
                         onClick={() => submitFeedback(m.id, "unhelpful", "broken")}
                       >
                         Something broken

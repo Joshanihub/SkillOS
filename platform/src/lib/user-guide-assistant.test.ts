@@ -15,10 +15,6 @@ import {
   getSupportChannels,
   formatSupportHandoffMessage,
 } from "./support-channels";
-import {
-  recordAssistantFeedback,
-  getRecentAssistantFeedback,
-} from "./assistant-feedback";
 
 test("support channels: returns all 4 active channels including WhatsApp, Email, Instagram, Reddit", () => {
   const channels = getSupportChannels();
@@ -127,24 +123,6 @@ test("assistant tools: searchHelpTopics returns quick start and documentation to
   assert.ok(topics.length > 0);
   assert.ok(topics[0].url === "/start");
   assert.ok(Array.isArray(topics[0].steps));
-});
-
-test("assistant feedback: records and retrieves user feedback items", async () => {
-  const res = await recordAssistantFeedback({
-    rating: "unhelpful",
-    reasonCategory: "confusing",
-    userComment: "The explanation needed more simple steps",
-    currentPath: "/skills/fintech-specialist",
-  });
-
-  assert.equal(res.success, true);
-  assert.ok(res.id.startsWith("fbk_"));
-
-  const recent = getRecentAssistantFeedback(5);
-  const found = recent.find((f) => f.id === res.id);
-  assert.ok(found);
-  assert.equal(found?.rating, "unhelpful");
-  assert.equal(found?.reasonCategory, "confusing");
 });
 
 test("user-guide assistant: 'I'm stuck' query escalates directly to human support", async () => {

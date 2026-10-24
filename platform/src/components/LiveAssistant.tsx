@@ -38,6 +38,7 @@ export function LiveAssistant({
   const [streaming, setStreaming] = useState(false);
   const [status, setStatus] = useState<string>("");
   const [feedbackError, setFeedbackError] = useState<{ messageIndex: number; message: string } | null>(null);
+  const [feedbackSavingIndex, setFeedbackSavingIndex] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const sessionId = useRef<string>(`session_${Date.now()}_${Math.random().toString(36).slice(2)}`);
@@ -202,8 +203,10 @@ export function LiveAssistant({
   };
 
   const giveFeedback = async (messageIndex: number, rating: "positive" | "negative") => {
+    if (feedbackSavingIndex !== null) return;
     try {
       setFeedbackError(null);
+      setFeedbackSavingIndex(messageIndex);
       const response = await fetch("/api/skillos-assistant/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -215,6 +218,10 @@ export function LiveAssistant({
       });
       if (!response.ok) {
         throw new Error(`Feedback request failed with status ${response.status}`);
+      }
+      const payload: unknown = await response.json();
+      if (typeof payload !== "object" || payload === null || !("success" in payload) || payload.success !== true) {
+        throw new Error("Feedback API did not confirm persistence");
       }
 
       // Update message to show feedback was given
@@ -229,6 +236,8 @@ export function LiveAssistant({
         messageIndex,
         message: "Feedback could not be saved. Please try again later.",
       });
+    } finally {
+      setFeedbackSavingIndex(null);
     }
   };
 
@@ -318,6 +327,9 @@ export function LiveAssistant({
               
               {message.role === "assistant" && (
                 <div className={styles.messageFeedback}>
+                  <span className={styles.feedbackPrivacyNote}>
+                    Your rating is stored for 90 days to improve SkillOS.
+                  </span>
                   {message.feedbackGiven ? (
                     <span className={styles.feedbackGiven}>
                       Thanks for the feedback!
@@ -327,6 +339,7 @@ export function LiveAssistant({
                       <button
                         onClick={() => giveFeedback(idx, "positive")}
                         className={styles.feedbackBtn}
+                        disabled={feedbackSavingIndex !== null}
                         aria-label="This was helpful"
                         title="This was helpful"
                       >
@@ -335,6 +348,7 @@ export function LiveAssistant({
                       <button
                         onClick={() => giveFeedback(idx, "negative")}
                         className={styles.feedbackBtn}
+                        disabled={feedbackSavingIndex !== null}
                         aria-label="This wasn't helpful"
                         title="This wasn't helpful"
                       >
@@ -342,6 +356,7 @@ export function LiveAssistant({
                       </button>
                     </>
                   )}
+                  {feedbackSavingIndex === idx && <span role="status">Saving…</span>}
                   {feedbackError?.messageIndex === idx && <span role="alert">{feedbackError.message}</span>}
                 </div>
               )}

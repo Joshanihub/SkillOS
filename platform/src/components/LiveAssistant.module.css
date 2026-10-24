@@ -194,6 +194,12 @@
   align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.feedbackPrivacyNote {
+  color: var(--text-subtle);
+  font-size: 0.68rem;
 }
 
 .feedbackBtn {
@@ -214,6 +220,11 @@
 .feedbackBtn:hover {
   background: var(--background-subtle);
   color: var(--text-primary);
+}
+
+.feedbackBtn:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .feedbackGiven {

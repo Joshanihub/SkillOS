@@ -45,6 +45,20 @@ test("production derives the same-origin MCP endpoint and identifies stale confi
   }
 });
 
+test("production uses the canonical same-origin endpoint when NEXT_PUBLIC_URL is blank", () => {
+  const resolved = resolveMcpEndpoint({
+    configuredUrl: "",
+    publicBaseUrl: "   ",
+    useSameOriginDefault: true,
+  });
+
+  assert.equal(resolved.ok, true);
+  if (resolved.ok) {
+    assert.equal(resolved.endpoint.href, "https://founderskillos.xyz/api/mcp");
+    assert.equal(resolved.source, "same_origin_default");
+  }
+});
+
 test("production rejects an unsafe application origin instead of falling back", () => {
   assert.deepEqual(resolveMcpEndpoint({
     configuredUrl: "https://legacy-runtime.example/sse",

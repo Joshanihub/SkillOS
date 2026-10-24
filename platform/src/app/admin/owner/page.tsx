@@ -22,7 +22,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "@/lib/decision-accountability";
 import { getAllSkills } from "@/lib/skill-reader";
-import { getRecentAssistantFeedback } from "@/lib/assistant-feedback";
+import { getAssistantFeedbackSummary } from "@/lib/assistant-feedback";
 import { priceForInterval } from "@/lib/plan-pricing";
 import { ADMIN_NAV } from "../nav";
 import adminStyles from "../Admin.module.css";
@@ -143,10 +143,15 @@ export default async function OwnerCockpitPage() {
   // Alignment rate
   const alignmentRate = decisionComparisons > 0 ? Math.round((alignedDecisions / decisionComparisons) * 100) : null;
 
-  // Assistant UX feedback telemetry
-  const recentFeedback = getRecentAssistantFeedback(10);
-  const helpfulFeedbackCount = recentFeedback.filter((f) => f.rating === "helpful").length;
-  const unhelpfulFeedbackCount = recentFeedback.filter((f) => f.rating === "unhelpful").length;
+  // Persisted feedback is independent from the other owner-cockpit telemetry.
+  // A failed query must not be presented as a true zero-response state.
+  let feedbackSummary: Awaited<ReturnType<typeof getAssistantFeedbackSummary>> | null = null;
+  try {
+    feedbackSummary = await getAssistantFeedbackSummary();
+  } catch {
+    feedbackSummary = null;
+  }
+  const recentFeedback = feedbackSummary?.recent ?? [];
 
   // Server-side provider credential presence only; these are not live probes.
   const modelProviders = [
@@ -516,45 +521,53 @@ export default async function OwnerCockpitPage() {
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "var(--space-3)", marginBottom: "var(--space-4)" }}>
             <div style={{ padding: "var(--space-3)", borderRadius: "var(--radius-md)", background: "var(--surface-subtle)", textAlign: "center" }}>
-              <div style={{ fontSize: "var(--text-2xl)", fontWeight: 700, color: "var(--text-primary)" }}>{recentFeedback.length}</div>
-              <div style={{ fontSize: "11px", color: "var(--text-tertiary)" }}>Total Responses</div>
+              <div style={{ fontSize: "var(--text-2xl)", fontWeight: 700, color: "var(--text-primary)" }}>{feedbackSummary?.total ?? "—"}</div>
+              <div style={{ fontSize: "11px", color: "var(--text-tertiary)" }}>Responses (90 days)</div>
             </div>
             <div style={{ padding: "var(--space-3)", borderRadius: "var(--radius-md)", background: "rgba(16, 185, 129, 0.1)", textAlign: "center" }}>
-              <div style={{ fontSize: "var(--text-2xl)", fontWeight: 700, color: "#10b981" }}>{helpfulFeedbackCount}</div>
+              <div style={{ fontSize: "var(--text-2xl)", fontWeight: 700, color: "#10b981" }}>{feedbackSummary?.helpful ?? "—"}</div>
               <div style={{ fontSize: "11px", color: "var(--text-tertiary)" }}>Helpful (Thumbs Up)</div>
             </div>
             <div style={{ padding: "var(--space-3)", borderRadius: "var(--radius-md)", background: "rgba(239, 68, 68, 0.1)", textAlign: "center" }}>
-              <div style={{ fontSize: "var(--text-2xl)", fontWeight: 700, color: "#ef4444" }}>{unhelpfulFeedbackCount}</div>
+              <div style={{ fontSize: "var(--text-2xl)", fontWeight: 700, color: "#ef4444" }}>{feedbackSummary?.unhelpful ?? "—"}</div>
               <div style={{ fontSize: "11px", color: "var(--text-tertiary)" }}>Unhelpful / Needs Help</div>
             </div>
           </div>
 
-          {recentFeedback.length === 0 ? (
+          {feedbackSummary === null ? (
+            <div role="status" style={{ padding: "var(--space-4)", textAlign: "center", color: "var(--text-tertiary)", fontSize: "var(--text-sm)" }}>
+              Stored assistant feedback could not be loaded. The dashboard is not treating this as zero responses.
+            </div>
+          ) : recentFeedback.length === 0 ? (
             <div style={{ padding: "var(--space-4)", textAlign: "center", color: "var(--text-tertiary)", fontSize: "var(--text-sm)" }}>
-              No assistant user feedback received yet. Interactive ratings collected at the end of guidance sessions are tracked here to detect onboarding friction and missing documentation.
+              No assistant feedback has been received during the 90-day retention window.
             </div>
           ) : (
             <table className={styles.checklistTable}>
               <thead>
                 <tr>
+                  <th scope="col">Source</th>
                   <th scope="col">Rating</th>
                   <th scope="col">Reason Category</th>
                   <th scope="col">Page Context</th>
+                  <th scope="col">Comment</th>
                   <th scope="col">Timestamp</th>
                 </tr>
               </thead>
               <tbody>
                 {recentFeedback.slice(0, 5).map((f) => (
                   <tr key={f.id}>
+                    <td>{f.source === "skillos_assistant" ? "SkillOS Assistant" : "Guide"}</td>
                     <td>
-                      <span className={`${styles.statusTag} ${f.rating === "helpful" ? styles.statusComplete : styles.statusPending}`}>
+                      <span className={`${styles.statusTag} ${f.rating === "helpful" || f.rating === "positive" ? styles.statusComplete : styles.statusPending}`}>
                         {f.rating.toUpperCase()}
                       </span>
                     </td>
                     <td style={{ fontWeight: 500, fontSize: "12px" }}>{f.reasonCategory || "General interaction"}</td>
                     <td style={{ fontFamily: "var(--font-mono)", fontSize: "11px" }}>{f.currentPath || "/"}</td>
+                    <td style={{ maxWidth: "240px", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.userComment || "—"}</td>
                     <td style={{ fontSize: "11px", color: "var(--text-tertiary)" }}>
-                      {new Date(f.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      {new Date(f.timestamp).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
                     </td>
                   </tr>
                 ))}

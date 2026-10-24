@@ -44,6 +44,20 @@ test("/api/mcp completes a Streamable HTTP handshake and tools/list with the MCP
   }
 });
 
+test("/api/mcp discovery fails clearly for an unsafe configured public origin", async () => {
+  const originalPublicUrl = process.env.NEXT_PUBLIC_URL;
+  process.env.NEXT_PUBLIC_URL = "http://skillos.example";
+
+  try {
+    const response = await GET(new NextRequest("https://skillos.example/api/mcp"));
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /public application URL is invalid/i);
+  } finally {
+    if (originalPublicUrl === undefined) delete process.env.NEXT_PUBLIC_URL;
+    else process.env.NEXT_PUBLIC_URL = originalPublicUrl;
+  }
+});
+
 test("/api/mcp executes the read-only system_health tool with the authenticated caller over Streamable HTTP", async () => {
   const originalAuthSecret = process.env.AUTH_SECRET;
   const originalPublicUrl = process.env.NEXT_PUBLIC_URL;
@@ -272,7 +286,7 @@ test("/api/mcp activates a skill for OAuth read scope when identity scopes are a
   }
 });
 
-test("/api/mcp activates the codebase audit skill for a platform-owner API key with standard permission scopes", async () => {
+test("/api/mcp activates a skill for a platform-owner API key from a remote MCP origin", async () => {
   const rawApiKey = "sk_test_mcp_activation_permission_scopes_20261024";
   const apiKeyHash = createHash("sha256").update(rawApiKey).digest("hex");
 
@@ -343,6 +357,7 @@ test("/api/mcp activates the codebase audit skill for a platform-owner API key w
       method: "POST",
       headers: {
         Authorization: `Bearer ${rawApiKey}`,
+        Origin: "https://chatgpt.com",
         "Content-Type": "application/json",
         "MCP-Protocol-Version": "2025-03-26",
       },
@@ -364,6 +379,48 @@ test("/api/mcp activates the codebase audit skill for a platform-owner API key w
     skillDelegate.findFirst = originalSkillLookup;
     rawPrisma.$transaction = originalTransaction;
   }
+});
+
+test("/api/mcp rejects a remote Origin without an explicit Bearer credential", async () => {
+  const response = await POST(new NextRequest("https://skillos.example/api/mcp", {
+    method: "POST",
+    headers: {
+      Origin: "https://chatgpt.com",
+      "Content-Type": "application/json",
+      "MCP-Protocol-Version": "2025-03-26",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: "remote-origin-without-bearer",
+      method: "tools/call",
+      params: { name: "activate_skill", arguments: { skill_name: "codebase_audit_before_build" } },
+    }),
+  }));
+
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error.message, /Origin is not allowed/i);
+});
+
+test("/api/mcp does not downgrade an invalid remote Bearer credential into a session request", async () => {
+  const response = await POST(new NextRequest("https://skillos.example/api/mcp", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer invalid-remote-mcp-credential",
+      Origin: "https://chatgpt.com",
+      "Content-Type": "application/json",
+      "MCP-Protocol-Version": "2025-03-26",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: "invalid-remote-bearer",
+      method: "tools/call",
+      params: { name: "activate_skill", arguments: { skill_name: "codebase_audit_before_build" } },
+    }),
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 401);
+  assert.equal(body.result?.error?.code, "AUTH_REQUIRED");
 });
 
 test("workflow authorization rejects another tenant and skills outside the workflow", async () => {

@@ -48,6 +48,36 @@ describe("workflow-scoped MCP authorization", () => {
     assert.equal(isWorkflowMcpSkillAllowed(claims, "admin_publish"), false);
   });
 
+  test("treats a blank public URL as the canonical production issuer", async () => {
+    process.env.AUTH_SECRET = "workflow-mcp-test-secret-with-at-least-32-bytes";
+    process.env.NEXT_PUBLIC_URL = "   ";
+
+    const token = await createWorkflowMcpToken({
+      userId: "owner-blank-url",
+      workflowId: "workflow-blank-url",
+      runId: "run-blank-url",
+      allowedSkillNames: ["software_architect"],
+    });
+
+    const claims = await verifyWorkflowMcpToken(token);
+    assert.equal(claims?.userId, "owner-blank-url");
+  });
+
+  test("refuses to mint workflow tokens with an unsafe configured issuer", async () => {
+    process.env.AUTH_SECRET = "workflow-mcp-test-secret-with-at-least-32-bytes";
+    process.env.NEXT_PUBLIC_URL = "http://skillos.example";
+
+    await assert.rejects(
+      createWorkflowMcpToken({
+        userId: "owner-invalid-url",
+        workflowId: "workflow-invalid-url",
+        runId: "run-invalid-url",
+        allowedSkillNames: ["software_architect"],
+      }),
+      /valid secure application origin/i,
+    );
+  });
+
   test("rejects tampered tokens, wrong signing keys, and non-owner or inactive runs", async () => {
     const signingSecret = "workflow-mcp-test-secret-with-at-least-32-bytes";
     process.env.AUTH_SECRET = signingSecret;

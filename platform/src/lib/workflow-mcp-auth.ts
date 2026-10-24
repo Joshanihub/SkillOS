@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
+import { resolveMcpApplicationOrigin } from "./mcp-endpoint";
 
 export const WORKFLOW_MCP_TOKEN_TTL_SECONDS = 120;
 export const WORKFLOW_MCP_SCOPE = "mcp:workflow";
@@ -59,7 +60,9 @@ export function isWorkflowMcpSigningKeyConfigured(): boolean {
 }
 
 function getIssuer(): string {
-  return process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
+  const issuer = resolveMcpApplicationOrigin()?.origin;
+  if (!issuer) throw new Error("NEXT_PUBLIC_URL must be a valid secure application origin for workflow MCP authorization.");
+  return issuer;
 }
 
 function getAudience(): string {

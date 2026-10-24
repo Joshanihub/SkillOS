@@ -24,6 +24,7 @@ import { scheduledRssIngest } from "@/lib/inngest/functions/rss-ingest";
 import { founderKnowledgeMediaIngest } from "@/lib/inngest/functions/founder-knowledge-media";
 import { connectorHealthCheck } from "@/lib/inngest/functions/connector-health-check";
 import { knowledgeTtlCleanup } from "@/lib/inngest/functions/knowledge-ttl-cleanup";
+import { assistantFeedbackTtlCleanup } from "@/lib/inngest/functions/assistant-feedback-ttl-cleanup";
 import { apikeyExpiryCleanup } from "@/lib/inngest/functions/apikey-expiry-cleanup";
 import { agentExecutionJob } from "@/lib/inngest/functions/agent-execution";
 import { notificationDispatcher } from "@/lib/inngest/functions/notification-dispatcher";
@@ -39,6 +40,7 @@ export const { GET, POST, PUT } = serve({
     scheduledRssIngest,
     connectorHealthCheck,
     knowledgeTtlCleanup,
+    assistantFeedbackTtlCleanup,
     apikeyExpiryCleanup,
     agentExecutionJob,
     // BQ-02: Async transactional email bus — decouples email I/O from HTTP handlers

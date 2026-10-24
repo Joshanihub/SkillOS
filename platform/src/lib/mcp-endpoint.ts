@@ -23,9 +23,13 @@ function isLoopback(hostname: string): boolean {
   return LOOPBACK_HOSTS.has(hostname);
 }
 
-function resolveApplicationOrigin(publicBaseUrl: string | undefined): URL | null {
+export function resolveMcpApplicationOrigin(publicBaseUrl: string | undefined = process.env.NEXT_PUBLIC_URL): URL | null {
   try {
-    const applicationUrl = new URL(publicBaseUrl ?? MCP_DEFAULT_APPLICATION_URL);
+    // Treat an unset or blank deployment variable identically. Some hosts
+    // expose a configured-but-empty value, which must not turn the known
+    // same-origin production default into a false MCP outage.
+    const configuredBaseUrl = publicBaseUrl?.trim();
+    const applicationUrl = new URL(configuredBaseUrl || MCP_DEFAULT_APPLICATION_URL);
     const localApplication = isLoopback(applicationUrl.hostname);
     if (
       applicationUrl.username || applicationUrl.password || applicationUrl.search || applicationUrl.hash ||
@@ -66,7 +70,7 @@ function parseConfiguredEndpoint(configuredUrl: string, applicationOrigin: URL):
  * the application origin; development still requires an explicit local URL.
  */
 export function resolveMcpEndpoint(input: McpEndpointResolutionInput): McpEndpointResolution {
-  const applicationOrigin = resolveApplicationOrigin(input.publicBaseUrl);
+  const applicationOrigin = resolveMcpApplicationOrigin(input.publicBaseUrl);
   if (!applicationOrigin) return { ok: false, reason: "invalid_configuration" };
 
   if (input.useSameOriginDefault) {

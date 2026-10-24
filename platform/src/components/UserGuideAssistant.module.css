@@ -463,6 +463,12 @@
   color: var(--text-primary);
 }
 
+.feedbackButton:disabled,
+.feedbackChip:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
 .feedbackCard {
   background: var(--bg-elevated);
   border: 1px solid var(--border-default);
@@ -473,6 +479,46 @@
   flex-direction: column;
   gap: 0.5rem;
   font-size: 0.8rem;
+}
+
+.feedbackCommentLabel {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.feedbackComment {
+  display: block;
+  width: 100%;
+  min-height: 4.5rem;
+  resize: vertical;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+.feedbackComment:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.feedbackComment:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.feedbackPrivacyNote {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
+.feedbackError {
+  color: #b42318;
 }
 
 .feedbackChipRow {

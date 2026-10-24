@@ -93,6 +93,8 @@ model User {
   oauthRefreshTokens          OAuthRefreshToken[]
   oauthAccessTokenRevocations OAuthAccessTokenRevocation[]
 
+  assistantFeedback AssistantFeedback[] @relation("AssistantFeedbackUser")
+
   // Agent layer
   agentSeats        AgentSeat[]
   mcpServerListings McpServerListing[]
@@ -1925,6 +1927,31 @@ model SupportTicketResponse {
 
   @@index([ticketId])
   @@index([createdAt])
+}
+
+// ── Durable assistant product feedback ──────────────────────────────────────
+
+model AssistantFeedback {
+  id             String   @id @default(cuid())
+  source         String   @db.VarChar(32) // "user_guide" | "skillos_assistant"
+  feedbackKey    String   @db.VarChar(200)
+  userId         String?
+  rating         String   @db.VarChar(32) // "helpful" | "unhelpful" | "positive" | "negative"
+  reasonCategory String?  @db.VarChar(32)
+  userComment    String?  @db.VarChar(1000)
+  messageQuery   String?  @db.VarChar(500)
+  currentPath    String?  @db.VarChar(200)
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  user User? @relation("AssistantFeedbackUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  // Retried submissions update one row instead of duplicating feedback.
+  @@unique([source, feedbackKey], map: "assistant_feedback_source_key_unique")
+  @@index([createdAt])
+  @@index([expiresAt, id])
+  @@index([userId, createdAt])
+  @@map("assistant_feedback")
 }
 
 // ── User Workspace Settings ───────────────────────────────────────────────────

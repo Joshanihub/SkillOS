@@ -59,6 +59,7 @@ import { sanitizeAgentExecutionLogs, sanitizeAgentExecutionMetadata } from "@/li
 import { MCP_ADAPTERS, MCP_TOOL_DESCRIPTIONS, MCP_TOOL_NAMES } from "@/lib/mcp-conformance-inventory";
 import { formatMcpSystemHealthReport } from "@/lib/mcp-system-health";
 import { MCP_PROTOCOL_VERSION } from "@/lib/mcp-protocol";
+import { MCP_DEFAULT_APPLICATION_URL, resolveMcpApplicationOrigin } from "@/lib/mcp-endpoint";
 import { canActivateMcpSkill, getMcpSkillAllowlist } from "@/lib/mcp-skill-scope";
 import { truncateSkillInfoSection } from "@/lib/mcp-skill-content";
 import { ContributionReviewError, reviewContribution } from "@/lib/contribution-publication";
@@ -1065,7 +1066,7 @@ function isAllowedMcpOrigin(request: NextRequest): boolean {
     ...(process.env.MCP_ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean),
   ];
 
-  return configuredOrigins.some((configuredOrigin) => {
+  const originIsExplicitlyAllowed = configuredOrigins.some((configuredOrigin) => {
     if (!configuredOrigin) return false;
     try {
       return new URL(configuredOrigin).origin === origin.origin;
@@ -1073,6 +1074,14 @@ function isAllowedMcpOrigin(request: NextRequest): boolean {
       return false;
     }
   });
+
+  if (originIsExplicitlyAllowed) return true;
+
+  // Remote MCP clients may send their own Origin while carrying an explicit
+  // Bearer credential. That credential is not ambient browser authority; the
+  // protected tool path still validates it before execution. Cookie/session
+  // requests remain constrained to the configured origin allowlist.
+  return request.method === "POST" && /^Bearer\s+\S+$/i.test(request.headers.get("authorization")?.trim() ?? "");
 }
 
 function toolError(id: unknown, code: string, message: string, status = 200, requestId?: string): NextResponse {
@@ -1161,8 +1170,9 @@ async function resolveMcpCaller(
   options: { reconcileSubscriptionLifecycle?: boolean } = {},
 ): Promise<McpCaller | null> {
   const reconcileSubscriptionLifecycle = options.reconcileSubscriptionLifecycle !== false;
-  const headerValue = request.headers.get("authorization") ?? "";
-  const rawBearer = headerValue.replace(/^Bearer\s+/i, "").trim();
+  const headerValue = request.headers.get("authorization")?.trim() ?? "";
+  const bearerMatch = /^Bearer\s+(.+)$/i.exec(headerValue);
+  const rawBearer = bearerMatch?.[1].trim() ?? "";
 
   if (rawBearer) {
     // Workflow tokens are minted server-side for one active run. Re-check both
@@ -1257,7 +1267,8 @@ async function resolveMcpCaller(
           false,
           ["sign", "verify"]
         );
-        const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
+        const base = resolveMcpApplicationOrigin()?.origin;
+        if (!base) throw new Error("The MCP application origin is invalid.");
         const verified = await jwtVerify(rawBearer, key, {
           issuer: base,
           audience: `${base}/api/mcp`,
@@ -1329,7 +1340,16 @@ async function resolveMcpCaller(
         authorizationMethod: "api_key",
       };
     }
+
+    // An explicitly supplied but invalid credential must never downgrade to a
+    // cookie session. That would let a cross-origin Bearer request inherit
+    // ambient browser authority after its token failed validation.
+    return null;
   }
+
+  // Malformed non-Bearer Authorization values also must not fall back to a
+  // cookie session. A session-only browser request should omit Authorization.
+  if (headerValue) return null;
 
   // ── 3. Fall back to NextAuth session (browser/dashboard usage) ─────────────
   let session: { user: { id?: string } } | null = null;
@@ -1400,8 +1420,14 @@ export async function GET(request: NextRequest) {
     return new NextResponse(null, { status: 405, headers: { Allow: "POST" } });
   }
 
+  const base = resolveMcpApplicationOrigin()?.origin;
+  if (!base) {
+    return NextResponse.json(
+      { error: "The public application URL is invalid. Configure a safe HTTPS origin before using MCP discovery." },
+      { status: 503 },
+    );
+  }
   const skillCount = (await getAllSkills()).length;
-  const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
 
   return NextResponse.json({
     status: "ok",
@@ -2282,7 +2308,7 @@ export async function POST(req: NextRequest) {
 
       // P0-FIX / P3-FIX: Actionable auth gate with resolution path.
       if (!caller) {
-        const base = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
+        const base = resolveMcpApplicationOrigin()?.origin ?? MCP_DEFAULT_APPLICATION_URL;
         const resolution = [
           `AUTH_REQUIRED: Authentication required for tool '${toolName}'. A valid API key or authenticated session is required.`,
           "",
