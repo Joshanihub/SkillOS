@@ -632,3 +632,26 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 2. Configure a real CAS provider in the intended Vercel environment and verify its write/read/digest/missing-object behavior. Keep health degraded until this works.
 3. Before deploying code that includes the OAuth revocation migration, verify the target database and migration status and apply the approved migrations in order; then run live OAuth revocation, MCP tenant-isolation, and workflow tests.
 4. Continue the route/page audit; this slice does not establish complete operational readiness for billing, connectors, Agent Passport, UI states, CLI/runtime, costs, or 10x/100x load.
+
+## Follow-up — registry key scopes and write-operation permissions (2026-10-24 13:38 UTC)
+
+**Status:** DRAFT — source fixes and local verification passed; this slice is not yet committed or deployed.
+
+### Findings and changes
+
+- The authenticated `/api/skills` handler treated the standard API-key scopes `full` and `read_only` as skill names. The platform runtime calls this endpoint with `SKILLOS_API_KEY`; with a normal `full` key, the Prisma query could filter to the literal skill name `full` and return an empty catalog. The route now uses the shared scope resolver, preserving legacy skill allowlists while leaving standard permission scopes unfiltered.
+- The duplicate `/api/mcp/activate` route made the same allowlist mistake. It now shares MCP activation read-scope and skill-allowlist handling with `/api/mcp`.
+- `/api/skills/submit` and `/api/workflows/[workflowId]/approve` accepted any valid API key, including `read_only`, for write operations. They now require the shared `write` scope; workflow ownership and the contribution review gate remain enforced.
+- The CLI/runtime calls to `/api/skills` were confirmed in source. This pass did not run the external runtime with a production API key, so the deployed symptom is source-matched but not live-replayed.
+
+### Verification
+
+- Shared API-key lifecycle, knowledge authorization, MCP-scope, and user-API authorization tests: **18/18 passed**.
+- `npm run test:mcp`: **5/5** MCP route tests passed, including Streamable HTTP and the OAuth-scope activation regression; the SDK suite reported **32/32 checks passed**.
+- ESLint on changed source/tests and `npx tsc --noEmit` passed. `npm run build:local` passed and generated **116/116** static pages through the loopback Docker database wrapper.
+- These tests establish local code behavior only; `/api/skills` scope filtering, the legacy `/api/mcp/activate` route, and the two protected write routes were not live-tested against production.
+
+### Release state
+
+- All code changes in this follow-up are local to `main`; no database, production environment, or deployment was changed. Production health remains at the prior read-only observation: degraded because CAS is not configured, with authenticated admin health previously reporting invalid MCP workflow endpoint configuration.
+- The checkout still has no Vercel CLI or linked project. Before production use, commit this slice, apply the approved database migration checkpoint in order, then correct the Vercel MCP endpoint and configure/verify CAS through authenticated project access.

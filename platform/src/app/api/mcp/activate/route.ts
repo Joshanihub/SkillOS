@@ -26,6 +26,7 @@ import {
 } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
 import { loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { canActivateMcpSkill, getMcpSkillAllowlist } from "@/lib/mcp-skill-scope";
 import { z } from "zod";
 
 const RequestSchema = z.object({
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest) {
         userId = keyResult.userId;
         callerPlan = keyResult.plan ?? "free";
         callerOrgId = keyResult.orgId ?? null;
-        apiKeyScope = keyResult.scope ?? null;
+        apiKeyScope = keyResult.scope ?? "full";
         founderAccess = keyResult.founderAccess === true;
       } else {
         return errorResponse("AUTH_REQUIRED", "Invalid API key", 401);
@@ -125,9 +126,12 @@ export async function POST(req: NextRequest) {
 
     // ── 4. Validate API key scope (if the key has a scope defined) ────────
     if (apiKeyScope !== null) {
-      // scope is stored as a comma-separated list of allowed skill names
-      const allowedSkills = apiKeyScope.split(",").map((s) => s.trim());
+      if (!canActivateMcpSkill("api_key", apiKeyScope)) {
+        return errorResponse("FORBIDDEN", "This API key does not have MCP read permission for skill activation", 403);
+      }
+      const allowedSkills = getMcpSkillAllowlist("api_key", apiKeyScope);
       if (
+        allowedSkills &&
         !allowedSkills.includes(effectiveSkillName) &&
         !allowedSkills.includes(normalized) &&
         !allowedSkills.includes(hyphenated)

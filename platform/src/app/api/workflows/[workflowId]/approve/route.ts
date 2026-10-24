@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { validateApiKey } from "@/lib/entitlements";
+import { resolveUserApiCaller } from "@/lib/user-api-auth";
 import { createWorkflowApprovalDefinition, revokeWorkflowApproval } from "@/lib/workflow-approval";
 
 const ApproveSchema = z.object({
@@ -46,20 +46,15 @@ export async function POST(
     callerId = session.user.id;
     callerLabel = session.user.email ?? session.user.id;
   } else {
-    // Try API key bearer
-    const authHeader = req.headers.get("authorization");
-    const rawKey = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-    if (rawKey) {
-      try {
-        const keyResult = await validateApiKey(rawKey);
-        if (keyResult.valid && keyResult.userId) {
-          callerId = keyResult.userId;
-          callerLabel = `api-key:${keyResult.userId}`;
-        } else {
-          return errorResponse(401, "Invalid or expired API key.", "UNAUTHORIZED");
-        }
-      } catch {
-        return errorResponse(401, "Invalid or expired API key.", "UNAUTHORIZED");
+    const authorizationHeader = req.headers.get("authorization");
+    if (authorizationHeader !== null) {
+      const authorization = await resolveUserApiCaller(req, { requiredScope: "write" });
+      if (!authorization.ok) {
+        return errorResponse(authorization.status, authorization.error, authorization.code);
+      }
+      if (authorization.caller) {
+        callerId = authorization.caller.userId;
+        callerLabel = `api-key:${authorization.caller.userId}`;
       }
     }
   }

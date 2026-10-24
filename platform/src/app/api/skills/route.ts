@@ -17,6 +17,7 @@ import { skillCache, cacheKeys, withCache } from "@/lib/cache";
 import { getOptimizedSkillList } from "@/lib/db-optimizer";
 import { withCircuitBreaker } from "@/lib/db-circuit-breaker";
 import { createErrorResponse, createSuccessResponse, classifyError, logServerError } from "@/lib/api-response";
+import { getMcpSkillAllowlist } from "@/lib/mcp-skill-scope";
 
 export async function GET(req: NextRequest) {
   try {
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
     let authenticated = false;
     let callerPlan: Plan = "free";
     let founderAccess = false;
-    let apiKeyScope: string | null = null; // null means full scope
+    let allowedSkillsList: string[] | null = null;
 
     const authHeader = req.headers.get("authorization") ?? "";
     if (authHeader.startsWith("Bearer ")) {
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
       if (authenticated) {
         callerPlan = keyResult.plan ?? "free";
         founderAccess = keyResult.founderAccess === true;
-        apiKeyScope = keyResult.scope ?? null;
+        allowedSkillsList = getMcpSkillAllowlist("api_key", keyResult.scope ?? "full");
       }
     }
 
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest) {
         callerPlan = founderAccess
           ? session?.user?.plan ?? "free"
           : effectivePlanAfterOneOffPaystackExpiry(sub) as Plan;
-        apiKeyScope = null; // Web sessions have full scope
+        allowedSkillsList = null; // Web sessions use the session authorization path.
       }
     }
 
@@ -111,12 +112,11 @@ export async function GET(req: NextRequest) {
       }
 
       // Check API key scope
-      if (apiKeyScope !== null) {
-        const allowedSkills = apiKeyScope.split(",").map(s => s.trim());
+      if (allowedSkillsList !== null) {
         if (
-          !allowedSkills.includes(skill.skillName) &&
-          !allowedSkills.includes(normalized) &&
-          !allowedSkills.includes(hyphenated)
+          !allowedSkillsList.includes(skill.skillName) &&
+          !allowedSkillsList.includes(normalized) &&
+          !allowedSkillsList.includes(hyphenated)
         ) {
           return createErrorResponse("FORBIDDEN", {
             message: "Skill outside API key scope",
@@ -128,11 +128,6 @@ export async function GET(req: NextRequest) {
     }
 
     // ── 3. Handle list endpoint ───────────────────────────────────────────
-    let allowedSkillsList: string[] | null = null;
-    if (apiKeyScope !== null) {
-      allowedSkillsList = apiKeyScope.split(",").map(s => s.trim());
-    }
-
     const query = url.searchParams.get("q")?.trim() || "";
     const filterDomain = url.searchParams.get("domain")?.trim() || "";
     const rawTier = url.searchParams.get("tier");

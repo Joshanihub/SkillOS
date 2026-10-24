@@ -16,9 +16,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
-import { validateApiKey } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
+import { resolveUserApiCaller } from "@/lib/user-api-auth";
 import { inspectExternalSkillForAdmission } from "@/lib/security/external-skill-admission";
 import { validateExternalSdsMarkdown } from "@/lib/sds-submission-validation";
 
@@ -108,20 +107,14 @@ export async function POST(req: NextRequest) {
     // record makes abuse investigation and review notifications impossible.
     // Keep this before security scanning so unauthenticated callers cannot use
     // the scanner as a detailed oracle against arbitrary content.
-    let submitterUserId: string | null = null;
-    const authHeader = req.headers.get("authorization") ?? "";
-    if (authHeader.startsWith("Bearer ")) {
-      const keyResult = await validateApiKey(authHeader.slice(7));
-      if (keyResult.valid && keyResult.userId) submitterUserId = keyResult.userId;
+    const authorization = await resolveUserApiCaller(req, { requiredScope: "write" });
+    if (!authorization.ok) {
+      return NextResponse.json(
+        { error: authorization.error, code: authorization.code },
+        { status: authorization.status },
+      );
     }
-    if (!submitterUserId) {
-      try {
-        const session = await auth();
-        if (session?.user?.id) submitterUserId = session.user.id;
-      } catch {
-        // The caller receives an explicit authentication failure below.
-      }
-    }
+    const submitterUserId = authorization.caller?.userId;
     if (!submitterUserId) {
       return NextResponse.json(
         { error: "Sign in or use an API key to submit an external skill for review.", code: "AUTHENTICATION_REQUIRED" },
