@@ -1046,27 +1046,52 @@ interface McpCaller {
   workflowExecution?: Pick<WorkflowMcpClaims, "runId" | "workflowId" | "userId" | "orgId" | "allowedSkillNames">;
 }
 
+const MCP_CORS_ALLOWED_HEADERS = [
+  "accept",
+  "authorization",
+  "content-type",
+  "last-event-id",
+  "mcp-protocol-version",
+  "mcp-session-id",
+  "x-request-id",
+];
+const MCP_CORS_ALLOWED_METHODS = "POST, OPTIONS";
+const MCP_CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
+
+function parseMcpOrigin(originHeader: string | null): URL | null {
+  if (!originHeader || originHeader === "null") return null;
+  try {
+    const origin = new URL(originHeader);
+    return origin.origin === originHeader && ["http:", "https:"].includes(origin.protocol) ? origin : null;
+  } catch {
+    return null;
+  }
+}
+
 function isAllowedMcpOrigin(request: NextRequest): boolean {
   const originHeader = request.headers.get("origin");
   if (!originHeader) return true;
-  if (originHeader === "null") return false;
 
-  let origin: URL;
-  try {
-    origin = new URL(originHeader);
-  } catch {
-    return false;
-  }
-  if (origin.origin !== originHeader || !["http:", "https:"].includes(origin.protocol)) return false;
+  const origin = parseMcpOrigin(originHeader);
+  if (!origin) return false;
 
+  if (isConfiguredMcpOrigin(origin)) return true;
+
+  // Remote MCP clients may send their own Origin while carrying an explicit
+  // Bearer credential. That credential is not ambient browser authority; the
+  // protected tool path still validates it before execution. Cookie/session
+  // requests remain constrained to the configured origin allowlist.
+  return request.method === "POST" && hasMcpBearer(request);
+}
+
+function isConfiguredMcpOrigin(origin: URL): boolean {
   const configuredOrigins = [
     process.env.NEXT_PUBLIC_URL,
     process.env.NEXTAUTH_URL,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
     ...(process.env.MCP_ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean),
   ];
-
-  const originIsExplicitlyAllowed = configuredOrigins.some((configuredOrigin) => {
+  return configuredOrigins.some((configuredOrigin) => {
     if (!configuredOrigin) return false;
     try {
       return new URL(configuredOrigin).origin === origin.origin;
@@ -1074,14 +1099,33 @@ function isAllowedMcpOrigin(request: NextRequest): boolean {
       return false;
     }
   });
+}
 
-  if (originIsExplicitlyAllowed) return true;
+function hasMcpBearer(request: NextRequest): boolean {
+  return /^Bearer\s+\S+$/i.test(request.headers.get("authorization")?.trim() ?? "");
+}
 
-  // Remote MCP clients may send their own Origin while carrying an explicit
-  // Bearer credential. That credential is not ambient browser authority; the
-  // protected tool path still validates it before execution. Cookie/session
-  // requests remain constrained to the configured origin allowlist.
-  return request.method === "POST" && /^Bearer\s+\S+$/i.test(request.headers.get("authorization")?.trim() ?? "");
+function varyByOrigin(headers: Headers): void {
+  const existing = headers.get("Vary")?.split(",").map((value) => value.trim()).filter(Boolean) ?? [];
+  if (!existing.some((value) => value.toLowerCase() === "origin")) existing.push("Origin");
+  headers.set("Vary", existing.join(", "));
+}
+
+function withMcpCorsHeaders(request: NextRequest, response: NextResponse): NextResponse {
+  const origin = parseMcpOrigin(request.headers.get("origin"));
+  if (!origin) return response;
+
+  const explicitlyAllowed = isConfiguredMcpOrigin(origin);
+  if (!explicitlyAllowed && !(request.method === "POST" && hasMcpBearer(request))) return response;
+
+  response.headers.set("Access-Control-Allow-Origin", origin.origin);
+  response.headers.set("Access-Control-Allow-Methods", MCP_CORS_ALLOWED_METHODS);
+  response.headers.set("Access-Control-Allow-Headers", MCP_CORS_ALLOWED_HEADERS.join(", "));
+  response.headers.set("Access-Control-Expose-Headers", "MCP-Protocol-Version, MCP-Session-Id");
+  varyByOrigin(response.headers);
+  if (explicitlyAllowed) response.headers.set("Access-Control-Allow-Credentials", "true");
+  else response.headers.delete("Access-Control-Allow-Credentials");
+  return response;
 }
 
 function toolError(id: unknown, code: string, message: string, status = 200, requestId?: string): NextResponse {
@@ -1468,7 +1512,7 @@ export async function GET(request: NextRequest) {
 
 
 /** POST /api/mcp — JSON-RPC 2.0 MCP Message Handler */
-export async function POST(req: NextRequest) {
+async function handleMcpPost(req: NextRequest) {
   const requestId = req.headers.get("x-request-id")?.trim() || randomUUID();
   if (!isAllowedMcpOrigin(req)) {
     return NextResponse.json(
@@ -4607,4 +4651,42 @@ export async function POST(req: NextRequest) {
     id,
     error: { code: -32601, message: `Method not found: '${method}'` },
   });
+}
+
+/**
+ * CORS preflight is not an authorization decision. It exposes no MCP data and
+ * grants no cookie credentials to remote origins; POST still enforces the
+ * configured-origin/session policy or validates the explicit Bearer token.
+ */
+export async function OPTIONS(request: NextRequest): Promise<NextResponse> {
+  const origin = parseMcpOrigin(request.headers.get("origin"));
+  if (!origin) {
+    return NextResponse.json({ error: "A valid HTTP Origin is required for MCP preflight." }, { status: 403 });
+  }
+
+  const requestedMethod = request.headers.get("access-control-request-method")?.toUpperCase();
+  if (requestedMethod !== "POST") {
+    return new NextResponse(null, { status: 405, headers: { Allow: MCP_CORS_ALLOWED_METHODS } });
+  }
+
+  const requestedHeaders = (request.headers.get("access-control-request-headers") ?? "")
+    .split(",")
+    .map((header) => header.trim().toLowerCase())
+    .filter(Boolean);
+  if (requestedHeaders.some((header) => !MCP_CORS_ALLOWED_HEADERS.includes(header))) {
+    return NextResponse.json({ error: "The MCP preflight requested an unsupported header." }, { status: 400 });
+  }
+
+  const response = new NextResponse(null, { status: 204 });
+  response.headers.set("Access-Control-Allow-Origin", origin.origin);
+  response.headers.set("Access-Control-Allow-Methods", MCP_CORS_ALLOWED_METHODS);
+  response.headers.set("Access-Control-Allow-Headers", MCP_CORS_ALLOWED_HEADERS.join(", "));
+  response.headers.set("Access-Control-Max-Age", String(MCP_CORS_PREFLIGHT_MAX_AGE_SECONDS));
+  varyByOrigin(response.headers);
+  if (isConfiguredMcpOrigin(origin)) response.headers.set("Access-Control-Allow-Credentials", "true");
+  return response;
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  return withMcpCorsHeaders(request, await handleMcpPost(request));
 }

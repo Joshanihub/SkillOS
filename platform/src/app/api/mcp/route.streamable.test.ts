@@ -6,7 +6,90 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { NextRequest } from "next/server";
 import { prisma } from "../../../lib/prisma";
-import { POST, GET } from "./route";
+import { POST, GET, OPTIONS } from "./route";
+
+test("/api/mcp preflight permits Bearer-capable remote origins without granting cookie credentials", async () => {
+  const response = await OPTIONS(new NextRequest("https://skillos.example/api/mcp", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://chatgpt.com",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,content-type,mcp-protocol-version",
+    },
+  }));
+
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://chatgpt.com");
+  assert.match(response.headers.get("access-control-allow-methods") ?? "", /POST/);
+  assert.match(response.headers.get("access-control-allow-headers") ?? "", /authorization/i);
+  assert.equal(response.headers.get("access-control-allow-credentials"), null);
+  assert.equal(response.headers.get("vary"), "Origin");
+});
+
+test("/api/mcp preflight rejects unsupported headers and methods", async () => {
+  const unsupportedHeader = await OPTIONS(new NextRequest("https://skillos.example/api/mcp", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://chatgpt.com",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "authorization,x-unreviewed-header",
+    },
+  }));
+  assert.equal(unsupportedHeader.status, 400);
+  assert.equal(unsupportedHeader.headers.get("access-control-allow-origin"), null);
+
+  const unsupportedMethod = await OPTIONS(new NextRequest("https://skillos.example/api/mcp", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://chatgpt.com",
+      "Access-Control-Request-Method": "DELETE",
+    },
+  }));
+  assert.equal(unsupportedMethod.status, 405);
+  assert.equal(unsupportedMethod.headers.get("access-control-allow-origin"), null);
+});
+
+test("/api/mcp preflight grants cookie credentials only to a configured origin", async () => {
+  const envKeys = ["NEXT_PUBLIC_URL", "NEXTAUTH_URL", "VERCEL_URL", "MCP_ALLOWED_ORIGINS"] as const;
+  const originalValues = new Map(envKeys.map((key) => [key, process.env[key]]));
+  for (const key of envKeys) delete process.env[key];
+  process.env.NEXT_PUBLIC_URL = "https://skillos.example";
+
+  try {
+    const response = await OPTIONS(new NextRequest("https://skillos.example/api/mcp", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://skillos.example",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    }));
+
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get("access-control-allow-origin"), "https://skillos.example");
+    assert.equal(response.headers.get("access-control-allow-credentials"), "true");
+  } finally {
+    for (const key of envKeys) {
+      const originalValue = originalValues.get(key);
+      if (originalValue === undefined) delete process.env[key];
+      else process.env[key] = originalValue;
+    }
+  }
+});
+
+test("/api/mcp rejects opaque and malformed preflight origins", async () => {
+  for (const origin of ["null", "not-an-origin"]) {
+    const response = await OPTIONS(new NextRequest("https://skillos.example/api/mcp", {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+      },
+    }));
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get("access-control-allow-origin"), null);
+  }
+});
 
 test("/api/mcp completes a Streamable HTTP handshake and tools/list with the MCP SDK", async () => {
   const endpoint = new URL("https://skillos.example/api/mcp");
@@ -370,6 +453,8 @@ test("/api/mcp activates a skill for a platform-owner API key from a remote MCP 
     }));
     const body = await response.json();
     assert.equal(response.status, 200);
+    assert.equal(response.headers.get("access-control-allow-origin"), "https://chatgpt.com");
+    assert.equal(response.headers.get("access-control-allow-credentials"), null);
     assert.notEqual(body.result?.isError, true);
     assert.match(body.result?.content?.[0]?.text ?? "", /Skill Activated:.*Codebase Audit Before Build/i);
     assert.equal(activationQuotaReserved, true);
@@ -398,6 +483,7 @@ test("/api/mcp rejects a remote Origin without an explicit Bearer credential", a
   }));
 
   assert.equal(response.status, 403);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
   assert.match((await response.json()).error.message, /Origin is not allowed/i);
 });
 
@@ -420,6 +506,8 @@ test("/api/mcp does not downgrade an invalid remote Bearer credential into a ses
   const body = await response.json();
 
   assert.equal(response.status, 401);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://chatgpt.com");
+  assert.equal(response.headers.get("access-control-allow-credentials"), null);
   assert.equal(body.result?.error?.code, "AUTH_REQUIRED");
 });
 
