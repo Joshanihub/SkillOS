@@ -534,3 +534,27 @@ The default platform suite remains recorded as 895 passed, 0 failed, 7 opt-in sk
 ### Remaining route audit
 
 The inventory is not the full UI/API audit. Next, review authentication, owner/tenant scoping, validation, rate limits, error/empty states, and route tests in the admin, Agent Passport, billing, organization, workflow, OAuth, and API-key groups. Continue the page-by-page interaction-state and static/mocks scan after the highest-risk write paths. Production CAS and authenticated MCP still need provider configuration access unavailable in this session.
+
+## Follow-up — admin identity and crypto-capability truth check (2026-10-24 12:31 UTC)
+
+**Status:** DRAFT — source-level security transparency improved; production admin settings remain unverified.
+
+### Findings
+
+- The platform source scan found a hardcoded bootstrap admin identity fallback. A sanitized local environment probe reported ADMIN_CONFIG_VERSION unset, an email fallback resolved, and the GitHub handle input configured. This is a local configuration snapshot only; it does not establish the deployed Vercel state. No identity value is recorded here.
+- The admin health scan previously checked the GitHub handle variable but did not report that an unversioned configuration leaves the source-embedded fallback enabled. It now reports that mode as a warning, errors when versioned configuration resolves no email or GitHub identity, and explicitly limits an OK result to resolved sources rather than claiming a successful provider-linked sign-in.
+- Admin email decryption failures now log only component, check, and error type; they no longer print the raw error object. Authentication behavior, roles, secrets, and provider configuration were not changed.
+- The MPC key-ceremony module uses toy/simulated arithmetic and an in-memory transport. Source search found no runtime caller under platform/src/app or platform/src/lib and no matching user-facing product claim in those surfaces. It is not verified or represented here as production cryptography.
+- The TEE attestation route returns an explicit provider-unconfigured failure and has route tests asserting that caller-supplied measurements do not create or verify an attestation. The feature is currently unavailable without a provider verifier; no simulated attestation success was observed.
+
+### Verification
+
+- Admin identity health plus admin-access regression tests passed 6/6.
+- ESLint passed on the changed files; npx tsc --noEmit passed.
+- npm run build:local passed using the loopback Docker database wrapper; all 116 static pages were generated.
+- A sanitized local health-helper probe returned warn for the current unversioned bootstrap configuration. This does not verify the production environment.
+- Commit: 7c93898 (fix(admin): report bootstrap identity fallback), on main. No production settings, database rows, migrations, or secrets were changed.
+
+### Open items
+
+Inspect production ADMIN_CONFIG_VERSION and identity-source presence through authorized Vercel access; only then can the actual deployed admin configuration be classified. Keep the source fallback until a deliberate, reviewed configuration cutover avoids locking out the owner. The toy MPC module needs a product decision and a vetted cryptographic design before any production use; do not describe it as a real threshold-key ceremony. Continue the route-by-route authorization and UI-state audit.
