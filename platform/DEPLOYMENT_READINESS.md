@@ -24,7 +24,7 @@ live. Features fail closed when their corresponding entries are absent.
 | Evidence-backed web research | Tavily | `TAVILY_API_KEY` | MCP `research_query` returns real evidence for a test question |
 | Photo analysis and voice transcription | OpenAI | `OPENAI_API_KEY`, optional `OPENAI_VISION_MODEL` | One private photo and one short voice note reach `ready` |
 | Skill Studio extraction and workflow model steps | OpenAI, Anthropic, Gemini, Mistral, or OpenRouter | At least one provider key with available quota | A manually approved test run completes without a simulated response |
-| Agent-seat execution | Inngest and Anthropic | Production Inngest event/signing keys and `ANTHROPIC_API_KEY` | Create an owner-scoped agent seat, dispatch one run, verify terminal status and output; pause takes effect after the current provider call, and resume restarts from original input because no checkpoint is stored |
+| Agent-seat execution | Inngest and Anthropic | Production Inngest event/signing keys and `ANTHROPIC_API_KEY` | Create an owner-scoped agent seat, dispatch one run, verify terminal status and output; a pause can persist a completed provider response checkpoint and resume it without repeating that call. Provider-token streaming and a real Anthropic provider run still need separate verification. |
 | Durable workflow execution | Inngest | production event key/signing configuration and sufficient plan limits | A queued run reaches a terminal state once, with no duplicate execution |
 | Billing | Stripe | `BILLING_ENABLED=true`, Stripe secret/webhook keys, price IDs | Checkout, webhook, and customer portal succeed in Stripe test mode before live mode |
 | Billing | Paystack | Live secret key, currency, and matching plan codes plus minor-unit amounts | A test payment is independently verified before `PAYSTACK_BILLING_ENABLED=true` |
@@ -79,25 +79,107 @@ allowing an overage.
   benchmark packs and durable evidence are available through that surface.
 - `memory_search` is authenticated and owner-scoped. It is not a public MCP
   discovery capability, including for seeded operational records.
-- Paystack pause/resume is unavailable. The provider disable operation is
-  reconciled as cancellation, and SkillOS does not retain the provider email
-  token required by enable/disable calls. Billing settings report these actions
-  as unavailable; do not write local-only paused state.
+- Direct SkillOS Paystack pause/resume actions are unavailable. The subscription
+  dashboard offers a hosted Paystack management handoff for supported payment
+  updates and cancellation. Signed `subscription.not_renew` and
+  `subscription.disable` events reconcile the resulting lifecycle; do not write
+  local-only paused state or report a cancellation before provider confirmation.
 - An agent execution left `running` after an unclean worker exit is marked
   failed on the Inngest retry and is not replayed automatically, because the
   provider call may already have completed. The owner must start a new run.
-- SkillOS Assistant feedback currently writes to a runtime-local log file. A
-  successful write is not durable across serverless instances or deployments;
-  add database-backed storage before relying on feedback for product decisions.
-- Billing preference updates are unavailable until they have durable storage.
-  The API returns `PREFERENCES_NOT_SUPPORTED` rather than reporting a no-op as
-  saved. Invoice list downloads use text; PDF generation is not ready.
+- SkillOS Assistant and user-guide feedback use database-backed
+  `AssistantFeedbackRecord` storage. The `20261024145500_add_durable_assistant_feedback`
+  migration is applied to the builder-designated temporary Neon database; run
+  and verify migrations independently for every other database target before
+  using feedback there. A stored response proves persistence, not that a human
+  reviewed or acted on the feedback.
+- Billing settings persist the owner's `UserSettings.alertQuotas` preference;
+  the API does not claim an email was delivered. Owner-scoped invoice downloads
+  support both PDF and text. Provider-backed billing lifecycle and delivery
+  still require test-mode provider verification before enabling live billing.
 - MCP workflow execution is verified against the `2025-03-26` handshake-based
   Streamable HTTP protocol. Modern-only clients using `2026-07-28` are not
   verified by this implementation; do not describe all MCP client versions as
   compatible until the dual-era protocol path is implemented and tested.
 
-## Current release checkpoint
+## Current release checkpoint — 2026-10-24 20:56 UTC
+
+**Status:** `INCONCLUSIVE` for full production release
+
+**Owner:** Joshua Amani
+
+**Repository:** `main` and `origin/main` were both at `eef296d` at this check.
+The local `codex/readiness-release` branch was fast-forwarded to that commit for
+review work. The tracked `codex/*` branch tips contain no commits missing from
+`main`. Two archived build-check worktree records remain, but their saved
+snapshots could not be restored; there is no worktree-only code currently
+available to merge. Do not infer missing changes from those unavailable
+snapshots.
+
+### Current read-only production evidence
+
+- At `2026-10-24T20:56:47Z`, public `/api/health` returned HTTP **207** with
+  database and skill catalog operational, circuit breaker closed, and
+  `casStorage=not_configured`; CAS was the only item in the degraded list.
+- At the same timestamp, public `/api/mcp` returned HTTP **200** and advertised
+  `stateless-streamable-http` with **49** registered tools. Discovery is not
+  proof that all tools execute or that a workflow is isolated by tenant.
+- An authenticated production skill activation succeeded in the prior recorded
+  probe at `20:52:18 GMT`. The deployment's source SHA was not verified, so this
+  does not prove that the live handler contains the current activation-gate
+  commit or establish the result for other tools and tenants.
+- The live production deployment SHA remains unverified. The unauthenticated
+  GitHub deployments API was rate-limited and the GitHub CLI was unavailable.
+
+### Implemented locally and verified in recorded checks
+
+- Workflow execution uses Streamable HTTP, same-origin production routing, and
+  short-lived tokens scoped to the workflow owner, organization, run, and
+  allowed skill set. Local workflow/tenant tests cover the contract; a fresh
+  authenticated production workflow run and wrong-tenant denial remain open.
+- Agent response checkpoints, resume guards, durable assistant feedback,
+  persistent quota-warning preferences, and PDF invoice generation are present
+  in the current source. Agent checkpoint and assistant-feedback temporary-Neon
+  checks are recorded in the audit history; the quota-preference Neon
+  integration test is opt-in and was not recorded as run. PDF rendering has
+  local test coverage. A real Anthropic run and Stripe/Paystack test-mode
+  billing round trip have not been verified here.
+- The fail-closed skill activation gate is on `main` at `eef296d` and passed
+  route/helper tests plus an actual temporary-Neon denial probe. Production
+  source identity remains unverified as described above.
+
+### Remaining release gates
+
+- Configure a dedicated CAS object store and verify write/read/digest behavior;
+  its missing provider configuration is the current public health degradation.
+- Verify the deployed commit, authenticated MCP read/write cases, activation
+  denial for an unrelated owner, workflow execution and cross-tenant denial,
+  provider-backed billing callbacks, and real agent-provider execution.
+- Continue the exhaustive page, API, mock/placeholder, accessibility, error
+  state, duplicate implementation, and scale audit. Local tests and anonymous
+  discovery do not close those broader checks.
+
+### Activation-gate acceptance recheck — 2026-10-25
+
+- The shared gate already present at `eef296d` was checked against the approved
+  fail-closed criteria. Both activation routes check database publication
+  metadata before artifact fallback and preserve caller authorization,
+  allowlists, and entitlements before quota reservation.
+- `npm run test:mcp` now also runs a real PostgreSQL route-handler test in a
+  uniquely named, loopback-only database. It applies the checked-in migrations,
+  exercises both activation handlers with real Prisma, checks blocked metadata,
+  insufficient scope, plan denial, verified registry-only fallback, and quota
+  accounting, then drops only that disposable test database. The route tests
+  invoke handlers in-process; they are not a deployed-network smoke test.
+- On 2026-10-25, the combined suite passed: **32 SDK checks**, **35 MCP/helper/
+  route tests**, and **1 real-PostgreSQL route-handler test**. `npx tsc --noEmit`,
+  ESLint on the added TypeScript test, and `git diff --check` passed. No Neon or
+  production data/configuration was changed during this recheck.
+- The production deployment SHA and a fresh authenticated production activation
+  remain unverified. The public CAS degradation and the broader user-surface,
+  workflow, billing-provider, and agent-provider release checks remain open.
+
+## Historical checkpoint — 2026-10-22 11:32 UTC (superseded)
 
 **Status:** `INCONCLUSIVE` for production release
 

@@ -869,3 +869,37 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - The repository's development guard blocked an initial Neon probe before it made a database write. The probe was rerun with `NODE_ENV=production` and an explicit guard for temporary project `ep-square-poetry-azvjppw3` / `neondb`. A unique temporary disabled skill, registry fixture, API key, and user were created solely for the check. Both in-process endpoint handlers returned HTTP **404** / `SKILL_NOT_FOUND`, exposed no skill content, and left **0** quota rows, **0** activation rows, and activation count **0**. Cleanup verification found **0** synthetic skills, keys, users, quota rows, and activation rows; no cleanup errors. The temporary registry file was removed and the integrity manifest restored.
 - This verifies the changed local handlers against the actual temporary Neon database and real artifact-verification path. It does not prove that Vercel has deployed this commit or that the previously reported production owner-key 403 has no separate authorization or entitlement cause. Recheck authenticated activation after deployment with a fresh key.
 - CAS storage remains unconfigured and continues to be a separate production health degradation; this batch did not add an object-store key or change CAS configuration.
+
+## Follow-up — branch reconciliation and stale readiness claims (2026-10-24 20:56 UTC)
+
+**Status:** Read-only production probes completed; readiness documentation corrected on `codex/readiness-release`. No production settings or database records were changed.
+
+### Branch and worktree reconciliation
+
+- `main` and `origin/main` were aligned at `eef296d`. The local `codex/readiness-release` branch was fast-forwarded from `64f6efd` to `eef296d` to continue review on a readiness branch.
+- All inspected local and remote `codex/*` branch tips, including the Streamable HTTP workflow branch and the attached PR #3 head (`83bcbdf`), are ancestors of `main`; no unique branch commits remain to merge.
+- The two archived managed worktree records (`readiness-build-check` and `turbopack-build-check`) could not be restored because their saved snapshots are missing. The live worktree list contains only `C:\Dev\SkillOS`; no uncommitted or worktree-only changes were available to merge. Their unavailable snapshots are not evidence that changes are missing from `main`.
+
+### Current read-only production check
+
+- At `2026-10-24T20:56:47Z`, public `/api/health` returned HTTP **207**: database and skill catalog operational, circuit breaker closed, `casStorage=not_configured`; CAS was the only degraded service.
+- At the same timestamp, public `/api/mcp` returned HTTP **200**, advertised `stateless-streamable-http`, and reported **49** registered tools. This is discovery evidence, not execution or tenant-isolation evidence.
+- A prior authenticated production skill activation succeeded at `20:52:18 GMT`; the deployed source SHA was not identified, so that result does not prove that `eef296d` is live.
+- GitHub's unauthenticated deployments API was rate-limited and `gh` is unavailable in this environment. Vercel's deployed commit remains unverified.
+
+### Readiness guide correction
+
+- Current source implements agent response checkpoint/resume, database-backed assistant feedback, persistent quota-warning preferences, and PDF invoice generation; `platform/DEPLOYMENT_READINESS.md` still described several of them as unavailable. The guide now distinguishes implemented behavior from unverified provider checks and does not claim that feedback persistence means human review or that a PDF route proves provider billing is live.
+- The guide now records the current CAS-only public health degradation and labels the October 22 checkpoint as historical. The quota-preference Neon integration test is opt-in and was not recorded as run; agent checkpoint and assistant-feedback temporary-Neon checks are recorded separately.
+- `git diff --check` passed for the documentation changes. No source code, migrations, production settings, or database rows changed in this follow-up.
+
+## Follow-up — activation-gate acceptance and real-database verification (2026-10-25)
+
+**Status:** The existing shared activation gate was verified against the approved acceptance criteria. Added a disposable local-PostgreSQL route-handler test and wired it into `npm run test:mcp`. No temporary Neon or production data/settings were changed.
+
+- Both `/api/mcp` `activate_skill` and `/api/mcp/activate` use the same resolver. It treats a matching database row as authoritative, blocks disabled, draft, deprecated, malformed, and ambiguous rows, and only uses the packaged-registry fallback when there is no matching row and the artifact passes publication, source, and digest checks. Existing authorization, skill allowlists, and entitlement checks remain ahead of quota reservation.
+- Existing helper and route regression tests cover the blocked states, no-row fallback, invalid credentials, no skill content on denial, and zero quota reservations. Those route tests use mocked Prisma delegates.
+- Added `platform/src/app/api/mcp/activation-gate.database.integration.test.ts`. It invokes both real Next route handlers with actual Prisma and PostgreSQL, primes the packaged-skill cache before adding a disabled database row, then checks disabled/draft/deprecated/malformed denial, write-only authorization denial, free-plan premium-skill denial, and registry-only success. Denials leave zero quota and activation records; each successful fallback reserves one quota unit and records one activation.
+- Added `platform/scripts/test-mcp-activation-gate-db.ps1`; `npm run test:mcp` now creates a uniquely named loopback-only test database, applies the checked-in migrations, runs the database-backed route test, and drops that database in a `finally` block. This is a real database and route-handler check, but it runs in-process rather than through a deployed HTTP server.
+- Verification on 2026-10-25: `npm run test:mcp` passed the 32 SDK checks, 35 existing MCP/helper/route tests, and the new PostgreSQL route-handler test; `npx tsc --noEmit`, ESLint on the new TypeScript test, and `git diff --check` passed. The disposable database was removed after the run.
+- This does not prove the current production deployment contains the gate, nor does it recheck the temporary Neon database or the live authenticated MCP path. Those remain separate release checks after the readiness branch is reviewed and deployed.

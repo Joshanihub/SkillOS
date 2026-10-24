@@ -50,7 +50,12 @@ switch ($Task) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     node.exe --import tsx --import ./scripts/register-server-only-test.cjs src/__tests__/sdk.test.ts
   }
-  "test-mcp" { node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test-concurrency=1 --test src/__tests__/sdk.test.ts src/lib/skill-activation-eligibility.test.ts src/app/api/mcp/activation-gate.integration.test.ts src/app/api/mcp/route.streamable.test.ts }
+  "test-mcp" {
+    node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test-concurrency=1 --test src/__tests__/sdk.test.ts src/lib/skill-activation-eligibility.test.ts src/app/api/mcp/activation-gate.integration.test.ts src/app/api/mcp/route.streamable.test.ts
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & "$PSScriptRoot\test-mcp-activation-gate-db.ps1"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  }
   "test-changelog" { node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/app/api/changelog/feed.xml/route.test.ts src/app/api/changelog/route.test.ts src/app/changelog/ChangelogClient.test.tsx src/lib/changelog-links.test.ts src/lib/changelog-auto.test.ts }
   "test-entitlements-quota" { node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/entitlements-quota.test.ts }
   "test-governance-expansion" { node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/governance-expansion.test.ts }
