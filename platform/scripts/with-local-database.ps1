@@ -40,8 +40,8 @@ switch ($Task) {
   "sync-registry" { npx.cmd tsx scripts/sync-registry.ts }
   "test-all" {
     $testFiles = Get-ChildItem -Path src -Recurse -Filter "*.test.ts" |
-      Where-Object { $_.FullName -notlike "*\__tests__\sdk.test.ts" } |
-      ForEach-Object { $_.FullName }
+    Where-Object { $_.FullName -notlike "*\__tests__\sdk.test.ts" } |
+    ForEach-Object { $_.FullName }
     # Keep database-backed files serial so the suite does not compete for one
     # local Postgres pool and create transaction-timeout failures unrelated to
     # the behavior under test. Concurrency inside the individual stress tests

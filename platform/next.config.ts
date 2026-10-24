@@ -1,10 +1,6 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 
-const platformRoot = path.resolve(__dirname);
-const workspaceRoot = path.resolve(platformRoot, "..");
-const nextRoot = process.env.NODE_ENV === "production" ? workspaceRoot : platformRoot;
-
 const nextConfig: NextConfig = {
   // Allow GitHub avatar images in Next.js Image component
   images: {
@@ -37,11 +33,11 @@ const nextConfig: NextConfig = {
               "form-action 'self'",
             ].join("; "),
           },
-          { key: "X-Content-Type-Options",    value: "nosniff"          },
-          { key: "X-Frame-Options",            value: "DENY"             },
-          { key: "X-XSS-Protection",           value: "1; mode=block"   },
-          { key: "Referrer-Policy",            value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy",         value: "geolocation=()" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-XSS-Protection", value: "1; mode=block" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "geolocation=()" },
         ],
       },
       {
@@ -57,7 +53,6 @@ const nextConfig: NextConfig = {
 
   // Turbopack config (Next.js 16 default bundler)
   turbopack: {
-    root: nextRoot,
     // Three.js works with Turbopack out of the box
   },
 
@@ -66,7 +61,7 @@ const nextConfig: NextConfig = {
     optimizePackageImports: [],
   },
 
-  outputFileTracingRoot: nextRoot,
+  outputFileTracingRoot: path.join(__dirname, ".."),
 
   // The platform reads immutable skill artifacts at request time. Include the
   // sibling registry in serverless function traces for the monorepo deployment.
