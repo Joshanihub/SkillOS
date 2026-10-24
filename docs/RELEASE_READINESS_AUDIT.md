@@ -3,7 +3,7 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-24
-**Version:** 2.0
+**Version:** 2.1
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
@@ -11,7 +11,17 @@
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
 
-## Latest checkpoint — 2026-10-24 09:07 UTC
+## Latest checkpoint — 2026-10-24 09:22 UTC
+
+**Main branch and attached worktrees:** main was clean at 315e5be and matched origin/main before this report correction. Both attached worktree HEADs are ancestors of main; their code and test changes are already present on main. Their only remaining differences are stale build-root and dependency edits, weaker CAS log sanitization/test coverage, a generated audit file, and removal of the CLI init test from the test command. These would regress current main or add stale generated output, so they were not applied. No safe worktree-only implementation remains to commit.
+
+**Production skill detail check:** the earlier streamed-body search for “404 · Not found” was a false positive: the payload includes a hidden not-found boundary even when the page renders successfully. The legacy URL /marketplace/skills/agentic_orchestrator now returns HTTP 307 to /skills/agentic-orchestrator. An authenticated production browser session rendered the skill title, full specification, and MCP actions. The skill-detail route is working for this account. The authenticated /changelog page displayed “No changelog entries have been published yet”; the exact local updates-tooltip record and click target remain unverified.
+
+**Current public service probes:** /api/health returned HTTP 207 degraded for cas-storage=not_configured. /api/mcp returned HTTP 200 with stateless Streamable HTTP, 49 tools, and 54 advertised skills. Anonymous /api/skills returned 52 metadata rows. None of these checks proves authenticated MCP tool execution, CAS object storage, or complete release readiness.
+
+No production setting, database record, or deployment was changed at this checkpoint.
+
+## Previous checkpoint — 2026-10-24 09:07 UTC
 
 **Main delivery:** `c4d39ab` was pushed to `origin/main`. The admin nav now links to the existing `/admin/agent-passports` page. A focused regression test confirms the entry exists once and the nav has no duplicate route targets. The local production build completed with TypeScript passing and **116/116** static page generation; the focused test passed **2/2**, and ESLint passed for the changed files.
 

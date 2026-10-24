@@ -3,9 +3,19 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-24 (Africa/Nairobi)
-**Version:** 1.6
+**Version:** 1.7
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
+
+## Latest verified checkpoint — 2026-10-24 09:22 UTC
+
+**Main and worktrees:** Before this audit update, main at 315e5be matched origin/main and was clean. The two attached worktree HEADs (9652c37 and 790baac) are ancestors of main, so neither has branch-only commits. Comparing their dirty files with current main shows that all current implementation and test contents are already on main. Remaining file differences are stale or regressive: the readiness worktree has an older Next build-root experiment, a fast-uri lockfile downgrade from 3.1.9 to 3.1.8, CAS health logging that records provider-controlled error.name, a weaker regression test, and a generated body-parser audit file; the Turbopack worktree has dependency manifests that unpin current MCP SDK versions and downgrade Zod/body-parser, and removes the CLI init regression test from the test command. Those residuals were not integrated. No safe worktree-only implementation remains to commit; the valid changes are already committed on main.
+
+**Production link correction:** the earlier body-string check reported a false 404 because Next.js includes a hidden not-found boundary in streamed page payloads. Fresh production checks returned HTTP 307 from /marketplace/skills/agentic_orchestrator to /skills/agentic-orchestrator. In an authenticated browser session, the canonical page rendered the Agentic Orchestrator heading, full specification, and MCP actions. The earlier “content-level 404” classification is withdrawn. The authenticated production changelog page currently displays “No changelog entries have been published yet.” The exact localhost tooltip event and its stored target were not reproduced, so that specific local click-through remains unverified.
+
+**Production service state:** at this checkpoint, public /api/health returned HTTP 207 degraded with CAS storage not configured; public /api/mcp returned HTTP 200 with stateless Streamable HTTP, 49 tools, and 54 advertised skills; anonymous /api/skills returned 52 metadata rows. These results do not verify an authenticated MCP tool call, CAS object read/write, or the complete catalog.
+
+No production settings or database records were changed.
 
 ## Executive assessment
 
@@ -21,7 +31,7 @@ The release is not fully green. CAS storage remains unconfigured in production; 
 
 ## Evidence and scope
 
-- **Directly verified:** public production GET responses at 2026-10-24 08:54 UTC; `origin/main` at `c4d39ab` after the 09:07 push; the local production build and focused admin-navigation checks at 09:07; and the platform, SDK, workflow, CLI, and runtime checks recorded below. The current integration URL target was classified without printing credentials; no hosted database test was run.
+- **Directly verified:** public production probes and an authenticated browser render at 2026-10-24 09:22 UTC; `main` and `origin/main` at `315e5be` before this report correction; worktree diffs against `main`; the local production build and focused admin-navigation checks at 09:07; and the platform, SDK, workflow, CLI, and runtime checks recorded below. The current integration URL target was classified without printing credentials; no hosted database test was run.
 - **Builder-reported:** temporary Neon is the production-like database until the original Neon quota resets; credentials have been rotated; if users arrive before cutover, keep the temporary database as the active source and plan a deliberate transfer and cutover.
 - **Historical evidence:** the durable-governance Neon E2E, dependency audits, builds, and other feature checks described below were run at earlier checkpoints and are not all rerun by this continuation. See the linked audit history for dates and boundaries.
 - **Not established:** authenticated production MCP behavior, tenant isolation in production, the signed-in health banner, production entitlement state, exact Vercel deployment SHA, provider-side checkout/refund delivery, or complete product coverage. The specific legacy redirects are live and verified.
