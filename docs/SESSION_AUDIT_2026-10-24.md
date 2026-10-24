@@ -182,6 +182,7 @@ The Vercel CLI and linked-project metadata are unavailable in this workspace, so
 - The temporary Neon credential rotation is operational for the guarded tests above. The temporary database remains the designated production-like database by the builder's instruction. There are no schema changes in this batch and no new migration to apply.
 - This batch is committed on the local readiness branch; it has not been pushed or deployed, and production was not changed. The original quota-limited database was not contacted or modified.
 - This batch closes the previously identified static billing-settings endpoint and missing invoice-list/PDF-download UI. It does **not** close the broad audit of all pages/routes, the CAS provider incident, the live legacy-link 404, authenticated production MCP verification, trustee proof-of-possession/active kill-switch review, provider billing round-trips, or account entitlement verification.
+- A source-to-UI scan of payment-method handling found a deliberate provider boundary rather than a mock success: SkillOS does not store or expose card credentials, and recurring Paystack management hands owners to Paystack's hosted page. No frontend call to `/api/billing/portal/payment-methods` was found; the subscription UI uses the Stripe portal or Paystack manage flow directly. Corrected the billing portal route comment so it describes provider-management actions instead of claiming it returns payment methods. Provider-side changes remain unverified.
 
 ### Next actions
 

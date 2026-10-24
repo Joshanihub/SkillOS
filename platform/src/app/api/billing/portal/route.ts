@@ -23,7 +23,7 @@ async function resolveBillingSession() {
 /**
  * GET /api/billing/portal
  * Returns comprehensive billing dashboard data for authenticated user.
- * Includes subscription, invoices, add-ons, usage, and payment methods.
+ * Includes subscription, invoice summaries, add-ons, pricing, and provider-management actions.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await resolveBillingSession();
