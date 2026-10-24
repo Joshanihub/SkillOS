@@ -512,3 +512,25 @@ The next safe audit slice is to inspect /answers route/auth contracts and each s
 ### Combined test status
 
 The default platform suite remains recorded as 895 passed, 0 failed, 7 opt-in skipped, while each of those seven opt-in cases has now passed in the targeted safe environment described above. CLI and runtime suites/builds and platform lint/typecheck/build remain green from the prior checkpoint. This combined evidence is not a production readiness sign-off; provider-backed production health and owner-authenticated MCP remain open.
+
+## Follow-up — App Router inventory and Paystack downgrade UI fix (2026-10-24 12:26 UTC)
+
+**Status:** DRAFT — source inventory and one verified billing UI defect; full route behavior audit remains in progress.
+
+### Route-surface inventory
+
+- Enumerated source files directly: 72 App Router pages, 184 API route handlers, and 4 non-API route handlers.
+- Only 22 of the 184 API route directories contain an adjacent route test file. Two page directories contain adjacent UI tests. This is a lower-bound indicator only: tests under src/lib and shared services are not counted as route-level coverage, and a test file does not prove the whole route contract.
+- The app root has loading and error boundaries; 14 individual page directories have loading.tsx and one has error.tsx. These are file-presence counts, not proof that every component handles loading, empty, partial, error, denied, rate-limited, offline, and expired-session states.
+- Largest API areas by handler count are admin (28), Agent Passport (22), billing (20), organizations (9), workflows (7), and OAuth (7). These remain the highest-priority route-contract and tenant-isolation audit slices.
+
+### Billing endpoint and verified defect
+
+- /api/billing/portal/payment-methods has no UI caller. Its GET deliberately returns no card credentials; its POST only returns a hosted Paystack management handoff and explicitly reports requestedPaymentChannelApplied=false. The subscription screen instead uses the canonical Paystack manage route or Stripe customer portal. This is an unused/overlapping API surface, not evidence that a payment method was changed. It remains in place pending API compatibility review; no caller was found in this source scan.
+- Found a real bug in the subscription summary UI: its non-recurring Paystack downgrade fallback was nested inside a condition that only rendered when recurring-provider management was available. That made the Pro-to-Free control unreachable for active non-recurring Paystack users.
+- Fixed on main in 8077c9e by resolving the summary action into manage/downgrade/none states and rendering the existing downgrade controls for active non-recurring subscriptions. This preserves the recurring provider handoff and does not claim a refund or external payment-method change.
+- The new action-state regression tests passed 4/4; ESLint on the three changed files passed; platform TypeScript passed; production build passed and generated all 116 static pages. The change did not touch database records or provider settings.
+
+### Remaining route audit
+
+The inventory is not the full UI/API audit. Next, review authentication, owner/tenant scoping, validation, rate limits, error/empty states, and route tests in the admin, Agent Passport, billing, organization, workflow, OAuth, and API-key groups. Continue the page-by-page interaction-state and static/mocks scan after the highest-risk write paths. Production CAS and authenticated MCP still need provider configuration access unavailable in this session.
