@@ -3,19 +3,19 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-24 (Africa/Nairobi)
-**Version:** 1.3
+**Version:** 1.4
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
 
 ## Executive assessment
 
-**Latest evidence update — 2026-10-24:** the builder now designates temporary Neon as the active primary database for incoming users, with a deliberate transfer to the original Neon planned after its quota reset (the roughly six-day timing is builder-reported, not independently verified). A fresh public production health response at `2026-10-24T08:07:39.768Z` was HTTP 207 and degraded only for CAS storage. Production MCP GET returned HTTP 200 with 49 tools, 54 registry artifacts, and `stateless-streamable-http`; POST initialize, tools/list, and the read-only `system_health` call all returned HTTP 200. The health tool confirmed `SELECT 1`, 54 loaded artifacts, and 54 entitlement metadata matches, but explicitly reported that the caller was unauthenticated and live execution remained unverified. Unauthenticated `activate_skill` was denied with HTTP 401. This proves the public transport and health path respond; it does not prove an authenticated skill activation, workflow run, or tenant-isolation denial in production. The same read-only checks found 52 entries from the anonymous/free-tier `/api/skills` view, zero public changelog entries, and a 401 from the authenticated updates-feed API. The old `/marketplace/agentic-orchestrator` path is a real HTTP 404; the canonical `/skills/agentic-orchestrator` page returns 200. These production observations are separate from local code and the temporary database.
+**Latest evidence update — 2026-10-24:** the builder designates temporary Neon as the active primary database for incoming users, with a deliberate transfer to the original Neon planned after its quota reset; the timing is builder-reported, not independently verified. At `2026-10-24T08:29:07.216Z`, public production `/api/health` returned HTTP 207 with the database connected, registry and skill catalog available, and `casStorage=not_configured` as the sole degraded service. At `08:30:52.274Z`, production MCP initialize, tools/list, and the read-only `system_health` call returned HTTP 200; 49 tools were registered, and the health result recorded `SELECT 1`, 54 registry artifacts, 54 matching entitlement metadata records, and a passing artifact canary. It explicitly reported no authenticated caller and no live activation, provider request, or workflow execution. An anonymous `activate_skill` call returned HTTP 401 `AUTH_REQUIRED`. Read-only production catalog checks returned 52 entries from the anonymous/free-tier `/api/skills` view and zero public changelog entries. At `08:35:04Z`, `/marketplace/agentic-orchestrator` still returned HTTP 404 while `/skills/agentic-orchestrator` returned 200. The compatibility-route fix is now committed locally as `64f6efd` and fast-forwarded into local `main`; it has not been pushed or deployed, so the production 404 remains current.
 
 **The local project has materially improved, but it is not fully green or production-verified.** Workflow MCP transport and owner scoping, marketplace update links, database-backed checks, security input bounds, dependency patches, CLI behavior, billing/governance paths, and several misleading UI/assistant claims have been addressed in source and tested locally. Temporary Neon has all 32 repository migrations and 54 skill rows; the workflow graph end-to-end test passed and cleaned its test records.
 
-Production is still degraded. The latest anonymous health probe identifies CAS storage as unavailable; it does not report an MCP runtime failure. The MCP public endpoint and its read-only unauthenticated health call respond, but no authenticated production tool call, tenant-isolation test, workflow execution, signed-in banner, or authenticated updates-feed view has been verified. The old marketplace detail path remains a real 404 while the canonical skill route works. The screenshot's exact warning **“Service Degraded: MCP runtime need attention” remains unresolved as a user-visible issue** because no signed-in production session was used. The anonymous `/api/skills` count and MCP registry-artifact count use different scopes: the former applies free-plan entitlements, while the latter reports loaded registry artifacts; their difference alone does not establish missing rows.
+Production is still degraded: the latest recorded anonymous health probe says CAS storage is **not configured**; it does not list an MCP runtime failure. The MCP public endpoint and unauthenticated read-only health call respond, but no authenticated production tool call, tenant-isolation test, workflow execution, signed-in banner, or authenticated updates-feed view has been verified. The old marketplace detail path remains a real 404 until the local fix is deployed. The screenshot's exact warning **“Service Degraded: MCP runtime need attention” remains unresolved as a user-visible issue** because no signed-in production session was used. The anonymous `/api/skills` count and MCP registry-artifact count use different scopes: the former applies free-plan entitlements, while the latter reports loaded registry artifacts; their difference alone does not establish missing rows.
 
-The copy corrections were committed locally as `2f4716c` (`fix(copy): report current skill access accurately`). The prior checkpoint had local `main` at `b92eb2d` (`docs: record local readiness merge`), 24 commits ahead of `origin/main`; billing implementation commits are `62fa3c6` and `3d629dc`. This follow-up records the current agent checkpoint and build-configuration commits and the local-main fast-forward below. Nothing has been pushed or deployed. A project-wide audit of every page, route, mock, duplicate, accessibility state, and scale limit remains open.
+The current local `main` includes the verified legacy-marketplace redirect fix `64f6efd`; `origin/main` remains at `11ce184`. Previously named local work branches contain no branch-only commits relative to `main`; their work is already represented in its history. Nothing has been pushed or deployed. A project-wide audit of every page, route, mock, duplicate, accessibility state, and scale limit remains open.
 
 ## Evidence and scope
 
@@ -232,9 +232,9 @@ The Vercel CLI and linked-project metadata are unavailable in this workspace, so
 
 ### Security note and remaining launch gates
 
-- A diagnostic command inadvertently printed a local `SKILLOS_API_KEY` value to tool output. The value is not reproduced here and was not used for any production request. Its live/production scope was not verified. Treat it as exposed: revoke/rotate it separately from the Neon credential, then verify the old key is rejected and a fresh key can perform an authenticated read-only MCP call. No key rotation was performed here.
+- A diagnostic command inadvertently printed a local `SKILLOS_API_KEY` value to tool output. The value is not reproduced here and was not used for any production request. Its live/production scope was not verified. The builder later reported rotating credentials; it is not independently established whether that rotation revoked this exact SkillOS API key. Before an authenticated MCP probe, verify the old key is rejected and use a fresh key; never reuse the disclosed value.
 - Before calling MCP end-to-end operational for users: verify Vercel points to the builder-designated temporary Neon and `/api/mcp`, use a fresh authenticated identity for read-only tool execution, and run a wrong-tenant denial check against the deployed commit. Confirm the signed-in health banner separately.
-- Diagnose the confirmed production CAS storage degradation using the safe provider probe fields and provider-side configuration; do not treat MCP discovery as proof that CAS is healthy.
+- Resolve production `casStorage=not_configured` through provider configuration or an explicit product decision that CAS is optional; do not treat MCP discovery as proof that CAS is healthy.
 - Deploy the local commits only after the authenticated checks and rollback path are confirmed; then verify the update-card detail link and signed-in updates feed. Changelog remains honestly empty until a real reviewed release entry is published.
 - Provider-side billing/checkout/refund behavior, fresh-session Founder entitlements, all page/route state combinations, remaining mocks/placeholders, duplicated paths, accessibility coverage, load limits, latency percentiles, and cost at 10x/100x are not fully audited. These are still substantial work, so the project-wide audit and launch readiness are not complete.
 
@@ -244,5 +244,60 @@ The Vercel CLI and linked-project metadata are unavailable in this workspace, so
 - **Stage:** local implementation verified; production remains partially degraded and not fully authenticated or release-verified.
 - **Decisions:** temporary Neon is the active primary by builder instruction; do not point production MCP configuration at the endpoint or deploy this batch until authenticated production checks and rollback are confirmed; preserve the honest empty changelog.
 - **Artifacts:** agent checkpoint implementation and build-configuration changes committed locally; report committed locally; production probes executed read-only; temporary Neon disposable E2E executed and cleaned up; no production deploy or persistent production data changes.
-- **Next 3 actions:** (1) builder rotates the separately exposed SkillOS API key and confirms only completion, not the value; (2) with a fresh key/session, verify deployed MCP health/tool call plus wrong-tenant denial and inspect Vercel DB/MCP settings; (3) diagnose CAS, resolve the production stale update link, then make a deliberate deploy/cutover decision and continue the per-surface audit.
+- **Next 3 actions:** (1) verify the exact previously exposed SkillOS API key is rejected, then use a fresh identity for a read-only authenticated MCP call; (2) inspect Vercel's deployed commit, database target, MCP settings, and rollback path, then deploy the local main commits and verify both legacy URLs return 307 to a canonical 200 page; (3) configure or formally classify production CAS storage, recheck the signed-in health banner, and continue the incomplete page/API/runtime audit.
+- **Date:** 2026-10-24 Africa/Nairobi.
+
+## Follow-up — legacy marketplace redirects and production probes (2026-10-24)
+
+**Status:** DRAFT — implementation committed to local `main`; not pushed or deployed.
+**Owner:** SkillOS builder (accountable); prepared by Codex.
+
+### Implemented
+
+- Added a `GET` Route Handler for the legacy one-segment `/marketplace/[skillSlug]` path. It resolves a database skill reference or registry slug to the canonical `/skills/...` page and returns an explicit HTTP 307. Unknown or malformed references go to `/skills`.
+- Converted `/marketplace/skills/[skillId]` from a streamed page redirect to the same Route Handler behavior. Both historical URL forms now use one resolver, which caps references at 180 characters, checks the skill row and hyphen/underscore aliases, then falls back to the canonical registry.
+- This corrects the old URL route in local code. The public deployment still serves the old 404 until this commit is deployed.
+
+### Verification performed
+
+| Surface | Check | Result | Boundary |
+|---|---|---|---|
+| Legacy skill resolver and update links | Focused Node tests | **11 passed, 0 failed** | Pure resolver/link tests; route response separately checked over HTTP |
+| Platform suite | `npm run test:all` | **884 passed, 0 failed, 7 skipped** across 891 tests | Local Docker database; skipped tests are opt-in external integrations |
+| SDK | Suite invoked by `test:all` | **32 passed, 0 failed** | Local test environment |
+| TypeScript | `npx tsc --noEmit` | Passed after rebuilding Next route metadata | Current final source tree |
+| ESLint | Changed route, resolver, and tests | Passed | Changed files only |
+| Next production build | `npm run build:local` | Compiled and generated **116/116 routes**, including both legacy Route Handlers | Local build with the repository's loopback-only database wrapper |
+| Built app HTTP smoke | `next start --port 3001` with database URLs set to `127.0.0.1:5434` | Root alias **307** to `/skills/agentic-orchestrator`; nested alias **307** to the same canonical route; unknown alias **307** to `/skills`; canonical skill page **200** | Built local server; no Neon or production writes |
+| Diff hygiene | `git diff --check` | Passed | Staged implementation |
+
+### Production read-only checks
+
+- At `2026-10-24T08:29:07.216Z`, anonymous `GET /api/health` returned **207**. Database was connected; registry and skill catalog were available; `casStorage=not_configured` was the only listed degraded service.
+- At `2026-10-24T08:30:52.274Z`, MCP `initialize`, `tools/list`, and `system_health` returned **200**. The server listed **49 tools**. `system_health` reported `SELECT 1` passed, **54** registry artifacts loaded, matching entitlement metadata for all 54, the artifact canary passed, and the connector catalog read succeeded. It also stated the caller was unauthenticated and that activation, external provider requests, workflows, and full conformance were not tested.
+- An anonymous production `activate_skill` call returned **401 `AUTH_REQUIRED`**, which confirms the unauthenticated boundary only; it does not confirm that a valid identity succeeds or that cross-tenant denial works.
+- Public `GET /api/skills` returned **52** visible entries and `GET /api/changelog` returned **0** entries. The skill count is the anonymous/free-tier view, not the total registry artifact count. No catalog or changelog records were inserted.
+- At `2026-10-24T08:35:04Z`, `/marketplace/agentic-orchestrator` returned **404** and `/skills/agentic-orchestrator` returned **200**. This is expected until deployment includes `64f6efd`.
+- No production settings, production records, temporary Neon records, or database migrations were changed in this follow-up. Production MCP environment values, Vercel deployment SHA, the deployed database target, signed-in banner, and rollback configuration were not inspected.
+
+### Git and release state
+
+- Commit `64f6efd` (`fix(marketplace): redirect legacy skill links`) was created on `codex/readiness-release` and fast-forwarded to local `main`.
+- The previously named `codex/local-health-containment`, `codex/readiness-hardening`, `codex/readiness-hardening-next`, and `codex/workflow-mcp-streamable` branches had **zero branch-only commits** compared with local `main`; no additional merge was needed.
+- Local `main` contains the route fix. `origin/main` remains at `11ce184`; nothing was pushed, and production was not deployed.
+
+### Remaining release gates
+
+1. Confirm the Vercel project, current deployment SHA, database target, MCP configuration, and rollback path; then push/deploy the reviewed local-main commits and verify the two redirects and canonical page on the public domain.
+2. Verify the previously exposed `SKILLOS_API_KEY` is rejected before using a fresh authenticated identity for a read-only production MCP call and wrong-tenant denial test. The builder reported rotating credentials, but this exact key's revocation has not been independently proved.
+3. Resolve `casStorage=not_configured` by configuring its provider or explicitly deciding that CAS is optional for the production product; then verify the signed-in health banner.
+4. Continue the incomplete audit of remaining pages, API routes, CLI/runtime, provider-backed billing, mocks and static claims, duplicate paths, accessibility, and measured load/cost limits. This batch does not establish project-wide release readiness.
+
+### State snapshot
+
+- **Objective:** release SkillOS with truthful public links, operational MCP authorization, and verified production health.
+- **Stage:** route fix verified on a local build and committed to local `main`; production remains partially degraded and not authenticated end to end.
+- **Decisions:** use explicit 307 Route Handler responses for old marketplace aliases; preserve the real empty changelog; do not infer authenticated readiness from public discovery or tool registration.
+- **Artifacts:** code commit `64f6efd`; platform suite and SDK passed; local build route smoke passed; production probes were read-only; no database mutation or deployment.
+- **Next 3 actions:** resolve and verify the exact API-key rotation; verify Vercel target and release rollback then deploy the local commits; resolve CAS configuration and continue the route-by-route audit.
 - **Date:** 2026-10-24 Africa/Nairobi.
