@@ -70,7 +70,7 @@ export class CasStorageUnavailableError extends Error {
 }
 
 async function ensureCasDir(dir: string = CAS_DEFAULT_DIR): Promise<void> {
-  const resolvedDir = path.resolve(dir);
+  const resolvedDir = path.resolve(/*turbopackIgnore: true*/ dir);
   if (initializedCasDirectories.has(resolvedDir)) return;
   await fs.mkdir(resolvedDir, { recursive: true });
   initializedCasDirectories.add(resolvedDir);
