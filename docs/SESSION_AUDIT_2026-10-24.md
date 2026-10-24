@@ -376,3 +376,44 @@ The Vercel CLI and linked-project metadata are unavailable in this workspace, so
 - **Artifacts:** application changes from the named branches are already ancestors of `main`; this continuation updates only this audit. Public MCP and health probes were read-only. No production settings, deployments, persistent rows, or migrations were changed in this continuation.
 - **Next 3 actions:** verify Vercel deployment/configuration and restore the admin MCP health probe; run authenticated production owner/tenant tests; configure/verify CAS and then recheck the signed-in banner.
 - **Date:** 2026-10-24 Africa/Nairobi.
+
+## Follow-up — live status recheck and audit closeout checkpoint (2026-10-24 10:15 UTC)
+
+**Status:** DRAFT — current public health evidence; not a release sign-off.
+**Owner:** SkillOS builder (accountable); prepared by Codex.
+
+### Production status rechecked
+
+- Anonymous `GET https://founderskillos.xyz/api/health` at **2026-10-24T10:15:13.053Z** returned **207** with `status=degraded`. Database was connected; registry and public skill catalog were available; `casStorage=not_configured`; `degradedServices=["cas-storage"]`.
+- Anonymous `GET https://founderskillos.xyz/api/mcp` returned **200**, `transport=stateless-streamable-http`, **49 tools**, **54 skills**, and deployed `protocolVersion=2025-03-26`. This confirms public gateway discovery is responding. It does not establish that the separately configured, authenticated admin health probe or owner-scoped tool calls work.
+- The most recent authenticated admin health evidence in this audit (09:57:05Z) returned **207** with both `cas-storage` and `mcp-runtime`; its MCP runtime probe was unavailable. I did not perform a new authenticated check in this continuation. The exact MCP failure reason and production configuration remain unverified.
+- Local `ServiceStatusBanner` renders the affected-service identifiers returned by `/api/health`; `health-polling.ts` maps `cas-storage` plus `casStorage=not_configured` to “CAS storage is not configured,” and `mcp-runtime` to “MCP runtime (unavailable or unconfigured)” when no detailed reason is available. The banner is therefore consistent with the recorded health payloads. Public MCP discovery returning 200 does not invalidate the separate MCP runtime warning.
+- The evidence still does not isolate why CAS is not configured or why the authenticated runtime probe is unavailable. No Vercel setting, secret, deploy, production database, or provider configuration was changed.
+
+### Work and repository state
+
+- The incomplete local MCP protocol-negotiation edit was discarded before this checkpoint; no MCP structured-output/schema change was implemented or committed. Production continues to advertise `2025-03-26`.
+- The checkout is on `main`. Before this report update, `main` was at `224d20f` and one commit ahead of `origin/main`; all five named `codex/*` branches had no commits absent from `main`; there were no active worktrees. Archived worktree snapshots remain unavailable and no unique missing commits were found.
+- This checkpoint records only production evidence and the remaining-work audit. No application code, database rows, secrets, or production settings were changed. No tests were run in this continuation.
+
+### Complete remaining-work audit
+
+| Priority | Area | Evidence already recorded | Still needed for closure |
+|---|---|---|---|
+| P0 | Production MCP health and authorization | Public gateway, initialize, tool discovery, and anonymous read-only discovery responded; anonymous protected activation was denied as expected. Admin health previously reported MCP runtime unavailable. | Inspect the deployed Vercel commit/configuration with an authorized account; establish why the configured authenticated probe fails; run a fresh authenticated read-only tool call, an owner-scoped workflow path, and an explicit wrong-owner denial against the deployed code. Public discovery alone is not an end-to-end authorization test. |
+| P0 | CAS storage and degraded banner | Current public health repeatedly reports `casStorage=not_configured`; the banner maps that value to CAS degradation. | Decide/configure the supported CAS provider; verify write, read, digest match, and missing-object behavior; inspect admin health and banner after the change. No provider credentials/settings were accessed here. |
+| P0 | Deployment and rollback | Current public endpoint is reachable; source `main` and production may differ. | Confirm the exact Vercel production SHA and rollback target; deploy only reviewed commits; verify health and route behavior after deployment. This continuation did not deploy or push. |
+| P1 | Database/source of truth | Builder designated temporary Neon as production-like and primary for new users until a deliberate later transfer. Earlier read-only status recorded 32 migrations applied and disposable integration tests with cleanup. | Confirm the exact temporary-Neon project identity safely; capture a current inventory/backup; verify app and worker use the same intended DB. No persistent writes or migrations were made this continuation. Before switching to original Neon, reconcile users, billing, governance, and app data and rehearse rollback. |
+| P1 | MCP tool contracts and agent/model usability | Deployed list has 49 tools; local route definitions include descriptions and input schemas in protocol `tools/list`. | The GET metadata omits input schemas; outputs are primarily text and output schemas are not declared. Consider a version-aware, backward-compatible structured-output rollout and per-tool schema/permission/precondition/error/idempotency review. No such change was completed. |
+| P1 | Workflows, SDK, agents, and runtime | Earlier audit records local tests, SDK owner/readiness checks, approval-gated workflows, checkpoints, and control-state handling. | Verify deployed tenant isolation and full worker/provider path. Provider execution is not proven exactly-once; a crash before checkpoint can lose a response; streaming and guaranteed cancellation remain gaps. Test SDK queue failures and workflow owner/approval gates end to end on the confirmed temporary DB. |
+| P1 | Billing and entitlements | Earlier audit records dynamic quota preferences, notifications, invoice list and PDF/text routes, and provider-management links. | Verify provider test-mode checkout/webhooks/refunds, subscription lifecycle, fresh-session Founder entitlement, and protected API enforcement. Provider acceptance is not recipient delivery. |
+| P1 | Changelog, updates, and deep links | Legacy marketplace routes were implemented and earlier production checks observed redirects; production changelog was empty in prior snapshots. | Do not seed fake release history. Publish a real reviewed event, then verify authenticated feed, read-state, and “View details” end to end; confirm current production deployment and links. |
+| P2 | Full UI/API coverage and claims | Targeted audits and fixes are recorded; health no longer treats an empty public catalog as an outage. | The all-pages/all-sections audit is not complete. Build a route/page matrix for loading, empty, error, partial, denied, rate-limited, offline, and expired-session states; scan mocks/static claims and duplicate paths; verify accessibility and keyboard/screen-reader behavior. |
+| P2 | Security and governance | Agent Passport IP/time constraints and cryptographic vote hardening are recorded with local regression coverage. | Verify deployed controls; complete trustee proof-of-possession; review active kill-switch orders and their effect on every direct API path. Production security behavior is not established by local tests. |
+| P2 | Scale and operations | No scale-readiness claim is made. | Measure p50/p99 latency and error rates; load test representative endpoints; estimate request/DB/provider cost at 10x and 100x; add alert thresholds, rollback rehearsal, and an operator runbook. |
+
+### Current closeout
+
+The service messages appear because health is returning real degraded states: CAS is not configured publicly, and the last authenticated admin probe found MCP runtime unavailable. MCP's public gateway responds, but that is a different check. The cause of either provider/configuration issue is not established, so I cannot say the services are operational or dismiss the banner as false.
+
+**Next actions:** (1) use authorized Vercel access to inspect deployed SHA and safe configuration presence and retrieve the admin probe failure stage; (2) fix or explicitly de-scope CAS and repeat cloud object checks; (3) run authenticated MCP owner/tenant checks on the deployed code; (4) verify temporary-Neon identity and backup before accepting users; (5) continue the page/route, billing, changelog, accessibility, and scale audit from the matrix above.
