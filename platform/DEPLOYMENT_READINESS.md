@@ -470,3 +470,15 @@ secret values were displayed or recorded.
 - The SDS reference page now describes the generated minimum-count and
   structural rules without claiming that static validation proves semantic
   quality or model behavior.
+
+### Public production route sweep — 2026-10-25
+
+- Read-only GET checks returned HTTP 200 for the homepage, marketplace,
+  canonical skill detail, connectors, pricing, documentation, changelog,
+  support, contact, start, privacy, terms, community, and public skills,
+  connectors, and MCP APIs.
+- Both legacy marketplace skill paths returned the expected HTTP 307 redirect
+  to `/skills/agentic-orchestrator`; the canonical route returned HTTP 200.
+- `/api/health` returned HTTP 207 because CAS remains degraded. No route in
+  this sweep authenticated, activated a skill, changed quota, or tested tenant
+  isolation.

@@ -53,6 +53,10 @@ The documentation hub and MCP/getting-started pages no longer advertise a fixed 
 
 The SDS reference page now matches the generated validation rules: failure modes and validation scenarios are minimum documented counts, output templates are structural, and semantic/model review is not implied by static checks.
 
+## Public production route sweep — 2026-10-24 23:13 UTC
+
+Read-only GET checks covered the homepage, marketplace, both legacy marketplace skill paths, canonical skill detail, connectors, pricing, documentation pages, changelog, support, contact, start, privacy, terms, community, and the public skills/connectors/MCP APIs. All returned HTTP 200 except the two legacy skill paths, which returned the expected HTTP 307 redirect to `/skills/agentic-orchestrator`; the canonical route returned HTTP 200. `/api/health` returned HTTP 207 because CAS remains degraded. This sweep did not authenticate, activate a skill, mutate quota, or test tenant isolation.
+
 ## Prior verified checkpoint — 2026-10-24 09:48 UTC (superseded by the final follow-up below)
 
 **Main and worktrees:** At the start of this checkpoint, `main` was at `89be6d7`, two local commits ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. The two managed worktrees were archived with recoverable snapshots; `git worktree list` contains only the main checkout. Their current implementation and test files are already on `main`; the remaining differences are stale or regressive. No valid worktree-only implementation was missing from `main`.
