@@ -22,6 +22,8 @@ import { priceForInterval } from "@/lib/plan-pricing";
 import type { PlanPresentation } from "@/lib/plan-presentation";
 import { API_KEY_LIMITS, type Plan } from "@/lib/plan-registry";
 import type { PlanQuotaMatrix } from "@/lib/entitlements";
+import { BillingPreferencesPanel } from "./BillingPreferencesPanel";
+import { InvoiceHistoryPanel } from "./InvoiceHistoryPanel";
 
 export interface SubscriptionData {
   id: string;
@@ -632,6 +634,9 @@ export default function SubscriptionDashboard({
           </>
         ) : null}
       </section>
+
+      <BillingPreferencesPanel />
+      <InvoiceHistoryPanel />
 
       {/* ── Plan Switcher / Upgrade Grid ── */}
 

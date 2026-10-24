@@ -14,7 +14,7 @@ import { inngest } from "@/lib/inngest/client";
 import { AGENT_EXECUTION_ACTIVE_STATUSES, AGENT_EXECUTION_TERMINATABLE_STATUSES, isAgentPauseAcknowledged } from "@/lib/agent-execution-lifecycle";
 import { Prisma } from "@prisma/client";
 import type { AgentSeat, AgentExecution } from "@prisma/client";
-import { consumeEntitlement, EntitlementQuotaUnavailableError, recordConsumedEntitlementSideEffects, type Plan, type QuotaCheckContext } from "@/lib/entitlements";
+import { consumeEntitlement, EntitlementQuotaUnavailableError, recordConsumedEntitlementSideEffects, type EntitlementResult, type Plan, type QuotaCheckContext } from "@/lib/entitlements";
 import { isAccountActive } from "@/lib/account-status";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-registry";
@@ -359,6 +359,7 @@ export async function startExecution(
     : resolveEffectivePlan(purchasedPlan, overridePlan);
 
   let execution: AgentExecution;
+  let consumedEntitlement: EntitlementResult | undefined;
   const quotaContext: QuotaCheckContext = {
     userId: params.userId,
     plan,
@@ -405,6 +406,7 @@ export async function startExecution(
           quota.reason === "rate_limit_exceeded" ? "SKILL_QUOTA_EXCEEDED" : "SKILL_ENTITLEMENT_DENIED",
         );
       }
+      consumedEntitlement = quota;
 
       return transaction.agentExecution.create({
         data: {
@@ -430,7 +432,7 @@ export async function startExecution(
     throw error;
   }
 
-  await recordConsumedEntitlementSideEffects(quotaContext);
+  await recordConsumedEntitlementSideEffects(quotaContext, consumedEntitlement);
 
   // Trigger background job
   try {

@@ -25,6 +25,8 @@ import { invalidateSkillCache } from "@/lib/skill-reader";
 import { recordActivationTelemetry } from "@/lib/telemetry/activation-stream";
 import { isPlan, resolveEffectivePlan, resolveFounderSelectedPlan, type Plan } from "@/lib/plan-registry";
 import { getApiKeyCacheKey, parseApiKeyCacheResult } from "@/lib/api-key-cache";
+import { sendQuotaWarningEmail } from "@/lib/email";
+import { crossesQuotaWarningThreshold, getQuotaWarningThreshold } from "@/lib/quota-warning-policy";
 export { isPlan, PLAN_IDS, type Plan } from "@/lib/plan-registry";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -38,6 +40,8 @@ export interface EntitlementResult {
   resetAt?: Date;
   upgradeUrl?: string;
   warningMessage?: string;
+  /** Internal side-effect marker; API handlers intentionally do not expose it. */
+  quotaWarningEmailDue?: boolean;
 }
 
 export class EntitlementQuotaUnavailableError extends Error {
@@ -223,7 +227,7 @@ export async function checkEntitlement(
   }
 
   // Soft warning at 80%
-  const warningThreshold = Math.floor(dailyQuota * 0.8);
+  const warningThreshold = getQuotaWarningThreshold(dailyQuota) ?? Number.POSITIVE_INFINITY;
   if (currentCount >= warningThreshold) {
     return {
       allowed: true,
@@ -385,7 +389,7 @@ async function consumeEntitlementUnlocked(
     }
 
     const remaining = dailyQuota === -1 ? -1 : dailyQuota - currentCount - 1;
-    const warningThreshold = dailyQuota === -1 ? Number.POSITIVE_INFINITY : Math.floor(dailyQuota * 0.8);
+    const warningThreshold = getQuotaWarningThreshold(dailyQuota) ?? Number.POSITIVE_INFINITY;
     if (dailyQuota !== -1 && currentCount + 1 >= warningThreshold) {
       return {
         allowed: true,
@@ -394,6 +398,7 @@ async function consumeEntitlementUnlocked(
         dailyQuota,
         resetAt,
         warningMessage: `You've used ${currentCount + 1} of ${dailyQuota} daily skill activations. Resets ${formatResetTime(resetAt)}.`,
+        quotaWarningEmailDue: crossesQuotaWarningThreshold(currentCount, dailyQuota),
       };
     }
 
@@ -409,13 +414,45 @@ async function consumeEntitlementUnlocked(
     throw new EntitlementQuotaUnavailableError(error instanceof Error ? error.message : undefined);
   }
 
-  if (result.allowed && !outerTransaction) await recordActivationSideEffects(ctx);
+  if (result.allowed && !outerTransaction) {
+    await recordActivationSideEffects(ctx);
+    await sendQuotaWarningIfDue(ctx, result);
+  }
   return result;
 }
 
+async function sendQuotaWarningIfDue(ctx: QuotaCheckContext, entitlement: EntitlementResult): Promise<void> {
+  if (!entitlement.quotaWarningEmailDue || !entitlement.dailyQuota || !entitlement.resetAt) return;
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: ctx.userId },
+      select: { email: true, name: true, settings: { select: { alertQuotas: true } } },
+    });
+    if (!user?.email || user.settings?.alertQuotas === false) return;
+    await sendQuotaWarningEmail({
+      user: { email: user.email, name: user.name },
+      plan: ctx.plan,
+      skillAccessLevel: ctx.skillAccessLevel,
+      usedCount: entitlement.dailyQuota - (entitlement.remaining ?? 0),
+      maxLimit: entitlement.dailyQuota,
+      resetAt: entitlement.resetAt,
+    });
+  } catch (error) {
+    console.error("[entitlements] Quota-warning recipient or preference lookup failed.", {
+      component: "quota-warning-email",
+      check: "user-preference-read",
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+  }
+}
+
 /** Emit best-effort activation telemetry after the transaction that consumed quota commits. */
-export async function recordConsumedEntitlementSideEffects(ctx: QuotaCheckContext): Promise<void> {
+export async function recordConsumedEntitlementSideEffects(
+  ctx: QuotaCheckContext,
+  entitlement?: EntitlementResult,
+): Promise<void> {
   await recordActivationSideEffects(ctx);
+  if (entitlement) await sendQuotaWarningIfDue(ctx, entitlement);
 }
 
 

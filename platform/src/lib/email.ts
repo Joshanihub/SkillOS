@@ -227,6 +227,43 @@ export async function sendPaymentFailedEmail(
   });
 }
 
+/** Sends a single threshold-crossing quota notice when the account opted in. */
+export async function sendQuotaWarningEmail(input: {
+  user: EmailUser;
+  plan: string;
+  skillAccessLevel: "ordinary" | "premium" | "enterprise_only";
+  usedCount: number;
+  maxLimit: number;
+  resetAt: Date;
+}): Promise<void> {
+  const recipientEmail = input.user.email;
+  if (!recipientEmail) return;
+  try {
+    const percentageUsed = Math.min(100, Math.floor((input.usedCount / input.maxLimit) * 100));
+    const accepted = await dispatchEmail("quota_warning", { email: recipientEmail, name: input.user.name }, {
+      currentTier: input.plan,
+      metricName: `${input.skillAccessLevel} skill activations`,
+      usedCount: input.usedCount,
+      maxLimit: input.maxLimit,
+      percentageUsed,
+      resetDate: `${input.resetAt.toISOString().slice(0, 10)} at 00:00 UTC`,
+      upgradeUrl: "https://founderskillos.xyz/dashboard/subscription",
+    });
+    if (!accepted) {
+      console.warn("[Email] Quota warning was not accepted by the configured notification provider.", {
+        component: "billing-quota-email",
+        check: "notification-dispatch",
+      });
+    }
+  } catch (error) {
+    console.error("[Email] Quota warning dispatch failed.", {
+      component: "billing-quota-email",
+      check: "notification-dispatch",
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+  }
+}
+
 /** Org invitation delivery — returns explicit status (callers must not assume success). */
 export async function sendOrganizationInvitationEmail(input: {
   recipientEmail: string;

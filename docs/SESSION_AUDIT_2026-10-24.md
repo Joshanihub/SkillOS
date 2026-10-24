@@ -3,7 +3,7 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-24 (Africa/Nairobi)
-**Version:** 1.0
+**Version:** 1.1
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
 
@@ -141,3 +141,51 @@ An initial attempt to run platform tests from the main checkout failed because t
 - **Temporary Neon:** 32 migrations; 54 skills; 0 connectors; 5 workflow templates; 1 workflow; 0 changelog entries/events; 0 active trustees; 5 active kill-switch orders; workflow graph E2E 1/1 passed with cleanup.
 - **Next 3 actions:** implement the remaining billing and agent execution gaps found by source-to-UI audit, retaining their intended product behavior; diagnose production CAS with provider-side logs and a bounded storage round trip without exposing credentials; run authenticated MCP and tenant-denial checks and verify the signed-in health banner before a production release.
 - **Date:** 2026-10-24 Africa/Nairobi.
+
+## Follow-up — billing completion and live production recheck (2026-10-24)
+
+**Status:** DRAFT — this is a verified implementation checkpoint, not a production release sign-off.
+
+### Changes completed on `codex/readiness-release`
+
+- Replaced the fixed values in `/api/billing/portal/settings` with account data and the persisted `UserSettings.alertQuotas` preference. `PATCH` now accepts only the supported boolean, rejects unsupported fields, requires an account email before opting in, and returns a storage error instead of claiming an unconfirmed save. No schema migration was needed.
+- Added the notification control to the subscription page with loading, error, retry, saving, and saved states. The existing quota warning now dispatches once after the successful transaction that first crosses the at-least-80% threshold. For pooled team quotas, the member whose activation crosses the threshold receives the email. Disabling the stored preference suppresses it. Email provider acceptance and final mailbox delivery remain unverified; a notification failure does not roll back a committed activation.
+- Connected the existing owner-scoped PDF and text invoice handlers to a paginated invoice list. The list has loading, empty, error/retry, and load-more states. Invoice pagination now rejects malformed, unsafe, or out-of-range values. The previous `downloadUrl` remains a text link for compatibility; `downloadFormats` exposes both PDF and text. The older billing portal response also includes both formats.
+- Added focused regression coverage for quota threshold policy, strict preference validation, and unauthorized settings access. Added an opt-in Neon integration test that creates and deletes its uniquely named disposable user and settings row.
+
+### Verification performed
+
+| Surface | Check | Result | Boundary |
+|---|---|---|---|
+| Focused policy/preferences/API tests | Node test runner | **8 passed, 0 failed** | Includes unauthenticated route checks and pure validation/threshold cases |
+| Billing persistence | `npm run test:billing:postgres` | **2 passed, 0 failed** | Disposable loopback Postgres, not Neon; refund idempotency and Stripe invoice ownership/status |
+| Full platform suite | `npm run test:all` | **872 passed, 0 failed, 5 skipped** | Local Docker Postgres; skipped cases are opt-in external/service integrations |
+| SDK | SDK suite invoked by `test:all` | **32 passed, 0 failed** | Local test environment |
+| TypeScript | `npx tsc --noEmit` | Passed | Exact post-change source tree |
+| ESLint | Changed platform source and tests | Passed | Changed files only |
+| Production build | `npm run build:local` | Passed; **116/116** routes generated | Local build; no deployment |
+| Temporary Neon | Quota preference integration test | **1 passed, 0 failed** | Toggle persistence verified; disposable account/settings rows were deleted; no migration |
+| Temporary Neon | Workflow graph E2E after credential rotation | **1 passed, 0 failed** | Existing graph test cleanup assertions passed |
+| Temporary Neon | `npx prisma migrate status` | **32 migrations, schema up to date** | Read-only; no migration applied |
+| Production health | Anonymous `GET /api/health` at **2026-10-24 00:23:24 UTC** | HTTP **207**, `degradedServices=[cas-storage]`; DB connected, registry and public skill catalog available, CAS unavailable | Public probe only; not authenticated/admin health |
+| Production marketplace detail | Legacy agentic-orchestrator URL | HTTP **200**, response renders the not-found page | Still an unresolved content-level 404 |
+| Local app server | `http://localhost:3000/api/health` | Connection refused | The screenshot's local page could not be reproduced in this running environment |
+
+### What the live health result says about the banner
+
+The newest public production probe identifies **CAS storage** as the degraded service; it does not report an MCP failure. Current source maps `cas-storage` and MCP runtime failures to different labels. The screenshot's exact text, “MCP runtime need attention,” does not occur in the current `src` source. **Inference:** that screenshot may be from an older local bundle, or from a signed-in admin response that includes a separate MCP probe. Because the local server was unavailable and no authenticated production session was used, the exact banner shown to the builder remains unverified. The production CAS outage itself is confirmed by the public health response and remains unresolved.
+
+The Vercel CLI and linked-project metadata are unavailable in this workspace, so production function logs and storage-provider settings could not be inspected. The public status cannot distinguish bucket permissions, rotated/expired provider credentials, endpoint configuration, provider response, or timeout. No production secret was read or changed. MCP authenticated tool execution and tenant-denial behavior remain unverified in production.
+
+### Updated release state
+
+- The temporary Neon credential rotation is operational for the guarded tests above. The temporary database remains the designated production-like database by the builder's instruction. There are no schema changes in this batch and no new migration to apply.
+- This batch is committed on the local readiness branch; it has not been pushed or deployed, and production was not changed. The original quota-limited database was not contacted or modified.
+- This batch closes the previously identified static billing-settings endpoint and missing invoice-list/PDF-download UI. It does **not** close the broad audit of all pages/routes, the CAS provider incident, the live legacy-link 404, authenticated production MCP verification, trustee proof-of-possession/active kill-switch review, provider billing round-trips, or account entitlement verification.
+
+### Next actions
+
+1. Inspect Vercel production function logs for the safe CAS probe fields (`adapter`, `operation`, fixed error class, and numeric HTTP status); compare them with the storage provider's bucket, endpoint, and list permission settings. Do not print or copy secret values.
+2. Verify the authenticated production health payload and rendered banner in the builder's account, then perform an authenticated production MCP health tool call and an explicit wrong-tenant denial test only after the deployed code and owner-scoped configuration are confirmed.
+3. Deploy the reviewed local changes only after the production CAS and release gates have named owners and rollback steps; then recheck the legacy detail link and billing UI against the actual deployed commit.
+4. Continue the remaining route/page audit and record each finding with source, owner, test, and production evidence. The project-wide audit is not complete.

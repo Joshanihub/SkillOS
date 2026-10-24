@@ -119,6 +119,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         periodStart: invoice.periodStart.toISOString(),
         periodEnd: invoice.periodEnd.toISOString(),
         downloadUrl: `/api/billing/invoices/${invoice.id}?format=text`,
+        downloadFormats: {
+          pdf: `/api/billing/invoices/${invoice.id}?format=pdf`,
+          text: `/api/billing/invoices/${invoice.id}?format=text`,
+        },
       })),
       activeAddons: activeAddons.map((addon) => ({
         id: addon.id,
