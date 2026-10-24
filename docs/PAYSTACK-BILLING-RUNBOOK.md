@@ -68,6 +68,12 @@ test the webhook path.
 - Paystack subscription behavior and supported recurring payment channels are
   provider- and market-dependent. Confirm them for the live Kenyan integration
   before advertising recurring card billing.
-- Paystack's self-service subscription management is not implemented in the
-  current SkillOS Labs Inc UI. Handle changes and cancellations through a documented
-  support process until a provider management portal is integrated.
+- Paystack recurring subscriptions use the provider-owned management flow. The
+  dashboard and `/api/billing/paystack/manage` return an owner-scoped hosted
+  management link only when the local subscription is an active recurring
+  Paystack subscription (`SUB_...`). SkillOS does not store payment credentials
+  or claim that a payment method changed before Paystack confirms it.
+- Paystack pause/resume and per-subscription tier migration remain unavailable
+  in the local API because the provider-side operation and webhook confirmation
+  are not yet verified. The UI reports that boundary and does not mutate local
+  subscription state as if the provider had changed it.
