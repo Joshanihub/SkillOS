@@ -164,6 +164,113 @@ test("/api/mcp executes the read-only system_health tool with the authenticated 
   }
 });
 
+test("/api/mcp activates a skill for OAuth read scope when identity scopes are also present", async () => {
+  const originalAuthSecret = process.env.AUTH_SECRET;
+  const originalPublicUrl = process.env.NEXT_PUBLIC_URL;
+  const secret = "mcp-activation-route-test-secret-with-at-least-32-bytes";
+  process.env.AUTH_SECRET = secret;
+  process.env.NEXT_PUBLIC_URL = "https://skillos.example";
+
+  type TestUserDelegate = { findFirst: (...args: unknown[]) => Promise<unknown> };
+  type TestSkillDelegate = { findFirst: (...args: unknown[]) => Promise<unknown> };
+  type TestMutationDelegate = { create: (...args: unknown[]) => Promise<unknown> };
+  type TestMembershipDelegate = { findMany: (...args: unknown[]) => Promise<unknown> };
+  type TestTransaction = {
+    $queryRaw: (...args: unknown[]) => Promise<unknown>;
+    rateLimitUsage: {
+      findMany: (...args: unknown[]) => Promise<Array<{ id: string; count: number; skillBreakdown: string }>>;
+      create: (...args: unknown[]) => Promise<unknown>;
+    };
+  };
+
+  const userDelegate = prisma.user as unknown as TestUserDelegate;
+  const skillDelegate = prisma.skill as unknown as TestSkillDelegate;
+  const activationDelegate = prisma.skillActivation as unknown as TestMutationDelegate;
+  const membershipDelegate = prisma.orgMembership as unknown as TestMembershipDelegate;
+  const rawPrisma = prisma as unknown as { $transaction: (...args: unknown[]) => Promise<unknown> };
+  const originalUserLookup = userDelegate.findFirst;
+  const originalSkillLookup = skillDelegate.findFirst;
+  const originalActivationCreate = activationDelegate.create;
+  const originalMembershipLookup = membershipDelegate.findMany;
+  const originalTransaction = rawPrisma.$transaction;
+  let activationQuotaReserved = false;
+
+  userDelegate.findFirst = async () => ({
+    role: "admin",
+    accountStatus: "active",
+    platformOwnership: { id: "owner-capability" },
+    founderSubscriptionSelection: null,
+    subscription: null,
+    accessOverrides: [],
+  });
+  skillDelegate.findFirst = async () => null;
+  activationDelegate.create = async () => ({});
+  membershipDelegate.findMany = async () => [];
+  rawPrisma.$transaction = async (...args: unknown[]) => {
+    const operation = args[0];
+    assert.equal(typeof operation, "function");
+    const transaction: TestTransaction = {
+      $queryRaw: async () => null,
+      rateLimitUsage: {
+        findMany: async () => [],
+        create: async () => {
+          activationQuotaReserved = true;
+          return {};
+        },
+      },
+    };
+    return (operation as (tx: TestTransaction) => Promise<unknown>)(transaction);
+  };
+
+  try {
+    const endpoint = new URL("https://skillos.example/api/mcp");
+    const oauthToken = await new SignJWT({
+      role: "platform_owner",
+      scope: "openid profile email mcp:read mcp:write mcp:admin",
+      client_id: "mcp-activation-client",
+      family_id: "mcp-activation-family",
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuer("https://skillos.example")
+      .setAudience("https://skillos.example/api/mcp")
+      .setSubject("activation-owner")
+      .setJti("mcp-activation-jti")
+      .setIssuedAt()
+      .setExpirationTime("5m")
+      .sign(new TextEncoder().encode(secret));
+
+    const response = await POST(new NextRequest(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${oauthToken}`,
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2025-03-26",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "oauth-identity-scope-activation",
+        method: "tools/call",
+        params: { name: "activate_skill", arguments: { skill_name: "software_architect" } },
+      }),
+    }));
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.notEqual(body.result?.isError, true);
+    assert.match(body.result?.content?.[0]?.text ?? "", /Skill Activated:.*Software Architect/i);
+    assert.equal(activationQuotaReserved, true);
+  } finally {
+    userDelegate.findFirst = originalUserLookup;
+    skillDelegate.findFirst = originalSkillLookup;
+    activationDelegate.create = originalActivationCreate;
+    membershipDelegate.findMany = originalMembershipLookup;
+    rawPrisma.$transaction = originalTransaction;
+    if (originalAuthSecret === undefined) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = originalAuthSecret;
+    if (originalPublicUrl === undefined) delete process.env.NEXT_PUBLIC_URL;
+    else process.env.NEXT_PUBLIC_URL = originalPublicUrl;
+  }
+});
+
 test("workflow authorization rejects another tenant and skills outside the workflow", async () => {
   const originalAuthSecret = process.env.AUTH_SECRET;
   const originalPublicUrl = process.env.NEXT_PUBLIC_URL;

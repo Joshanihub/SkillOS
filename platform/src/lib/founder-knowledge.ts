@@ -1,10 +1,10 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import type { FounderKnowledgeItem } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { validateApiKey } from "@/lib/entitlements";
 import { inngest } from "@/lib/inngest/client";
 import { assertFounderKnowledgeStorageConfigured, FounderKnowledgeStorageConfigurationError } from "@/lib/founder-knowledge-storage";
 import { validateUrlSafety } from "@/lib/security/ssrf-guard";
@@ -61,12 +61,8 @@ export async function resolveFounderKnowledgeOwnerId(request: NextRequest): Prom
   const rawApiKey = authorizationHeader.replace(/^Bearer\s+/i, "").trim();
   if (!rawApiKey) return null;
 
-  const keyHash = createHash("sha256").update(rawApiKey).digest("hex");
-  const apiKey = await prisma.apiKey.findUnique({
-    where: { keyHash },
-    select: { userId: true, revokedAt: true, expiresAt: true, scope: true },
-  });
-  if (!apiKey || apiKey.revokedAt || (apiKey.expiresAt && apiKey.expiresAt < new Date()) || apiKey.scope === "read_only") {
+  const apiKey = await validateApiKey(rawApiKey);
+  if (!apiKey.valid || !apiKey.userId || apiKey.scope === "read_only") {
     return null;
   }
   return apiKey.userId;

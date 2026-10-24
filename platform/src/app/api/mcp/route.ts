@@ -59,6 +59,7 @@ import { sanitizeAgentExecutionLogs, sanitizeAgentExecutionMetadata } from "@/li
 import { MCP_ADAPTERS, MCP_TOOL_DESCRIPTIONS, MCP_TOOL_NAMES } from "@/lib/mcp-conformance-inventory";
 import { formatMcpSystemHealthReport } from "@/lib/mcp-system-health";
 import { MCP_PROTOCOL_VERSION } from "@/lib/mcp-protocol";
+import { canActivateMcpSkill, getMcpSkillAllowlist } from "@/lib/mcp-skill-scope";
 import { truncateSkillInfoSection } from "@/lib/mcp-skill-content";
 import { ContributionReviewError, reviewContribution } from "@/lib/contribution-publication";
 import {
@@ -2367,14 +2368,13 @@ export async function POST(req: NextRequest) {
           status: registrySkill.status,
         };
 
-        // Scope check: API keys with comma-separated skill-name allowlists are checked here.
-        // OAuth JWT tokens carry IETF-style space-separated scopes ("mcp:read", "mcp:write",
-        // "mcp:admin") — these must be treated as full access, not skill-name filters.
-        // Session-authenticated callers always get scope: "full".
-        const isOAuthScope = /^mcp:/.test(caller.scope) || caller.scope.split(" ").every((s) => s.startsWith("mcp:"));
-        const allowedSkillNames = caller.scope === "full" || caller.scope === "read_only" || isOAuthScope
-          ? null
-          : caller.scope.split(",").map((scopeEntry) => scopeEntry.trim());
+        if (!canActivateMcpSkill(caller.authorizationMethod, caller.scope)) {
+          return toolError(id, "FORBIDDEN", "This credential does not have MCP read permission for skill activation.", 403, requestId);
+        }
+
+        // API-key skill-name allowlists must not be confused with OAuth scopes,
+        // permission scopes, or OAuth identity scopes such as openid/profile/email.
+        const allowedSkillNames = getMcpSkillAllowlist(caller.authorizationMethod, caller.scope);
         if (allowedSkillNames && !allowedSkillNames.includes(effectiveRecord.skillName) && !allowedSkillNames.includes(skillName)) {
           return toolError(id, "FORBIDDEN", "This skill is outside the API key's permitted scope.", 403, requestId);
         }

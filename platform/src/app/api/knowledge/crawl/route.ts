@@ -10,10 +10,9 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
-import { isAccountActive } from "@/lib/account-status";
+import { authorizeKnowledgeAdministrator } from "@/lib/knowledge-api-auth";
 import { redisSetNx } from "@/lib/redis-client";
 import { z } from "zod";
 
@@ -27,33 +26,6 @@ const crawlSchema = z.object({
   sourceId: z.string().min(1).max(100).default("site-crawl"),
   authorityScore: z.number().int().min(0).max(100).optional(),
 });
-
-async function resolveIdentity(request: NextRequest): Promise<{ userId: string } | null> {
-  const session = await auth();
-  if (session?.user?.id) return { userId: session.user.id };
-
-  const authHeader = request.headers.get("Authorization");
-  const rawKey = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-  if (!rawKey) return null;
-
-  const { createHash } = await import("crypto");
-  const keyHash = createHash("sha256").update(rawKey).digest("hex");
-
-  const apiKey = await prisma.apiKey.findUnique({
-    where: { keyHash },
-    select: { userId: true, revokedAt: true, expiresAt: true, user: { select: { accountStatus: true } } },
-  });
-
-  if (!apiKey || apiKey.revokedAt || !isAccountActive(apiKey.user.accountStatus)) return null;
-  if (apiKey.expiresAt && apiKey.expiresAt < new Date()) return null;
-
-  return { userId: apiKey.userId };
-}
-
-async function isKnowledgeAdministrator(userId: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, platformOwnership: { select: { id: true } } } });
-  return user?.role === "admin" || Boolean(user?.platformOwnership);
-}
 
 /**
  * Extracts same-origin links from HTML content.
@@ -91,13 +63,8 @@ function extractLinks(html: string, rootUrl: string, limit: number): string[] {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const identity = await resolveIdentity(request);
-  if (!identity) {
-    return errorResponse(401, "Authentication required. Provide a session or API key.", "UNAUTHORIZED");
-  }
-  if (!await isKnowledgeAdministrator(identity.userId)) {
-    return errorResponse(403, "Knowledge administration access required.", "FORBIDDEN");
-  }
+  const authorization = await authorizeKnowledgeAdministrator(request, "write");
+  if (!authorization.ok) return errorResponse(authorization.status, authorization.error, authorization.code);
   if (!process.env.TAVILY_API_KEY) {
     return errorResponse(503, "Crawling requires TAVILY_API_KEY. No crawl was queued.", "KNOWLEDGE_EXTRACTION_UNAVAILABLE");
   }
@@ -129,7 +96,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // same root URL. The Redis lock expires after 60 s — enough time for the
   // Inngest dispatch to complete. Without Redis this fails open (allows through).
   const normalizedUrl = url.toLowerCase().replace(/\/$/, "");
-  const crawlLockKey = `crawl:lock:${identity.userId}:${normalizedUrl}`;
+  const crawlLockKey = `crawl:lock:${authorization.userId}:${normalizedUrl}`;
   const acquired = await redisSetNx(crawlLockKey, "1", 60);
   if (!acquired) {
     return errorResponse(
@@ -176,7 +143,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         metadata: {
           rootUrl: url,
           crawlDispatchedAt: new Date().toISOString(),
-          requestedBy: identity.userId,
+          requestedBy: authorization.userId,
         },
       },
     }));

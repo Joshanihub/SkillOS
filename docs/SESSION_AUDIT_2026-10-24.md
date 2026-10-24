@@ -602,3 +602,33 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - Read-only production checks returned HTTP 200 for `/skills/agentic-orchestrator` with the expected page heading, and HTTP 200 for `/marketplace/skills/agentic-orchestrator` after redirect to that canonical page. The specific production skill page therefore did not reproduce the reported 404.
 - Public production `GET /api/changelog?limit=3` returned an empty entry list, and `/api/changelog/latest` returned `entry: null`. There is no published production changelog detail target to click-test; no synthetic release data was inserted.
 - The browser comment refers to `localhost:3000`, but no process was listening on that port during this check. The authenticated local tooltip link and its destination could not be captured from the original run. No code change was justified by the evidence collected; if the issue recurs locally, capture the exact href and response status from the click.
+
+## Follow-up — MCP activation authorization and shared API-key validation (2026-10-24 13:25 UTC)
+
+**Status:** DRAFT — source fix and local checks verified; not pushed or deployed.
+
+### Findings and changes
+
+- The MCP `activate_skill` handler classified scopes by parsing their text. An OAuth token that included identity scopes such as `openid`, `profile`, or `email` alongside `mcp:read` could therefore be mistaken for a comma-separated skill-name allowlist and incorrectly rejected with 403. The handler now uses the authenticated credential type and explicitly requires MCP read permission for OAuth and permission-scoped API keys; legacy API-key skill allowlists remain enforced, and workflow tokens retain their earlier explicit run/skill gate.
+- The exact user-reported credential was not available for a replay, so this is a source-confirmed defect matching the reported failure mode, not proof that it was the only cause of that production 403. Plan/quota denial remains a separate possible 403 path.
+- Knowledge query, crawl, ingest, and founder-knowledge APIs had separate API-key hash lookups and time checks. They now use the shared API-key validator for expiry, revocation, and current account status. The three knowledge write routes also use the shared caller-scope gate: read-only keys may read, but cannot delete, poll feeds, crawl, or ingest. Knowledge administration role and account-status checks are centralized; founder knowledge continues to reject read-only keys.
+
+### Verification
+
+- MCP scope, knowledge authorization, API-key lifecycle, and shared user-API authorization tests: **18/18 passed**.
+- `npm run test:mcp`: **5/5 route/MCP tests passed**, including a route-level `software_architect` activation using an OAuth token with identity scopes (test identity and quota delegates are mocked; the canonical artifact is loaded), the SDK-backed Streamable HTTP handshake, and workflow tenant/skill denials; the SDK suite reported **32/32 checks passed**.
+- ESLint on all changed source and test files, `npx tsc --noEmit`, and `npm run build:local` passed after the MCP and knowledge authorization changes. The local build generated **116/116** static pages using the loopback Docker database wrapper; it did not target Neon or production.
+- `git diff --check` passed after the source and test changes; it will be rerun after the final documentation edit.
+
+### Production read-only recheck
+
+- At 2026-10-24 13:25 UTC, unauthenticated `GET /api/health` returned HTTP 207 with overall `degraded`; its public service summary showed database and skill catalog operational, CAS storage `not_configured`, and circuit breaker closed.
+- Public `GET /api/mcp` returned HTTP 200 with discovery health `ok` and 54 skills. Public `GET /api/skills` returned HTTP 200 with 52 records. These read-only responses do not prove authenticated tool execution or all tools operational.
+- The Vercel CLI is unavailable and this checkout has no linked Vercel project. No MCP environment setting, database, production data, or deployment was changed. The prior authenticated admin health evidence still reported `mcpRuntime=unavailable` with `invalid_configuration`; it was not independently rechecked in this pass.
+
+### Remaining operational gates
+
+1. Obtain authenticated Vercel project access to inspect and correct `MCP_SERVER_URL`; deploy the reviewed code only after the database migration gate below, then rerun authenticated owner activation and owner-scoped workflow / wrong-owner denial.
+2. Configure a real CAS provider in the intended Vercel environment and verify its write/read/digest/missing-object behavior. Keep health degraded until this works.
+3. Before deploying code that includes the OAuth revocation migration, verify the target database and migration status and apply the approved migrations in order; then run live OAuth revocation, MCP tenant-isolation, and workflow tests.
+4. Continue the route/page audit; this slice does not establish complete operational readiness for billing, connectors, Agent Passport, UI states, CLI/runtime, costs, or 10x/100x load.

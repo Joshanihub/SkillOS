@@ -36,10 +36,9 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
-import { isAccountActive } from "@/lib/account-status";
+import { authorizeKnowledgeAdministrator } from "@/lib/knowledge-api-auth";
 import type { KnowledgeIngestEventData } from "@/lib/inngest/functions/knowledge-ingest";
 import { z } from "zod";
 
@@ -64,47 +63,9 @@ const ingestSchema = z.object({
   { message: "title is required when ingesting raw text." }
 );
 
-/**
- * Resolves the caller identity from session or API key.
- * Returns userId on success, null on failure.
- */
-async function resolveIdentity(request: NextRequest): Promise<{ userId: string } | null> {
-  // 1. Session-based auth (dashboard users)
-  const session = await auth();
-  if (session?.user?.id) return { userId: session.user.id };
-
-  // 2. Bearer API key auth (programmatic ingestion)
-  const authHeader = request.headers.get("Authorization");
-  const rawKey = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-  if (!rawKey) return null;
-
-  const { createHash } = await import("crypto");
-  const keyHash = createHash("sha256").update(rawKey).digest("hex");
-
-  const apiKey = await prisma.apiKey.findUnique({
-    where: { keyHash },
-    select: { userId: true, revokedAt: true, expiresAt: true, user: { select: { accountStatus: true } } },
-  });
-
-  if (!apiKey || apiKey.revokedAt || !isAccountActive(apiKey.user.accountStatus)) return null;
-  if (apiKey.expiresAt && apiKey.expiresAt < new Date()) return null;
-
-  return { userId: apiKey.userId };
-}
-
-async function isKnowledgeAdministrator(userId: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, platformOwnership: { select: { id: true } } } });
-  return user?.role === "admin" || Boolean(user?.platformOwnership);
-}
-
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const identity = await resolveIdentity(request);
-  if (!identity) {
-    return errorResponse(401, "Authentication required. Provide a session or API key.", "UNAUTHORIZED");
-  }
-  if (!await isKnowledgeAdministrator(identity.userId)) {
-    return errorResponse(403, "Knowledge administration access required.", "FORBIDDEN");
-  }
+  const authorization = await authorizeKnowledgeAdministrator(request, "write");
+  if (!authorization.ok) return errorResponse(authorization.status, authorization.error, authorization.code);
 
   let body: unknown;
   try {
@@ -151,7 +112,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     expiresAt,
     metadata: {
       ...(data.metadata ?? {}),
-      ingestedByUserId: identity.userId,
+      ingestedByUserId: authorization.userId,
       requestedAt: new Date().toISOString(),
     },
   };

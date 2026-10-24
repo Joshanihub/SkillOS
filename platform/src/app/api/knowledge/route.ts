@@ -8,50 +8,17 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { inngest } from "@/lib/inngest/client";
-import { isAccountActive } from "@/lib/account-status";
+import { authorizeKnowledgeAdministrator } from "@/lib/knowledge-api-auth";
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
   return NextResponse.json({ error, code }, { status });
 }
 
-async function resolveIdentity(request: NextRequest): Promise<{ userId: string } | null> {
-  const session = await auth();
-  if (session?.user?.id) return { userId: session.user.id };
-
-  const authHeader = request.headers.get("Authorization");
-  const rawKey = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-  if (!rawKey) return null;
-
-  const { createHash } = await import("crypto");
-  const keyHash = createHash("sha256").update(rawKey).digest("hex");
-
-  const apiKey = await prisma.apiKey.findUnique({
-    where: { keyHash },
-    select: { userId: true, revokedAt: true, expiresAt: true, user: { select: { accountStatus: true } } },
-  });
-
-  if (!apiKey || apiKey.revokedAt || !isAccountActive(apiKey.user.accountStatus)) return null;
-  if (apiKey.expiresAt && apiKey.expiresAt < new Date()) return null;
-
-  return { userId: apiKey.userId };
-}
-
-async function isKnowledgeAdministrator(userId: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, platformOwnership: { select: { id: true } } } });
-  return user?.role === "admin" || Boolean(user?.platformOwnership);
-}
-
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const identity = await resolveIdentity(request);
-  if (!identity) {
-    return errorResponse(401, "Authentication required.", "UNAUTHORIZED");
-  }
-  if (!await isKnowledgeAdministrator(identity.userId)) {
-    return errorResponse(403, "Knowledge administration access required.", "FORBIDDEN");
-  }
+  const authorization = await authorizeKnowledgeAdministrator(request, "read");
+  if (!authorization.ok) return errorResponse(authorization.status, authorization.error, authorization.code);
 
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q")?.trim() || "";
@@ -128,13 +95,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
-  const identity = await resolveIdentity(request);
-  if (!identity) {
-    return errorResponse(401, "Authentication required.", "UNAUTHORIZED");
-  }
-  if (!await isKnowledgeAdministrator(identity.userId)) {
-    return errorResponse(403, "Knowledge administration access required.", "FORBIDDEN");
-  }
+  const authorization = await authorizeKnowledgeAdministrator(request, "write");
+  if (!authorization.ok) return errorResponse(authorization.status, authorization.error, authorization.code);
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
@@ -159,13 +121,8 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const identity = await resolveIdentity(request);
-  if (!identity) {
-    return errorResponse(401, "Authentication required.", "UNAUTHORIZED");
-  }
-  if (!await isKnowledgeAdministrator(identity.userId)) {
-    return errorResponse(403, "Knowledge administration access required.", "FORBIDDEN");
-  }
+  const authorization = await authorizeKnowledgeAdministrator(request, "write");
+  if (!authorization.ok) return errorResponse(authorization.status, authorization.error, authorization.code);
 
   try {
     const body = await request.json().catch(() => ({}));
