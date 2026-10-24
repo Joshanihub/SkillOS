@@ -445,3 +445,46 @@ The service messages appear because health is returning real degraded states: CA
 ### Still open
 
 The production banner is supported by actual degraded health. CAS must be configured or explicitly de-scoped and verified with object operations. The authenticated MCP probe still needs a fresh owner session and the deployed failure-stage result. Vercel access and the exact active Neon project identity remain release prerequisites. Update-event persistence/read-state code is present and locally covered, but a real reviewed changelog entry and authenticated feed-to-detail E2E are still absent. The broader page/route states, billing providers and entitlements, agent provider/worker path, accessibility, duplicate/mock scan, load testing, cost model, and rollback runbook remain incomplete.
+
+## Follow-up — complete local verification matrix and current production evidence (2026-10-24 12:10 UTC)
+
+**Status:** DRAFT — broad local checks passed; production remains degraded and is not release-green.
+**Owner:** SkillOS builder (accountable); prepared by Codex.
+
+### Executed local verification
+
+- platform: npm.cmd run test:all completed with exit code 0: 902 tests, 895 passed, 0 failed, 7 skipped. This wrapper directed database access to the local Docker Postgres instance at 127.0.0.1:5434/skillos_dev; it did not target Neon. The SDK portion passed 32/32.
+- platform: npm.cmd run lint and npx.cmd tsc --noEmit both exited 0.
+- platform: npm.cmd run build:local exited 0. Next.js 16.4.3 compiled, TypeScript completed, and the build generated 116 static pages.
+- CLI: npm.cmd test passed 24/24 main tests and 5/5 DCS tests; npm.cmd run build exited 0.
+- Runtime: npm.cmd run build exited 0; npm.cmd test passed 68/68 compiled tests. Registry integrity matched all 54 canonical skills, mirror checks passed 2/2, and mirror comparison found 65 files.
+- These checks validate local code and the explicitly configured local test database. They do not prove production provider configuration or production tenant isolation.
+
+### Tests still skipped and why
+
+The seven skips are opt-in integration tests, not passing provider checks. Their gates are:
+
+1. agent-execution-checkpoint.neon.integration.test.ts: requires SKILLOS_AGENT_EXECUTION_CHECKPOINT_E2E=1 and a named target.
+2. durable-governance.integration.test.ts: requires SKILLOS_GOVERNANCE_E2E=1 and target temporary-neon or disposable-local.
+3. billing-preferences-neon.integration.test.ts: requires SKILLOS_BILLING_PREFERENCES_E2E=1 and target temporary-neon.
+4. workflow-graph.integration.test.ts: requires SKILLOS_WORKFLOW_GRAPH_E2E=1 and target temporary-neon.
+5. The real Redis leases/epochs/PubSub test requires SKILLOS_TEST_REDIS_URL for a disposable Redis instance.
+6–7. Paystack refund and Stripe invoice Postgres integration tests require their opt-in flags and the dedicated loopback skillos_billing_test database; they are not safe to redirect to Neon. Their wrapper is platform/scripts/test-billing-postgres.ps1.
+
+I did not enable the Neon tests because this run did not independently verify that the active connection target is the builder-designated temporary Neon project. I did not enable billing integration tests against any database without confirming the wrapper’s dedicated test DB setup. No provider secrets, Neon rows, migrations, or production settings were changed.
+
+### Production observations (read-only)
+
+- Authenticated admin /api/health at 2026-10-24T10:29:38.520Z returned HTTP 207, status=degraded. Database was connected and its circuit was CLOSED; registry/catalog were available with 54 loaded skills and 4 memory records. CAS was not_configured and MCP runtime was unavailable with invalid_configuration. The affected services were cas-storage and mcp-runtime.
+- Public read-only smoke requests returned 200 for /, /marketplace, /skills, /connectors, /changelog, /pricing, /governance, and /docs. /answers returned 307; its route-level expected-auth behavior is not yet established.
+- Public /api/mcp returned HTTP 200 using stateless Streamable HTTP with 49 tools. Public /api/skills returned 52 visible skills. Public /api/health returned 207 with CAS degraded. Public discovery is not an authenticated owner-scoped tool-call test.
+- The difference between 54 loaded registry skills and 52 public catalog skills is observed; this checkpoint does not establish whether the two hidden entries are intentional policy filtering. No empty-catalog inference is made.
+- Vercel settings remain inaccessible from this session (the dashboard redirected to sign-in, and no authorized configuration interface is available). Therefore the invalid MCP configuration has not been repaired. No CAS provider has been provisioned or verified. The production service messages remain real and unresolved.
+
+### Release status and next safe work
+
+Green locally: platform test suite (with seven explicit skips), lint, typecheck, production build, CLI tests/build, runtime tests/build, and registry mirror integrity.
+
+Not green in production: CAS storage is unconfigured; authenticated MCP runtime probe is unavailable due to invalid configuration; no authenticated production MCP workflow call or wrong-owner denial was proven; /answers 307 behavior needs source/contract verification; Neon-specific hosted E2E tests remain unrun until the target is confirmed. This is not a production release sign-off.
+
+The next safe audit slice is to inspect /answers route/auth contracts and each skipped test’s setup/cleanup guard, then run only integration tests whose disposable target is positively identified. Production MCP/CAS settings require an authorized Vercel/provider configuration path and post-change verification; this checkout alone cannot change them.
