@@ -26,6 +26,13 @@ export interface ClientTarget {
   configKey: string; // "mcpServers" or "mcp.servers"
 }
 
+/**
+ * The local runtime may need to load the registry and the Node MCP SDK before
+ * it can answer its first JSON-RPC request. Keep the diagnostic bounded, but
+ * leave enough time for a cold install or a busy developer machine.
+ */
+export const MCP_DOCTOR_HANDSHAKE_TIMEOUT_MS = 15_000;
+
 function isRecord(candidate: unknown): candidate is Record<string, unknown> {
   return typeof candidate === "object" && candidate !== null && !Array.isArray(candidate);
 }
@@ -436,7 +443,15 @@ export async function testMcpHandshake(): Promise<boolean> {
     try {
       child = spawn(command, args, {
         stdio: ["pipe", "pipe", "pipe"],
-        env: { ...process.env, NODE_ENV: "production" },
+        env: {
+          ...process.env,
+          ...(isRecord(entry.env)
+            ? Object.fromEntries(
+              Object.entries(entry.env).filter((candidate): candidate is [string, string] => typeof candidate[1] === "string"),
+            )
+            : {}),
+          NODE_ENV: "production",
+        },
       });
     } catch (err) {
       console.error(chalk.red("✖ Failed to spawn runtime process:"), err);
@@ -446,12 +461,15 @@ export async function testMcpHandshake(): Promise<boolean> {
 
     let buffer = "";
     let initialized = false;
+    let settled = false;
 
     const timeout = setTimeout(() => {
-      console.error(chalk.red("✖ Handshake timed out after 5000ms."));
+      if (settled) return;
+      settled = true;
+      console.error(chalk.red(`✖ Handshake timed out after ${MCP_DOCTOR_HANDSHAKE_TIMEOUT_MS}ms.`));
       try { child.kill(); } catch { }
       resolve(false);
-    }, 5000);
+    }, MCP_DOCTOR_HANDSHAKE_TIMEOUT_MS);
 
     // Send initial JSON-RPC initialize request
     const initMsg = JSON.stringify({
@@ -513,6 +531,8 @@ export async function testMcpHandshake(): Promise<boolean> {
             }) + "\n";
             child.stdin?.write(listToolsMsg);
           } else if (msg.id === 2 && msg.result) {
+            if (settled) return;
+            settled = true;
             clearTimeout(timeout);
             const latency = Date.now() - startTime;
             const tools = msg.result.tools || [];
@@ -535,8 +555,18 @@ export async function testMcpHandshake(): Promise<boolean> {
     sendInit();
 
     child.on("error", (err) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timeout);
       console.error(chalk.red("✖ Runtime process error:"), err);
+      resolve(false);
+    });
+
+    child.on("exit", (code, signal) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      console.error(chalk.red(`✖ Runtime process exited before handshake (code=${code ?? "none"}, signal=${signal ?? "none"}).`));
       resolve(false);
     });
   });

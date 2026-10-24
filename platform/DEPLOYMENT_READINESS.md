@@ -3,6 +3,23 @@
 This is a configuration checklist, not a claim that any provider is funded or
 live. Features fail closed when their corresponding entries are absent.
 
+## 2026-10-25 verification checkpoint
+
+The local release checks now cover both MCP protocol generations and the
+standalone runtime: the modern and legacy `/api/mcp` clients, the activation
+gate against disposable PostgreSQL, workflow authorization, CLI stdio
+handshake, registry integrity, billing portal, health, changelog, and CAS
+truthfulness suites all pass in the recorded session audit. The CLI doctor uses
+a bounded 15-second cold-start window and reports an early runtime exit as a
+failure. This is source/build evidence; it does not replace an authenticated
+production call or provider-backed verification.
+
+The repository-loaded Neon target was checked read-only: 35 migrations are
+current and the 54 packaged skills have 54 matching database rows. No database
+write or deployment was performed by this checkpoint. Public production health
+still reports `casStorage=not_configured`; CAS credentials are the remaining
+required storage configuration before that banner can become fully healthy.
+
 ## Free or existing-platform configuration
 
 | Capability | Required setup | Status to verify after deploy |

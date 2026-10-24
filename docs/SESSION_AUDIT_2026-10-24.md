@@ -2,10 +2,26 @@
 
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
-**Date:** 2026-10-24 (Africa/Nairobi)
-**Version:** 2.0
+**Date:** 2026-10-25 (Africa/Nairobi)
+**Version:** 2.1
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
+
+## Continuation checkpoint — 2026-10-25
+
+**Repository state:** `main` contains the current code and documentation commits and is three commits ahead of `origin/main`: `29425b9` (real disposable-Postgres activation-gate integration), `e309d54` (official MCP SDK v2 modern stateless protocol), and `2ce796f` (database/readiness evidence). The named local `codex/*` branches have no commits absent from `main`, and `git worktree list` contains only the main checkout. The main branch is clean before this checkpoint. No push, deployment, Vercel setting change, or production database write was made.
+
+**MCP and workflow verification:** `npm run test:mcp` passed, including 49-tool inventory, 32 MCP SDK checks, legacy and modern route tests, and a disposable PostgreSQL route test that applied 35 migrations and removed its isolated database. `npm run test:workflows` passed 54/54. The local production build passed with 116/116 generated pages/routes. The modern route uses the official MCP TypeScript SDK v2 adapter while preserving the existing owner, entitlement, origin, quota, and activation-gate logic; it does not duplicate business authorization.
+
+**Database evidence:** a read-only comparison against the repository-loaded Neon target found 54 registry skills, 54 matching database rows, no registry-only or database-only names, and no rows blocked by `featureFlag=false`, `draft`, or `deprecated` status. `npx prisma migrate status` reported all 35 migrations applied. No row was changed by this checkpoint. The current target was treated as active for development verification; its provider identity was not printed or independently matched to the future quota-reset database.
+
+**CLI/runtime verification:** the CLI and runtime suites passed (CLI 36/36, runtime 68/68), registry integrity and the 65-file mirror check passed, and `node cli/dist/index.js doctor` completed a real stdio initialize/tools-list handshake with 8 local tools and 54 skills. The CLI doctor now uses a named 15-second cold-start bound, inherits the selected local entry environment, and reports an early runtime exit instead of waiting indefinitely. Source change: `cli/src/installer.ts`.
+
+**Focused platform verification:** billing portal 11/11, health 23/23, changelog 12/12, CAS/truthfulness 47 passed with 1 provider-dependent Redis test skipped, registry artifacts 5/5, documentation propagation passed, TypeScript and changed-file lint passed, and `git diff --check` passed. The skip is an explicit real-Redis integration test, not a simulated success.
+
+**Public read-only probes at 2026-10-24 22:14 UTC:** `https://founderskillos.xyz/api/mcp` returned HTTP 200 with `stateless-streamable-http`, 49 tools, and 54 skills; `/api/skills` returned HTTP 200; the legacy Agentic Orchestrator path redirected to the canonical `/skills/agentic-orchestrator` route and completed with HTTP 200. Public `/api/health` returned HTTP 207 with database, registry, and skill catalog operational and `casStorage=not_configured` as the only public degraded service. These probes did not perform an authenticated production tool call or mutate production data.
+
+**Remaining release gates:** configure and verify durable CAS credentials; run an authenticated legacy and modern production MCP tool call; verify the signed-in admin banner and same-origin health probe; run a wrong-owner/tenant workflow denial; verify at least one real model/provider execution; run provider-backed billing and connector checks; and complete the page/API/static/mock/duplicate/accessibility/load audit. These are evidence gaps or provider prerequisites, not claims of hidden success. The empty changelog/update feed remains a valid data state when no rows exist; release history must not be fabricated to hide it.
 
 ## Prior verified checkpoint — 2026-10-24 09:48 UTC (superseded by the final follow-up below)
 
