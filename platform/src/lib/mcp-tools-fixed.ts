@@ -10,6 +10,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { EvaluationServiceError, runSkillEvaluation } from "@/lib/evaluation";
 
 interface ChainSkillsInput {
   workflow?: unknown;
@@ -166,6 +167,11 @@ export async function handleSkillEvaluate(
     return toolError(id, "UNAUTHORIZED", "Authentication required to evaluate skills.");
   }
 
+  const scopes = caller.scope.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  if (!(["admin", "platform_owner"].includes(caller.role)) || (!scopes.includes("full") && !scopes.includes("admin") && !scopes.includes("mcp:admin"))) {
+    return toolError(id, "FORBIDDEN", "Administrator access with an admin-capable MCP scope is required to evaluate skills.", 403, requestId);
+  }
+
   const skillName = typeof args.skill_name === "string" ? args.skill_name.trim() : "";
   const kValue = typeof args.k === "number" && Number.isInteger(args.k) ? args.k : 3;
 
@@ -174,44 +180,68 @@ export async function handleSkillEvaluate(
     return toolError(id, "INVALID_INPUT", "skill_name is required.", 400);
   }
 
-  if (kValue < 1 || kValue > 10) {
-    return toolError(id, "INVALID_INPUT", "k must be between 1 and 10.", 400);
+  if (kValue < 3 || kValue > 5) {
+    return toolError(id, "INVALID_INPUT", "k must be an integer between 3 and 5 so every run has a meaningful pass^k metric.", 400, requestId);
   }
 
   try {
-    // Check if skill exists
-    const skill = await prisma.skill.findFirst({
-      where: {
-        skillName,
-        featureFlag: true,
-        status: { not: "deprecated" },
-      },
-      select: {
-        skillName: true,
-        displayName: true,
-        version: true,
-        domain: true,
-        tier: true,
-      },
-    });
+    const result = await runSkillEvaluation({ skillName, kValue });
 
-    if (!skill) {
-      return toolError(
-        id,
-        "SKILL_NOT_FOUND",
-        `Skill '${skillName}' not found in registry or is deprecated.`,
-        404
-      );
+    let auditLogStatus: "recorded" | "unavailable" = "recorded";
+    try {
+      await prisma.adminAuditLog.create({
+        data: {
+          adminId: caller.userId,
+          action: "skill.evaluate",
+          targetType: "skill",
+          targetId: result.skill.skillName,
+          after: JSON.stringify({
+            runId: result.run.id,
+            finalVerdict: result.run.finalVerdict,
+            passToTheK: result.run.passToTheK,
+            passAtK: result.run.passAtK,
+            kValue: result.run.kValue,
+            source: "mcp",
+          }),
+        },
+      });
+    } catch (error) {
+      auditLogStatus = "unavailable";
+      console.error("[mcp] evaluation audit log unavailable", {
+        errorType: error instanceof Error ? error.name : "unknown",
+        requestId,
+      });
     }
 
-    return toolError(
+    return NextResponse.json({
+      jsonrpc: "2.0",
       id,
-      "EVALUATION_NOT_STARTED",
-      `No evaluation was run for '${skill.skillName}' v${skill.version}. MCP does not yet expose the reviewed benchmark execution and durable evidence flow; use the authenticated admin evaluation surface.`,
-      503,
-      requestId,
-    );
+      result: {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            evaluationId: result.run.id,
+            skillName: result.skill.skillName,
+            skillVersion: result.skill.version,
+            provider: result.provider,
+            status: result.run.status,
+            finalVerdict: result.run.finalVerdict,
+            passToTheK: result.run.passToTheK,
+            passAtK: result.run.passAtK,
+            kValue: result.run.kValue,
+            totalCases: result.run.totalCases,
+            casesPassingAllK: result.run.casesPassingAllK,
+            casesPassingAtLeastOne: result.run.casesPassingAtLeastOne,
+            auditLogStatus,
+            note: "The result is behavioral evidence only. It does not publish, approve, or certify the skill.",
+          }, null, 2),
+        }],
+      },
+    });
   } catch (error) {
+    if (error instanceof EvaluationServiceError) {
+      return toolError(id, error.code, error.message, error.statusCode, requestId);
+    }
     console.error("[mcp] skill_evaluate execution failed", {
       error: error instanceof Error ? error.message : "unknown",
       requestId,

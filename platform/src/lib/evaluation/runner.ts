@@ -62,6 +62,7 @@ export class EvaluationRunner {
         let output = "";
         let error: string | undefined;
         let tokensUsed = 0;
+        let resolvedModel = "unresolved";
 
         try {
           const messages = [];
@@ -77,6 +78,10 @@ export class EvaluationRunner {
 
           output = res.content;
           tokensUsed = res.tokensUsed.total;
+          // Record the provider-confirmed model identifier. The configured
+          // preference can be absent or an alias; a receipt must not claim a
+          // model that the provider did not actually return.
+          resolvedModel = res.model;
         } catch (err) {
           error = err instanceof Error ? err.message : String(err);
         }
@@ -88,7 +93,7 @@ export class EvaluationRunner {
           id: trialId,
           caseId: evalCase.id,
           skillVersion: evalCase.skillVersion,
-          model: this.options.modelName,
+          model: resolvedModel,
           configuration: { ...evalCase.environment, kIndex: trialIdx },
           toolCalls: [],
           output,

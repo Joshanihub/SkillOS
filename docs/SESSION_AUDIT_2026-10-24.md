@@ -1049,3 +1049,24 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - Local source was compiled and exercised; this continuation must be committed
   on `main` before the local-main changes are complete. The global project
   release-readiness goal remains active.
+
+## Follow-up — MCP evaluation execution and schema truthfulness (2026-10-25)
+
+**Status:** Implemented and locally verified on `main`; not deployed or run against a hosted provider from this batch.
+
+- The MCP `skill_evaluate` tool no longer returns a permanent “not started” response. It now calls the shared evaluation service used by the authenticated admin evaluation route.
+- The shared path requires an active database skill, a matching verified packaged artifact, a configured Anthropic or OpenAI provider, bounded `k` (3–5), validated case inputs, and durable evidence storage before reporting success. Database and artifact checks happen before the provider call and evidence write. Results are evidence only; they do not publish, approve, or certify a skill.
+- MCP evaluation requires a `platform_owner` or `admin` caller and an admin-capable scope (`full`, `admin`, or `mcp:admin`). MCP returns a privacy-minimized summary and reports admin-audit-log availability separately; raw trial output is not returned through the tool.
+- Evaluation receipts now record the provider-returned model identifier. Provider failures use `unresolved` rather than claiming the configured alias, and no simulated provider is used by the production path.
+- The MCP schema exporter now parses the typed tool declaration, concatenated descriptions, and template literals. `docs/mcp-tools-schema.json` was regenerated from **45** stale entries to the **49** registered tools, including workflow approval/status, pause/terminate, policy, conformance, and the implemented evaluation description.
+
+### Verification evidence
+
+- `npm run test:all`: **1,014 tests, 1,005 passed, 0 failed, 9 skipped**; SDK suite **32/32**.
+- Focused evaluation tests: **7 passed, 0 failed**.
+- `npm run test:mcp`: SDK **32/32**, MCP/helper/route cases **37 passed**, and one disposable PostgreSQL route integration test passed; the disposable database was removed in the script cleanup.
+- `npx tsc --noEmit`, changed-file ESLint, MCP inventory validation, schema export, and `git diff --check` passed.
+
+### Remaining boundary
+
+No production MCP evaluation call was made in this batch because it would require a live provider key and would incur provider usage. The hosted deployment still needs authenticated modern/legacy tool checks, wrong-owner/tenant denials, and CAS configuration verification. This local evidence does not upgrade those production claims.

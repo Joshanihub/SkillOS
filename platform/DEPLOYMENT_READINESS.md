@@ -502,3 +502,29 @@ secret values were displayed or recorded.
   documentation propagation passed, and `git diff --check` passed.
 - The SDS checker changed generated timestamps only; those changes were
   restored and were not committed.
+
+### MCP evaluation execution and schema export — 2026-10-25
+
+- `skill_evaluate` is implemented through the shared evaluation service used by
+  the authenticated admin evaluation route. It requires an active database
+  skill, a matching verified packaged artifact, a configured real Anthropic or
+  OpenAI provider, bounded `k` (3–5), validated cases, and durable evidence
+  storage. Results are behavioral evidence only and do not publish, approve, or
+  certify a skill.
+- The MCP path requires `platform_owner` or `admin` plus an admin-capable scope
+  (`full`, `admin`, or `mcp:admin`), returns a summary rather than raw trial
+  output, and reports secondary admin-audit-log availability separately.
+- Evaluation receipts now use the provider-returned model identifier; failed
+  calls are recorded as `unresolved` rather than claiming a configured alias.
+- The schema exporter now handles the typed MCP declaration and generated
+  descriptions. The checked-in manifest was regenerated from **45** stale tools
+  to **49** registered tools.
+- Verification: `npm run test:all` **1,014 total / 1,005 passed / 0 failed / 9
+  skipped**; SDK **32/32**; `npm run test:mcp` **32 SDK checks, 37 MCP/helper/
+  route checks, and one disposable PostgreSQL integration check passed**;
+  TypeScript, changed-file ESLint, MCP inventory, schema export, and diff checks
+  passed.
+- This is local verification only. No hosted provider call, production MCP
+  evaluation, production database write, Vercel setting, or deployment was
+  performed in this batch. CAS configuration and authenticated production
+  modern/legacy tool, tenant, quota, and provider checks remain release gates.

@@ -20,7 +20,7 @@ class EvaluationTestAdapter implements ModelAdapter {
   async execute(_request: ModelRequest): Promise<ModelResponse> {
     return {
       content: "A governed system architecture.",
-      model: this.defaultModel,
+      model: "provider-confirmed-model",
       latencyMs: 0,
       tokensUsed: { input: 1, output: 1, total: 2 },
     };
@@ -98,4 +98,5 @@ test("EvaluationRunner computes pass^k and pass@k asymmetry correctly", async ()
   assert.ok(run.passToTheK >= 0 && run.passToTheK <= 1.0);
   assert.ok(run.passAtK >= 0 && run.passAtK <= 1.0);
   assert.ok(run.passToTheK <= run.passAtK, "pass^k must be <= pass@k");
+  assert.ok(run.trials.every((trial) => trial.model === "provider-confirmed-model"), "receipts must use the provider-returned model id");
 });

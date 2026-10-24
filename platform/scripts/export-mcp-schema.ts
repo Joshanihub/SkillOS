@@ -10,17 +10,28 @@ async function exportMcpSchema() {
   const outputPath = path.resolve(__dirname, "../../docs/mcp-tools-schema.json");
 
   const content = fs.readFileSync(routePath, "utf8");
-  const match = content.match(/const MCP_TOOLS = \[([\s\S]*?)\];/);
+  // Keep the exporter compatible with the typed declaration used by the
+  // runtime. The schema file is generated from this source, so a parser miss
+  // must fail loudly rather than silently leaving stale tool documentation.
+  const match = content.match(/const MCP_TOOLS(?:\s*:\s*[^=]+)?\s*=\s*\[([\s\S]*?)\];/);
   if (!match) {
     console.error("Failed to find MCP_TOOLS array in route.ts");
     process.exit(1);
   }
 
-  // Parse tool definitions safely
-  const toolMatches = [...match[1].matchAll(/name:\s*"([^"]+)",\s*description:\s*"([^"]+)"/g)];
-  const tools = toolMatches.map(([_, name, description]) => ({
+  // Parse ordinary strings, concatenated strings, and template literals.
+  // Template interpolation is runtime configuration, so replace it with an
+  // explicit marker instead of dropping the tool from the exported manifest.
+  const toolMatches = [...match[1].matchAll(/\{\s*name:\s*"([^"]+)",\s*description:\s*([\s\S]*?),\s*inputSchema:/g)];
+  const readDescription = (expression: string): string => {
+    const literals = [...expression.matchAll(/"((?:\\.|[^"\\])*)"|`((?:\\.|[^`\\])*)`/g)]
+      .map(([, doubleQuoted, templateLiteral]) => doubleQuoted ?? templateLiteral ?? "")
+      .join("");
+    return literals.replace(/\$\{[^}]+\}/g, "{configured value}");
+  };
+  const tools = toolMatches.map(([, name, expression]) => ({
     name,
-    description,
+    description: readDescription(expression),
   }));
 
   const manifest = {

@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-10-06T14:36:06.634Z",
-  "totalTools": 45,
+  "generatedAt": "2026-10-24T23:35:55.223Z",
+  "totalTools": 49,
   "endpoint": "https://founderskillos.xyz/api/mcp",
   "transport": "stateless-json-rpc-over-http",
   "tools": [
@@ -19,7 +19,7 @@
     },
     {
       "name": "chain_skills",
-      "description": "Execute a multi-skill workflow in sequence with collaboration handoff contracts between transitions."
+      "description": "Create a persisted approval-gated workflow from up to five skills. It does not execute until an owner approves and triggers the workflow."
     },
     {
       "name": "create_workflow",
@@ -43,7 +43,7 @@
     },
     {
       "name": "create_agent",
-      "description": "Create a new autonomous agent seat with a specific skill assignment. Returns agent ID for execution management."
+      "description": "Create a persisted agent seat bound to a verified registry skill. Each execution performs one model call; it is not a multi-step autonomous workflow."
     },
     {
       "name": "list_agents",
@@ -51,27 +51,27 @@
     },
     {
       "name": "execute_agent",
-      "description": "Start a new execution on an agent seat. Returns execution ID for status tracking."
+      "description": "Start a background run on an owner-scoped seat. The task and skill instructions are sent to Anthropic's hosted API; do not include confidential or restricted data. Explicitly set confirm_external_processing=true to authorize this. Returns a pending execution ID, not proof that the worker has run."
     },
     {
       "name": "get_agent_status",
-      "description": "Query the current status of an agent execution (pending, running, paused, success, failed, terminated)."
+      "description": "Query the current status of an owner-scoped agent execution (pending, running, pausing, paused, terminating, success, failed, terminated). pausing and terminating mean the current provider call is still finishing."
     },
     {
       "name": "pause_agent",
-      "description": "Pause a running agent execution. Can be resumed later."
+      "description": "Request a pause for a running agent execution. The worker checks durable control state every {configured value} seconds and aborts an active provider request after it observes the request. A saved response is reused on resume when available; an aborted call without a saved response is invoked again and may incur partial provider charges."
     },
     {
       "name": "resume_agent",
-      "description": "Resume a paused agent execution from where it left off."
+      "description": "Resume a paused agent execution. The worker reuses a saved provider response when one was checkpointed; otherwise it invokes the provider again with the original input. Aborted provider work may still incur charges."
     },
     {
       "name": "terminate_agent",
-      "description": "Terminate a running or paused agent execution. Cannot be resumed after termination."
+      "description": "Terminate a pending, running, pausing, or paused agent execution. Pending and paused runs terminate immediately; for a running request the worker checks durable control state every {configured value} seconds and aborts the active provider request after observing the request. Provider work already processed may still be billed."
     },
     {
       "name": "get_agent_logs",
-      "description": "Retrieve execution logs, outputs, and metadata for an agent execution."
+      "description": "Retrieve owner-scoped, redacted execution logs and metadata. Full model output is omitted unless include_full_output is true."
     },
     {
       "name": "workflow_list",
@@ -95,7 +95,7 @@
     },
     {
       "name": "research_query",
-      "description": "Retrieve an evidence-backed research brief from Answer Studio. Returns only sourced, extractive claims and citations; it does not fabricate a model synthesis."
+      "description": "Search an external provider for ranked source excerpts. Citations and ranking do not establish factual accuracy. Authentication is required; the question is sent to the provider."
     },
     {
       "name": "org_members",
@@ -107,15 +107,15 @@
     },
     {
       "name": "boardroom_submit",
-      "description": "Submit a consequential decision to the Decision Accountability Ledger. Records AI recommendation, human verdict, reasoning, and evidence for alignment calibration."
+      "description": "Record a caller-reported AI recommendation and a required human decision. SkillOS does not verify model execution or the truth of caller-supplied fields."
     },
     {
       "name": "decision_outcome",
-      "description": "Record the actual outcome of a decision for alignment calibration. Updates whether AI and human were correct, enabling accountability tracking."
+      "description": "Record an owner-reported outcome once. Correctness fields are self-reported and are not independently verified by SkillOS."
     },
     {
       "name": "alignment_calibration",
-      "description": "Get alignment statistics between AI recommendations and human decisions across all accountability ledger entries. Shows AI accuracy, human accuracy, and alignment rate."
+      "description": "Read owner-scoped counts and caller-reported alignment/outcome summaries. These are not independently verified model-calibration measurements."
     },
     {
       "name": "provenance_verify",
@@ -127,7 +127,7 @@
     },
     {
       "name": "marketplace_search",
-      "description": "Search the SkillOS Labs Inc marketplace for publishable community skills and templates."
+      "description": "Search canonical skills and admin-approved, security-scanned community MCP server listings."
     },
     {
       "name": "user_context",
@@ -143,19 +143,19 @@
     },
     {
       "name": "skill_publish",
-      "description": "Publish an approved, validated contribution to the canonical registry. Admin-only."
+      "description": "Publish an approved database-only skill contribution after static checks and exact frontmatter matching. Packaged registry updates require a source change and reviewed deployment. Human approval remains required; this does not certify semantic quality."
     },
     {
       "name": "skill_validate",
-      "description": "Validate a skill definition against the 13 required SDS components. This does not publish or store the artifact."
+      "description": "Run static checks for the 13 canonical SDS components, metadata, and non-placeholder substance. The result is not semantic review, publication approval, or storage."
     },
     {
       "name": "skill_contribute",
-      "description": "Submit an SDS-valid skill artifact for human review. Publication requires a separate administrator approval and skill_publish call."
+      "description": "Submit a skill artifact that passes implemented static checks for human review. Static checks do not establish semantic quality or publication approval."
     },
     {
       "name": "skill_evaluate",
-      "description": "Evaluation entry point. Currently unavailable through MCP until each skill has a reviewed benchmark pack and the run can be durably evidenced."
+      "description": "Run a bounded behavioral evaluation for an active database skill with a verified artifact and a configured real model provider. Requires administrator authorization and persists a privacy-minimized evidence receipt. A result is evidence only; it does not publish, approve, or certify the skill."
     },
     {
       "name": "skill_version_history",
@@ -164,6 +164,14 @@
     {
       "name": "workflow_pause",
       "description": "Pause an active or running workflow and hold it at the current state or approval gate."
+    },
+    {
+      "name": "workflow_approve",
+      "description": "Approve or revoke an owned workflow definition, or approve one specific awaiting run by supplying run_id. Run approval is bound to the exact queued workflow revision."
+    },
+    {
+      "name": "workflow_run_status",
+      "description": "Inspect the execution state, node progression, step events, error logs, and output payloads of a specific workflow run."
     },
     {
       "name": "memory_search",
@@ -175,7 +183,7 @@
     },
     {
       "name": "decision_history",
-      "description": "Return the immutable decision audit trail with alignment metrics, human overrides, and verified outcomes."
+      "description": "Return the caller's decision records, alignment markers, and any recorded outcomes. Outcome accuracy is self-reported and is not independently verified here."
     },
     {
       "name": "deployment_validate",
@@ -184,6 +192,14 @@
     {
       "name": "system_health",
       "description": "Return real-time SkillOS Labs Inc platform health, database connectivity status, and telemetry."
+    },
+    {
+      "name": "policy_authorize",
+      "description": "Request a typed capability authorization decision from the Policy Decision Engine. Returns ALLOW (with a single-use execution grant), DENY, REQUIRE_APPROVAL, or INCONCLUSIVE. Requires a valid signed Agent Passport. Never returns a boolean — explicit states enable audit clarity."
+    },
+    {
+      "name": "conformance_status",
+      "description": "Return the recorded conformance evidence status (VERIFIED | PARTIAL | UNAVAILABLE | UNVERIFIED) for a specific MCP tool or adapter. UNVERIFIED means no passing run-specific conformance result is recorded; registration alone is not verification. Omit tool_name to get the full conformance matrix summary."
     }
   ]
 }

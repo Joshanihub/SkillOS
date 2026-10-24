@@ -801,7 +801,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   // ── Evaluation & Testing Tools ───────────────────────────────────────────────
   {
     name: "skill_evaluate",
-    description: "Evaluation entry point. Currently unavailable through MCP until each skill has a reviewed benchmark pack and the run can be durably evidenced.",
+    description: "Run a bounded behavioral evaluation for an active database skill with a verified artifact and a configured real model provider. Requires administrator authorization and persists a privacy-minimized evidence receipt. A result is evidence only; it does not publish, approve, or certify the skill.",
     inputSchema: {
       type: "object",
       properties: {
