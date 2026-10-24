@@ -680,3 +680,12 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - Current local process environment has no `MCP_SERVER_URL` or R2/S3 CAS configuration variables. This says nothing about hidden Vercel environment values. The earlier authenticated health evidence still reports an invalid MCP workflow endpoint; public discovery does not contradict it.
 - No live API key was available for a fresh authenticated production activation request. The user's supplied 403 test is consistent with the exact source defect, but only a deployed fix plus a fresh tool call can close it.
 - No push, deployment, database migration, CAS write, or Vercel environment change occurred. Production CAS is still unconfigured according to live public health; user-authenticated MCP workflow status remains unresolved. Remaining provider setup requires Vercel project access and a configured durable S3-compatible CAS provider, followed by authenticated runtime and object round-trip checks.
+
+## Follow-up — complete local regression run (2026-10-24 14:00 UTC)
+
+**Status:** DRAFT — full local regression suite completed; production release gates remain open.
+
+- Ran `npm run test:all` from `platform`. Its `with-local-database.ps1` wrapper explicitly targets `127.0.0.1:5434/skillos_dev`; it does not start, seed, reset, or migrate a database. The command exited successfully: **939 total platform cases, 931 passed, 0 failed, 8 skipped**, followed by **32/32 SDK checks passed**.
+- The eight skips are opt-in hosted-database/provider scenarios, not passing results. Several have separate targeted evidence earlier in this audit; this full-suite run itself touched only the loopback Docker database and did not mutate Neon.
+- Reconfirmed `cli` after exposing the machine-readable manifest and making fallback visible: `npm test` passed (**5 DCS + 30 CLI**), `npm run build` passed, and the live CLI returned the platform manifest with `manifestGenerated=true`. An earlier live invocation fell back once; the following two returned platform data, so intermittent remote fallback remains observable but its initial cause is unknown.
+- These results improve local confidence only. Production MCP activation still needs a fresh authenticated call after deployment; CAS and workflow endpoint configuration still need provider-side correction and health verification.
