@@ -181,7 +181,7 @@ export function SettingsClient() {
           <div className={styles.settingRow}>
             <div className={styles.settingInfo}>
               <label className={styles.settingLabel} htmlFor="temperature-mode">Temperature mode</label>
-              <span className={styles.settingHelp}>Used by shared model calls unless that call specifies its own temperature.</span>
+              <span className={styles.settingHelp}>Used by shared model calls unless a call specifies its own value. Some Anthropic models accept only the provider default, so this setting does not change those calls.</span>
             </div>
             <select id="temperature-mode" className={styles.select} value={temperatureMode} onChange={(event) => setTemperatureMode(event.target.value)} disabled={isSaving}>
               <option value="precise">Precise</option>

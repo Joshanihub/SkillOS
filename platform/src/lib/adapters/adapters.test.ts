@@ -12,6 +12,7 @@ import {
   type ModelRequest,
   type ModelResponse,
 } from "./index";
+import { supportsCustomAnthropicTemperature } from "./anthropic";
 
 class SuccessfulTestAdapter implements ModelAdapter {
   readonly id = "successful-test-adapter";
@@ -67,6 +68,60 @@ test("AnthropicAdapter instantiates with Sonnet default", () => {
 test("AnthropicAdapter with BYOK apiKeyOverride reports configured", () => {
   const adapter = new AnthropicAdapter("claude-sonnet-4-6", "sk-ant-test-byok-key");
   assert.equal(adapter.isConfigured(), true);
+});
+
+test("Anthropic model capability detection keeps custom temperature only on supported models", () => {
+  assert.equal(supportsCustomAnthropicTemperature("claude-sonnet-4-6"), true);
+  assert.equal(supportsCustomAnthropicTemperature("claude-haiku-4-5-20251001"), true);
+  assert.equal(supportsCustomAnthropicTemperature("claude-sonnet-4-8"), false);
+  assert.equal(supportsCustomAnthropicTemperature("claude-sonnet-5"), false);
+  assert.equal(supportsCustomAnthropicTemperature("claude-sonnet-5-5"), false);
+  assert.equal(supportsCustomAnthropicTemperature("sonnet-latest"), false);
+});
+
+test("AnthropicAdapter omits unsupported temperature for Sonnet 5 requests", async () => {
+  let requestBody: Record<string, unknown> | undefined;
+  const fakeFetch: typeof fetch = async (_input, init) => {
+    requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return new Response(JSON.stringify({
+      content: [{ type: "text", text: "provider default sampling used" }],
+      usage: { input_tokens: 2, output_tokens: 3 },
+      stop_reason: "end_turn",
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const adapter = new AnthropicAdapter("claude-sonnet-5", "test-api-key", fakeFetch);
+
+  await adapter.execute({
+    messages: [{ role: "user", content: "Run one response" }],
+    temperature: 0.7,
+    maxTokens: 32,
+    metadata: { classification: "public" },
+  });
+
+  assert.equal(requestBody?.model, "claude-sonnet-5");
+  assert.equal(requestBody?.max_tokens, 32);
+  assert.equal(Object.hasOwn(requestBody ?? {}, "temperature"), false);
+});
+
+test("AnthropicAdapter preserves custom temperature for Sonnet 4.6", async () => {
+  let requestBody: Record<string, unknown> | undefined;
+  const fakeFetch: typeof fetch = async (_input, init) => {
+    requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return new Response(JSON.stringify({
+      content: [{ type: "text", text: "custom sampling used" }],
+      usage: { input_tokens: 2, output_tokens: 3 },
+      stop_reason: "end_turn",
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const adapter = new AnthropicAdapter("claude-sonnet-4-6", "test-api-key", fakeFetch);
+
+  await adapter.execute({
+    messages: [{ role: "user", content: "Run one response" }],
+    temperature: 0.3,
+    metadata: { classification: "public" },
+  });
+
+  assert.equal(requestBody?.temperature, 0.3);
 });
 
 test("getModelAdapter resolves with BYOK apiKeyOverride", () => {

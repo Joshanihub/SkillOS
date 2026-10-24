@@ -4,17 +4,33 @@ import {
   type DataClassification,
 } from "../security/egress-policy-boundary";
 
+const CUSTOM_TEMPERATURE_CUTOFF = { major: 4, minor: 7 } as const;
+const CLAUDE_MODEL_VERSION_PATTERN = /^claude-(?:sonnet|opus|haiku|fable|mythos)-(\d+)(?:-(\d+))?(?:-|$)/i;
+
+/** Claude 4.7 and later accept only the provider's default sampling settings. */
+export function supportsCustomAnthropicTemperature(model: string): boolean {
+  const match = CLAUDE_MODEL_VERSION_PATTERN.exec(model.trim());
+  if (!match) return false;
+
+  const major = Number(match[1]);
+  const minor = Number(match[2] ?? 0);
+  return major < CUSTOM_TEMPERATURE_CUTOFF.major ||
+    (major === CUSTOM_TEMPERATURE_CUTOFF.major && minor < CUSTOM_TEMPERATURE_CUTOFF.minor);
+}
+
 export class AnthropicAdapter implements ModelAdapter {
   readonly id = "anthropic";
   readonly provider = "anthropic" as const;
   readonly defaultModel: string;
 
   private readonly apiKey?: string;
+  private readonly fetchImplementation: typeof fetch;
 
-  constructor(model?: string, apiKey?: string) {
+  constructor(model?: string, apiKey?: string, fetchImplementation: typeof fetch = fetch) {
     // Default: claude-sonnet-5 per Part E routing table — balanced, 1M ctx, supports prompt caching and MCP
     this.defaultModel = model || process.env.ANTHROPIC_DEFAULT_MODEL || "claude-sonnet-5";
     this.apiKey = apiKey;
+    this.fetchImplementation = fetchImplementation;
   }
 
   isConfigured(): boolean {
@@ -52,20 +68,24 @@ export class AnthropicAdapter implements ModelAdapter {
       nonSystemMessages.push({ role: "user", content: "" });
     }
 
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
+    const messageBody = {
+      model,
+      max_tokens: request.maxTokens ?? 4096,
+      ...(supportsCustomAnthropicTemperature(model)
+        ? { temperature: request.temperature ?? 0.2 }
+        : {}),
+      system: systemMessages || undefined,
+      messages: nonSystemMessages,
+    };
+
+    const response = await this.fetchImplementation("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
         "content-type": "application/json",
       },
-      body: JSON.stringify({
-        model,
-        max_tokens: request.maxTokens ?? 4096,
-        temperature: request.temperature ?? 0.2,
-        system: systemMessages || undefined,
-        messages: nonSystemMessages,
-      }),
+      body: JSON.stringify(messageBody),
       signal: request.signal ?? AbortSignal.timeout(60_000),
     });
 
