@@ -272,7 +272,7 @@ test("/api/mcp activates a skill for OAuth read scope when identity scopes are a
   }
 });
 
-test("/api/mcp activates a skill for a platform-owner API key with standard permission scopes", async () => {
+test("/api/mcp activates the codebase audit skill for a platform-owner API key with standard permission scopes", async () => {
   const rawApiKey = "sk_test_mcp_activation_permission_scopes_20261024";
   const apiKeyHash = createHash("sha256").update(rawApiKey).digest("hex");
 
@@ -350,13 +350,13 @@ test("/api/mcp activates a skill for a platform-owner API key with standard perm
         jsonrpc: "2.0",
         id: "api-key-permission-scope-activation",
         method: "tools/call",
-        params: { name: "activate_skill", arguments: { skill_name: "software_architect" } },
+        params: { name: "activate_skill", arguments: { skill_name: "codebase_audit_before_build" } },
       }),
     }));
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.notEqual(body.result?.isError, true);
-    assert.match(body.result?.content?.[0]?.text ?? "", /Skill Activated:.*Software Architect/i);
+    assert.match(body.result?.content?.[0]?.text ?? "", /Skill Activated:.*Codebase Audit Before Build/i);
     assert.equal(activationQuotaReserved, true);
   } finally {
     apiKeyDelegate.findUnique = originalApiKeyLookup;

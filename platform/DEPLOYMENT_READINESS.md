@@ -169,3 +169,95 @@ isolation.
 - Durable assistant-feedback storage and agent checkpoint/resume remain
   limited as described above; these must stay visibly unavailable or be
   implemented and verified before relying on them operationally.
+
+## Environment variables for the current degraded services
+
+This section names configuration required to clear the observed warnings. Put
+production values in the Vercel project environment and local values in
+`platform/.env.local`; never paste secret values into chat or commit populated
+environment files.
+
+### Production CAS storage warning
+
+Production `/api/health` returned HTTP 207 with `casStorage=not_configured` on
+2026-10-24. Configure exactly one durable provider. Cloudflare R2 is the
+documented default; use a dedicated bucket and bucket-scoped credentials, kept
+separate from founder private-media storage:
+
+```dotenv
+CAS_R2_ACCOUNT_ID=<Cloudflare account ID>
+CAS_R2_BUCKET=<dedicated CAS bucket name>
+CAS_R2_ACCESS_KEY_ID=<bucket-scoped access key ID>
+CAS_R2_SECRET_ACCESS_KEY=<bucket-scoped secret access key>
+CAS_R2_KEY_PREFIX=cas/
+```
+
+Alternatively, configure `CAS_S3_BUCKET`, `CAS_S3_ACCESS_KEY_ID`, and
+`CAS_S3_SECRET_ACCESS_KEY`. `CAS_S3_REGION` defaults to `us-east-1`;
+`CAS_S3_ENDPOINT` is needed for a non-AWS S3-compatible provider;
+`CAS_S3_KEY_PREFIX` defaults to `cas/`; set `CAS_S3_FORCE_PATH_STYLE=true`
+only when the provider requires it. Do not configure both provider families
+without a deliberate fallback plan.
+
+Local development currently reports `casStorage=local_only` and healthy, so
+cloud CAS credentials are not required for local health. To test production-like
+object storage locally, use a separate development bucket and the same variable
+names; never share a writable production bucket with local development.
+
+### MCP endpoint and workflow execution
+
+Set `NEXT_PUBLIC_URL` to the application origin only, for example
+`https://founderskillos.xyz` in Vercel and `http://localhost:3000` locally. Do
+not include `/api/mcp`, a query, or a trailing application path in this value.
+Production derives its own `/api/mcp` endpoint from this origin and ignores
+`MCP_SERVER_URL`; the hosted platform gateway does not need `MCP_AUTH_TOKEN`.
+The local platform workflow client requires
+`MCP_SERVER_URL=http://localhost:3000/api/mcp` (or an equivalent loopback URL
+ending in `/api/mcp`).
+
+To enable real workflow execution, configure `WORKFLOW_EXECUTION_ENABLED=true`,
+`WORKER_SECRET`, `AUTH_SECRET` (at least 32 bytes), and `OPENAI_API_KEY`. Vercel
+also requires `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`. Local development
+can use the Inngest dev server without those cloud keys. `WORKER_SECRET` and
+provider keys are not required while the workflow flag is false. The standalone
+HTTP/SSE runtime separately requires `MCP_RUNTIME_PORT` and `MCP_AUTH_TOKEN`;
+those variables do not configure the hosted `/api/mcp` gateway.
+
+### Other feature-specific credentials
+
+These do not clear the current CAS warning. Configure only when enabling the
+corresponding feature:
+
+| Feature | Variables |
+| --- | --- |
+| Sign-in | `AUTH_SECRET`; at least one provider pair, `GITHUB_ID` + `GITHUB_SECRET` or `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`; set provider callbacks to the deployed `/api/auth/callback/<provider>` URL |
+| Persisting connector credentials | `CONNECTOR_ENCRYPTION_KEY` (64 hexadecimal characters); distinct per environment |
+| Founder private media | `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`; separate bucket from CAS |
+| Agent-seat provider calls | `ANTHROPIC_API_KEY`; `OPENAI_API_KEY` is needed for workflow model steps and photo/voice features |
+| Evidence-backed web search | `TAVILY_API_KEY` |
+| Transactional email | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`; `SALES_INBOX_EMAIL` for sales/contact routing |
+| Billing | Choose Stripe (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, configured price IDs) or Paystack (`PAYSTACK_SECRET_KEY`, currency and matching plan/amount IDs); keep billing disabled until provider callbacks are tested |
+| Shared cache | `REDIS_URL` or both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`; optional |
+
+The checked local `.env` and `.env.local` have non-empty database, auth,
+OAuth, connector-encryption, OpenAI/Anthropic, Inngest, and MCP endpoint values.
+Presence does not establish that a provider accepts a key or has quota. The
+local MCP endpoint and public URL match the expected loopback configuration;
+`WORKER_SECRET` is absent and `WORKFLOW_EXECUTION_ENABLED` is not true. No
+secret values were displayed or recorded.
+
+### Verification checkpoint — 2026-10-24 14:45 UTC
+
+- Local `GET /api/health`: HTTP 200, healthy, database connected,
+  `casStorage=local_only`.
+- Production `GET /api/health`: HTTP 207, degraded, database connected,
+  `casStorage=not_configured`; CAS is the only service in the public degraded
+  list at this check.
+- Local and production `GET /api/mcp`: HTTP 200 and the
+  `stateless-streamable-http` gateway responded. These anonymous checks do not
+  prove authenticated activation, a workflow run, or tenant isolation.
+- Authenticated production admin health could not be checked in this pass.
+  If it still reports an invalid MCP endpoint after the deployed code uses the
+  same-origin resolver, verify Vercel `NEXT_PUBLIC_URL` is the exact HTTPS
+  origin and redeploy. Do not point the production workflow client at the old
+  SSE runtime.

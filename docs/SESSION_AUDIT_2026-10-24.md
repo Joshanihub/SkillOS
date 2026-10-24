@@ -698,3 +698,31 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 - At the later check, public `/api/mcp` returned HTTP 200 (`stateless-streamable-http`, 54 skills), `/api/skills` returned HTTP 200 (52 entries), and the `software_architect` manifest returned HTTP 200 with prose and a machine manifest. These are read/discovery paths and do not verify authenticated activation, writes, or continuous database availability.
 - Production health is therefore not fully green: CAS remains unconfigured, a transient database health failure occurred, and the authenticated MCP workflow status remains unverified after the local authorization fix. A fresh health probe after the cache window plus an authenticated production tool call is still required.
 - The workspace still has no connected Vercel account or local Vercel CLI/project link. No deployment or production setting was changed.
+
+## Follow-up — environment-variable inventory and live health recheck (2026-10-24 14:45 UTC)
+
+**Status:** DRAFT — exact configuration names and health state recorded; no provider secret, production setting, or database value was changed.
+
+### Current health evidence
+
+- Local `GET /api/health` returned HTTP 200, `healthy`, database `connected`, and `casStorage=local_only`.
+- Production `GET /api/health` returned HTTP 207, `degraded`, database `connected`, and `casStorage=not_configured`; the public degraded-service list contained only CAS at this check.
+- Local and production `GET /api/mcp` both returned HTTP 200 from the `stateless-streamable-http` gateway. These anonymous checks do not establish authenticated skill activation, workflow execution, or tenant isolation.
+- The current public health response does not report an MCP degradation. A fresh authenticated admin health probe was unavailable, so a previous admin-only invalid-endpoint report is not independently closed by these anonymous checks.
+
+### Configuration inventory
+
+- Production CAS needs one durable provider family. R2 variables: `CAS_R2_ACCOUNT_ID`, `CAS_R2_BUCKET`, `CAS_R2_ACCESS_KEY_ID`, and `CAS_R2_SECRET_ACCESS_KEY`; `CAS_R2_KEY_PREFIX` defaults to `cas/`. S3 alternative: `CAS_S3_BUCKET`, `CAS_S3_ACCESS_KEY_ID`, and `CAS_S3_SECRET_ACCESS_KEY`; region defaults to `us-east-1`, with endpoint/path-style settings only for compatible providers.
+- Local development is already healthy with `casStorage=local_only`; cloud CAS keys are optional locally. Production-like local testing should use a separate development bucket.
+- Local `.env` and `.env.local` have non-empty `NEXT_PUBLIC_URL`, `MCP_SERVER_URL`, database, auth, OAuth, connector-encryption, OpenAI/Anthropic, and Inngest entries. A presence-only check confirmed local `NEXT_PUBLIC_URL=http://localhost:3000` and `MCP_SERVER_URL=http://localhost:3000/api/mcp` or loopback-equivalent. `WORKER_SECRET` is absent and `WORKFLOW_EXECUTION_ENABLED` is not true. Values were not printed or recorded; their provider validity/quota was not tested by that inventory.
+- Production derives `/api/mcp` from `NEXT_PUBLIC_URL`; the hosted endpoint does not require a separate `MCP_SERVER_URL` or `MCP_AUTH_TOKEN`. If admin health still returns `invalid_configuration`, set Vercel `NEXT_PUBLIC_URL` to the root origin `https://founderskillos.xyz` and deploy code containing the same-origin resolver. Local workflow execution requires the local `MCP_SERVER_URL` ending exactly in `/api/mcp`.
+- Real workflow execution additionally needs `WORKFLOW_EXECUTION_ENABLED=true`, `WORKER_SECRET`, an Auth.js secret of at least 32 bytes, and `OPENAI_API_KEY`; Vercel also needs `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`. Local development may use the Inngest dev server without cloud keys. The checked local configuration currently keeps workflows disabled.
+- `platform/.env.local.example` was corrected: it now points local workflow execution at the platform’s `/api/mcp` endpoint and identifies `MCP_RUNTIME_PORT`/`MCP_AUTH_TOKEN` as optional credentials for the separate standalone HTTP/SSE runtime only.
+- Feature-only keys are itemized in `platform/DEPLOYMENT_READINESS.md` for sign-in, connector encryption, founder media, agent seats, search, email, billing, and Redis. Those credentials are not needed to clear the current public CAS warning.
+
+### Verification and remaining gates
+
+- Current MCP activation regression uses the reported `read,write,admin` API-key scope shape and the canonical Codebase Audit Before Build skill. The route-level MCP suite, full platform typecheck, health suite, changelog suite, local build, and overall local test suite have passed in this working session as recorded above. Passing local tests do not establish the production deployment is on that code.
+- The authenticated production activation and wrong-owner denial still need replay after the current `main` commit is deployed, using a fresh user-owned credential entered only in the MCP client. Do not paste the key into chat.
+- CAS remains the sole public production health degradation at the latest read-only check. Configure and verify an R2/S3 write-read-digest round trip before calling production health green.
+- No Vercel environment values, production records, or deployments were changed. The current audit and deployment checklist document the exact values the builder must add through the provider dashboard; after that, rerun authenticated admin health, MCP activation, workflow ownership denial, and CAS object round-trip.
