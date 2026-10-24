@@ -3,11 +3,11 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-24 (Africa/Nairobi)
-**Version:** 1.9
+**Version:** 2.0
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
 
-## Latest verified checkpoint — 2026-10-24 09:48 UTC
+## Prior verified checkpoint — 2026-10-24 09:48 UTC (superseded by the final follow-up below)
 
 **Main and worktrees:** At the start of this checkpoint, `main` was at `89be6d7`, two local commits ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. The two managed worktrees were archived with recoverable snapshots; `git worktree list` contains only the main checkout. Their current implementation and test files are already on `main`; the remaining differences are stale or regressive. No valid worktree-only implementation was missing from `main`.
 
@@ -319,4 +319,60 @@ The Vercel CLI and linked-project metadata are unavailable in this workspace, so
 - **Decisions:** use explicit 307 Route Handler responses for old marketplace aliases; preserve the real empty changelog; do not infer authenticated readiness from public discovery or tool registration.
 - **Artifacts:** commits `64f6efd` and `01e758f` pushed to `main`; platform 884/0/7, SDK 32/32, workflow 49/49, CLI 29/29, runtime 68/68; live redirect behavior verified; no production database or environment mutation.
 - **Next 3 actions:** confirm Vercel SHA/rollback; run authenticated MCP owner/tenant canaries with a fresh identity; resolve CAS provider configuration and the signed-in health banner.
+- **Date:** 2026-10-24 Africa/Nairobi.
+
+## Final follow-up — production status banner and complete remaining-work audit (2026-10-24 10:00 UTC)
+
+**Status:** DRAFT — evidence checkpoint, not a release sign-off.
+**Owner:** SkillOS builder (accountable); prepared by Codex.
+
+### Why the production banner still reports degraded services
+
+- At **2026-10-24T09:57:05.407Z**, the authenticated admin `/api/health` response was HTTP **207** and `status=degraded`. Database, registry, and catalog were available (`skillCount=54`, `skillsInRegistry=54`); CAS was `not_configured`; the configured, session-authenticated MCP health probe was `unavailable`; and `degradedServices` contained `cas-storage` and `mcp-runtime`.
+- This is not one contradictory MCP check and does not necessarily mean two different MCP servers. Public `GET /api/mcp` at about **09:53 UTC** returned HTTP **200** with `stateless-streamable-http` and 49 tools; initialize, `tools/list`, and a read-only `list_skills` call also succeeded. That proves the public gateway responds. The admin health probe separately uses the configured `MCP_SERVER_URL` and current admin session to reach the endpoint and execute authenticated `system_health`; the public read-only call does not prove that configured, authenticated request succeeds.
+- Anonymous `/api/health` at **09:53:38Z** listed only `cas-storage`; the authenticated admin probe adds the private MCP runtime result. The banner is rendering the affected-service list returned by the health API. CAS is genuinely not configured, and the runtime probe is genuinely unavailable, so the banner is not a false positive.
+- The deployed health payload omitted `mcpRuntimeFailureReason`, although current `main` source includes a safe failure-stage field. The exact Vercel deployment SHA and production environment value remain unverified, so I cannot distinguish a stale deployment from a configuration or response-path issue. Do not claim the runtime is restored from the public gateway check.
+- **Production configuration/deploy:** no Vercel environment variable, deployment, or production database row was changed. The Vercel settings view requires sign-in; no credential or secret was requested or exposed.
+
+### Current Git and worktree reconciliation
+
+- `main` and `origin/main` are both at **`168df87f2ca1e100cf4ebd71287f67176329e997`** (`fix(health): report precise MCP failure stages`); the checkout was clean before this report update.
+- Each of the five named `codex/*` branch heads has **zero commits absent from `main`**. There are no active Git worktrees. Two archived-worktree artifacts remain listed, but attempts to restore them reported missing snapshots; there is no evidence of unique worktree commits missing from `main`.
+- This follow-up updates the audit document only. It does not alter application code, database rows, production settings, or deployment state.
+
+### Audit coverage and remaining gaps
+
+| Area | What is verified or implemented | What remains unverified or incomplete |
+|---|---|---|
+| MCP gateway and workflow transport | Streamable HTTP is implemented on `main`; production public gateway, initialization, tool listing, and an anonymous read-only tool call responded successfully. Local workflow/MCP/SDK tests and a temporary-Neon workflow graph test are recorded earlier in this report. | Valid authenticated production tool execution, workflow owner authorization, wrong-tenant denial, and end-to-end workflow execution through the deployed configuration. The admin health runtime probe remains unavailable. |
+| Health, CAS, and operations | Health separates public checks from admin-only runtime probing; current source reports failure-stage reason codes. Public health identified CAS as not configured. | Inspect the deployed commit and safe MCP failure reason; configure and verify durable CAS with write/read/digest/missing-object checks; confirm signed-in banner and rollback target. No production settings were changed. |
+| Database and governance | Earlier recorded read-only Neon migration checks reported **32/32 migrations applied**. Builder designated temporary Neon as production-like. The earlier recorded snapshot contained skills, workflow data, and governance rows; no changelog/update-event rows were present. | The currently active hosted database target is not proven identical across every app/test configuration. Historical row snapshots are dated and inconsistent across checkpoints, so they are not a current inventory. No row-by-row before/after database ledger was produced. Trustee proof-of-possession remains incomplete; the recorded state had no active verified trustee and active kill-switch orders needing owner review. |
+| Workflows, SDK, and agents | SDK authorization/readiness checks, owner-scoped workflow token design, workflow graph persistence, execution checkpoints, pause/termination controls, and local regression tests are recorded as implemented on `main`. | No production owner/tenant canary or full deployed Inngest/provider run. Agent execution remains non-streaming; pause/terminate does not guarantee cancellation of an in-flight provider request; a provider response can be lost before checkpoint persistence if the process/database fails in that window. |
+| Billing and invoices | Invoice PDF/text generation and owner-scoped invoice route exist. The payment-method API deliberately avoids storing/exposing card credentials and hands recurring Paystack owners to the provider. Subscription UI uses Stripe's portal and Paystack's management route. | No real provider round-trip, webhook-to-entitlement verification, fresh-session Founder entitlement check, or protected-feature/API confirmation. `/api/billing/portal/payment-methods` has no discovered UI caller and lacks a focused route test in the searched billing path; determine whether to wire it or remove it only after a UI/product decision. |
+| Marketplace, changelog, and updates | Production legacy marketplace URLs were observed returning 307 to canonical skill pages, which return 200. Catalog/registry health reported 54 loaded skills; the anonymous catalog returned 52 visible entries. Empty changelog data is consistent with no persisted entries, not a health success claim. | No real changelog/update event exists to exercise the selected “View details” item end to end. Feed/read-state/detail behavior needs a real reviewed event and authenticated tests; do not fabricate release history. Exact tooltip event from localhost was not reproduced. |
+| Security and Agent Passport | CIDR/time constraint enforcement and cryptographic trustee-vote hardening are recorded in `main` with regression tests. | Verify the production deployment and perform positive/negative authorization tests. Complete trustee proof-of-possession and review existing kill-switch orders; an active order targeting a missing agent-seat row does not prove direct billing APIs are blocked. |
+| UI/UX, CLI, runtime, and SDK | Earlier targeted UI/data-driven fixes and local CLI/runtime/SDK test/build results are recorded with their commands and boundaries. | This is not a complete page-by-page or route-by-route audit. Loading/empty/error/partial/rate-limit/session states, accessibility, all mocks/static claims, duplicate paths, and cross-package production parity remain incompletely surveyed. |
+| Scale, cost, and release operations | No scale-readiness claim is made. | No measured load test, p50/p99 latency baseline, cost/quota model at 10x/100x, production rollback rehearsal, or complete on-call runbook is verified. |
+
+### Temporary database changes: what can be stated
+
+- The recorded approval covered 11 pending migrations, including moving the former active trustee to pending verification; later read-only migration status reported 32 migrations applied. This follow-up applied no migration.
+- Prior integration tests wrote disposable rows to temporary Neon and reported cleanup assertions passing. No seed/catalog/changelog/update-event write was performed in this follow-up. The earlier report records **zero changelog entries and zero update events** at its snapshot.
+- I cannot produce an exact session-wide persistent row delta from current evidence: database identity was not independently matched for every runtime, and no before/after export or database audit log was captured. Treat earlier counts as dated snapshots, not a claim about the live inventory now. Preserve temporary Neon as the source of truth if users arrive; before returning to the quota-limited database, take a backup and perform a deliberate reconciliation, validation, rollback plan, and cutover.
+
+### Next actions, in priority order
+
+1. Sign in to Vercel and record the production deployment SHA plus the safe presence/shape of `MCP_SERVER_URL` (never print its secret values). Confirm the deployed `/api/mcp` route is the same-origin Streamable HTTP endpoint expected by current source. Use the authenticated health response's failure reason after the deployed code is confirmed; change settings only to the evidenced value, then redeploy with rollback recorded.
+2. With a fresh authorized owner session, run production MCP `system_health`, an owner-scoped workflow call, and a wrong-owner denial test. A public `tools/list` result is not a substitute.
+3. Configure CAS storage or make an explicit product decision that the feature is optional; verify cloud write, read, digest equality, and missing-object behavior, then refresh the admin health banner.
+4. Verify the actual temporary-Neon identity, complete a disposable hosted E2E with cleanup, and capture a dated current inventory. Keep empty changelog/update data empty until a genuine reviewed release event is created, then test feed, mark-read, and detail navigation end to end.
+5. Complete fresh-session billing/provider and Founder entitlement checks, then finish the route/page state matrix, mocks/static-claim scan, accessibility checks, duplicate implementation review, load/cost measurements, and production runbook/rollback exercise.
+
+### State snapshot
+
+- **Objective:** operate SkillOS with truthful health, authenticated owner-scoped MCP workflows, and verifiable database-backed product behavior.
+- **Stage:** code and selected local/temporary-Neon paths are verified; production is reachable but degraded and not fully authenticated end to end.
+- **Decisions:** keep all changes on `main`; treat temporary Neon as primary by builder instruction; do not invent changelog rows or claim MCP fully operational from public discovery; do not switch databases without reconciliation and rollback.
+- **Artifacts:** application changes from the named branches are already ancestors of `main`; this continuation updates only this audit. Public MCP and health probes were read-only. No production settings, deployments, persistent rows, or migrations were changed in this continuation.
+- **Next 3 actions:** verify Vercel deployment/configuration and restore the admin MCP health probe; run authenticated production owner/tenant tests; configure/verify CAS and then recheck the signed-in banner.
 - **Date:** 2026-10-24 Africa/Nairobi.
