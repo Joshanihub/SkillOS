@@ -33,6 +33,16 @@ This report consolidates the work and decisions recorded in this session and sup
 
 **Branch reconciliation:** `git worktree list` contains only the main checkout. The tracked readiness, hardening, health-containment, and workflow branches contain no commits absent from `main`; there is no worktree-only implementation to merge. Current local `main` is clean at `29d3b8f` and six commits ahead of `origin/main`.
 
+## Latest continuation — 2026-10-24 22:54 UTC
+
+**Model provenance integrity:** the Agent Passport model-certification registry no longer treats placeholder strings as proof of certification. Custom receipts now carry an Ed25519 key identifier, public key, and signature over a canonical manifest; verification, listing, batch anchoring, and checkpoint verification fail closed when that receipt cannot be validated. The built-in placeholder manifests therefore remain unavailable until independently signed certification receipts are registered. Regression coverage is in `platform/src/lib/agent-passport/model-provenance.test.ts`; commit `aaf3297` contains the source and test.
+
+**Final local verification for this continuation:** `npm run test:all` completed **1,009 tests: 1,000 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. `npx tsc --noEmit`, changed-file ESLint, and `git diff --check` passed. The skipped cases remain explicit provider or hosted-database checks and are not counted as operational proof. No production setting, deployment, or database row was changed.
+
+**Current repository state:** local `main` is clean at `aaf3297`, nine commits ahead of `origin/main`. The only checkout is the main worktree; all named local readiness/workflow branches have no commits absent from `main`. No push was made. The prior five-commit wording above is historical checkpoint context and is superseded by this section.
+
+**Current production boundary:** the authenticated legacy `system_health` canary remains verified read-only (HTTP 200, platform owner/Enterprise, 49 tools); production discovery still advertises the legacy `2025-03-26` protocol, and a direct modern `2026-07-28` request still returned HTTP 400. Public health remains HTTP 207 with CAS storage not configured as the only degraded service observed. This does not prove production activation, writes, quota mutations, wrong-tenant denial, modern deployment, or CAS durability.
+
 ## Prior verified checkpoint — 2026-10-24 09:48 UTC (superseded by the final follow-up below)
 
 **Main and worktrees:** At the start of this checkpoint, `main` was at `89be6d7`, two local commits ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. The two managed worktrees were archived with recoverable snapshots; `git worktree list` contains only the main checkout. Their current implementation and test files are already on `main`; the remaining differences are stale or regressive. No valid worktree-only implementation was missing from `main`.

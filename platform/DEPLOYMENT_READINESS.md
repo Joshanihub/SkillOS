@@ -426,3 +426,26 @@ secret values were displayed or recorded.
   deployment points at this target or identify it as the future reset database.
 - No database rows, migrations, provider settings, or deployments changed in
   this check.
+
+### Latest local verification — 2026-10-25
+
+- The Agent Passport model-provenance registry now requires a verifiable Ed25519
+  certification receipt. Placeholder signatures are rejected; custom
+  certification signs a canonical manifest and exposes the public key needed
+  for independent verification. Batch anchoring and checkpoint verification
+  fail closed for unverifiable manifests. Regression coverage is in
+  `src/lib/agent-passport/model-provenance.test.ts`; commit `aaf3297`.
+- `npm run test:all` completed **1,009 tests: 1,000 passed, 0 failed, 9
+  skipped**, and the SDK suite completed **32/32**. TypeScript, changed-file
+  ESLint, and `git diff --check` passed. The skipped tests are explicit
+  provider/hosted-database checks and are not treated as production proof.
+- Local `main` is clean at `aaf3297`, nine commits ahead of `origin/main`; no
+  push, deployment, provider-setting change, or database write was made. All
+  named local readiness/workflow branches contain no commits absent from
+  `main`, and only the main worktree remains.
+- The authenticated production legacy `system_health` canary is read-only and
+  passed (HTTP 200, platform owner/Enterprise, 49 tools). Production discovery
+  still advertises only `2025-03-26`; a direct `2026-07-28` request returned
+  HTTP 400. Public health remains HTTP 207 with CAS storage not configured.
+  Activation, writes, quota mutation, wrong-tenant denial, modern deployment,
+  and CAS durability therefore remain release gates.
