@@ -34,6 +34,7 @@ import { checkPassport } from "@/lib/agent-passport/middleware";
 import { getMemoryReadWhere } from "@/lib/memory-access";
 import { isWorkflowMcpSkillAllowed, isWorkflowMcpToolAllowed, matchesActiveWorkflowMcpRun, verifyWorkflowMcpToken, type WorkflowMcpClaims } from "@/lib/workflow-mcp-auth";
 import { cancelWorkflowRunsBeforePause } from "@/lib/workflow-lifecycle";
+import { AGENT_EXECUTION_CONTROL_POLL_INTERVAL_MS } from "@/lib/agent-execution-provider-control";
 import {
   createWorkflowApprovalDefinition,
   createWorkflowRunRevisionMetadata,
@@ -315,7 +316,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "pause_agent",
-    description: "Request a pause for a running agent execution. The execution enters pausing and the current model-provider call may finish before the worker confirms paused status.",
+    description: `Request a pause for a running agent execution. The worker checks durable control state every ${AGENT_EXECUTION_CONTROL_POLL_INTERVAL_MS / 1_000} seconds and aborts an active provider request after it observes the request. A saved response is reused on resume when available; an aborted call without a saved response is invoked again and may incur partial provider charges.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -334,7 +335,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "resume_agent",
-    description: "Restart a paused agent execution from its original input. No execution checkpoint is stored, so completed model work may be repeated.",
+    description: "Resume a paused agent execution. The worker reuses a saved provider response when one was checkpointed; otherwise it invokes the provider again with the original input. Aborted provider work may still incur charges.",
     inputSchema: {
       type: "object",
       properties: {
@@ -352,7 +353,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "terminate_agent",
-    description: "Terminate a pending, running, pausing, or paused agent execution. Pending and paused runs terminate immediately; a running run enters terminating and the active provider call may finish before the worker confirms termination.",
+    description: `Terminate a pending, running, pausing, or paused agent execution. Pending and paused runs terminate immediately; for a running request the worker checks durable control state every ${AGENT_EXECUTION_CONTROL_POLL_INTERVAL_MS / 1_000} seconds and aborts the active provider request after observing the request. Provider work already processed may still be billed.`,
     inputSchema: {
       type: "object",
       properties: {

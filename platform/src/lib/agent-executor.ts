@@ -14,6 +14,10 @@ import { AnthropicAdapter } from "@/lib/adapters/anthropic";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { AGENT_EXECUTION_CLAIMABLE_STATUSES } from "@/lib/agent-execution-lifecycle";
 import {
+  AgentExecutionControlAbortError,
+  executeProviderRequestWithAgentControl,
+} from "@/lib/agent-execution-provider-control";
+import {
   commitAgentExecutionResponse,
   readAgentResponseCheckpoint,
 } from "@/lib/agent-execution-checkpoint";
@@ -64,6 +68,10 @@ function safeExecutionErrorMessage(errorCode: string): string {
       return "The assigned agent is no longer available. Refresh the agent configuration and retry.";
     case "EXECUTION_CHECKPOINT_INVALID":
       return "The saved provider response could not be verified. The run was not repeated to avoid an unexpected duplicate provider call.";
+    case "EXECUTION_CONTROL_CHECK_FAILED":
+      return "Execution control could not be verified, so the provider request was aborted. Check the run status before retrying.";
+    case "EXECUTION_STATE_CHANGED":
+      return "The execution state changed while the provider was running. Refresh the run before taking another action.";
     case "RESPONSE_CHECKPOINT_FAILED":
       return "The provider response could not be saved. Check the execution state before retrying.";
     default:
@@ -115,19 +123,30 @@ async function checkExecutionStatus(executionId: string): Promise<string> {
 }
 
 /**
- * A provider request is one durable Inngest step and cannot be interrupted by
- * cancelOn. A worker therefore acknowledges lifecycle requests at the step
- * boundary, preserving truthful status until the active call has ended.
+ * Pause and termination requests are finalized only after the provider request
+ * has ended or the worker has aborted it, preserving truthful execution status.
  */
-async function finalizeExecutionControlRequest(executionId: string, status: string): Promise<boolean> {
+async function finalizeExecutionControlRequest(
+  executionId: string,
+  status: string,
+  providerAbort?: AgentExecutionControlAbortError,
+): Promise<boolean> {
   if (status === "pausing") {
     const changed = await prisma.agentExecution.updateMany({
       where: { id: executionId, status: "pausing" },
-      data: { status: "paused", completedAt: null },
+      data: {
+        status: "paused",
+        completedAt: null,
+        ...(providerAbort ? {
+          pausedReason: providerAbort.reason === "pause_requested"
+            ? "Paused after aborting the active provider request. No response was saved; resume starts a new provider call and may incur charges for partial provider work."
+            : "Paused after execution control could not be verified. No response was saved; review the execution before resuming.",
+        } : {}),
+      },
     });
     if (changed.count > 0) return true;
     const latestStatus = await checkExecutionStatus(executionId);
-    return latestStatus === status ? false : finalizeExecutionControlRequest(executionId, latestStatus);
+    return latestStatus === status ? false : finalizeExecutionControlRequest(executionId, latestStatus, providerAbort);
   }
 
   if (status === "terminating") {
@@ -137,7 +156,7 @@ async function finalizeExecutionControlRequest(executionId: string, status: stri
     });
     if (changed.count > 0) return true;
     const latestStatus = await checkExecutionStatus(executionId);
-    return latestStatus === status ? false : finalizeExecutionControlRequest(executionId, latestStatus);
+    return latestStatus === status ? false : finalizeExecutionControlRequest(executionId, latestStatus, providerAbort);
   }
 
   return status === "paused" || status === "terminated";
@@ -340,25 +359,46 @@ export async function executeAgentWorkflow(
     const startTime = Date.now();
     let fullResponse: string;
     try {
-      // This is one non-streaming provider request. Inngest cancellation does not
-      // interrupt an active step, so pause/terminate are finalized at its boundary.
-      const response = await adapter.execute({
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userMessage },
-        ],
-        temperature: executionConfig.temperature ?? 0.7,
-        maxTokens: executionConfig.maxTokens ?? 4096,
-        metadata: { classification: AGENT_EXECUTION_DATA_CLASSIFICATION },
+      // The provider is called once without token streaming. Durable execution
+      // status polling forwards pause/terminate to the provider's timed signal.
+      const response = await executeProviderRequestWithAgentControl({
+        readExecutionStatus: () => checkExecutionStatus(executionId),
+        executeProviderRequest: (signal) => adapter.execute({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userMessage },
+          ],
+          temperature: executionConfig.temperature ?? 0.7,
+          maxTokens: executionConfig.maxTokens ?? 4096,
+          metadata: { classification: AGENT_EXECUTION_DATA_CLASSIFICATION },
+          signal,
+        }),
       });
 
       providerResponseReceived = true;
       fullResponse = response.content;
     } catch (error) {
       const currentStatus = await checkExecutionStatus(executionId);
-      if (await finalizeExecutionControlRequest(executionId, currentStatus)) {
-        await addLog(executionId, "info", `Execution control request acknowledged after provider call failed (${currentStatus}).`);
+      const providerAbort = error instanceof AgentExecutionControlAbortError ? error : undefined;
+      if (await finalizeExecutionControlRequest(executionId, currentStatus, providerAbort)) {
+        const controlLog = providerAbort && currentStatus === "pausing"
+          ? "Pause aborted the active provider request before a response checkpoint was saved. Resume may require a new provider call."
+          : providerAbort
+            ? "Termination aborted the active provider request before a response checkpoint was saved."
+            : `Execution control request acknowledged after provider call failed (${currentStatus}).`;
+        await addLog(executionId, "info", controlLog);
         return;
+      }
+
+      if (providerAbort) {
+        const errorCode = providerAbort.reason === "control_state_unavailable"
+          ? "EXECUTION_CONTROL_CHECK_FAILED"
+          : "EXECUTION_STATE_CHANGED";
+        await addLog(executionId, "error", "Provider request stopped after execution control changed or became unavailable.", {
+          errorCode,
+          controlReason: providerAbort.reason,
+        });
+        throw new AgentExecutionError(safeExecutionErrorMessage(errorCode), errorCode);
       }
 
       await addLog(executionId, "error", "Model invocation failed.", {

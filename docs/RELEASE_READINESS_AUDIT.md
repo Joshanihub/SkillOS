@@ -3,7 +3,7 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-24
-**Version:** 2.1
+**Version:** 2.2
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
@@ -11,15 +11,17 @@
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
 
-## Latest checkpoint — 2026-10-24 09:22 UTC
+## Latest checkpoint — 2026-10-24 09:34 UTC
 
-**Main branch and attached worktrees:** main was clean at 315e5be and matched origin/main before this report correction. Both attached worktree HEADs are ancestors of main; their code and test changes are already present on main. Their only remaining differences are stale build-root and dependency edits, weaker CAS log sanitization/test coverage, a generated audit file, and removal of the CLI init test from the test command. These would regress current main or add stale generated output, so they were not applied. No safe worktree-only implementation remains to commit.
+**Main branch and archived worktrees:** at the start of this checkpoint `main` was at `5bac638`, one local commit ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. Both managed worktrees were archived with recoverable snapshots, and only the main checkout remains in `git worktree list`. Their current implementation and test contents are already on `main`; remaining differences are stale or regressive dependency/build-root edits, weaker CAS sanitization/tests, generated audit output, and removal of a CLI test. No valid worktree-only implementation was missing from `main`.
 
 **Production skill detail check:** the earlier streamed-body search for “404 · Not found” was a false positive: the payload includes a hidden not-found boundary even when the page renders successfully. The legacy URL /marketplace/skills/agentic_orchestrator now returns HTTP 307 to /skills/agentic-orchestrator. An authenticated production browser session rendered the skill title, full specification, and MCP actions. The skill-detail route is working for this account. The authenticated /changelog page displayed “No changelog entries have been published yet”; the exact local updates-tooltip record and click target remain unverified.
 
 **Current public service probes:** /api/health returned HTTP 207 degraded for cas-storage=not_configured. /api/mcp returned HTTP 200 with stateless Streamable HTTP, 49 tools, and 54 advertised skills. Anonymous /api/skills returned 52 metadata rows. None of these checks proves authenticated MCP tool execution, CAS object storage, or complete release readiness.
 
 No production setting, database record, or deployment was changed at this checkpoint.
+
+**Agent execution pause/termination:** local code now polls durable control state every two seconds, aborts the active Anthropic request on pause/termination, fails closed if the control-state read fails, and preserves the existing 60-second provider timeout. API, MCP, and Workforce descriptions match the implemented behavior and disclose possible partial provider charges. Focused lifecycle, checkpoint, policy, control-route, and provider-control suites passed **42/42**; TypeScript, changed-file ESLint, and `git diff --check` passed. This did not call a model provider, run a fresh temporary-Neon E2E, exercise the full Inngest worker, or verify production. Token streaming remains unimplemented.
 
 ## Previous checkpoint — 2026-10-24 09:07 UTC
 
@@ -123,7 +125,7 @@ Nine historical governance-test kill-switch rows remain in temporary Neon, inclu
 
 **Verification, executed 2026-10-23:** focused marketplace, changelog-link/event, workflow-owner authorization, approval fingerprint, and Streamable HTTP tests passed 21/21; ESLint passed on the changed files; `npx tsc --noEmit` passed; `npm run build:local` passed on the committed implementation and registered `/changelog/[entryId]` while generating all 116 static pages; `git diff --check` passed. The local build uses the loopback database wrapper and did not run migrations, seed, or sync commands. No Neon data, production settings, or deployments were changed. Authenticated production click-through remains unverified.
 
-**Still open:** authenticated Stripe test-mode checkout/portal/webhook round trip, duplicate-event and provider/database partial-failure verification; temporary-Neon persistence verification for workflow graphs after rotating the exposed database credential; agent token streaming, persisted checkpoint/resume, and immediate cancellation of an in-flight provider request; and the full authenticated MCP, CLI/runtime, page/API, and production audit. Invoice persistence and current-state reconciliation are now implemented and locally tested, but provider behavior remains unverified. This checkpoint does not establish full-project release readiness.
+**Still open:** authenticated Stripe test-mode checkout/portal/webhook round trip and duplicate-event/provider-database partial-failure verification; fresh temporary-Neon workflow and agent execution E2Es; agent token streaming and full Inngest/provider integration for pause/termination; and the full authenticated MCP, CLI/runtime, page/API, and production audit. Invoice persistence and current-state reconciliation are locally implemented and tested, but provider behavior remains unverified. This checkpoint does not establish full-project release readiness.
 
 ## Current decisions
 

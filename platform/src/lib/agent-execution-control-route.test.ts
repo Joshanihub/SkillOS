@@ -130,6 +130,16 @@ for (const scenario of [
     assert.equal(payload.auditEventId, "audit-1");
     assert.equal(payload.actionOutcome, "applied");
     assert.equal(payload.auditOutcomeRecorded, true);
+    if (scenario.action === "pause") {
+      assert.match(payload.message, /every 2 seconds/);
+      assert.match(payload.message, /may still be billed/);
+    } else if (scenario.action === "resume") {
+      assert.match(payload.message, /saved provider response is reused/);
+      assert.match(payload.message, /original input starts a new provider call/);
+    } else {
+      assert.match(payload.message, /every 2 seconds/);
+      assert.match(payload.message, /may still be billed/);
+    }
     assert.deepEqual(setup.calls, [scenario.action]);
     assert.equal(setup.auditCreates.length, 1);
     assert.deepEqual(setup.auditCreates[0], {

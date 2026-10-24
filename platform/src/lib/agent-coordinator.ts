@@ -604,7 +604,7 @@ export async function pauseExecution(
   return await prisma.agentExecution.findUniqueOrThrow({ where: { id: executionId } });
 }
 
-/** Resume a paused execution, reusing a durable provider response when one exists. */
+/** Resume by reusing a durable provider response when one was saved, otherwise replaying the original input. */
 export async function resumeExecution(
   executionId: string,
   userId: string
@@ -702,7 +702,8 @@ export async function resumeExecution(
 
 /**
  * Terminate a pending or paused execution immediately. A running execution enters
- * "terminating" until its current provider call finishes and the worker confirms it.
+ * "terminating" until the worker observes the request, aborts an active provider
+ * request, and confirms the terminal state.
  * Cannot be resumed after termination.
  */
 export async function terminateExecution(
@@ -749,7 +750,7 @@ export async function terminateExecution(
       where: { id: executionId, status: { in: ["running", "pausing"] } },
       data: {
         status: "terminating",
-        pausedReason: reason || "User-initiated termination; waiting for the active provider call to finish.",
+        pausedReason: reason || "User-initiated termination; waiting for the worker to abort the active provider request.",
         completedAt: null,
         metadata: {
           ...(execution.metadata as Record<string, unknown> | null || {}),

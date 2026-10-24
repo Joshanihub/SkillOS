@@ -955,7 +955,7 @@ export function Workforce({
                                 })() : null}
                                 {canTerminateAgentExecution(execution.status) ? confirmTerminateExecutionId === execution.id ? (
                                   <>
-                                    <span role="alert">{execution.status === "running" || execution.status === "pausing" ? "The current provider call may finish before termination." : "This execution cannot be resumed after termination."}</span>
+                                    <span role="alert">{execution.status === "running" || execution.status === "pausing" ? "The worker aborts an active provider request after it observes termination. Provider work already processed may still be billed." : "This execution cannot be resumed after termination."}</span>
                                   <button type="button" className="btn btn--secondary btn--sm" onClick={() => void handleExecutionControl(execution, "terminate")} disabled={isPending}>
                                       Confirm termination
                                     </button>

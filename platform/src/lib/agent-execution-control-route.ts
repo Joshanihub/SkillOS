@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AgentCoordinatorError } from "./agent-coordinator";
 import { canAccessAgentSeat } from "./agent-execution-policy";
+import { AGENT_EXECUTION_CONTROL_POLL_INTERVAL_MS } from "./agent-execution-provider-control";
 
 export const AGENT_EXECUTION_CONTROL_MAX_BODY_BYTES = 2_048;
 
@@ -255,12 +256,12 @@ export function createAgentExecutionControlPatchHandler(dependencies: AgentExecu
 
       const message = action === "pause"
         ? execution.status === "pausing"
-          ? "Pause requested. The current provider call may finish before the worker confirms paused status."
+          ? `Pause requested. The worker checks control state every ${AGENT_EXECUTION_CONTROL_POLL_INTERVAL_MS / 1_000} seconds and aborts the active provider request after it observes the request. Provider work already processed may still be billed; resume reuses a saved response when available.`
           : "Execution paused before another provider call started."
         : action === "resume"
-          ? "The original input was queued again. Prior model work may be repeated because no checkpoint is stored."
+          ? "Execution resumed. A saved provider response is reused when available; otherwise the original input starts a new provider call. Aborted provider work may still incur charges."
           : execution.status === "terminating"
-            ? "Termination requested. The current provider call may finish before the worker confirms termination."
+            ? `Termination requested. The worker checks control state every ${AGENT_EXECUTION_CONTROL_POLL_INTERVAL_MS / 1_000} seconds and aborts the active provider request after it observes the request. Provider work already processed may still be billed.`
             : "Execution terminated.";
 
       return NextResponse.json({
