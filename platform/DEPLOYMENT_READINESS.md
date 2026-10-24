@@ -14,6 +14,12 @@ a bounded 15-second cold-start window and reports an early runtime exit as a
 failure. This is source/build evidence; it does not replace an authenticated
 production call or provider-backed verification.
 
+The full platform test command completed 1,006 tests with 997 passes, zero
+failures, and nine explicit skips. The skipped checks require hosted/provider
+resources (real Redis, hosted Neon activation/checkpoint/graph, OAuth migration,
+Paystack/Stripe persistence, and billing preference persistence); no skipped
+case is counted as a pass.
+
 The repository-loaded Neon target was checked read-only: 35 migrations are
 current and the 54 packaged skills have 54 matching database rows. No database
 write or deployment was performed by this checkpoint. Public production health
