@@ -417,3 +417,31 @@ The Vercel CLI and linked-project metadata are unavailable in this workspace, so
 The service messages appear because health is returning real degraded states: CAS is not configured publicly, and the last authenticated admin probe found MCP runtime unavailable. MCP's public gateway responds, but that is a different check. The cause of either provider/configuration issue is not established, so I cannot say the services are operational or dismiss the banner as false.
 
 **Next actions:** (1) use authorized Vercel access to inspect deployed SHA and safe configuration presence and retrieve the admin probe failure stage; (2) fix or explicitly de-scope CAS and repeat cloud object checks; (3) run authenticated MCP owner/tenant checks on the deployed code; (4) verify temporary-Neon identity and backup before accepting users; (5) continue the page/route, billing, changelog, accessibility, and scale audit from the matrix above.
+
+## Follow-up — branch reconciliation, update-event coverage, and live check (2026-10-24 10:20 UTC)
+
+**Status:** DRAFT — implementation evidence checkpoint, not a production release sign-off.
+
+### Branch reconciliation
+
+- Refreshed `origin` and checked all five local `codex/*` branch tips plus the four fetched `origin/codex/*` tips with `git rev-list --count main..<branch>`. Every count was **0**: there are no commits on those branches that are absent from current `main`.
+- Ran `git merge --ff-only` for each local and fetched remote branch. Each was already contained in `main`, so each merge was a no-op. No branch changes were dropped or reapplied. `git worktree list` contains only the main checkout; no active worktree remains.
+- `main` was **two commits ahead** of the fetched `origin/main` before this follow-up, and those commits were audit documents. No push or deploy was made.
+
+### Update-event implementation and verification
+
+- Source review confirms public changelog creation/publication feeds `UpdateEvent`; `/api/sections/updates` reads published events and per-user `readAt`; `/api/user/new-content` counts unread events; `/api/user/section-views` and `/api/user/mark-viewed` persist read state. Link resolvers target existing changelog and marketplace routes. The associated implementation commits are already ancestors of `main`.
+- Focused unit/regression checks passed **41/41** for MCP health probe, health/banner copy, changelog event publication, update read state, update query policy, and update links. Command from `platform`: `node --import tsx --test src/lib/mcp-health-probe.test.ts src/lib/health-polling.test.ts src/lib/changelog-update-events.test.ts src/lib/update-event-state.test.ts src/lib/updates-query-policy.test.ts src/lib/marketplace-update-links.test.ts`.
+- `npx tsc --noEmit` passed from `platform`.
+- Streamable HTTP and workflow authorization tests passed **6/6** using `node --import tsx --import ./scripts/register-server-only-test.cjs --test src/app/api/mcp/route.streamable.test.ts src/lib/workflow-mcp-auth.test.ts src/lib/workflow-mcp-client.test.ts`.
+- **Database-test boundary:** the first MCP route test calls `GET /api/mcp`, which calls `getAllSkills()`, which attempts a Prisma `skill.findMany`. Its test process logged that `DATABASE_URL` was configured. This run made no intentional writes, but the database identity was not verified; therefore it is not counted as a confirmed temporary-Neon E2E. Until the target is confirmed, use the loopback test wrapper or pure tests for DB-backed routes.
+
+### Fresh public production check
+
+- At **2026-10-24T10:20:39.680Z**, anonymous `GET /api/health` returned **207** `degraded`: database connected, registry and catalog available, `casStorage=not_configured`, `degradedServices=["cas-storage"]`.
+- At the same check, public `GET /api/mcp` returned **200**, Streamable HTTP, protocol `2025-03-26`, **49 tools**, **54 skills**. It still does not prove the admin-authenticated runtime probe or workflow owner isolation.
+- No authenticated admin probe, production setting change, deploy, migration, temporary-Neon write, or original-database operation occurred in this follow-up.
+
+### Still open
+
+The production banner is supported by actual degraded health. CAS must be configured or explicitly de-scoped and verified with object operations. The authenticated MCP probe still needs a fresh owner session and the deployed failure-stage result. Vercel access and the exact active Neon project identity remain release prerequisites. Update-event persistence/read-state code is present and locally covered, but a real reviewed changelog entry and authenticated feed-to-detail E2E are still absent. The broader page/route states, billing providers and entitlements, agent provider/worker path, accessibility, duplicate/mock scan, load testing, cost model, and rollback runbook remain incomplete.
