@@ -3,9 +3,25 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-25 (Africa/Nairobi)
-**Version:** 2.2
+**Version:** 2.3
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
+
+## MCP health-banner latency fix — 2026-10-25
+
+An authenticated production timing probe measured `system_health` at roughly
+11.6 seconds for the tool call. The health probe had used a single three-second
+budget for both endpoint reachability and the authenticated tool, so a healthy
+but slow MCP call could be reported as `mcp-runtime` degraded in the signed-in
+banner. The probe now keeps a three-second reachability budget and uses a
+bounded 15-second budget for the authenticated read-only tool. This preserves a
+fast down-endpoint signal while preventing that measured false positive.
+
+Focused health/MCP tests passed **20/20**, `npm run test:mcp` passed its 32 SDK,
+37 route/helper, and disposable-PostgreSQL checks, and `npm run build:local`
+generated **116/116** routes. The production environment was not changed by
+this code commit; CAS remains the only degraded service in the latest public
+health response.
 
 ## Continuation checkpoint — 2026-10-25
 

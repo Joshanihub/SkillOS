@@ -4,6 +4,8 @@ import {
   getMcpRuntimeDegradedService,
   MCP_HEALTH_MAX_ENDPOINT_RESPONSE_BYTES,
   MCP_HEALTH_MAX_TOOL_RESPONSE_BYTES,
+  MCP_HEALTH_REACHABILITY_TIMEOUT_MS,
+  MCP_HEALTH_TOOL_TIMEOUT_MS,
   probeMcpRuntimeDetailed,
   probeMcpRuntime,
 } from "./mcp-health-probe";
@@ -90,6 +92,12 @@ test("MCP health probe executes an authenticated read-only tool through Streamab
   assert.deepEqual(mock.methods, ["initialize", "notifications/initialized", "tools/call"]);
   assert.ok(mock.observedCookies.length >= 2);
   assert.ok(mock.observedCookies.every((cookie) => cookie === "session=opaque-session-value"));
+});
+
+test("MCP health uses a short reachability budget and a longer authenticated-tool budget", () => {
+  assert.equal(MCP_HEALTH_REACHABILITY_TIMEOUT_MS, 3_000);
+  assert.equal(MCP_HEALTH_TOOL_TIMEOUT_MS, 15_000);
+  assert.ok(MCP_HEALTH_TOOL_TIMEOUT_MS > MCP_HEALTH_REACHABILITY_TIMEOUT_MS);
 });
 
 test("production MCP health ignores a legacy SSE URL and verifies the same-origin route", async () => {

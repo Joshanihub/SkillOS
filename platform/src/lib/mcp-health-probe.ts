@@ -2,7 +2,16 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { resolveMcpEndpoint } from "./mcp-endpoint";
 
-export const MCP_HEALTH_PROBE_TIMEOUT_MS = 3_000;
+/**
+ * Reachability should fail quickly when the endpoint itself is down. The
+ * authenticated system_health call has a separate budget because it performs
+ * live database, registry, entitlement, and connector checks and can validly
+ * take longer than a transport handshake.
+ */
+export const MCP_HEALTH_REACHABILITY_TIMEOUT_MS = 3_000;
+export const MCP_HEALTH_TOOL_TIMEOUT_MS = 15_000;
+/** Backwards-compatible name for callers that used the full probe budget. */
+export const MCP_HEALTH_PROBE_TIMEOUT_MS = MCP_HEALTH_TOOL_TIMEOUT_MS;
 export const MCP_HEALTH_MAX_COOKIE_BYTES = 8_192;
 export const MCP_HEALTH_MAX_ENDPOINT_RESPONSE_BYTES = 4_096;
 export const MCP_HEALTH_MAX_TOOL_RESPONSE_BYTES = 65_536;
@@ -201,7 +210,7 @@ export async function probeMcpRuntimeDetailed(input: McpRuntimeProbeInput): Prom
 
   const fetcher = input.fetcher ?? fetch;
   const reachabilityController = new AbortController();
-  const reachabilityTimeout = setTimeout(() => reachabilityController.abort(), MCP_HEALTH_PROBE_TIMEOUT_MS);
+  const reachabilityTimeout = setTimeout(() => reachabilityController.abort(), MCP_HEALTH_REACHABILITY_TIMEOUT_MS);
   let response: Response;
   try {
     response = await fetcher(endpoint, {
@@ -238,7 +247,7 @@ export async function probeMcpRuntimeDetailed(input: McpRuntimeProbeInput): Prom
     return { status: "authenticated_tool_execution_unverified", failureReason: "session_unavailable" };
   }
 
-  const deadline = Date.now() + MCP_HEALTH_PROBE_TIMEOUT_MS;
+  const deadline = Date.now() + MCP_HEALTH_TOOL_TIMEOUT_MS;
   const guardedFetch: typeof fetch = async (request, init) => {
     const requestUrl = new URL(request instanceof Request ? request.url : String(request));
     if (requestUrl.origin !== endpoint.origin || requestUrl.pathname !== endpoint.pathname) {
@@ -289,7 +298,7 @@ export async function probeMcpRuntimeDetailed(input: McpRuntimeProbeInput): Prom
   }
 
   try {
-    const result = await client.callTool({ name: "system_health", arguments: {} }, undefined, { timeout: MCP_HEALTH_PROBE_TIMEOUT_MS });
+    const result = await client.callTool({ name: "system_health", arguments: {} }, undefined, { timeout: MCP_HEALTH_TOOL_TIMEOUT_MS });
     if (hasAuthenticatedSystemHealthResult(result)) return { status: "authenticated_tool_execution_verified" };
     return isToolResultError(result)
       ? { status: "tool_execution_failed", failureReason: "tool_execution_failed" }

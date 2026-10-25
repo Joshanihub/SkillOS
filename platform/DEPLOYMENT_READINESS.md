@@ -3,6 +3,17 @@
 This is a configuration checklist, not a claim that any provider is funded or
 live. Features fail closed when their corresponding entries are absent.
 
+## 2026-10-25 MCP health-banner fix
+
+An authenticated production timing probe measured `system_health` at roughly
+11.6 seconds for the tool call. The previous health probe used a three-second
+budget for the entire reachability and authenticated-tool path, which could
+mislabel a valid slow MCP runtime as unavailable. The implementation now uses
+a three-second endpoint reachability timeout and a bounded 15-second
+authenticated-tool timeout. Focused health/MCP tests passed **20/20**;
+`npm run test:mcp` passed; and `npm run build:local` generated **116/116**
+routes. No production setting or database row was changed by this fix.
+
 ## 2026-10-25 verification checkpoint
 
 The local release checks now cover both MCP protocol generations and the
