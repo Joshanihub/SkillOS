@@ -9,8 +9,8 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { loadVerifiedSkillArtifact } from "@/lib/skill-reader";
 import { EvaluationServiceError, runSkillEvaluation } from "@/lib/evaluation";
+import { checkWorkflowSkillActivation } from "@/lib/workflow-skill-activation";
 
 interface ChainSkillsInput {
   workflow?: unknown;
@@ -88,11 +88,9 @@ export async function handleChainSkills(
       return toolError(id, "WORKER_UNAVAILABLE", "Workflow execution is not enabled. No workflow was created.", 503, requestId);
     }
 
-    for (const skillName of skillNames) {
-      const artifact = await loadVerifiedSkillArtifact(skillName);
-      if (!artifact) {
-        return toolError(id, "SKILL_NOT_FOUND", `Skill '${skillName}' is not available as a verified registry artifact. No workflow was created.`, 404, requestId);
-      }
+    const skillActivation = await checkWorkflowSkillActivation(skillNames);
+    if (!skillActivation.allowed) {
+      return toolError(id, skillActivation.code, skillActivation.message, skillActivation.status, requestId);
     }
 
     const persistedWorkflow = await prisma.workflow.create({

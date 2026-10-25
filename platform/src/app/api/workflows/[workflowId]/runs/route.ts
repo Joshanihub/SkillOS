@@ -7,6 +7,7 @@ import { createWorkflowRunWithinQuota, WorkflowRunQuotaUnavailableError } from "
 import { dispatchWorkflowQueueEvent } from "@/lib/workflow-queue";
 import { createWorkflowRunRevisionMetadata } from "@/lib/workflow-approval";
 import { MAX_WORKFLOW_RUN_INPUT_BYTES, normalizeWorkflowRunInput, WorkflowRunInputValidationError } from "@/lib/workflow-graph";
+import { checkWorkflowSkillActivation, readWorkflowSkillNames } from "@/lib/workflow-skill-activation";
 
 const WORKFLOW_RUN_REQUEST_ENVELOPE_BYTES = 2_000;
 const MAX_WORKFLOW_RUN_REQUEST_BYTES = MAX_WORKFLOW_RUN_INPUT_BYTES + WORKFLOW_RUN_REQUEST_ENVELOPE_BYTES;
@@ -88,6 +89,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
   }
   if (workflow.status !== "draft" && workflow.status !== "ready") {
     return errorResponse(409, "Workflow is not in a runnable state", "WORKFLOW_NOT_READY");
+  }
+
+  const skillNames = readWorkflowSkillNames(workflow.definition);
+  if (!skillNames) {
+    return errorResponse(409, "Workflow definition has no valid skill sequence and cannot be run.", "INVALID_WORKFLOW_DEFINITION");
+  }
+  const skillActivation = await checkWorkflowSkillActivation(skillNames);
+  if (!skillActivation.allowed) {
+    return errorResponse(skillActivation.status, skillActivation.message, skillActivation.code);
   }
 
   const status = workflow.requiresApproval ? "awaiting_approval" : "queued";

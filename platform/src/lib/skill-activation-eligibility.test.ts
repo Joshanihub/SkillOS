@@ -2,12 +2,18 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import type { AccessLevel, SkillArtifact, SkillMeta } from "./skill-reader";
-import { resolveSkillActivation, type SkillActivationDatabaseRecord } from "./skill-activation-eligibility";
+import {
+  resolveSkillActivation,
+  resolveSkillActivationCatalog,
+  resolveSkillActivationSequence,
+  type SkillActivationDatabaseRecord,
+} from "./skill-activation-eligibility";
 
 const SKILL_NAME = "example_skill";
 const CONTENT = `# Example Skill\n\n${"A verified and substantive activation artifact with an explicit operational scope. ".repeat(3)}`;
 
 function createArtifact(options: {
+  skillName?: string;
   status?: string;
   accessLevel?: string;
   filePath?: string;
@@ -15,6 +21,7 @@ function createArtifact(options: {
   omitVersion?: boolean;
   omitAccessLevel?: boolean;
 } = {}): SkillArtifact {
+  const skillName = options.skillName ?? SKILL_NAME;
   const status = options.status ?? "stable";
   const accessLevel = options.accessLevel ?? "ordinary";
   const statusLine = options.omitStatus ? "" : `status: ${status}\n`;
@@ -22,7 +29,7 @@ function createArtifact(options: {
   const accessLevelLine = options.omitAccessLevel ? "" : `access_level: ${accessLevel}`;
   const rawContent = [
     "---",
-    `skill_name: ${SKILL_NAME}`,
+    `skill_name: ${skillName}`,
     "display_name: Example Skill",
     versionLine.trimEnd(),
     "tier: 0",
@@ -33,8 +40,8 @@ function createArtifact(options: {
     CONTENT,
   ].filter((line) => line !== "").join("\n");
   const skill = {
-    skillName: SKILL_NAME,
-    slug: "example-skill",
+    skillName,
+    slug: skillName.replace(/_/g, "-"),
     displayName: "Example Skill",
     version: options.omitVersion ? "1.0.0" : "1.0.0",
     tier: 0,
@@ -204,4 +211,67 @@ test("the established tier-0 `core` label has the ordinary access meaning", asyn
   });
   assert.equal(resolution.allowed, true);
   if (resolution.allowed) assert.equal(resolution.accessLevel, "ordinary");
+});
+
+test("workflow skill sequences use one database lookup and fail before loading a blocked skill artifact", async () => {
+  const lookupNames: string[][] = [];
+  const artifactLoads: string[] = [];
+  const sequence = await resolveSkillActivationSequence([SKILL_NAME, "example-skill", "blocked_skill"], {
+    findDatabaseRecords: async (aliases) => {
+      lookupNames.push(aliases);
+      if (aliases.includes("blocked_skill")) return [publishedRecord({ skillName: "blocked_skill", featureFlag: false })];
+      return [];
+    },
+    loadVerifiedArtifact: async (skillName) => {
+      artifactLoads.push(skillName);
+      if (skillName === "blocked_skill") throw new Error("blocked rows must not load an artifact");
+      return createArtifact();
+    },
+  });
+
+  assert.deepEqual(sequence, {
+    allowed: false,
+    skillName: "blocked_skill",
+    reason: "not_publishable",
+  });
+  assert.equal(lookupNames.length, 1, "the sequence should batch database publication lookups");
+  assert.deepEqual(artifactLoads, [SKILL_NAME], "the blocked row must be rejected before artifact loading");
+});
+
+test("workflow skill sequences preserve input order while returning verified artifacts", async () => {
+  const sequence = await resolveSkillActivationSequence([SKILL_NAME, "example-skill"], {
+    findDatabaseRecords: async () => [],
+    loadVerifiedArtifact: async () => createArtifact(),
+  });
+
+  assert.equal(sequence.allowed, true);
+  if (sequence.allowed) {
+    assert.deepEqual(sequence.resolutions.map((entry) => entry.requestedSkillName), [SKILL_NAME, "example-skill"]);
+    assert.ok(sequence.resolutions.every((entry) => entry.resolution.artifact.skill.skillName === SKILL_NAME));
+  }
+});
+
+test("skill catalog resolution filters blocked rows while allowing verified published rows and registry fallback", async () => {
+  const lookups: string[][] = [];
+  const artifactLoads: string[] = [];
+  const resolutions = await resolveSkillActivationCatalog([SKILL_NAME, "blocked_skill", "fallback_skill"], {
+    findDatabaseRecords: async (aliases) => {
+      lookups.push(aliases);
+      return [
+        publishedRecord(),
+        publishedRecord({ skillName: "blocked_skill", featureFlag: false }),
+      ];
+    },
+    loadVerifiedArtifact: async (skillName) => {
+      artifactLoads.push(skillName);
+      return createArtifact({ skillName });
+    },
+  });
+
+  assert.equal(lookups.length, 1, "catalog publication metadata should use one database query");
+  assert.equal(resolutions.length, 3);
+  assert.equal(resolutions[0].allowed, true);
+  assert.deepEqual(resolutions[1], { allowed: false, reason: "not_publishable" });
+  assert.equal(resolutions[2].allowed, true, "a missing database row may use a verified packaged artifact");
+  assert.deepEqual(artifactLoads, [SKILL_NAME, "fallback_skill"], "blocked database entries must not load or fall back to their registry artifacts");
 });

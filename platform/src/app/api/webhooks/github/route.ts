@@ -10,6 +10,7 @@ import { createWorkflowRunWithinQuota, WorkflowRunQuotaUnavailableError } from "
 import { verifyGitHubRepositoryAccess } from "@/lib/github-repository-access";
 import { normalizeGitHubRepositoryFullName, parseGitHubWorkflowEvent } from "@/lib/github-workflow-event";
 import { dispatchWorkflowQueueEvent } from "@/lib/workflow-queue";
+import { checkWorkflowSkillActivation, readWorkflowSkillNames } from "@/lib/workflow-skill-activation";
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
   return NextResponse.json({ error, code }, { status });
@@ -193,8 +194,28 @@ export async function POST(request: NextRequest) {
   let quotaSkipped = 0;
   let duplicates = 0;
   let dispatchFailures = 0;
+  let skillActivationBlocked = 0;
   for (const workflow of workflows) {
     if (!authorizedOwners.has(workflow.userId)) continue;
+    const skillNames = readWorkflowSkillNames(workflow.definition);
+    if (!skillNames) {
+      skillActivationBlocked += 1;
+      console.warn("[webhook/github] skipped workflow with invalid skill definition", { workflowId: workflow.id, check: "workflow-skill-definition" });
+      continue;
+    }
+    const skillActivation = await checkWorkflowSkillActivation(skillNames);
+    if (!skillActivation.allowed) {
+      if (skillActivation.status >= 500) {
+        return errorResponse(503, "Skill publication status could not be verified. GitHub may retry this delivery.", skillActivation.code);
+      }
+      skillActivationBlocked += 1;
+      console.warn("[webhook/github] skipped workflow with unpublished skill", {
+        workflowId: workflow.id,
+        skillName: skillActivation.skillName,
+        reason: skillActivation.reason,
+      });
+      continue;
+    }
     try {
       const status = workflow.requiresApproval ? "awaiting_approval" : "queued";
       const quotaBoundRun = await createWorkflowRunWithinQuota({
@@ -279,6 +300,7 @@ export async function POST(request: NextRequest) {
     workflowsMatched: workflows.length,
     workflowsQueued: directRunsQueued,
     runsAwaitingApproval: created - directRunsQueued,
+    skillActivationBlocked,
     quotaSkipped,
     duplicateDeliveries: duplicates,
     queueDispatchFailures: dispatchFailures,

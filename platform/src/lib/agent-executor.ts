@@ -9,7 +9,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { resolvePlatformSkillActivation } from "@/lib/platform-skill-activation";
 import { AnthropicAdapter } from "@/lib/adapters/anthropic";
 import { ModelProviderNotConfiguredError } from "@/lib/adapters";
 import { AGENT_EXECUTION_CLAIMABLE_STATUSES } from "@/lib/agent-execution-lifecycle";
@@ -54,6 +54,8 @@ function safeExecutionErrorMessage(errorCode: string): string {
       return "The assigned skill is not available in the registry.";
     case "SKILL_INVALID":
       return "The assigned skill artifact could not be loaded.";
+    case "SKILL_PUBLICATION_UNVERIFIED":
+      return "Skill publication status could not be verified, so the provider call was stopped.";
     case "MODEL_PROVIDER_NOT_CONFIGURED":
       return "The Anthropic provider is not configured for agent execution.";
     case "INVALID_AGENT_CONFIGURATION":
@@ -287,23 +289,25 @@ export async function executeAgentWorkflow(
     // ── Step 1: Load skill from registry ────────────────────────────────────
     await addLog(executionId, "info", `Loading skill: ${skillName}`);
 
-    const allSkills = await getAllSkills();
-    const skill = allSkills.find((s) => s.skillName === skillName);
-
-    if (!skill) {
-      throw new AgentExecutionError(
-        `Skill "${skillName}" not found in registry.`,
-        "SKILL_NOT_FOUND"
-      );
+    const skillActivation = await resolvePlatformSkillActivation(skillName);
+    if (!skillActivation.allowed) {
+      const errorCode = skillActivation.reason === "invalid_skill_name"
+        || skillActivation.reason === "not_publishable"
+        || skillActivation.reason === "skill_not_found"
+        ? "SKILL_NOT_FOUND"
+        : skillActivation.reason === "database_unavailable"
+          || skillActivation.reason === "database_metadata_invalid"
+          || skillActivation.reason === "database_metadata_ambiguous"
+            ? "SKILL_PUBLICATION_UNVERIFIED"
+            : "SKILL_INVALID";
+      await addLog(executionId, "error", "Skill activation eligibility check failed before the provider call.", {
+        errorCode,
+        check: skillActivation.reason,
+      });
+      throw new AgentExecutionError(safeExecutionErrorMessage(errorCode), errorCode);
     }
-
-    const skillArtifact = await loadVerifiedSkillArtifact(skill.skillName);
-    if (!skillArtifact || !skillArtifact.skill?.content) {
-      throw new AgentExecutionError(
-        `Skill "${skillName}" could not be loaded.`,
-        "SKILL_INVALID"
-      );
-    }
+    const skillArtifact = skillActivation.artifact;
+    const skill = skillArtifact.skill;
 
     await addLog(executionId, "info", "Skill loaded successfully", {
       skillName: skill.skillName,

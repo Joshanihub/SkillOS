@@ -14,7 +14,8 @@ import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNee
 import { validateDeploymentConstitution } from "@/lib/dcs/validator";
 import type { DeploymentConstitution } from "@/lib/dcs/types";
 import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
-import { resolveSkillActivation } from "@/lib/skill-activation-eligibility";
+import { resolvePlatformSkillActivation, resolvePlatformSkillActivationCatalog } from "@/lib/platform-skill-activation";
+import { checkWorkflowSkillActivation, readWorkflowSkillNames } from "@/lib/workflow-skill-activation";
 import {
   AI_CONFIDENCES,
   AI_RECOMMENDATIONS,
@@ -2414,13 +2415,7 @@ async function handleMcpPost(req: NextRequest) {
           return toolError(id, "FORBIDDEN", "This credential does not have MCP read permission for skill activation.", 403, requestId);
         }
 
-        const resolution = await resolveSkillActivation(skillName, {
-          findDatabaseRecords: (skillNameAliases) => prisma.skill.findMany({
-            where: { skillName: { in: skillNameAliases, mode: "insensitive" } },
-            select: { skillName: true, featureFlag: true, status: true, accessLevel: true },
-          }),
-          loadVerifiedArtifact: loadVerifiedSkillArtifact,
-        });
+        const resolution = await resolvePlatformSkillActivation(skillName);
 
         if (!resolution.allowed) {
           if (resolution.reason === "invalid_skill_name") {
@@ -2589,22 +2584,22 @@ async function handleMcpPost(req: NextRequest) {
         if (task.length < 10 || task.length > 4_000) {
           return toolError(id, "INVALID_INPUT", "task must be between 10 and 4,000 characters.", 400);
         }
-        let skillCatalog: Array<{ skillName: string; displayName: string; domain: string }> = [];
-        if (process.env.DATABASE_URL) {
-          try {
-            skillCatalog = await prisma.skill.findMany({
-              where: { featureFlag: true, status: { not: "deprecated" } },
-              select: { skillName: true, displayName: true, domain: true },
-              orderBy: [{ tier: "asc" }, { skillName: "asc" }],
-              take: 80,
-            });
-          } catch {
-            skillCatalog = [];
-          }
+        let skillCatalog: Array<{ skillName: string; displayName: string; domain: string }>;
+        try {
+          const candidates = (await getAllSkills()).filter((skill) => skill.status === "stable" || skill.status === "experimental");
+          const resolutions = await resolvePlatformSkillActivationCatalog(candidates.map((skill) => skill.skillName));
+          skillCatalog = resolutions.flatMap((resolution) => resolution.allowed
+            ? [{
+                skillName: resolution.artifact.skill.skillName,
+                displayName: resolution.artifact.skill.displayName,
+                domain: resolution.artifact.skill.domain,
+              }]
+            : []);
+        } catch {
+          return toolError(id, "SKILL_CATALOG_UNAVAILABLE", "Skill publication status could not be verified. No workflow proposal was created.", 503, requestId);
         }
         if (skillCatalog.length === 0) {
-          const fsSkills = await getAllSkills();
-          skillCatalog = fsSkills.map((s) => ({ skillName: s.skillName, displayName: s.displayName, domain: s.domain }));
+          return toolError(id, "SKILL_CATALOG_UNAVAILABLE", "No published, verified skills are available for a workflow proposal.", 503, requestId);
         }
         try {
           const { designWorkflow } = await import("@/lib/workflow-designer");
@@ -2773,6 +2768,14 @@ async function handleMcpPost(req: NextRequest) {
         if (!workflow) return toolError(id, "WORKFLOW_NOT_FOUND", "No workflow with that ID belongs to this caller.", 404);
         if (workflow.status !== "ready") {
           return toolError(id, "WORKFLOW_NOT_READY", "Only workflows with status 'ready' can be triggered.", 409);
+        }
+        const skillNames = readWorkflowSkillNames(workflow.definition);
+        if (!skillNames) {
+          return toolError(id, "INVALID_WORKFLOW_DEFINITION", "Workflow definition has no valid skill sequence and cannot be triggered.", 409, requestId);
+        }
+        const skillActivation = await checkWorkflowSkillActivation(skillNames);
+        if (!skillActivation.allowed) {
+          return toolError(id, skillActivation.code, skillActivation.message, skillActivation.status, requestId);
         }
         // Check if a prior approval stamp was recorded (via workflow_approve or /approve REST endpoint).
         // If so, the gate has already been cleared and we can queue immediately.
@@ -3491,15 +3494,10 @@ async function handleMcpPost(req: NextRequest) {
         }
 
         try {
-          const artifact = await loadVerifiedSkillArtifact(skillName);
-          if (!artifact || artifact.skill.status === "deprecated" || artifact.skill.status === "draft") {
-            return toolError(id, "SKILL_NOT_EXECUTABLE", "Choose an active registry skill whose artifact passes verification.", 422);
-          }
-
           const agent = await createAgentSeat({
             userId: caller.userId,
             seatCode,
-            skillName: artifact.skill.skillName,
+            skillName,
             config: config as Record<string, unknown> | undefined,
           });
 
@@ -3521,7 +3519,11 @@ async function handleMcpPost(req: NextRequest) {
           });
         } catch (error) {
           if (error instanceof AgentCoordinatorError) {
-            const status = error.code === "SEAT_CODE_EXISTS" ? 409 : error.code === "INVALID_AGENT_CONFIGURATION" ? 422 : 503;
+            const status = error.code === "SEAT_CODE_EXISTS"
+              ? 409
+              : error.code === "INVALID_AGENT_CONFIGURATION" || error.code === "SKILL_NOT_EXECUTABLE"
+                ? 422
+                : 503;
             return toolError(id, error.code, error.message, status, requestId);
           }
           console.error("[mcp] create_agent failed", { errorType: error instanceof Error ? error.name : "unknown", requestId });
@@ -4229,6 +4231,14 @@ async function handleMcpPost(req: NextRequest) {
           }
           if (run.workflow.status !== "ready") {
             return toolError(id, "WORKFLOW_NOT_READY", "The workflow must be ready before an awaiting run can be approved.", 409);
+          }
+          const skillNames = readWorkflowSkillNames(run.workflow.definition);
+          if (!skillNames) {
+            return toolError(id, "INVALID_WORKFLOW_DEFINITION", "Workflow definition has no valid skill sequence and cannot be approved for execution.", 409, requestId);
+          }
+          const skillActivation = await checkWorkflowSkillActivation(skillNames);
+          if (!skillActivation.allowed) {
+            return toolError(id, skillActivation.code, skillActivation.message, skillActivation.status, requestId);
           }
 
           const queuedFingerprint = readWorkflowRunRevisionFingerprint(run.events[0]?.metadata ?? null);

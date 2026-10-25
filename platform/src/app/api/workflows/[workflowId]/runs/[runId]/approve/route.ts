@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { isWorkflowExecutionEnabled } from "@/lib/workflow-execution";
 import { dispatchWorkflowQueueEvent } from "@/lib/workflow-queue";
 import { getWorkflowExecutionFingerprint, readWorkflowRunRevisionFingerprint } from "@/lib/workflow-approval";
+import { checkWorkflowSkillActivation, readWorkflowSkillNames } from "@/lib/workflow-skill-activation";
 
 function errorResponse(status: number, error: string, code: string): NextResponse {
   return NextResponse.json({ error, code }, { status });
@@ -39,6 +40,15 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ wo
   }
   if (run.workflow.status !== "ready") {
     return errorResponse(409, "The workflow must be ready before an awaiting run can be approved", "WORKFLOW_NOT_READY");
+  }
+
+  const skillNames = readWorkflowSkillNames(run.workflow.definition);
+  if (!skillNames) {
+    return errorResponse(409, "Workflow definition has no valid skill sequence and cannot be approved for execution.", "INVALID_WORKFLOW_DEFINITION");
+  }
+  const skillActivation = await checkWorkflowSkillActivation(skillNames);
+  if (!skillActivation.allowed) {
+    return errorResponse(skillActivation.status, skillActivation.message, skillActivation.code);
   }
 
   const queuedFingerprint = readWorkflowRunRevisionFingerprint(run.events[0]?.metadata ?? null);

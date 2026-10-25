@@ -23,12 +23,13 @@ import { prisma } from "./prisma";
 import { inngest } from "./inngest/client";
 import { checkEntitlement as dbCheckEntitlement, type Plan } from "./entitlements";
 import { DEMO_DECISION_IDEMPOTENCY_PREFIX } from "./decision-accountability";
-import { getSkill } from "./skill-reader";
+import { resolvePlatformSkillActivation } from "./platform-skill-activation";
 import { isWorkflowExecutionEnabled } from "./workflow-execution";
 import { dispatchWorkflowQueueEvent, type WorkflowQueueDispatchResult } from "./workflow-queue";
 import { createWorkflowRunWithinQuota, WorkflowRunQuotaUnavailableError } from "./workflow-run-quota";
 import { getMemoryReadWhere } from "./memory-access";
 import { createWorkflowRunRevisionMetadata } from "./workflow-approval";
+import { checkWorkflowSkillActivation, readWorkflowSkillNames } from "./workflow-skill-activation";
 
 // ─── Error Type ───────────────────────────────────────────────────────────────
 
@@ -175,18 +176,18 @@ export class SkillOSClient {
    * subscription entitlements; its caller must enforce both before exposing it.
    *
    * Failure modes:
-   *   - Skill not found in the immutable source registry → SKILL_NOT_FOUND
-   *   - Skill artifact cannot be loaded → SKILL_CONTENT_MISSING
+   *   - Skill is unpublished or absent from the verified source registry → SKILL_NOT_FOUND
+   *   - Publication metadata or skill artifact cannot be verified → SKILL_PUBLICATION_UNVERIFIED
    */
   async activateSkill(options: ActivateSkillOptions): Promise < SkillActivationResponse > {
-    const skill = await getSkill(options.skillName);
-
-    if(!skill) {
-      throw new SkillOSError(
-        `Skill '${options.skillName}' not found in the immutable SkillOS Labs Inc registry artifact set.`,
-        "SKILL_NOT_FOUND"
-      );
+    const resolution = await resolvePlatformSkillActivation(options.skillName);
+    if (!resolution.allowed) {
+      if (resolution.reason === "invalid_skill_name" || resolution.reason === "not_publishable" || resolution.reason === "skill_not_found") {
+        throw new SkillOSError(`Skill '${options.skillName}' not found in the published registry.`, "SKILL_NOT_FOUND");
+      }
+      throw new SkillOSError("Skill publication status or artifact integrity could not be verified.", "SKILL_PUBLICATION_UNVERIFIED");
     }
+    const skill = resolution.artifact.skill;
 
     // Track activation
     await prisma.skillActivation.create({
@@ -278,11 +279,16 @@ export class SkillOSClient {
     "VALIDATION_ERROR"
   );
 }
-if (!options.skills || options.skills.length === 0) {
+if (!Array.isArray(options.skills) || options.skills.length === 0 || options.skills.some((skill) => typeof skill !== "string" || skill.trim().length === 0)) {
   throw new SkillOSError(
     "At least one skill name is required in the workflow definition.",
     "VALIDATION_ERROR"
   );
+}
+
+const skillActivation = await checkWorkflowSkillActivation(options.skills);
+if (!skillActivation.allowed) {
+  throw new SkillOSError(skillActivation.message, skillActivation.code);
 }
 
 try {
@@ -352,6 +358,15 @@ try {
     }
     if (workflow.status !== "draft" && workflow.status !== "ready") {
       throw new SkillOSError("This workflow is not in a runnable state.", "WORKFLOW_NOT_READY");
+    }
+
+    const skillNames = readWorkflowSkillNames(workflow.definition);
+    if (!skillNames) {
+      throw new SkillOSError("Workflow definition has no valid skill sequence and cannot be run.", "INVALID_WORKFLOW_DEFINITION");
+    }
+    const skillActivation = await checkWorkflowSkillActivation(skillNames);
+    if (!skillActivation.allowed) {
+      throw new SkillOSError(skillActivation.message, skillActivation.code);
     }
 
     let quotaBoundRun: Awaited<ReturnType<typeof createWorkflowRunWithinQuota>>;

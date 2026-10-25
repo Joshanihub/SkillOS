@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { checkWorkflowSkillActivation } from "@/lib/workflow-skill-activation";
 import { verifyGitHubRepositoryAccess } from "@/lib/github-repository-access";
 import { normalizeGitHubRepositoryFullName } from "@/lib/github-workflow-event";
 import { MAX_WORKFLOW_GRAPH_STAGES, normalizeWorkflowGraph, WorkflowGraphValidationError, type WorkflowGraph, type WorkflowGraphStageInput } from "@/lib/workflow-graph";
@@ -131,9 +131,9 @@ export async function POST(req: NextRequest) {
     return errorResponse(422, "steps must match the saved graph's skill order.", "WORKFLOW_STEPS_GRAPH_MISMATCH");
   }
 
-  const verifiedArtifacts = await Promise.all([...new Set(skillSequence)].map((skillName) => loadVerifiedSkillArtifact(skillName).catch(() => null)));
-  if (verifiedArtifacts.some((artifact, index) => !artifact || artifact.skill.status === "draft" || artifact.skill.status === "deprecated")) {
-    return errorResponse(422, "Every workflow step must reference an active skill with a verified registry artifact.", "WORKFLOW_STEP_NOT_EXECUTABLE");
+  const skillActivation = await checkWorkflowSkillActivation(skillSequence);
+  if (!skillActivation.allowed) {
+    return errorResponse(skillActivation.status, skillActivation.message, skillActivation.code);
   }
 
   try {

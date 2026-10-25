@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { AgentCoordinatorError, createAgentSeat } from "@/lib/agent-coordinator";
-import { getAllSkills, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { getAllSkills } from "@/lib/skill-reader";
 import { prisma } from "@/lib/prisma";
+import { resolvePlatformSkillActivationCatalog } from "@/lib/platform-skill-activation";
 
 export const dynamic = "force-dynamic";
 
@@ -37,18 +38,23 @@ function seatCodeFor(orgId: string, name: string): string {
 async function loadExecutableSkillOptions() {
   const skills = await getAllSkills();
   const candidates = skills.filter((skill) => skill.status === "stable" || skill.status === "experimental");
-  const verified = await Promise.all(candidates.map(async (skill) => {
-    const artifact = await loadVerifiedSkillArtifact(skill.skillName).catch(() => null);
-    return artifact ? {
-      skillName: artifact.skill.skillName,
-      displayName: artifact.skill.displayName,
-      domain: artifact.skill.domain,
-      tier: artifact.skill.tier,
-      accessLevel: artifact.skill.accessLevel,
-      description: artifact.skill.description,
-    } : null;
-  }));
-  return verified.filter((skill): skill is NonNullable<typeof skill> => skill !== null);
+  const resolutions = await resolvePlatformSkillActivationCatalog(candidates.map((skill) => skill.skillName));
+  const databaseUnavailable = resolutions.some((resolution) => !resolution.allowed && (
+    resolution.reason === "database_unavailable"
+    || resolution.reason === "database_metadata_invalid"
+    || resolution.reason === "database_metadata_ambiguous"
+  ));
+  if (databaseUnavailable) throw new Error("SKILL_CATALOG_UNAVAILABLE");
+  return resolutions.flatMap((resolution) => resolution.allowed
+    ? [{
+        skillName: resolution.artifact.skill.skillName,
+        displayName: resolution.artifact.skill.displayName,
+        domain: resolution.artifact.skill.domain,
+        tier: resolution.artifact.skill.tier,
+        accessLevel: resolution.accessLevel,
+        description: resolution.artifact.skill.description,
+      }]
+    : []);
 }
 
 /**
@@ -144,18 +150,13 @@ export async function POST(
   }
 
   try {
-    const artifact = await loadVerifiedSkillArtifact(parsed.data.skillName);
-    if (!artifact || artifact.skill.status === "deprecated" || artifact.skill.status === "draft") {
-      return errorResponse(422, "Choose an active registry skill whose artifact passes verification.", "SKILL_NOT_EXECUTABLE");
-    }
-
     const seat = await createAgentSeat({
       userId: session.user.id,
       orgId,
       seatCode: seatCodeFor(orgId, parsed.data.name),
       displayName: parsed.data.name,
       description: parsed.data.description,
-      skillName: artifact.skill.skillName,
+      skillName: parsed.data.skillName,
       config: parsed.data.config,
     });
 
@@ -180,6 +181,12 @@ export async function POST(
     }
     if (error instanceof AgentCoordinatorError && error.code === "INVALID_AGENT_CONFIGURATION") {
       return errorResponse(422, error.message, error.code);
+    }
+    if (error instanceof AgentCoordinatorError && error.code === "SKILL_NOT_EXECUTABLE") {
+      return errorResponse(422, error.message, error.code);
+    }
+    if (error instanceof AgentCoordinatorError && error.code === "SKILL_PUBLICATION_UNVERIFIED") {
+      return errorResponse(503, error.message, error.code);
     }
     console.error("[org-agents-api] POST failed", { errorType: error instanceof Error ? error.name : "unknown" });
     return errorResponse(503, "The agent seat could not be saved. No synthetic user or organization member was created.", "AGENT_SEAT_CREATE_FAILED");

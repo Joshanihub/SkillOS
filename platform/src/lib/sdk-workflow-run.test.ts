@@ -20,6 +20,8 @@ function enableWorkflowExecution(): void {
 }
 
 const client = new SkillOSClient();
+const VERIFIED_REGISTRY_SKILL = "codebase_audit_before_build";
+const VERIFIED_REGISTRY_WORKFLOW_DEFINITION = JSON.stringify({ skills: [VERIFIED_REGISTRY_SKILL] });
 
 function overrideMethod(
   context: { after: (callback: () => void) => void },
@@ -62,6 +64,11 @@ function overrideQuotaTransaction(
     if (typeof operation !== "function") throw new Error("Expected callback transaction.");
     return (operation as (transaction: unknown) => Promise<unknown>)(fakeTransaction);
   });
+}
+
+function allowVerifiedRegistrySkill(context: { after: (callback: () => void) => void }): void {
+  // Exercise the real packaged-artifact fallback without depending on a live DB row.
+  overrideMethod(context, prisma.skill, "findMany", async () => []);
 }
 
 test("SDK workflow runs are scoped to the requesting owner", async (context) => {
@@ -123,11 +130,13 @@ test("SDK refuses archived and non-runnable workflow states before creating a ru
 
 test("SDK preserves approval gates and does not dispatch an unapproved run", async (context) => {
   enableWorkflowExecution();
+  allowVerifiedRegistrySkill(context);
   let createdRun: { data: { status: string; events: { create: { type: string } } } } | undefined;
   overrideMethod(context, prisma.workflow, "findFirst", async () => ({
     id: "workflow-approval",
     status: "ready",
     requiresApproval: true,
+    definition: VERIFIED_REGISTRY_WORKFLOW_DEFINITION,
   }));
   overrideQuotaTransaction(context, async (args: unknown) => {
     createdRun = args as typeof createdRun;
@@ -151,11 +160,13 @@ test("SDK preserves approval gates and does not dispatch an unapproved run", asy
 
 test("SDK dispatches an owner-approved workflow and reports the queued state", async (context) => {
   enableWorkflowExecution();
+  allowVerifiedRegistrySkill(context);
   let sentEvent: { name: string; data: { runId: string } } | undefined;
   overrideMethod(context, prisma.workflow, "findFirst", async () => ({
     id: "workflow-ready",
     status: "ready",
     requiresApproval: false,
+    definition: VERIFIED_REGISTRY_WORKFLOW_DEFINITION,
   }));
   overrideQuotaTransaction(context, async (args: unknown) => ({
     id: "run-queued",
@@ -180,10 +191,12 @@ test("SDK dispatches an owner-approved workflow and reports the queued state", a
 
 test("SDK reports a failed queue dispatch instead of claiming the run is queued", async (context) => {
   enableWorkflowExecution();
+  allowVerifiedRegistrySkill(context);
   overrideMethod(context, prisma.workflow, "findFirst", async () => ({
     id: "workflow-dispatch-failure",
     status: "ready",
     requiresApproval: false,
+    definition: VERIFIED_REGISTRY_WORKFLOW_DEFINITION,
   }));
   overrideQuotaTransaction(context, async (args: unknown) => ({
     id: "run-dispatch-failure",
@@ -200,4 +213,55 @@ test("SDK reports a failed queue dispatch instead of claiming the run is queued"
 
   assert.equal(response.status, "failed");
   assert.equal(response.dispatchState, "failed");
+});
+
+test("SDK blocks an unpublished workflow skill before reserving run quota", async (context) => {
+  enableWorkflowExecution();
+  let transactionCount = 0;
+  overrideMethod(context, prisma.workflow, "findFirst", async () => ({
+    id: "workflow-blocked-skill",
+    status: "ready",
+    requiresApproval: false,
+    definition: VERIFIED_REGISTRY_WORKFLOW_DEFINITION,
+  }));
+  overrideMethod(context, prisma.skill, "findMany", async () => [{
+    skillName: VERIFIED_REGISTRY_SKILL,
+    featureFlag: false,
+    status: "stable",
+    accessLevel: "ordinary",
+  }]);
+  overrideMethod(context, prisma, "$transaction", async () => {
+    transactionCount += 1;
+    throw new Error("blocked skill must not reserve workflow quota");
+  });
+
+  await assert.rejects(
+    client.runWorkflow({ workflowId: "workflow-blocked-skill", userId: "owner-1" }),
+    (error: unknown) => error instanceof SkillOSError && error.code === "WORKFLOW_STEP_NOT_EXECUTABLE",
+  );
+  assert.equal(transactionCount, 0, "blocked skill must be rejected before workflow quota transaction");
+});
+
+test("SDK rejects conflicting workflow skill sequences before reserving run quota", async (context) => {
+  enableWorkflowExecution();
+  let transactionCount = 0;
+  overrideMethod(context, prisma.workflow, "findFirst", async () => ({
+    id: "workflow-conflicting-skills",
+    status: "ready",
+    requiresApproval: false,
+    definition: JSON.stringify({
+      skills: [VERIFIED_REGISTRY_SKILL],
+      steps: ["different_skill"],
+    }),
+  }));
+  overrideMethod(context, prisma, "$transaction", async () => {
+    transactionCount += 1;
+    throw new Error("malformed workflow must not reserve quota");
+  });
+
+  await assert.rejects(
+    client.runWorkflow({ workflowId: "workflow-conflicting-skills", userId: "owner-1" }),
+    (error: unknown) => error instanceof SkillOSError && error.code === "INVALID_WORKFLOW_DEFINITION",
+  );
+  assert.equal(transactionCount, 0, "conflicting skill declarations must fail before workflow quota transaction");
 });

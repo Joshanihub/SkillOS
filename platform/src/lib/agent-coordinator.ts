@@ -18,7 +18,7 @@ import { consumeEntitlement, EntitlementQuotaUnavailableError, recordConsumedEnt
 import { isAccountActive } from "@/lib/account-status";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 import { resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-registry";
-import { getSkill, loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { resolvePlatformSkillActivation } from "@/lib/platform-skill-activation";
 import { AgentExecutionPolicyError, canAccessAgentSeat, validateAgentExecutionConfiguration, validateAgentExecutionRequest } from "@/lib/agent-execution-policy";
 import { getDurableKillSwitchStatus } from "@/lib/agent-passport/durable-kill-switch-store";
 import { readAgentResponseCheckpoint } from "@/lib/agent-execution-checkpoint";
@@ -57,6 +57,13 @@ export async function createAgentSeat(params: CreateAgentSeatParams): Promise<Ag
     if (error instanceof AgentExecutionPolicyError) throw new AgentCoordinatorError(error.message, error.code);
     throw error;
   }
+  const skillActivation = await resolvePlatformSkillActivation(params.skillName);
+  if (!skillActivation.allowed) {
+    if (skillActivation.reason === "invalid_skill_name" || skillActivation.reason === "not_publishable" || skillActivation.reason === "skill_not_found") {
+      throw new AgentCoordinatorError("Choose a published skill with a verified registry artifact.", "SKILL_NOT_EXECUTABLE");
+    }
+    throw new AgentCoordinatorError("Skill publication status could not be verified. No agent seat was created.", "SKILL_PUBLICATION_UNVERIFIED");
+  }
   // Check if seat code already exists for this user
   const existing = await prisma.agentSeat.findUnique({
     where: {
@@ -83,7 +90,7 @@ export async function createAgentSeat(params: CreateAgentSeatParams): Promise<Ag
         seatCode: params.seatCode,
         displayName: params.displayName?.trim() || null,
         description: params.description?.trim() || null,
-        skillName: params.skillName,
+        skillName: skillActivation.skillName,
         config: config as Prisma.InputJsonValue,
       },
     });
@@ -280,10 +287,14 @@ export async function startExecution(
     );
   }
 
-  const skill = await getSkill(seat.skillName);
-  if (!skill || skill.status === "deprecated" || skill.status === "draft") {
-    throw new AgentCoordinatorError("The agent's assigned skill is not currently executable.", "SKILL_NOT_EXECUTABLE");
+  const skillActivation = await resolvePlatformSkillActivation(seat.skillName);
+  if (!skillActivation.allowed) {
+    if (skillActivation.reason === "invalid_skill_name" || skillActivation.reason === "not_publishable" || skillActivation.reason === "skill_not_found") {
+      throw new AgentCoordinatorError("The agent's assigned skill is not currently executable.", "SKILL_NOT_EXECUTABLE");
+    }
+    throw new AgentCoordinatorError("Skill publication status could not be verified. No agent run was queued or quota consumed.", "SKILL_PUBLICATION_UNVERIFIED");
   }
+  const skill = skillActivation.artifact.skill;
   let killSwitchStatus: Awaited<ReturnType<typeof getDurableKillSwitchStatus>>;
   try {
     killSwitchStatus = await getDurableKillSwitchStatus({
@@ -302,9 +313,6 @@ export async function startExecution(
       "An administrator emergency control is active for this agent execution. No run was queued.",
       "KILL_SWITCH_ACTIVE",
     );
-  }
-  if (!await loadVerifiedSkillArtifact(skill.skillName)) {
-    throw new AgentCoordinatorError("The agent's assigned skill artifact failed registry verification.", "SKILL_ARTIFACT_INVALID");
   }
   try {
     validateAgentExecutionConfiguration(seat.config);
@@ -365,7 +373,7 @@ export async function startExecution(
     userId: params.userId,
     plan,
     orgId: seat.orgId,
-    skillAccessLevel: skill.accessLevel,
+    skillAccessLevel: skillActivation.accessLevel,
     skillName: skill.skillName,
     founderAccess,
     source: "agent",

@@ -32,10 +32,37 @@ export type SkillActivationResolution =
     }
   | { allowed: false; reason: SkillActivationDenial };
 
+export type AllowedSkillActivation = Extract<SkillActivationResolution, { allowed: true }>;
+
+export type SkillActivationSequenceResolution =
+  | {
+      allowed: true;
+      resolutions: Array<{
+        requestedSkillName: string;
+        resolution: AllowedSkillActivation;
+      }>;
+    }
+  | {
+      allowed: false;
+      skillName: string;
+      reason: SkillActivationDenial;
+    };
+
 export interface SkillActivationResolverDependencies {
   findDatabaseRecords: (skillNameAliases: string[]) => Promise<unknown>;
   loadVerifiedArtifact: (skillName: string) => Promise<SkillArtifact | null>;
 }
+
+interface PreparedSkillActivationBatch {
+  allowed: true;
+  dependencies: SkillActivationResolverDependencies;
+}
+
+type SkillActivationBatchPreparation = PreparedSkillActivationBatch | {
+  allowed: false;
+  skillName: string;
+  reason: SkillActivationDenial;
+};
 
 function canonicalizeSkillName(skillName: string): string {
   return skillName.toLowerCase().replace(/-/g, "_");
@@ -187,4 +214,136 @@ export async function resolveSkillActivation(
     accessLevel: databaseAccessLevel ?? artifact.skill.accessLevel,
     artifact,
   };
+}
+
+async function prepareSkillActivationBatch(
+  requestedSkillNames: readonly string[],
+  dependencies: SkillActivationResolverDependencies,
+): Promise<SkillActivationBatchPreparation> {
+  const invalidSkillName = requestedSkillNames.find((skillName) => !SKILL_NAME_PATTERN.test(skillName));
+  if (invalidSkillName !== undefined) {
+    return { allowed: false, skillName: invalidSkillName, reason: "invalid_skill_name" };
+  }
+  if (requestedSkillNames.length === 0) {
+    return {
+      allowed: true,
+      dependencies: {
+        findDatabaseRecords: async () => [],
+        loadVerifiedArtifact: dependencies.loadVerifiedArtifact,
+      },
+    };
+  }
+
+  const requestedCanonicalNames = new Set(requestedSkillNames.map(canonicalizeSkillName));
+  const aliases = [...new Set(requestedSkillNames.flatMap(getSkillActivationNameAliases))];
+  let records: unknown;
+  try {
+    records = await dependencies.findDatabaseRecords(aliases);
+  } catch {
+    return {
+      allowed: false,
+      skillName: requestedSkillNames[0],
+      reason: "database_unavailable",
+    };
+  }
+  if (!Array.isArray(records)) {
+    return {
+      allowed: false,
+      skillName: requestedSkillNames[0],
+      reason: "database_metadata_invalid",
+    };
+  }
+
+  // The bulk query must return only rows associated with the requested names.
+  // An unrecognizable row must never disappear from the per-skill view and
+  // accidentally turn a database record into a registry-only fallback.
+  if (records.some((record) => {
+    if (!isRecord(record) || typeof record.skillName !== "string" || !SKILL_NAME_PATTERN.test(record.skillName)) {
+      return true;
+    }
+    return !requestedCanonicalNames.has(canonicalizeSkillName(record.skillName));
+  })) {
+    return {
+      allowed: false,
+      skillName: requestedSkillNames[0],
+      reason: "database_metadata_invalid",
+    };
+  }
+
+  return {
+    allowed: true,
+    dependencies: {
+      findDatabaseRecords: async (skillNameAliases) => records.filter((record) => {
+        if (!isRecord(record) || typeof record.skillName !== "string") return false;
+        const canonicalRecordName = canonicalizeSkillName(record.skillName);
+        return skillNameAliases.some((alias) => canonicalizeSkillName(alias) === canonicalRecordName);
+      }),
+      loadVerifiedArtifact: dependencies.loadVerifiedArtifact,
+    },
+  };
+}
+
+/** Resolve a catalog's skill names with one authoritative database lookup. */
+export async function resolveSkillActivationCatalog(
+  requestedSkillNames: readonly string[],
+  dependencies: SkillActivationResolverDependencies,
+): Promise<SkillActivationResolution[]> {
+  const prepared = await prepareSkillActivationBatch(requestedSkillNames, dependencies);
+  if (!prepared.allowed) {
+    return requestedSkillNames.map((skillName) => ({
+      allowed: false as const,
+      reason: !SKILL_NAME_PATTERN.test(skillName) ? "invalid_skill_name" as const : prepared.reason,
+    }));
+  }
+
+  return Promise.all(requestedSkillNames.map((skillName) =>
+    resolveSkillActivation(skillName, prepared.dependencies),
+  ));
+}
+
+/**
+ * Resolve every skill in a workflow or agent chain through the same
+ * publication gate used by direct MCP activation. Repeated hyphen/underscore
+ * aliases share one lookup, while the returned entries preserve the caller's
+ * original order and spelling for workflow definitions.
+ */
+export async function resolveSkillActivationSequence(
+  requestedSkillNames: readonly string[],
+  dependencies: SkillActivationResolverDependencies,
+): Promise<SkillActivationSequenceResolution> {
+  const prepared = await prepareSkillActivationBatch(requestedSkillNames, dependencies);
+  if (!prepared.allowed) {
+    return {
+      allowed: false,
+      skillName: prepared.skillName,
+      reason: prepared.reason,
+    };
+  }
+
+  const cachedResolutions = new Map<string, SkillActivationResolution>();
+  const resolutions: Array<{
+    requestedSkillName: string;
+    resolution: AllowedSkillActivation;
+  }> = [];
+
+  for (const requestedSkillName of requestedSkillNames) {
+    const cacheKey = requestedSkillName.toLowerCase().replace(/-/g, "_");
+    let resolution = cachedResolutions.get(cacheKey);
+    if (!resolution) {
+      resolution = await resolveSkillActivation(requestedSkillName, prepared.dependencies);
+      cachedResolutions.set(cacheKey, resolution);
+    }
+
+    if (!resolution.allowed) {
+      return {
+        allowed: false,
+        skillName: requestedSkillName,
+        reason: resolution.reason,
+      };
+    }
+
+    resolutions.push({ requestedSkillName, resolution });
+  }
+
+  return { allowed: true, resolutions };
 }

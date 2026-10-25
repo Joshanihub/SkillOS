@@ -24,8 +24,8 @@ import {
   type Plan,
 } from "@/lib/entitlements";
 import { prisma } from "@/lib/prisma";
-import { loadVerifiedSkillArtifact } from "@/lib/skill-reader";
-import { getSkillActivationNameAliases, resolveSkillActivation } from "@/lib/skill-activation-eligibility";
+import { resolvePlatformSkillActivation } from "@/lib/platform-skill-activation";
+import { getSkillActivationNameAliases } from "@/lib/skill-activation-eligibility";
 import { canActivateMcpSkill, getMcpSkillAllowlist } from "@/lib/mcp-skill-scope";
 import { z } from "zod";
 
@@ -98,13 +98,7 @@ export async function POST(req: NextRequest) {
     const { skillName } = parsed.data;
 
     // ── 3. Resolve publication eligibility and the verified source artifact ─
-    const resolution = await resolveSkillActivation(skillName, {
-      findDatabaseRecords: (skillNameAliases) => prisma.skill.findMany({
-        where: { skillName: { in: skillNameAliases, mode: "insensitive" } },
-        select: { skillName: true, featureFlag: true, status: true, accessLevel: true },
-      }),
-      loadVerifiedArtifact: loadVerifiedSkillArtifact,
-    });
+    const resolution = await resolvePlatformSkillActivation(skillName);
     if (!resolution.allowed) {
       if (resolution.reason === "invalid_skill_name") {
         return errorResponse("INVALID_INPUT", "A valid skillName is required for activation", 400);

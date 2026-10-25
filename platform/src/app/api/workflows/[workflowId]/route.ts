@@ -6,7 +6,7 @@ import { revokeWorkflowApproval } from "@/lib/workflow-approval";
 import { cancelWorkflowRunsBeforePause } from "@/lib/workflow-lifecycle";
 import { verifyGitHubRepositoryAccess } from "@/lib/github-repository-access";
 import { normalizeGitHubRepositoryFullName } from "@/lib/github-workflow-event";
-import { loadVerifiedSkillArtifact } from "@/lib/skill-reader";
+import { checkWorkflowSkillActivation, readWorkflowSkillNames } from "@/lib/workflow-skill-activation";
 import { MAX_WORKFLOW_GRAPH_STAGES, normalizeWorkflowGraph, WorkflowGraphValidationError, type WorkflowGraphStageInput } from "@/lib/workflow-graph";
 
 const MAX_WORKFLOW_STAGES = MAX_WORKFLOW_GRAPH_STAGES;
@@ -142,7 +142,12 @@ export async function PATCH(
 
     // Merge the executable graph and legacy fields in one definition revision.
     let definition = existing.definition;
-    const hasExecutionEdit = data.skillName !== undefined || data.outcome !== undefined || data.triggerType !== undefined || data.stages !== undefined;
+    const hasExecutionEdit = data.skillName !== undefined
+      || data.outcome !== undefined
+      || data.triggerType !== undefined
+      || data.stages !== undefined
+      || data.requiresApproval !== undefined
+      || data.status === "ready";
     if (hasExecutionEdit) {
       try {
         const parsedDef: Record<string, unknown> = JSON.parse(existing.definition);
@@ -150,11 +155,6 @@ export async function PATCH(
           const graph = normalizeWorkflowGraph(data.stages as WorkflowGraphStageInput[], data.topology);
           if (data.skillName !== undefined && data.skillName !== graph.stages[0].skillName) {
             return errorResponse(422, "skillName must match the first workflow stage.", "WORKFLOW_STEP_MISMATCH");
-          }
-          const executableSkillNames = [...new Set(graph.stages.map((stage) => stage.skillName))];
-          const artifacts = await Promise.all(executableSkillNames.map((skillName) => loadVerifiedSkillArtifact(skillName).catch(() => null)));
-          if (artifacts.some((artifact) => !artifact || artifact.skill.status === "draft" || artifact.skill.status === "deprecated")) {
-            return errorResponse(422, "Every workflow stage must reference an active skill with a verified registry artifact.", "WORKFLOW_STEP_NOT_EXECUTABLE");
           }
           const skillSequence = graph.stages.map((stage) => stage.skillName);
           parsedDef.topology = graph.topology;
@@ -171,10 +171,6 @@ export async function PATCH(
               return index === 0 ? { ...stage, skillName: data.skillName } : stage;
             });
             const graph = normalizeWorkflowGraph(updatedStages as WorkflowGraphStageInput[], topology);
-            const artifact = await loadVerifiedSkillArtifact(data.skillName).catch(() => null);
-            if (!artifact || artifact.skill.status === "draft" || artifact.skill.status === "deprecated") {
-              return errorResponse(422, "The workflow stage must reference an active skill with a verified registry artifact.", "WORKFLOW_STEP_NOT_EXECUTABLE");
-            }
             parsedDef.topology = graph.topology;
             parsedDef.stages = graph.stages;
             parsedDef.skills = graph.stages.map((stage) => stage.skillName);
@@ -187,10 +183,6 @@ export async function PATCH(
               ? parsedDef.steps.filter((skill): skill is string => typeof skill === "string")
               : [];
           const nextSkills = [data.skillName, ...priorSkills.filter((skill) => skill !== data.skillName)];
-          const artifact = await loadVerifiedSkillArtifact(data.skillName).catch(() => null);
-          if (!artifact || artifact.skill.status === "draft" || artifact.skill.status === "deprecated") {
-            return errorResponse(422, "The workflow step must reference an active skill with a verified registry artifact.", "WORKFLOW_STEP_NOT_EXECUTABLE");
-          }
           parsedDef.skills = nextSkills;
           parsedDef.skillName = data.skillName;
           if (Array.isArray(parsedDef.steps)) parsedDef.steps = nextSkills;
@@ -198,6 +190,14 @@ export async function PATCH(
         }
         if (data.outcome !== undefined) parsedDef.outcome = data.outcome;
         if (data.triggerType !== undefined) parsedDef.trigger = data.triggerType;
+        const skillNames = readWorkflowSkillNames(parsedDef);
+        if (!skillNames) {
+          return errorResponse(409, "Workflow definition has no valid skill sequence and cannot be edited for execution.", "INVALID_WORKFLOW_DEFINITION");
+        }
+        const skillActivation = await checkWorkflowSkillActivation(skillNames);
+        if (!skillActivation.allowed) {
+          return errorResponse(skillActivation.status, skillActivation.message, skillActivation.code);
+        }
         definition = JSON.stringify(parsedDef);
       } catch (error) {
         if (error instanceof WorkflowGraphValidationError) {
