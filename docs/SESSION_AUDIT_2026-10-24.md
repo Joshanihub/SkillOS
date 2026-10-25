@@ -1294,3 +1294,23 @@ This recheck does not claim an authenticated production activation, wrong-tenant
 denial, provider execution, durable CAS round trip, or a deployed commit SHA.
 Those remain the explicit release gates after CAS credentials and deployment
 verification are available.
+
+## Model provenance claims hardened — 2026-10-25
+
+- Removed the fabricated built-in provider/model manifests. Independent provider
+  manifests and trusted verification keys are not configured, so provenance
+  lookup now always reports unverified and the certified-model list is empty.
+- Disabled caller-metadata self-certification and batch anchoring. Both fail
+  before signing-key access or CAS writes; batch checkpoint verification cannot
+  return a trusted result. Embedded-key signature checks are documented as
+  integrity checks only, not proof of provider identity, weights, lineage, or a
+  watermark.
+- The public model-provenance endpoint remains deliberately unavailable (503)
+  until independent evidence and trusted verification keys are configured.
+- Focused library and endpoint tests passed **7/7**; TypeScript, changed-file
+  ESLint, and `git diff --check` passed. The broader truthfulness suite passed
+  **47**, failed **0**, and skipped **1** optional real-Redis test.
+- An independent reviewer inspected the diff and independently reran the
+  focused suite: **7 passed, 0 failed**, with no remaining promotion path found
+  in the reviewed module. No production setting, deployment, or database was
+  changed for this hardening.
