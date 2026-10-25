@@ -1015,6 +1015,7 @@ export function WorkflowBuilder({
               label: displayConfig.outcome,
               detail: "Run output is recorded for review; correctness is not independently verified",
             }}
+            availableSkills={skillOptions}
             editable={activeTab !== "template" && (activeTab !== "ai" || aiProposal !== null)}
             onStagesChange={activeTab === "ai" ? setAiStages : setCustomStages}
             onApprovalChange={activeTab === "ai" ? setAiRequiresApproval : setCustomRequiresApproval}

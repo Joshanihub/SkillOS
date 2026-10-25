@@ -29,6 +29,7 @@ import {
   type WorkflowInputCondition,
   type WorkflowTopology,
 } from "@/lib/workflow-graph";
+import type { WorkflowSkillOption } from "@/lib/workflow-template-skills";
 
 export type WorkflowStage = {
   id: string;
@@ -60,6 +61,7 @@ export interface WorkflowDagVisualizerProps {
   stages: WorkflowStage[];
   requiresApproval: boolean;
   outcome: WorkflowOutcomeConfig;
+  availableSkills: readonly WorkflowSkillOption[];
   editable?: boolean;
   topologyMode?: TopologyMode;
   onTopologyModeChange?: (topology: TopologyMode) => void;
@@ -75,22 +77,13 @@ const TIER_COLORS: Record<number, string> = {
   4: "#f59e0b", // amber
 };
 
-const STAGE_SKILL_OPTIONS = [
-  { id: "software_architect", name: "Software Architect (Tier 3)", tier: 3 },
-  { id: "fact_checker", name: "Fact Checker & Research (Tier 2)", tier: 2 },
-  { id: "hallucination_guard", name: "Hallucination Guard (Tier 2)", tier: 2 },
-  { id: "security_auditor", name: "Security & Vulnerability Auditor (Tier 3)", tier: 3 },
-  { id: "compliance_officer", name: "Regulatory Compliance Officer (Tier 3)", tier: 3 },
-  { id: "financial_analyst", name: "Financial Risk & Metrics Analyst (Tier 2)", tier: 2 },
-  { id: "support_triage", name: "Support Escalation & Triage (Tier 1)", tier: 1 },
-];
-
 export function WorkflowDagVisualizer({
   title = "Workflow Execution DAG",
   trigger,
   stages,
   requiresApproval,
   outcome,
+  availableSkills,
   editable = false,
   topologyMode = "linear",
   onTopologyModeChange,
@@ -342,7 +335,7 @@ export function WorkflowDagVisualizer({
                   <select
                     value={selectedStage.skillName}
                     onChange={(e) => {
-                      const selectedOpt = STAGE_SKILL_OPTIONS.find((o) => o.id === e.target.value);
+                      const selectedOpt = availableSkills.find((option) => option.skillName === e.target.value);
                       const updated = stages.map((s) =>
                         s.id === selectedNode.id
                           ? { ...s, skillName: e.target.value, tier: selectedOpt?.tier ?? s.tier }
@@ -360,11 +353,19 @@ export function WorkflowDagVisualizer({
                       fontSize: "var(--text-xs)",
                     }}
                   >
-                    {STAGE_SKILL_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.name}
+                    {availableSkills.length === 0 && (
+                      <option value="" disabled>No published skills available</option>
+                    )}
+                    {availableSkills.map((option) => (
+                      <option key={option.skillName} value={option.skillName}>
+                        {option.displayName} (Tier {option.tier})
                       </option>
                     ))}
+                    {selectedStage.skillName && !availableSkills.some((option) => option.skillName === selectedStage.skillName) && (
+                      <option value={selectedStage.skillName} disabled>
+                        {selectedStage.skillName} (unavailable)
+                      </option>
+                    )}
                   </select>
                 </div>
                 <div>
