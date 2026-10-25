@@ -1194,3 +1194,45 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 ### Remaining boundary
 
 No production MCP evaluation call was made in this batch because it would require a live provider key and would incur provider usage. The hosted deployment still needs authenticated modern/legacy tool checks, wrong-owner/tenant denials, and CAS configuration verification. This local evidence does not upgrade those production claims.
+
+## Current MCP gate and public status recheck — 2026-10-25 04:43 EAT
+
+The approved fail-closed activation acceptance matrix was rerun from the current
+`main` checkout. `npm run test:mcp` passed the 49-tool inventory, SDK checks
+(32/32), MCP/helper/route checks (37/37), and the disposable PostgreSQL route
+check (1/1). The real database check exercised legacy MCP, modern MCP, and the
+direct activation route against a uniquely created loopback database, applied
+all 35 migrations, and removed that database in its cleanup path. Blocked,
+malformed, unauthorized, and plan-denied requests returned no skill content and
+left no quota or activation rows; verified registry-only requests reserved one
+quota unit and recorded one activation. No temporary Neon or production rows
+were written by this rerun.
+
+The repository remains clean on local `main` at `46f9b8b`, 13 commits ahead of
+`origin/main`. The named `codex/*` branch tips are ancestors of `main`, and the
+only checkout is the main worktree; there is no unmerged worktree implementation
+to copy.
+
+The current temporary-Neon read-only snapshot contains **54** skills, all with
+`status=stable`, `featureFlag=true`, and ordinary or premium access metadata;
+`npx prisma migrate status` reports all **35** migrations applied. It contains
+no `UpdateEvent` or `ChangelogEntry` rows, so the empty updates panel is a
+truthful data state. A stale changelog event reference would still lead to a
+404 detail page until its corresponding public changelog row exists; this is a
+data-publication issue, not evidence that the MCP route is unavailable.
+
+Fresh public read-only probes at approximately **2026-10-25T01:43:42Z**:
+
+- `/api/mcp`: HTTP **200**, `stateless-streamable-http`, **49** tools, **54**
+  advertised skills, and protocol support for `2026-07-28` and `2025-03-26`.
+- `/api/skills`: HTTP **200**, **52** anonymous metadata rows (premium and
+  hidden records are filtered from the anonymous response).
+- `/changelog`: HTTP **200**.
+- `/api/health`: HTTP **207** with database, registry, and skill catalog
+  connected; `degradedServices=["cas-storage"]` and
+  `casStorage="not_configured"` remain the only public degradation.
+
+This recheck does not claim an authenticated production activation, wrong-tenant
+denial, provider execution, durable CAS round trip, or a deployed commit SHA.
+Those remain the explicit release gates after CAS credentials and deployment
+verification are available.
