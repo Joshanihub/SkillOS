@@ -3,6 +3,39 @@
 This is a configuration checklist, not a claim that any provider is funded or
 live. Features fail closed when their corresponding entries are absent.
 
+## 2026-10-25 current production and OAuth recheck — 15:01 UTC
+
+Public read-only requests at approximately 14:56 UTC found `/api/mcp` returned
+HTTP **200** with Streamable HTTP, **49** tools, **54** skills, and protocol
+support for `2026-07-28` and `2025-03-26`. `/api/health` returned HTTP **207**
+with `cas-storage` as the only degraded service; database, registry, and skill
+catalog were operational. This does not prove every tool or workflow works.
+
+The production Agentic Orchestrator compatibility URL returned HTTP **307** to
+the canonical skill page, and both the underscore and hyphen skill URLs returned
+HTTP **200**. The specific marketplace detail-link 404 was not reproducible on
+the public domain. Local `localhost:3000` was stopped, so the screenshot's exact
+local click was not tested. Production changelog APIs currently return zero
+public entries; the current Neon snapshot has zero changelog rows and zero
+update-event rows, which is an empty-data state rather than a populated release
+feed.
+
+The approved `20261024120000_oauth_token_revocation_and_replay_protection`
+migration was already applied to the configured Neon target. OAuth route,
+PKCE/revocation security, and a persisted token-revocation integration against
+that target passed **15/15**. The integration's synthetic users, clients,
+refresh tokens, and access-revocation rows were removed; a follow-up query
+found zero leftovers. No schema migration, production setting, or deployment
+was changed in this recheck.
+
+The repository is clean on local `main` at `e74c6a8`, 15 commits ahead of
+`origin/main`. All named local and remote `codex/*` branches have zero commits
+missing from `main`; only the main worktree is active. GitHub CLI is unavailable
+here, so attached PR #3 was not inspected or merged. CAS provider configuration,
+deployed source SHA, authenticated workflow tenant denial, real model execution,
+provider-backed billing, and the broader page/API/accessibility/scale audit
+remain open release gates.
+
 ## 2026-10-25 MCP health-banner fix
 
 An authenticated production timing probe measured `system_health` at roughly

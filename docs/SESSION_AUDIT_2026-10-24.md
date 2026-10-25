@@ -3,9 +3,67 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-25 (Africa/Nairobi)
-**Version:** 2.5
+**Version:** 2.6
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
+
+## Current continuation checkpoint — 2026-10-25 15:01 UTC
+
+**Branch reconciliation:** the working tree is clean on local `main` at
+`e74c6a8`, 15 commits ahead of `origin/main`. Every named local and remote
+`codex/*` branch has zero commits absent from `main`; `git worktree list`
+contains only the main checkout. There is no unique worktree implementation to
+merge. GitHub CLI is unavailable in this environment, so PR #3 was not inspected
+or merged. No push or deployment was made.
+
+**Current public production checks, read-only:** at approximately
+`2026-10-25T14:56Z`, `/api/mcp` returned HTTP **200**, advertised
+`stateless-streamable-http`, **49** tools, **54** skills, and both protocol
+versions `2026-07-28` and `2025-03-26`. `/api/health` returned HTTP **207**;
+database, registry, and skill catalog were operational, with
+`degradedServices=["cas-storage"]` as the only public degradation. `/changelog`
+returned HTTP **200**, while `/api/changelog` returned zero public entries and
+`/api/changelog/latest` returned `entry: null`.
+
+**Update detail-link recheck:** the production legacy URL
+`/marketplace/skills/agentic_orchestrator` returned HTTP **307** to
+`/skills/agentic-orchestrator`; both underscore and hyphen canonical skill URLs
+returned HTTP **200**. The specific marketplace skill path in the supplied
+screenshot therefore does not reproduce a production 404 at this checkpoint.
+The local `localhost:3000` server was not listening, so the exact local tooltip
+click could not be reproduced. The temporary Neon read-only snapshot had **54**
+skills, **0** public changelog entries, **0** update events, and **35** applied
+migrations. The empty release feed is a data state; no release history was
+fabricated to populate it.
+
+**Approved OAuth migration and verification:** the approved migration
+`20261024120000_oauth_token_revocation_and_replay_protection` is already applied
+on the configured temporary Neon target (recorded completion:
+`2026-10-24T14:29:54Z`). No migration was needed in this continuation. OAuth
+PKCE, token redemption, token-family revocation, and `oauth-security` checks
+passed **15/15** with the real PostgreSQL revocation integration enabled against
+that Neon target. The integration inserted synthetic OAuth rows and removed
+them in cleanup; a follow-up query found **zero** leftover test users, clients,
+refresh tokens, or access-revocation records. This validates the route handlers
+and persisted token-revocation contract, not a browser-based third-party OAuth
+authorization flow.
+
+**Security-control scope:** the production API uses the durable kill-switch
+store, whose vote path checks active registered trustees and verifies their
+Ed25519 signatures before recording consensus. The separate process-local
+`kill-switch.ts` map is documented as a development prototype; its PKCS#11 path
+is explicitly unsupported. Neither that hardware-signing path nor the global
+control's live provider deployment was exercised in this continuation.
+
+**Release status:** no current public MCP degradation was observed; CAS remains
+the one public health degradation. The current live detail-link check passed,
+but the exact local click remains unverified. The activation-gate commit and
+other local work remain unpublished, the deployed source SHA is unknown, and
+full workflow tenant isolation, real model execution, provider-backed billing,
+CAS durability, and the exhaustive page/API/placeholder/accessibility/scale
+audit remain open. Temporary Neon was read for this checkpoint; OAuth E2E test
+rows were created and removed. No Vercel setting, production configuration, or
+public deployment was changed.
 
 ## MCP health-banner latency fix — 2026-10-25
 
