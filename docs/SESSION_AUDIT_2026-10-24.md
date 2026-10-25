@@ -26,7 +26,7 @@ response.
 
 ## Continuation checkpoint — 2026-10-25
 
-**Repository state:** local `main` contains workflow catalog fixes `4865856` and `703bdb0` plus the MCP health-banner fix `2797eee`, and is eight commits ahead of `origin/main`. The named local `codex/*` branch tips are all ancestors of `main`; `git worktree list` contains only the main checkout, so there is no worktree-only implementation to merge. No push, Vercel setting change, or production database write was made in this continuation.
+**Repository state:** local `main` contains workflow catalog fixes `4865856` and `703bdb0` plus the MCP health-banner fix `2797eee`, and is ahead of `origin/main`; the current tip and exact ahead count are available from Git. The named local `codex/*` branch tips are all ancestors of `main`; `git worktree list` contains only the main checkout, so there is no worktree-only implementation to merge. No push, Vercel setting change, or production database write was made in this continuation.
 
 **MCP and workflow verification:** `npm run test:mcp` passed, including 49-tool inventory, 32 MCP SDK checks, legacy and modern route tests, and a disposable PostgreSQL route test that applied 35 migrations and removed its isolated database. `npm run test:workflows` passed 54/54. The local production build passed with 116/116 generated pages/routes. The modern route uses the official MCP TypeScript SDK v2 adapter while preserving the existing owner, entitlement, origin, quota, and activation-gate logic; it does not duplicate business authorization.
 
