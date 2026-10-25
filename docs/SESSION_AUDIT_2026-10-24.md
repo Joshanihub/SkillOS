@@ -1359,3 +1359,28 @@ verification are available.
   zero changelog and update-event rows in the current database snapshot, so the
   empty production feed is consistent with stored data. An authenticated
   production section-updates request was not made.
+
+## Agent Passport false-positive and ownership findings — 2026-10-25
+
+- A direct local runtime probe of `verifyThresholdSignature` returned
+  `valid: true` for a forged placeholder signature when only the payload hash
+  and two claimed participant indices matched. Repository search found no
+  application callers of this module; it is nevertheless unsafe to expose as
+  a cryptographic verification API.
+- `mpc-key-ceremony.ts` labels toy Mersenne-field/hash logic as a DKG ceremony;
+  its Feldman check returns true from structural hash lengths rather than the
+  Feldman equation, and its aggregate public key is XOR of commitments. No
+  application caller was found.
+- An anonymous production GET to `/api/agent-passport/anomaly-sentry` with a
+  fresh synthetic ID returned HTTP **200**, `isAnomalous=false`, score `0`, and
+  `recommendedAction=ALLOW`. The route's source accepts telemetry POSTs and
+  returns evaluations without session or owner checks. Its state is a
+  process-local map, so serverless instances do not share durable activity;
+  no application caller was found. The global proxy rate limit is best effort
+  per warm process (60 requests per minute per observed IP), not durable or
+  owner authorization.
+- These findings can produce security claims without cryptographic or
+  owner-scoped evidence. The DKG fail-closed change is awaiting the specific
+  approval request already sent. The threshold-signature and anomaly-route
+  remediations still need their own security-control checkpoint. No behavior
+  was changed for these findings in this audit batch.
