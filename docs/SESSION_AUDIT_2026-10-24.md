@@ -3,7 +3,7 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-25 (Africa/Nairobi)
-**Version:** 2.1
+**Version:** 2.2
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
 
@@ -21,7 +21,7 @@ This report consolidates the work and decisions recorded in this session and sup
 
 **Public read-only probes at 2026-10-24 22:14 UTC:** `https://founderskillos.xyz/api/mcp` returned HTTP 200 with `stateless-streamable-http`, 49 tools, and 54 skills; `/api/skills` returned HTTP 200; the legacy Agentic Orchestrator path redirected to the canonical `/skills/agentic-orchestrator` route and completed with HTTP 200. Public `/api/health` returned HTTP 207 with database, registry, and skill catalog operational and `casStorage=not_configured` as the only public degraded service. These probes did not perform an authenticated production tool call or mutate production data.
 
-**Remaining release gates:** configure and verify durable CAS credentials; run production activation and write/quota calls; verify the signed-in admin banner and same-origin health probe; run a wrong-owner/tenant workflow denial; verify at least one real model/provider execution; run provider-backed billing and connector checks; and complete the page/API/static/mock/duplicate/accessibility/load audit. The authenticated modern production read-only MCP call is now verified, but it did not execute activation, writes, workflows, or external providers. These are evidence gaps or provider prerequisites, not claims of hidden success. The empty changelog/update feed remains a valid data state when no rows exist; release history must not be fabricated to hide it.
+**Remaining release gates:** configure and verify durable CAS credentials; verify quota-boundary and durable activation telemetry behavior; verify the signed-in admin banner and same-origin health probe; run a wrong-owner/tenant workflow denial; verify at least one real model/provider execution; run provider-backed billing and connector checks; and complete the page/API/static/mock/duplicate/accessibility/load audit. The authenticated modern production read-only MCP call and one authenticated production activation are now verified, but workflow execution, tenant isolation, external providers, and CAS remain separate gates. These are evidence gaps or provider prerequisites, not claims of hidden success. The empty changelog/update feed remains a valid data state when no rows exist; release history must not be fabricated to hide it.
 
 ## Fresh authenticated modern MCP canary — 2026-10-24 23:50 UTC
 
@@ -39,6 +39,18 @@ This report consolidates the work and decisions recorded in this session and sup
 - Public `/api/health` at the same checkpoint returned HTTP **207** with
   `casStorage=not_configured` as the only degraded service. CAS remains the
   outstanding public health configuration, not an MCP transport failure.
+
+## Fresh authenticated production activation canary — 2026-10-25 00:28 UTC
+
+Using the user-scoped API key from the local environment without printing or
+persisting the secret, the official MCP client connected to the deployed
+`/api/mcp`, listed **49** tools, resolved the live
+`agentic_workflow_specialist` registry entry, and called `activate_skill`. The
+response was not an MCP error and contained the immutable `Artifact SHA-256`
+proof. This verifies one owner-authenticated activation through the deployed
+entitlement and publication gate. It does not prove the quota boundary,
+durable telemetry flush, workflow execution, or another tenant's isolation;
+those remain separate checks.
 
 ## Workflow Studio catalog truthfulness — 2026-10-25
 
@@ -75,8 +87,20 @@ activation/checkpoint/graph, OAuth migration, Paystack refund persistence,
 Stripe invoice persistence, and billing preference persistence). The run used
 the local verification path and did not change production settings, deploy
 code, or write database rows. This is stronger current-source regression
-evidence, but it does not close the production CAS, activation/write,
+evidence, but it does not close the production CAS, quota-boundary/telemetry,
 provider-execution, workflow, or tenant-isolation gates listed above.
+
+## Targeted production-source truthfulness scan — 2026-10-25
+
+A source scan of non-test runtime paths found no simulated success response or
+hidden mock fallback in the MCP, workflow, CLI, registry, billing, or provider
+execution paths reviewed. Missing credentials and unavailable providers fail
+closed. The scan did find explicitly documented capabilities that are still
+unsupported: CAS until its storage credentials are configured; enterprise SSO,
+VPC residency, customer SIEM streams, and private registries; self-service
+account/data deletion and export; and some Paystack subscription lifecycle
+changes. Those messages are accurate product boundaries, not completed
+implementations, and remain launch-scope decisions.
 
 ## Fresh authenticated production canary — 2026-10-24 22:41 UTC
 

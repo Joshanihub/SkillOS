@@ -12,7 +12,8 @@ handshake, registry integrity, billing portal, health, changelog, and CAS
 truthfulness suites all pass in the recorded session audit. The CLI doctor uses
 a bounded 15-second cold-start window and reports an early runtime exit as a
 failure. This is source/build evidence; the separate authenticated production
-read-only canary below does not replace mutation or provider-backed verification.
+canaries below do not replace quota-boundary, workflow, tenant, or
+provider-backed verification.
 
 The current full platform test command completed 1,018 tests with 1,009 passes,
 zero failures, and nine explicit skips. The skipped checks require hosted/provider
@@ -22,9 +23,10 @@ case is counted as a pass.
 
 The repository-loaded Neon target was checked read-only: 35 migrations are
 current and the 54 packaged skills have 54 matching database rows. No database
-write or deployment was performed by this checkpoint. Public production health
-still reports `casStorage=not_configured`; CAS credentials are the remaining
-required storage configuration before that banner can become fully healthy.
+write or deployment was performed by this checkpoint. One later authenticated
+activation canary is recorded below. Public production health still reports
+`casStorage=not_configured`; CAS credentials are the remaining required storage
+configuration before that banner can become fully healthy.
 
 ### Fresh authenticated modern MCP canary — 2026-10-24 23:50 UTC
 
@@ -61,8 +63,17 @@ completed **1,018 tests: 1,009 passed, 0 failed, 9 skipped** and the SDK
 suite completed **32/32**. The nine skips are explicit hosted/provider checks,
 not simulated successes. This rerun was local and read-only with respect to
 production settings and database rows; the public CAS degradation and the
-unverified production activation, provider, workflow, and tenant gates remain
-unchanged.
+unverified provider, workflow, tenant, quota-boundary, and telemetry gates
+remain unchanged.
+
+### Fresh authenticated production activation canary — 2026-10-25 00:28 UTC
+
+The official MCP client connected to the deployed `/api/mcp` with the
+user-scoped API key held in the local environment, listed 49 tools, resolved
+`agentic_workflow_specialist`, and completed `activate_skill` with an immutable
+`Artifact SHA-256` proof and no MCP error. This verifies one authenticated
+production activation path. It does not prove quota exhaustion behavior,
+durable telemetry persistence, workflow execution, or cross-tenant isolation.
 
 ### Fresh production MCP canary — 2026-10-24 22:41 UTC
 
