@@ -3,13 +3,33 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-25
-**Version:** 2.7
+**Version:** 2.8
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
 ## Purpose and scope
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
+
+## Latest checkpoint — 2026-10-25 20:13 UTC
+
+**Production public routes, directly checked:** 23 URLs selected from the public sitemap and explicit service/documentation/legacy paths returned HTTP 200. The legacy skill URL `/marketplace/skills/agentic-orchestrator` redirects to its canonical skill page. The workflow alias `/marketplace/workflows/tmpl-research-pipeline` responds with Next.js redirect metadata to `/marketplace/templates#template-tmpl-research-pipeline`; the canonical page contains the Research Pipeline entry. This is a false-positive correction: the streamed response is a redirect, not a homepage fallback. These GET checks do not cover signed-in page state, mutations, or every route in the application.
+
+**Authenticated production MCP, read-only calls:** in addition to the earlier `system_health`, `list_skills`, `get_skill_info`, `activate_skill`, and other recorded calls, this checkpoint called `list_connectors`, `connector_status`, `list_agents`, `workflow_list`, `get_skill_routing`, `provenance_verify`, `skill_version_history`, and `conformance_status` through the real authenticated Streamable HTTP connection. They returned without MCP tool errors. `connector_status` returned no active connector records and `list_agents` reported no agent records for this account; neither result proves the provider or agent execution paths. The earlier activation used one production quota unit; it was not repeated. No additional production mutation was made.
+
+**Tool conformance evidence:** the production inventory contains 49 MCP tools and two adapters. The live conformance endpoint and `conformance_status` report all 51 entries `UNVERIFIED`. Source review confirms the matrix initializes each check and each row as `UNVERIFIED`, and the run endpoint hashes client-submitted declarations without executing handlers or recording trusted run evidence. This is an honest status but an incomplete conformance feature, not evidence that all tools fail. A separate matrix documents the 12 individual production calls observed and the remaining 37 tools plus two adapters that were not invoked: [MCP tool conformance snapshot](MCP_TOOL_CONFORMANCE_MATRIX.md).
+
+**Authenticated changelog journey:** public `GET /changelog` returned HTTP 200, while anonymous `GET /api/sections/updates` returned HTTP 401. The signed-in updates drawer and its “View details” navigation were not verified. Local browser automation was unavailable in this session, so no authenticated click-through is claimed.
+
+**Production health and CAS:** the public health endpoint returned HTTP 200 at `2026-10-25T20:08:38.529Z`, `status=healthy`, database and registry/catalog available, CAS `reachable`, and no degraded services. The health route only checks bucket listing/reachability. A real S3-compatible provider round trip was previously verified with workspace credentials, but a write/read/digest/delete initiated from the deployed Vercel function remains unverified. No production CAS object was written because there is no safe cleanup-capable diagnostic path in the deployed function.
+
+**Fresh public recheck at 20:13 UTC:** `GET /api/health` returned HTTP 200 at `2026-10-25T20:13:11.352Z` with `status=healthy`, database `connected`, registry and skill catalog `available`, CAS `reachable`, circuit breaker `closed`, and `degradedServices=[]`. `GET /api/conformance/matrix` returned 49 tools and two adapters, total 51, with 0 `VERIFIED`, 0 `PARTIAL`, 0 `UNAVAILABLE`, and 51 `UNVERIFIED`. These are current public endpoint responses; the health result still only proves the checks named by that endpoint.
+
+**Paystack scope:** the builder reports Paystack is configured for Production and asked that it not be a focus of this audit. No Paystack request, checkout, charge, subscription change, or webhook test was run here. This records the builder-reported configuration without representing it as independently provider-verified evidence.
+
+**Repository/release boundary:** source commit `31d9b92` was local on `main`, eight commits ahead of `origin/main`, when this checkpoint began. The accompanying conformance matrix and this checkpoint are documentation-only changes. Neither source commit nor the local structured `list_skills` result is deployed. Production deployment SHA remains unverified. No push, deployment, production setting change, or database mutation occurred.
+
+**Readiness decision:** **OPERATIONAL WITH LIMITATIONS.** The tested authenticated production MCP calls work, the server returns all 54 active skill entries, the public health probe is green, and the checked public URLs are reachable. The release is not fully verified: 37 production MCP tools and both adapters lack execution evidence; all 51 conformance records remain unverified; deployed-function CAS CRUD, authorization/error handling across the full surface, signed-in changelog navigation, broader authenticated page journeys, and current deployed SHA remain open. Paystack testing is deferred per the builder's direction.
 
 ## Latest checkpoint — 2026-10-25 20:03 UTC
 
@@ -383,12 +403,14 @@ The current admin health path also reports `mcp-runtime-auth-unverified` as degr
 
 ## Next actions
 
-1. In the Vercel production deployment view, verify the deployed Git SHA is `01e758f` or later and record the rollback deployment; the live redirects are correct, but this checkout cannot inspect Vercel metadata.
-2. Confirm the exact temporary Neon target using a credential-safe host/project identity check. The integration variable currently points to loopback, so do not use it for a hosted E2E. Then re-run read-only migration status and the workflow/governance fixture tests only against the confirmed temporary DB.
-3. With a fresh authenticated owner session or newly rotated API identity, run production MCP `system_health` and a safe owner-scoped workflow activation; verify a wrong-owner/tenant request is denied. Do not use the key reported for revocation.
-4. Configure and verify a production CAS provider (write, read, digest match, and missing-object behavior) or make a documented product decision about CAS-dependent features; then verify the signed-in health banner.
-5. Complete test-mode Stripe checkout/portal/webhook round trips, agent pause/termination/checkpoint behavior, and the remaining page/API loading-empty-error-success audit. Record provider prerequisites and measured load/cost ceilings before claiming full readiness.
-6. Before enabling threshold signing, implement and review the trustee-facing DKG API and encrypted share delivery around `platform/src/lib/agent-passport/mpc-key-ceremony.ts`, add a protected durable key vault and trusted roster/notary registry, then prove a 2-of-3 ceremony across independent runtimes and reject replayed, altered, and wrong-recipient shares.
+1. Identify the Vercel deployment SHA for the production domain, compare it with local `main` at `31d9b92`, and prepare the reviewed release/rollback record. This audit did not push or deploy.
+2. Complete the signed-in changelog journey with an authenticated browser session: open the updates drawer, click each current “View details” link, and record the destination response. Anonymous `/api/sections/updates` correctly returned 401, so anonymous calls cannot verify the drawer.
+3. Build a trusted conformance runner that executes a named safe check, records immutable run evidence, and derives `/api/conformance/matrix` from that evidence. Then test the remaining 37 tools and two adapters by risk class; use isolated fixtures for mutations and specific authorization before provider-cost or external actions.
+4. Decide and review a safe production CAS CRUD diagnostic with guaranteed cleanup or a clearly accepted persistent diagnostic object. Verify deployed-function put, cold get, digest, missing-object behavior, and cleanup; the current health route proves listing only.
+5. Continue the authenticated route/API audit with owner and wrong-owner cases, including loading/empty/error/success UI states. Record exact routes and test evidence in the audit rather than treating public HTTP 200 as full functionality.
+6. Keep threshold signing unavailable to production callers until the trustee-facing DKG API, encrypted share delivery, protected durable key vault, and trusted roster/notary registry are implemented and a 2-of-3 ceremony passes across independent runtimes with replay, alteration, and wrong-recipient negative cases.
+
+Paystack API and checkout testing is intentionally not in this action list per the builder's direction. The audit records the builder's production-configuration statement but does not claim provider acceptance.
 
 ## Assumptions ledger
 
