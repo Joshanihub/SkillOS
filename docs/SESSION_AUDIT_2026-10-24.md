@@ -1338,3 +1338,24 @@ verification are available.
   ceremony/signature paths is awaiting the builder's explicit security-control
   checkpoint; no code or data was changed for this finding.
 - No deployment, push, or production configuration change was made.
+
+## Changelog update links and read-state trace — 2026-10-25
+
+- The marketplace tooltip builds skill links as `/skills/{skillName}`. The
+  production path `/skills/agentic_orchestrator` returned **200**; the
+  historical `/marketplace/skills/agentic_orchestrator` route returns a
+  redirect to the canonical skill page. The specific screenshot link does not
+  reproduce a production 404 now. The local `localhost:3000` instance was not
+  running, so the original local click was not replayed.
+- Source tracing confirms manual changelog creation and public visibility
+  changes publish `UpdateEvent` rows in the same database transaction; the
+  authenticated section-updates endpoint reads those events and per-user read
+  state. Both `/api/user/mark-viewed` and `/api/user/section-views` mark matching
+  update events read. RSS remains a release-ledger feed backed by public
+  `ChangelogEntry` rows; it is a separate feed from the user-specific updates
+  panel.
+- Verification: `npm run test:changelog` passed **12/12**; publisher,
+  marketplace-link, and read-state unit tests passed **13/13**. Production has
+  zero changelog and update-event rows in the current database snapshot, so the
+  empty production feed is consistent with stored data. An authenticated
+  production section-updates request was not made.
