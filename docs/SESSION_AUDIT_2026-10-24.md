@@ -1380,7 +1380,12 @@ verification are available.
   per warm process (60 requests per minute per observed IP), not durable or
   owner authorization.
 - These findings can produce security claims without cryptographic or
-  owner-scoped evidence. The DKG fail-closed change is awaiting the specific
-  approval request already sent. The threshold-signature and anomaly-route
-  remediations still need their own security-control checkpoint. No behavior
-  was changed for these findings in this audit batch.
+  owner-scoped evidence. After the builder's approval, DKG creation now throws
+  before transport/key-share side effects and transcript verification always
+  fails closed. The in-memory transport is labeled test-only and non-secure.
+  The threshold-signature and anomaly-route remediations still need their own
+  security-control checkpoint; those behaviors were not changed in this batch.
+- DKG-focused tests passed **3/3** after the independent review; the expanded
+  truthfulness suite passed **55**, failed **0**, and skipped **1** optional
+  Redis test. TypeScript and changed-file ESLint passed. The independent review
+  confirmed no application callers and no successful self-signed path.

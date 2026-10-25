@@ -25,7 +25,7 @@
     "test:all": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/with-local-database.ps1 test-all",
     "test:adapters": "tsx --test src/lib/adapters/adapters.test.ts",
     "test:model-routing": "node --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/llm.test.ts src/lib/adapters/user-adapter.test.ts",
-    "test:truthfulness": "tsx --test src/lib/agent-passport/cas-storage.test.ts src/lib/agent-passport/cas-cloud-adapters-list.test.ts src/lib/agent-passport/cas-cloud-health.test.ts src/lib/agent-passport/distributed-state-adapter.test.ts src/lib/agent-passport/hardware-signer.test.ts src/lib/agent-passport/metrics.test.ts src/lib/agent-passport/pqc-signatures.test.ts src/lib/agent-passport/quantum-ratchet.test.ts src/lib/agent-passport/skill-manifest.test.ts src/lib/agent-passport/tee-attestation.test.ts src/lib/providers/creative-adapter.test.ts",
+    "test:truthfulness": "tsx --test src/lib/agent-passport/cas-storage.test.ts src/lib/agent-passport/cas-cloud-adapters-list.test.ts src/lib/agent-passport/cas-cloud-health.test.ts src/lib/agent-passport/distributed-state-adapter.test.ts src/lib/agent-passport/hardware-signer.test.ts src/lib/agent-passport/metrics.test.ts src/lib/agent-passport/model-provenance.test.ts src/lib/agent-passport/mpc-key-ceremony.test.ts src/lib/agent-passport/pqc-signatures.test.ts src/lib/agent-passport/quantum-ratchet.test.ts src/lib/agent-passport/skill-manifest.test.ts src/lib/agent-passport/tee-attestation.test.ts src/lib/providers/creative-adapter.test.ts",
     "test:anthropic-skills": "tsx --test src/lib/anthropic-skills.test.ts",
     "test:autonomous": "tsx --test src/lib/autonomous.test.ts",
     "test:approvals": "tsx --test src/lib/dcs/behavioral-monitor.test.ts",
