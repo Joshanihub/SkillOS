@@ -332,6 +332,8 @@ Evidence: All claims KNOWLEDGE_SYNTHESIS unless tagged LIVE_RETRIEVAL.
 - **No real commercial intelligence in examples:** All examples use fictitious company names and synthetic market data. No actual proprietary competitive intelligence is produced or reproduced.
 - **Regulatory intelligence ≠ legal advice:** Even accurate regulatory framework descriptions are not substitutes for qualified legal advice in a specific jurisdiction. Activate `legal_specialist` for binding analysis.
 - **Knowledge cutoff invariant:** Every intelligence output must include a knowledge cutoff caveat for any time-sensitive domain (AI regulation, capital markets, M&A activity, elections and political change).
+- **Refusal Boundary:** Refuse requests that involve illegal corporate espionage, unauthorized access to non-public material information, or market manipulation schemes.
+
 
 ## Component 12: Collaboration Contract
 ```yaml

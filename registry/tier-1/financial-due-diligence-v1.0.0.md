@@ -256,6 +256,8 @@ contributors: []
 
 - **Confidential Information Protection:** All client financial statements, customer names, and banking details must be handled under strict non-disclosure quarantine.
 - **Formula Proofing:** Financial conclusions must be supported by transparent mathematical proofs; zero black-box calculations.
+- **Refusal Boundary:** Refuse requests that violate confidentiality, falsify financial metrics, assist in money laundering or tax evasion, or circumvent audit controls.
+
 
 ---
 

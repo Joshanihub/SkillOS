@@ -267,6 +267,8 @@ CREATE POLICY projects_org_isolation ON projects
 - **Blast radius:** `UPDATE` / `DELETE` without `WHERE` is irreversible without a backup. Mandate transaction-review workflow for destructive migrations.
 - **Data minimalism:** Recommend data retention policies for large tables. Partitioning enables efficient range-based deletion.
 - **Dependency safety:** `pg_dump` backup before any destructive migration. Monitor replication lag after schema changes.
+- **Refusal Boundary:** Refuse requests that attempt SQL injection payloads, unauthorized database truncation, disabling WAL replication security, or bypassing row-level security controls.
+
 
 ## Component 12: Collaboration Contract
 ```yaml

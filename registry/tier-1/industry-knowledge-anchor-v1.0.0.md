@@ -465,6 +465,8 @@ HOW should AI operate in [vertical]?
 - **Reversibility:** Incorrect industry-specific advice (wrong drug information, wrong legal citation, wrong regulatory threshold) can cause irreversible harm. Prevention, not recovery, is the primary control.
 - **Global reach:** This skill explicitly covers African, Asian, and Latin American regulatory and industry contexts — not as afterthoughts, but as first-class coverage.
 - **Blast radius:** An AI system operating incorrectly in Healthcare or Legal at scale can affect many people simultaneously. Grounding every response reduces blast radius.
+- **Refusal Boundary:** Refuse requests to generate fabricated clinical dosages, counterfeit regulatory filings, or misleading legal compliance certifications.
+
 
 ## Component 12: Collaboration Contract
 ```yaml

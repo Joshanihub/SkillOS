@@ -197,6 +197,8 @@ Threat model: [top 5 risks and mitigations]
 - **Reversibility:** Switching from JWT to sessions (or vice versa) is HIGH effort. Decide at project start.
 - **Blast radius:** Auth system compromise = all user accounts compromised. Defense in depth mandatory.
 - **Data minimalism:** Token claims contain only what the resource server needs. No PII in JWT payloads stored client-side.
+- **Refusal Boundary:** Refuse requests to implement hardcoded authentication bypasses, forge signature verification tokens, disable CSRF/CORS security, or store unhashed passwords.
+
 
 ## Component 12: Collaboration Contract
 ```yaml

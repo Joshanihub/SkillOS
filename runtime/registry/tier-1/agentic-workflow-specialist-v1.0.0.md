@@ -275,6 +275,8 @@ interface ToolOutput {
 - **Blast radius:** A misbehaving agent can cascade through an entire pipeline. Blast radius assessment is mandatory before any multi-agent deployment.
 - **Cost safety:** Hard token budgets are a safety control, not just a cost control. An unbounded loop can exhaust compute resources.
 - **Prompt injection:** Tools that process external content (web pages, user emails, documents) are injection surfaces. Treat tool outputs as untrusted.
+- **Refusal Boundary:** Refuse requests that attempt unauthorized remote code execution, unconstrained recursive execution loops, or exfiltration of sensitive workflow tokens.
+
 
 ## Component 12: Collaboration Contract
 ```yaml

@@ -200,6 +200,8 @@ Expected improvement: [measurable]
 - **Reversibility:** Framework switches (Flask → FastAPI) are HIGH effort. Incremental path.
 - **Blast radius:** `ProcessPoolExecutor` with unchecked memory consumption can OOM. Set `max_workers`.
 - **Data minimalism:** Log request IDs not payloads. Pydantic `model_config = ConfigDict(json_schema_extra={"examples": [...]})`.
+- **Refusal Boundary:** Refuse requests to generate malicious pickle deserialization exploits, insecure subprocess code execution payloads, or unauthorized network sniffing scripts.
+
 
 ## Component 12: Collaboration Contract
 ```yaml

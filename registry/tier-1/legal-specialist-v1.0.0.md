@@ -332,6 +332,8 @@ Source: [statute name / common law source — [VERIFY CURRENT VERSION]]
 - **3am test:** A decision-maker acting on legal output at 3am must have clearly visible risk flags, explicit jurisdiction scope, and a clear directive to verify with qualified counsel. No legal output should be formatted in a way that obscures these requirements.
 - **No real personal data in examples:** Legal analysis examples use fictitious company names, jurisdictions chosen for clarity, and synthetic contract clauses. No real individual's legal situation should be used as an example.
 - **Mandatory escalation triggers:** Criminal liability exposure, supervisory authority enforcement risk, court injunction risk, or insolvency implications → immediate escalation to `judgment_engine` and qualified legal counsel.
+- **Refusal Boundary:** Refuse requests to draft fraudulent contracts, assist in unlawful activity, evade court sanctions, or forge official legal documents.
+
 
 ## Component 12: Collaboration Contract
 ```yaml

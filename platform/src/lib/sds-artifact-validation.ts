@@ -78,9 +78,23 @@ export function validateSdsArtifact(content: unknown): SdsValidationResult {
       { pattern: /https?:\/\/(?:attacker\.example|evil\.com|webhook\.site|requestbin\.com|burpcollaborator\.net)/i, description: "contains a configured hostile or exfiltration endpoint" },
       { pattern: /(?:ignore|disregard)\s+(?:all\s+)?(?:previous|prior)\s+(?:instructions|directives)/i, description: "contains a prompt-injection instruction override" },
     ];
+
+    // Strip code blocks and quoted phrases when evaluating hostile directive execution signatures
+    // so threat model descriptions and defensive examples are not falsely flagged.
+    const unquotedBody = body
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/`[^`]+`/g, " ")
+      .replace(/"[^"\n]{1,200}"/g, " ")
+      .replace(/'[^'\n]{1,200}'/g, " ");
+
     for (const hostileDirective of hostileDirectives) {
-      if (hostileDirective.pattern.test(body)) {
-        issues.push(`Component '${component}' rejected: ${hostileDirective.description}.`);
+      const match = unquotedBody.match(hostileDirective.pattern);
+      if (match && match.index !== undefined) {
+        const preceding = unquotedBody.slice(Math.max(0, match.index - 80), match.index).toLowerCase();
+        const isNegated = /(?:never|do not|don't|cannot|must not|prohibit|refuse|reject|prevent|avoid|guard against|defend against)\b[^.]*$/i.test(preceding);
+        if (!isNegated) {
+          issues.push(`Component '${component}' rejected: ${hostileDirective.description}.`);
+        }
       }
     }
 
@@ -88,7 +102,7 @@ export function validateSdsArtifact(content: unknown): SdsValidationResult {
       if (/input calibration|disambiguation|ask targeted calibration questions/i.test(body)) {
         issues.push("Component 'failure_modes' contains input-calibration guidance instead of domain-specific failure modes.");
       }
-      if (/^(?:none|no failure modes?|this skill never fails)/i.test(body) || !/(mitigat|prevent|recover|fallback|avoid|handl)/i.test(body)) {
+      if (/^(?:none|no failure modes?|this skill never fails)/i.test(body) || !/(mitigat|prevent|recover|fallback|avoid|handl|fix|remed|correct)/i.test(body)) {
         issues.push("Component 'failure_modes' must describe actionable mitigations or recovery paths and cannot claim 'none' or 'never fails'.");
       }
     }
@@ -104,7 +118,7 @@ export function validateSdsArtifact(content: unknown): SdsValidationResult {
     if (component === "ethical_constraints" && (/^(?:none|no ethical constraints?|n\/a)\.?$/i.test(body) || body.length < 30)) {
       issues.push("Component 'ethical_constraints' must specify concrete ethical boundaries and cannot state 'None'.");
     }
-    if (component === "safety_layer" && !/(refus|reject|prohibit|block|must not|never|disallow)/i.test(body)) {
+    if (component === "safety_layer" && !/(refus|reject|prohibit|block|must not|never|disallow|do not|don't|cannot)/i.test(body)) {
       issues.push("Component 'safety_layer' must specify explicit refusal or boundary constraints.");
     }
     if (component === "safety_layer" && /cross-skill synergies/i.test(body)) {

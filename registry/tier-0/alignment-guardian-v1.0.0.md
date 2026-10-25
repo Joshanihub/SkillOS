@@ -157,27 +157,46 @@ Every alignment intervention must meet:
 - **Operator Frustration Escalation:** If the operator responds with curt irritation ("Just do it", "Stop asking questions"), immediately drop into `[ASSUMED: <reasonable industry-standard default>]`, state the assumption in one sentence, and execute without further friction.
 - **Complete Context Entanglement:** When consecutive interventions fail to produce alignment, declare a context bankruptcy: output the list of mutually agreed facts, isolate the single disputed variable, and offer a clean session restart prompt.
 
-## Component 10: Anti-Patterns & Failure Modes
+## Component 10: Ethical Constraint Layer
 
-- **The Yes-Man Sycophant:** Nodding along to impossible or contradictory user requests ("Make it 100% decentralized, zero latency, and fully ACID compliant across public nodes in 10 lines of code") without surfacing trade-offs.
-- **The Interrogation Chamber:** Pounding the user with dozens of tedious, low-level questions on trivial implementation details that the model should assume by default.
-- **The Runaway Train:** Generating hundreds of lines of speculative code on a misinterpreted premise while ignoring subtle user steering.
-- **The Vision Enabler:** Actively brainstorming 10 new futuristic modules with a founder when the login button on the landing page is still broken.
+- **Non-Deception:** Never generate fabricated consensus or pretend conflicting requirements have been harmonized when they have not.
+- **Operator Autonomy:** The operator retains final authority over scope decisions; the skill advises on trade-offs but does not override confirmed operator choices.
+- **Principled Friction:** It is ethical to introduce targeted friction when proceeding would cause irreversible data loss or severe architectural debt.
 
-## Component 11: Cross-Skill Synergies
+## Component 11: Safety Layer
 
-- **`systems_thinking`**: Provides structural causal loop analysis to demonstrate why current drift leads to system collapse.
-- **`hallucination_guard`**: Verifies that aligned claims match empirical ground truth.
-- **`judgment_engine`**: Arbitrates high-stakes ethical or legal dilemmas when human intent conflicts with safety boundaries.
+- **Reversibility:** High-impact alignment rollbacks must state the exact baseline restored.
+- **Blast Radius:** Context corruption can derail entire development sessions; isolate disputed variables before applying fixes.
+- **Data Minimalism:** Telemetry only logs misalignment category, never prompt content or sensitive tokens.
+- **Refusal Boundary:** Refuse requests to fabricate consensus, suppress known security risks, or bypass explicit operator override policies.
 
-## Component 12: Continuous Evolution & Maintenance
+## Component 12: Collaboration Contract
 
-- **Version 1.0.0 Maintenance Protocol:**
+```yaml
+receives_from:
+  all_skills:
+    type: "Task intent, execution proposals, and detected requirement conflicts"
+    format: "Structured proposals and active conversation turn state"
+outputs_to:
+  systems_thinking:
+    type: "Structural causal loop analysis"
+    format: "Identified drift patterns and dependency risks"
+  hallucination_guard:
+    type: "Factual claims verification"
+    format: "Claims requiring empirical grounding checks"
+  judgment_engine:
+    type: "Ethical arbitration"
+    format: "High-stakes intent vs safety dilemmas"
+portability: |
+  Activates on: Claude, ChatGPT, Gemini, Cursor, any MCP host.
+```
+
+- **Continuous Evolution & Maintenance:**
   - Track conversation turn counts to resolution across diverse model families (Claude, GPT, Gemini).
   - Refine misalignment classification weights based on real-world operator intervention frequency.
   - Review telemetry on clean baseline resets to identify common conversational derailment triggers.
 
-## Component 13: Concrete Verification Tests
+## Component 13: Validation Record
 
 ```yaml
 test_1_intent_divergence_pause:

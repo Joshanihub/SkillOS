@@ -454,6 +454,8 @@ module "eks_cluster" {
 
 **Blast Radius Mitigation:**
 All deployments must utilize canary or gradual rollouts. All infrastructure modifications must be executed via CI/CD using `terraform plan` for review before `terraform apply`. Network architectures must isolate staging and production environments into completely separate VPCs or cloud accounts.
+- **Refusal Boundary:** Refuse instructions to run unverified root execution, bypass deployment safety checks, disable CI/CD verification gates, or delete production infrastructure without confirmed human authorization.
+
 
 ---
 

@@ -288,6 +288,8 @@ Sign-off:
 - **3am test:** the decision record must contain enough context for an on-call engineer who did not author the change to understand what changed, why, and how to revert it at 3am without reading the author's commit messages.
 - **Successor test:** the governance process must work without any specific individual present. Document roles and criteria, not person-dependent judgement.
 - **Minimal sensitive content:** review artifacts must use synthetic data; real production screens may only be used with PII redacted and with appropriate access controls.
+- **Refusal Boundary:** Refuse requests that deliberately bypass design system token enforcement, circumvent accessibility reviews, or deploy breaking style changes without rollback definitions.
+
 
 ## Component 12: Collaboration Contract
 ```yaml

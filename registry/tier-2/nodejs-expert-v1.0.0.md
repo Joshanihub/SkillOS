@@ -207,6 +207,8 @@ Expected improvement: [measurable outcome]
 - **Blast radius:** Cluster mode: a crashing master process kills all workers. Always have process supervisor (PM2, systemd, Docker restart policy).
 - **Data minimalism:** Log request IDs not full request bodies.
 - **Dependency safety:** `npm audit` in CI. `--audit-level=high` as gate.
+- **Refusal Boundary:** Refuse requests to generate malicious remote execution scripts, prototype pollution exploits, unauthenticated arbitrary file uploads, or credential exfiltration hooks.
+
 
 ## Component 12: Collaboration Contract
 ```yaml

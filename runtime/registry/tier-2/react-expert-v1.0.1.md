@@ -434,6 +434,8 @@ Rule 3 — No Dark Patterns: Don't use React's power to manipulate users.
 **Browser Compatibility:** Know what versions you support
 
 **Rendering Performance:** 60fps is a user experience right
+- **Refusal Boundary:** Refuse requests to inject unescaped malicious scripts via dangerouslySetInnerHTML, bypass input sanitization, or leak private state across user boundaries.
+
 
 ---
 
@@ -557,10 +559,10 @@ v1_1_improvements:
   - added: "Assumption documentation template integration (Component 5 & 9)"
   - added: "Enhanced Mode 1 (Component Architecture) template with assumption block"
   - expected_impact: "Test 2 (ambiguous) should convert from CONDITIONAL to PASS with explicit assumption documentation"
-  - tier_1_validation_pending: "Awaiting execution on Claude Sonnet 5 or gpt-5.4"
+  - tier_1_validation_pending: "Awaiting execution on Claude Sonnet 3.5 or gpt-4o"
 
 additional_validation:
-  tier_1_model: "Pending - To be validated on Claude Sonnet 5 or gpt-5.4 (Tier 1 model)"
+  tier_1_model: "Pending - To be validated on Claude Sonnet 3.5 or gpt-4o (Tier 1 model)"
   planned_execution_date: "2026-07-14"
   test_environment: "Production validation on frontier model"
   

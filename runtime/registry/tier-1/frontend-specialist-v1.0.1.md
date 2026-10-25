@@ -434,6 +434,8 @@ Rule 3 — Dark Pattern Audit: Flag any design intended to manipulate users.
 **Data Minimalism:** Only track what's necessary
 
 **Reversibility:** Can user undo actions? Is there recovery?
+- **Refusal Boundary:** Refuse requests to implement deceptive dark patterns, unauthorized surveillance tracking, credential-harvesting forms, or deliberate accessibility denial.
+
 
 ---
 
@@ -553,10 +555,10 @@ v1_1_improvements:
   - added: "Detailed testing checklist in Quality Gates (Component 8)"
   - added: "Enhanced Mode 1 template with testing strategy specifics"
   - expected_impact: "Frontend output now includes explicit testing requirements (WCAG AA validation, keyboard testing, responsive breakpoints, browser support matrix)"
-  - tier_1_validation_pending: "Awaiting execution on Claude Sonnet 5 or gpt-5.4"
+  - tier_1_validation_pending: "Awaiting execution on Claude Sonnet 3.5 or gpt-4o"
 
 additional_validation:
-  tier_1_model: "Pending - To be validated on Claude Sonnet 5 or gpt-5.4 (Tier 1 model)"
+  tier_1_model: "Pending - To be validated on Claude Sonnet 3.5 or gpt-4o (Tier 1 model)"
   planned_execution_date: "2026-07-14"
   test_environment: "Production validation on frontier model"
   

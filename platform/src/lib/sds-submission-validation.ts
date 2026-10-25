@@ -92,9 +92,23 @@ function baseReport(): SdsSubmissionReport {
 function checkBodySections(markdownBody: string, report: SdsSubmissionReport): Map<BodyComponentKey, string> {
   const lines = markdownBody.split(/\r?\n/);
   const headings: Array<{ key: BodyComponentKey; lineIndex: number }> = [];
+
+  const isInsideCodeFence = new Array<boolean>(lines.length).fill(false);
+  let inFence = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].trim().startsWith("```")) {
+      inFence = !inFence;
+      isInsideCodeFence[i] = true;
+    } else {
+      isInsideCodeFence[i] = inFence;
+    }
+  }
+
   for (const key of BODY_COMPONENT_KEYS) {
     const pattern = SDS_COMPONENT_HEADERS[key];
-    const matchingLines = lines.flatMap((line, lineIndex) => pattern.test(line) ? [{ key, lineIndex }] : []);
+    const matchingLines = lines.flatMap((line, lineIndex) =>
+      !isInsideCodeFence[lineIndex] && pattern.test(line) ? [{ key, lineIndex }] : [],
+    );
     if (matchingLines.length === 0) {
       report.missingComponents.push(COMPONENT_LABELS[key]);
     } else {

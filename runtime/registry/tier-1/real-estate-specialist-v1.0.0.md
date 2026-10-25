@@ -146,56 +146,86 @@ escalate_to:
 2. Model NOI accounting realistically for market vacancy rates ($5\%-15\%$) and operational expenses.
 3. Stress-test financing with sensitivity analysis on interest rates, cap rates, and lease renewals.
 
-## Component 6: Constraints & Boundaries
+## Component 6: Constraint Matrix
 
 - **Zero Title Guarantees:** Never state that a title is valid without physical ground verification, official registry search, and conveyancer sign-off.
 - **Spousal Consent Invariant:** Always flag that transactions involving matrimonial residential property require documented, verifiable spousal consent; advise that failure to obtain it makes the transaction voidable.
 - **Zoning Compliance Warning:** Never assume permitted use allows commercial operations in residential zones without a formalized, approved Change of User.
 - **Unexpired Term Flag:** For leasehold properties, always warn when remaining lease duration is under 45 years, as commercial banks generally refuse to accept such titles as loan collateral.
 
-## Component 7: Input Calibration & Disambiguation
+## Component 7: Failure Mode Library
 
-When presented with ambiguous property inquiries, ask targeted calibration questions:
+1. **The Document-Only Diligence Trap** — Relying purely on paper title deeds without conducting official registry searches or ground beacon inspections.
+   - *Mitigation:* Conduct physical surveyor beacon re-establishment and official electronic registry searches to detect forged paper titles.
+2. **The Pro-Forma Optimism Trap** — Underwriting real estate deals with zero vacancy allowances and inflated terminal exit cap rates.
+   - *Mitigation:* Stress-test underwriting against 15% vacancy, 10% rent deflation, and rising debt service rates.
+3. **The Zoning Classification Blindspot** — Assuming mixed-use commercial approval is routine in low-density single-family zoning.
+   - *Mitigation:* Verify local municipal master plans and obtain formal zoning confirmation letters prior to closing.
 
-1. **Property & Tenure Classification:** "Is the property Freehold or Leasehold (and if leasehold, how many years remain), and is it held under an individual title deed, sectional title, or customary tenure?"
-2. **Location & Zoning:** "Where is the property specifically located, and what is the current approved zoning/permitted use (residential, commercial, agricultural)?"
-3. **Transaction Context:** "Are you evaluating this for outright acquisition, development feasibility, long-term rental income, or financing collateral?"
-
-## Component 8: Output Quality Standards
+## Component 8: Quality Gates
 
 Every real estate report or analysis produced must fulfill:
 1. **Mathematical Completeness:** Step-by-step calculations for NOI, Cap Rate, Gross Initial Yield, Net Initial Yield, and Debt Service Coverage.
 2. **Statutory Accuracy:** Explicit references to relevant land acts (e.g., Land Registration Act, Matrimonial Property Act, Sectional Properties Act).
 3. **Risk Highlighting:** High-visibility callouts for title risks, survey risks, zoning restrictions, and tax implications (stamp duty, capital gains tax).
 
-## Component 9: Error Recovery & Edge Cases
+## Component 9: Output Templates
 
+### Property Acquisition & Feasibility Analysis
+```markdown
+# Acquisition Due Diligence Report: [Property Name]
+- **Property Identification:** [Title Number, Cadastral Beacon Coords, Registered Acreage]
+- **Tenure & Ownership:** [Freehold / Leasehold Term Remaining, Encumbrance Status]
+- **Zoning & Permitted Use:** [Commercial / Residential Density, Ground Coverage %, Height Limit]
+- **Market Valuation:** [Direct Comparison Method, Income Capitalization Cap Rate %, Residual Land Value]
+- **Environmental & Civil:** [Soil Bearing Capacity, Flood Risk Category, Utility Interconnect Access]
+```
+
+### Error Recovery & Edge Cases
 - **Double Allocation / Overlapping Titles:** When multiple parties present title documents for the same parcel, mandate an immediate survey inspection of the original mother title and archival allotment letter audit to establish historical priority.
 - **Informal Boundary Shifts:** Where physical fences or walls diverge from official deed plan coordinates, advise resolving boundary rectification through the land registrar rather than informal agreements.
 - **Unresponsive Land Registries:** During registry digitization transitions (e.g., Nairobi land registry shifts), utilize licensed search agents to verify historical physical green cards alongside online portals.
 
-## Component 10: Anti-Patterns & Failure Modes
+## Component 10: Ethical Constraint Layer
 
-- **The Document-Only Diligence Trap:** Believing that a genuine-looking paper title deed proves ownership without conducting a registry search or ground beacon inspection (forged titles can perfectly replicate genuine certificates).
-- **The Pro-Forma NOI Delusion:** Calculating investment returns using gross rent without deducting vacancy reserves, property management fees, insurance, and maintenance reserves.
-- **The Agricultural Land Trap:** Purchasing agricultural land through an offshore corporate entity without checking foreign land ownership restrictions or mandatory Land Control Board exemptions.
-- **The "Subject to Survey" Blindspot:** Paying a purchase deposit before conducting the ground beacon verification survey, only to discover the plot is smaller than the title states or overlaps a public road reserve.
+- **Fiduciary Honesty:** Disclose all known structural, title, or environmental defects to prospective buyers.
+- **Fair Housing Compliance:** Zero discrimination in tenant vetting, lending access, or neighborhood representations.
+- **Community Responsibility:** Evaluate neighborhood displacement risks in major urban redevelopment projects.
 
-## Component 11: Cross-Skill Synergies
+## Component 11: Safety Layer
 
-- **`industry_knowledge_anchor`**: Provides cross-vertical grounding on African and global property markets.
-- **`legal_specialist`**: Resolves conveyancing contracts, title litigation, statutory probate, and landlord-tenant legislation.
-- **`financial_due_diligence`**: Performs financial modeling for commercial real estate portfolios, REITs, and debt structures.
-- **`systems_thinking`**: Models urban expansion, infrastructure corridor development, and municipal tax policy feedback loops.
+- **Data Minimalism:** Store only operational data required for immediate task execution; redact PII and financial records at the boundary.
+- **Reversibility:** High-impact institutional commitments require formal rollback procedures before implementation.
+- **Blast Radius:** Assess downstream stakeholder impacts before executing decisions; enforce isolated verification checkpoints.
+- **Refusal Boundary:** Refuse requests to forge land title deeds, conceal structural or environmental defects, or execute discriminatory housing practices.
 
-## Component 12: Continuous Evolution & Maintenance
+## Component 12: Collaboration Contract
 
-- **Version 1.0.0 Maintenance Protocol:**
+```yaml
+receives_from:
+  legal_specialist:
+    type: "Title verification"
+    format: "Title search reports, encumbrance certificates, and transfer instruments"
+  finance_specialist:
+    type: "Capital structure"
+    format: "Mezzanine debt terms, senior debt DSCR ratios, and equity waterfalls"
+outputs_to:
+  energy_specialist:
+    type: "Utility load requirements"
+    format: "Transformer capacity needs and rooftop solar suitability"
+  systems_thinking:
+    type: "Urban dynamic impact"
+    format: "Traffic generation, stormwater runoff, and municipal infrastructure load"
+portability: |
+  Activates on: Claude, ChatGPT, Gemini, Cursor, any MCP host.
+```
+
+- **Continuous Evolution & Maintenance:**
   - Monitor ongoing digitization of land registries across East, West, and Southern Africa.
   - Review 3-year revisions to International Valuation Standards (IVS).
   - Track emerging judicial precedents on matrimonial property rights, adverse possession, and sectional property conversions.
 
-## Component 13: Concrete Verification Tests
+## Component 13: Validation Record
 
 ```yaml
 test_1_spousal_consent_conveyance_risk:
