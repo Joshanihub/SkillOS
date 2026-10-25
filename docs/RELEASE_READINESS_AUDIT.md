@@ -3,13 +3,27 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-25
-**Version:** 2.5
+**Version:** 2.6
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
 ## Purpose and scope
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
+
+## Latest checkpoint — 2026-10-25 19:20 UTC
+
+**Production public health, freshly verified:** `GET https://founderskillos.xyz/api/health` returned HTTP 200 at `2026-10-25T19:19:20.921Z`: `status=healthy`, database connected, registry available, public skill catalog available, `casStorage=reachable`, and `degradedServices=[]`. Source confirms the production CAS health probe performs a bounded, non-mutating object-list request. This proves deployed Vercel can reach/list the configured object store; it does not prove a deployed-function write, cold read, digest check, or delete.
+
+**Production authenticated MCP, freshly verified with the real Streamable HTTP client and configured SkillOS API identity:** handshake passed; `tools/list` returned 49 tools, including `system_health`, `list_skills`, `get_skill_info`, and `activate_skill`. `system_health` returned no tool error and reported activation prerequisites passed, database `SELECT 1` success, 54 registry artifacts, entitlement metadata coverage for all 54, and artifact canary pass. The caller was authenticated as `platform_owner` on `enterprise`; the connector catalog was readable, but individual connector credentials were not tested. A live `get_skill_info(codebase_audit_before_build)` call succeeded. The health tool itself says live execution remains unverified; a separate authenticated `activate_skill(codebase_audit_before_build)` request in the previous checkpoint returned the canonical artifact successfully and consumed one production activation quota unit. These checks do not verify all 49 handlers, every authorization scope, workflow tenant isolation in production, or the browser-session banner path.
+
+**CAS real-provider round trip, workspace credentials:** the earlier provider check used the real configured S3-compatible store, wrote a unique diagnostic object, confirmed it remotely, forced a cold fetch and verified its digest, then deleted it and confirmed absence. No mock transport or result was used. Those credentials came from workspace `.env`, so this is provider/adapter evidence, not evidence that Vercel Production writes and reads work.
+
+**Paystack read-only provider check, workspace credentials:** the workspace `.env` contained a test-mode key. A real `GET https://api.paystack.co/plan?perPage=100&page=1` returned HTTP 401. The key and response body were withheld; no transaction or other mutation was attempted. This credential did not verify Paystack access. Vercel variable inventory previously established key/plan-variable presence only; the production credential mode, validity, and provider behavior remain unverified. Do not rely on billing as launch-ready based on presence checks.
+
+**No mocked tests or production mutations in this checkpoint:** the checks above were live HTTP/provider requests. No test suite was run. No production data, billing state, or environment settings were changed. No push or deployment was made. The last committed repository state before this audit update was local `main` at `af331e9`, six commits ahead of `origin/main`.
+
+**Readiness decision:** MCP is operational for the authenticated flows exercised, and the deployed CAS provider is reachable for object listing. SkillOS is not verified fully ready for real-user reliance: deployed-function CAS writes/cold reads, Paystack provider acceptance, connector credentials, complete tool authorization/conformance, authenticated UI journeys, CLI/runtime against production, and the broader platform audit remain open. Partner discussions can describe the verified MCP/CAS evidence precisely; do not represent billing or the entire product as fully operational until these gates have direct evidence.
 
 ## Latest checkpoint — 2026-10-25 19:15 UTC
 
