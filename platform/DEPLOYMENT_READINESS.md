@@ -14,6 +14,17 @@ authenticated-tool timeout. Focused health/MCP tests passed **20/20**;
 `npm run test:mcp` passed; and `npm run build:local` generated **116/116**
 routes. No production setting or database row was changed by this fix.
 
+## Final public production read-only check — 2026-10-25 00:51 UTC
+
+The deployed `/api/mcp` returned HTTP **200** with `status=ok`,
+`stateless-streamable-http`, **49** tools, and **54** skills. The deployed
+`/api/health` returned HTTP **207** with `status=degraded` and only
+`cas-storage` in `degradedServices`. This confirms public gateway reachability,
+not authenticated activation, workflow execution, quota-boundary behavior,
+tenant isolation, provider round trips, or CAS durability. The local health
+probe timeout fix still requires publication before it can affect the signed-in
+banner.
+
 ## 2026-10-25 verification checkpoint
 
 The local release checks now cover both MCP protocol generations and the

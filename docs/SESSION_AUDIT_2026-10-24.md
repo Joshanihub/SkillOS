@@ -24,6 +24,18 @@ with **9 explicit skips**. The production environment was not changed by this
 code commit; CAS remains the only degraded service in the latest public health
 response.
 
+## Final public production read-only check — 2026-10-25 00:51 UTC
+
+`https://founderskillos.xyz/api/mcp` returned HTTP **200** with `status=ok`,
+`stateless-streamable-http`, protocol versions `2026-07-28` and `2025-03-26`,
+**49** tools, and **54** skills. `https://founderskillos.xyz/api/health`
+returned HTTP **207** with `status=degraded` and
+`degradedServices=["cas-storage"]`; MCP was not listed as degraded. This is a
+public read-only check of the deployed endpoint. It does not prove an
+authenticated activation, workflow execution, quota boundary, tenant
+isolation, provider round trip, or CAS durability, and the local 15-second
+authenticated-probe fix is not deployed until the local commits are published.
+
 ## Continuation checkpoint — 2026-10-25
 
 **Repository state:** local `main` contains workflow catalog fixes `4865856` and `703bdb0` plus the MCP health-banner fix `2797eee`, and is ahead of `origin/main`; the current tip and exact ahead count are available from Git. The named local `codex/*` branch tips are all ancestors of `main`; `git worktree list` contains only the main checkout, so there is no worktree-only implementation to merge. No push, Vercel setting change, or production database write was made in this continuation.
