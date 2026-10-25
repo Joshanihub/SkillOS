@@ -19,8 +19,8 @@ fast down-endpoint signal while preventing that measured false positive.
 
 Focused health/MCP tests passed **20/20**, `npm run test:mcp` passed its 32 SDK,
 37 route/helper, and disposable-PostgreSQL checks, `npm run build:local`
-generated **116/116** routes, and the full platform suite passed **1,019/1,019**
-with **9 explicit skips**. The production environment was not changed by this
+generated **116/116** routes, and the full platform suite passed **1,010/1,010**
+executable tests (**1,019 total, 9 explicit skips**). The production environment was not changed by this
 code commit; CAS remains the only degraded service in the latest public health
 response.
 
