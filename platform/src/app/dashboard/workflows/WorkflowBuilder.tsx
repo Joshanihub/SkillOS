@@ -20,8 +20,14 @@ import {
 } from "@phosphor-icons/react";
 import { WorkflowDagVisualizer, type TopologyMode, type WorkflowStage } from "@/components/WorkflowDagVisualizer";
 import { applyWorkflowTopologyPreset, MAX_WORKFLOW_RUN_INPUT_BYTES, normalizeWorkflowGraph } from "@/lib/workflow-graph";
+import {
+  buildWorkflowTemplates,
+  findWorkflowSkillOption,
+  getDefaultWorkflowSkill,
+  type WorkflowSkillOption,
+  type WorkflowTemplateKey,
+} from "@/lib/workflow-template-skills";
 
-type Template = "issue" | "research" | "review";
 const RUN_STATUS_POLL_INTERVAL_MS = 2_000;
 const RUN_STATUS_POLL_LIMIT = 15;
 const RUN_STATUS_MAX_WAIT_MS = RUN_STATUS_POLL_INTERVAL_MS * RUN_STATUS_POLL_LIMIT;
@@ -80,128 +86,21 @@ interface AiWorkflowProposal {
   limitations: string[];
 }
 
-const templates: Record<
-  Template,
-  {
-    title: string;
-    trigger: string;
-    triggerType: TriggerType;
-    skill: string;
-    outcome: string;
-    stages: WorkflowStage[];
-  }
-> = {
-  issue: {
-    title: "Triage GitHub issues",
-    trigger: "New GitHub issue",
-    triggerType: "github_issue",
-    skill: "software_architect",
-    outcome: "Prepare an issue-triage draft for review",
-    stages: [
-      {
-        id: "issue-stage-1",
-        skillName: "support_triage",
-        purpose: "Extract stack traces, reproduction environment, and label severity",
-        tier: 1,
-        status: "idle",
-      },
-      {
-        id: "issue-stage-2",
-        skillName: "security_auditor",
-        purpose: "Scan issue body and logs for credential leakage, tokens, and CVE vectors",
-        tier: 3,
-        status: "idle",
-      },
-      {
-        id: "issue-stage-3",
-        skillName: "software_architect",
-        purpose: "Synthesize triage diagnosis, pinpoint subsystems, and propose remediation plan",
-        tier: 3,
-        status: "idle",
-      },
-    ],
-  },
-  research: {
-    title: "Research with receipts",
-    trigger: "New research request",
-    triggerType: "research_request",
-    skill: "fact_checker",
-    outcome: "Prepare cited research findings for review",
-    stages: [
-      {
-        id: "research-stage-1",
-        skillName: "fact_checker",
-        purpose: "Extract atomic claims and query authoritative primary registries",
-        tier: 2,
-        status: "idle",
-      },
-      {
-        id: "research-stage-2",
-        skillName: "hallucination_guard",
-        purpose: "Cross-reference grounding citations and compute evidence verification hashes",
-        tier: 2,
-        status: "idle",
-      },
-      {
-        id: "research-stage-3",
-        skillName: "compliance_officer",
-        purpose: "Validate regulatory alignment and format citations into cited research brief",
-        tier: 3,
-        status: "idle",
-      },
-    ],
-  },
-  review: {
-    title: "Ship-ready review",
-    trigger: "Pull request opened",
-    triggerType: "pull_request",
-    skill: "hallucination_guard",
-    outcome: "Prepare a risk-ranked review draft",
-    stages: [
-      {
-        id: "review-stage-1",
-        skillName: "security_auditor",
-        purpose: "Scan PR diff for injection vectors, permission escalations, and dependencies",
-        tier: 3,
-        status: "idle",
-      },
-      {
-        id: "review-stage-2",
-        skillName: "hallucination_guard",
-        purpose: "Verify invariant tests and audit mock assertions against real interfaces",
-        tier: 2,
-        status: "idle",
-      },
-      {
-        id: "review-stage-3",
-        skillName: "software_architect",
-        purpose: "Inspect state boundaries, evaluate breaking changes, and rank merge risk",
-        tier: 3,
-        status: "idle",
-      },
-    ],
-  },
-};
-
-export const POPULAR_SKILLS = [
-  { id: "software_architect", name: "Software Architect (Tier 3)" },
-  { id: "fact_checker", name: "Fact Checker & Research (Tier 2)" },
-  { id: "hallucination_guard", name: "Hallucination Guard (Tier 2)" },
-  { id: "security_auditor", name: "Security & Vulnerability Auditor (Tier 3)" },
-  { id: "compliance_officer", name: "Regulatory Compliance Officer (Tier 3)" },
-  { id: "financial_analyst", name: "Financial Risk & Metrics Analyst (Tier 2)" },
-  { id: "support_triage", name: "Support Escalation & Triage (Tier 1)" },
-];
-
 export function WorkflowBuilder({
   initialWorkflows,
   dataAvailable,
+  availableSkills,
 }: {
   initialWorkflows: StoredWorkflow[];
   dataAvailable: boolean;
+  availableSkills: WorkflowSkillOption[] | null;
 }) {
+  const skillOptions = availableSkills ?? [];
+  const templates = buildWorkflowTemplates(skillOptions);
+  const defaultSkill = getDefaultWorkflowSkill(skillOptions);
+  const defaultSkillName = defaultSkill?.skillName ?? "";
   const [activeTab, setActiveTab] = useState<"template" | "custom" | "ai">("template");
-  const [template, setTemplate] = useState<Template>("issue");
+  const [template, setTemplate] = useState<WorkflowTemplateKey>("issue");
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
   const [workflows, setWorkflows] = useState(initialWorkflows);
@@ -214,7 +113,7 @@ export function WorkflowBuilder({
   const [customDescription, setCustomDescription] = useState("");
   const [customTriggerType, setCustomTriggerType] = useState<TriggerType>("manual");
   const [githubRepository, setGithubRepository] = useState("");
-  const [customSkill, setCustomSkill] = useState("software_architect");
+  const [customSkill, setCustomSkill] = useState(defaultSkillName);
   const [customCustomSkillText, setCustomCustomSkillText] = useState("");
   const [customOutcome, setCustomOutcome] = useState("");
   const [customRequiresApproval, setCustomRequiresApproval] = useState(true);
@@ -223,9 +122,9 @@ export function WorkflowBuilder({
   const [customStages, setCustomStages] = useState<WorkflowStage[]>([
     {
       id: "stage-1",
-      skillName: "software_architect",
+      skillName: defaultSkillName,
       purpose: "Deconstruct inputs, evaluate technical constraints, and draft execution strategy",
-      tier: 3,
+      tier: defaultSkill?.tier ?? 0,
       status: "idle",
       dependsOn: [],
     },
@@ -251,10 +150,13 @@ export function WorkflowBuilder({
     : activeTab === "ai"
       ? aiTopologyMode
       : customTopologyMode;
+  const catalogReady = availableSkills !== null && skillOptions.length > 0;
+  const activeStagesHaveCatalogEvidence = activeStages.length > 0
+    && activeStages.every((stage) => findWorkflowSkillOption(stage.skillName, skillOptions) !== null);
 
   function handleTopologyModeChange(nextTopology: TopologyMode) {
     if (activeTab === "template") return;
-    const normalizedStages = applyWorkflowTopologyPreset(activeStages, nextTopology) as WorkflowStage[];
+    const normalizedStages = applyWorkflowTopologyPreset(activeStages as WorkflowStage[], nextTopology) as WorkflowStage[];
     if (activeTab === "ai") {
       setAiStages(normalizedStages);
       setAiTopologyMode(nextTopology);
@@ -281,7 +183,7 @@ export function WorkflowBuilder({
           title: aiTaskInput.trim().slice(0, 60) || "AI-Designed Workflow",
           trigger: "Manual on-demand trigger",
           triggerType: "manual" as TriggerType,
-          skill: aiStages[0]?.skillName ?? "software_architect",
+          skill: aiStages[0]?.skillName ?? defaultSkillName,
           outcome: "AI-designed outcome with human review gate",
           description: aiProposal.rationale,
           requiresApproval: aiRequiresApproval,
@@ -373,6 +275,14 @@ export function WorkflowBuilder({
   }
 
   async function handleSaveWorkflow() {
+    if (!catalogReady) {
+      setNotice({ type: "error", text: "The verified skill catalog is unavailable. Reload this page before saving a workflow." });
+      return;
+    }
+    if (!activeStagesHaveCatalogEvidence) {
+      setNotice({ type: "error", text: "Every workflow stage must use a currently published skill from the verified catalog." });
+      return;
+    }
     setSaving(true);
     setNotice(null);
 
@@ -419,11 +329,13 @@ export function WorkflowBuilder({
         setCustomDescription("");
         setCustomOutcome("");
         setCustomTopologyMode("linear");
+        setCustomSkill(defaultSkillName);
+        setCustomCustomSkillText("");
         setCustomStages([{
           id: "stage-1",
-          skillName: "software_architect",
+          skillName: defaultSkillName,
           purpose: "Deconstruct inputs, evaluate technical constraints, and draft execution strategy",
-          tier: 3,
+          tier: defaultSkill?.tier ?? 0,
           status: "idle",
           dependsOn: [],
         }]);
@@ -646,11 +558,13 @@ export function WorkflowBuilder({
 
   const requiresGitHubRepository = displayConfig.triggerType === "github_issue" || displayConfig.triggerType === "pull_request";
   const canSave =
-    activeTab === "template"
-      ? true
-      : activeTab === "ai"
-      ? aiProposal !== null
-      : customName.trim().length > 0;
+    catalogReady
+      && activeStagesHaveCatalogEvidence
+      && (activeTab === "template"
+        ? activeTemplate.available
+        : activeTab === "ai"
+        ? aiProposal !== null
+        : customName.trim().length > 0);
 
   return (
     <section className="workflow-builder" aria-labelledby={headingId} style={{ minHeight: "600px" }}>
@@ -665,9 +579,11 @@ export function WorkflowBuilder({
         </p>
         <p className="workflow-builder__confirmation">
           <WarningCircle size={18} aria-hidden="true" />
-          {dataAvailable
+          {dataAvailable && catalogReady
             ? "Workflows are saved to your account. Drafts do not invoke external systems without explicit review approval."
-            : "Workflow storage is temporarily unavailable."}
+            : !dataAvailable
+              ? "Workflow storage is temporarily unavailable."
+              : "The verified skill catalog is temporarily unavailable; workflow saving is disabled."}
         </p>
       </div>
 
@@ -713,23 +629,32 @@ export function WorkflowBuilder({
 
       {/* Template Selector */}
       {activeTab === "template" ? (
-        <div className="workflow-builder__templates" role="tablist" aria-label="Workflow templates">
-          {(Object.keys(templates) as Template[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={template === key}
-              className={`workflow-template${template === key ? " workflow-template--selected" : ""}`}
-              onClick={() => {
-                setTemplate(key);
-                setNotice(null);
-              }}
-            >
-              <Shuffle size={16} aria-hidden="true" /> {templates[key].title}
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="workflow-builder__templates" role="tablist" aria-label="Workflow templates">
+            {(Object.keys(templates) as WorkflowTemplateKey[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={template === key}
+                aria-disabled={!templates[key].available}
+                disabled={!templates[key].available}
+                className={`workflow-template${template === key ? " workflow-template--selected" : ""}`}
+                onClick={() => {
+                  setTemplate(key);
+                  setNotice(null);
+                }}
+              >
+                <Shuffle size={16} aria-hidden="true" /> {templates[key].title}
+              </button>
+            ))}
+          </div>
+          {!activeTemplate.available && (
+            <p role="status" style={{ color: "var(--text-secondary)", fontSize: "var(--text-xs)", margin: "var(--space-3) 0 var(--space-6)" }}>
+              This template is unavailable because the verified catalog is missing: {activeTemplate.missingRoles.join(", ") || "a required skill"}. Saving is disabled until the catalog provides those skills.
+            </p>
+          )}
+        </>
       ) : activeTab === "ai" ? (
         /* AI Design Mode */
         <div
@@ -911,7 +836,7 @@ export function WorkflowBuilder({
                   setCustomSkill(val);
                   if (val !== "other") {
                     setCustomCustomSkillText("");
-                    const optTier = val === "software_architect" || val === "security_auditor" || val === "compliance_officer" ? 3 : val === "support_triage" ? 1 : 2;
+                    const optTier = findWorkflowSkillOption(val, skillOptions)?.tier ?? 0;
                     setCustomStages((prev) => [
                       {
                         ...prev[0],
@@ -933,9 +858,9 @@ export function WorkflowBuilder({
                   boxSizing: "border-box",
                 }}
               >
-                {POPULAR_SKILLS.map((sk) => (
-                  <option key={sk.id} value={sk.id}>
-                    {sk.name}
+                {skillOptions.map((skill) => (
+                  <option key={skill.skillName} value={skill.skillName}>
+                    {skill.displayName} (Tier {skill.tier})
                   </option>
                 ))}
                 <option value="other">Custom skill name...</option>
@@ -943,16 +868,18 @@ export function WorkflowBuilder({
               {customSkill === "other" && (
                 <input
                   type="text"
-                  placeholder="Enter skill identifier e.g. deep_code_reviewer"
+                  placeholder="Enter a published skill identifier"
                   value={customCustomSkillText}
                   onChange={(e) => {
                     const val = e.target.value;
                     setCustomCustomSkillText(val);
                     if (val.trim()) {
+                      const resolvedSkill = findWorkflowSkillOption(val.trim(), skillOptions);
                       setCustomStages((prev) => [
                         {
                           ...prev[0],
                           skillName: val.trim(),
+                          tier: resolvedSkill?.tier ?? prev[0]?.tier ?? 0,
                         },
                         ...prev.slice(1),
                       ]);
