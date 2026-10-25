@@ -75,6 +75,11 @@ user-scoped API key held in the local environment, listed 49 tools, resolved
 production activation path. It does not prove quota exhaustion behavior,
 durable telemetry persistence, workflow execution, or cross-tenant isolation.
 
+The direct `/api/mcp/activate` route returned `404 SKILL_NOT_FOUND` for a
+nonexistent skill before entitlement consumption. Historical marketplace links
+returned `307` to `/skills/agentic-orchestrator`, whose canonical route returned
+`200`.
+
 ### Fresh production MCP canary — 2026-10-24 22:41 UTC
 
 Using a user-scoped API key without printing or persisting the secret, the

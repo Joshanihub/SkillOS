@@ -52,6 +52,13 @@ entitlement and publication gate. It does not prove the quota boundary,
 durable telemetry flush, workflow execution, or another tenant's isolation;
 those remain separate checks.
 
+The direct `/api/mcp/activate` route also returned `404 SKILL_NOT_FOUND` for a
+nonexistent skill, with no activation response or quota warning, confirming the
+publication check runs before entitlement consumption on that path. The stale
+browser links now return `307` to `/skills/agentic-orchestrator`, and the
+canonical route returns `200`; the earlier 404 was from the stale deployed
+route state.
+
 ## Workflow Studio catalog truthfulness — 2026-10-25
 
 The starter templates and custom-skill selector previously contained remembered
