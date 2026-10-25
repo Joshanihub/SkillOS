@@ -11,10 +11,10 @@ gate against disposable PostgreSQL, workflow authorization, CLI stdio
 handshake, registry integrity, billing portal, health, changelog, and CAS
 truthfulness suites all pass in the recorded session audit. The CLI doctor uses
 a bounded 15-second cold-start window and reports an early runtime exit as a
-failure. This is source/build evidence; it does not replace an authenticated
-production call or provider-backed verification.
+failure. This is source/build evidence; the separate authenticated production
+read-only canary below does not replace mutation or provider-backed verification.
 
-The current full platform test command completed 1,011 tests with 1,002 passes,
+The current full platform test command completed 1,018 tests with 1,009 passes,
 zero failures, and nine explicit skips. The skipped checks require hosted/provider
 resources (real Redis, hosted Neon activation/checkpoint/graph, OAuth migration,
 Paystack/Stripe persistence, and billing preference persistence); no skipped
@@ -26,15 +26,41 @@ write or deployment was performed by this checkpoint. Public production health
 still reports `casStorage=not_configured`; CAS credentials are the remaining
 required storage configuration before that banner can become fully healthy.
 
+### Fresh authenticated modern MCP canary — 2026-10-24 23:50 UTC
+
+- Production `/api/mcp` returned HTTP **200** and advertised both supported
+  protocol generations, 49 tools, and 54 skills.
+- The official modern MCP client negotiated the modern protocol, completed
+  `tools/list`, and executed the read-only `system_health` tool successfully as
+  the authenticated platform owner on Enterprise.
+- The returned health report confirmed database connectivity, registry artifact
+  integrity, entitlement metadata coverage, and connector catalog access. It
+  explicitly did not run activation, external provider execution, workflows, or
+  full conformance.
+- Public `/api/health` returned HTTP **207** with CAS as the only degraded
+  service (`casStorage=not_configured`). This is current evidence that the MCP
+  read path is operational; it is not evidence of activation, tenant isolation,
+  workflow execution, billing-provider behavior, or CAS durability.
+
+### Workflow Studio catalog evidence — 2026-10-25
+
+Commit `4865856` removes stale hard-coded workflow skill identifiers. The
+dashboard now receives the live verified catalog from the server, resolves
+template aliases to canonical identifiers, derives custom selector tiers from
+catalog metadata, and disables saving when the catalog or a stage identifier is
+not verified. Resolver/template tests passed **4/4**. The full workflow suite
+passed **54/54**, the MCP suite passed **32/32** SDK checks plus **37/37** route
+and helper checks, and the local production build generated **116/116** routes.
+
 ### Current-source suite rerun — 2026-10-25
 
 After the latest source and documentation changes, `npm run test:all`
-completed **1,011 tests: 1,002 passed, 0 failed, 9 skipped** and the SDK
+completed **1,018 tests: 1,009 passed, 0 failed, 9 skipped** and the SDK
 suite completed **32/32**. The nine skips are explicit hosted/provider checks,
 not simulated successes. This rerun was local and read-only with respect to
 production settings and database rows; the public CAS degradation and the
-unverified production activation, modern-protocol, provider, and tenant gates
-remain unchanged.
+unverified production activation, provider, workflow, and tenant gates remain
+unchanged.
 
 ### Fresh production MCP canary — 2026-10-24 22:41 UTC
 
@@ -57,7 +83,7 @@ SHA remain separate gates.
 | Authentication | Auth secret plus GitHub/Google OAuth callback configuration | Sign-in succeeds for a consented test account |
 | Connector credentials | A 64-hex-character `CONNECTOR_ENCRYPTION_KEY` | Store then explicitly test one connector credential |
 | MCP client configuration | User signs in through supported MCP OAuth, or configures a user-scoped SkillOS Labs Inc API key in the client | Imported configuration contains no service secret and a real client completes an authenticated `list_skills` call |
-| MCP protocol compatibility | `/api/mcp` preserves the `2025-03-26` handshake path and also serves the `2026-07-28` stateless protocol through the official MCP TypeScript SDK v2 | Local legacy and modern SDK clients negotiate, list tools, and execute a tool; modern header-mismatch rejection and both activation paths are tested. Production deployment identity and authenticated live calls remain unverified |
+| MCP protocol compatibility | `/api/mcp` preserves the `2025-03-26` handshake path and also serves the `2026-07-28` stateless protocol through the official MCP TypeScript SDK v2 | Local legacy and modern SDK clients negotiate, list tools, and execute a tool; an authenticated production modern read-only `system_health` call was verified on 2026-10-24. Production activation, writes, workflow execution, tenant isolation, and deployment identity remain unverified |
 | Workflow endpoint | Production derives same-origin `/api/mcp` from `NEXT_PUBLIC_URL`; non-production requires a same-origin `MCP_SERVER_URL` ending in `/api/mcp` | Authenticated health probe completes `system_health`; workflow client uses owner-scoped tokens only on that endpoint |
 | Workflow safety gate | `WORKFLOW_EXECUTION_ENABLED=true`, `WORKER_SECRET`, Auth.js signing secret, `OPENAI_API_KEY`, and production Inngest event/signing keys | An approval-required workflow records `awaiting_approval`; a worker run is tested with the owning user's entitlement and a cross-tenant denial |
 | Agent Passport CAS storage | CAS-specific Cloudflare R2 or S3 credentials (`CAS_R2_*` or `CAS_S3_*`) | Health reports `casStorage=reachable`; object write/read, digest verification, and missing-object behavior pass |
@@ -120,9 +146,10 @@ allowing an overage.
   `EvaluationRunRecord` migration has not been applied or its integrity check
   fails. Do not represent the absence of a visible run as evidence that no run
   occurred.
-- The MCP `skill_evaluate` tool is intentionally `UNAVAILABLE`. It does not run
-  a one-prompt model call or publish a pass score until reviewed per-skill
-  benchmark packs and durable evidence are available through that surface.
+- The MCP `skill_evaluate` tool uses the shared provider-backed evaluation service
+  and fails closed when a reviewed artifact, provider key, valid cases, bounded
+  `k`, or durable evidence storage is unavailable. It does not publish a pass
+  score or certify a skill from a one-prompt or simulated result.
 - `memory_search` is authenticated and owner-scoped. It is not a public MCP
   discovery capability, including for seeded operational records.
 - Direct SkillOS Paystack pause/resume actions are unavailable. The subscription
@@ -218,7 +245,7 @@ snapshots.
   insufficient scope, plan denial, verified registry-only fallback, and quota
   accounting, then drops only that disposable test database. The route tests
   invoke handlers in-process; they are not a deployed-network smoke test.
-- On 2026-10-25, the combined suite passed: **32 SDK checks**, **35 MCP/helper/
+- On 2026-10-25, the combined suite passed: **32 SDK checks**, **37 MCP/helper/
   route tests**, and **1 real-PostgreSQL route-handler test**. `npx tsc --noEmit`,
   ESLint on the added TypeScript test, and `git diff --check` passed. No Neon or
   production data/configuration was changed during this recheck.
@@ -519,7 +546,7 @@ secret values were displayed or recorded.
 - The schema exporter now handles the typed MCP declaration and generated
   descriptions. The checked-in manifest was regenerated from **45** stale tools
   to **49** registered tools.
-- Verification: `npm run test:all` **1,014 total / 1,005 passed / 0 failed / 9
+- Verification: `npm run test:all` **1,018 total / 1,009 passed / 0 failed / 9
   skipped**; SDK **32/32**; `npm run test:mcp` **32 SDK checks, 37 MCP/helper/
   route checks, and one disposable PostgreSQL integration check passed**;
   TypeScript, changed-file ESLint, MCP inventory, schema export, and diff checks

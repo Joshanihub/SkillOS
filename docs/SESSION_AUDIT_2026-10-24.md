@@ -9,7 +9,7 @@ This report consolidates the work and decisions recorded in this session and sup
 
 ## Continuation checkpoint — 2026-10-25
 
-**Repository state:** local `main` is clean at `8c3ca8b` and is 18 commits ahead of `origin/main`. The named local `codex/*` branches have no commits absent from `main`, and `git worktree list` contains only the main checkout. No push, deployment, Vercel setting change, or production database write was made.
+**Repository state:** local `main` contains workflow catalog fix `4865856` and this audit checkpoint, and is three commits ahead of `origin/main`. The named local `codex/*` branch tips are all ancestors of `main`; `git worktree list` contains only the main checkout, so there is no worktree-only implementation to merge. No push, Vercel setting change, or production database write was made in this continuation.
 
 **MCP and workflow verification:** `npm run test:mcp` passed, including 49-tool inventory, 32 MCP SDK checks, legacy and modern route tests, and a disposable PostgreSQL route test that applied 35 migrations and removed its isolated database. `npm run test:workflows` passed 54/54. The local production build passed with 116/116 generated pages/routes. The modern route uses the official MCP TypeScript SDK v2 adapter while preserving the existing owner, entitlement, origin, quota, and activation-gate logic; it does not duplicate business authorization.
 
@@ -17,24 +17,63 @@ This report consolidates the work and decisions recorded in this session and sup
 
 **CLI/runtime verification:** the CLI and runtime suites passed (CLI 36/36, runtime 68/68), registry integrity and the 65-file mirror check passed, and `node cli/dist/index.js doctor` completed a real stdio initialize/tools-list handshake with 8 local tools and 54 skills. The CLI doctor now uses a named 15-second cold-start bound, inherits the selected local entry environment, and reports an early runtime exit instead of waiting indefinitely. Source change: `cli/src/installer.ts`.
 
-**Focused platform verification:** billing portal 11/11, health 23/23, changelog 12/12, CAS/truthfulness 47 passed with 1 provider-dependent Redis test skipped, registry artifacts 5/5, documentation propagation passed, TypeScript and changed-file lint passed, and `git diff --check` passed. The current-source full platform suite completed **1,011 tests: 1,002 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine skips are explicit provider or hosted-database checks (real Redis, hosted Neon activation/checkpoint/graph, OAuth migration, Paystack refund persistence, Stripe invoice persistence, and billing preference persistence), not simulated successes.
+**Focused platform verification:** billing portal 11/11, health 23/23, changelog 12/12, CAS/truthfulness 47 passed with 1 provider-dependent Redis test skipped, registry artifacts 5/5, documentation propagation passed, TypeScript and changed-file lint passed, and `git diff --check` passed. The current-source full platform suite completed **1,018 tests: 1,009 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine skips are explicit provider or hosted-database checks (real Redis, hosted Neon activation/checkpoint/graph, OAuth migration, Paystack refund persistence, Stripe invoice persistence, and billing preference persistence), not simulated successes.
 
 **Public read-only probes at 2026-10-24 22:14 UTC:** `https://founderskillos.xyz/api/mcp` returned HTTP 200 with `stateless-streamable-http`, 49 tools, and 54 skills; `/api/skills` returned HTTP 200; the legacy Agentic Orchestrator path redirected to the canonical `/skills/agentic-orchestrator` route and completed with HTTP 200. Public `/api/health` returned HTTP 207 with database, registry, and skill catalog operational and `casStorage=not_configured` as the only public degraded service. These probes did not perform an authenticated production tool call or mutate production data.
 
-**Remaining release gates:** configure and verify durable CAS credentials; run an authenticated legacy and modern production MCP tool call; verify the signed-in admin banner and same-origin health probe; run a wrong-owner/tenant workflow denial; verify at least one real model/provider execution; run provider-backed billing and connector checks; and complete the page/API/static/mock/duplicate/accessibility/load audit. These are evidence gaps or provider prerequisites, not claims of hidden success. The empty changelog/update feed remains a valid data state when no rows exist; release history must not be fabricated to hide it.
+**Remaining release gates:** configure and verify durable CAS credentials; run production activation and write/quota calls; verify the signed-in admin banner and same-origin health probe; run a wrong-owner/tenant workflow denial; verify at least one real model/provider execution; run provider-backed billing and connector checks; and complete the page/API/static/mock/duplicate/accessibility/load audit. The authenticated modern production read-only MCP call is now verified, but it did not execute activation, writes, workflows, or external providers. These are evidence gaps or provider prerequisites, not claims of hidden success. The empty changelog/update feed remains a valid data state when no rows exist; release history must not be fabricated to hide it.
+
+## Fresh authenticated modern MCP canary — 2026-10-24 23:50 UTC
+
+- `https://founderskillos.xyz/api/mcp` returned discovery HTTP **200** with
+  `protocolVersion=2025-03-26`, `supportedProtocolVersions=[2026-07-28,2025-03-26]`,
+  **49** tools, and **54** skills.
+- The official modern MCP client negotiated the modern protocol, listed all 49
+  tools, and completed the read-only `system_health` call with HTTP success. The
+  caller was authenticated as `platform_owner` on the Enterprise plan. The
+  returned health report confirmed database SELECT 1, registry integrity,
+  entitlement metadata coverage, and connector catalog availability.
+- The health report explicitly says it did not run skill activation, an external
+  provider request, a workflow, or full conformance. No production mutation was
+  made by this canary.
+- Public `/api/health` at the same checkpoint returned HTTP **207** with
+  `casStorage=not_configured` as the only degraded service. CAS remains the
+  outstanding public health configuration, not an MCP transport failure.
+
+## Workflow Studio catalog truthfulness — 2026-10-25
+
+The starter templates and custom-skill selector previously contained remembered
+identifiers such as `support_triage`, `security_auditor`, `fact_checker`, and
+`compliance_officer` that are not present in the verified registry. A user could
+therefore compose a workflow that appeared valid and only failed when the API
+validated its stages. Commit `4865856` removes that duplicated static catalog.
+
+The workflow page now loads `getAllSkills()` on the server and passes only the
+canonical identifier, display name, tier, and domain to the client. Template
+roles resolve hyphen/underscore aliases to the live identifier; unresolved roles
+disable the template and explain why. Custom and AI-designed workflows cannot
+save until every stage has catalog evidence, and tier labels come from the live
+skill metadata. Four resolver/template regression tests cover alias resolution,
+live identifiers, and fail-closed missing-role behavior.
+
+Verification for this change: the focused resolver tests passed **4/4**;
+`npm run test:workflows` passed **54/54**; `npm run test:mcp` passed the 49-tool
+inventory, **32/32** SDK checks, **37/37** MCP/helper checks, and its disposable
+PostgreSQL activation-gate test; `npm run build:local` generated **116/116**
+routes; TypeScript, changed-file ESLint, and `git diff --check` passed.
 
 ## Current-source regression rerun — 2026-10-25
 
-The full local platform suite was rerun after the current documentation and
-truthfulness changes. `npm run test:all` completed **1,011 tests: 1,002
+The full local platform suite was rerun after the current workflow catalog and
+documentation changes. `npm run test:all` completed **1,018 tests: 1,009
 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine
 skips remain explicit hosted/provider checks (real Redis, hosted Neon
 activation/checkpoint/graph, OAuth migration, Paystack refund persistence,
 Stripe invoice persistence, and billing preference persistence). The run used
 the local verification path and did not change production settings, deploy
 code, or write database rows. This is stronger current-source regression
-evidence, but it does not close the production CAS, modern-protocol,
-provider-execution, or tenant-isolation gates listed above.
+evidence, but it does not close the production CAS, activation/write,
+provider-execution, workflow, or tenant-isolation gates listed above.
 
 ## Fresh authenticated production canary — 2026-10-24 22:41 UTC
 
@@ -1062,7 +1101,7 @@ Inspect production ADMIN_CONFIG_VERSION and identity-source presence through aut
 
 ### Verification evidence
 
-- `npm run test:all`: **1,014 tests, 1,005 passed, 0 failed, 9 skipped**; SDK suite **32/32**.
+- `npm run test:all`: **1,018 tests, 1,009 passed, 0 failed, 9 skipped**; SDK suite **32/32**.
 - Focused evaluation tests: **7 passed, 0 failed**.
 - `npm run test:mcp`: SDK **32/32**, MCP/helper/route cases **37 passed**, and one disposable PostgreSQL route integration test passed; the disposable database was removed in the script cleanup.
 - `npx tsc --noEmit`, changed-file ESLint, MCP inventory validation, schema export, and `git diff --check` passed.
