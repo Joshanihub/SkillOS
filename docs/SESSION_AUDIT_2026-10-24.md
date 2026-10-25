@@ -1314,3 +1314,27 @@ verification are available.
   focused suite: **7 passed, 0 failed**, with no remaining promotion path found
   in the reviewed module. No production setting, deployment, or database was
   changed for this hardening.
+
+## Cross-package runtime and public MCP recheck — 2026-10-25
+
+- Public production `/api/health` returned **207 degraded** at
+  `2026-10-25T15:11:07Z`; the response identifies only CAS storage as
+  `not_configured`. Production `/api/mcp` discovery returned **200**, 49 tools,
+  and 54 skills. A real Streamable HTTP client then called the public,
+  read-only `list_skills` tool successfully (1,317-character result containing
+  the expected Software Architect match). This does not verify authenticated
+  activation, tenant isolation, or other write-capable tools.
+- Production discovery still describes `skill_evaluate` as unavailable, while
+  local `main` contains the real-provider evaluation handler. This is evidence
+  of deployment drift; the deployed commit SHA and hosted evaluation remain
+  unverified.
+- CLI: build passed and **36 tests passed**. Runtime: build passed; registry
+  integrity and the **65-file** mirror check passed; **68 runtime tests passed**.
+- A read-only source audit found that `pqc-threshold-frost.ts` has no
+  application callers, but its verifier returned `valid: true` for a runtime
+  input with a correct payload hash, two claimed indices, and a forged
+  placeholder threshold signature. The module is not reachable through a
+  production route found by repository search. Disabling its simulated
+  ceremony/signature paths is awaiting the builder's explicit security-control
+  checkpoint; no code or data was changed for this finding.
+- No deployment, push, or production configuration change was made.
