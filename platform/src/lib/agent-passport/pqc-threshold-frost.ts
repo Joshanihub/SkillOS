@@ -1,32 +1,67 @@
 /**
- * Post-Quantum Blinded Multi-Party Threshold Signature Scheme (FROST / PQC) — Phase 28
+ * RFC 9591 FROST threshold signing over Ed25519.
  *
- * Implements distributed t-of-n threshold signing for sovereign consortium governance.
- * Eliminates single-point-of-failure private keys: signing keys are split into polynomial
- * secret shares. When t or more participating nodes produce valid partial signatures,
- * the aggregator reconstructs a valid joint threshold attestation.
+ * The historical module name is retained for import compatibility. FROST is
+ * classical Schnorr threshold cryptography, not post-quantum cryptography.
+ * An optional ML-DSA-65 notary attestation is a separate signature and must be
+ * verified against a public key supplied from a trusted registry.
  */
 
-import { createHash, randomBytes } from "crypto";
-import { signPayload, verifySignature } from "./crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { ed25519_FROST } from "@noble/curves/ed25519.js";
+import type {
+  FrostPublic,
+  FrostSecret,
+  GenNonce,
+  NonceCommitments,
+} from "@noble/curves/abstract/frost.js";
+import { bytesToHex, hexToBytes } from "@noble/curves/utils.js";
 import { signMLDSA, verifyMLDSA } from "./pqc-signatures";
+
+export const FROST_CIPHERSUITE = "FROST-ED25519-SHA512-v1" as const;
+export const MAX_THRESHOLD_PARTICIPANTS = 64;
+const MAX_GROUP_ID_BYTES = 128;
+const MAX_PAYLOAD_BYTES = 1_048_576;
 
 export interface ThresholdKeyShare {
   participantId: string;
-  shareIndex: number; // 1 to n
+  shareIndex: number;
+  identifierHex: string;
+  /** Secret scalar share. Keep in the participant's secret store; never log it. */
   secretShareHex: string;
   publicShareHex: string;
   groupPublicKeyHex: string;
-  threshold: number; // t
-  totalParticipants: number; // n
+  threshold: number;
+  totalParticipants: number;
 }
 
 export interface ThresholdGroupConfig {
   groupId: string;
+  ciphersuite: typeof FROST_CIPHERSUITE;
   threshold: number;
   totalParticipants: number;
   groupPublicKeyHex: string;
-  participantPublicKeys: { participantId: string; shareIndex: number; publicKeyHex: string }[];
+  /** FROST VSS commitments; element zero is the group public key. */
+  publicCommitmentsHex: string[];
+  participantPublicKeys: {
+    participantId: string;
+    shareIndex: number;
+    identifierHex: string;
+    /** FROST verifying share, not the participant's identity key. */
+    publicKeyHex: string;
+  }[];
+}
+
+export interface ThresholdSigningCommitment {
+  participantId: string;
+  shareIndex: number;
+  identifierHex: string;
+  hidingCommitmentHex: string;
+  bindingCommitmentHex: string;
+}
+
+export interface ThresholdSigningState {
+  readonly commitment: Readonly<ThresholdSigningCommitment>;
 }
 
 export interface ThresholdPartialSignature {
@@ -34,7 +69,6 @@ export interface ThresholdPartialSignature {
   shareIndex: number;
   payloadHash: string;
   partialSigHex: string;
-  nonceCommitmentHex: string;
 }
 
 export interface AggregatedThresholdSignature {
@@ -42,7 +76,13 @@ export interface AggregatedThresholdSignature {
   payloadHash: string;
   thresholdSignatureHex: string;
   participatingIndices: number[];
+  participatingParticipantIds: string[];
   aggregatedAt: number;
+  /** Needed to prove that the aggregate contains t valid participant shares. */
+  signingTranscript: {
+    commitments: ThresholdSigningCommitment[];
+    partialSignatures: ThresholdPartialSignature[];
+  };
   pqcAttestation?: {
     signatureHex: string;
     publicKeyHex: string;
@@ -50,8 +90,218 @@ export interface AggregatedThresholdSignature {
   };
 }
 
+export interface ThresholdVerificationResult {
+  valid: boolean;
+  assurance?: "CLASSICAL_THRESHOLD" | "CLASSICAL_THRESHOLD_WITH_TRUSTED_PQC_ATTESTATION";
+  reason?: string;
+}
+
+interface PendingNonceState {
+  groupId: string;
+  participantId: string;
+  nonces: GenNonce["nonces"];
+}
+
+const pendingNonces = new WeakMap<ThresholdSigningState, PendingNonceState>();
+
+function assertGroupId(groupId: string): void {
+  if (typeof groupId !== "string" || !groupId.trim() || Buffer.byteLength(groupId, "utf8") > MAX_GROUP_ID_BYTES) {
+    throw new TypeError(`groupId must contain 1 to ${MAX_GROUP_ID_BYTES} UTF-8 bytes.`);
+  }
+}
+
+function assertParticipantId(participantId: string): void {
+  if (typeof participantId !== "string" || !participantId.trim() || Buffer.byteLength(participantId, "utf8") > MAX_GROUP_ID_BYTES) {
+    throw new TypeError(`participantId must contain 1 to ${MAX_GROUP_ID_BYTES} UTF-8 bytes.`);
+  }
+}
+
+function assertThreshold(threshold: number, totalParticipants: number): void {
+  if (
+    !Number.isSafeInteger(totalParticipants) ||
+    totalParticipants < 1 ||
+    totalParticipants > MAX_THRESHOLD_PARTICIPANTS ||
+    !Number.isSafeInteger(threshold) ||
+    threshold < 1 ||
+    threshold > totalParticipants
+  ) {
+    throw new RangeError(`Threshold counts must satisfy 1 <= threshold <= participants <= ${MAX_THRESHOLD_PARTICIPANTS}.`);
+  }
+}
+
+function parseHex(value: string, label: string, expectedBytes?: number): Uint8Array {
+  if (typeof value !== "string" || !/^(?:[0-9a-f]{2})+$/i.test(value)) {
+    throw new TypeError(`${label} must be non-empty even-length hexadecimal.`);
+  }
+  const bytes = hexToBytes(value);
+  if (expectedBytes !== undefined && bytes.length !== expectedBytes) {
+    throw new RangeError(`${label} must be ${expectedBytes} bytes.`);
+  }
+  return bytes;
+}
+
+function equalHex(left: string, right: string): boolean {
+  try {
+    const leftBytes = parseHex(left, "left value");
+    const rightBytes = parseHex(right, "right value");
+    return leftBytes.length === rightBytes.length && timingSafeEqual(leftBytes, rightBytes);
+  } catch {
+    return false;
+  }
+}
+
+export function deriveThresholdParticipantIdentifier(groupId: string, participantId: string): string {
+  assertGroupId(groupId);
+  assertParticipantId(participantId);
+  return ed25519_FROST.Identifier.derive(JSON.stringify({
+    context: "SKILLOS-FROST-PARTICIPANT-ID-V1",
+    groupId,
+    participantId,
+  }));
+}
+
+function canonicalThresholdMessage(groupId: string, payload: string): Uint8Array {
+  assertGroupId(groupId);
+  if (typeof payload !== "string" || Buffer.byteLength(payload, "utf8") > MAX_PAYLOAD_BYTES) {
+    throw new RangeError(`payload must be a string no larger than ${MAX_PAYLOAD_BYTES} UTF-8 bytes.`);
+  }
+  return new TextEncoder().encode(JSON.stringify({
+    context: "SKILLOS-THRESHOLD-FROST-V1",
+    ciphersuite: FROST_CIPHERSUITE,
+    groupId,
+    payload,
+  }));
+}
+
+function getPayloadHash(groupId: string, payload: string): string {
+  return createHash("sha256").update(canonicalThresholdMessage(groupId, payload)).digest("hex");
+}
+
+function assertParticipantSet(participants: ThresholdGroupConfig["participantPublicKeys"], totalParticipants: number): void {
+  if (!Array.isArray(participants) || participants.length !== totalParticipants) {
+    throw new TypeError("Participant public keys must contain exactly totalParticipants entries.");
+  }
+  const participantIds = new Set<string>();
+  const identifiers = new Set<string>();
+  const indices = new Set<number>();
+  for (const participant of participants) {
+    assertParticipantId(participant.participantId);
+    parseHex(participant.publicKeyHex, "participant verifying share", 32);
+    parseHex(participant.identifierHex, "FROST identifier", 32);
+    if (
+      !Number.isSafeInteger(participant.shareIndex) ||
+      participant.shareIndex < 1 ||
+      participant.shareIndex > totalParticipants ||
+      participantIds.has(participant.participantId) ||
+      identifiers.has(participant.identifierHex) ||
+      indices.has(participant.shareIndex)
+    ) {
+      throw new TypeError("Participant ids, FROST identifiers, and share indices must be unique and in range.");
+    }
+    participantIds.add(participant.participantId);
+    identifiers.add(participant.identifierHex);
+    indices.add(participant.shareIndex);
+  }
+}
+
+function toFrostPublic(config: ThresholdGroupConfig): FrostPublic {
+  assertGroupId(config.groupId);
+  assertThreshold(config.threshold, config.totalParticipants);
+  if (config.ciphersuite !== FROST_CIPHERSUITE) throw new TypeError("Unsupported FROST ciphersuite.");
+  if (!Array.isArray(config.publicCommitmentsHex) || config.publicCommitmentsHex.length !== config.threshold) {
+    throw new TypeError("FROST public commitments must contain exactly threshold entries.");
+  }
+  const commitments = config.publicCommitmentsHex.map((entry) => new Uint8Array(parseHex(entry, "FROST public commitment", 32)));
+  const groupPublicKey = new Uint8Array(parseHex(config.groupPublicKeyHex, "group public key", 32));
+  if (!timingSafeEqual(commitments[0]!, groupPublicKey)) {
+    throw new TypeError("groupPublicKeyHex must equal the first FROST public commitment.");
+  }
+  assertParticipantSet(config.participantPublicKeys, config.totalParticipants);
+  const verifyingShares: FrostPublic["verifyingShares"] = Object.create(null) as FrostPublic["verifyingShares"];
+  for (const participant of config.participantPublicKeys) {
+    const expectedIdentifier = deriveThresholdParticipantIdentifier(config.groupId, participant.participantId);
+    if (expectedIdentifier !== participant.identifierHex) {
+      throw new TypeError(`FROST identifier does not match participant ${participant.participantId}.`);
+    }
+    verifyingShares[participant.identifierHex] = new Uint8Array(parseHex(participant.publicKeyHex, "participant verifying share", 32));
+  }
+  return {
+    signers: { min: config.threshold, max: config.totalParticipants },
+    commitments,
+    verifyingShares,
+  };
+}
+
+function getParticipant(
+  config: ThresholdGroupConfig,
+  participantId: string,
+): ThresholdGroupConfig["participantPublicKeys"][number] {
+  const participant = config.participantPublicKeys.find((item) => item.participantId === participantId);
+  if (!participant) throw new TypeError(`Participant ${participantId} is not in the threshold group.`);
+  return participant;
+}
+
+function toFrostSecret(share: ThresholdKeyShare, config: ThresholdGroupConfig): FrostSecret {
+  const participant = getParticipant(config, share.participantId);
+  if (
+    participant.shareIndex !== share.shareIndex ||
+    participant.identifierHex !== share.identifierHex ||
+    share.groupPublicKeyHex !== config.groupPublicKeyHex ||
+    share.threshold !== config.threshold ||
+    share.totalParticipants !== config.totalParticipants
+  ) {
+    throw new TypeError("Threshold key share does not match the configured participant and group.");
+  }
+  const secret: FrostSecret = {
+    identifier: participant.identifierHex,
+    signingShare: new Uint8Array(parseHex(share.secretShareHex, "secret signing share", 32)),
+  };
+  ed25519_FROST.validateSecret(secret, toFrostPublic(config));
+  return secret;
+}
+
+function toFrostCommitments(
+  config: ThresholdGroupConfig,
+  commitments: readonly ThresholdSigningCommitment[],
+): NonceCommitments[] {
+  if (
+    !Array.isArray(commitments) ||
+    commitments.length < config.threshold ||
+    commitments.length > config.totalParticipants
+  ) {
+    throw new RangeError("Signing commitments must contain at least threshold and no more than totalParticipants entries.");
+  }
+  const knownParticipants = new Map(config.participantPublicKeys.map((participant) => [participant.participantId, participant]));
+  const seenIds = new Set<string>();
+  const seenIndices = new Set<number>();
+  const seenIdentifiers = new Set<string>();
+  return commitments.map((commitment) => {
+    const participant = knownParticipants.get(commitment.participantId);
+    if (
+      !participant ||
+      participant.shareIndex !== commitment.shareIndex ||
+      participant.identifierHex !== commitment.identifierHex ||
+      seenIds.has(commitment.participantId) ||
+      seenIndices.has(commitment.shareIndex) ||
+      seenIdentifiers.has(commitment.identifierHex)
+    ) {
+      throw new TypeError("Signing commitments must come from distinct configured participants.");
+    }
+    seenIds.add(commitment.participantId);
+    seenIndices.add(commitment.shareIndex);
+    seenIdentifiers.add(commitment.identifierHex);
+    return {
+      identifier: commitment.identifierHex,
+      hiding: new Uint8Array(parseHex(commitment.hidingCommitmentHex, "hiding nonce commitment", 32)),
+      binding: new Uint8Array(parseHex(commitment.bindingCommitmentHex, "binding nonce commitment", 32)),
+    };
+  });
+}
+
 /**
- * Simulates distributed key generation (DKG) creating t-of-n Shamir secret shares.
+ * Creates genuine RFC 9591 shares using the standardized trusted-dealer setup.
+ * The caller receives every private share, so use only for controlled offline
+ * setup or tests. Distributed deployments must use the DKG participant flow.
  */
 export function generateThresholdKeyShares(params: {
   groupId: string;
@@ -59,142 +309,187 @@ export function generateThresholdKeyShares(params: {
   totalParticipants: number;
 }): { config: ThresholdGroupConfig; shares: ThresholdKeyShare[] } {
   const { groupId, threshold, totalParticipants } = params;
-
-  if (threshold < 1 || threshold > totalParticipants) {
-    throw new Error(`Invalid threshold: must satisfy 1 <= t <= n (got ${threshold} of ${totalParticipants})`);
-  }
-
-  // Master group secret derived deterministically for the group
-  const masterSecret = randomBytes(32);
-  const groupPublicKeyHex = createHash("sha256").update(masterSecret).digest("hex");
-
-  // Generate polynomial coefficients a_0 = masterSecret, a_1, ..., a_{t-1}
-  const polynomialCoeffs: Buffer[] = [masterSecret];
-  for (let i = 1; i < threshold; i++) {
-    polynomialCoeffs.push(randomBytes(32));
-  }
-
-  const shares: ThresholdKeyShare[] = [];
-  const participantPublicKeys: ThresholdGroupConfig["participantPublicKeys"] = [];
-
-  for (let idx = 1; idx <= totalParticipants; idx++) {
-    const participantId = `participant_node_${idx}`;
-
-    // Evaluate polynomial P(idx) = a_0 + a_1*idx + ...
-    const shareHasher = createHash("sha256");
-    for (let c = 0; c < polynomialCoeffs.length; c++) {
-      shareHasher.update(polynomialCoeffs[c]!).update(Buffer.from([idx ** c % 256]));
-    }
-    const shareBytes = shareHasher.digest();
-    const publicShareHex = createHash("sha256").update(shareBytes).digest("hex");
-
-    shares.push({
+  assertGroupId(groupId);
+  assertThreshold(threshold, totalParticipants);
+  const participantIds = Array.from({ length: totalParticipants }, (_, index) => `participant_node_${index + 1}`);
+  const identifiers = participantIds.map((participantId) => deriveThresholdParticipantIdentifier(groupId, participantId));
+  const dealer = ed25519_FROST.trustedDealer(
+    { min: threshold, max: totalParticipants },
+    identifiers,
+  );
+  const config = createThresholdGroupConfig(groupId, participantIds, dealer.public);
+  const shares = participantIds.map((participantId, index) => {
+    const identifierHex = identifiers[index]!;
+    const secret = dealer.secretShares[identifierHex];
+    const participant = config.participantPublicKeys[index]!;
+    if (!secret) throw new Error("FROST trusted dealer omitted a participant share.");
+    return {
       participantId,
-      shareIndex: idx,
-      secretShareHex: shareBytes.toString("hex"),
-      publicShareHex,
-      groupPublicKeyHex,
+      shareIndex: participant.shareIndex,
+      identifierHex,
+      secretShareHex: bytesToHex(secret.signingShare),
+      publicShareHex: participant.publicKeyHex,
+      groupPublicKeyHex: config.groupPublicKeyHex,
       threshold,
       totalParticipants,
-    });
+    };
+  });
+  return { config, shares };
+}
 
-    participantPublicKeys.push({
-      participantId,
-      shareIndex: idx,
-      publicKeyHex: publicShareHex,
-    });
+/** Converts an authenticated FROST DKG public package into the verifier config. */
+export function createThresholdGroupConfig(
+  groupId: string,
+  participantIds: readonly string[],
+  frostPublic: FrostPublic,
+): ThresholdGroupConfig {
+  assertGroupId(groupId);
+  if (!Array.isArray(participantIds) || participantIds.length !== frostPublic.signers.max) {
+    throw new TypeError("Participant ids must match the FROST group size.");
   }
-
+  assertThreshold(frostPublic.signers.min, frostPublic.signers.max);
+  const seen = new Set<string>();
+  const participantPublicKeys = participantIds.map((participantId, index) => {
+    assertParticipantId(participantId);
+    if (seen.has(participantId)) throw new TypeError("Participant ids must be unique.");
+    seen.add(participantId);
+    const identifierHex = deriveThresholdParticipantIdentifier(groupId, participantId);
+    const publicShare = frostPublic.verifyingShares[identifierHex];
+    if (!publicShare) throw new TypeError(`FROST DKG public package is missing participant ${participantId}.`);
+    return {
+      participantId,
+      shareIndex: index + 1,
+      identifierHex,
+      publicKeyHex: bytesToHex(publicShare),
+    };
+  });
+  const publicCommitmentsHex = frostPublic.commitments.map((commitment) => bytesToHex(commitment));
+  if (publicCommitmentsHex.length !== frostPublic.signers.min) {
+    throw new TypeError("FROST DKG public package has an invalid commitment count.");
+  }
   return {
-    config: {
-      groupId,
-      threshold,
-      totalParticipants,
-      groupPublicKeyHex,
-      participantPublicKeys,
-    },
-    shares,
+    groupId,
+    ciphersuite: FROST_CIPHERSUITE,
+    threshold: frostPublic.signers.min,
+    totalParticipants: frostPublic.signers.max,
+    groupPublicKeyHex: publicCommitmentsHex[0]!,
+    publicCommitmentsHex,
+    participantPublicKeys,
   };
 }
 
-/**
- * Creates a partial signature from an individual participating node.
- */
-export function createPartialThresholdSignature(params: {
+/** Creates one-time RFC 9591 hiding/binding commitments for a participant. */
+export function createThresholdSigningCommitment(params: {
+  config: ThresholdGroupConfig;
   share: ThresholdKeyShare;
+}): { state: ThresholdSigningState; commitment: ThresholdSigningCommitment } {
+  const { config, share } = params;
+  const secret = toFrostSecret(share, config);
+  const noncePackage = ed25519_FROST.commit(secret);
+  const participant = getParticipant(config, share.participantId);
+  const commitment: ThresholdSigningCommitment = Object.freeze({
+    participantId: share.participantId,
+    shareIndex: share.shareIndex,
+    identifierHex: participant.identifierHex,
+    hidingCommitmentHex: bytesToHex(noncePackage.commitments.hiding),
+    bindingCommitmentHex: bytesToHex(noncePackage.commitments.binding),
+  });
+  const state: ThresholdSigningState = Object.freeze({ commitment });
+  pendingNonces.set(state, {
+    groupId: config.groupId,
+    participantId: share.participantId,
+    nonces: noncePackage.nonces,
+  });
+  return { state, commitment };
+}
+
+/** Consumes the local one-time nonce and creates a real FROST signature share. */
+export function createPartialThresholdSignature(params: {
+  config: ThresholdGroupConfig;
+  share: ThresholdKeyShare;
+  state: ThresholdSigningState;
   payload: string;
+  commitments: readonly ThresholdSigningCommitment[];
 }): ThresholdPartialSignature {
-  const { share, payload } = params;
-
-  const payloadHash = createHash("sha256").update(payload).digest("hex");
-  const nonce = randomBytes(16);
-  const nonceCommitmentHex = createHash("sha256").update(nonce).digest("hex");
-
-  // Partial signature binds secret share, payload hash, and nonce
-  const partialSigHex = createHash("sha256")
-    .update(Buffer.from(share.secretShareHex, "hex"))
-    .update(payloadHash)
-    .update(nonce)
-    .digest("hex");
-
+  const { config, share, state, payload, commitments } = params;
+  const pending = pendingNonces.get(state);
+  if (!pending) throw new TypeError("FROST signing state is unknown, expired, or already consumed.");
+  if (pending.groupId !== config.groupId || pending.participantId !== share.participantId) {
+    throw new TypeError("FROST signing state does not belong to this participant and group.");
+  }
+  if (!commitments.some((commitment) => commitment.participantId === share.participantId)) {
+    throw new TypeError("The signing commitment list must include this participant.");
+  }
+  pendingNonces.delete(state);
+  const secret = toFrostSecret(share, config);
+  const frostPublic = toFrostPublic(config);
+  const frostCommitments = toFrostCommitments(config, commitments);
+  const message = canonicalThresholdMessage(config.groupId, payload);
+  const partialSig = ed25519_FROST.signShare(secret, frostPublic, pending.nonces, frostCommitments, message);
   return {
     participantId: share.participantId,
     shareIndex: share.shareIndex,
-    payloadHash,
-    partialSigHex,
-    nonceCommitmentHex,
+    payloadHash: getPayloadHash(config.groupId, payload),
+    partialSigHex: bytesToHex(partialSig),
   };
 }
 
-/**
- * Aggregates partial signatures into a single joint threshold signature.
- */
+/** Verifies every participant share before aggregating the RFC 9591 signature. */
 export async function aggregateThresholdSignatures(params: {
   config: ThresholdGroupConfig;
   payload: string;
-  partialSignatures: ThresholdPartialSignature[];
+  commitments: readonly ThresholdSigningCommitment[];
+  partialSignatures: readonly ThresholdPartialSignature[];
   pqcAttestationSigner?: { privateKeyHex: string; publicKeyHex: string };
 }): Promise<AggregatedThresholdSignature> {
-  const { config, payload, partialSignatures, pqcAttestationSigner } = params;
-
-  if (partialSignatures.length < config.threshold) {
-    throw new Error(
-      `[Threshold] Insufficient signatures: required ${config.threshold}, got ${partialSignatures.length}`
-    );
+  const { config, payload, commitments, partialSignatures, pqcAttestationSigner } = params;
+  const frostPublic = toFrostPublic(config);
+  const frostCommitments = toFrostCommitments(config, commitments);
+  if (partialSignatures.length < config.threshold || partialSignatures.length !== commitments.length) {
+    throw new RangeError("A threshold of distinct signature shares matching the commitment list is required.");
   }
+  const message = canonicalThresholdMessage(config.groupId, payload);
+  const payloadHash = getPayloadHash(config.groupId, payload);
+  const byParticipant = new Map(partialSignatures.map((partial) => [partial.participantId, partial]));
+  if (byParticipant.size !== partialSignatures.length) throw new TypeError("Duplicate participant signature share.");
+  const signatureShares: Record<string, Uint8Array> = Object.create(null) as Record<string, Uint8Array>;
+  const participatingIndices: number[] = [];
+  const participatingParticipantIds: string[] = [];
 
-  const payloadHash = createHash("sha256").update(payload).digest("hex");
-
-  // Verify each partial signature's payload hash
-  for (const sig of partialSignatures) {
-    if (sig.payloadHash !== payloadHash) {
-      throw new Error(`[Threshold] Payload hash mismatch in signature from participant ${sig.participantId}`);
+  for (const commitment of commitments) {
+    const partial = byParticipant.get(commitment.participantId);
+    const participant = getParticipant(config, commitment.participantId);
+    if (
+      !partial ||
+      partial.shareIndex !== participant.shareIndex ||
+      partial.payloadHash !== payloadHash
+    ) {
+      throw new TypeError("Signature share does not match its participant, commitment, or payload.");
     }
+    const partialBytes = parseHex(partial.partialSigHex, "FROST signature share", 32);
+    if (!ed25519_FROST.verifyShare(frostPublic, frostCommitments, message, participant.identifierHex, partialBytes)) {
+      throw new TypeError(`Invalid FROST signature share from ${participant.participantId}.`);
+    }
+    signatureShares[participant.identifierHex] = partialBytes;
+    participatingIndices.push(participant.shareIndex);
+    participatingParticipantIds.push(participant.participantId);
   }
 
-  // Deduplicate and select t distinct signatures
-  const selectedSigs = partialSignatures.slice(0, config.threshold);
-  const participatingIndices = selectedSigs.map(s => s.shareIndex).sort((a, b) => a - b);
-
-  // Compute joint signature combining partials via Lagrange basis simulation
-  const jointHasher = createHash("sha256")
-    .update(config.groupPublicKeyHex)
-    .update(payloadHash);
-
-  for (const sig of selectedSigs) {
-    jointHasher.update(Buffer.from(sig.partialSigHex, "hex"));
+  const aggregate = ed25519_FROST.aggregate(frostPublic, frostCommitments, message, signatureShares);
+  if (!ed25519_FROST.verify(aggregate, message, frostPublic.commitments[0]!)) {
+    throw new Error("FROST aggregation did not produce a valid group signature.");
   }
-  const thresholdSignatureHex = jointHasher.digest("hex");
 
-  let pqcAttestation: AggregatedThresholdSignature["pqcAttestation"] = undefined;
+  let pqcAttestation: AggregatedThresholdSignature["pqcAttestation"];
   if (pqcAttestationSigner) {
-    const pqcSig = await signMLDSA(
-      `${config.groupId}:${payloadHash}:${thresholdSignatureHex}`,
-      pqcAttestationSigner.privateKeyHex,
-      "ML-DSA-65"
-    );
+    parseHex(pqcAttestationSigner.publicKeyHex, "ML-DSA-65 public key");
+    const attestationMessage = `${config.groupId}:${payloadHash}:${bytesToHex(aggregate)}`;
+    const signatureHex = await signMLDSA(attestationMessage, pqcAttestationSigner.privateKeyHex, "ML-DSA-65");
+    if (!await verifyMLDSA(attestationMessage, signatureHex, pqcAttestationSigner.publicKeyHex, "ML-DSA-65")) {
+      throw new TypeError("ML-DSA attestation private and public keys do not match.");
+    }
     pqcAttestation = {
-      signatureHex: pqcSig,
+      signatureHex,
       publicKeyHex: pqcAttestationSigner.publicKeyHex,
       algorithm: "ML-DSA-65",
     };
@@ -203,44 +498,108 @@ export async function aggregateThresholdSignatures(params: {
   return {
     groupId: config.groupId,
     payloadHash,
-    thresholdSignatureHex,
-    participatingIndices,
+    thresholdSignatureHex: bytesToHex(aggregate),
+    participatingIndices: participatingIndices.sort((left, right) => left - right),
+    participatingParticipantIds: participatingParticipantIds.sort(),
     aggregatedAt: Date.now(),
+    signingTranscript: {
+      commitments: commitments.map((entry) => ({ ...entry })),
+      partialSignatures: partialSignatures.map((entry) => ({ ...entry })),
+    },
     pqcAttestation,
   };
 }
 
-/**
- * Verifies an aggregated threshold signature against group config and payload.
- */
+/** Verifies the aggregate and its t-of-n transcript against the supplied group config. */
 export async function verifyThresholdSignature(params: {
   config: ThresholdGroupConfig;
   payload: string;
   signature: AggregatedThresholdSignature;
-}): Promise<{ valid: boolean; reason?: string }> {
-  const { config, payload, signature } = params;
-
-  if (signature.participatingIndices.length < config.threshold) {
-    return { valid: false, reason: "Insufficient participating signers for threshold" };
-  }
-
-  const expectedPayloadHash = createHash("sha256").update(payload).digest("hex");
-  if (expectedPayloadHash !== signature.payloadHash) {
-    return { valid: false, reason: "Payload hash does not match signature" };
-  }
-
-  if (signature.pqcAttestation) {
-    const messageToVerify = `${config.groupId}:${signature.payloadHash}:${signature.thresholdSignatureHex}`;
-    const pqcOk = await verifyMLDSA(
-      messageToVerify,
-      signature.pqcAttestation.signatureHex,
-      signature.pqcAttestation.publicKeyHex,
-      "ML-DSA-65"
-    );
-    if (!pqcOk) {
-      return { valid: false, reason: "Invalid PQC threshold attestation signature" };
+  trustedPqcAttestationPublicKeyHex?: string;
+}): Promise<ThresholdVerificationResult> {
+  try {
+    const { config, payload, signature, trustedPqcAttestationPublicKeyHex } = params;
+    const frostPublic = toFrostPublic(config);
+    if (signature.groupId !== config.groupId) return { valid: false, reason: "Group id does not match the trusted group config." };
+    const expectedPayloadHash = getPayloadHash(config.groupId, payload);
+    if (signature.payloadHash !== expectedPayloadHash) return { valid: false, reason: "Payload hash does not match the signed payload." };
+    if (!signature.signingTranscript) return { valid: false, reason: "Cryptographic signing transcript is required." };
+    const commitments = toFrostCommitments(config, signature.signingTranscript.commitments);
+    const shares = signature.signingTranscript.partialSignatures;
+    if (shares.length < config.threshold || shares.length !== commitments.length) {
+      return { valid: false, reason: "Insufficient or mismatched signature shares." };
     }
-  }
+    const message = canonicalThresholdMessage(config.groupId, payload);
+    const sharesByParticipant = new Map(shares.map((share) => [share.participantId, share]));
+    if (sharesByParticipant.size !== shares.length) return { valid: false, reason: "Duplicate participant signature share." };
+    const signatures: Record<string, Uint8Array> = Object.create(null) as Record<string, Uint8Array>;
+    const expectedIndices: number[] = [];
+    const expectedParticipantIds: string[] = [];
+    const expectedPayloadHashForTranscript = getPayloadHash(config.groupId, payload);
 
-  return { valid: true };
+    for (const commitment of signature.signingTranscript.commitments) {
+      const participant = getParticipant(config, commitment.participantId);
+      const partial = sharesByParticipant.get(commitment.participantId);
+      if (!partial || partial.shareIndex !== participant.shareIndex || partial.payloadHash !== expectedPayloadHashForTranscript) {
+        return { valid: false, reason: "Signature share does not match the participant, commitment, or payload." };
+      }
+      const partialBytes = parseHex(partial.partialSigHex, "FROST signature share", 32);
+      if (!ed25519_FROST.verifyShare(frostPublic, commitments, message, participant.identifierHex, partialBytes)) {
+        return { valid: false, reason: `Invalid FROST signature share from ${participant.participantId}.` };
+      }
+      signatures[participant.identifierHex] = partialBytes;
+      expectedIndices.push(participant.shareIndex);
+      expectedParticipantIds.push(participant.participantId);
+    }
+    const canonicalAggregate = ed25519_FROST.aggregate(frostPublic, commitments, message, signatures);
+    const suppliedAggregate = parseHex(signature.thresholdSignatureHex, "FROST aggregate signature", 64);
+    if (!timingSafeEqual(canonicalAggregate, suppliedAggregate)) {
+      return { valid: false, reason: "Aggregate signature does not match verified participant shares." };
+    }
+    if (!ed25519_FROST.verify(suppliedAggregate, message, frostPublic.commitments[0]!)) {
+      return { valid: false, reason: "Invalid FROST group signature." };
+    }
+    const sortedIndices = expectedIndices.sort((left, right) => left - right);
+    const sortedParticipantIds = expectedParticipantIds.sort();
+    if (
+      signature.participatingIndices.length !== sortedIndices.length ||
+      signature.participatingIndices.some((index, position) => index !== sortedIndices[position]) ||
+      signature.participatingParticipantIds.length !== sortedParticipantIds.length ||
+      signature.participatingParticipantIds.some((participantId, position) => participantId !== sortedParticipantIds[position])
+    ) {
+      return { valid: false, reason: "Participant metadata does not match the verified signing transcript." };
+    }
+
+    if (signature.pqcAttestation) {
+      if (
+        signature.pqcAttestation.algorithm !== "ML-DSA-65" ||
+        typeof signature.pqcAttestation.signatureHex !== "string" ||
+        typeof signature.pqcAttestation.publicKeyHex !== "string"
+      ) {
+        return { valid: false, reason: "ML-DSA attestation metadata is malformed or unsupported." };
+      }
+      if (!trustedPqcAttestationPublicKeyHex) {
+        return { valid: false, reason: "A trusted ML-DSA notary key is required to verify the included PQC attestation." };
+      }
+      if (!equalHex(signature.pqcAttestation.publicKeyHex, trustedPqcAttestationPublicKeyHex)) {
+        return { valid: false, reason: "ML-DSA attestation key does not match the trusted notary key." };
+      }
+      const attestationMessage = `${config.groupId}:${expectedPayloadHash}:${bytesToHex(suppliedAggregate)}`;
+      const attestationValid = await verifyMLDSA(
+        attestationMessage,
+        signature.pqcAttestation.signatureHex,
+        trustedPqcAttestationPublicKeyHex,
+        "ML-DSA-65",
+      );
+      if (!attestationValid) return { valid: false, reason: "Invalid ML-DSA notary attestation." };
+      return { valid: true, assurance: "CLASSICAL_THRESHOLD_WITH_TRUSTED_PQC_ATTESTATION" };
+    }
+
+    return { valid: true, assurance: "CLASSICAL_THRESHOLD" };
+  } catch (error) {
+    return {
+      valid: false,
+      reason: error instanceof Error ? `Invalid threshold signature evidence: ${error.message}` : "Invalid threshold signature evidence.",
+    };
+  }
 }

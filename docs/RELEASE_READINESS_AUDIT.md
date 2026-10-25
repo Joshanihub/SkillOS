@@ -2,8 +2,8 @@
 
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
-**Date:** 2026-10-24
-**Version:** 2.3
+**Date:** 2026-10-25
+**Version:** 2.4
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
@@ -11,7 +11,17 @@
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
 
-## Latest checkpoint — 2026-10-24 09:48 UTC
+## Latest checkpoint — 2026-10-25
+
+**Threshold signatures and distributed key generation, local implementation:** replaced the former hash-based threshold-signature simulation with the real Ed25519 FROST signing implementation from `@noble/curves` pinned at 2.4.0. The verifier reconstructs the aggregate from the signed payload, configured group, signer commitments, and individually verified shares; it rejects legacy evidence without a cryptographic transcript. FROST is classical Schnorr threshold cryptography, not post-quantum cryptography. An optional ML-DSA-65 attestation is a separate signature and is accepted only when it verifies under a separately supplied trusted notary key. Signing now checks that a supplied ML-DSA private/public key pair agrees. [RFC 9591](https://www.rfc-editor.org/rfc/rfc9591.html) defines FROST signing and leaves DKG out of scope; [noble-curves documentation](https://github.com/paulmillr/noble-curves) documents its separate DKG API.
+
+**DKG transcript verification, local implementation:** participant-local DKG uses separate participant sessions, signed round-one packages, transcript-bound signed round-two shares, and participant-local finalization. Transcript signing and verification run the DKG library's proof-of-knowledge validation against all round-one packages before accepting the aggregate commitments. A regression test gives a notary a correctly signed transcript containing a false DKG proof and confirms verification rejects it. The former single-process coordinator still fails closed to avoid collecting every participant's secret share in one application process.
+
+**Verification, executed 2026-10-25:** focused DKG and threshold tests passed **13/13**; `npm run test:truthfulness` passed **65**, failed **0**, with **1** environment-gated Redis skip; `npx tsc --noEmit` passed; ESLint passed for the four changed TypeScript files; `git diff --check` passed. `npm run build:local` compiled, type-checked, and generated **116/116** pages/routes using the loopback build wrapper; it did not migrate or seed a database. The library tests exercised a 2-of-3 DKG and threshold signature; a modified payload, a tuple-collision identifier case, and a notary-signed false DKG proof were rejected. No production service, hosted database, provider, or production key was used, and no deployment was performed in this checkpoint.
+
+**Production gate remains open:** the participant-local cryptographic core has no production trustee API/transport, authenticated encrypted delivery for private round-two shares, durable participant key vault, trusted participant roster/notary registry, or application route that uses these operations. The existing compatibility entry point returns `MPC_KEY_CEREMONY_UNAVAILABLE`. Therefore neither key ceremonies nor threshold signatures are proven operational in production. No FIPS 140 validation is claimed.
+
+## Previous checkpoint — 2026-10-24 09:48 UTC
 
 **Main branch and archived worktrees:** at the start of this checkpoint `main` was at `89be6d7`, two local commits ahead of `origin/main`. All five named `codex/*` branches have zero commits absent from `main`. Both managed worktrees were archived with recoverable snapshots, and only the main checkout remains in `git worktree list`. Their current implementation and test contents are already on `main`; remaining differences are stale or regressive. No valid worktree-only implementation was missing from `main`.
 
@@ -285,12 +295,19 @@ The current admin health path also reports `mcp-runtime-auth-unverified` as degr
 
 **Residual scope:** possession proof establishes control of the private key, not independent DID identity or hardware backing; identity remains admin-attested. WebAuthn/FIDO2, provider-backed HSM/KMS, and PQC/hybrid signature verification remain unsupported. The persisted generic quorum proposal API also has no execution consumer, so an approved generic proposal does not itself authorize an application action. Do not claim these capabilities are operational.
 
+### Threshold FROST and DKG
+
+**Implemented and verified locally, 2026-10-25:** the previous hash-based signature simulation is replaced by real Ed25519 FROST signing and a participant-local DKG core. Signature verification requires the cryptographic transcript, validates each share, reconstructs the aggregate, and requires an external trusted key for any optional ML-DSA-65 attestation. DKG transcript verification checks participant identity signatures, proof-of-knowledge validity, and the summed public commitments. A correctly notary-signed transcript with a deliberately false DKG proof is rejected.
+
+**Not production-integrated:** there is no production trustee API, authenticated encrypted transport for private round-two shares, durable participant key vault, trusted participant roster/notary registry, or application route invoking these operations. The compatibility `runKeyGenerationCeremony` entry point remains unavailable. FROST is classical threshold cryptography; the optional ML-DSA attestation is separate and does not make the FROST signature post-quantum. No FIPS 140 validation is claimed.
+
 - The 2026-10-23 audit noted that a large branch spanning the web platform, CLI, runtime, registry, and documentation had not received a file-by-file independent review. The legacy-link fix has since been reviewed, tested, pushed to `main`, and verified by live route behavior; the broader review remains incomplete.
 
 - Agent execution is a single non-streaming Anthropic call. Lifecycle status now stays `pausing` or `terminating` until the provider step ends; the request does not interrupt the active provider call. Resume starts from the original input and does not use a saved execution checkpoint. MCP descriptions and workforce history disclose the boundary. Hosted transition behavior and provider billing implications remain unverified.
 - `RedisDistributedAdapter` now implements cross-process transition subscription through best-effort Redis Pub/Sub, but missed events are not replayed after disconnect and this is not durable consensus. The process default remains unavailable; no runtime is silently switched to Redis. Production synchronization still requires an explicitly configured Redis adapter and an operational Redis service.
 - Admin identity resolution has a documented hard-coded bootstrap fallback when `ADMIN_CONFIG_VERSION` is unset. Production admin configuration was not inspected. Whether that fallback is active is unknown; any change would alter a security control and needs an explicit human checkpoint.
 - The full project audit is not complete. Several production-facing integrations and all page states have not been verified end to end.
+- The participant-local FROST/DKG cryptographic core is verified locally, but key ceremony transport, protected key persistence, trusted identity/notary provisioning, and production route integration are not implemented or verified. Do not treat trustee key ceremony or threshold signing as available to production callers.
 - Authenticated production MCP tool execution, production billing webhooks, runtime behavior of the current feature branch against the newly migrated database, and all UI states have not been verified end to end.
 - The current local `MCP_SERVER_URL` points to `/api/mcp` on a loopback host alias with the same protocol and port as the local application origin; the health probe explicitly supports this same-port alias. Production's Vercel value and admin-only health response remain unverified. Do not infer authenticated MCP readiness from public discovery.
 - After endpoint reachability, authenticated MCP execution is still explicitly unverified by the health route and currently contributes to admin degraded status. A separate authenticated canary needs owner-scoped credentials, tenant-isolation checks, and a safe no-op/read-only tool before that status can be upgraded honestly.
@@ -309,6 +326,7 @@ The current admin health path also reports `mcp-runtime-auth-unverified` as degr
 3. With a fresh authenticated owner session or newly rotated API identity, run production MCP `system_health` and a safe owner-scoped workflow activation; verify a wrong-owner/tenant request is denied. Do not use the key reported for revocation.
 4. Configure and verify a production CAS provider (write, read, digest match, and missing-object behavior) or make a documented product decision about CAS-dependent features; then verify the signed-in health banner.
 5. Complete test-mode Stripe checkout/portal/webhook round trips, agent pause/termination/checkpoint behavior, and the remaining page/API loading-empty-error-success audit. Record provider prerequisites and measured load/cost ceilings before claiming full readiness.
+6. Before enabling threshold signing, implement and review the trustee-facing DKG API and encrypted share delivery around `platform/src/lib/agent-passport/mpc-key-ceremony.ts`, add a protected durable key vault and trusted roster/notary registry, then prove a 2-of-3 ceremony across independent runtimes and reject replayed, altered, and wrong-recipient shares.
 
 ## Assumptions ledger
 
