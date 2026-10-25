@@ -2,6 +2,7 @@ import chalk from "chalk";
 import fs from "fs";
 import path from "path";
 import { parse as parseYaml } from "yaml";
+import { BODY_COMPONENT_KEYS, COMPONENT_LABELS, SDS_COMPONENT_HEADERS } from "./sds-spec-generated";
 
 export interface InspectOptions {
   json?: boolean;
@@ -9,21 +10,6 @@ export interface InspectOptions {
 }
 
 const DEFAULT_REGISTRY_URL = process.env.SKILLOS_REGISTRY_URL || "https://founderskillos.xyz";
-
-const SDS_COMPONENT_HEADERS = [
-  { key: "identity", label: "Professional Identity", pattern: /^##\s+Component\s+2|^##\s+.*Identity/im },
-  { key: "knowledge_taxonomy", label: "Knowledge Taxonomy", pattern: /^##\s+Component\s+3|^##\s+.*Knowledge\s+Taxonomy/im },
-  { key: "capability_boundaries", label: "Capability Boundaries", pattern: /^##\s+Component\s+4|^##\s+.*Capability\s+Bound/im },
-  { key: "decision_engine", label: "Decision Engine", pattern: /^##\s+Component\s+5|^##\s+.*Decision\s+Engine/im },
-  { key: "constraint_matrix", label: "Constraint Matrix", pattern: /^##\s+Component\s+6|^##\s+.*Constraint\s+Matrix/im },
-  { key: "failure_mode_library", label: "Failure Mode Library", pattern: /^##\s+Component\s+7|^##\s+.*Failure\s+Mode/im },
-  { key: "quality_gates", label: "Quality Gates", pattern: /^##\s+Component\s+8|^##\s+.*Quality\s+Gate/im },
-  { key: "output_templates", label: "Output Templates", pattern: /^##\s+Component\s+9|^##\s+.*Output\s+Template/im },
-  { key: "ethical_constraints", label: "Ethical Constraints", pattern: /^##\s+Component\s+10|^##\s+.*Ethical\s+Constraint/im },
-  { key: "safety_layer", label: "Safety Layer", pattern: /^##\s+Component\s+11|^##\s+.*Safety\s+Layer/im },
-  { key: "collaboration_contract", label: "Collaboration Contract", pattern: /^##\s+Component\s+12|^##\s+.*Collaboration\s+Contract/im },
-  { key: "validation_record", label: "Validation Record", pattern: /^##\s+Component\s+13|^##\s+.*Validation\s+Record/im },
-];
 
 const TIER_NAMES: Record<number, string> = {
   0: "Foundation",
@@ -206,9 +192,9 @@ export async function inspectSkillCommand(slug: string, opts: InspectOptions): P
 
   // Analyze SDS components
   const detectedComponents: string[] = ["Component 1 — Metadata & Frontmatter"];
-  for (const c of SDS_COMPONENT_HEADERS) {
-    if (c.pattern.test(rawContent || "")) {
-      detectedComponents.push(c.label);
+  for (const componentKey of BODY_COMPONENT_KEYS) {
+    if (SDS_COMPONENT_HEADERS[componentKey].test(rawContent || "")) {
+      detectedComponents.push(COMPONENT_LABELS[componentKey].replace(/^Component \d+\s+[—-]\s*/, ""));
     }
   }
 

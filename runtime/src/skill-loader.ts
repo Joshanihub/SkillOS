@@ -201,6 +201,13 @@ export async function loadRegistry(registryRoot: string): Promise<SkillRegistry>
     throw new Error("Skill registry integrity manifest has an unsupported schema; refusing to load bundled skills.");
   }
   const integrityEntries = manifest.files as Record<string, string>;
+  const expectedSourcePaths = Object.keys(integrityEntries);
+  const supportedSourcePath = /^(?:tier-[0-4]|archive\/tier-[0-4])\/.+\.md$/;
+  const unsupportedSourcePaths = expectedSourcePaths.filter((relativePath) => !supportedSourcePath.test(relativePath));
+  if (unsupportedSourcePaths.length > 0) {
+    throw new Error("Skill registry integrity manifest contains unsupported source paths; refusing to load bundled skills.");
+  }
+  const loadedSourcePaths = new Set<string>();
 
   // Load active skills
   for (const tier of ACTIVE_TIERS) {
@@ -219,6 +226,7 @@ export async function loadRegistry(registryRoot: string): Promise<SkillRegistry>
       if (!verifySkillSourceIntegrity(relativePath, source, integrityEntries)) {
         throw new Error("Skill registry source integrity check failed for " + relativePath + "; refusing to load this skill.");
       }
+      loadedSourcePaths.add(relativePath);
       const skill = await parseSkillFile(filePath, false);
       if (skill) registry.set(skill.metadata.skill_name, skill);
     }
@@ -228,19 +236,33 @@ export async function loadRegistry(registryRoot: string): Promise<SkillRegistry>
   const archiveBase = path.join(registryRoot, "archive");
   for (const tier of ACTIVE_TIERS) {
     const tierPath = path.join(archiveBase, tier);
+    let files: string[];
     try {
-      const files = await fs.readdir(tierPath);
-      for (const file of files) {
-        if (!file.endsWith(".md") || file === "README.md") continue;
-        const skill = await parseSkillFile(path.join(tierPath, file), true);
-        if (skill) {
-          const archiveKey = `${skill.metadata.skill_name}@${skill.metadata.version}`;
-          registry.set(archiveKey, skill);
-        }
-      }
-    } catch {
-      // Archive tier may be empty — skip silently
+      files = await fs.readdir(tierPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
     }
+    for (const file of files) {
+      if (!file.endsWith(".md") || file === "README.md") continue;
+      const filePath = path.join(tierPath, file);
+      const relativePath = path.relative(registryRoot, filePath).split(path.sep).join("/");
+      const source = await fs.readFile(filePath, "utf8");
+      if (!verifySkillSourceIntegrity(relativePath, source, integrityEntries)) {
+        throw new Error("Skill registry archive integrity check failed for " + relativePath + "; refusing to load this archived skill.");
+      }
+      loadedSourcePaths.add(relativePath);
+      const skill = await parseSkillFile(filePath, true);
+      if (skill) {
+        const archiveKey = `${skill.metadata.skill_name}@${skill.metadata.version}`;
+        registry.set(archiveKey, skill);
+      }
+    }
+  }
+
+  const missingSourcePaths = expectedSourcePaths.filter((relativePath) => !loadedSourcePaths.has(relativePath));
+  if (missingSourcePaths.length > 0) {
+    throw new Error("Skill registry integrity manifest lists missing source files; refusing to load bundled skills.");
   }
 
   process.stderr.write(`[SkillOS Labs Inc] Registry loaded: ${[...registry.keys()].filter(k => !k.includes("@")).length} active skills\n`);

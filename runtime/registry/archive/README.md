@@ -11,16 +11,13 @@ The archive provides:
 - **Rollback capability** — teams can pin to a specific version
 - **Historical research** — see how a domain's best practices evolved over time
 
-## Directory Structure
+## Directory Structure (current example)
 
 ```
 registry/archive/
 ├── tier-0/
-│   └── software-architect-v1.0.0.md    ← original, superseded by v1.0.3
-├── tier-1/
-│   └── frontend-specialist-v1.0.0.md   ← superseded by v1.0.1
-└── tier-2/
-    └── react-expert-v1.0.0.md          ← superseded by v1.0.1
+│   ├── software-architect-v1.0.3.md          ← superseded by active v1.0.4
+│   └── software-architect-v1.0.3.manifest.yaml
 ```
 
 ## Archive Policy

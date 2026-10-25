@@ -281,7 +281,7 @@ function formatSkillSummary(skill: ParsedSkill): string {
 
 server.tool(
   "list_skills",
-  "List locally available SkillOS Labs Inc skills. Filter by tier (0-4) or domain keyword. Shows required SDS section-heading presence, not content quality or independent review.",
+  "List locally available SkillOS Labs Inc skills. Filter by tier (0-4) or domain keyword. Returns readable text and structuredContent.skills/total for machine-readable clients. Shows required SDS section-heading presence, not content quality or independent review.",
   {
     tier: z.number().int().min(0).max(4).optional().describe(
       "Filter by tier (0=Foundational, 1=Domain, 2=Technology, 3=Pattern, 4=Orchestration). Omit for all tiers."
@@ -296,10 +296,9 @@ server.tool(
   { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: "List Skills" },
   async ({ tier, domain, include_archived }) => {
     const activeSkills = [...registry.entries()]
-      .filter(([key, skill]) => {
+      .filter(([, skill]) => {
         // Filter out archived unless explicitly requested
         if (!include_archived && skill.is_archived) return false;
-        if (key.includes("@")) return include_archived; // archive key format
         if (tier !== undefined && skill.metadata.tier !== tier) return false;
         if (domain && !skill.metadata.domain.toLowerCase().includes(domain.toLowerCase())) return false;
         return true;
@@ -308,6 +307,11 @@ server.tool(
 
     if (activeSkills.length === 0) {
       return {
+        structuredContent: {
+          total: 0,
+          skills: [],
+          filters: { tier: tier ?? null, domain: domain ?? null, include_archived },
+        },
         content: [{
           type: "text",
           text: "No skills found matching your filters. Try `list_skills` with no filters to see all available skills.",
@@ -346,7 +350,27 @@ server.tool(
     output.push(`To activate a skill: use \`activate_skill\` with the skill_name shown above.`);
     output.push(`To see detailed info: use \`get_skill_info\` with the skill_name.`);
 
-    return { content: [{ type: "text", text: output.join("\n") }] };
+    const structuredSkills = activeSkills.map((skill) => ({
+      skill_name: skill.metadata.skill_name,
+      display_name: skill.metadata.display_name,
+      version: skill.metadata.version,
+      status: skill.metadata.status,
+      tier: skill.metadata.tier,
+      domain: skill.metadata.domain,
+      subdomain: skill.metadata.subdomain,
+      access_level: skill.metadata.access_level,
+      is_archived: skill.is_archived,
+      components: skill.components,
+    }));
+
+    return {
+      content: [{ type: "text", text: output.join("\n") }],
+      structuredContent: {
+        total: structuredSkills.length,
+        skills: structuredSkills,
+        filters: { tier: tier ?? null, domain: domain ?? null, include_archived },
+      },
+    };
   }
 );
 

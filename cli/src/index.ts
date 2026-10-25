@@ -143,9 +143,26 @@ program
   .command("serve")
   .description("Start the SkillOS Labs Inc MCP Server runtime locally (defaults to stdio)")
   .option("-p, --port <number>", "Start HTTP/SSE transport on the specified port")
-  .option("--stdio", "Start stdio transport (default — used by Claude Desktop & Cursor)", true)
+  .option("--stdio", "Force stdio transport; cannot be combined with --port")
   .action((opts) => {
     console.error(chalk.blue("[SkillOS Labs Inc CLI] Starting MCP Server..."));
+
+    if (opts.stdio && opts.port) {
+      console.error(chalk.red("[SkillOS Labs Inc CLI] Choose one transport: omit --port for stdio, or use --port <number> for HTTP/SSE."));
+      process.exitCode = 1;
+      return;
+    }
+
+    let port: number | undefined;
+    if (opts.port !== undefined) {
+      port = Number(opts.port);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        console.error(chalk.red("[SkillOS Labs Inc CLI] --port must be an integer between 1 and 65535."));
+        process.exitCode = 1;
+        return;
+      }
+    }
+    const useStdio = opts.stdio === true || port === undefined;
 
     // Check runtime paths
     const runtimeDist = path.resolve(__dirname, "../../runtime/dist/index.js");
@@ -154,7 +171,7 @@ program
     let cmd = "node";
     let args: string[] = [];
 
-    if (opts.port) {
+    if (!useStdio) {
       const httpDist = path.resolve(__dirname, "../../runtime/dist/http-server.js");
       const httpTs = path.resolve(__dirname, "../../runtime/src/http-server.ts");
 
@@ -197,7 +214,7 @@ program
 
     const child = spawn(cmd, args, {
       stdio: "inherit",
-      env: { ...process.env, FORCE_COLOR: "1", ...(opts.port ? { PORT: String(opts.port) } : {}) },
+      env: { ...process.env, FORCE_COLOR: "1", ...(port === undefined ? {} : { PORT: String(port) }) },
     });
 
     child.on("error", (err) => {

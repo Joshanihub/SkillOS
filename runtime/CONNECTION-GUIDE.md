@@ -24,6 +24,11 @@ The local SkillOS Labs Inc MCP Runtime exposes these eight tools:
 
 ---
 
+`list_skills` returns a human-readable text list and a machine-readable
+`structuredContent` object with `total`, `skills`, and applied `filters`.
+Use `structuredContent.skills` when a client needs to count or filter records;
+the text content remains available for clients that render MCP text blocks.
+
 ## Prerequisites
 
 ```bash

@@ -33,7 +33,9 @@ if (shouldSync === shouldCheck) {
   console.error("Usage: node platform/scripts/registry-integrity.mjs --check|--sync");
   process.exitCode = 2;
 } else {
-  const skillFiles = (await listMarkdownFiles(registryDirectory)).filter((file) => /^tier-[0-4]\//.test(file));
+  const skillFiles = (await listMarkdownFiles(registryDirectory)).filter((file) =>
+    /^tier-[0-4]\//.test(file) || /^archive\/tier-[0-4]\//.test(file)
+  );
   const currentFiles = {};
   for (const relativePath of skillFiles) {
     currentFiles[relativePath] = digest(await readFile(path.join(registryDirectory, relativePath), "utf8"));

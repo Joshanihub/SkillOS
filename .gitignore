@@ -206,11 +206,9 @@ validation/
 **/task-*.md
 **/workflow-*.md
 
-### Registry & Runtime Archive Tiers (generated cold-ledger outputs) ###
-# Archive tier directories are machine-generated — never commit directly
-registry/archive/
-runtime/registry/archive/
-**/registry/archive/
+### Versioned Skill Registry Archives ###
+# Archived skill versions are required by the runtime archive:true contract.
+# Keep canonical source and the generated runtime mirror versioned together.
 
 ### CLI Build Outputs ###
 cli/dist/

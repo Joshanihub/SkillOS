@@ -51,6 +51,21 @@ test("accepts a complete Markdown artifact using canonical generated component h
   assert.ok(result.gates.every((gate) => gate.passed));
 });
 
+test("validates the checked-in Software Architect artifact without false duplicate or failure-count findings", () => {
+  const artifactPath = path.resolve(__dirname, "../../../registry/tier-0/software-architect-v1.0.4.md");
+  const result = validateSdsFile(artifactPath, {});
+
+  assert.equal(result.duplicateComponents.includes(COMPONENT_LABELS.failure_mode_library), false);
+  assert.equal(
+    result.warnings.some((warning) => warning.includes("15 documented failure modes")),
+    false,
+  );
+  assert.equal(
+    result.gates.find((gate) => gate.gate === COMPONENT_LABELS.failure_mode_library)?.passed,
+    true,
+  );
+});
+
 test("accepts a complete YAML document and reads components from its components mapping", () => {
   const result = validateSdsContent(yamlSkill(), "skill.sds.yml");
   assert.equal(result.valid, true);

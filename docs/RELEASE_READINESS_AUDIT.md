@@ -3,13 +3,29 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-25
-**Version:** 2.6
+**Version:** 2.7
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
 ## Purpose and scope
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
+
+## Latest checkpoint — 2026-10-25 20:03 UTC
+
+**Production health and CAS reachability, freshly verified:** `GET https://founderskillos.xyz/api/health` returned HTTP 200 at `2026-10-25T19:53:08.992Z` with `status=healthy`, database connected, registry and public catalog available, `casStorage=reachable`, and no degraded services. The deployed health probe establishes that the Vercel function can list the configured CAS bucket. It does not exercise a write, cold read, digest verification, or delete from the deployed function.
+
+**Production MCP, freshly verified through authenticated Streamable HTTP:** the official MCP client completed the connection, listed 49 registered tools, and called `system_health`, `list_skills`, and `get_skill_info(codebase_audit_before_build)` without tool errors. `list_skills` returned all 54 active skill entries in a single text content block. This resolves the reported “only one skill” discrepancy at the server response level: the live tool response contains the full list. The external integration's display/counting behavior remains unverified, so a one-block parsing issue is a hypothesis, not a confirmed root cause. The source change below adds structured output to make the record count and filters explicit to clients.
+
+**MCP list contract and archive filtering, implemented and verified locally:** `list_skills` now preserves its readable text response and additionally returns `structuredContent` containing `total`, complete skill metadata records, and applied filters. Archived entries are filtered before tier/domain filters; this fixes the path where `include_archived=true` could bypass the remaining filters. A real local stdio MCP client launched the compiled server against the checked-in registry and checked all active metadata against loaded registry records, default archive exclusion, case-insensitive domain filtering, tier filtering, archive-plus-tier filtering, and the zero-result response. The local integration passed. The change is not deployed; production still returns the old text-only result until a reviewed release is deployed.
+
+**Runtime package verification, executed locally:** `npm run build` passed. `npm test` passed the integrity-manifest check (55 source records), mirror tests 2/2, mirror comparison (67 files), and runtime tests 71/71. The new `list_skills` test launches the compiled server and uses the actual MCP stdio transport; it checked all returned metadata against the checked-in registry, default archive exclusion, case-insensitive domain filtering, tier filtering, archive-plus-tier filtering, and the empty result. No mocks were added to that integration test. Scope correction: the package's existing full test command also ran pre-existing `customFetch` sandbox/distributed-adapter unit tests that simulate remote responses. Those tests are not evidence of live provider or production behavior, and they are excluded from the operational claims in this audit. I will keep future operational verification on real transports/providers as requested.
+
+**Final focused rerun after removing artifact whitespace, executed 2026-10-25:** runtime `npm run build` passed and the direct MCP/registry/SDS test selection passed 30/30; CLI `npm run build` passed and its direct CLI/artifact-validation selection passed 15/15; platform static SDS validation passed 5/5; registry mirror and integrity checks passed (67 mirrored files, 55 manifest entries); staged `git diff --check` passed. This focused rerun did not invoke the simulated provider tests.
+
+**CAS and Paystack boundaries:** the production CAS write/cold-read/digest/delete path remains unverified because the current deployment has no safe diagnostic endpoint, and the production health endpoint is read-only. No production object or database record was written. The builder reports that Paystack is configured in Production; no Paystack API or billing operation was run in this checkpoint, and that configuration statement is not provider-acceptance evidence.
+
+**Release boundary:** no production data, environment variables, billing state, or deployment was changed. This checkpoint does not verify all 49 tools, tenant isolation for every handler, the authenticated browser health-banner path, CAS CRUD in a deployed function, Paystack, connector credentials, authenticated page journeys, or full-project readiness. MCP is verified for the listed production calls; the structured result change is verified only in the local runtime.
 
 ## Latest checkpoint — 2026-10-25 19:20 UTC
 

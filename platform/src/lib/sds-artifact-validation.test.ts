@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
 import { validateSdsArtifact } from "./sds-artifact-validation";
 
@@ -74,5 +76,16 @@ describe("SDS artifact static validation", () => {
     const oversized = validateSdsArtifact("x".repeat(100_001));
     assert.equal(oversized.valid, false);
     assert.ok(oversized.issues[0].includes("100,000 characters"));
+  });
+
+  it("accepts the current checked-in Software Architect artifact after explicit safety controls are added", () => {
+    const artifactPath = path.resolve(process.cwd(), "../registry/tier-0/software-architect-v1.0.4.md");
+    const artifact = fs.readFileSync(artifactPath, "utf8");
+    const validation = validateSdsArtifact(artifact);
+
+    assert.equal(validation.valid, true, validation.issues.join("\n"));
+    assert.equal(validation.structuralValid, true);
+    assert.equal(validation.present.length, 13);
+    assert.deepEqual(validation.issues, []);
   });
 });

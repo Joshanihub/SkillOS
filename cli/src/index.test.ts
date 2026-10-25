@@ -55,3 +55,19 @@ test("unknown commands preserve a non-zero exit and actionable guidance", () => 
   assert.match(output, /Unknown command/);
   assert.match(output, /skillos --help/);
 });
+
+test("serve rejects contradictory transports before starting a child runtime", () => {
+  const invocation = runCli("serve", "--stdio", "--port", "39013");
+
+  assert.equal(invocation.status, 1, invocationDetails(invocation));
+  assert.match(invocation.stderr, /Choose one transport/);
+});
+
+test("serve rejects malformed and out-of-range ports before starting a child runtime", () => {
+  for (const port of ["0", "65536", "1.5", "invalid"]) {
+    const invocation = runCli("serve", "--port", port);
+
+    assert.equal(invocation.status, 1, "invalid port " + port + ": " + invocationDetails(invocation));
+    assert.match(invocation.stderr, /--port must be an integer between 1 and 65535/);
+  }
+});

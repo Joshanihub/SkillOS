@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "generated_at": "2026-10-22T14:52:15.435Z",
+    "generated_at": "2026-10-25T19:44:35.599Z",
     "generator": "scripts/generate-sds-golden.mjs",
     "sds_version": "1.0",
     "registry_root": "registry/",
@@ -340,9 +340,9 @@
     {
       "skill_name": "software_architect",
       "display_name": "Software Architect",
-      "file": "tier-0/software-architect-v1.0.3.md",
+      "file": "tier-0/software-architect-v1.0.4.md",
       "tier": "tier-0",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "status": "stable",
       "validation": {
         "valid": true,

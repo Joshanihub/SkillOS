@@ -143,7 +143,7 @@
         "primary": "number_anchor",
         "regexes": [
           "^##\\s+Component\\s+7",
-          "^##\\s+.*Failure\\s+Mode"
+          "^##\\s+Failure\\s+Modes?(?:\\s+Library)?\\s*$"
         ]
       },
       "aliases": [
@@ -158,7 +158,7 @@
           "description": "Component 7 should contain at least 15 documented failure modes.",
           "type": "min_items",
           "count": 15,
-          "pattern": "^\\s*(?:[-*]|\\d+\\.)\\s+\\*\\*(?:FM-\\d+|Failure\\s+\\d+)\\b",
+          "pattern": "^\\s*(?:(?:[-*]|\\d+\\.)\\s+)?(?:\\*\\*)?(?:FM-\\d+|FAILURE\\s+MODE\\s+\\d+|Failure\\s+\\d+)\\b",
           "enforced_at": null
         }
       ]

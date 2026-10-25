@@ -9,7 +9,7 @@ import {
 export const metadata: Metadata = {
   title: "CLI Reference — SkillOS Labs Inc",
   description:
-    "Complete reference for the skillos-cli package: every command, flag, exit code, and example.",
+    "Complete reference for skillos-cli commands, aliases, flags, exit behavior, and examples.",
 };
 
 /* ── Data ─────────────────────────────────────────────────────────────────── */
@@ -32,13 +32,20 @@ const COMMANDS = [
   },
   {
     cmd: "skillos install",
-    usage: "skillos install [--client <name>] [--all] [--dry-run] [--force]",
+    aliases: ["skillos connect"],
+    usage: "skillos install [--client <name>] [--claude] [--cursor] [--vscode] [--windsurf] [--all] [--with-connectors] [--remote <url>] [--dry-run] [--force]",
     desc: "Auto-detects supported AI clients (Claude Desktop, Antigravity/Gemini CLI, Cursor, Windsurf, Zed, Continue, Cline, Warp, Amp, Goose) on the current machine and writes the MCP server config to each client's config file. Existing files receive timestamped backups; malformed or incompatible JSON is left unchanged.",
     flags: [
-      { flag: "--client <name>", desc: "Target a specific client: claude | antigravity | cursor | cursor-global | vscode | windsurf | zed | continue | cline | warp | amp | goose" },
-      { flag: "--all", desc: "Install to all supported and detected clients simultaneously" },
+      { flag: "-c, --client <name>", desc: "Target a specific client: claude | antigravity | cursor | cursor-global | vscode | windsurf | zed | continue | cline | warp | amp | goose" },
+      { flag: "--claude", desc: "Configure Claude Desktop" },
+      { flag: "--cursor", desc: "Configure Cursor IDE" },
+      { flag: "--vscode", desc: "Configure VS Code, Cline, or Roo" },
+      { flag: "--windsurf", desc: "Configure Windsurf" },
+      { flag: "-a, --all", desc: "Install to all supported and detected clients simultaneously" },
+      { flag: "--with-connectors", desc: "Also configure standard tool connectors (GitHub, Postgres, Filesystem, Memory)" },
+      { flag: "-r, --remote <url>", desc: "Use the specified remote MCP HTTP/SSE endpoint" },
       { flag: "--dry-run", desc: "Preview target paths and entries without creating files, directories, or backups" },
-      { flag: "--force", desc: "Replace an existing SkillOS or connector entry; otherwise it is preserved" },
+      { flag: "-f, --force", desc: "Overwrite existing SkillOS configuration without prompting" },
     ],
     example: `$ skillos install --dry-run
   # Lists only client config paths detected on this machine.
@@ -46,12 +53,13 @@ const COMMANDS = [
   },
   {
     cmd: "skillos list",
-    usage: "skillos list [--tier <0-4>] [--vertical <name>] [--json]",
+    usage: "skillos list [--tier <0-4>] [--vertical <name>] [--json] [--remote <url>]",
     desc: "Fetches the live registry from founderskillos.xyz/api/skills and prints all available skills.",
     flags: [
-      { flag: "--tier <n>", desc: "Filter by SDS tier (0–4)" },
-      { flag: "--vertical <name>", desc: "Filter by vertical (e.g. healthcare, fintech, legal)" },
+      { flag: "-t, --tier <n>", desc: "Filter by SDS tier (0–4)" },
+      { flag: "-v, --vertical <name>", desc: "Filter by vertical (e.g. software, healthcare, fintech)" },
       { flag: "--json", desc: "Output as newline-delimited JSON for scripting" },
+      { flag: "-r, --remote <url>", desc: "Override the registry API endpoint" },
     ],
     example: `$ skillos list --tier 2
   # Prints the Tier 2 skills currently returned by the live registry.
@@ -59,9 +67,12 @@ const COMMANDS = [
   },
   {
     cmd: "skillos inspect",
-    usage: "skillos inspect <slug>",
+    usage: "skillos inspect <slug> [--json] [--remote <url>]",
     desc: "Fetches the full SDS manifest for a skill by slug. Displays tier, vertical, tools, prompt template, and all 13 SDS component statuses.",
-    flags: [],
+    flags: [
+      { flag: "--json", desc: "Output the manifest as JSON" },
+      { flag: "-r, --remote <url>", desc: "Override the registry API endpoint" },
+    ],
     example: `$ skillos inspect <skill-slug>
   # Prints the manifest and component status returned by the registry.
   # Use a slug shown by skillos list; unavailable slugs return an error.`,
@@ -71,7 +82,7 @@ const COMMANDS = [
     usage: "skillos validate <path>",
     desc: "Checks YAML or Markdown syntax, required metadata, each of the 13 canonical SDS components, declared-tool tier rules, and configured risk signatures. This static validation does not run model-behavior tests, prove safety, or approve publication.",
     flags: [
-      { flag: "--strict", desc: "Fail on warnings in addition to errors" },
+      { flag: "-s, --strict", desc: "Fail on warnings in addition to errors" },
       { flag: "--json", desc: "Output results as JSON" },
     ],
     example: `$ skillos validate my-skill.sds.yml
@@ -104,17 +115,18 @@ const COMMANDS = [
   },
   {
     cmd: "skillos serve",
-    usage: "skillos serve [--port <n>] [--stdio]",
+    usage: "skillos serve [--stdio | --port <1-65535>]",
     desc: "Starts the local MCP runtime using stdio by default. HTTP mode with --port requires the runtime source or built HTTP server from a SkillOS repository checkout; the published CLI package does not include that server.",
     flags: [
-      { flag: "--stdio", desc: "Use stdio transport (the default)" },
-      { flag: "--port <n>", desc: "Run the checkout's HTTP/SSE runtime on this port; unavailable in the published CLI package" },
+      { flag: "--stdio", desc: "Explicitly select stdio. This is also the default when --port is omitted; it cannot be combined with --port." },
+      { flag: "-p, --port <number>", desc: "Run the checkout's HTTP/SSE runtime on this port (1–65535); unavailable in the published CLI package." },
     ],
     example: `$ skillos serve
   # Starts the local stdio runtime. Tool availability depends on its configuration.`,
   },
   {
     cmd: "skillos doctor",
+    aliases: ["skillos test"],
     usage: "skillos doctor",
     desc: "Lists detected supported AI-client installations and checks the local stdio MCP handshake. It does not inspect the remote platform or report tool response times.",
     flags: [],
@@ -140,10 +152,17 @@ $ skillos connectors connect <slug>
   # Prints a dashboard URL. Complete credential setup in the signed-in web app.`,
   },
   {
+    cmd: "skillos --help",
+    usage: "skillos --help | skillos <command> --help",
+    desc: "Prints the global command list or command-specific options. `skillos help [command]` also prints examples.",
+    flags: [{ flag: "-h, --help", desc: "Display the command list or command-specific options" }],
+    example: "$ skillos --help\n  # Lists commands and global options. Run `skillos serve --help` for transport-specific options.",
+  },
+  {
     cmd: "skillos --version",
     usage: "skillos --version",
     desc: "Prints the installed CLI version.",
-    flags: [],
+    flags: [{ flag: "-V, --version", desc: "Print the installed CLI version" }],
     example: `$ skillos --version
   # Prints the version bundled in the installed CLI package.`,
   },
@@ -223,6 +242,9 @@ export default function CliReferencePage() {
               npx -y skillos-cli
             </code>.
           </p>
+          <p style={{ ...S.lead, fontSize: "var(--text-sm)", marginTop: "var(--space-3)" }}>
+            The default <code>skillos serve</code> mode is stdio. Supplying <code>--port</code> selects the checkout-only HTTP/SSE server; combining it with <code>--stdio</code> is an error. Supply API keys through <code>SKILLOS_API_KEY</code> instead of saving them in shell history.
+          </p>
           <div style={{ display: "flex", gap: "var(--space-3)" }}>
             <Link href="/docs/getting-started" style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)", padding: "var(--space-2) var(--space-4)", background: "var(--accent)", color: "#fff", fontWeight: 650, fontSize: "var(--text-sm)", borderRadius: "var(--radius-md)", textDecoration: "none" }}>
               Interactive tutorial <ArrowRight size={13} weight="bold" />
@@ -300,6 +322,12 @@ export default function CliReferencePage() {
                   {c.usage}
                 </div>
 
+                {"aliases" in c && c.aliases && c.aliases.length > 0 && (
+                  <p style={{ fontSize: "var(--text-sm)", color: "var(--text-tertiary)", marginBottom: "var(--space-3)" }}>
+                    Aliases: {c.aliases.join(", ")}
+                  </p>
+                )}
+
                 {/* Desc */}
                 <p style={{ fontSize: "var(--text-base)", color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: "var(--space-5)" }}>
                   {c.desc}
@@ -357,6 +385,26 @@ export default function CliReferencePage() {
               </div>
             ))}
           </div>
+
+          <section aria-labelledby="cli-exit-behavior" style={{ marginTop: "var(--space-16)" }}>
+            <h2 id="cli-exit-behavior" style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-2xl)", marginBottom: "var(--space-4)" }}>Exit behavior</h2>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-sm)" }}>
+              <tbody>
+                <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                  <th scope="row" style={{ textAlign: "left", padding: "var(--space-2) var(--space-4) var(--space-2) 0" }}><code>0</code></th>
+                  <td style={{ padding: "var(--space-2) 0", color: "var(--text-secondary)" }}>Command completed successfully, or help/version was displayed.</td>
+                </tr>
+                <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                  <th scope="row" style={{ textAlign: "left", padding: "var(--space-2) var(--space-4) var(--space-2) 0" }}><code>1</code></th>
+                  <td style={{ padding: "var(--space-2) 0", color: "var(--text-secondary)" }}>A command, validation, provider, transport, or startup operation failed.</td>
+                </tr>
+                <tr>
+                  <th scope="row" style={{ textAlign: "left", padding: "var(--space-2) var(--space-4) var(--space-2) 0" }}>serve child status</th>
+                  <td style={{ padding: "var(--space-2) 0", color: "var(--text-secondary)" }}>After startup, <code>skillos serve</code> propagates the runtime&apos;s exit code; a signal or missing code becomes <code>1</code>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
 
           {/* Nav */}
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "var(--space-16)", paddingTop: "var(--space-6)", borderTop: "1px solid var(--border-subtle)" }}>
