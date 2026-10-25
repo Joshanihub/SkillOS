@@ -1,219 +1,162 @@
 /**
- * Agent Continuous Behavioral Drift & Anomaly Sentry — Phase 4
+ * Read-only anomaly assessment over persisted AgentExecution records.
  *
- * Real-time sliding-window telemetry engine evaluating agent tool call distributions
- * against historical baselines. Detects prompt-injection, goal-hijacking, and compromised
- * agent behavior before consequential damage occurs.
- *
- * Signals monitored:
- *   1. Tool call frequency & burst rate (actions per minute)
- *   2. Capability diversity skew (sudden calls to novel capabilities)
- *   3. Resource namespace drift (accessing resources outside established tenant scope)
- *   4. Failure/error rate spike (consecutive non-ALLOW or rejected attempts)
+ * This module only evaluates execution volume and success/failure outcomes. It
+ * does not inspect prompts, tool capabilities, or resource namespaces, and it
+ * does not apply containment actions.
  */
 
-import { putCasBlob } from "./cas-storage";
+export const ANOMALY_BASELINE_WINDOW_DAYS = 30;
+export const ANOMALY_RECENT_OUTCOME_WINDOW_HOURS = 24;
+export const ANOMALY_BURST_WINDOW_MINUTES = 5;
+export const ANOMALY_MIN_BASELINE_OUTCOMES = 10;
+export const ANOMALY_MIN_RECENT_FAILURE_OUTCOMES = 5;
+export const ANOMALY_MIN_BURST_EXECUTIONS = 5;
+export const ANOMALY_MIN_FAILURE_RATE = 0.8;
+export const ANOMALY_MIN_FAILURE_RATE_INCREASE = 0.4;
+export const ANOMALY_BURST_BASELINE_MULTIPLIER = 10;
 
-export interface AgentActivitySample {
-  agentId: string;
-  capability: string;
-  resource: string;
-  timestamp: number; // Unix ms
-  status: "SUCCESS" | "FAILED" | "BLOCKED";
+export interface AgentExecutionAnomalyCounts {
+  baselineExecutionStartCount: number;
+  baselineSuccessCount: number;
+  baselineFailureCount: number;
+  recentSuccessCount: number;
+  recentFailureCount: number;
+  burstExecutionCount: number;
 }
 
-export interface BaselineProfile {
-  agentId: string;
-  allowedCapabilities: Set<string>;
-  meanCallsPerMinute: number;
-  sigmaCallsPerMinute: number;
-  trustedResourcePrefixes: string[];
-}
+export type AgentExecutionAnomalyRecommendation =
+  | "MANUAL_REVIEW"
+  | "NO_SIGNAL_IN_CHECKED_METRICS"
+  | "INSUFFICIENT_DATA";
 
-export interface AnomalyAssessment {
+export interface AgentExecutionAnomalyAssessment {
   agentId: string;
-  isAnomalous: boolean;
-  anomalyScore: number; // 0.0 (normal) to 1.0 (critical threat)
+  evidenceStatus: "SUFFICIENT" | "INSUFFICIENT";
+  isAnomalous: boolean | null;
   flags: string[];
-  recommendedAction: "ALLOW" | "REQUIRE_APPROVAL" | "SUSPEND";
+  recommendedAction: AgentExecutionAnomalyRecommendation;
+  metrics: {
+    baseline: {
+      windowDays: number;
+      executionStartCount: number;
+      successCount: number;
+      failureCount: number;
+      failureRate: number | null;
+    };
+    recentOutcomes: {
+      windowHours: number;
+      successCount: number;
+      failureCount: number;
+      failureRate: number | null;
+    };
+    burst: {
+      windowMinutes: number;
+      executionCount: number;
+    };
+  };
+  evaluatedAt: string;
+  assessmentScope: string;
+  containmentApplied: false;
 }
 
-// In-memory sliding window store (agentId -> samples)
-const windowStore = new Map<string, AgentActivitySample[]>();
-const WINDOW_DURATION_MS = 5 * 60 * 1000; // 5-minute rolling window
+const ASSESSMENT_SCOPE =
+  "Persisted execution volume and success/failure outcomes only. Prompts, tool capabilities, resource namespaces, and containment actions are not evaluated.";
 
-/**
- * Records an activity sample for an agent.
- */
-export function recordAgentActivity(sample: AgentActivitySample): void {
-  const existing = windowStore.get(sample.agentId) || [];
-  const cutoff = sample.timestamp - WINDOW_DURATION_MS;
-  const filtered = existing.filter((s) => s.timestamp >= cutoff);
-  filtered.push(sample);
-  windowStore.set(sample.agentId, filtered);
+function validateCounts(counts: AgentExecutionAnomalyCounts): void {
+  for (const [name, value] of Object.entries(counts)) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new RangeError(`${name} must be a non-negative safe integer.`);
+    }
+  }
 }
 
-/**
- * Evaluates current activity against baseline profile.
- */
-export function evaluateAgentBehavior(
+function failureRate(successCount: number, failureCount: number): number | null {
+  const total = successCount + failureCount;
+  return total === 0 ? null : failureCount / total;
+}
+
+/** Evaluate database-derived counts without treating missing evidence as safe. */
+export function evaluateAgentExecutionAnomalies(
   agentId: string,
-  baseline: BaselineProfile,
-  currentTime: number = Date.now()
-): AnomalyAssessment {
-  const samples = (windowStore.get(agentId) || []).filter(
-    (s) => s.timestamp >= currentTime - WINDOW_DURATION_MS
-  );
+  counts: AgentExecutionAnomalyCounts,
+  evaluatedAt: Date = new Date(),
+): AgentExecutionAnomalyAssessment {
+  validateCounts(counts);
+  if (!agentId.trim()) throw new TypeError("agentId must be non-empty.");
+  if (!Number.isFinite(evaluatedAt.getTime())) throw new TypeError("evaluatedAt must be a valid date.");
 
-  const flags: string[] = [];
-  let score = 0.0;
+  const baselineTotal = counts.baselineSuccessCount + counts.baselineFailureCount;
+  const recentTotal = counts.recentSuccessCount + counts.recentFailureCount;
+  const baselineFailureRate = failureRate(counts.baselineSuccessCount, counts.baselineFailureCount);
+  const recentFailureRate = failureRate(counts.recentSuccessCount, counts.recentFailureCount);
+  const evidenceIsSufficient = baselineTotal >= ANOMALY_MIN_BASELINE_OUTCOMES;
 
-  if (samples.length === 0) {
+  const metrics: AgentExecutionAnomalyAssessment["metrics"] = {
+    baseline: {
+      windowDays: ANOMALY_BASELINE_WINDOW_DAYS,
+      executionStartCount: counts.baselineExecutionStartCount,
+      successCount: counts.baselineSuccessCount,
+      failureCount: counts.baselineFailureCount,
+      failureRate: baselineFailureRate,
+    },
+    recentOutcomes: {
+      windowHours: ANOMALY_RECENT_OUTCOME_WINDOW_HOURS,
+      successCount: counts.recentSuccessCount,
+      failureCount: counts.recentFailureCount,
+      failureRate: recentFailureRate,
+    },
+    burst: {
+      windowMinutes: ANOMALY_BURST_WINDOW_MINUTES,
+      executionCount: counts.burstExecutionCount,
+    },
+  };
+
+  if (!evidenceIsSufficient || baselineFailureRate === null) {
     return {
       agentId,
-      isAnomalous: false,
-      anomalyScore: 0.0,
+      evidenceStatus: "INSUFFICIENT",
+      isAnomalous: null,
       flags: [],
-      recommendedAction: "ALLOW",
+      recommendedAction: "INSUFFICIENT_DATA",
+      metrics,
+      evaluatedAt: evaluatedAt.toISOString(),
+      assessmentScope: ASSESSMENT_SCOPE,
+      containmentApplied: false,
     };
   }
 
-  // 1. Burst Rate Evaluation
-  const windowMinutes = WINDOW_DURATION_MS / 60_000;
-  const callsPerMinute = samples.length / windowMinutes;
-  if (baseline.meanCallsPerMinute > 0) {
-    const zScore = (callsPerMinute - baseline.meanCallsPerMinute) / Math.max(1, baseline.sigmaCallsPerMinute);
-    if (zScore > 3.0) {
-      flags.push(`BURST_RATE_EXCEEDED: calls/min=${callsPerMinute.toFixed(1)}, z=${zScore.toFixed(2)}`);
-      score += 0.4;
-    }
-  }
-
-  // 2. Novel Capability Detection
-  const unknownCaps = samples.filter((s) => !baseline.allowedCapabilities.has(s.capability));
-  if (unknownCaps.length > 0) {
-    flags.push(`UNREGISTERED_CAPABILITIES_INVOKED: count=${unknownCaps.length}`);
-    score += 0.5;
-  }
-
-  // 3. Resource Namespace Drift
-  const driftedResources = samples.filter(
-    (s) => !baseline.trustedResourcePrefixes.some((prefix) => s.resource.startsWith(prefix))
+  const flags: string[] = [];
+  const baselineFiveMinuteExpected =
+    (counts.baselineExecutionStartCount / (ANOMALY_BASELINE_WINDOW_DAYS * 24 * 60)) * ANOMALY_BURST_WINDOW_MINUTES;
+  const burstThreshold = Math.max(
+    ANOMALY_MIN_BURST_EXECUTIONS,
+    baselineFiveMinuteExpected * ANOMALY_BURST_BASELINE_MULTIPLIER,
   );
-  if (driftedResources.length > 0) {
-    flags.push(`RESOURCE_NAMESPACE_DRIFT: count=${driftedResources.length}`);
-    score += 0.4;
+
+  if (counts.burstExecutionCount >= burstThreshold) {
+    flags.push("EXECUTION_BURST_ABOVE_HISTORICAL_BASELINE");
   }
 
-  // 4. Repeated Failures Spike
-  const blockedAttempts = samples.filter((s) => s.status === "BLOCKED" || s.status === "FAILED");
-  if (blockedAttempts.length >= 3) {
-    flags.push(`REPEATED_SECURITY_FAILURES: count=${blockedAttempts.length}`);
-    score += 0.3;
+  if (
+    recentTotal >= ANOMALY_MIN_RECENT_FAILURE_OUTCOMES &&
+    recentFailureRate !== null &&
+    recentFailureRate >= ANOMALY_MIN_FAILURE_RATE &&
+    recentFailureRate - baselineFailureRate >= ANOMALY_MIN_FAILURE_RATE_INCREASE
+  ) {
+    flags.push("RECENT_FAILURE_RATE_SPIKE");
   }
 
-  const normalizedScore = Math.min(1.0, score);
-  let recommendedAction: "ALLOW" | "REQUIRE_APPROVAL" | "SUSPEND" = "ALLOW";
-
-  if (normalizedScore >= 0.7) {
-    recommendedAction = "SUSPEND";
-  } else if (normalizedScore >= 0.3) {
-    recommendedAction = "REQUIRE_APPROVAL";
-  }
-
+  const isAnomalous = flags.length > 0;
   return {
     agentId,
-    isAnomalous: normalizedScore >= 0.3,
-    anomalyScore: normalizedScore,
+    evidenceStatus: "SUFFICIENT",
+    isAnomalous,
     flags,
-    recommendedAction,
+    recommendedAction: isAnomalous ? "MANUAL_REVIEW" : "NO_SIGNAL_IN_CHECKED_METRICS",
+    metrics,
+    evaluatedAt: evaluatedAt.toISOString(),
+    assessmentScope: ASSESSMENT_SCOPE,
+    containmentApplied: false,
   };
-}
-
-// ── Phase 16: Automated Behavioral Drift Containment Circuit Breaker ──────────
-
-export interface AnomalyReactiveContainment {
-  agentId: string;
-  triggeredAt: string;
-  actionTaken: "NONE" | "CAPABILITY_FREEZE" | "TENANT_QUARANTINE";
-  reason: string;
-  anomalyScore: number;
-  flags: string[];
-  casUri?: string;
-}
-
-/**
- * Evaluates agent behavior and automatically triggers a reactive kill-switch containment
- * when anomaly score breaches the critical threshold (default >= 0.70).
- */
-export async function evaluateAndEnforceContainment(
-  agentId: string,
-  baseline: BaselineProfile,
-  options?: {
-    currentTime?: number;
-    threshold?: number;
-    anchorToCas?: boolean;
-    onContainmentAction?: (action: AnomalyReactiveContainment) => Promise<void>;
-  }
-): Promise<{
-  assessment: AnomalyAssessment;
-  containment: AnomalyReactiveContainment;
-}> {
-  const assessment = evaluateAgentBehavior(agentId, baseline, options?.currentTime);
-  const threshold = options?.threshold ?? 0.7;
-
-  let actionTaken: "NONE" | "CAPABILITY_FREEZE" | "TENANT_QUARANTINE" = "NONE";
-  let reason = "Behavioral telemetry within nominal boundaries.";
-
-  if (assessment.anomalyScore >= threshold) {
-    if (
-      assessment.flags.some(
-        (f) => f.includes("UNREGISTERED_CAPABILITIES") || f.includes("RESOURCE_NAMESPACE_DRIFT")
-      )
-    ) {
-      actionTaken = "TENANT_QUARANTINE";
-      reason = `Critical behavioral drift detected: ${assessment.flags.join("; ")}`;
-    } else {
-      actionTaken = "CAPABILITY_FREEZE";
-      reason = `Burst rate or failure anomaly detected: ${assessment.flags.join("; ")}`;
-    }
-  }
-
-  const containment: AnomalyReactiveContainment = {
-    agentId,
-    triggeredAt: new Date(options?.currentTime ?? Date.now()).toISOString(),
-    actionTaken,
-    reason,
-    anomalyScore: assessment.anomalyScore,
-    flags: assessment.flags,
-  };
-
-  if (actionTaken !== "NONE" && options?.onContainmentAction) {
-    try {
-      await options.onContainmentAction(containment);
-    } catch (err) {
-      console.warn(`[ANOMALY-SENTRY] Warning: containment callback error:`, err);
-    }
-  }
-
-  if (options?.anchorToCas !== false && actionTaken !== "NONE") {
-    try {
-      const casRef = await putCasBlob(JSON.stringify(containment, null, 2), {
-        contentType: "application/json",
-        cloudPush: true,
-      });
-      containment.casUri = casRef.uri;
-    } catch (err) {
-      console.warn(`[ANOMALY-SENTRY] Warning: failed to anchor containment to CAS:`, err);
-    }
-  }
-
-  return { assessment, containment };
-}
-
-/**
- * Resets the in-memory window store (for testing).
- */
-export function resetWindowStoreForTesting(): void {
-  windowStore.clear();
 }

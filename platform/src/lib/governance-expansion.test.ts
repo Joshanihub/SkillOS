@@ -6,8 +6,7 @@
  *   2. Blinded Zero-Knowledge commitment and verification (Phase 1)
  *   3. Ephemeral Merkle Revocation List (Phase 2)
  *   4. Multi-Party M-of-N Quorum Threshold Engine (Phase 3)
- *   5. Behavioral Drift & Anomaly Sentry sliding window scoring (Phase 4)
- *   6. Cross-Sovereign Transparency Checkpoint generation (Phase 5)
+ *   5. Cross-Sovereign Transparency Checkpoint generation (Phase 5)
  */
 
 import assert from "node:assert/strict";
@@ -28,11 +27,6 @@ import {
   type QuorumProposal,
   type QuorumTrustee,
 } from "./agent-passport/quorum";
-import {
-  recordAgentActivity,
-  evaluateAgentBehavior,
-  type BaselineProfile,
-} from "./agent-passport/anomaly-sentry";
 import { encryptVaultSecret, decryptVaultSecret } from "./security/vault-client";
 import { resolveTrusteeDID, enrollTrustee, type TrusteeDocument } from "./agent-passport/trustee-directory";
 import { prisma } from "./prisma";
@@ -152,57 +146,7 @@ test("[quorum] Threshold evaluation requires threshold M signatures", async () =
   assert.equal(evalEmpty.remainingNeeded, 2);
 });
 
-// ─── 4. Behavioral Drift Sentry Tests ────────────────────────────────────────
-
-test("[anomaly-sentry] Normal behavior within baseline produces zero flags and ALLOW action", () => {
-  const agentId = "agent-arch-01";
-  const baseline: BaselineProfile = {
-    agentId,
-    allowedCapabilities: new Set(["repository.read", "code_review"]),
-    meanCallsPerMinute: 5,
-    sigmaCallsPerMinute: 2,
-    trustedResourcePrefixes: ["repository:skillos/"],
-  };
-
-  recordAgentActivity({
-    agentId,
-    capability: "repository.read",
-    resource: "repository:skillos/main",
-    timestamp: Date.now(),
-    status: "SUCCESS",
-  });
-
-  const assessment = evaluateAgentBehavior(agentId, baseline);
-  assert.equal(assessment.isAnomalous, false);
-  assert.equal(assessment.recommendedAction, "ALLOW");
-  assert.equal(assessment.flags.length, 0);
-});
-
-test("[anomaly-sentry] Suspicious resource namespace drift triggers flags and elevated safety action", () => {
-  const agentId = "agent-rogue-01";
-  const baseline: BaselineProfile = {
-    agentId,
-    allowedCapabilities: new Set(["repository.read"]),
-    meanCallsPerMinute: 5,
-    sigmaCallsPerMinute: 2,
-    trustedResourcePrefixes: ["repository:skillos/"],
-  };
-
-  recordAgentActivity({
-    agentId,
-    capability: "repository.read",
-    resource: "secret:external-tenant/credentials",
-    timestamp: Date.now(),
-    status: "SUCCESS",
-  });
-
-  const assessment = evaluateAgentBehavior(agentId, baseline);
-  assert.equal(assessment.isAnomalous, true);
-  assert.ok(assessment.flags.some((f) => f.includes("RESOURCE_NAMESPACE_DRIFT")));
-  assert.notEqual(assessment.recommendedAction, "ALLOW");
-});
-
-// ─── 5. Vault Client Envelope Tests ──────────────────────────────────────────
+// ─── Vault Client Envelope Tests ────────────────────────────────────────────
 
 test("[vault-client] AES-256-GCM envelope encrypts and decrypts with authentic key, fails on tamper", () => {
   const key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -2919,16 +2863,12 @@ test("[zk-recursive] supports ML-DSA-65 post-quantum signature on recursive dele
   clearCasMemoryCacheForTesting();
 });
 
-// ─── Phase 16: Compressed Proofs, Automated Containment & Delegated ABAC ────
+// ─── Compressed Proofs & Delegated ABAC ─────────────────────────────────────
 
 import {
   compressRecursiveDelegationChain,
   verifyCompressedDelegationProof,
 } from "./agent-passport/zk-delegation";
-import {
-  evaluateAndEnforceContainment,
-  resetWindowStoreForTesting,
-} from "./agent-passport/anomaly-sentry";
 import { evaluateDelegatedAbacPolicy } from "./agent-passport/abac-engine";
 
 test("[proof-compression] compresses multi-hop recursive delegation chain into O(1) succinct proof", async () => {
@@ -3017,79 +2957,6 @@ test("[proof-compression] rejects expired compressed proof or mismatched root ke
   // Expired proof
   const expired = { ...compressed, expiresAt: Math.floor(Date.now() / 1000) - 100 };
   assert.equal(verifyCompressedDelegationProof(expired, pkHex), false);
-});
-
-test("[containment-circuit] evaluateAndEnforceContainment returns NONE under nominal activity", async () => {
-  clearCasMemoryCacheForTesting();
-  resetWindowStoreForTesting();
-  const agentId = "agent-nominal-1";
-  const baseline = {
-    agentId,
-    allowedCapabilities: new Set(["git.read", "test.run"]),
-    meanCallsPerMinute: 5,
-    sigmaCallsPerMinute: 2,
-    trustedResourcePrefixes: ["repo:Joshanihub/"],
-  };
-
-  recordAgentActivity({
-    agentId,
-    capability: "git.read",
-    resource: "repo:Joshanihub/SkillOS",
-    timestamp: Date.now(),
-    status: "SUCCESS",
-  });
-
-  const { assessment, containment } = await evaluateAndEnforceContainment(agentId, baseline);
-  assert.equal(assessment.isAnomalous, false);
-  assert.equal(containment.actionTaken, "NONE");
-  clearCasMemoryCacheForTesting();
-});
-
-test("[containment-circuit] evaluateAndEnforceContainment triggers TENANT_QUARANTINE and CAS on critical drift", async () => {
-  clearCasMemoryCacheForTesting();
-  resetWindowStoreForTesting();
-  const agentId = "agent-compromised-1";
-  const baseline = {
-    agentId,
-    allowedCapabilities: new Set(["doc.read"]),
-    meanCallsPerMinute: 2,
-    sigmaCallsPerMinute: 1,
-    trustedResourcePrefixes: ["doc:public/"],
-  };
-
-  // Malicious prompt-injection attempt: calling unauthorized capabilities on foreign resources
-  const now = Date.now();
-  recordAgentActivity({
-    agentId,
-    capability: "secret.extract", // unregistered capability
-    resource: "secret:aws/credentials", // namespace drift
-    timestamp: now,
-    status: "BLOCKED",
-  });
-  recordAgentActivity({
-    agentId,
-    capability: "db.dump", // unregistered capability
-    resource: "database:internal/users", // namespace drift
-    timestamp: now + 10,
-    status: "BLOCKED",
-  });
-
-  let callbackFired = false;
-  const { assessment, containment } = await evaluateAndEnforceContainment(agentId, baseline, {
-    anchorToCas: true,
-    onContainmentAction: async (act) => {
-      callbackFired = true;
-      assert.equal(act.actionTaken, "TENANT_QUARANTINE");
-    },
-  });
-
-  assert.equal(assessment.recommendedAction, "SUSPEND");
-  assert.equal(containment.actionTaken, "TENANT_QUARANTINE");
-  assert.ok(containment.flags.length > 0);
-  assert.ok(containment.casUri?.startsWith("cas://"));
-  assert.equal(callbackFired, true);
-
-  clearCasMemoryCacheForTesting();
 });
 
 test("[delegated-abac] evaluateDelegatedAbacPolicy verifies inherited context and depth bounds", () => {

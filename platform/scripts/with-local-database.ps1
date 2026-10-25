@@ -10,12 +10,12 @@ set of repository-owned commands rather than evaluating caller-provided code.
 The URLs are scoped to the child process and never written to an environment file.
 
 .PARAMETER Task
-The repository-owned command to run: dev, build, migrate, seed, sync-registry, test-all, test-mcp, test-changelog, test-entitlements-quota, test-governance-expansion, test-registry-artifacts, test-workflows, test-health, test-contribution-publication, or verify.
+The repository-owned command to run: dev, build, migrate, seed, sync-registry, test-all, test-mcp, test-changelog, test-entitlements-quota, test-governance-expansion, test-registry-artifacts, test-workflows, test-health, test-anomaly-sentry, test-contribution-publication, or verify.
 ##>
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet("dev", "build", "migrate", "seed", "sync-registry", "test-all", "test-mcp", "test-changelog", "test-entitlements-quota", "test-governance-expansion", "test-registry-artifacts", "test-workflows", "test-health", "test-contribution-publication", "verify")]
+  [ValidateSet("dev", "build", "migrate", "seed", "sync-registry", "test-all", "test-mcp", "test-changelog", "test-entitlements-quota", "test-governance-expansion", "test-registry-artifacts", "test-workflows", "test-health", "test-anomaly-sentry", "test-contribution-publication", "verify")]
   [string]$Task
 )
 
@@ -73,6 +73,11 @@ switch ($Task) {
   }
   "test-health" {
     node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/app/api/health/route.test.ts src/lib/health-polling.test.ts src/lib/mcp-system-health.test.ts src/lib/mcp-health-probe.test.ts
+  }
+  "test-anomaly-sentry" {
+    $env:SKILLOS_ANOMALY_SENTRY_E2E = "1"
+    $env:SKILLOS_ANOMALY_SENTRY_E2E_TARGET = "disposable-local"
+    node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/agent-passport/anomaly-sentry.test.ts src/lib/agent-passport/anomaly-sentry.integration.test.ts
   }
   "test-contribution-publication" {
     node.exe --import tsx --import ./scripts/register-server-only-test.cjs --test src/lib/contribution-publication.test.ts

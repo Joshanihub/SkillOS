@@ -1383,9 +1383,53 @@ verification are available.
   owner-scoped evidence. After the builder's approval, DKG creation now throws
   before transport/key-share side effects and transcript verification always
   fails closed. The in-memory transport is labeled test-only and non-secure.
-  The threshold-signature and anomaly-route remediations still need their own
-  security-control checkpoint; those behaviors were not changed in this batch.
+  The anomaly route was subsequently implemented as described below. The
+  separate threshold-signature verifier remains untouched pending its own
+  security-control checkpoint.
 - DKG-focused tests passed **3/3** after the independent review; the expanded
   truthfulness suite passed **55**, failed **0**, and skipped **1** optional
   Redis test. TypeScript and changed-file ESLint passed. The independent review
   confirmed no application callers and no successful self-signed path.
+
+## Anomaly sentry made owner-scoped and data-backed — 2026-10-25
+
+- Replaced the process-local telemetry map and hard-coded baseline with a
+  parameterized query over persisted `AgentExecution` rows. Outcome rates use
+  `completedAt` and `success`/`failed`; the burst baseline counts all starts,
+  including paused or terminated runs. No schema migration or provider key is
+  required.
+- `GET /api/agent-passport/anomaly-sentry` now requires a signed-in owner or
+  joined organization member with access to an active agent seat. Inaccessible
+  seat IDs return 404 before execution history is queried. Query and auth-store
+  failures return sanitized 503 responses with request IDs and structured,
+  non-PII error metadata.
+- No baseline returns `INSUFFICIENT_DATA` with `isAnomalous: null`. Available
+  history is checked only for execution bursts and recent failure-rate spikes;
+  the response names that limited scope and explicitly says containment was
+  not applied. A signal recommends manual review, never an automatic kill or
+  quarantine action. `POST` now returns 405 without reading the body or
+  accepting caller-supplied telemetry.
+- Added unit/route regression coverage and an opt-in persisted-database
+  integration test. The local Docker run created and removed its disposable
+  user, seat, and execution rows; it verified the owner result and an outsider
+  404 before history access. No Neon or production rows/configuration changed.
+- Verification: `npm run test:anomaly-sentry` passed **13/13**;
+  `npm run test:governance-expansion` passed **151/151**; the stable
+  `npm run test:all` run passed **1,032**, failed **0**, and skipped **10**;
+  the separate SDK suite passed **32/32**. `tsc --noEmit`, changed-file ESLint,
+  `git diff --check`, and the local production build passed. The first broad
+  run overlapped edits made in response to review and failed two anomaly burst
+  assertions; the final stable
+  rerun passed all tests.
+- An independent read-only review found no authorization, tenant-isolation,
+  SQL-parameterization, or false-safe blocker. The assessment thresholds are
+  rule-based and have not been calibrated against production distributions.
+  The aggregate query uses the existing per-agent index prefix but there are no
+  `(agentId, startedAt)` or `(agentId, completedAt)` indexes, so scan cost can
+  grow with one agent's history. Review `EXPLAIN` and consider an additive
+  index migration before high-volume usage; this cost has not been measured.
+- Repository search found no current UI/API client for the endpoint. This
+  change makes the API truthful and owner-scoped; it does not add an anomaly
+  panel to the agent UI. The route has not been deployed or live-tested in
+  production. The production health/MCP status is unaffected by this local
+  commit.
