@@ -15,7 +15,7 @@ function configureWorkflowExecution(environment: "development" | "production"): 
   process.env.MCP_SERVER_URL = "https://skillos.example/api/mcp";
   process.env.NEXT_PUBLIC_URL = "https://skillos.example";
   process.env.AUTH_SECRET = "workflow-execution-test-secret-with-at-least-32-bytes";
-  process.env.OPENAI_API_KEY = "test-provider-key";
+  delete process.env.OPENAI_API_KEY;
 }
 
 test("production workflow execution requires both Inngest production keys", () => {
@@ -57,4 +57,10 @@ test("workflow execution remains disabled unless its explicit flag is true", () 
   configureWorkflowExecution("development");
   process.env.WORKFLOW_EXECUTION_ENABLED = "false";
   assert.equal(isWorkflowExecutionEnabled(), false);
+});
+
+test("shared workflow infrastructure gate does not require one global OpenAI key", () => {
+  configureWorkflowExecution("development");
+  delete process.env.OPENAI_API_KEY;
+  assert.equal(isWorkflowExecutionEnabled(), true);
 });
