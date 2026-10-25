@@ -403,7 +403,7 @@ The current admin health path also reports `mcp-runtime-auth-unverified` as degr
 
 ## Next actions
 
-1. Identify the Vercel deployment SHA for the production domain, compare it with local `main` at `31d9b92`, and prepare the reviewed release/rollback record. This audit did not push or deploy.
+1. Identify the Vercel deployment SHA for the production domain and compare it with the latest application-code commit `31d9b92`; later local `main` commits are documentation-only. Record the currently deployed SHA and rollback target before any release. This audit did not push or deploy.
 2. Complete the signed-in changelog journey with an authenticated browser session: open the updates drawer, click each current “View details” link, and record the destination response. Anonymous `/api/sections/updates` correctly returned 401, so anonymous calls cannot verify the drawer.
 3. Build a trusted conformance runner that executes a named safe check, records immutable run evidence, and derives `/api/conformance/matrix` from that evidence. Then test the remaining 37 tools and two adapters by risk class; use isolated fixtures for mutations and specific authorization before provider-cost or external actions.
 4. Decide and review a safe production CAS CRUD diagnostic with guaranteed cleanup or a clearly accepted persistent diagnostic object. Verify deployed-function put, cold get, digest, missing-object behavior, and cleanup; the current health route proves listing only.
