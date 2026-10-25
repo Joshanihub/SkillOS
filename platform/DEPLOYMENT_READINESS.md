@@ -44,11 +44,13 @@ required storage configuration before that banner can become fully healthy.
 
 ### Workflow Studio catalog evidence — 2026-10-25
 
-Commit `4865856` removes stale hard-coded workflow skill identifiers. The
-dashboard now receives the live verified catalog from the server, resolves
-template aliases to canonical identifiers, derives custom selector tiers from
-catalog metadata, and disables saving when the catalog or a stage identifier is
-not verified. Resolver/template tests passed **4/4**. The full workflow suite
+Commits `4865856` and `703bdb0` remove stale hard-coded workflow skill
+identifiers from both the builder and the DAG editor. The dashboard now
+receives the live verified catalog from the server, resolves template aliases to
+canonical identifiers, derives custom selector tiers from catalog metadata, and
+disables saving when the catalog or a stage identifier is not verified. The DAG
+editor shows an unavailable persisted stage instead of inventing a replacement.
+Resolver/template tests passed **4/4**. The full workflow suite
 passed **54/54**, the MCP suite passed **32/32** SDK checks plus **37/37** route
 and helper checks, and the local production build generated **116/116** routes.
 

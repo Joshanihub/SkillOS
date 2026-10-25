@@ -9,7 +9,7 @@ This report consolidates the work and decisions recorded in this session and sup
 
 ## Continuation checkpoint — 2026-10-25
 
-**Repository state:** local `main` contains workflow catalog fix `4865856` and this audit checkpoint, and is three commits ahead of `origin/main`. The named local `codex/*` branch tips are all ancestors of `main`; `git worktree list` contains only the main checkout, so there is no worktree-only implementation to merge. No push, Vercel setting change, or production database write was made in this continuation.
+**Repository state:** local `main` contains workflow catalog fixes `4865856` and `703bdb0` plus this audit checkpoint, and is five commits ahead of `origin/main`. The named local `codex/*` branch tips are all ancestors of `main`; `git worktree list` contains only the main checkout, so there is no worktree-only implementation to merge. No push, Vercel setting change, or production database write was made in this continuation.
 
 **MCP and workflow verification:** `npm run test:mcp` passed, including 49-tool inventory, 32 MCP SDK checks, legacy and modern route tests, and a disposable PostgreSQL route test that applied 35 migrations and removed its isolated database. `npm run test:workflows` passed 54/54. The local production build passed with 116/116 generated pages/routes. The modern route uses the official MCP TypeScript SDK v2 adapter while preserving the existing owner, entitlement, origin, quota, and activation-gate logic; it does not duplicate business authorization.
 
@@ -46,15 +46,18 @@ The starter templates and custom-skill selector previously contained remembered
 identifiers such as `support_triage`, `security_auditor`, `fact_checker`, and
 `compliance_officer` that are not present in the verified registry. A user could
 therefore compose a workflow that appeared valid and only failed when the API
-validated its stages. Commit `4865856` removes that duplicated static catalog.
+validated its stages. Commits `4865856` and `703bdb0` remove that duplicated
+static catalog from both the builder and the DAG editor.
 
 The workflow page now loads `getAllSkills()` on the server and passes only the
 canonical identifier, display name, tier, and domain to the client. Template
 roles resolve hyphen/underscore aliases to the live identifier; unresolved roles
 disable the template and explain why. Custom and AI-designed workflows cannot
 save until every stage has catalog evidence, and tier labels come from the live
-skill metadata. Four resolver/template regression tests cover alias resolution,
-live identifiers, and fail-closed missing-role behavior.
+skill metadata. The DAG editor receives the same catalog and displays an
+unavailable persisted stage without offering stale replacement identifiers. Four
+resolver/template regression tests cover alias resolution, live identifiers,
+and fail-closed missing-role behavior.
 
 Verification for this change: the focused resolver tests passed **4/4**;
 `npm run test:workflows` passed **54/54**; `npm run test:mcp` passed the 49-tool
