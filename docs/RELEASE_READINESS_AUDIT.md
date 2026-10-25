@@ -3,7 +3,7 @@
 **Status:** DRAFT — IN PROGRESS
 **Owner:** Builder
 **Date:** 2026-10-25
-**Version:** 2.4
+**Version:** 2.5
 
 **History note:** Checkpoint statements are time-stamped; later checkpoints supersede earlier status statements while retaining the audit trail.
 
@@ -11,7 +11,25 @@
 
 Track verified release-readiness findings across the SkillOS web platform, MCP runtime, CLI, billing, and production domain. This is an active audit, not a release approval. The repository-wide review is incomplete.
 
-## Latest checkpoint — 2026-10-25
+## Latest checkpoint — 2026-10-25 19:15 UTC
+
+**Production health, verified with a fresh public request:** `GET https://founderskillos.xyz/api/health` returned HTTP 200 at `2026-10-25T19:14:46.778Z`, with `status=healthy`, database connected, registry and skill catalog available, `casStorage=reachable`, and no degraded services. This public response does not contain the authenticated admin-only MCP runtime probe.
+
+**Production MCP, verified with live Streamable HTTP calls:** the official MCP client completed an authenticated production handshake, listed 49 tools, called `system_health` as `platform_owner` on `enterprise`, and successfully called `get_skill_info(codebase_audit_before_build)`. A separate live `activate_skill(codebase_audit_before_build)` call returned 12,644 characters of canonical skill content with no tool error. The activation consumed one production quota unit. This is direct execution evidence for the tested identity and tool; it does not verify every authorization scope or all 49 tool handlers.
+
+**Production Vercel configuration inventory, read-only:** the Vercel project API identified the `skill-os` project and 60 Production-targeted variables without returning their values. All seven expected `CAS_S3_*` keys are present. `AUTH_SECRET`, `NEXT_PUBLIC_URL`, `MCP_SERVER_URL`, the Inngest keys, `WORKFLOW_EXECUTION_ENABLED`, and `OPENAI_API_KEY` are present. The Paystack billing key, public key, currency, callback/webhook URLs, four plan codes, and four plan amounts are present. `PAYSTACK_SECRET_KEY` is absent, but source supports `PAYSTACK_API_KEY` as its legacy/local alias, which is present; Paystack signs webhooks with that same secret, so there is no separate webhook-secret requirement. No Stripe variables or Redis variables are present. These are presence checks only: secret values, feature-flag values, URLs, plan validity, and provider API acceptance were not inspected through Vercel.
+
+**CAS provider, verified using real cloud operations with workspace credentials:** the configured S3-compatible adapter passed its provider health check; `putCasBlob` wrote a unique diagnostic object; remote HEAD found it; a cold `getCasBlob` fetched it from cloud storage and verified its digest; DELETE succeeded and a follow-up HEAD confirmed absence. Local temporary files were removed. No mock transport or mock result was used. The credential source was the workspace `.env`, not Vercel's hidden values. Production `casStorage=reachable` verifies the deployed Vercel health probe's bucket-list operation, but a write/read from the deployed function remains unverified. The documented Vercel CLI `env run` path was considered; the execution tool rejected running a local process with decrypted Production variables, and no attempt was made to bypass that boundary.
+
+**Local degraded-banner reproduction, partial:** the real local development stack was started through its Docker/Postgres wrapper. Anonymous `GET /api/health` returned HTTP 200, healthy, and no degraded services; `GET /api/mcp` returned HTTP 200 with Streamable HTTP, 49 tools, and 54 registry skills. The server was stopped, and the generated `platform/next-env.d.ts` change was restored. The earlier screenshot's authenticated admin banner was not reproduced: the admin-only health probe uses the browser session to verify authenticated `system_health`, and a current authenticated browser session was unavailable in this tool session. The live production MCP API-key call proves `system_health` itself works, but does not prove the browser-session banner path.
+
+**Billing and release boundary:** no Paystack API request, checkout, charge, subscription change, or webhook event was run. Current Paystack source intentionally returns conflict responses for pause/resume, recurring plan upgrade, and billing-interval changes where provider state cannot be safely reconciled; the provider documents disable/enable with a customer email token and a hosted management link, not a general pause operation ([Paystack subscription API](https://paystack.com/docs/api/subscription/), [Paystack subscription guide](https://paystack.com/docs/payments/subscriptions/)). Stripe is not configured in Production. Keep those billing capabilities out of launch claims until the owner flow is implemented or the UI clearly directs users to the supported Paystack-hosted controls.
+
+**Repository delivery:** `main` contains all current commits from the five named `codex/*` branches; each branch has zero commits not already in `main`. The checkout is clean and five commits ahead of `origin/main`. No push or deployment was made. No mock-backed test suite was run in this checkpoint.
+
+**Readiness:** production MCP and read-only health are green for the exercised checks, and the real workspace-configured CAS round trip is green. The project is not yet fully launch-verified: deployed Vercel CAS writes/cold reads, the authenticated admin banner path, Paystack provider behavior and unsupported lifecycle flows, OAuth and tool authorization matrix, connectors, authenticated page journeys, and the full CLI/runtime are still open. Do not claim complete production readiness or invite users to rely on unverified billing and other unfinished surfaces.
+
+## Earlier checkpoint — 2026-10-25
 
 **Threshold signatures and distributed key generation, local implementation:** replaced the former hash-based threshold-signature simulation with the real Ed25519 FROST signing implementation from `@noble/curves` pinned at 2.4.0. The verifier reconstructs the aggregate from the signed payload, configured group, signer commitments, and individually verified shares; it rejects legacy evidence without a cryptographic transcript. FROST is classical Schnorr threshold cryptography, not post-quantum cryptography. An optional ML-DSA-65 attestation is a separate signature and is accepted only when it verifies under a separately supplied trusted notary key. Signing now checks that a supplied ML-DSA private/public key pair agrees. [RFC 9591](https://www.rfc-editor.org/rfc/rfc9591.html) defines FROST signing and leaves DKG out of scope; [noble-curves documentation](https://github.com/paulmillr/noble-curves) documents its separate DKG API.
 
