@@ -3,7 +3,7 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-25 (Africa/Nairobi)
-**Version:** 2.4
+**Version:** 2.5
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
 
@@ -19,8 +19,8 @@ fast down-endpoint signal while preventing that measured false positive.
 
 Focused health/MCP tests passed **20/20**, `npm run test:mcp` passed its 32 SDK,
 37 route/helper, and disposable-PostgreSQL checks, `npm run build:local`
-generated **116/116** routes, and the full platform suite passed **1,010/1,010**
-executable tests (**1,019 total, 9 explicit skips**). The production environment was not changed by this
+generated **116/116** routes, and the full platform suite passed **1,014/1,014**
+executable tests (**1,023 total, 9 explicit skips**). The production environment was not changed by this
 code commit; CAS remains the only degraded service in the latest public health
 response.
 
@@ -36,6 +36,28 @@ authenticated activation, workflow execution, quota boundary, tenant
 isolation, provider round trip, or CAS durability, and the local 15-second
 authenticated-probe fix is not deployed until the local commits are published.
 
+## Self-service account export — 2026-10-25
+
+The previously disclosed export gap is now implemented end to end. An
+authenticated browser can download `/api/user/data-export` from Dashboard →
+Settings. The JSON export includes the account profile, preferences, workflows
+and run records, answers and evidence, recordings and drafts, memory and
+project intelligence, billing records, support tickets, agent records,
+organization membership, usage, and other owner-scoped records. API-key
+hashes, OAuth/provider tokens, encrypted connector credentials, private signing
+keys, private CAS object keys, and internal administrator audit records are
+excluded. Recursive JSON sanitization is defense in depth for credential-shaped
+fields.
+
+The route requires an authenticated session, uses `Cache-Control: no-store`,
+returns a download attachment, and fails with the standard error envelope when
+storage is unavailable. Tests passed **4/4**, including a real local-Postgres
+integration that created and removed a synthetic account and proved the API-key
+hash was not exported. The full regression and production build also passed;
+no production setting, migration, or row was changed. Account deletion,
+answer-history deletion, recording deletion, and configurable retention remain
+separate unimplemented controls and are still disclosed as such.
+
 ## Continuation checkpoint — 2026-10-25
 
 **Repository state:** local `main` contains workflow catalog fixes `4865856` and `703bdb0` plus the MCP health-banner fix `2797eee`, and is ahead of `origin/main`; the current tip and exact ahead count are available from Git. The named local `codex/*` branch tips are all ancestors of `main`; `git worktree list` contains only the main checkout, so there is no worktree-only implementation to merge. No push, Vercel setting change, or production database write was made in this continuation.
@@ -46,7 +68,7 @@ authenticated-probe fix is not deployed until the local commits are published.
 
 **CLI/runtime verification:** the CLI and runtime suites passed (CLI 36/36, runtime 68/68), registry integrity and the 65-file mirror check passed, and `node cli/dist/index.js doctor` completed a real stdio initialize/tools-list handshake with 8 local tools and 54 skills. The CLI doctor now uses a named 15-second cold-start bound, inherits the selected local entry environment, and reports an early runtime exit instead of waiting indefinitely. Source change: `cli/src/installer.ts`.
 
-**Focused platform verification:** billing portal 11/11, health 23/23, changelog 12/12, CAS/truthfulness 47 passed with 1 provider-dependent Redis test skipped, registry artifacts 5/5, documentation propagation passed, TypeScript and changed-file lint passed, and `git diff --check` passed. The current-source full platform suite completed **1,019 tests: 1,010 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine skips are explicit provider or hosted-database checks (real Redis, hosted Neon activation/checkpoint/graph, OAuth migration, Paystack refund persistence, Stripe invoice persistence, and billing preference persistence), not simulated successes.
+**Focused platform verification:** billing portal 11/11, health 23/23, changelog 12/12, CAS/truthfulness 47 passed with 1 provider-dependent Redis test skipped, registry artifacts 5/5, documentation propagation passed, TypeScript and changed-file lint passed, and `git diff --check` passed. The current-source full platform suite completed **1,023 tests: 1,014 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine skips are explicit provider or hosted-database checks (real Redis, hosted Neon activation/checkpoint/graph, OAuth migration, Paystack refund persistence, Stripe invoice persistence, and billing preference persistence), not simulated successes.
 
 **Public read-only probes at 2026-10-24 22:14 UTC:** `https://founderskillos.xyz/api/mcp` returned HTTP 200 with `stateless-streamable-http`, 49 tools, and 54 skills; `/api/skills` returned HTTP 200; the legacy Agentic Orchestrator path redirected to the canonical `/skills/agentic-orchestrator` route and completed with HTTP 200. Public `/api/health` returned HTTP 207 with database, registry, and skill catalog operational and `casStorage=not_configured` as the only public degraded service. These probes did not perform an authenticated production tool call or mutate production data.
 
@@ -116,8 +138,8 @@ routes; TypeScript, changed-file ESLint, and `git diff --check` passed.
 ## Current-source regression rerun — 2026-10-25
 
 The full local platform suite was rerun after the current workflow catalog,
-health-probe, and documentation changes. `npm run test:all` completed **1,019
-tests: 1,010 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine
+health-probe, account-export, and documentation changes. `npm run test:all`
+completed **1,023 tests: 1,014 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine
 skips remain explicit hosted/provider checks (real Redis, hosted Neon
 activation/checkpoint/graph, OAuth migration, Paystack refund persistence,
 Stripe invoice persistence, and billing preference persistence). The run used

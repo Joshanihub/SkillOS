@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { CheckCircle, Cpu, FloppyDisk, Warning } from "@phosphor-icons/react";
+import { CheckCircle, Cpu, DownloadSimple, FloppyDisk, Warning } from "@phosphor-icons/react";
 import {
   DEFAULT_USER_MODEL_PROVIDER,
   normalizeUserModelProvider,
@@ -36,6 +36,8 @@ export function SettingsClient() {
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   const settingsQuery = useQuery({
     ...getUserSettingsQueryPolicy(),
@@ -102,6 +104,34 @@ export function SettingsClient() {
       setSaveError("Network error. Check your connection and try again.");
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function handleExport() {
+    setIsExporting(true);
+    setExportMessage(null);
+
+    try {
+      const response = await fetch("/api/user/data-export", { cache: "no-store" });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+        throw new Error(payload?.error?.message ?? "Your account export could not be prepared.");
+      }
+
+      const content = await response.blob();
+      const downloadUrl = URL.createObjectURL(content);
+      const anchor = document.createElement("a");
+      anchor.href = downloadUrl;
+      anchor.download = `skillos-account-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(downloadUrl);
+      setExportMessage("Your account export was downloaded. Credentials and internal security records are excluded.");
+    } catch (error) {
+      setExportMessage(error instanceof Error ? error.message : "Your account export could not be prepared.");
+    } finally {
+      setIsExporting(false);
     }
   }
 
@@ -197,6 +227,20 @@ export function SettingsClient() {
           </button>
         </div>
       </form>
+
+      <section className={styles.card} aria-labelledby="account-data-heading">
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", marginBottom: "var(--space-1)" }}>
+          <DownloadSimple size={22} color="var(--accent)" weight="duotone" aria-hidden="true" />
+          <h2 id="account-data-heading" className={styles.sectionTitle}>Your account data</h2>
+        </div>
+        <p className={styles.sectionDesc}>
+          Download a JSON copy of your profile, preferences, workflows, answers, recordings, usage, billing history, and other account-owned records. API-key hashes, provider tokens, encrypted connector credentials, private signing keys, and internal administrator audit records are never included. See the <Link href="/privacy">data-handling disclosure</Link> for the current boundaries.
+        </p>
+        <button type="button" className="btn btn--secondary" onClick={() => void handleExport()} disabled={isExporting || status !== "authenticated"} style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)" }}>
+          <DownloadSimple size={18} weight="bold" /> {isExporting ? "Preparing export…" : "Download account data"}
+        </button>
+        {exportMessage && <p role="status" className={styles.settingHelp} style={{ marginTop: "var(--space-3)" }}>{exportMessage}</p>}
+      </section>
     </div>
   );
 }

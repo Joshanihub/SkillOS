@@ -95,7 +95,7 @@ export default function PrivacyPage() {
               <WarningCircle size={24} weight="duotone" aria-hidden="true" />
               <div>
                 <h3>Controls not built yet</h3>
-                <p>Self-service account export, account deletion, answer-history deletion, recording deletion, and configurable retention are not available in this build. Do not rely on this platform for a workflow that requires those controls until they are implemented and verified.</p>
+                <p>Self-service account export is available from Dashboard → Settings. The export excludes API-key hashes, provider tokens, encrypted connector credentials, private signing keys, and internal administrator audit records. Account deletion, answer-history deletion, recording deletion, and configurable retention are not available in this build; do not rely on this platform for a workflow that requires those controls until they are implemented and verified.</p>
               </div>
             </aside>
           </div>
