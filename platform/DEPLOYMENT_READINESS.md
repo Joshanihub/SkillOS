@@ -26,7 +26,7 @@ failure. This is source/build evidence; the separate authenticated production
 canaries below do not replace quota-boundary, workflow, tenant, or
 provider-backed verification.
 
-The current full platform test command completed 1,018 tests with 1,009 passes,
+The current full platform test command completed 1,019 tests with 1,010 passes,
 zero failures, and nine explicit skips. The skipped checks require hosted/provider
 resources (real Redis, hosted Neon activation/checkpoint/graph, OAuth migration,
 Paystack/Stripe persistence, and billing preference persistence); no skipped
@@ -70,7 +70,7 @@ and helper checks, and the local production build generated **116/116** routes.
 ### Current-source suite rerun — 2026-10-25
 
 After the latest source and documentation changes, `npm run test:all`
-completed **1,018 tests: 1,009 passed, 0 failed, 9 skipped** and the SDK
+completed **1,019 tests: 1,010 passed, 0 failed, 9 skipped** and the SDK
 suite completed **32/32**. The nine skips are explicit hosted/provider checks,
 not simulated successes. This rerun was local and read-only with respect to
 production settings and database rows; the public CAS degradation and the

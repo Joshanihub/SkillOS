@@ -3,7 +3,7 @@
 **Status:** DRAFT — readiness checkpoint, not a release sign-off
 **Owner:** SkillOS builder (accountable); prepared by Codex
 **Date:** 2026-10-25 (Africa/Nairobi)
-**Version:** 2.3
+**Version:** 2.4
 
 This report consolidates the work and decisions recorded in this session and supersedes earlier status snapshots in [SESSION_AUDIT_2026-10-23.md](SESSION_AUDIT_2026-10-23.md). Detailed implementation history remains in [RELEASE_READINESS_AUDIT.md](RELEASE_READINESS_AUDIT.md). A passing local suite, a populated temporary database, and a reachable public endpoint do not by themselves establish production readiness.
 
@@ -18,14 +18,15 @@ bounded 15-second budget for the authenticated read-only tool. This preserves a
 fast down-endpoint signal while preventing that measured false positive.
 
 Focused health/MCP tests passed **20/20**, `npm run test:mcp` passed its 32 SDK,
-37 route/helper, and disposable-PostgreSQL checks, and `npm run build:local`
-generated **116/116** routes. The production environment was not changed by
-this code commit; CAS remains the only degraded service in the latest public
-health response.
+37 route/helper, and disposable-PostgreSQL checks, `npm run build:local`
+generated **116/116** routes, and the full platform suite passed **1,019/1,019**
+with **9 explicit skips**. The production environment was not changed by this
+code commit; CAS remains the only degraded service in the latest public health
+response.
 
 ## Continuation checkpoint — 2026-10-25
 
-**Repository state:** local `main` contains workflow catalog fixes `4865856` and `703bdb0` plus this audit checkpoint, and is five commits ahead of `origin/main`. The named local `codex/*` branch tips are all ancestors of `main`; `git worktree list` contains only the main checkout, so there is no worktree-only implementation to merge. No push, Vercel setting change, or production database write was made in this continuation.
+**Repository state:** local `main` contains workflow catalog fixes `4865856` and `703bdb0` plus the MCP health-banner fix `2797eee`, and is eight commits ahead of `origin/main`. The named local `codex/*` branch tips are all ancestors of `main`; `git worktree list` contains only the main checkout, so there is no worktree-only implementation to merge. No push, Vercel setting change, or production database write was made in this continuation.
 
 **MCP and workflow verification:** `npm run test:mcp` passed, including 49-tool inventory, 32 MCP SDK checks, legacy and modern route tests, and a disposable PostgreSQL route test that applied 35 migrations and removed its isolated database. `npm run test:workflows` passed 54/54. The local production build passed with 116/116 generated pages/routes. The modern route uses the official MCP TypeScript SDK v2 adapter while preserving the existing owner, entitlement, origin, quota, and activation-gate logic; it does not duplicate business authorization.
 
@@ -33,7 +34,7 @@ health response.
 
 **CLI/runtime verification:** the CLI and runtime suites passed (CLI 36/36, runtime 68/68), registry integrity and the 65-file mirror check passed, and `node cli/dist/index.js doctor` completed a real stdio initialize/tools-list handshake with 8 local tools and 54 skills. The CLI doctor now uses a named 15-second cold-start bound, inherits the selected local entry environment, and reports an early runtime exit instead of waiting indefinitely. Source change: `cli/src/installer.ts`.
 
-**Focused platform verification:** billing portal 11/11, health 23/23, changelog 12/12, CAS/truthfulness 47 passed with 1 provider-dependent Redis test skipped, registry artifacts 5/5, documentation propagation passed, TypeScript and changed-file lint passed, and `git diff --check` passed. The current-source full platform suite completed **1,018 tests: 1,009 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine skips are explicit provider or hosted-database checks (real Redis, hosted Neon activation/checkpoint/graph, OAuth migration, Paystack refund persistence, Stripe invoice persistence, and billing preference persistence), not simulated successes.
+**Focused platform verification:** billing portal 11/11, health 23/23, changelog 12/12, CAS/truthfulness 47 passed with 1 provider-dependent Redis test skipped, registry artifacts 5/5, documentation propagation passed, TypeScript and changed-file lint passed, and `git diff --check` passed. The current-source full platform suite completed **1,019 tests: 1,010 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine skips are explicit provider or hosted-database checks (real Redis, hosted Neon activation/checkpoint/graph, OAuth migration, Paystack refund persistence, Stripe invoice persistence, and billing preference persistence), not simulated successes.
 
 **Public read-only probes at 2026-10-24 22:14 UTC:** `https://founderskillos.xyz/api/mcp` returned HTTP 200 with `stateless-streamable-http`, 49 tools, and 54 skills; `/api/skills` returned HTTP 200; the legacy Agentic Orchestrator path redirected to the canonical `/skills/agentic-orchestrator` route and completed with HTTP 200. Public `/api/health` returned HTTP 207 with database, registry, and skill catalog operational and `casStorage=not_configured` as the only public degraded service. These probes did not perform an authenticated production tool call or mutate production data.
 
@@ -102,9 +103,9 @@ routes; TypeScript, changed-file ESLint, and `git diff --check` passed.
 
 ## Current-source regression rerun — 2026-10-25
 
-The full local platform suite was rerun after the current workflow catalog and
-documentation changes. `npm run test:all` completed **1,018 tests: 1,009
-passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine
+The full local platform suite was rerun after the current workflow catalog,
+health-probe, and documentation changes. `npm run test:all` completed **1,019
+tests: 1,010 passed, 0 failed, 9 skipped**; the SDK suite completed **32/32**. The nine
 skips remain explicit hosted/provider checks (real Redis, hosted Neon
 activation/checkpoint/graph, OAuth migration, Paystack refund persistence,
 Stripe invoice persistence, and billing preference persistence). The run used
