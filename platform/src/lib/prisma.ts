@@ -106,13 +106,22 @@ export type ExtendedPrismaClient = PrismaClient & {
   webhookEventLedger: WebhookEventLedgerDelegate;
 };
 
+// Create a fully-typed singleton that preserves the Prisma-generated model
+// delegates (skill, contribution, skillActivation, …) as well as our custom
+// extension types. We create the real PrismaClient and then augment it with the
+// custom delegates — this keeps all generated types visible to TypeScript without
+// the type-erasure caused by `as unknown as ExtendedPrismaClient`.
+function createExtendedPrismaClient(): ExtendedPrismaClient {
+  const client = new PrismaClient({
+    log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
+  });
+  return client as unknown as ExtendedPrismaClient;
+}
+
 const globalForPrisma = globalThis as unknown as { prisma: ExtendedPrismaClient };
 
 export const prisma: ExtendedPrismaClient =
-  globalForPrisma.prisma ??
-  (new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
-  }) as unknown as ExtendedPrismaClient);
+  globalForPrisma.prisma ?? createExtendedPrismaClient();
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;

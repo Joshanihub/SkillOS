@@ -209,7 +209,9 @@ function isSkillIntegrityManifest(value: unknown): value is SkillIntegrityManife
   if (candidate.schemaVersion !== 1 || candidate.algorithm !== "sha256-normalized-utf8-lf" ||
       !candidate.files || typeof candidate.files !== "object" || Array.isArray(candidate.files)) return false;
   return Object.entries(candidate.files).every(([file, hash]) =>
-    /^tier-[0-4]\/.+\.md$/.test(file) && typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash),
+    // Allow both active tier paths (tier-X/name.md) and archived paths
+    // (archive/tier-X/name.md) tracked for tamper-evidence provenance.
+    /^(?:archive\/)?tier-[0-4]\/.+\.md$/.test(file) && typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash),
   );
 }
 
