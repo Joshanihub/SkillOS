@@ -47,6 +47,7 @@ export interface SkillMeta {
 export interface SkillArtifact {
   skill: SkillMeta;
   sha256: string;
+  sourceDigest?: string;
   /** Full raw file content including YAML frontmatter — used by SDS validator */
   rawContent: string;
 }
@@ -274,6 +275,7 @@ export function createVerifiedDatabaseSkillArtifact(source: VerifiedDatabaseSkil
   return {
     skill,
     sha256: createHash("sha256").update(skill.content, "utf8").digest("hex"),
+    sourceDigest: source.approvedArtifactSha256 ?? undefined,
     rawContent: source.approvedContent,
   };
 }
@@ -544,7 +546,11 @@ export async function loadVerifiedSkillArtifact(skillName: string): Promise<Skil
       const filename = artifact.skill.filePath.replace(/\\/g, "/").split("/").pop();
       if (!filename) return null;
       const relativePath = `tier-${artifact.skill.tier}/${filename}`;
-      return verifySkillSourceIntegrity(relativePath, artifact.rawContent, manifest) ? artifact : null;
+      const normalizedPath = relativePath.replace(/\\/g, "/");
+      const verified = verifySkillSourceIntegrity(normalizedPath, artifact.rawContent, manifest);
+      if (!verified) return null;
+      artifact.sourceDigest = manifest.files[normalizedPath];
+      return artifact;
     } catch (error) {
       console.error("[skill-reader] registry source integrity verification failed:", error instanceof Error ? error.message : "manifest unavailable");
       return null;

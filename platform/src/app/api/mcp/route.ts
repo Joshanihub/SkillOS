@@ -2767,7 +2767,7 @@ async function handleMcpPost(req: NextRequest) {
         const workflow = await prisma.workflow.findFirst({ where: { id: workflowId, userId: caller.userId } });
         if (!workflow) return toolError(id, "WORKFLOW_NOT_FOUND", "No workflow with that ID belongs to this caller.", 404);
         if (workflow.status !== "ready") {
-          return toolError(id, "WORKFLOW_NOT_READY", "Only workflows with status 'ready' can be triggered.", 409);
+          return toolError(id, "WORKFLOW_NOT_READY", `Only workflows with status 'ready' can be triggered. Current status is '${workflow.status}'. Call workflow_approve with workflow_id '${workflow.id}' to approve and promote it to 'ready'.`, 409);
         }
         const skillNames = readWorkflowSkillNames(workflow.definition);
         if (!skillNames) {
@@ -3418,7 +3418,9 @@ async function handleMcpPost(req: NextRequest) {
             return toolError(id, "SKILL_NOT_FOUND", `Skill '${skillName}' not found or failed provenance check.`, 404);
           }
 
-          const match = expectedSha256 ? artifact.sha256 === expectedSha256 : null;
+          const matchBody = expectedSha256 ? artifact.sha256 === expectedSha256 : false;
+          const matchSource = expectedSha256 && artifact.sourceDigest ? artifact.sourceDigest === expectedSha256 : false;
+          const match = expectedSha256 ? (matchBody || matchSource) : null;
 
           return NextResponse.json({
             jsonrpc: "2.0",
@@ -3429,6 +3431,7 @@ async function handleMcpPost(req: NextRequest) {
                 text: JSON.stringify({
                   skill_name: skillName,
                   sha256_fingerprint: artifact.sha256,
+                  source_integrity_digest: artifact.sourceDigest || null,
                   content_length: artifact.skill.content?.length || 0,
                   verification: match === true
                     ? "EXPECTED_DIGEST_MATCH"
@@ -3437,9 +3440,11 @@ async function handleMcpPost(req: NextRequest) {
                       : "SOURCE_INTEGRITY_VERIFIED",
                   expected: expectedSha256 || null,
                   message: match === false
-                    ? "⚠️ PROVENANCE MISMATCH: Artifact content differs from expected fingerprint."
+                    ? "⚠️ PROVENANCE MISMATCH: The supplied expected digest matches neither the activation prompt body fingerprint nor the repository source integrity digest."
                     : match === true
-                      ? "The source-integrity check passed and the artifact fingerprint matches the supplied expected digest."
+                      ? matchSource
+                        ? "The source-integrity check passed and the expected digest matches the committed repository source integrity manifest."
+                        : "The source-integrity check passed and the expected digest matches the canonical activation prompt body fingerprint."
                       : "The source-integrity check passed. No expected digest was supplied, so no external comparison was performed.",
                 }, null, 2),
               }],
