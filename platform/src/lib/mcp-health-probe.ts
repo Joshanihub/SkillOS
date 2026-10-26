@@ -13,7 +13,7 @@ export const MCP_HEALTH_TOOL_TIMEOUT_MS = 15_000;
 /** Backwards-compatible name for callers that used the full probe budget. */
 export const MCP_HEALTH_PROBE_TIMEOUT_MS = MCP_HEALTH_TOOL_TIMEOUT_MS;
 export const MCP_HEALTH_MAX_COOKIE_BYTES = 8_192;
-export const MCP_HEALTH_MAX_ENDPOINT_RESPONSE_BYTES = 4_096;
+export const MCP_HEALTH_MAX_ENDPOINT_RESPONSE_BYTES = 65_536;
 export const MCP_HEALTH_MAX_TOOL_RESPONSE_BYTES = 65_536;
 
 export type McpRuntimeProbeStatus =

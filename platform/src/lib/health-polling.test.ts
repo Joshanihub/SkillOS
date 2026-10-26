@@ -5,6 +5,7 @@ import {
   fetchHealthSnapshot,
   getHealthDegradationMessage,
   getHealthPollInterval,
+  isUniversalPlatformOutage,
   HEALTHY_POLL_INTERVAL_MS,
 } from "./health-polling";
 
@@ -102,3 +103,55 @@ test("a network failure reports unavailable instead of remaining in checking", a
 
   assert.equal(health.status, "down");
 });
+
+test("dynamic degradation scoping suppresses non-universal alerts on general browsing routes", () => {
+  const mcpDegraded = {
+    status: "degraded",
+    degradedServices: ["mcp-runtime"],
+    mcpRuntimeFailureReason: "endpoint_unavailable" as const,
+  };
+
+  // On home, catalog, or doc pages: MCP runtime alerts are suppressed
+  assert.equal(getHealthDegradationMessage(mcpDegraded, { pathname: "/" }), null);
+  assert.equal(getHealthDegradationMessage(mcpDegraded, { pathname: "/skills" }), null);
+  assert.equal(getHealthDegradationMessage(mcpDegraded, { pathname: "/docs" }), null);
+
+  // On workflow surfaces: MCP runtime alerts appear dynamically
+  assert.equal(
+    getHealthDegradationMessage(mcpDegraded, { pathname: "/dashboard/workflows" }),
+    "Affected services: MCP workflow endpoint is unreachable."
+  );
+  assert.equal(
+    getHealthDegradationMessage(mcpDegraded, { pathname: "/workflows" }),
+    "Affected services: MCP workflow endpoint is unreachable."
+  );
+
+  // On admin surfaces: all diagnostics appear
+  assert.equal(
+    getHealthDegradationMessage(mcpDegraded, { pathname: "/admin/system" }),
+    "Affected services: MCP workflow endpoint is unreachable."
+  );
+});
+
+test("universal platform outages appear across all routes and user contexts", () => {
+  const dbOutage = {
+    status: "degraded",
+    database: "circuit_open",
+    degradedServices: ["database"],
+  };
+
+  assert.equal(isUniversalPlatformOutage(dbOutage), true);
+  assert.equal(
+    getHealthDegradationMessage(dbOutage, { pathname: "/" }),
+    "Affected services: Database."
+  );
+  assert.equal(
+    getHealthDegradationMessage(dbOutage, { pathname: "/dashboard/workflows" }),
+    "Affected services: Database."
+  );
+  assert.equal(
+    getHealthDegradationMessage(dbOutage, { pathname: "/admin/system" }),
+    "Affected services: Database."
+  );
+});
+

@@ -22,8 +22,16 @@
 import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
+import { usePathname } from "next/navigation";
 import { Warning, XCircle, X, ArrowClockwise } from "@phosphor-icons/react";
-import { fetchHealthSnapshot, getHealthDegradationMessage, getHealthPollInterval, HEALTH_RETRY_COOLDOWN_MS, type HealthSnapshot } from "@/lib/health-polling";
+import {
+  fetchHealthSnapshot,
+  getHealthDegradationMessage,
+  getHealthPollInterval,
+  isUniversalPlatformOutage,
+  HEALTH_RETRY_COOLDOWN_MS,
+  type HealthSnapshot,
+} from "@/lib/health-polling";
 import styles from "./ServiceStatusBanner.module.css";
 
 type HealthStatus = "ok" | "degraded" | "down" | "checking";
@@ -33,6 +41,7 @@ const STORAGE_KEY = "skillos-banner-dismissed";
 
 export function ServiceStatusBanner() {
   const { data: session, status: sessionStatus } = useSession();
+  const pathname = usePathname();
   const [dismissed, setDismissed] = useState(false);
   const [retryCooling, setRetryCooling] = useState(false);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -50,19 +59,27 @@ export function ServiceStatusBanner() {
     retry: false, // An unavailable health check must not multiply requests.
   });
 
-  // Derive status from query data
+  const universalOutage = healthData ? isUniversalPlatformOutage(healthData) : false;
+  const degradationMessage = healthData
+    ? getHealthDegradationMessage(healthData, {
+        pathname: pathname ?? undefined,
+        role: session?.user?.role,
+        plan: (session?.user as { plan?: string } | undefined)?.plan,
+      })
+    : null;
+
+  // Derive status from query data and contextual degradation relevance
   const status: HealthStatus = !healthData
     ? "checking"
     : healthData.status === "healthy"
       ? "ok"
-      : healthData.status === "degraded" ||
-        healthData.database === "circuit_open" ||
-        healthData.services?.database === "unavailable"
-        ? "degraded"
-        : "down";
+      : universalOutage
+        ? (healthData.status === "down" ? "down" : "degraded")
+        : degradationMessage !== null
+          ? "degraded"
+          : "ok";
 
   const lastChecked = healthData?.timestamp || null;
-  const degradationMessage = healthData ? getHealthDegradationMessage(healthData) : null;
 
   /**
    * Check if banner was recently dismissed

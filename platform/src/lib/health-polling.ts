@@ -54,9 +54,78 @@ const MCP_FAILURE_LABELS: Record<NonNullable<HealthSnapshot["mcpRuntimeFailureRe
   tool_execution_failed: "MCP system health tool execution failed",
 };
 
-/** Turns safe service identifiers from /api/health into actionable UI copy. */
-export function getHealthDegradationMessage(health: HealthSnapshot): string | null {
-  const affectedServices = (health.degradedServices ?? [])
+export type HealthAlertScope = "universal" | "workflows" | "admin" | "all";
+
+export interface HealthDegradationOptions {
+  scope?: HealthAlertScope;
+  pathname?: string;
+  role?: string;
+  plan?: string;
+}
+
+export const UNIVERSAL_HEALTH_SERVICES = new Set([
+  "database",
+  "registry",
+  "skill-catalog",
+]);
+
+export const WORKFLOW_HEALTH_SERVICES = new Set([
+  "mcp-runtime",
+  "mcp-runtime-auth-unverified",
+  "mcp-runtime-auth-failed",
+  "mcp-runtime-tool-failed",
+]);
+
+export const ADMIN_TELEMETRY_SERVICES = new Set([
+  "database-counts",
+  "connector-fleet",
+  "redis",
+  "cas-storage",
+]);
+
+export function resolveHealthAlertScope(options?: HealthDegradationOptions): HealthAlertScope {
+  if (options?.scope) return options.scope;
+  const path = options?.pathname;
+  if (!path) return "all";
+
+  if (path.startsWith("/admin")) return "admin";
+  if (path.startsWith("/workflows") || path.startsWith("/dashboard/workflows") || path.startsWith("/studio")) {
+    return "workflows";
+  }
+  return "universal";
+}
+
+export function isUniversalPlatformOutage(health: HealthSnapshot): boolean {
+  if (health.status === "down") return true;
+  if (health.database === "circuit_open" || health.services?.database === "unavailable") return true;
+  const degraded = health.degradedServices ?? [];
+  return degraded.some((s) => UNIVERSAL_HEALTH_SERVICES.has(s));
+}
+
+/** Turns safe service identifiers from /api/health into actionable UI copy, filtered dynamically by surface scope. */
+export function getHealthDegradationMessage(
+  health: HealthSnapshot,
+  options?: HealthDegradationOptions,
+): string | null {
+  const scope = resolveHealthAlertScope(options);
+  const rawServices = health.degradedServices ?? [];
+
+  const filteredServices = rawServices.filter((service) => {
+    if (scope === "all") return true;
+    if (UNIVERSAL_HEALTH_SERVICES.has(service)) return true;
+
+    if (scope === "workflows") {
+      return WORKFLOW_HEALTH_SERVICES.has(service);
+    }
+    if (scope === "admin") {
+      return WORKFLOW_HEALTH_SERVICES.has(service) || ADMIN_TELEMETRY_SERVICES.has(service);
+    }
+
+    // Universal browsing surface: non-universal subsystem alerts are suppressed
+    return false;
+  });
+
+  const affectedServices = filteredServices
     .map((service) => {
       if (service === "cas-storage" && health.casStorage === "not_configured") {
         return "CAS storage is not configured";
