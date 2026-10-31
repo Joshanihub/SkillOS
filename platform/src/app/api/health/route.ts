@@ -9,6 +9,8 @@ import { getCircuitBreaker, withCircuitBreaker } from "@/lib/db-circuit-breaker"
 import { classifyPublicSkillCatalogCount, isPublicSkillCatalogProbeDegraded } from "@/lib/health-catalog";
 import { probeCasCloudStorageHealth } from "@/lib/agent-passport/cas-cloud-adapters";
 import { getMcpRuntimeDegradedService, probeMcpRuntimeDetailed } from "@/lib/mcp-health-probe";
+import { getBandwidthStatus } from "@/lib/neon-bandwidth-guard";
+import { localReplica } from "@/lib/local-replica/embedded-catalog-replica";
 
 /**
  * REPAIR 7 / Phase 5: System Health & Connectivity Endpoint
@@ -204,6 +206,10 @@ export async function GET(request: NextRequest) {
           if (connectorSummary === null) degradedServices.push("connector-fleet");
           data.degradedServices = degradedServices;
           data.status = degradedServices.length === 0 ? "healthy" : "degraded";
+
+          // FS-26: Neon bandwidth telemetry — critical for preventing quota exhaustion
+          data.neonBandwidth = getBandwidthStatus();
+          data.localReplica = localReplica.getTelemetry();
         }
 
         return data;

@@ -978,25 +978,26 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 - **`getAllSkills()` Fast Path ([`platform/src/lib/skill-reader.ts`](file:///c:/Dev/SkillOS/platform/src/lib/skill-reader.ts))** — Replaced the per-request filesystem tier-directory scan + `prisma.skill.findMany()` catalog query with a single `localReplica.getSkills()` call. Database is now consulted **only** for DB-only community contributions that need verified provenance (contribution receipt + approved artifact SHA-256). This eliminates ~2 of 3 Neon queries per catalog page load.
 
-- **Vercel Function Storage Optimization:**
-  - [`.vercelignore`](file:///c:/Dev/SkillOS/.vercelignore) — Excludes `infra/`, `tests/`, `scratch/`, `private/`, `dcs/`, `cli/`, `runtime/src/tests/`, `platform/tests/`, `platform/src/**/__tests__/`, `*.test.ts`, `*.test.tsx`, `.npm-cache/`, `.cas-storage/`, large report files.
-  - [`platform/.vercelignore`](file:///c:/Dev/SkillOS/platform/.vercelignore) — Scoped platform-level exclusions for non-runtime scripts and dev fixtures.
-  - [`platform/next.config.ts`](file:///c:/Dev/SkillOS/platform/next.config.ts) — `outputFileTracingExcludes` pruning `../infra/**`, `../cli/**`, `../dcs/**`, `../tests/**`, `../scratch/**`, `../runtime/src/tests/**`, platform test dirs. `optimizePackageImports` for `@phosphor-icons/react`, `three`, `gsap`, `recharts`, `yaml`, `zod`.
+- **`getActivationCounts()` & Sitemap Query Shielding:**
+  - [`platform/src/lib/skill-reader.ts`](file:///c:/Dev/SkillOS/platform/src/lib/skill-reader.ts) — Replaced raw `prisma.skillActivation.groupBy()` with 5-minute cached `localReplica.getActivationCounts()`.
+  - [`platform/src/lib/telemetry/activation-stream.ts`](file:///c:/Dev/SkillOS/platform/src/lib/telemetry/activation-stream.ts) — Replaced Redis-miss Neon fallback with local replica cache.
+  - [`platform/src/app/sitemap.ts`](file:///c:/Dev/SkillOS/platform/src/app/sitemap.ts) — Sitemap generation routes through `localReplica.getSkills()`.
+  - [`platform/src/lib/neon-bandwidth-guard.ts`](file:///c:/Dev/SkillOS/platform/src/lib/neon-bandwidth-guard.ts) — Proactive daily budget guard that flips `LOCAL_REPLICA_OFFLINE=true` at 80% daily budget and opens a 6-hour circuit breaker on reads at 95% budget before hitting plan limits.
 
-- **Test Suite ([`platform/src/lib/local-replica/embedded-catalog-replica.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/local-replica/embedded-catalog-replica.test.ts)):**
-  ```
-  ✔ local replica: loads active skills from local embedded snapshot without network (3271ms)
-  ✔ local replica: SWR cache hit serves subsequent calls with zero database queries (317ms)
-  ✔ local replica: single-flight coalescing shares one promise across concurrent requests (330ms)
-  ✔ local replica: getSkillBySlug resolves skills cleanly from warm replica (960ms)
-  tests 4 | pass 4 | fail 0
-  ```
+- **Vercel Function Storage Optimization:**
+  - [`.vercelignore`](file:///c:/Dev/SkillOS/.vercelignore) — Excludes `infra/`, `tests/`, `scratch/`, `private/`, `dcs/`, `cli/`, `docs/`, `rfcs/`, `scripts/`, `validation/`, `workflows/`, `sds/`, `sdk/`, `runtime/src/tests/`, `platform/tests/`, `platform/src/**/__tests__/`, `*.test.ts`, `*.test.tsx`, `.npm-cache/`, `.cas-storage/`, large report files.
+  - [`platform/.vercelignore`](file:///c:/Dev/SkillOS/platform/.vercelignore) — Scoped platform-level exclusions for non-runtime scripts and dev fixtures.
+  - [`platform/next.config.ts`](file:///c:/Dev/SkillOS/platform/next.config.ts) — Scoped `outputFileTracingIncludes` from broad `"/*"` to only `/skills*` and `/studio*` routes (saving registry bundle duplication across 40+ API routes). `outputFileTracingExcludes` pruning `../infra/**`, `../cli/**`, `../dcs/**`, `../tests/**`, `../scratch/**`, `../runtime/src/tests/**`, platform test dirs, Prisma CLI, `@prisma/engines`, and source maps (`*.map`). `optimizePackageImports` for `@phosphor-icons/react`, `three`, `gsap`, `recharts`, `yaml`, `zod`.
+
+- **Test Suite (9 new tests, 141 total passing project tests):**
+  - [`platform/src/lib/local-replica/embedded-catalog-replica.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/local-replica/embedded-catalog-replica.test.ts) (4 tests pass): bundle snapshot load, SWR cache hit with zero DB queries, single-flight coalescing, and `getSkillBySlug`.
+  - [`platform/src/lib/neon-bandwidth-guard.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/neon-bandwidth-guard.test.ts) (5 tests pass): query cost tracking, mutation bypass, unknown query fallback, 24-hour window reset, and query cost key completeness.
 
 **The One Decision to Revisit as the System Grows:**
 > **Edge-Native Replicas (Cloudflare D1 / Turso Embedded SQLite) vs In-Memory SWR Replicas for Distributed Multi-Region Serverless Gateways:** The current `LocalFirstReplicaManager` uses a Node.js in-process memory cache that lives only within a single serverless function instance. In multi-region deployments (Vercel Edge Network with 30+ PoPs), each region's function cold-start re-reads the bundle from the filesystem. As catalog size grows past 200 skills and Vercel moves catalog routes to Edge Runtime (V8 isolates with no filesystem access), replace the file-based bundle reads with a Cloudflare D1 SQLite replica or Turso embedded SQLite that replicates at the CDN edge layer — eliminating cold-start re-reads and providing a fully network-free catalog across all global regions.
 
 ---
 
-*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization, MCP runtime v3.0.3, 54 active skills + 1 archived, 136 tests passing)*
+*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization, MCP runtime v3.0.3, 54 active skills + 1 archived, 141 tests passing)*
 
 

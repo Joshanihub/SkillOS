@@ -431,21 +431,13 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
 
   skills.sort((a, b) => a.tier - b.tier || a.displayName.localeCompare(b.displayName));
 
-  // Hydrate activationCount from the DB in a single aggregation query.
-  // The filesystem is the source of truth for content; the DB tracks usage metrics.
+  // FS-26: Hydrate activationCount from the local replica's cached aggregation.
+  // localReplica.getActivationCounts() wraps prisma.skillActivation.groupBy() with a
+  // 5-minute in-process TTL + single-flight coalescing + 60s circuit breaker.
+  // This eliminates the raw groupBy round-trip on every cold getAllSkills() call
+  // (was the #2 source of Neon Singapore bandwidth after the catalog findMany fix).
   try {
-    const counts = await prisma.skillActivation.groupBy({
-      by: ["skillName"],
-      _count: { skillName: true },
-    });
-    const countMap = new Map<string, number>();
-    for (const c of counts) {
-      countMap.set(c.skillName, c._count.skillName);
-      countMap.set(c.skillName.replace(/-/g, "_"), c._count.skillName);
-      countMap.set(c.skillName.replace(/_/g, "-"), c._count.skillName);
-      countMap.set(c.skillName.toLowerCase(), c._count.skillName);
-    }
-
+    const countMap = await localReplica.getActivationCounts();
     for (const skill of skills) {
       const fromActivations =
         countMap.get(skill.skillName) ??
@@ -458,8 +450,8 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
     // DB unavailable (e.g. during build) — leave counts at current value, do not crash
   }
 
-  // Hydrate real-time numbers from the Event Streaming Telemetry Buffer & Materialized Redis Counters
-  // Decouples read paths from DB lock contention and shows live in-flight activations
+  // Hydrate real-time numbers from the Redis Materialized Counters
+  // (no Neon fallback here — activation-stream already uses redis-first with local delta buffer)
   try {
     const telemetryCounts = await batchGetSkillActivationCounts(skills.map((s) => s.skillName));
     for (const skill of skills) {
@@ -472,11 +464,11 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
     // Non-fatal fallback
   }
 
-
   _cache = skills;
   _cacheTs = now;
   return skills;
 }
+
 
 /** Get a single skill by name (supports both underscore and hyphen variants) */
 export async function getSkill(skillName: string): Promise<SkillMeta | null> {

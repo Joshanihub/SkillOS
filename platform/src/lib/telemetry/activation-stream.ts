@@ -281,27 +281,26 @@ export async function batchGetSkillActivationCounts(
     missingFromRedis.push(norm);
   }
 
-  // If some skills were missing from Redis, fetch from DB
+  // If some skills were missing from Redis, consult the local replica's cached
+  // activation count aggregation instead of going back to Neon directly.
+  // The replica's getActivationCounts() has its own 5-minute TTL + circuit breaker,
+  // so this is a pure in-process map lookup on cache hits.
   if (missingFromRedis.length > 0) {
     try {
-      const dbSkills = await prisma.skill.findMany({
-        where: {
-          OR: missingFromRedis.flatMap((m) => [
-            { skillName: m },
-            { skillName: m.replace(/_/g, "-") },
-          ]),
-        },
-        select: { skillName: true, activationCount: true },
-      });
-
-      for (const d of dbSkills) {
-        const norm = normalizeName(d.skillName);
-        const count = d.activationCount ?? 0;
-        resultMap.set(norm, count);
-        resultMap.set(d.skillName, count);
+      // Lazy import to avoid circular dependency at module load time
+      const { localReplica } = await import("../local-replica/embedded-catalog-replica.js");
+      const replicaCounts = await localReplica.getActivationCounts();
+      for (const norm of missingFromRedis) {
+        const count = replicaCounts.get(norm) ?? replicaCounts.get(norm.replace(/_/g, "-")) ?? 0;
+        if (count > 0) {
+          resultMap.set(norm, count);
+          // Also set the original unnormalized key
+          const original = skillNames[normalizedKeys.indexOf(norm)];
+          if (original) resultMap.set(original, count);
+        }
       }
     } catch {
-      // Non-fatal
+      // Non-fatal — leave missing entries at 0
     }
   }
 
@@ -317,6 +316,7 @@ export async function batchGetSkillActivationCounts(
 
   return resultMap;
 }
+
 
 /**
  * Returns dynamic activation count for a user.

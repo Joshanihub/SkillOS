@@ -25,6 +25,7 @@ export interface ReplicaTelemetry {
   estimatedBytesSaved: number;
   cacheHits: number;
   cacheMisses: number;
+  activationCountCacheHits: number;
   lastRefreshedAt: string | null;
   activeSkillCount: number;
   isDegraded: boolean;
@@ -51,14 +52,23 @@ export class LocalFirstReplicaManager {
     estimatedBytesSaved: 0,
     cacheHits: 0,
     cacheMisses: 0,
+    activationCountCacheHits: 0,
     lastRefreshedAt: null,
     activeSkillCount: 0,
     isDegraded: false,
     dataSource: "embedded-replica",
   };
 
+  // Activation count cache — separate TTL (5 min production, 2 min dev)
+  // so skill-list page does not generate a fresh groupBy on every cold start.
+  private activationCountCache: Map<string, number> | null = null;
+  private activationCountCacheTs = 0;
+  private readonly activationTtlMs: number;
+  private inFlightActivationPromise: Promise<Map<string, number>> | null = null;
+
   constructor(ttlMs: number = process.env.NODE_ENV === "production" ? 600_000 : 60_000) {
     this.ttlMs = ttlMs;
+    this.activationTtlMs = process.env.NODE_ENV === "production" ? 300_000 : 120_000;
   }
 
   public static getInstance(): LocalFirstReplicaManager {
@@ -77,6 +87,75 @@ export class LocalFirstReplicaManager {
     this.telemetry.estimatedBytesSaved = 0;
     this.telemetry.cacheHits = 0;
     this.telemetry.cacheMisses = 0;
+    this.telemetry.activationCountCacheHits = 0;
+  }
+
+  /**
+   * Returns the warm replica's skill count — zero Neon queries.
+   * Suitable for replacing `prisma.skill.count()` in health/catalog probes.
+   */
+  public getSkillCount(): number {
+    return this.memoryCache?.length ?? 0;
+  }
+
+  /**
+   * Cached activation counts aggregation. Replaces the per-request
+   * `prisma.skillActivation.groupBy()` in getAllSkills() with a 5-minute
+   * in-process cache, eliminating the most frequent Neon round-trip.
+   */
+  public async getActivationCounts(): Promise<Map<string, number>> {
+    const now = Date.now();
+
+    // Cache hit
+    if (this.activationCountCache && now - this.activationCountCacheTs < this.activationTtlMs) {
+      this.telemetry.activationCountCacheHits++;
+      this.telemetry.queriesAvoided++;
+      this.telemetry.estimatedBytesSaved += 4_096; // ~4 KB for a groupBy result
+      return this.activationCountCache;
+    }
+
+    // Single-flight: reuse in-flight promise if multiple callers hit simultaneously
+    if (this.inFlightActivationPromise) {
+      this.telemetry.queriesAvoided++;
+      return this.inFlightActivationPromise;
+    }
+
+    this.inFlightActivationPromise = this.refreshActivationCounts();
+    try {
+      return await this.inFlightActivationPromise;
+    } finally {
+      this.inFlightActivationPromise = null;
+    }
+  }
+
+  private async refreshActivationCounts(): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+
+    // Skip Neon when circuit breaker is open
+    if (Date.now() < this.circuitBreakerOpenUntil) {
+      return this.activationCountCache ?? map;
+    }
+
+    try {
+      const counts = await prisma.skillActivation.groupBy({
+        by: ["skillName"],
+        _count: { skillName: true },
+      });
+      for (const c of counts) {
+        const count = c._count.skillName;
+        map.set(c.skillName, count);
+        map.set(c.skillName.replace(/-/g, "_"), count);
+        map.set(c.skillName.replace(/_/g, "-"), count);
+        map.set(c.skillName.toLowerCase(), count);
+      }
+      this.activationCountCache = map;
+      this.activationCountCacheTs = Date.now();
+      return map;
+    } catch {
+      // DB unavailable — open circuit breaker and return stale or empty
+      this.circuitBreakerOpenUntil = Date.now() + 60_000;
+      return this.activationCountCache ?? map;
+    }
   }
 
   /**

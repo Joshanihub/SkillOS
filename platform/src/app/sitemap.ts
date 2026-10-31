@@ -1,11 +1,14 @@
 import type { MetadataRoute } from "next";
-import { prisma } from "@/lib/prisma";
+import { localReplica } from "@/lib/local-replica/embedded-catalog-replica";
 
 const BASE = process.env.NEXT_PUBLIC_URL ?? "https://founderskillos.xyz";
 
 function url(path: string, priority: number, changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"] = "weekly"): MetadataRoute.Sitemap[number] {
   return { url: `${BASE}${path}`, lastModified: new Date(), changeFrequency, priority };
 }
+
+// FS-26: Sitemap is cached by Next.js CDN layer. Revalidate every hour.
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Static public routes
@@ -26,22 +29,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url("/privacy", 0.4, "monthly"),
   ];
 
-  // Dynamic skill pages
+  // Dynamic skill pages — served from warm local replica, zero Neon queries
   let skillRoutes: MetadataRoute.Sitemap = [];
   try {
-    const skills = await prisma.skill.findMany({
-      where: { status: "approved" },
-      select: { skillName: true, updatedAt: true },
-      take: 500,
-    });
-    skillRoutes = skills.map((skill) => ({
-      url: `${BASE}/skills/${skill.skillName.replace(/_/g, "-")}`,
-      lastModified: skill.updatedAt,
-      changeFrequency: "weekly" as const,
-      priority: 0.7,
-    }));
+    const skills = await localReplica.getSkills({ allowNetworkFallback: false });
+    skillRoutes = skills
+      .filter((skill) => skill.status !== "deprecated")
+      .slice(0, 500)
+      .map((skill) => ({
+        url: `${BASE}/skills/${skill.slug}`,
+        lastModified: new Date(),
+        changeFrequency: "weekly" as const,
+        priority: 0.7,
+      }));
   } catch {
-    // If the DB is unavailable at build time, emit static routes only
+    // If replica is cold and filesystem unavailable, emit static routes only
     console.error("[sitemap] skill route generation unavailable — skipping dynamic entries\n");
   }
 

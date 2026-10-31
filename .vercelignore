@@ -15,6 +15,13 @@ scratch/
 private/
 dcs/
 cli/
+docs/
+rfcs/
+scripts/
+validation/
+workflows/
+sds/
+sdk/
 
 # Runtime test files and dev fixtures
 runtime/src/tests/
@@ -26,11 +33,6 @@ platform/.npm-cache/
 platform/.cas-storage/
 platform/tsconfig.tsbuildinfo
 
-# Large media or report files
-evidence-report.md
-FINAL-UPDATE-REPORT.md
-UPDATE-COMPLETE.md
-VERIFICATION-LEDGER.md
-SkillOsTests.md
-PLATFORM-UPDATE-STATUS.md
-MCP-UPDATE-SUMMARY.md
+# Large documentation or report files
+*.md
+!README.md

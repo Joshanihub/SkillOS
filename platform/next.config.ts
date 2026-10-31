@@ -70,12 +70,20 @@ const nextConfig: NextConfig = {
 
   outputFileTracingRoot: path.join(__dirname, ".."),
 
-  // Include only the sibling registry for serverless function traces
+  // FS-26: Scope sibling registry inclusion ONLY to routes that read filesystem skills.
+  // Previously /* traced the entire registry into all 40+ API routes, bloating Vercel function storage.
   outputFileTracingIncludes: {
-    "/*": ["../registry/**/*"],
+    "/skills": ["../registry/**/*"],
+    "/skills/[slug]": ["../registry/**/*"],
+    "/api/skills": ["../registry/**/*"],
+    "/api/skills/[slug]": ["../registry/**/*"],
+    "/studio": ["../registry/**/*"],
+    "/studio/**": ["../registry/**/*"],
+    "/api/contributions/**": ["../registry/**/*"],
   },
 
-  // Prune heavy non-runtime folders from serverless function bundles to minimize Vercel storage
+  // Prune heavy non-runtime folders, dev infrastructure, tests, source maps,
+  // Prisma CLI engines, and documentation from serverless function bundles to minimize Vercel storage.
   outputFileTracingExcludes: {
     "/*": [
       "../infra/**/*",
@@ -84,14 +92,31 @@ const nextConfig: NextConfig = {
       "../tests/**/*",
       "../scratch/**/*",
       "../private/**/*",
+      "../docs/**/*",
+      "../rfcs/**/*",
+      "../scripts/**/*",
+      "../validation/**/*",
+      "../workflows/**/*",
+      "../sds/**/*",
+      "../sdk/**/*",
       "../.git/**/*",
       "../.agents/**/*",
       "../.kiro/**/*",
+      "../.vscode/**/*",
       "../runtime/src/tests/**/*",
       "../platform/src/**/__tests__/**/*",
       "../platform/src/**/*.test.ts",
       "../platform/src/**/*.test.tsx",
       "../platform/tests/**/*",
+      "../platform/scripts/**/*",
+      "../platform/.npm-cache/**/*",
+      "../platform/.cas-storage/**/*",
+      "**/node_modules/**/*.map",
+      "**/node_modules/**/*.md",
+      "**/node_modules/**/tests/**/*",
+      "**/node_modules/**/__tests__/**/*",
+      "**/node_modules/@prisma/engines/**/*",
+      "**/node_modules/prisma/**/*",
     ],
   },
 };
