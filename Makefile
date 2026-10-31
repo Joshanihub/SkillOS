@@ -105,6 +105,11 @@ test-db: db-up ## Run tests that require database
 	cd platform && npm run test:adapters
 	@echo "✅ Database tests complete"
 
+evidence-gates: ## Run all 6 platform evidence gates locally (FS-21)
+	@echo "🛡️  Running Platform Evidence Gates locally..."
+	cd platform && npm run test:evidence-gates
+	@echo "✅ Evidence gates complete"
+
 lint: ## Run linter
 	@echo "🔍 Linting..."
 	cd platform && npm run lint

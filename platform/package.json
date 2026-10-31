@@ -79,7 +79,8 @@
     "sds:generate": "node ../scripts/sds-generate.mjs",
     "sds:check": "node ../scripts/sds-check.mjs",
     "sds:lint-spec": "node ../scripts/sds-lint-spec.mjs",
-    "mcp:export-schema": "tsx scripts/export-mcp-schema.ts"
+    "mcp:export-schema": "tsx scripts/export-mcp-schema.ts",
+    "test:evidence-gates": "node scripts/conformance/run-evidence-gates.mjs"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
@@ -125,6 +126,7 @@
     "sprintf-js": "1.1.3",
     "hono": "4.13.11",
     "body-parser": "2.4.0",
+    "systeminformation": "^5.33.19",
     "inngest": {
       "zod": "4.6.7"
     }

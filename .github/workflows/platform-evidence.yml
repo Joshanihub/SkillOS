@@ -2,6 +2,11 @@ name: Platform Evidence Gates
 
 on:
   workflow_dispatch:
+    inputs:
+      runner_label:
+        description: 'Target runner label (e.g., ubuntu-24.04 or self-hosted)'
+        required: false
+        default: ''
   pull_request:
     paths:
       - 'platform/**'
@@ -25,7 +30,7 @@ jobs:
   # SECURITY & DEPENDENCY GATES
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   security-audit:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,7 +57,7 @@ jobs:
   # BUILD VERIFICATION GATES
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   build-verification:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     needs: [security-audit]
     steps:
       - uses: actions/checkout@v4
@@ -96,7 +101,7 @@ jobs:
   # COMPREHENSIVE TEST SUITE
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   test-suite:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     needs: [security-audit]
     
     services:
@@ -177,7 +182,7 @@ jobs:
   # PRISMA SCHEMA VALIDATION
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   schema-validation:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     services:
       postgres:
         image: postgres:16
@@ -236,7 +241,7 @@ jobs:
   # REGISTRY AND SDS COMPLIANCE
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   registry-compliance:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     needs: [security-audit]
     services:
       postgres:
@@ -283,7 +288,7 @@ jobs:
   # MUTATION TESTING - CRITICAL SECURITY PATHS
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   mutation-testing:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     needs: [test-suite]
     steps:
       - uses: actions/checkout@v4
@@ -304,7 +309,7 @@ jobs:
   # EVIDENCE COLLECTION
   # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   evidence-collection:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     needs: [security-audit, build-verification, test-suite, schema-validation, registry-compliance, mutation-testing]
     if: always()
     steps:

@@ -7,11 +7,16 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      runner_label:
+        description: 'Target runner label (e.g., ubuntu-latest or self-hosted)'
+        required: false
+        default: ''
 
 jobs:
   sync-changelog:
     name: Sync Conventional Commits to Changelog
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-latest' }}
 
     steps:
       - name: Checkout repository

@@ -1,0 +1,36 @@
+version: '3.8'
+
+# SkillOS Self-Hosted CI Runner Compose Stack
+# Enables zero-cost, persistent or ephemeral execution of Platform Evidence Gates
+# Usage:
+#   RUNNER_TOKEN=<registration-token> docker-compose -f docker-compose.runner.yml up -d
+
+services:
+  ci-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: skillos-ci-runner:latest
+    restart: unless-stopped
+    environment:
+      GITHUB_REPOSITORY: "Joshanihub/SkillOS"
+      RUNNER_TOKEN: "${RUNNER_TOKEN}"
+      RUNNER_LABELS: "self-hosted,linux,x64,skillos-evidence"
+      RUNNER_NAME: "skillos-ci-node-1"
+      RUNNER_EPHEMERAL: "false" # Set true for single-job ephemeral runners
+    volumes:
+      # Mount Docker socket so jobs can spawn postgres container services
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Cache runner workspace and tools across builds
+      - runner-workspace:/home/runner/_work
+      - runner-npm-cache:/home/runner/.npm
+    networks:
+      - skillos-ci-network
+
+networks:
+  skillos-ci-network:
+    driver: bridge
+
+volumes:
+  runner-workspace:
+  runner-npm-cache:

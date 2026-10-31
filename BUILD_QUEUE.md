@@ -863,10 +863,32 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 - `loadRegistry with options.tiers loads only requested tiers from partitioned bundles`
 - `loadRegistry falls back from stale partitioned bundles to fresh file parsing`
 
+---
+
+## FS-21 — Self-Hosted vs Hosted GitHub Runner Strategy for CI Evidence Gates — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31)  
+**Context:** As the test suite expanded to 117+ unit and integration tests including worker isolates and Prisma migrations, cloud runner minute consumption and third-party SaaS billing limits became an external point of failure (halting runs in 2s with zero error logs when spending caps or payment updates are hit). The system now implements a hybrid multi-runner architecture with local offline execution capability.
+
+**Implementation Details:**
+- **Dynamic Runner Routing Across All Workflows** — Workflows (`platform-evidence.yml`, `nightly-conformance.yml`, `documentation-propagation.yml`, `auto-changelog.yml`, `validate-sds.yml`) now use:
+  ```yaml
+  runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
+  ```
+  Enables zero-code failover from GitHub-hosted (`ubuntu-24.04`) to self-hosted (`self-hosted`) pools via repository variables or manual `workflow_dispatch` inputs.
+- **Autonomous Local Conformance Runner** — Added [`platform/scripts/conformance/run-evidence-gates.mjs`](file:///c:/Dev/SkillOS/platform/scripts/conformance/run-evidence-gates.mjs) (invocable via `npm run test:evidence-gates` or `make evidence-gates`). Executes all 6 gates sequentially, emits timing metrics, and writes [`evidence-report.md`](file:///c:/Dev/SkillOS/evidence-report.md) with commit SHA and UTC timestamps without requiring GitHub Actions.
+- **Containerized Ephemeral Runner Infrastructure** — Added [`infra/ci-runner/`](file:///c:/Dev/SkillOS/infra/ci-runner/):
+  - `Dockerfile` (Ubuntu 24.04 base, Node 24, Git, Docker CLI, PostgreSQL client, unprivileged runner user).
+  - `entrypoint.sh` (automatic token registration, ephemeral mode, trap-based graceful deregistration).
+  - `docker-compose.runner.yml` (multi-node runner stack with cached npm and workspace volumes).
+  - `README.md` (complete operational runbook and threat model for untrusted PR code isolation).
+- **Dependency Audit Hardening** — Fixed high severity security advisory in transitive `systeminformation` by locking `"systeminformation": "^5.33.19"` via package overrides, returning Gate 1 (`npm audit --omit=dev --audit-level=high`) to 100% clean green.
+
 **The One Decision to Revisit as the System Grows:**
-> **SQLite/DuckDB FTS5 On-Disk Skill Index** — Once the registry exceeds 200 skills, even per-tier bundles (tier-1 approaching 1 MB) may be impractical for ultra-constrained runtimes (Cloudflare Workers, WASM). At that scale, index skills into an on-disk SQLite FTS5 database distributed inside the package, enabling sub-millisecond full-text search with zero memory overhead.
+> **Ephemeral Auto-Scaling Runner Cluster (Actions Runner Controller / Kubernetes ARC)** — As the engineering team and PR frequency scale past 20 PRs/day, a static self-hosted node pool becomes either underutilized or bottle-necked on concurrent queue depths. At that threshold, transition from static Docker Compose runner nodes to Kubernetes ARC with ephemeral pod runners scaled dynamically to zero.
 
 ---
 
-*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles, MCP runtime v3.0.3, 54 active skills + 1 archived)*
+*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted CI runner strategy, MCP runtime v3.0.3, 54 active skills + 1 archived)*
+
 

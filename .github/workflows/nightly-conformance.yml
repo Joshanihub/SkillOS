@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
+    inputs:
+      runner_label:
+        description: 'Target runner label (e.g., ubuntu-24.04 or self-hosted)'
+        required: false
+        default: ''
 
 defaults:
   run:
@@ -11,7 +16,7 @@ defaults:
 
 jobs:
   cold-agent-conformance:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     services:
       postgres:
         image: postgres:16
@@ -94,7 +99,7 @@ jobs:
           MCP_URL: http://127.0.0.1:3000/api/mcp
 
   activation-sweep:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     services:
       postgres:
         image: postgres:16
@@ -197,7 +202,7 @@ jobs:
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_activation
 
   registry-reconciliation:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     services:
       postgres:
         image: postgres:16
@@ -282,7 +287,7 @@ jobs:
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/skillos_registry
 
   nightly-evidence:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     needs: [cold-agent-conformance, activation-sweep, registry-reconciliation]
     if: always()
     steps:

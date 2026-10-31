@@ -28,6 +28,12 @@ Format: newest entries at the top.
 - **5 new FS-20 unit tests** (78 total runtime tests, 0 failures): `generatePartitionedBundles` shape & hash anchoring; `loadTierBundle` skill count, membership, stale-hash rejection, missing-tier empty map; `loadSkillOnDemand` cold resolve, idempotent second call, null for unknown key; `loadRegistry(options.tiers)` partial load; stale-bundle fallback to file parsing.
 - **`runtime/package.json`** — `"registry/bundles/**/*.json"` added to npm `files` array so partitioned bundles ship with `skillos-mcp-server`.
 
+### FS-21 — Self-Hosted vs Hosted GitHub Runner Strategy for CI Evidence Gates
+- **Dynamic runner routing** — Updated `platform-evidence.yml`, `nightly-conformance.yml`, `documentation-propagation.yml`, `auto-changelog.yml`, and `validate-sds.yml` with dynamic `runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}` to enable zero-code failover between GitHub-hosted and self-hosted runners.
+- **Autonomous local evidence gate runner** — Added `platform/scripts/conformance/run-evidence-gates.mjs` and npm script `test:evidence-gates` (plus Makefile `evidence-gates`), allowing offline execution of all 6 evidence gates with automated `evidence-report.md` generation.
+- **Self-hosted runner container infrastructure** — Added `infra/ci-runner/` with Dockerfile (Ubuntu 24.04, Node 24, Docker CLI, PostgreSQL client), automated ephemeral registration entrypoint, Docker Compose multi-node stack, and operational threat model documentation.
+- **Dependency audit hardening** — Locked `systeminformation: "^5.33.19"` via package overrides to eliminate high severity advisory (GHSA-4vjg-vx72-qq4g / GHSA-7648-jmwf-vw7j), returning Gate 1 audit to 100% clean green.
+
 ## [Unreleased] — 2026-10-22 · Security claim corrections
 
 

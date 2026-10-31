@@ -2,13 +2,18 @@ name: SDS Compliance Check
 
 on:
   workflow_dispatch:
+    inputs:
+      runner_label:
+        description: 'Target runner label (e.g., ubuntu-24.04 or self-hosted)'
+        required: false
+        default: ''
   pull_request:
     paths:
       - 'registry/**/*.md'
 
 jobs:
   validate-sds:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     name: Validate SDS Components
 
     steps:
