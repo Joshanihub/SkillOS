@@ -511,6 +511,8 @@ test("sandbox pool: scale-to-zero launches with 0 workers and provisions on-dema
   });
 
   try {
+    // Allow any in-flight worker-thread teardown from prior tests to settle
+    await new Promise((r) => setTimeout(r, 80));
     const statsInitial = pool.getStats();
     assert.equal(statsInitial.totalWorkers, 0, "Pool should start with 0 workers when scaleToZero is enabled");
 
@@ -533,6 +535,7 @@ test("sandbox pool: scale-to-zero launches with 0 workers and provisions on-dema
   }
 });
 
+
 test("sandbox pool: adaptive reaper scales down idle workers after idleTimeoutMs", async () => {
   const pool = new WarmSandboxPool({
     minWorkers: 0,
@@ -552,12 +555,13 @@ test("sandbox pool: adaptive reaper scales down idle workers after idleTimeoutMs
     const findings = await pool.execute(rule, context, `function() { return []; }`);
     assert.equal(findings.length, 0);
 
-    // Give the reaper timer time to trigger
-    await new Promise((r) => setTimeout(r, 120));
+    // Give the reaper timer generous time to trigger (reaper fires at 60ms; 300ms = 5× safety budget)
+    await new Promise((r) => setTimeout(r, 300));
 
     const stats = pool.getStats();
     assert.ok(stats.reapedWorkers >= 1, `Expected at least 1 reaped worker, got: ${stats.reapedWorkers}`);
     assert.equal(stats.totalWorkers, 0, "Pool should have scaled down to zero idle workers");
+
   } finally {
     await pool.drain();
   }

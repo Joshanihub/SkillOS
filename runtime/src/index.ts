@@ -931,59 +931,113 @@ server.tool(
       .map(([, skill]) => skill);
 
     const ROUTING_SIGNALS: Record<string, string[]> = {
-      software_architect: ["architect", "design", "system design", "scale", "trade-off", "microservice"],
-      backend_specialist: ["api", "backend", "rest", "graphql", "server", "endpoint", "service layer"],
-      frontend_specialist: ["frontend", "css", "html", "responsive", "ui", "layout", "accessibility"],
-      react_expert: ["react", "component", "hooks", "useState", "useEffect", "context", "redux"],
-      nextjs_expert: ["next.js", "nextjs", "app router", "server component", "rsc", "next config"],
-      typescript_specialist: ["typescript", "type error", "generic", "interface", "type guard"],
-      nodejs_expert: ["node", "nodejs", "event loop", "stream", "buffer", "npm", "module"],
-      python_specialist: ["python", "django", "flask", "fastapi", "pip", "virtual env", "pytest"],
-      database_specialist: ["database", "schema design", "orm", "entity", "relation", "prisma"],
-      postgresql_specialist: ["postgres", "postgresql", "slow query", "index", "vacuum", "rls", "explain"],
-      devops_specialist: ["kubernetes", "k8s", "docker", "terraform", "helm", "ci/cd", "infra"],
-      ml_ai_specialist: ["machine learning", "model", "train", "llm", "embedding", "vector", "ai"],
-      mobile_specialist: ["ios", "android", "mobile", "react native", "flutter", "app store"],
-      security_principles: ["security", "vulnerability", "owasp", "xss", "sql injection", "threat model"],
-      auth_patterns: ["authentication", "login", "oauth", "jwt", "session", "password", "mfa"],
-      testing_patterns: ["test", "unit test", "integration test", "e2e", "coverage", "tdd", "mock"],
-      cicd_patterns: ["ci", "pipeline", "github actions", "deployment", "rollback", "canary"],
-      systems_thinking: ["complexity", "trade-off", "emergent", "first principles", "mental model"],
-      hallucination_guard: ["hallucination", "fabricat", "wrong", "incorrect", "confiden", "fact check", "verify", "inaccurate", "made up", "false", "grounding"],
-      industry_knowledge_anchor: ["healthcare", "medical", "legal", "compliance", "finance", "fintech", "agriculture", "education", "manufacturing", "logistics", "retail", "energy", "industry", "regulation", "vertical"],
-      "agentic-orchestrator": ["agent", "agentic", "multi-agent", "workflow automation", "orchestrat", "tool use", "human in the loop", "hitl", "subagent"],
+      // ─── Tier 0: System Primaries ─────────────────────────────────────────
+      software_architect:          ["architect", "system design", "scale", "trade-off", "microservice", "monolith", "distributed", "design pattern", "event-driven", "cqrs", "ddd"],
+      agentic_orchestrator:        ["agent", "agentic", "multi-agent", "orchestrat", "tool use", "human in the loop", "hitl", "subagent", "autonomous", "llm workflow"],
+      alignment_guardian:          ["alignment", "drift", "misalignment", "intent diverge", "scope creep", "specification drift", "clarify intent", "confusion loop"],
+      hallucination_guard:         ["hallucination", "fabricat", "wrong", "incorrect", "fact check", "verify", "inaccurate", "made up", "false", "grounding", "citation"],
+      judgment_engine:             ["judgment", "decision", "ethics", "moral", "prioritise", "dilemma", "ambiguous decision", "risk judgment", "evaluate option"],
+      codebase_audit_before_build: ["audit", "before build", "codebase audit", "pre-build", "readiness check", "BLOCKED", "PARTIAL", "mock detection"],
+
+      // ─── Tier 1: Domain Specialists ───────────────────────────────────────
+      backend_specialist:          ["api", "backend", "rest", "graphql", "server", "endpoint", "service layer", "grpc", "websocket", "microservice"],
+      frontend_specialist:         ["frontend", "css", "html", "responsive", "ui", "layout", "accessibility", "web design", "component", "animation"],
+      mobile_specialist:           ["ios", "android", "mobile", "react native", "flutter", "app store", "push notification", "offline", "swift", "kotlin"],
+      devops_specialist:           ["kubernetes", "k8s", "docker", "terraform", "helm", "ci/cd", "infra", "deploy", "cloud", "aws", "gcp", "azure"],
+      ml_ai_specialist:            ["machine learning", "neural", "model train", "llm", "embedding", "vector", "ai", "deep learning", "nlp", "computer vision"],
+      database_specialist:         ["database", "schema design", "orm", "entity", "relation", "prisma", "neon", "supabase", "migration"],
+      cybersecurity_specialist:    ["security", "vulnerability", "owasp", "xss", "sql injection", "threat model", "pentest", "zero trust", "soc 2", "encryption"],
+      finance_specialist:          ["finance", "financial model", "valuation", "dcf", "npv", "irr", "balance sheet", "p&l", "budget", "forecast", "capex"],
+      healthcare_specialist:       ["healthcare", "clinical", "medical", "patient", "ehr", "hipaa", "gdpr health", "diagnosis", "pharma", "health data"],
+      fintech_specialist:          ["fintech", "payment", "mpesa", "mobile money", "kyc", "aml", "cbdc", "open banking", "psd2", "swift", "remittance"],
+      legal_specialist:            ["legal", "contract", "law", "gdpr", "compliance", "regulation", "jurisdiction", "clause", "dispute", "intellectual property"],
+      industry_knowledge_anchor:   ["industry", "vertical", "cross-sector", "domain knowledge", "market landscape", "sector analysis"],
+      industry_analyst:            ["analyst", "market analysis", "competitive intelligence", "landscape", "industry report", "benchmark"],
+      agriculture_specialist:      ["agriculture", "farming", "crop", "soil", "pesticide", "fertiliser", "harvest", "irrigation", "smallholder", "food system"],
+      education_specialist:        ["education", "learning", "pedagogy", "curriculum", "student", "edtech", "classroom", "bloom", "assessment", "e-learning"],
+      manufacturing_specialist:    ["manufacturing", "lean", "six sigma", "oee", "production", "quality control", "iso 9001", "assembly line", "industry 4.0", "tpm"],
+      logistics_specialist:        ["logistics", "supply chain", "freight", "shipping", "incoterms", "customs", "warehouse", "last mile", "inventory", "fulfilment"],
+      energy_specialist:           ["energy", "solar", "renewable", "power system", "battery", "bess", "microgrid", "load shedding", "photovoltaic", "utility"],
+      real_estate_specialist:      ["real estate", "property", "land title", "conveyancing", "lease", "zoning", "valuation", "mortgage", "tenure", "freehold"],
+      government_specialist:       ["government", "public sector", "procurement", "policy", "regulation", "freedom of information", "digital public", "civil service"],
+      media_specialist:            ["media", "copyright", "ip", "licensing", "content rights", "music sync", "fair use", "berne convention", "publishing", "broadcast"],
+      retail_specialist:           ["retail", "ecommerce", "merchandising", "inventory turn", "gmroi", "consumer protection", "pci-dss", "checkout", "omnichannel"],
+      hospitality_specialist:      ["hospitality", "hotel", "restaurant", "tourism ops", "food service", "revenue management", "front office", "housekeeping", "pms"],
+      tourism_specialist:          ["tourism", "travel", "destination", "safari", "ecotourism", "trip planning", "booking", "tour operator", "visa", "itinerary"],
+      data_science_specialist:     ["data science", "statistics", "causal inference", "a/b test", "experiment", "dbt", "analytics", "bi", "dashboard", "pandas"],
+      financial_due_diligence:     ["due diligence", "diligence", "acquisition", "m&a", "deal", "audit trail", "financial review", "target company"],
+      agentic_workflow_specialist:  ["agentic workflow", "autonomous workflow", "workflow design", "agent pipeline", "tool chain", "langgraph", "dify", "n8n"],
+      model_intelligence:          ["model intelligence", "model selection", "model comparison", "llm benchmark", "prompt engineering", "context window", "token"],
+
+      // ─── Tier 2: Tool & Language Specialists ──────────────────────────────
+      react_expert:                ["react", "hooks", "useState", "useEffect", "context", "redux", "zustand", "suspense", "server component"],
+      nextjs_expert:               ["next.js", "nextjs", "app router", "rsc", "next config", "vercel", "edge runtime", "middleware"],
+      typescript_specialist:       ["typescript", "type error", "generic", "interface", "type guard", "ts config", "discriminated union", "infer"],
+      nodejs_expert:               ["node", "nodejs", "event loop", "stream", "buffer", "npm", "esm", "commonjs", "worker thread"],
+      python_specialist:           ["python", "django", "flask", "fastapi", "pip", "virtual env", "pytest", "pandas", "asyncio"],
+      postgresql_specialist:       ["postgres", "postgresql", "slow query", "index", "vacuum", "rls", "explain", "pg", "pgvector", "connection pool"],
+      docker_specialist:           ["docker", "dockerfile", "container", "image layer", "compose", "registry", "rootless", "multi-stage build"],
+      auth_patterns:               ["authentication", "login", "oauth", "jwt", "session", "password", "mfa", "sso", "oidc", "pkce"],
+
+      // ─── Tier 3: Design, Quality, Patterns ────────────────────────────────
+      design_token_architecture:   ["design token", "token system", "theming", "style dictionary", "css variable", "design system", "semantic token"],
+      accessible_interaction_patterns: ["accessibility", "wcag", "aria", "screen reader", "keyboard nav", "focus management", "a11y"],
+      motion_and_reduced_motion:   ["animation", "motion", "reduced motion", "prefers-reduced-motion", "transition", "css animation", "vestibular"],
+      responsive_composition_patterns: ["responsive", "grid", "flexbox", "container query", "fluid type", "intrinsic sizing", "breakpoint", "rtl"],
+      visual_system_governance:    ["design governance", "change management", "visual regression", "rollback design", "design ops", "component library"],
+      testing_patterns:            ["test", "unit test", "integration test", "e2e", "coverage", "tdd", "mock", "snapshot", "playwright", "vitest"],
+      cicd_patterns:               ["ci", "pipeline", "github actions", "deployment", "rollback", "canary", "blue-green", "release"],
+      security_principles:         ["security principle", "threat", "vulnerability", "xss", "csrf", "injection", "owasp top 10"],
+      systems_thinking:            ["complexity", "trade-off", "emergent", "first principles", "mental model", "feedback loop", "causal loop"],
+      prompt_quality_evaluator:    ["prompt quality", "prompt eval", "rubric", "prompt score", "prompt audit", "sds compliance", "prompt injection"],
+      industry_intelligence:       ["industry intelligence", "pestle", "porter", "competitive", "horizon scanning", "market intelligence", "african market"],
+
+      // ─── Tier 4: Meta-Governance & Judgment ───────────────────────────────
+      fact_checker:                ["fact check", "claim verify", "source", "citation needed", "misinformation", "evidence", "primary source"],
     };
+
 
     const reqLower = (domain_hint ? `${request} ${domain_hint}` : request).toLowerCase();
 
     const scored = allSkills
       .map(skill => {
         const signals = ROUTING_SIGNALS[skill.metadata.skill_name] ?? [];
-        const score = signals.reduce((acc, kw) => acc + (reqLower.includes(kw) ? 2 : 0), 0)
-          + (reqLower.includes(skill.metadata.domain.toLowerCase()) ? 1 : 0);
-        return { skill, score };
+        const matchedSignals = signals.filter(kw => reqLower.includes(kw));
+        const score = matchedSignals.length * 2
+          + (reqLower.includes(skill.metadata.domain.toLowerCase()) ? 3 : 0);
+        const maxScore = signals.length * 2 + 3;
+        return { skill, score, matchedSignals, maxScore };
       })
       .filter(({ score }) => score > 0)
       .sort((a, b) => b.score - a.score);
 
     if (scored.length === 0) {
+      // Suggest the closest skill by name substring as a soft hint
+      const nameFallback = allSkills.find(s =>
+        reqLower.includes(s.metadata.domain.toLowerCase()) ||
+        reqLower.split(/\s+/).some(w => w.length > 3 && s.metadata.skill_name.includes(w))
+      );
       return {
         content: [{
           type: "text",
           text: [
             `No clear skill match for: "${request}"`,
             ``,
-            `Try \`list_skills\` to browse all available skills, or \`create_workflow\` to get a multi-skill recommendation.`,
+            ...(nameFallback ? [
+              `**Possible match:** \`${nameFallback.metadata.skill_name}\` — try \`get_skill_routing\` with a more specific request.`,
+              ``,
+            ] : []),
+            `Use \`list_skills\` to browse all 54 available skills, or \`create_workflow\` to get a multi-skill recommendation.`,
           ].join("\n"),
         }],
       };
     }
 
     const best = scored[0];
-    const confidence = Math.min(100, Math.round((best.score / 6) * 100));
-    const alternatives = scored.slice(1, 4).map(({ skill, score }) => (
-      `- \`${skill.metadata.skill_name}\` (${skill.metadata.display_name}) — score: ${score}`
-    ));
+    const confidence = Math.min(100, Math.round((best.score / best.maxScore) * 100));
+    const alternatives = scored.slice(1, 4).map(({ skill, matchedSignals }) =>
+      `- \`${skill.metadata.skill_name}\` (${skill.metadata.display_name}) — matched: ${matchedSignals.slice(0, 3).join(", ")}`
+    );
 
     const output = [
       `# Skill Routing Result`,
@@ -996,6 +1050,7 @@ server.tool(
       `- **Confidence:** ${confidence}%`,
       `- **Tier:** ${best.skill.metadata.tier} | **Domain:** ${best.skill.metadata.domain}`,
       `- **Temperature:** ${best.skill.metadata.temperature_mode}`,
+      `- **Matched signals:** ${best.matchedSignals.length > 0 ? best.matchedSignals.join(", ") : "domain match"}`,
       ``,
       `**To activate:**`,
       `\`\`\``,
@@ -1011,6 +1066,7 @@ server.tool(
       `---`,
       `For a full multi-skill plan, use \`create_workflow\` with the same request.`,
     ].join("\n");
+
 
     return { content: [{ type: "text", text: output }] };
   }
