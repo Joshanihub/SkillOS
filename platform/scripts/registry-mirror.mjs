@@ -123,17 +123,7 @@ export async function runRegistryMirror(arguments_, options = {}) {
     }
     console.log(`Copied ${missingInRuntime.length + differingFiles.length} canonical registry files into the runtime package.`);
 
-    // 3. Re-compile pre-indexed skills bundle for canonical and runtime
-    if (canonicalDir === canonicalRegistryDirectory && runtimeDir === runtimeRegistryDirectory) {
-      try {
-        const { writeSkillsBundle } = await import("./build-skill-bundle.mjs");
-        await writeSkillsBundle(canonicalDir, true);
-      } catch {
-        // Fall back gracefully if build-skill-bundle is unavailable
-      }
-    }
-
-    // 4. Re-verify after sync
+    // 3. Re-verify after sync
     const syncedCanonicalFiles = await listFiles(canonicalDir);
     const syncedRuntimeFiles = await listFiles(runtimeDir);
     const syncedCanonicalSet = new Set(syncedCanonicalFiles);

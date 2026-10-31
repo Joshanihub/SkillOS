@@ -7,13 +7,17 @@ import { fileURLToPath } from "node:url";
 
 import {
   detectComponents,
+  generatePartitionedBundles,
   generateSkillsBundle,
   hasValidSkillMetadata,
   loadRegistry,
   loadRegistryFromFiles,
+  loadSkillOnDemand,
+  loadTierBundle,
   resolveRegistryRoot,
   resolveSkillAccessLevel,
 } from "../skill-loader.js";
+
 import { validateSDS } from "../sds-validator.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -155,3 +159,185 @@ test("loads registry via pre-compiled SkillsBundle and falls back when manifest 
   }
 });
 
+// ─── FS-20: Partitioned Tier Bundle Tests ─────────────────────────────────────
+
+test("generatePartitionedBundles produces valid manifest and per-tier bundles", async () => {
+  const isolatedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "skillos-partitioned-"));
+  try {
+    fs.cpSync(REGISTRY_ROOT, isolatedRoot, { recursive: true });
+
+    const { manifest, tierBundles } = await generatePartitionedBundles(isolatedRoot);
+
+    // Manifest shape
+    assert.equal(manifest.schemaVersion, 1);
+    assert.ok(typeof manifest.integrityManifestHash === "string" && manifest.integrityManifestHash.length === 64, "manifest must carry 64-char SHA-256");
+    assert.ok(manifest.totalSkills > 0, "must index at least one skill");
+    assert.ok(Object.keys(manifest.tiers).length >= 2, "must produce at least 2 tier bundles");
+
+    // Every tier listed in manifest must have a corresponding tierBundles entry
+    for (const tierName of Object.keys(manifest.tiers)) {
+      assert.ok(tierBundles[tierName], `tierBundles must contain entry for tier '${tierName}'`);
+      const tb = tierBundles[tierName];
+      assert.equal(tb.schemaVersion, 1);
+      assert.equal(tb.integrityManifestHash, manifest.integrityManifestHash, `${tierName} must carry same integrity hash as manifest`);
+      assert.ok(Array.isArray(tb.skills));
+      assert.equal(tb.skillCount, tb.skills.length);
+      assert.equal(manifest.tiers[tierName].skillCount, tb.skills.length);
+    }
+
+    // skillToTier index must cover every skill in every tier
+    const allKeys = Object.values(tierBundles).flatMap((tb) => tb.skills.map((e) => e.key));
+    for (const key of allKeys) {
+      assert.ok(manifest.skillToTier[key] !== undefined, `skillToTier must map '${key}' to a tier`);
+    }
+  } finally {
+    fs.rmSync(isolatedRoot, { recursive: true, force: true });
+  }
+});
+
+test("loadTierBundle reads a specific tier bundle file and returns matching skills", async () => {
+  const isolatedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "skillos-loadtier-"));
+  try {
+    fs.cpSync(REGISTRY_ROOT, isolatedRoot, { recursive: true });
+
+    // Write tier bundles to isolated root first
+    const { manifest, tierBundles } = await generatePartitionedBundles(isolatedRoot);
+    const bundlesDir = path.join(isolatedRoot, "bundles");
+    fs.mkdirSync(bundlesDir, { recursive: true });
+    fs.writeFileSync(path.join(bundlesDir, "bundle-manifest.json"), JSON.stringify(manifest, null, 2), "utf8");
+    for (const [tierName, tb] of Object.entries(tierBundles)) {
+      fs.writeFileSync(path.join(bundlesDir, `${tierName}.bundle.json`), JSON.stringify(tb, null, 2), "utf8");
+    }
+
+    // loadTierBundle for a non-empty tier
+    const nonEmptyTier = Object.keys(manifest.tiers).find((t) => manifest.tiers[t].skillCount > 0);
+    assert.ok(nonEmptyTier, "need at least one non-empty tier for this test");
+    const tierMap = await loadTierBundle(isolatedRoot, nonEmptyTier, manifest.integrityManifestHash);
+
+    assert.equal(tierMap.size, manifest.tiers[nonEmptyTier].skillCount,
+      `loadTierBundle must return ${manifest.tiers[nonEmptyTier].skillCount} skills for ${nonEmptyTier}`);
+
+    // All returned skills must belong to the correct tier
+    for (const [key] of tierMap) {
+      assert.equal(manifest.skillToTier[key], nonEmptyTier, `skill '${key}' must map back to ${nonEmptyTier}`);
+    }
+
+    // Hash mismatch must throw (stale cache)
+    await assert.rejects(
+      loadTierBundle(isolatedRoot, nonEmptyTier, "0".repeat(64)),
+      /mismatched manifest hash|stale/,
+      "loadTierBundle must throw when integrity hash mismatches"
+    );
+
+    // Missing tier returns empty map (not an error)
+    const emptyMap = await loadTierBundle(isolatedRoot, "tier-99", manifest.integrityManifestHash);
+    assert.equal(emptyMap.size, 0, "loadTierBundle for unknown tier must return empty map");
+  } finally {
+    fs.rmSync(isolatedRoot, { recursive: true, force: true });
+  }
+});
+
+test("loadSkillOnDemand returns a skill on cache miss and null for unknown key", async () => {
+  const isolatedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "skillos-ondemand-"));
+  try {
+    fs.cpSync(REGISTRY_ROOT, isolatedRoot, { recursive: true });
+
+    const { manifest, tierBundles } = await generatePartitionedBundles(isolatedRoot);
+    const bundlesDir = path.join(isolatedRoot, "bundles");
+    fs.mkdirSync(bundlesDir, { recursive: true });
+    fs.writeFileSync(path.join(bundlesDir, "bundle-manifest.json"), JSON.stringify(manifest, null, 2), "utf8");
+    for (const [tierName, tb] of Object.entries(tierBundles)) {
+      fs.writeFileSync(path.join(bundlesDir, `${tierName}.bundle.json`), JSON.stringify(tb, null, 2), "utf8");
+    }
+
+    // Pick an active skill key from the manifest
+    const activeKey = Object.keys(manifest.skillToTier).find((k) => !k.includes("@"));
+    assert.ok(activeKey, "need at least one active skill key");
+
+    // First call: cold — reads from tier bundle
+    const skill = await loadSkillOnDemand(isolatedRoot, activeKey);
+    assert.ok(skill !== null, `loadSkillOnDemand must resolve '${activeKey}'`);
+    assert.ok(typeof skill!.metadata.skill_name === "string");
+
+    // Second call: same key — should return same result (idempotent)
+    const skillAgain = await loadSkillOnDemand(isolatedRoot, activeKey);
+    assert.ok(skillAgain !== null);
+    assert.equal(skillAgain!.metadata.skill_name, skill!.metadata.skill_name);
+
+    // Unknown key returns null
+    const missing = await loadSkillOnDemand(isolatedRoot, "nonexistent_skill_key_xyz");
+    assert.equal(missing, null, "loadSkillOnDemand must return null for unknown key");
+  } finally {
+    fs.rmSync(isolatedRoot, { recursive: true, force: true });
+  }
+});
+
+
+test("loadRegistry with options.tiers loads only requested tiers from partitioned bundles", async () => {
+  const isolatedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "skillos-tier-filter-"));
+  try {
+    fs.cpSync(REGISTRY_ROOT, isolatedRoot, { recursive: true });
+
+    const { manifest, tierBundles } = await generatePartitionedBundles(isolatedRoot);
+    const bundlesDir = path.join(isolatedRoot, "bundles");
+    fs.mkdirSync(bundlesDir, { recursive: true });
+    fs.writeFileSync(path.join(bundlesDir, "bundle-manifest.json"), JSON.stringify(manifest, null, 2), "utf8");
+    for (const [tierName, tb] of Object.entries(tierBundles)) {
+      fs.writeFileSync(path.join(bundlesDir, `${tierName}.bundle.json`), JSON.stringify(tb, null, 2), "utf8");
+    }
+
+    // Identify non-empty tiers
+    const nonEmptyTiers = Object.keys(manifest.tiers).filter((t) => manifest.tiers[t].skillCount > 0);
+    assert.ok(nonEmptyTiers.length >= 2, "need at least 2 populated tiers for filter test");
+    const [onlyTier] = nonEmptyTiers;
+
+    // Load only one tier — registry must contain exactly that tier's skills
+    const partial = await loadRegistry(isolatedRoot, { preferBundle: true, tiers: [onlyTier] });
+    const expectedCount = manifest.tiers[onlyTier].skillCount;
+    assert.equal(partial.size, expectedCount,
+      `Tier-filtered load must return exactly ${expectedCount} skills for tier '${onlyTier}', got ${partial.size}`);
+
+    // Every returned skill must belong to the requested tier
+    for (const [key] of partial) {
+      assert.equal(manifest.skillToTier[key], onlyTier, `Skill '${key}' must map to tier '${onlyTier}'`);
+    }
+
+    // Full load (no tiers filter) must return all skills
+    const full = await loadRegistry(isolatedRoot, { preferBundle: true });
+    assert.equal(full.size, manifest.totalSkills);
+  } finally {
+    fs.rmSync(isolatedRoot, { recursive: true, force: true });
+  }
+});
+
+test("loadRegistry falls back from stale partitioned bundles to fresh file parsing", async () => {
+  const isolatedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "skillos-stale-bundle-"));
+  try {
+    fs.cpSync(REGISTRY_ROOT, isolatedRoot, { recursive: true });
+
+    const { manifest, tierBundles } = await generatePartitionedBundles(isolatedRoot);
+    const bundlesDir = path.join(isolatedRoot, "bundles");
+    fs.mkdirSync(bundlesDir, { recursive: true });
+
+    // Write a bundle-manifest.json with a deliberately wrong integrity hash
+    const staleManifest = { ...manifest, integrityManifestHash: "0".repeat(64) };
+    fs.writeFileSync(path.join(bundlesDir, "bundle-manifest.json"), JSON.stringify(staleManifest, null, 2), "utf8");
+    for (const [tierName, tb] of Object.entries(tierBundles)) {
+      fs.writeFileSync(path.join(bundlesDir, `${tierName}.bundle.json`), JSON.stringify(tb, null, 2), "utf8");
+    }
+
+    // Also write the monolithic bundle with the same stale hash so both fast-paths are invalidated
+    const staleBundle = { schemaVersion: 1, generatedAt: new Date().toISOString(), skillCount: 0, integrityManifestHash: "0".repeat(64), skills: [] };
+    fs.writeFileSync(path.join(isolatedRoot, "skills-bundle.json"), JSON.stringify(staleBundle, null, 2), "utf8");
+
+    // loadRegistry must fall back to file parsing and return a healthy registry
+    const registry = await loadRegistry(isolatedRoot, { preferBundle: true });
+    assert.ok(registry.size > 0, "stale-bundle fallback must parse files and return active skills");
+
+    // The fallback result must match a raw file load
+    const fromFiles = await loadRegistryFromFiles(isolatedRoot);
+    assert.equal(registry.size, fromFiles.size, "fallback result must match direct file load");
+  } finally {
+    fs.rmSync(isolatedRoot, { recursive: true, force: true });
+  }
+});

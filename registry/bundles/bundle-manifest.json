@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-31T14:58:01.103Z",
+  "totalSkills": 55,
+  "integrityManifestHash": "4f97c51989fe0754830e8d6519526df206034c2f769602114ea1e3600c6bec08",
+  "tiers": {
+    "tier-0": {
+      "file": "tier-0.bundle.json",
+      "skillCount": 6,
+      "sha256": "6d663eb0f00e3c039e455b83c7c699d8e0232c23caef99a06b13dd4a84c11cdb"
+    },
+    "tier-1": {
+      "file": "tier-1.bundle.json",
+      "skillCount": 28,
+      "sha256": "74124ddd43d216007d680a0303269d18ffff8eba50a29959517f68c8facd8bbf"
+    },
+    "tier-2": {
+      "file": "tier-2.bundle.json",
+      "skillCount": 8,
+      "sha256": "c14a3ab16b7d3b7903ee82372b263d84b0a0371cfe205ff833c2f12ef53148c1"
+    },
+    "tier-3": {
+      "file": "tier-3.bundle.json",
+      "skillCount": 10,
+      "sha256": "f8fb755748ab18f4c432b3216bbf53e214daea19cebe2c8f3bd88d3050ef8187"
+    },
+    "tier-4": {
+      "file": "tier-4.bundle.json",
+      "skillCount": 2,
+      "sha256": "9dfa9b303dabee4038441bb27fd2eafc53dd5626791cfd6df10621e74cd7d842"
+    },
+    "archive": {
+      "file": "archive.bundle.json",
+      "skillCount": 1,
+      "sha256": "2d25cc35914bd5ef53df66eb67d6ed7afe25d23c06adb6c7d098dee618986ab7"
+    }
+  },
+  "skillToTier": {
+    "alignment_guardian": "tier-0",
+    "codebase_audit_before_build": "tier-0",
+    "hallucination_guard": "tier-0",
+    "security_principles": "tier-0",
+    "software_architect": "tier-0",
+    "systems_thinking": "tier-0",
+    "agentic_workflow_specialist": "tier-1",
+    "agriculture_specialist": "tier-1",
+    "backend_specialist": "tier-1",
+    "cybersecurity-specialist": "tier-1",
+    "data_science_specialist": "tier-1",
+    "database_specialist": "tier-1",
+    "devops_specialist": "tier-1",
+    "education_specialist": "tier-1",
+    "energy_specialist": "tier-1",
+    "finance_specialist": "tier-1",
+    "financial-due-diligence": "tier-1",
+    "fintech-specialist": "tier-1",
+    "frontend_specialist": "tier-1",
+    "government_specialist": "tier-1",
+    "healthcare-specialist": "tier-1",
+    "hospitality_specialist": "tier-1",
+    "industry-analyst": "tier-1",
+    "industry_knowledge_anchor": "tier-1",
+    "legal_specialist": "tier-1",
+    "logistics_specialist": "tier-1",
+    "manufacturing_specialist": "tier-1",
+    "media_specialist": "tier-1",
+    "ml_ai_specialist": "tier-1",
+    "mobile_specialist": "tier-1",
+    "model_intelligence": "tier-1",
+    "real_estate_specialist": "tier-1",
+    "retail_specialist": "tier-1",
+    "tourism_specialist": "tier-1",
+    "docker_specialist": "tier-2",
+    "industry_intelligence": "tier-2",
+    "nextjs_expert": "tier-2",
+    "nodejs_expert": "tier-2",
+    "postgresql_specialist": "tier-2",
+    "python_specialist": "tier-2",
+    "react_expert": "tier-2",
+    "typescript_specialist": "tier-2",
+    "accessible_interaction_patterns": "tier-3",
+    "auth_patterns": "tier-3",
+    "cicd_patterns": "tier-3",
+    "design_token_architecture": "tier-3",
+    "fact-checker": "tier-3",
+    "motion_and_reduced_motion": "tier-3",
+    "prompt_quality_evaluator": "tier-3",
+    "responsive_composition_patterns": "tier-3",
+    "testing_patterns": "tier-3",
+    "visual_system_governance": "tier-3",
+    "agentic-orchestrator": "tier-4",
+    "judgment-engine": "tier-4",
+    "software_architect@1.0.3": "archive"
+  }
+}
