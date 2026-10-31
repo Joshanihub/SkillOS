@@ -998,6 +998,37 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 
 ---
 
-*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization, MCP runtime v3.0.3, 54 active skills + 1 archived, 141 tests passing)*
+## FS-27 — Portable Agent Passport Client SDK & Local Evidence Verifier (@skillos/agent-passport) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31)  
+**Context:** While the SkillOS Platform provided server-side passport and evidence APIs, client AI agents (in Cursor, Claude Desktop, autonomous workers, and microVM isolates) lacked a zero-dependency, offline-first client SDK to issue delegation tokens, evaluate capability decisions locally, and emit cryptographically signed evidence receipts.
+
+**Implementation Details:**
+- **Zero-Dependency Core Package ([`sdk/agent-passport/`](file:///c:/Dev/SkillOS/sdk/agent-passport/))** — Lightweight, portable TypeScript SDK implementing RFC 8032 (Ed25519) and RFC 7519 (JWT) using native Node.js `node:crypto` / WebCrypto. Zero heavy external dependencies.
+- **`AgentPassportClient` ([`sdk/agent-passport/src/client.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/client.ts))** — Programmatic client supporting:
+  - Local standalone passport issuance with Ed25519 keypair generation.
+  - Capability decision authorization returning strict quad-states (`ALLOW`, `DENY`, `REQUIRE_APPROVAL`, `INCONCLUSIVE`).
+  - Signed `EvidenceReceipt` emission binding execution outcomes, request/response SHA-256 digests, and timestamps.
+- **Offline Verifier & Monotonic Scope Attenuation ([`sdk/agent-passport/src/verifier.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/verifier.ts))** —
+  - Deterministic signature and expiration verification without network round-trips.
+  - Strict monotonic scope attenuation ($C_{child} \subseteq C_{parent}$) preventing privilege escalation or approval relaxation in delegation chains.
+  - Receipt verification via `verifyEvidence()`.
+- **`GitHubProviderAdapter` & Base Class ([`sdk/agent-passport/src/providers/`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/providers/))** —
+  - `ProviderAdapter` interceptor that evaluates capability permits before downstream execution and emits tamper-evident receipts on both success and failure.
+  - `GitHubProviderAdapter` protecting GitHub REST operations (`repository.read`, `pull_request.merge`, etc.).
+- **6 New Unit Tests ([`sdk/agent-passport/src/agent-passport.test.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/agent-passport.test.ts))** (147 total project tests passing, 0 failures):
+  - `agent-passport: generates Ed25519 keypair and signs/verifies JWT`
+  - `agent-passport: issues passport and verifies locally offline`
+  - `agent-passport: rejects expired passports`
+  - `agent-passport: enforces monotonic scope attenuation on delegation`
+  - `agent-passport: evaluates quad-state capability decisions`
+  - `agent-passport: provider adapter enforces boundaries and emits verifiable evidence`
+
+**The One Decision to Revisit as the System Grows:**
+> **Hardware Key Storage (PKCS#11 / WebCrypto TPM) vs Software Ed25519 Memory Keys for High-Assurance Enterprise Autonomous Agents:** The `@skillos/agent-passport` SDK currently signs delegations using in-process Ed25519 memory keys. For high-assurance enterprise deployments with access to financial transfers or production Kubernetes clusters, the agent process memory is vulnerable to side-channel or core-dump inspection on unhardened developer machines. Transition to hardware-backed signing via PKCS#11 or WebCrypto TPM/YubiKey interfaces where the agent's private key never leaves secure hardware silicon.
+
+---
+
+*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization + FS-27 Portable Agent Passport Client SDK, MCP runtime v3.0.3, 54 active skills + 1 archived, 147 tests passing)*
 
 

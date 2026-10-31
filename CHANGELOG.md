@@ -68,6 +68,14 @@ Format: newest entries at the top.
 - **Vercel function bundle pruning** — Scoped `outputFileTracingIncludes` in `next.config.ts` from broad `"/*": ["../registry/**/*"]` down to only `/skills*` and `/studio*` routes, stripping the entire registry directory from 40+ unneeded API function bundles. Expanded `outputFileTracingExcludes` to prune Prisma CLI, `@prisma/engines`, source maps (`*.map`), and node_modules docs. Expanded root `.vercelignore` to exclude docs, rfcs, scripts, validation, workflows, sds, sdk, and markdown documentation files.
 - **9 new unit tests** (141 total; 9/9 pass, 0 fail) — `embedded-catalog-replica.test.ts` (4 tests) covers bundle snapshot load, SWR cache hit with zero DB queries, single-flight coalescing, and `getSkillBySlug`. `neon-bandwidth-guard.test.ts` (5 tests) covers query cost tracking, mutation bypass, unknown query fallback, 24-hour window reset, and query cost key completeness.
 
+### FS-27 — Portable Agent Passport Client SDK & Local Evidence Verifier (@skillos/agent-passport)
+- **`@skillos/agent-passport` package** (`sdk/agent-passport/`) — Lightweight, zero-dependency client SDK implementing RFC 8032 (Ed25519) and RFC 7519 (JWT) using native Node.js `node:crypto` / WebCrypto.
+- **`AgentPassportClient`** (`src/client.ts`) — Programmatic client supporting standalone passport issuance with Ed25519 keypairs, capability decision authorization (`ALLOW`, `DENY`, `REQUIRE_APPROVAL`, `INCONCLUSIVE`), and tamper-evident `EvidenceReceipt` emission binding execution outcomes and SHA-256 digests.
+- **Offline Verifier & Monotonic Scope Attenuation** (`src/verifier.ts`) — Deterministic offline passport verification without network calls. Cryptographically enforces monotonic scope attenuation ($C_{child} \subseteq C_{parent}$) preventing privilege escalation or approval relaxation in delegation chains. Offline receipt verification via `verifyEvidence()`.
+- **`GitHubProviderAdapter` & `ProviderAdapter` base** (`src/providers/`) — Capability-intercepting execution adapters that verify permits prior to calling downstream APIs and emit signed evidence receipts.
+- **6 new unit tests** (147 total project tests passing, 0 failures) — Added `sdk/agent-passport/src/agent-passport.test.ts` testing Ed25519 signing/verification, offline validation, expiration rejection, monotonic attenuation enforcement, quad-state authorization, and provider adapter execution.
+
+
 
 
 ## [Unreleased] — 2026-10-22 · Security claim corrections
