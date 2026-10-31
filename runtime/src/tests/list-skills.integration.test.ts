@@ -5,10 +5,10 @@ import { fileURLToPath } from "node:url";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { loadRegistry } from "../skill-loader.js";
+import { loadRegistry, resolveRegistryRoot } from "../skill-loader.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const RUNTIME_REGISTRY_ROOT = path.resolve(__dirname, "../../registry");
+const RUNTIME_REGISTRY_ROOT = resolveRegistryRoot(__dirname);
 const RUNTIME_ENTRY_PATH = path.resolve(__dirname, "../index.js");
 
 interface ListedSkill {

@@ -16,7 +16,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-import { detectComponents, extractSDSSection, hasValidSkillMetadata, loadRegistry, resolveSkillAccessLevel } from "./skill-loader.js";
+import { detectComponents, extractSDSSection, hasValidSkillMetadata, loadRegistry, resolveRegistryRoot, resolveSkillAccessLevel } from "./skill-loader.js";
 import { validateSDS, enforceSDSCompliance } from "./sds-validator.js";
 import { fetchCloudProjectRules, formatProjectRulesSection, MAX_PROJECT_RULES_BYTES, ProjectRulesUnavailableError } from "./project-rules.js";
 import { chainSkillsInputSchema } from "./chain-skills-schema.js";
@@ -24,11 +24,11 @@ import { ParsedSkill, SkillMetadata, SkillRegistry, SessionContext } from "./typ
 
 const RUNTIME_VERSION = "3.0.3";
 
-// ─── Resolve the registry root (2 levels up from /runtime/src/) ──────────────
+// ─── Resolve the registry root (canonical monorepo root or packaged bundle) ───
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const REGISTRY_ROOT = path.resolve(__dirname, "..", "registry");
+const REGISTRY_ROOT = resolveRegistryRoot(__dirname);
 
 // Helper to recursively find SkillOS Labs Inc.rules.yaml upward from startDir
 async function findProjectRules(currDir: string): Promise<string | null> {

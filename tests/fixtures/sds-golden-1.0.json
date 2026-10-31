@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "generated_at": "2026-10-25T19:44:35.599Z",
+    "generated_at": "2026-10-31T12:08:55.963Z",
     "generator": "scripts/generate-sds-golden.mjs",
     "sds_version": "1.0",
     "registry_root": "registry/",
@@ -54,42 +54,42 @@
         },
         "constraint_matrix": {
           "detected": true,
-          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "matched_heading": "## Component 6: Constraint Matrix",
           "match_branch": "number_anchor"
         },
         "failure_mode_library": {
           "detected": true,
-          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "matched_heading": "## Component 7: Failure Mode Library",
           "match_branch": "number_anchor"
         },
         "quality_gates": {
           "detected": true,
-          "matched_heading": "## Component 8: Output Quality Standards",
+          "matched_heading": "## Component 8: Quality Gates",
           "match_branch": "number_anchor"
         },
         "output_templates": {
           "detected": true,
-          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "matched_heading": "## Component 9: Output Templates",
           "match_branch": "number_anchor"
         },
         "ethical_constraints": {
           "detected": true,
-          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
           "match_branch": "number_anchor"
         },
         "safety_layer": {
           "detected": true,
-          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "matched_heading": "## Component 11: Safety Layer",
           "match_branch": "number_anchor"
         },
         "collaboration_contract": {
           "detected": true,
-          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "matched_heading": "## Component 12: Collaboration Contract",
           "match_branch": "number_anchor"
         },
         "validation_record": {
           "detected": true,
-          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "matched_heading": "## Component 13: Validation Record",
           "match_branch": "number_anchor"
         }
       }
@@ -745,7 +745,7 @@
     {
       "skill_name": "cybersecurity-specialist",
       "display_name": "Cybersecurity Specialist",
-      "file": "tier-1/cybersecurity-specialist-v1.0.0.md",
+      "file": "tier-1/cybersecurity-specialist-v1.0.1.md",
       "tier": "tier-1",
       "version": "1.0.1",
       "status": "stable",
@@ -1107,42 +1107,42 @@
         },
         "constraint_matrix": {
           "detected": true,
-          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "matched_heading": "## Component 6: Constraint Matrix",
           "match_branch": "number_anchor"
         },
         "failure_mode_library": {
           "detected": true,
-          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "matched_heading": "## Component 7: Failure Mode Library",
           "match_branch": "number_anchor"
         },
         "quality_gates": {
           "detected": true,
-          "matched_heading": "## Component 8: Output Quality Standards",
+          "matched_heading": "## Component 8: Quality Gates",
           "match_branch": "number_anchor"
         },
         "output_templates": {
           "detected": true,
-          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "matched_heading": "## Component 9: Output Templates",
           "match_branch": "number_anchor"
         },
         "ethical_constraints": {
           "detected": true,
-          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
           "match_branch": "number_anchor"
         },
         "safety_layer": {
           "detected": true,
-          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "matched_heading": "## Component 11: Safety Layer",
           "match_branch": "number_anchor"
         },
         "collaboration_contract": {
           "detected": true,
-          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "matched_heading": "## Component 12: Collaboration Contract",
           "match_branch": "number_anchor"
         },
         "validation_record": {
           "detected": true,
-          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "matched_heading": "## Component 13: Validation Record",
           "match_branch": "number_anchor"
         }
       }
@@ -1188,42 +1188,42 @@
         },
         "constraint_matrix": {
           "detected": true,
-          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "matched_heading": "## Component 6: Constraint Matrix",
           "match_branch": "number_anchor"
         },
         "failure_mode_library": {
           "detected": true,
-          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "matched_heading": "## Component 7: Failure Mode Library",
           "match_branch": "number_anchor"
         },
         "quality_gates": {
           "detected": true,
-          "matched_heading": "## Component 8: Output Quality Standards",
+          "matched_heading": "## Component 8: Quality Gates",
           "match_branch": "number_anchor"
         },
         "output_templates": {
           "detected": true,
-          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "matched_heading": "## Component 9: Output Templates",
           "match_branch": "number_anchor"
         },
         "ethical_constraints": {
           "detected": true,
-          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
           "match_branch": "number_anchor"
         },
         "safety_layer": {
           "detected": true,
-          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "matched_heading": "## Component 11: Safety Layer",
           "match_branch": "number_anchor"
         },
         "collaboration_contract": {
           "detected": true,
-          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "matched_heading": "## Component 12: Collaboration Contract",
           "match_branch": "number_anchor"
         },
         "validation_record": {
           "detected": true,
-          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "matched_heading": "## Component 13: Validation Record",
           "match_branch": "number_anchor"
         }
       }
@@ -1312,7 +1312,7 @@
     {
       "skill_name": "financial-due-diligence",
       "display_name": "Financial Due Diligence",
-      "file": "tier-1/financial-due-diligence-v1.0.0.md",
+      "file": "tier-1/financial-due-diligence-v1.0.1.md",
       "tier": "tier-1",
       "version": "1.0.1",
       "status": "stable",
@@ -1393,7 +1393,7 @@
     {
       "skill_name": "fintech-specialist",
       "display_name": "Fintech Specialist",
-      "file": "tier-1/fintech-specialist-v1.0.0.md",
+      "file": "tier-1/fintech-specialist-v1.0.1.md",
       "tier": "tier-1",
       "version": "1.0.1",
       "status": "stable",
@@ -1593,42 +1593,42 @@
         },
         "constraint_matrix": {
           "detected": true,
-          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "matched_heading": "## Component 6: Constraint Matrix",
           "match_branch": "number_anchor"
         },
         "failure_mode_library": {
           "detected": true,
-          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "matched_heading": "## Component 7: Failure Mode Library",
           "match_branch": "number_anchor"
         },
         "quality_gates": {
           "detected": true,
-          "matched_heading": "## Component 8: Output Quality Standards",
+          "matched_heading": "## Component 8: Quality Gates",
           "match_branch": "number_anchor"
         },
         "output_templates": {
           "detected": true,
-          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "matched_heading": "## Component 9: Output Templates",
           "match_branch": "number_anchor"
         },
         "ethical_constraints": {
           "detected": true,
-          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
           "match_branch": "number_anchor"
         },
         "safety_layer": {
           "detected": true,
-          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "matched_heading": "## Component 11: Safety Layer",
           "match_branch": "number_anchor"
         },
         "collaboration_contract": {
           "detected": true,
-          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "matched_heading": "## Component 12: Collaboration Contract",
           "match_branch": "number_anchor"
         },
         "validation_record": {
           "detected": true,
-          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "matched_heading": "## Component 13: Validation Record",
           "match_branch": "number_anchor"
         }
       }
@@ -1636,7 +1636,7 @@
     {
       "skill_name": "healthcare-specialist",
       "display_name": "Healthcare Specialist",
-      "file": "tier-1/healthcare-specialist-v1.0.0.md",
+      "file": "tier-1/healthcare-specialist-v1.0.1.md",
       "tier": "tier-1",
       "version": "1.0.1",
       "status": "stable",
@@ -1798,7 +1798,7 @@
     {
       "skill_name": "industry-analyst",
       "display_name": "Industry Analyst",
-      "file": "tier-1/industry-analyst-v1.0.0.md",
+      "file": "tier-1/industry-analyst-v1.0.1.md",
       "tier": "tier-1",
       "version": "1.0.1",
       "status": "stable",
@@ -2079,42 +2079,42 @@
         },
         "constraint_matrix": {
           "detected": true,
-          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "matched_heading": "## Component 6: Constraint Matrix",
           "match_branch": "number_anchor"
         },
         "failure_mode_library": {
           "detected": true,
-          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "matched_heading": "## Component 7: Failure Mode Library",
           "match_branch": "number_anchor"
         },
         "quality_gates": {
           "detected": true,
-          "matched_heading": "## Component 8: Output Quality Standards",
+          "matched_heading": "## Component 8: Quality Gates",
           "match_branch": "number_anchor"
         },
         "output_templates": {
           "detected": true,
-          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "matched_heading": "## Component 9: Output Templates",
           "match_branch": "number_anchor"
         },
         "ethical_constraints": {
           "detected": true,
-          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
           "match_branch": "number_anchor"
         },
         "safety_layer": {
           "detected": true,
-          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "matched_heading": "## Component 11: Safety Layer",
           "match_branch": "number_anchor"
         },
         "collaboration_contract": {
           "detected": true,
-          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "matched_heading": "## Component 12: Collaboration Contract",
           "match_branch": "number_anchor"
         },
         "validation_record": {
           "detected": true,
-          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "matched_heading": "## Component 13: Validation Record",
           "match_branch": "number_anchor"
         }
       }
@@ -2160,42 +2160,42 @@
         },
         "constraint_matrix": {
           "detected": true,
-          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "matched_heading": "## Component 6: Constraint Matrix",
           "match_branch": "number_anchor"
         },
         "failure_mode_library": {
           "detected": true,
-          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "matched_heading": "## Component 7: Failure Mode Library",
           "match_branch": "number_anchor"
         },
         "quality_gates": {
           "detected": true,
-          "matched_heading": "## Component 8: Output Quality Standards",
+          "matched_heading": "## Component 8: Quality Gates",
           "match_branch": "number_anchor"
         },
         "output_templates": {
           "detected": true,
-          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "matched_heading": "## Component 9: Output Templates",
           "match_branch": "number_anchor"
         },
         "ethical_constraints": {
           "detected": true,
-          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
           "match_branch": "number_anchor"
         },
         "safety_layer": {
           "detected": true,
-          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "matched_heading": "## Component 11: Safety Layer",
           "match_branch": "number_anchor"
         },
         "collaboration_contract": {
           "detected": true,
-          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "matched_heading": "## Component 12: Collaboration Contract",
           "match_branch": "number_anchor"
         },
         "validation_record": {
           "detected": true,
-          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "matched_heading": "## Component 13: Validation Record",
           "match_branch": "number_anchor"
         }
       }
@@ -2241,42 +2241,42 @@
         },
         "constraint_matrix": {
           "detected": true,
-          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "matched_heading": "## Component 6: Constraint Matrix",
           "match_branch": "number_anchor"
         },
         "failure_mode_library": {
           "detected": true,
-          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "matched_heading": "## Component 7: Failure Mode Library",
           "match_branch": "number_anchor"
         },
         "quality_gates": {
           "detected": true,
-          "matched_heading": "## Component 8: Output Quality Standards",
+          "matched_heading": "## Component 8: Quality Gates",
           "match_branch": "number_anchor"
         },
         "output_templates": {
           "detected": true,
-          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "matched_heading": "## Component 9: Output Templates",
           "match_branch": "number_anchor"
         },
         "ethical_constraints": {
           "detected": true,
-          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
           "match_branch": "number_anchor"
         },
         "safety_layer": {
           "detected": true,
-          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "matched_heading": "## Component 11: Safety Layer",
           "match_branch": "number_anchor"
         },
         "collaboration_contract": {
           "detected": true,
-          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "matched_heading": "## Component 12: Collaboration Contract",
           "match_branch": "number_anchor"
         },
         "validation_record": {
           "detected": true,
-          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "matched_heading": "## Component 13: Validation Record",
           "match_branch": "number_anchor"
         }
       }
@@ -2565,42 +2565,42 @@
         },
         "constraint_matrix": {
           "detected": true,
-          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "matched_heading": "## Component 6: Constraint Matrix",
           "match_branch": "number_anchor"
         },
         "failure_mode_library": {
           "detected": true,
-          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "matched_heading": "## Component 7: Failure Mode Library",
           "match_branch": "number_anchor"
         },
         "quality_gates": {
           "detected": true,
-          "matched_heading": "## Component 8: Output Quality Standards",
+          "matched_heading": "## Component 8: Quality Gates",
           "match_branch": "number_anchor"
         },
         "output_templates": {
           "detected": true,
-          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "matched_heading": "## Component 9: Output Templates",
           "match_branch": "number_anchor"
         },
         "ethical_constraints": {
           "detected": true,
-          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
           "match_branch": "number_anchor"
         },
         "safety_layer": {
           "detected": true,
-          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "matched_heading": "## Component 11: Safety Layer",
           "match_branch": "number_anchor"
         },
         "collaboration_contract": {
           "detected": true,
-          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "matched_heading": "## Component 12: Collaboration Contract",
           "match_branch": "number_anchor"
         },
         "validation_record": {
           "detected": true,
-          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "matched_heading": "## Component 13: Validation Record",
           "match_branch": "number_anchor"
         }
       }
@@ -2646,42 +2646,42 @@
         },
         "constraint_matrix": {
           "detected": true,
-          "matched_heading": "## Component 6: Constraints & Boundaries",
+          "matched_heading": "## Component 6: Constraint Matrix",
           "match_branch": "number_anchor"
         },
         "failure_mode_library": {
           "detected": true,
-          "matched_heading": "## Component 7: Input Calibration & Disambiguation",
+          "matched_heading": "## Component 7: Failure Mode Library",
           "match_branch": "number_anchor"
         },
         "quality_gates": {
           "detected": true,
-          "matched_heading": "## Component 8: Output Quality Standards",
+          "matched_heading": "## Component 8: Quality Gates",
           "match_branch": "number_anchor"
         },
         "output_templates": {
           "detected": true,
-          "matched_heading": "## Component 9: Error Recovery & Edge Cases",
+          "matched_heading": "## Component 9: Output Templates",
           "match_branch": "number_anchor"
         },
         "ethical_constraints": {
           "detected": true,
-          "matched_heading": "## Component 10: Anti-Patterns & Failure Modes",
+          "matched_heading": "## Component 10: Ethical Constraint Layer",
           "match_branch": "number_anchor"
         },
         "safety_layer": {
           "detected": true,
-          "matched_heading": "## Component 11: Cross-Skill Synergies",
+          "matched_heading": "## Component 11: Safety Layer",
           "match_branch": "number_anchor"
         },
         "collaboration_contract": {
           "detected": true,
-          "matched_heading": "## Component 12: Continuous Evolution & Maintenance",
+          "matched_heading": "## Component 12: Collaboration Contract",
           "match_branch": "number_anchor"
         },
         "validation_record": {
           "detected": true,
-          "matched_heading": "## Component 13: Concrete Verification Tests",
+          "matched_heading": "## Component 13: Validation Record",
           "match_branch": "number_anchor"
         }
       }
@@ -3742,7 +3742,7 @@
     {
       "skill_name": "fact-checker",
       "display_name": "Fact-Checker",
-      "file": "tier-3/fact-checker-v1.0.0.md",
+      "file": "tier-3/fact-checker-v1.0.1.md",
       "tier": "tier-3",
       "version": "1.0.1",
       "status": "stable",
@@ -4228,7 +4228,7 @@
     {
       "skill_name": "agentic-orchestrator",
       "display_name": "Agentic Orchestrator",
-      "file": "tier-4/agentic-orchestrator-v1.0.0.md",
+      "file": "tier-4/agentic-orchestrator-v1.0.1.md",
       "tier": "tier-4",
       "version": "1.0.1",
       "status": "stable",
@@ -4309,7 +4309,7 @@
     {
       "skill_name": "judgment-engine",
       "display_name": "Judgment Engine",
-      "file": "tier-4/judgment-engine-v1.0.0.md",
+      "file": "tier-4/judgment-engine-v1.0.1.md",
       "tier": "tier-4",
       "version": "1.0.1",
       "status": "stable",

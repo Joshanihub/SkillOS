@@ -16,6 +16,7 @@
     "registry/**/*.md",
     "registry/**/*.manifest.yaml",
     "registry/skill-integrity-manifest.json",
+    "registry/skills-bundle.json",
     "registry/LICENSE",
     "CONNECTION-GUIDE.md",
     "LICENSE"
@@ -30,13 +31,13 @@
     "ai-agents"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "node ../platform/scripts/registry-mirror.mjs --sync && tsc",
     "start": "node --env-file-if-exists=../platform/.env --env-file-if-exists=../platform/.env.local dist/index.js",
     "dev": "tsx --env-file-if-exists=../platform/.env --env-file-if-exists=../platform/.env.local src/index.ts",
     "http": "tsx --env-file-if-exists=../platform/.env --env-file-if-exists=../platform/.env.local src/http-server.ts",
     "http:start": "node --env-file-if-exists=../platform/.env --env-file-if-exists=../platform/.env.local dist/http-server.js",
     "test": "node ../platform/scripts/registry-integrity.mjs --check && node --test ../platform/scripts/registry-mirror.test.mjs && node ../platform/scripts/registry-mirror.mjs --check && node --test dist/tests/*.test.js",
-    "prepack": "node ../platform/scripts/registry-integrity.mjs --check && node ../platform/scripts/registry-mirror.mjs --check"
+    "prepack": "node ../platform/scripts/registry-mirror.mjs --sync && node ../platform/scripts/registry-integrity.mjs --check && node ../platform/scripts/registry-mirror.mjs --check"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

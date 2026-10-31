@@ -101,6 +101,7 @@ secrets/
 out/
 build/
 dist/
+runtime/registry/
 *.tar.gz
 *.zip
 *.tgz

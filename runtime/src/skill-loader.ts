@@ -9,6 +9,7 @@
  */
 
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { ParsedSkill, SkillMetadata, SkillRegistry } from "./types.js";
@@ -185,9 +186,60 @@ async function parseSkillFile(
   };
 }
 
-// ─── Public: Load Full Registry ───────────────────────────────────────────────
+// ─── Public: Registry Discovery & Loading ────────────────────────────────────
 
-export async function loadRegistry(registryRoot: string): Promise<SkillRegistry> {
+/**
+ * Resolves the canonical or bundled registry root directory.
+ * Resolution precedence:
+ * 1. process.env.REGISTRY_PATH (explicit deployment override, e.g. Docker/Railway)
+ * 2. Monorepo root canonical directory (2 levels up from runtime/src or runtime/dist)
+ *    Only used if `skill-integrity-manifest.json` is present.
+ * 3. Packaged local registry directory (1 level up from runtime/dist: runtime/registry/)
+ * 4. Fallback to process.cwd()/registry or runtime/registry
+ */
+export function resolveRegistryRoot(baseDir: string = process.cwd()): string {
+  const explicitPath = process.env.REGISTRY_PATH;
+  if (explicitPath && fsSync.existsSync(explicitPath)) {
+    return explicitPath;
+  }
+
+  const candidates = [
+    // Monorepo root from runtime/src or runtime/dist
+    path.resolve(baseDir, "..", "..", "registry"),
+    // Monorepo root from workspace root cwd
+    path.resolve(process.cwd(), "registry"),
+    // Packaged registry in runtime package (dist/../registry)
+    path.resolve(baseDir, "..", "registry"),
+    // Fallback from runtime folder cwd
+    path.resolve(process.cwd(), "runtime", "registry"),
+    path.resolve(baseDir, "registry"),
+  ];
+
+  for (const candidate of candidates) {
+    const manifestPath = path.join(candidate, "skill-integrity-manifest.json");
+    if (fsSync.existsSync(manifestPath)) {
+      return candidate;
+    }
+  }
+
+  return candidates.find((c) => fsSync.existsSync(c)) ?? candidates[0];
+}
+
+export interface SkillsBundle {
+  schemaVersion: 1;
+  generatedAt: string;
+  skillCount: number;
+  integrityManifestHash: string;
+  skills: Array<{
+    key: string;
+    skill: ParsedSkill;
+  }>;
+}
+
+/**
+ * Traverses markdown files in tier directories and verifies source integrity.
+ */
+export async function loadRegistryFromFiles(registryRoot: string): Promise<SkillRegistry> {
   const registry: SkillRegistry = new Map();
   const manifestPath = path.join(registryRoot, "skill-integrity-manifest.json");
   let manifest: { schemaVersion?: unknown; algorithm?: unknown; files?: unknown };
@@ -268,3 +320,86 @@ export async function loadRegistry(registryRoot: string): Promise<SkillRegistry>
   process.stderr.write(`[SkillOS Labs Inc] Registry loaded: ${[...registry.keys()].filter(k => !k.includes("@")).length} active skills\n`);
   return registry;
 }
+
+export interface LoadRegistryOptions {
+  preferBundle?: boolean;
+}
+
+/**
+ * Loads the complete skill registry.
+ * By default in repositories with tier directories on disk, verifies canonical
+ * markdown files against skill-integrity-manifest.json SHA256 checksums.
+ * Uses the pre-compiled JSON bundle fast path when:
+ * 1. options.preferBundle === true
+ * 2. process.env.SKILLOS_REGISTRY_BUNDLE === "1" | "true"
+ * 3. Individual tier directories are not present (thin production container / package).
+ */
+export async function loadRegistry(
+  registryRoot: string,
+  options: LoadRegistryOptions = {}
+): Promise<SkillRegistry> {
+  const manifestPath = path.join(registryRoot, "skill-integrity-manifest.json");
+  const bundlePath = path.join(registryRoot, "skills-bundle.json");
+
+  const hasTierDirs = ACTIVE_TIERS.some((tier) => fsSync.existsSync(path.join(registryRoot, tier)));
+  const shouldUseBundle =
+    options.preferBundle === true ||
+    process.env.SKILLOS_REGISTRY_BUNDLE === "1" ||
+    process.env.SKILLOS_REGISTRY_BUNDLE === "true" ||
+    (!hasTierDirs && fsSync.existsSync(bundlePath));
+
+  if (shouldUseBundle && fsSync.existsSync(bundlePath) && fsSync.existsSync(manifestPath)) {
+    try {
+      const manifestRaw = await fs.readFile(manifestPath, "utf8");
+      const normalizedManifest = manifestRaw.replace(/\r\n?/g, "\n");
+      const currentManifestHash = createHash("sha256").update(normalizedManifest, "utf8").digest("hex");
+
+      const bundleRaw = await fs.readFile(bundlePath, "utf8");
+      const bundle = JSON.parse(bundleRaw) as SkillsBundle;
+
+      if (
+        bundle &&
+        bundle.schemaVersion === 1 &&
+        bundle.integrityManifestHash === currentManifestHash &&
+        Array.isArray(bundle.skills)
+      ) {
+        const registry: SkillRegistry = new Map();
+        for (const entry of bundle.skills) {
+          registry.set(entry.key, entry.skill);
+        }
+        process.stderr.write(`[SkillOS Labs Inc] Registry loaded from pre-compiled bundle: ${[...registry.keys()].filter(k => !k.includes("@")).length} active skills\n`);
+        return registry;
+      }
+    } catch {
+      // Fall through cleanly to markdown directory parsing
+    }
+  }
+
+  return loadRegistryFromFiles(registryRoot);
+}
+
+/**
+ * Compiles a pre-indexed bundle from canonical markdown files and anchors
+ * it to the current SHA256 of skill-integrity-manifest.json.
+ */
+export async function generateSkillsBundle(registryRoot: string): Promise<SkillsBundle> {
+  const manifestPath = path.join(registryRoot, "skill-integrity-manifest.json");
+  const manifestRaw = await fs.readFile(manifestPath, "utf8");
+  const normalizedManifest = manifestRaw.replace(/\r\n?/g, "\n");
+  const manifestHash = createHash("sha256").update(normalizedManifest, "utf8").digest("hex");
+
+  const registry = await loadRegistryFromFiles(registryRoot);
+  const skillsArray = [...registry.entries()].map(([key, skill]) => ({
+    key,
+    skill,
+  }));
+
+  return {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    skillCount: skillsArray.length,
+    integrityManifestHash: manifestHash,
+    skills: skillsArray,
+  };
+}
+

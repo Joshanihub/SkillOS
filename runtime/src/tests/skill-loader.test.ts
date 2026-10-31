@@ -5,11 +5,19 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { detectComponents, hasValidSkillMetadata, loadRegistry, resolveSkillAccessLevel } from "../skill-loader.js";
+import {
+  detectComponents,
+  generateSkillsBundle,
+  hasValidSkillMetadata,
+  loadRegistry,
+  loadRegistryFromFiles,
+  resolveRegistryRoot,
+  resolveSkillAccessLevel,
+} from "../skill-loader.js";
 import { validateSDS } from "../sds-validator.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REGISTRY_ROOT = path.resolve(__dirname, "../../registry");
+const REGISTRY_ROOT = resolveRegistryRoot(__dirname);
 
 const completeMetadata = `---
 skill_name: risk_review
@@ -83,3 +91,67 @@ test("loads every bundled skill only after source integrity and 13-component che
     assert.equal(validateSDS(skill).valid, true, `${skill.metadata.skill_name} must pass all structural presence checks`);
   }
 });
+
+test("resolveRegistryRoot respects explicit REGISTRY_PATH and detects canonical root", () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "skillos-reg-root-"));
+  try {
+    const originalEnv = process.env.REGISTRY_PATH;
+    try {
+      process.env.REGISTRY_PATH = tempDir;
+      assert.equal(resolveRegistryRoot(__dirname), tempDir, "explicit REGISTRY_PATH should override default candidates");
+    } finally {
+      if (originalEnv !== undefined) {
+        process.env.REGISTRY_PATH = originalEnv;
+      } else {
+        delete process.env.REGISTRY_PATH;
+      }
+    }
+
+    const resolved = resolveRegistryRoot(__dirname);
+    assert.ok(fs.existsSync(path.join(resolved, "skill-integrity-manifest.json")), "resolved root must contain manifest");
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("loads registry via pre-compiled SkillsBundle and falls back when manifest changes", async () => {
+  const isolatedRegistryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "skillos-bundle-test-"));
+  try {
+    fs.cpSync(REGISTRY_ROOT, isolatedRegistryRoot, { recursive: true });
+
+    // Generate pre-compiled bundle in isolated root
+    const bundle = await generateSkillsBundle(isolatedRegistryRoot);
+    const bundlePath = path.join(isolatedRegistryRoot, "skills-bundle.json");
+    fs.writeFileSync(bundlePath, JSON.stringify(bundle, null, 2), "utf8");
+
+    // Load registry with preferBundle: true - should take the bundle fast path
+    const loadedFromBundle = await loadRegistry(isolatedRegistryRoot, { preferBundle: true });
+    const loadedFromFiles = await loadRegistryFromFiles(isolatedRegistryRoot);
+
+    assert.equal(loadedFromBundle.size, loadedFromFiles.size);
+    for (const [key, skill] of loadedFromFiles) {
+      const bundleSkill = loadedFromBundle.get(key);
+      assert.ok(bundleSkill, `Skill ${key} must exist in bundle`);
+      assert.equal(bundleSkill.metadata.skill_name, skill.metadata.skill_name);
+      assert.equal(bundleSkill.metadata.version, skill.metadata.version);
+      assert.equal(bundleSkill.metadata.tier, skill.metadata.tier);
+    }
+
+    // Now tamper with the manifest schema to change the hash and invalidate schema
+    const manifestPath = path.join(isolatedRegistryRoot, "skill-integrity-manifest.json");
+    const manifestContent = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    manifestContent.schemaVersion = 999;
+    fs.writeFileSync(manifestPath, JSON.stringify(manifestContent, null, 2), "utf8");
+
+    // The bundle hash will no longer match the current manifest hash, so loadRegistry
+    // must detect the mismatch and fall back to file loading (which will fail due to invalid schema)
+    await assert.rejects(
+      loadRegistry(isolatedRegistryRoot, { preferBundle: true }),
+      /Skill registry integrity manifest has an unsupported schema|refusing to load/,
+      "loadRegistry must fall back to file verification and reject when manifest is invalid"
+    );
+  } finally {
+    fs.rmSync(isolatedRegistryRoot, { recursive: true, force: true });
+  }
+});
+

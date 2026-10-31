@@ -22,7 +22,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import { z } from "zod";
 
-import { loadRegistry } from "./skill-loader.js";
+import { loadRegistry, resolveRegistryRoot } from "./skill-loader.js";
 import { SkillRegistry } from "./types.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -30,8 +30,7 @@ const __dirname = path.dirname(__filename);
 // ─── Configuration ─────────────────────────────────────────────────────────────
 
 const PORT = parseInt(process.env.MCP_RUNTIME_PORT ?? process.env.PORT ?? "8080", 10);
-const REGISTRY_ROOT =
-  process.env.REGISTRY_PATH ?? path.resolve(__dirname, "..", "..", "registry");
+const REGISTRY_ROOT = resolveRegistryRoot(__dirname);
 const AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
 
 if (!AUTH_TOKEN) {
