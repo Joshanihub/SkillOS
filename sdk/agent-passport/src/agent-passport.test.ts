@@ -294,3 +294,150 @@ test('agent-passport: provider adapter enforces boundaries and emits verifiable 
   assert.equal(deniedResult.evidence.decision, 'DENY');
   assert.equal(deniedResult.evidence.outcome, 'NOT_EXECUTED');
 });
+
+test('agent-passport: hardware TPM/PKCS#11 signer emits silicon attestation', async () => {
+  const { HardwareTpmPkcs11Signer } = await import('./hardware-signer.js');
+
+  const hwSigner = new HardwareTpmPkcs11Signer({
+    keyId: 'hw_key_enterprise_001',
+    siliconVendor: 'Yubico',
+    tpmHandle: 'slot-0-ed25519',
+  });
+
+  assert.equal(hwSigner.isHardwareBacked(), true);
+  assert.equal(hwSigner.storageType, 'webcrypto-tpm');
+
+  const attestation = await hwSigner.getHardwareAttestation();
+  assert.equal(attestation.siliconVendor, 'Yubico');
+  assert.equal(attestation.isNonExtractable, true);
+  assert.ok(attestation.attestationDigest.length === 64); // SHA-256
+
+  // Signing works through hardware abstraction
+  const signature = await hwSigner.sign('critical_financial_transfer_payload');
+  assert.ok(signature.length > 0);
+});
+
+test('agent-passport: anthropic provider adapter enforces model capability and emits evidence', async () => {
+  const { AnthropicProviderAdapter } = await import('./providers/anthropic.js');
+  const client = new AgentPassportClient();
+
+  const passport = await client.issuePassport({
+    agent: {
+      name: 'Claude Agent',
+      clientId: 'claude-bot',
+      version: '1.0.0',
+      platform: 'claude-desktop',
+    },
+    purpose: 'Reasoning and code generation',
+    capabilities: ['model.claude-3-5-sonnet'],
+    resources: ['model:anthropic/*'],
+  });
+
+  const mockFetch: typeof fetch = async () => {
+    return new Response(
+      JSON.stringify({
+        id: 'msg_01X',
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Hello from Claude' }],
+        model: 'claude-3-5-sonnet-20241022',
+        usage: { input_tokens: 15, output_tokens: 8 },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  };
+
+  const adapter = new AnthropicProviderAdapter(passport.token, {
+    client,
+    fetchFn: mockFetch,
+  });
+
+  // Allowed model execution
+  const res = await adapter.execute({
+    capability: 'model.claude-3-5-sonnet',
+    resource: 'model:anthropic/claude-3-5-sonnet',
+    intent: 'Generate TypeScript interface',
+    model: 'claude-3-5-sonnet-20241022',
+    messages: [{ role: 'user', content: 'Say hello' }],
+  });
+
+  assert.equal(res.success, true);
+  assert.equal(res.evidence.decision, 'ALLOW');
+  assert.equal(res.evidence.outcome, 'COMPLETED');
+  assert.ok(res.evidence.responseDigest);
+
+  // Denied execution (unauthorized model)
+  const deniedRes = await adapter.execute({
+    capability: 'model.claude-3-opus', // Not in passport
+    resource: 'model:anthropic/claude-3-opus',
+    intent: 'Heavy reasoning',
+    model: 'claude-3-opus-20240229',
+    messages: [{ role: 'user', content: 'Opus query' }],
+  });
+
+  assert.equal(deniedRes.success, false);
+  assert.equal(deniedRes.evidence.decision, 'DENY');
+  assert.equal(deniedRes.evidence.outcome, 'NOT_EXECUTED');
+});
+
+test('agent-passport: openai provider adapter enforces model capability and emits evidence', async () => {
+  const { OpenAIProviderAdapter } = await import('./providers/openai.js');
+  const client = new AgentPassportClient();
+
+  const passport = await client.issuePassport({
+    agent: {
+      name: 'GPT Agent',
+      clientId: 'gpt-bot',
+      version: '1.0.0',
+      platform: 'cursor',
+    },
+    purpose: 'Code editing',
+    capabilities: ['model.gpt-4o'],
+    resources: ['model:openai/*'],
+  });
+
+  const mockFetch: typeof fetch = async () => {
+    return new Response(
+      JSON.stringify({
+        id: 'chatcmpl_01Y',
+        object: 'chat.completion',
+        created: 1700000000,
+        model: 'gpt-4o',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'Hello from GPT' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  };
+
+  const adapter = new OpenAIProviderAdapter(passport.token, {
+    client,
+    fetchFn: mockFetch,
+  });
+
+  // Allowed execution
+  const res = await adapter.execute({
+    capability: 'model.gpt-4o',
+    resource: 'model:openai/gpt-4o',
+    intent: 'Refactor function',
+    model: 'gpt-4o',
+    messages: [{ role: 'user', content: 'Refactor' }],
+  });
+
+  assert.equal(res.success, true);
+  assert.equal(res.evidence.decision, 'ALLOW');
+  assert.equal(res.evidence.outcome, 'COMPLETED');
+
+  // Denied execution
+  const denied = await adapter.execute({
+    capability: 'model.o1-preview',
+    resource: 'model:openai/o1-preview',
+    intent: 'Deep math reasoning',
+    model: 'o1-preview',
+    messages: [{ role: 'user', content: 'Solve theorem' }],
+  });
+
+  assert.equal(denied.success, false);
+  assert.equal(denied.evidence.decision, 'DENY');
+});
+

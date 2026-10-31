@@ -182,6 +182,8 @@ export interface ClientConfig {
     publicKey: Uint8Array | string;
     keyId: string;
   };
+  /** Optional hardware-backed or custom KeySigner (PKCS#11 / WebCrypto TPM) */
+  signer?: import('./hardware-signer.js').KeySigner;
   defaultAudience?: string;
   defaultIssuer?: string;
 }

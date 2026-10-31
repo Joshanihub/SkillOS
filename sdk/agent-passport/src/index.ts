@@ -8,5 +8,9 @@ export * from './types.js';
 export * from './crypto.js';
 export * from './verifier.js';
 export * from './client.js';
+export * from './hardware-signer.js';
 export * from './providers/base.js';
 export * from './providers/github.js';
+export * from './providers/anthropic.js';
+export * from './providers/openai.js';
+

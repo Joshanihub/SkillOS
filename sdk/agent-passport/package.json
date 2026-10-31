@@ -9,8 +9,8 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc",
-    "test": "tsx --test src/**/*.test.ts",
+    "build": "node ../../platform/node_modules/typescript/bin/tsc -p tsconfig.build.json",
+    "test": "npx tsx --test src/**/*.test.ts",
     "prepack": "npm run build"
   },
   "keywords": [

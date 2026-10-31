@@ -31,11 +31,15 @@ import type {
   MoneyAmount,
 } from './types.js';
 
+import type { KeySigner } from './hardware-signer.js';
+import { SoftwareMemorySigner } from './hardware-signer.js';
+
 export class AgentPassportClient {
   private apiUrl?: string;
   private apiKey?: string;
   private defaultIssuer: string;
   private defaultAudience: string;
+  private customSigner?: KeySigner;
   private signingKey?: {
     privateKey: Uint8Array | string;
     publicKey: Uint8Array | string;
@@ -48,6 +52,23 @@ export class AgentPassportClient {
     this.defaultIssuer = config.defaultIssuer ?? 'skillos:org:local';
     this.defaultAudience = config.defaultAudience ?? 'skillos-platform';
     this.signingKey = config.signingKey;
+    this.customSigner = config.signer;
+  }
+
+  /**
+   * Returns active KeySigner (hardware TPM/PKCS#11 or software memory).
+   */
+  public getSigner(): KeySigner {
+    if (this.customSigner) {
+      return this.customSigner;
+    }
+    const key = this.ensureSigningKey();
+    return new SoftwareMemorySigner({
+      privateKey: key.privateKey as Uint8Array,
+      publicKey: key.publicKey as Uint8Array,
+      keyId: key.keyId,
+      createdAt: new Date(),
+    });
   }
 
   /**

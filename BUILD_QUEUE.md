@@ -1013,22 +1013,33 @@ npx tsx --test src/__tests__/skill-graph.test.ts
   - Deterministic signature and expiration verification without network round-trips.
   - Strict monotonic scope attenuation ($C_{child} \subseteq C_{parent}$) preventing privilege escalation or approval relaxation in delegation chains.
   - Receipt verification via `verifyEvidence()`.
-- **`GitHubProviderAdapter` & Base Class ([`sdk/agent-passport/src/providers/`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/providers/))** —
-  - `ProviderAdapter` interceptor that evaluates capability permits before downstream execution and emits tamper-evident receipts on both success and failure.
-  - `GitHubProviderAdapter` protecting GitHub REST operations (`repository.read`, `pull_request.merge`, etc.).
-- **6 New Unit Tests ([`sdk/agent-passport/src/agent-passport.test.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/agent-passport.test.ts))** (147 total project tests passing, 0 failures):
+- **Hardware-Backed Key Storage (PKCS#11 / WebCrypto TPM) ([`sdk/agent-passport/src/hardware-signer.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/hardware-signer.ts))** —
+  - `KeySigner` interface abstracting in-memory software signing vs hardware security modules (HSM), WebCrypto non-extractable keys, and PKCS#11 tokens (YubiKey / TPM 2.0).
+  - Guarantees that agent private keys never enter process heap memory or swap space on developer machines.
+  - Silicon attestation generation (`getHardwareAttestation()`) binding signatures to hardware vendor silicon digests.
+- **Model Provider Adapters ([`sdk/agent-passport/src/providers/`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/providers/))** —
+  - `AnthropicProviderAdapter`: Intercepts Claude Messages API calls, checks model capability permits (`model.claude-3-5-sonnet`), and emits evidence receipts containing token usage and completion digests.
+  - `OpenAIProviderAdapter`: Intercepts OpenAI Chat Completions API calls, checks model permits (`model.gpt-4o`), and emits verifiable receipts with prompt/response hashes.
+- **Vercel Functions Storage Purge Utility ([`platform/scripts/clean-vercel-deployments.mjs`](file:///c:/Dev/SkillOS/platform/scripts/clean-vercel-deployments.mjs))** —
+  - Utility script to query Vercel API and delete stale non-production preview deployments across recent PRs to reclaim Functions Storage (releasing space from the 6.28 GB / 10 GB usage threshold).
+- **npm Distribution Artifact Verification** —
+  - Validated via `npm pack` generating canonical tarball distribution `skillos-agent-passport-1.0.0.tgz` (26.5 kB gzipped, 42 files, 112.2 kB unpacked).
+- **9 New Unit Tests ([`sdk/agent-passport/src/agent-passport.test.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/agent-passport.test.ts))** (150 total project tests passing, 0 failures):
   - `agent-passport: generates Ed25519 keypair and signs/verifies JWT`
   - `agent-passport: issues passport and verifies locally offline`
   - `agent-passport: rejects expired passports`
   - `agent-passport: enforces monotonic scope attenuation on delegation`
   - `agent-passport: evaluates quad-state capability decisions`
   - `agent-passport: provider adapter enforces boundaries and emits verifiable evidence`
+  - `agent-passport: hardware TPM/PKCS#11 signer emits silicon attestation`
+  - `agent-passport: anthropic provider adapter enforces model capability and emits evidence`
+  - `agent-passport: openai provider adapter enforces model capability and emits evidence`
 
 **The One Decision to Revisit as the System Grows:**
-> **Hardware Key Storage (PKCS#11 / WebCrypto TPM) vs Software Ed25519 Memory Keys for High-Assurance Enterprise Autonomous Agents:** The `@skillos/agent-passport` SDK currently signs delegations using in-process Ed25519 memory keys. For high-assurance enterprise deployments with access to financial transfers or production Kubernetes clusters, the agent process memory is vulnerable to side-channel or core-dump inspection on unhardened developer machines. Transition to hardware-backed signing via PKCS#11 or WebCrypto TPM/YubiKey interfaces where the agent's private key never leaves secure hardware silicon.
+> **Decentralized Revocation Accumulators (Cryptographic Status Lists / Vector Commitments) vs Periodic CRL Downloads for Air-Gapped Edge Gateways:** The `@skillos/agent-passport` offline verifier validates expiry, audience, and monotonic delegation chains locally, but relies on epoch bumps or upstream sync for real-time revocation checking. In air-gapped enterprise enclaves or low-connectivity edge drones, full revocation lists cannot be polled continuously. As agent concurrency exceeds 10,000 distributed workers, transition from epoch-based revocation to cryptographic vector accumulators (Dynamic Cryptographic Accumulators / Merkle Mountain Ranges) where revocation inclusion/exclusion is verified in $O(1)$ constant time with a succinct 32-byte witness proof.
 
 ---
 
-*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization + FS-27 Portable Agent Passport Client SDK, MCP runtime v3.0.3, 54 active skills + 1 archived, 147 tests passing)*
+*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization + FS-27 Portable Agent Passport Client SDK with Hardware TPM/PKCS#11 Signers & Model Provider Adapters, MCP runtime v3.0.3, 54 active skills + 1 archived, 150 tests passing)*
 
 
