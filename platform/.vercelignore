@@ -1,0 +1,17 @@
+# Vercel deployment ignore file for platform/
+# Exclude test files, test fixtures, dev tools, and temporary caches
+
+.npm-cache
+.cas-storage
+tsconfig.tsbuildinfo
+tests/
+scripts/
+src/**/__tests__/
+src/**/*.test.ts
+src/**/*.test.tsx
+src/**/*.test.js
+docker-compose.integration.yml
+DEPLOYMENT_READINESS.md
+FOUNDER_MEDIA_SETUP.md
+INTERACTIVE_BUDDY_SYSTEM.md
+REPAIR_QUEUE.md

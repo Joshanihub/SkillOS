@@ -1,0 +1,36 @@
+# Vercel deployment ignore file — slashes function storage and deployment bundle size
+# Exclude heavy non-runtime folders, dev infrastructure, tests, and temporary caches
+
+.git
+.github
+.agents
+.cursor
+.kiro
+.vscode
+
+# Development infrastructure & runner containers
+infra/
+tests/
+scratch/
+private/
+dcs/
+cli/
+
+# Runtime test files and dev fixtures
+runtime/src/tests/
+platform/tests/
+platform/src/**/__tests__/
+platform/src/**/*.test.ts
+platform/src/**/*.test.tsx
+platform/.npm-cache/
+platform/.cas-storage/
+platform/tsconfig.tsbuildinfo
+
+# Large media or report files
+evidence-report.md
+FINAL-UPDATE-REPORT.md
+UPDATE-COMPLETE.md
+VERIFICATION-LEDGER.md
+SkillOsTests.md
+PLATFORM-UPDATE-STATUS.md
+MCP-UPDATE-SUMMARY.md

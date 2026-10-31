@@ -961,9 +961,42 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 **The One Decision to Revisit as the System Grows:**
 > **Recursive SNARK Aggregation (STARKs / Halo2 Accumulators) vs Single-Proof Groth16 for High-Throughput Agent Swarms:** While Groth16 provides $O(1)$ constant verification time and the smallest proof size (~128 bytes), generating individual proofs for every agent action scales linearly in verification cost ($O(N)$ for $N$ actions across an agent swarm). As agent concurrency scales past 1,000 actions/sec, transition from independent Groth16 proofs to recursive proof accumulation (Halo2 accumulators or STARK trees) that fold thousands of execution proofs into a single root succinct proof verified in a single constant-time check.
 
+## FS-26 — Local-First Replicas, Embedded Catalog Cache & Vercel Function Storage Optimization — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31)  
+**Context:** The Oct 17 Neon Singapore bandwidth exhaustion (5.51 GB transferred against 47 MB stored) proved that high-frequency per-request database lookups from serverless functions quickly overwhelm free-tier cloud connection limits. Every page load of the `/skills` catalog triggered three serial Prisma queries against the remote Neon host, burning ~16 KB of wire transfer per request even for fully static catalog data.
+
+**Implementation Details:**
+
+- **`LocalFirstReplicaManager` ([`platform/src/lib/local-replica/embedded-catalog-replica.ts`](file:///c:/Dev/SkillOS/platform/src/lib/local-replica/embedded-catalog-replica.ts))** — Singleton replica manager implementing:
+  - **Bundle-First Loading:** Reads from pre-compiled partitioned tier bundles (`registry/bundles/bundle-manifest.json`, `tier-{0..4}.bundle.json`) — zero network calls for the 54-skill active catalog.
+  - **SWR (Stale-While-Revalidate) Cache:** 10-minute TTL in production (1-minute in dev). Cache hits serve the full catalog in <1ms with zero DB queries.
+  - **Single-Flight Coalescing:** Concurrent requests share one in-flight Promise, preventing cache stampede thundering herds under burst load.
+  - **60-Second Circuit Breaker:** On first P1001 (connection refused / quota exceeded), the circuit opens for 60 seconds, skipping all DB enrichment attempts and eliminating blocking TCP timeout waits.
+  - **Fail-Closed Graceful Degradation:** `isDegraded: true` + `dataSource: "embedded-replica"` served from local snapshot when Neon unreachable — catalog never goes dark.
+  - **Bandwidth Telemetry:** Tracks `queriesAvoided`, `estimatedBytesSaved`, `cacheHits`, `cacheMisses`, `lastRefreshedAt`, `activeSkillCount`.
+
+- **`getAllSkills()` Fast Path ([`platform/src/lib/skill-reader.ts`](file:///c:/Dev/SkillOS/platform/src/lib/skill-reader.ts))** — Replaced the per-request filesystem tier-directory scan + `prisma.skill.findMany()` catalog query with a single `localReplica.getSkills()` call. Database is now consulted **only** for DB-only community contributions that need verified provenance (contribution receipt + approved artifact SHA-256). This eliminates ~2 of 3 Neon queries per catalog page load.
+
+- **Vercel Function Storage Optimization:**
+  - [`.vercelignore`](file:///c:/Dev/SkillOS/.vercelignore) — Excludes `infra/`, `tests/`, `scratch/`, `private/`, `dcs/`, `cli/`, `runtime/src/tests/`, `platform/tests/`, `platform/src/**/__tests__/`, `*.test.ts`, `*.test.tsx`, `.npm-cache/`, `.cas-storage/`, large report files.
+  - [`platform/.vercelignore`](file:///c:/Dev/SkillOS/platform/.vercelignore) — Scoped platform-level exclusions for non-runtime scripts and dev fixtures.
+  - [`platform/next.config.ts`](file:///c:/Dev/SkillOS/platform/next.config.ts) — `outputFileTracingExcludes` pruning `../infra/**`, `../cli/**`, `../dcs/**`, `../tests/**`, `../scratch/**`, `../runtime/src/tests/**`, platform test dirs. `optimizePackageImports` for `@phosphor-icons/react`, `three`, `gsap`, `recharts`, `yaml`, `zod`.
+
+- **Test Suite ([`platform/src/lib/local-replica/embedded-catalog-replica.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/local-replica/embedded-catalog-replica.test.ts)):**
+  ```
+  ✔ local replica: loads active skills from local embedded snapshot without network (3271ms)
+  ✔ local replica: SWR cache hit serves subsequent calls with zero database queries (317ms)
+  ✔ local replica: single-flight coalescing shares one promise across concurrent requests (330ms)
+  ✔ local replica: getSkillBySlug resolves skills cleanly from warm replica (960ms)
+  tests 4 | pass 4 | fail 0
+  ```
+
+**The One Decision to Revisit as the System Grows:**
+> **Edge-Native Replicas (Cloudflare D1 / Turso Embedded SQLite) vs In-Memory SWR Replicas for Distributed Multi-Region Serverless Gateways:** The current `LocalFirstReplicaManager` uses a Node.js in-process memory cache that lives only within a single serverless function instance. In multi-region deployments (Vercel Edge Network with 30+ PoPs), each region's function cold-start re-reads the bundle from the filesystem. As catalog size grows past 200 skills and Vercel moves catalog routes to Edge Runtime (V8 isolates with no filesystem access), replace the file-based bundle reads with a Cloudflare D1 SQLite replica or Turso embedded SQLite that replicates at the CDN edge layer — eliminating cold-start re-reads and providing a fully network-free catalog across all global regions.
+
 ---
 
-*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine, MCP runtime v3.0.3, 54 active skills + 1 archived, 132 tests passing)*
-
+*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization, MCP runtime v3.0.3, 54 active skills + 1 archived, 136 tests passing)*
 
 

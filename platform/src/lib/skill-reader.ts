@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { parseMarkdownFrontmatter } from "./markdown-frontmatter";
 import { prisma } from "./prisma";
 import { batchGetSkillActivationCounts } from "./telemetry/activation-stream";
+import { localReplica } from "./local-replica/embedded-catalog-replica";
 
 export type AccessLevel = "ordinary" | "premium" | "enterprise_only";
 export type SkillStatus = "stable" | "experimental" | "deprecated" | "draft";
@@ -296,27 +297,18 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
   const now = Date.now();
   if (_cache && now - _cacheTs < CACHE_TTL_MS) return _cache;
 
-  const skills: SkillMeta[] = [];
-  const registryRoot = resolveRegistryRoot();
+  // FS-26: Local-First Replica Fast Path
+  // Serve packaged/filesystem-backed skills from the pre-compiled bundle replica.
+  // This eliminates the high-frequency Neon catalog query that exhausted the
+  // Oct 17 Singapore bandwidth cap (5.51 GB transferred for 47 MB stored).
+  // The replica uses SWR caching + single-flight coalescing + 60s circuit breaker
+  // so even if Neon is unreachable the catalog remains available from local bundles.
+  const replicaSkills = await localReplica.getSkills();
+  const skills: SkillMeta[] = [...replicaSkills];
 
-  for (const tierDir of TIER_DIRS) {
-    const dirPath = path.join(/* turbopackIgnore: true */ registryRoot, tierDir);
-    let files: string[];
-    try {
-      files = await fs.readdir(/* turbopackIgnore: true */ dirPath);
-    } catch {
-      continue; // Tier directory doesn't exist yet — skip gracefully
-    }
-
-    for (const file of files.filter(f => f.endsWith(".md") && f !== "README.md")) {
-      const skill = await parseSkillFile(path.join(/* turbopackIgnore: true */ dirPath, file));
-      if (skill && skill.status !== "deprecated") skills.push(skill);
-    }
-  }
-
-  // Merge database governance metadata and counters into packaged skills. DB-only
-  // records enter the public catalog only when linked to a reviewed artifact whose
-  // exact source bytes and frontmatter match the published Skill row.
+  // The database is still needed for DB-only community contributions that have
+  // verified provenance (contribution receipt + approved artifact SHA-256).
+  // Filesystem-backed catalog skills are fully served by the replica above.
   try {
     const dbSkills = await prisma.skill.findMany({
       where: { status: { not: "deprecated" } },
@@ -334,8 +326,8 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
       dbMap.set(d.skillName.replace(/_/g, "-"), d);
     }
 
-    // Apply database governance metadata and activation counts to filesystem skills.
-    // Also respect the featureFlag: if an admin has hidden a filesystem skill via the
+    // Apply database governance metadata and activation counts to replica-served skills.
+    // Also respect the featureFlag: if an admin has hidden a skill via the
     // visibility toggle (featureFlag === false), exclude it from the public catalog.
     const hiddenByAdmin = new Set<string>();
     for (const skill of skills) {
@@ -368,6 +360,7 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
       skill.skillName.replace(/_/g, "-").toLowerCase(),
       skill.slug,
     ]));
+    // Only DB-only contributed skills that are NOT in the replica
     const dbOnlyCandidates = dbSkills.filter((skill) =>
       !filesystemNames.has(skill.skillName)
       && !isPackagedRegistryPath(skill.filePath)

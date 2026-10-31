@@ -56,17 +56,43 @@ const nextConfig: NextConfig = {
     // Three.js works with Turbopack out of the box
   },
 
-  // Experimental: optimise heavy package imports for perf
+  // Experimental: optimise heavy package imports for serverless function performance and bundle size
   experimental: {
-    optimizePackageImports: [],
+    optimizePackageImports: [
+      "@phosphor-icons/react",
+      "three",
+      "gsap",
+      "recharts",
+      "yaml",
+      "zod",
+    ],
   },
 
   outputFileTracingRoot: path.join(__dirname, ".."),
 
-  // The platform reads immutable skill artifacts at request time. Include the
-  // sibling registry in serverless function traces for the monorepo deployment.
+  // Include only the sibling registry for serverless function traces
   outputFileTracingIncludes: {
     "/*": ["../registry/**/*"],
+  },
+
+  // Prune heavy non-runtime folders from serverless function bundles to minimize Vercel storage
+  outputFileTracingExcludes: {
+    "/*": [
+      "../infra/**/*",
+      "../cli/**/*",
+      "../dcs/**/*",
+      "../tests/**/*",
+      "../scratch/**/*",
+      "../private/**/*",
+      "../.git/**/*",
+      "../.agents/**/*",
+      "../.kiro/**/*",
+      "../runtime/src/tests/**/*",
+      "../platform/src/**/__tests__/**/*",
+      "../platform/src/**/*.test.ts",
+      "../platform/src/**/*.test.tsx",
+      "../platform/tests/**/*",
+    ],
   },
 };
 

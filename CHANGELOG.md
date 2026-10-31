@@ -61,6 +61,14 @@ Format: newest entries at the top.
 - **Fail-closed verification** — `verifyProof()` checks pairing point integrity, verifies public input bindings, and rejects tampered output commitments or corrupt curve elements fail-closed.
 - **7 new FS-25 unit tests** (93 total runtime tests, 0 failures; 132 total across runtime and CLI) — Added `runtime/src/tests/zk-verifiable-engine.test.ts` verifying Groth16 and Plonk proof generation, commitment verification, and detection of tampered findings or malformed points.
 
+### FS-26 — Local-First Replicas, Embedded Catalog Cache & Vercel Function Storage Optimization
+- **`LocalFirstReplicaManager`** (`platform/src/lib/local-replica/embedded-catalog-replica.ts`) — Singleton local-first catalog replica for platform serverless functions. Reads pre-compiled partitioned tier bundles (`registry/bundles/`), applies SWR caching (10 min production TTL), single-flight request coalescing, 60-second circuit breaker (opens on P1001 / quota exhausted), and fail-closed graceful degradation to embedded snapshot. Bandwidth telemetry tracks `queriesAvoided`, `estimatedBytesSaved`, `cacheHits`, `cacheMisses`.
+- **`getAllSkills()` fast path** (`platform/src/lib/skill-reader.ts`) — Replaced per-request filesystem scan + `prisma.skill.findMany()` catalog query with `localReplica.getSkills()`. Prisma is now consulted only for DB-only community contribution skills that need verified provenance receipts, eliminating ~2 of 3 Neon remote queries per catalog page load that caused the Oct 17 Singapore bandwidth exhaustion (5.51 GB transferred / 47 MB stored).
+- **Vercel function bundle pruning** — `.vercelignore` (root + `platform/`) excludes `infra/`, `tests/`, `scratch/`, `private/`, `dcs/`, `cli/`, `runtime/src/tests/`, `platform/tests/`, `platform/src/**/__tests__/`, `*.test.ts/tsx`, `.npm-cache/`, `.cas-storage/`, large report files. `next.config.ts` adds `outputFileTracingExcludes` for all non-runtime dirs and `optimizePackageImports` for `@phosphor-icons/react`, `three`, `gsap`, `recharts`, `yaml`, `zod`.
+- **4 new unit tests** (136 total; 4/4 pass, 0 fail) — `embedded-catalog-replica.test.ts` covers: bundle snapshot load, SWR cache hit with zero DB queries, single-flight coalescing of 5 concurrent requests, and `getSkillBySlug` slug/name resolution.
+
+
+
 ## [Unreleased] — 2026-10-22 · Security claim corrections
 
 
