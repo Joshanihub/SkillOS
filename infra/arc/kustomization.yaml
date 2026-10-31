@@ -8,6 +8,7 @@ resources:
   - runner-scale-set.yaml
   - kata-runtime-class.yaml
   - kata-runner-scale-set.yaml
+  - confidential-runner-scale-set.yaml
 
 commonLabels:
   app.kubernetes.io/managed-by: kustomize

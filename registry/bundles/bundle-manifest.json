@@ -1,38 +1,38 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-31T15:51:15.227Z",
+  "generatedAt": "2026-10-31T15:58:37.670Z",
   "totalSkills": 55,
   "integrityManifestHash": "4f97c51989fe0754830e8d6519526df206034c2f769602114ea1e3600c6bec08",
   "tiers": {
     "tier-0": {
       "file": "tier-0.bundle.json",
       "skillCount": 6,
-      "sha256": "74568eb7a7bb9b4c81531647c88d17bcea9dd6aa4c862f7f56f52cfa9b1f6cf8"
+      "sha256": "701679176ef633cf2108f587a94ca728db6d334d7f6a59fabab0f9519dd1ebc0"
     },
     "tier-1": {
       "file": "tier-1.bundle.json",
       "skillCount": 28,
-      "sha256": "99f9e28d428f31ea6b9a2107ca45390c7e3b284b88fac13e141365f1a9068ab0"
+      "sha256": "8ab7b2ea3d73802dc69f378b37853f7916cc17bdd3e471e176265aebdeb035f4"
     },
     "tier-2": {
       "file": "tier-2.bundle.json",
       "skillCount": 8,
-      "sha256": "1379d20d0092d32d4750894c15c2330c641d41c76d998bfc9ea390db8b434298"
+      "sha256": "8f998b0074824dadfed109460852d69512b5b53b6b9c6f8fcaf2000f3953410b"
     },
     "tier-3": {
       "file": "tier-3.bundle.json",
       "skillCount": 10,
-      "sha256": "3253cb126c45419555849dfc5a3102df03012bb9dce5a35ee77475589ba6a7dd"
+      "sha256": "1c2cd537607878973a2770b07df5d870dbb87b53b793a114ab1811dbbf3f8869"
     },
     "tier-4": {
       "file": "tier-4.bundle.json",
       "skillCount": 2,
-      "sha256": "48b372e89d287b35bf27b1c9b31857b41bfff1e67a4e5b758693720c34ba4ee7"
+      "sha256": "c57510a0e444a2b7797ac5ac4ee21f6024dbce39880cc7b114dea7e8359be6a1"
     },
     "archive": {
       "file": "archive.bundle.json",
       "skillCount": 1,
-      "sha256": "eb00bb4dfa7ba5ac211610b8d6320995904fc1f3e17b89b61c637fcd276a3541"
+      "sha256": "7cabb1419c82e036b80b9f471bceef36c22bfd428f0cea815f9a6a7bb5ab978e"
     }
   },
   "skillToTier": {

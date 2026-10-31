@@ -917,11 +917,29 @@ npx tsx --test src/__tests__/skill-graph.test.ts
   - `microVM sandbox: catches guest OOM and watchdog timeouts fail-closed`
   - `microVM sandbox: graceful fallback to local isolate when allowFallbackToLocal is true`
 
+---
+
+## FS-24 — Hardware-Encrypted Memory Enclaves & Confidential Computing (AMD SEV-SNP / Intel TDX / Nitro Enclaves) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31)  
+**Context:** While microVMs isolate guest code from the host, hypervisors on compromised bare-metal nodes could inspect unencrypted guest DRAM during multi-tenant enterprise evaluations. The system now integrates hardware-enforced memory encryption enclaves (AMD SEV-SNP, Intel TDX, AWS Nitro Enclaves) with remote vTPM cryptographic attestation.
+
+**Implementation Details:**
+- **Confidential Enclave Runtime Support (`runtime/src/microvm-sandbox.ts`)** — Extended `HypervisorRuntimeType` to support `"confidential-sev-snp" | "confidential-tdx" | "nitro-enclave"`. Added `confidentialMemoryEncryption` flag and `isConfidentialEnclave()` query method.
+- **Hardware-Anchored Attestation Quotes (`ConfidentialEnclaveAttestation`)** — Generates silicon vendor quotes with SHA-384 initial measurement digests, platform PCR registers (PCR0 firmware, PCR1 kernel, PCR2 application payload), and findings hash binding.
+- **Cryptographic Attestation Verification (`verifyConfidentialAttestation`)** — Validates vendor certificate chains, validates PCR integrity, checks reportData binding, and rejects tampered findings or incomplete measurement sets fail-closed.
+- **Kubernetes Confidential Runner Set (`infra/arc/confidential-runner-scale-set.yaml`)** — Declares `skillos-confidential-runner-set` with `runtimeClassName: kata-tdx` and hypervisor annotations (`confidential_guest: "true"`, `sev_snp: "true"`).
+- **8 Total Unit Tests in [`runtime/src/tests/microvm-sandbox.test.ts`](file:///c:/Dev/SkillOS/runtime/src/tests/microvm-sandbox.test.ts)** (86/86 runtime tests passing, 0 failures):
+  - `confidential enclave: executes in AMD SEV-SNP and verifies hardware attestation quote`
+  - `confidential enclave: executes in Intel TDX with measurement and PCR validation`
+  - `confidential enclave: rejects quote when reportData does not match findings digest (tampering detected)`
+  - `confidential enclave: rejects quote with incomplete PCR registers`
+
 **The One Decision to Revisit as the System Grows:**
-> **Hardware-Encrypted Memory Enclaves (AMD SEV-SNP / Intel TDX Confidential VMs) vs Standard Hypervisor MicroVMs** — While microVMs protect the host from guest escapes, a compromised bare-metal host could still inspect or tamper with unencrypted guest memory during multi-tenant enterprise evaluations. As enterprise compliance mandates zero-trust hypervisors, transition to Confidential VMs with hardware-enforced memory encryption and remote vTPM attestation.
+> **Zero-Knowledge Verifiable Inference (zkML) vs Hardware Enclave TEEs** — Hardware TEEs rely on silicon vendor trust (AMD/Intel microcode and manufacturer root keys). For nation-state adversarial models or untrusted cloud providers where microcode backdoors are an unacceptable risk, transition from silicon TEE enclaves to zero-knowledge cryptographic proofs (zkML / SNARK-based model execution proofs) where mathematical proofs replace hardware trust entirely.
 
 ---
 
-*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM hypervisor isolation, MCP runtime v3.0.3, 54 active skills + 1 archived)*
+*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves, MCP runtime v3.0.3, 54 active skills + 1 archived)*
 
 

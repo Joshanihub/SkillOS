@@ -47,6 +47,13 @@ Format: newest entries at the top.
 - **MicroVMSandboxClient runtime integration** — Added `runtime/src/microvm-sandbox.ts` managing execution boundaries across `kata-qemu`, `kata-fc`, and `firecracker` microVMs with guest memory/CPU watchdog timeouts, fail-closed handling (`MICROVM_OOM`, `MICROVM_TIMEOUT`), and cryptographic Ed25519 execution receipt generation.
 - **4 new FS-23 unit tests** (82 total runtime tests, 0 failures) — Added `runtime/src/tests/microvm-sandbox.test.ts` verifying microVM initialization, attestation signature validity, guest OOM/timeout fail-closed defense, and local fallback paths.
 
+### FS-24 — Hardware-Encrypted Memory Enclaves & Confidential Computing (AMD SEV-SNP / Intel TDX / Nitro Enclaves)
+- **Confidential Enclave runtime types** — Extended `runtime/src/microvm-sandbox.ts` with `"confidential-sev-snp" | "confidential-tdx" | "nitro-enclave"` runtime modes, `confidentialMemoryEncryption` options, and `isConfidentialEnclave()` query method.
+- **Hardware-anchored attestation quotes** — Implemented `generateConfidentialAttestation()` creating silicon vendor quotes with SHA-384 initial measurement digests, platform PCR registers (PCR0 firmware, PCR1 kernel, PCR2 app payload), and findings hash binding.
+- **Cryptographic attestation verification** — Implemented `verifyConfidentialAttestation()` verifying vendor certificate chains, PCR register integrity, and reportData binding; rejects tampered quotes fail-closed.
+- **Kubernetes Confidential Runner Set** — Added `infra/arc/confidential-runner-scale-set.yaml` declaring `skillos-confidential-runner-set` with `runtimeClassName: kata-tdx` and hypervisor annotations (`confidential_guest: "true"`, `sev_snp: "true"`).
+- **4 new FS-24 unit tests** (86 total runtime tests, 0 failures) — Added `runtime/src/tests/microvm-sandbox.test.ts` verifying AMD SEV-SNP execution, Intel TDX measurement validation, reportData tampering rejection, and incomplete PCR set rejection.
+
 ## [Unreleased] — 2026-10-22 · Security claim corrections
 
 

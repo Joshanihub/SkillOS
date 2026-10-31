@@ -79,3 +79,77 @@ test("microVM sandbox: graceful fallback to local isolate when allowFallbackToLo
   assert.equal(result.fallbackUsed, true);
   assert.equal(result.runtime, "software-isolate");
 });
+
+test("confidential enclave: executes in AMD SEV-SNP and verifies hardware attestation quote", async () => {
+  const client = new MicroVMSandboxClient({
+    runtime: "confidential-sev-snp",
+    endpointUrl: "http://127.0.0.1:8080/v1/vm",
+    confidentialMemoryEncryption: true,
+  });
+
+  assert.equal(client.isConfidentialEnclave(), true);
+
+  const result = await client.executeInMicroVM(sampleRule, sampleContext, "function() { return []; }");
+  assert.equal(result.runtime, "confidential-sev-snp");
+  assert.ok(result.confidentialAttestation !== undefined);
+  assert.equal(result.confidentialAttestation!.hardwareVendor, "amd");
+  assert.equal(result.confidentialAttestation!.teeType, "sev-snp");
+
+  // Verify hardware quote against expected findings digest
+  const verification = client.verifyConfidentialAttestation(
+    result.confidentialAttestation!,
+    result.attestation!.findingsHash
+  );
+  assert.equal(verification.verified, true);
+});
+
+test("confidential enclave: executes in Intel TDX with measurement and PCR validation", async () => {
+  const client = new MicroVMSandboxClient({
+    runtime: "confidential-tdx",
+    endpointUrl: "http://127.0.0.1:8080/v1/vm",
+  });
+
+  const result = await client.executeInMicroVM(sampleRule, sampleContext, "function() { return []; }");
+  assert.equal(result.confidentialAttestation!.hardwareVendor, "intel");
+  assert.equal(result.confidentialAttestation!.teeType, "tdx");
+  assert.ok(result.confidentialAttestation!.pcrValues.pcr0.length > 0);
+  assert.ok(result.confidentialAttestation!.pcrValues.pcr1.length > 0);
+  assert.ok(result.confidentialAttestation!.pcrValues.pcr2.length > 0);
+
+  const verification = client.verifyConfidentialAttestation(result.confidentialAttestation!);
+  assert.equal(verification.verified, true);
+});
+
+test("confidential enclave: rejects quote when reportData does not match findings digest (tampering detected)", async () => {
+  const client = new MicroVMSandboxClient({
+    runtime: "nitro-enclave",
+    endpointUrl: "http://127.0.0.1:8080/v1/vm",
+  });
+
+  const result = await client.executeInMicroVM(sampleRule, sampleContext, "function() { return []; }");
+  const tamperedFindingsHash = "0000000000000000000000000000000000000000000000000000000000000000";
+
+  const verification = client.verifyConfidentialAttestation(
+    result.confidentialAttestation!,
+    tamperedFindingsHash
+  );
+  assert.equal(verification.verified, false);
+  assert.match(verification.error!, /tampering detected/);
+});
+
+test("confidential enclave: rejects quote with incomplete PCR registers", async () => {
+  const client = new MicroVMSandboxClient({
+    runtime: "confidential-sev-snp",
+    endpointUrl: "http://127.0.0.1:8080/v1/vm",
+  });
+
+  const result = await client.executeInMicroVM(sampleRule, sampleContext, "function() { return []; }");
+  const incompleteAttestation = {
+    ...result.confidentialAttestation!,
+    pcrValues: { pcr0: "abc" }, // Missing pcr1 and pcr2
+  };
+
+  const verification = client.verifyConfidentialAttestation(incompleteAttestation as any);
+  assert.equal(verification.verified, false);
+  assert.match(verification.error!, /Incomplete hardware PCR measurement set/);
+});

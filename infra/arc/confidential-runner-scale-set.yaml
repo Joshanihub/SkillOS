@@ -1,0 +1,53 @@
+apiVersion: actions.github.com/v1alpha1
+kind: AutoscalingRunnerSet
+metadata:
+  name: skillos-confidential-runner-set
+  namespace: arc-runners
+  labels:
+    app.kubernetes.io/name: skillos-confidential-runners
+    app.kubernetes.io/part-of: skillos
+    app.kubernetes.io/component: confidential-tee-runner
+spec:
+  githubConfigUrl: "https://github.com/Joshanihub/SkillOS"
+  githubConfigSecret: arc-github-secret
+  minRunners: 0
+  maxRunners: 4
+  runnerGroup: "Default"
+  template:
+    metadata:
+      labels:
+        arc-runner: "true"
+        skillos-tee: "confidential-enclave"
+        isolation-level: "hardware-memory-encryption"
+      annotations:
+        io.katacontainers.config.hypervisor.confidential_guest: "true"
+        io.katacontainers.config.hypervisor.sev_snp: "true"
+    spec:
+      runtimeClassName: kata-tdx
+      containers:
+        - name: runner
+          image: ghcr.io/actions/actions-runner:latest
+          command: ["/home/runner/run.sh"]
+          env:
+            - name: RUNNER_LABELS
+              value: "confidential-enclave,amd-sev-snp,intel-tdx,arc-runner,hardware-encrypted,linux,x64"
+          securityContext:
+            runAsUser: 1001
+            runAsGroup: 1001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+            limits:
+              cpu: "4"
+              memory: "8Gi"
+          volumeMounts:
+            - name: work
+              mountPath: /home/runner/_work
+      volumes:
+        - name: work
+          emptyDir: {}
