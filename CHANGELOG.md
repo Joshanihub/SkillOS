@@ -8,7 +8,28 @@
 
 Format: newest entries at the top.
 
+## [Unreleased] — 2026-10-31 · Registry architecture: dual-storage deprecation & partitioned tier bundles (FS-19/FS-20)
+
+### FS-19 — Full Deprecation of Tracked `runtime/registry/` in Git
+- **`runtime/registry/` untracked from Git** — `git rm -r --cached runtime/registry/` and `.gitignore` entry added; the directory is now exclusively a build-time ephemeral artifact, eliminating dual-storage from git history.
+- **Build-time bundling pipeline** — `postbuild` npm hook (`node ../platform/scripts/build-skill-bundle.mjs`) now fires after `tsc` so `dist/skill-loader.js` is always fresh before bundle generation. This fixed the pre-tsc import race that caused silent bundle failures in the prior `--sync`-embedded approach.
+- **`prepack` updated** — `build-skill-bundle.mjs` included in the publish pipeline; the npm package ships current monolithic and partitioned bundles.
+- **`registry-mirror.mjs --sync` simplified** — Removed the bundle-generation side-effect from the sync step; sync is now a pure file-mirror operation.
+- **Dynamic registry root discovery** — `resolveRegistryRoot()` in `runtime/src/skill-loader.ts` applies monorepo canonical precedence (`registry/`), falling back to packaged bundles (`runtime/registry/`).
+- **Self-healing orphan pruning** — `pruneOrphanedRuntimeFiles()` in `registry-mirror.mjs` automatically removes stale files and empty directories during `--sync`.
+
+### FS-20 — Pre-Indexed Partitioned Tier Bundle Registry
+- **Partitioned tier bundles** — `generatePartitionedBundles()` in `runtime/src/skill-loader.ts` compiles 7 JSON artifacts into `registry/bundles/`: `bundle-manifest.json` (SHA-256 anchored index + `skillToTier` map) and six per-tier bundles (`tier-{0..4}.bundle.json`, `archive.bundle.json`). Current sizes: tier-0 172 KB (6 skills), tier-1 890 KB (28 skills), tier-2 181 KB (8 skills), tier-3 243 KB (10 skills), tier-4 37 KB (2 skills), archive 30 KB (1 skill).
+- **O(1) `loadTierBundle()`** — Reads a single tier's bundle file with integrity hash verification; returns empty map for unknown tier (no throw), throws on hash mismatch (stale cache detection).
+- **On-demand `loadSkillOnDemand()`** — Resolves a single skill by name from the `skillToTier` index without loading the full registry; falls back to full file parse if no bundles are available.
+- **Tier-filtered `loadRegistry(options.tiers)`** — Callers can request only specific tiers (e.g., `["tier-0"]`) for ~90% memory reduction in lightweight serverless handlers (172 KB vs 1.6 MB).
+- **Stale-bundle fallback** — Both partitioned and monolithic fast-paths check `integrityManifestHash` against the current `skill-integrity-manifest.json` SHA-256; mismatches fall through cleanly to canonical markdown file parsing.
+- **Backward compatibility** — Monolithic `registry/skills-bundle.json` retained alongside partitioned bundles; callers without `options.tiers` continue to use the monolithic path.
+- **5 new FS-20 unit tests** (78 total runtime tests, 0 failures): `generatePartitionedBundles` shape & hash anchoring; `loadTierBundle` skill count, membership, stale-hash rejection, missing-tier empty map; `loadSkillOnDemand` cold resolve, idempotent second call, null for unknown key; `loadRegistry(options.tiers)` partial load; stale-bundle fallback to file parsing.
+- **`runtime/package.json`** — `"registry/bundles/**/*.json"` added to npm `files` array so partitioned bundles ship with `skillos-mcp-server`.
+
 ## [Unreleased] — 2026-10-22 · Security claim corrections
+
 
 - **Enclave attestation claim corrected** — Removed software-generated documents that were labelled as hardware attestations and could be accepted without provider certificate-chain or signature verification. `/api/agent-passport/attestation/enclave` now returns an explicit unavailable response until a real provider verifier is configured.
 - **Model provenance claim corrected** — Removed seeded third-party model certificates and self-certification based on a public digest. `/api/agent-passport/provenance/model` now returns an explicit unavailable response until independently sourced manifests and a verifiable signing path exist.

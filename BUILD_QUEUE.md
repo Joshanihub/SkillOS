@@ -812,3 +812,61 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 ### Decision: Asynchronous Event Bus for Notifications
 - **Status:** Implemented (Inngest BQ-02) / Slated for Dedicated High-Volume Queue Separation
 - **Context:** Currently, email notifications are dispatched asynchronously via Inngest events with direct Resend fallback. When support volume scales past ~500 tickets/day, decouple notification dispatch into a dedicated Inngest worker or AWS SQS event stream to provide persistent retry budgets, dead-letter indexing, and tenant rate isolation.
+
+---
+
+## FS-19 — Full Deprecation of Tracked `runtime/registry/` in Git — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31 · commit `b5d6562`, `8757656`)
+**Context:** Hand-syncing `registry/` into `runtime/registry/` via scripts was fragile and caused mirror drift. The decision: remove `runtime/registry/` from git entirely and treat it as a build-time ephemeral artifact.
+
+**Implementation Details:**
+- **`runtime/registry/` untracked** — `git rm -r --cached runtime/registry/` executed; `runtime/registry/` added to `.gitignore`.
+- **`postbuild` npm hook** — `runtime/package.json` `"postbuild": "node ../platform/scripts/build-skill-bundle.mjs"` fires after `tsc`, ensuring `dist/skill-loader.js` is compiled before bundle generation attempts to import from it. This fixed a silent pre-tsc import race in the prior embedded approach.
+- **`prepack` updated** — `build-skill-bundle.mjs` inserted into the publish pipeline so the npm package always ships current monolithic and partitioned bundles.
+- **`registry-mirror.mjs --sync` simplified** — Bundle generation removed from the sync step; sync is now a pure file-mirror operation with self-healing orphan pruning (`pruneOrphanedRuntimeFiles()`).
+- **Dynamic registry root discovery** — `resolveRegistryRoot()` in `runtime/src/skill-loader.ts` checks monorepo canonical root (`registry/`) first, falls back to packaged bundles for thin production container or published package environments.
+
+**Verification:**
+- `npm run build --prefix runtime` → Exit code **0** (78 files mirrored, monolithic + 6 partitioned bundles generated).
+- `npm test --prefix runtime` → **78/78 pass, 0 fail**.
+- `npm test --prefix cli` → **39/39 pass, 0 fail**.
+
+---
+
+## FS-20 — Pre-Indexed Partitioned Tier Bundle Registry — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31 · commit `8757656`)
+**Context:** As the registry scales past 100 skills, a monolithic `skills-bundle.json` (~1.6 MB, ~3,000 lines) begins impacting memory footprints in lightweight serverless runtimes. The system now partitions the registry into per-tier pre-compiled bundles.
+
+**Implementation Details:**
+- **`generatePartitionedBundles(registryRoot)`** — New export in `runtime/src/skill-loader.ts`. Partitions all skills by tier into 6 bundle files and a `bundle-manifest.json` index. All artifacts are SHA-256 anchored against `skill-integrity-manifest.json`.
+- **Canonical bundle artifacts** in `registry/bundles/` (committed):
+  - `bundle-manifest.json` — index + `skillToTier` reverse-lookup map
+  - `tier-0.bundle.json` — 6 skills, 172 KB
+  - `tier-1.bundle.json` — 28 skills, 890 KB
+  - `tier-2.bundle.json` — 8 skills, 181 KB
+  - `tier-3.bundle.json` — 10 skills, 243 KB
+  - `tier-4.bundle.json` — 2 skills, 37 KB
+  - `archive.bundle.json` — 1 archived skill, 30 KB
+- **`loadTierBundle(registryRoot, tier, expectedHash?)`** — O(1) single-tier reader. Returns empty `Map` for missing tier, throws on hash mismatch (stale cache). Exported.
+- **`loadSkillOnDemand(registryRoot, skillName)`** — Resolves a single skill via `skillToTier` index without loading the full registry. Falls back to full registry parse if no bundles present. Exported.
+- **`loadRegistry(registryRoot, { preferBundle, tiers })`** — Extended to support `options.tiers` for partial registry loading. Requesting `["tier-0"]` loads 172 KB vs 1.6 MB full registry — ~90% memory reduction in lightweight serverless routing handlers.
+- **Stale-bundle fallback** — Both fast-paths validate `integrityManifestHash` against the current manifest SHA-256; mismatches fall through cleanly to canonical markdown file parsing (zero data loss).
+- **Monolithic backward compatibility** — `registry/skills-bundle.json` retained; callers without `options.tiers` continue to use the monolithic path.
+- **`runtime/package.json`** — `"registry/bundles/**/*.json"` in npm `files` array; partitioned bundles ship with `skillos-mcp-server`.
+
+**Unit Tests (5 new, 78 total, 0 failures):**
+- `generatePartitionedBundles produces valid manifest and per-tier bundles`
+- `loadTierBundle reads a specific tier bundle file and returns matching skills`
+- `loadSkillOnDemand returns a skill on cache miss and null for unknown key`
+- `loadRegistry with options.tiers loads only requested tiers from partitioned bundles`
+- `loadRegistry falls back from stale partitioned bundles to fresh file parsing`
+
+**The One Decision to Revisit as the System Grows:**
+> **SQLite/DuckDB FTS5 On-Disk Skill Index** — Once the registry exceeds 200 skills, even per-tier bundles (tier-1 approaching 1 MB) may be impractical for ultra-constrained runtimes (Cloudflare Workers, WASM). At that scale, index skills into an on-disk SQLite FTS5 database distributed inside the package, enabling sub-millisecond full-text search with zero memory overhead.
+
+---
+
+*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles, MCP runtime v3.0.3, 54 active skills + 1 archived)*
+
