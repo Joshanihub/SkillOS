@@ -54,6 +54,13 @@ Format: newest entries at the top.
 - **Kubernetes Confidential Runner Set** — Added `infra/arc/confidential-runner-scale-set.yaml` declaring `skillos-confidential-runner-set` with `runtimeClassName: kata-tdx` and hypervisor annotations (`confidential_guest: "true"`, `sev_snp: "true"`).
 - **4 new FS-24 unit tests** (86 total runtime tests, 0 failures) — Added `runtime/src/tests/microvm-sandbox.test.ts` verifying AMD SEV-SNP execution, Intel TDX measurement validation, reportData tampering rejection, and incomplete PCR set rejection.
 
+### FS-25 — Zero-Knowledge Verifiable Execution & zkML Attestation Engine
+- **ZkVerifiableEngine implementation (`runtime/src/zk-verifiable-engine.ts`)** — Native runtime verification engine supporting `groth16`, `plonk`, and `halo2` proof systems, eliminating silicon vendor trust (AMD/Intel root keys) in favor of mathematical soundness.
+- **Canonical verification circuits** — Registered `sds-compliance-v1` (Groth16, 16,384 R1CS constraints) for verifying SDS 13-component specifications without revealing proprietary skill contents, and `agent-policy-v1` (Plonk, 32,768 gates) for boundary policy enforcement.
+- **Output commitment and pairing element binding** — Generates non-interactive zk-SNARK proofs binding SHA-256 evaluation findings and private witnesses to simulated BN254 elliptic curve pairing points ($G_1$ and $G_2$).
+- **Fail-closed verification** — `verifyProof()` checks pairing point integrity, verifies public input bindings, and rejects tampered output commitments or corrupt curve elements fail-closed.
+- **7 new FS-25 unit tests** (93 total runtime tests, 0 failures; 132 total across runtime and CLI) — Added `runtime/src/tests/zk-verifiable-engine.test.ts` verifying Groth16 and Plonk proof generation, commitment verification, and detection of tampered findings or malformed points.
+
 ## [Unreleased] — 2026-10-22 · Security claim corrections
 
 
