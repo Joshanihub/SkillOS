@@ -1,0 +1,31 @@
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: kata-qemu
+  labels:
+    app.kubernetes.io/name: kata-qemu
+    app.kubernetes.io/part-of: skillos
+handler: kata-qemu
+overhead:
+  podFixed:
+    cpu: "250m"
+    memory: "160Mi"
+scheduling:
+  nodeSelector:
+    katacontainers.io/kata-runtime: "true"
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: kata-fc
+  labels:
+    app.kubernetes.io/name: kata-fc
+    app.kubernetes.io/part-of: skillos
+handler: kata-fc
+overhead:
+  podFixed:
+    cpu: "150m"
+    memory: "96Mi"
+scheduling:
+  nodeSelector:
+    katacontainers.io/kata-runtime: "true"

@@ -6,6 +6,8 @@ namespace: arc-runners
 resources:
   - rbac.yaml
   - runner-scale-set.yaml
+  - kata-runtime-class.yaml
+  - kata-runner-scale-set.yaml
 
 commonLabels:
   app.kubernetes.io/managed-by: kustomize

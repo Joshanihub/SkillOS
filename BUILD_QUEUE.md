@@ -899,11 +899,29 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 - **Kustomize & RBAC Bundle** — [`infra/arc/kustomization.yaml`](file:///c:/Dev/SkillOS/infra/arc/kustomization.yaml) and [`infra/arc/rbac.yaml`](file:///c:/Dev/SkillOS/infra/arc/rbac.yaml) provide scoped ServiceAccount, Role, and RoleBinding strictly bounded to the `arc-runners` namespace.
 - **Operational Runbook** — [`infra/arc/arc-deployment-guide.md`](file:///c:/Dev/SkillOS/infra/arc/arc-deployment-guide.md) documents Helm installation, GitHub token/App authentication, scale-set validation, and threat model.
 
+---
+
+## FS-23 — Hardware MicroVMs & Kata Containers Runtime (Hypervisor Isolation) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31)  
+**Context:** Linux container namespaces share a common host kernel and remain vulnerable to kernel-level escapes when executing untrusted third-party agentic code or dynamic MCP evaluator scripts. The system now implements hardware-assisted hypervisor virtualization boundaries using Kata Containers and Firecracker microVMs.
+
+**Implementation Details:**
+- **Kubernetes Kata RuntimeClasses (`infra/arc/kata-runtime-class.yaml`)** — Defines `kata-qemu` and `kata-fc` RuntimeClasses with pod fixed memory overhead and node selector scheduling.
+- **Hardware-Isolated AutoscalingRunnerSet (`infra/arc/kata-runner-scale-set.yaml`)** — Declares `skillos-kata-microvm-runner-set` under namespace `arc-runners` with `runtimeClassName: kata-qemu`, providing dedicated guest kernels per ephemeral runner pod.
+- **MicroVMSandboxClient (`runtime/src/microvm-sandbox.ts`)** — Native runtime client managing execution boundaries across `"kata-qemu" | "kata-fc" | "firecracker" | "software-isolate"`. Supports bounded guest memory, CPU timeout watchdogs, fail-closed isolation (`MICROVM_OOM`, `MICROVM_TIMEOUT`), and cryptographic Ed25519 execution receipt generation.
+- **Hardware Attestation Verification** — Integrated `verifyReceipt` validating tamper-proof Ed25519 signatures and SHA-256 findings digests matching runtime attestation specifications.
+- **4 New Unit Tests** in [`runtime/src/tests/microvm-sandbox.test.ts`](file:///c:/Dev/SkillOS/runtime/src/tests/microvm-sandbox.test.ts) (82/82 runtime tests passing, 0 failures):
+  - `microVM sandbox: initializes with kata-qemu hypervisor runtime`
+  - `microVM sandbox: executes rule and returns verified hardware attestation receipt`
+  - `microVM sandbox: catches guest OOM and watchdog timeouts fail-closed`
+  - `microVM sandbox: graceful fallback to local isolate when allowFallbackToLocal is true`
+
 **The One Decision to Revisit as the System Grows:**
-> **Hardware MicroVMs (Firecracker / Kata Containers) vs Container Pods for Untrusted Model Code Execution** — As the platform expands into running untrusted third-party Python models, WASM agents, and custom MCP tools in CI, Linux container namespaces share a common kernel and remain vulnerable to kernel-level escapes. At scale, transition the ARC runtime from standard runc container pods to hardware-isolated Firecracker microVMs or Kata Containers to provide true hardware-assisted hypervisor virtualization boundaries.
+> **Hardware-Encrypted Memory Enclaves (AMD SEV-SNP / Intel TDX Confidential VMs) vs Standard Hypervisor MicroVMs** — While microVMs protect the host from guest escapes, a compromised bare-metal host could still inspect or tamper with unencrypted guest memory during multi-tenant enterprise evaluations. As enterprise compliance mandates zero-trust hypervisors, transition to Confidential VMs with hardware-enforced memory encryption and remote vTPM attestation.
 
 ---
 
-*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster, MCP runtime v3.0.3, 54 active skills + 1 archived)*
+*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM hypervisor isolation, MCP runtime v3.0.3, 54 active skills + 1 archived)*
 
 

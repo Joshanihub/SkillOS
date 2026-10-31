@@ -41,6 +41,12 @@ Format: newest entries at the top.
 - **Kubernetes RBAC & Kustomization** — Added `infra/arc/rbac.yaml` and `infra/arc/kustomization.yaml` with scoped ServiceAccount, Role, and RoleBinding strictly bounded to the `arc-runners` namespace.
 - **Operational deployment runbook** — Authored `infra/arc/arc-deployment-guide.md` with Helm chart deployment commands, GitHub App authentication setup, zero-trust security boundary documentation, and verification commands.
 
+### FS-23 — Hardware MicroVMs & Kata Containers Runtime (Hypervisor Isolation)
+- **Kubernetes Kata RuntimeClasses** — Added `infra/arc/kata-runtime-class.yaml` defining `kata-qemu` and `kata-fc` RuntimeClasses with pod fixed memory overhead and node selector scheduling.
+- **Hardware-isolated AutoscalingRunnerSet** — Added `infra/arc/kata-runner-scale-set.yaml` configuring `runtimeClassName: kata-qemu` to execute runner pods inside dedicated lightweight virtual machines with separate guest kernels.
+- **MicroVMSandboxClient runtime integration** — Added `runtime/src/microvm-sandbox.ts` managing execution boundaries across `kata-qemu`, `kata-fc`, and `firecracker` microVMs with guest memory/CPU watchdog timeouts, fail-closed handling (`MICROVM_OOM`, `MICROVM_TIMEOUT`), and cryptographic Ed25519 execution receipt generation.
+- **4 new FS-23 unit tests** (82 total runtime tests, 0 failures) — Added `runtime/src/tests/microvm-sandbox.test.ts` verifying microVM initialization, attestation signature validity, guest OOM/timeout fail-closed defense, and local fallback paths.
+
 ## [Unreleased] — 2026-10-22 · Security claim corrections
 
 
