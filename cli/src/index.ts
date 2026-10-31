@@ -13,6 +13,7 @@ import { validateDeploymentCommand } from "./commands/validate-deployment";
 import { activateCommand } from "./commands/activate";
 import { initCommand } from "./commands/init";
 import { displayEnhancedHelp, displayCommandExamples } from "./commands/help";
+import { inspectPassportCommand, verifyPassportCommand, keygenPassportCommand } from "./commands/passport";
 
 const program = new Command();
 const cliPackageManifest = JSON.parse(
@@ -136,6 +137,59 @@ program
   .description("Browse the live connector catalog, open dashboard setup, test, or revoke a saved connector credential")
   .action(async (action = "list", slug) => {
     await connectorsCommand(action, slug);
+  });
+
+/* ── passport ── */
+const passportCmd = program
+  .command("passport")
+  .description("Inspect, verify, and manage decentralized cryptographic Agent Passports");
+
+passportCmd
+  .command("inspect <token>")
+  .description("Decode and inspect Agent Passport claims, capabilities, boundaries, and delegation chain")
+  .option("--json", "Output parsed claims as JSON", false)
+  .action((token, opts) => {
+    inspectPassportCommand(token, { json: opts.json });
+  });
+
+passportCmd
+  .command("verify <token>")
+  .description("Verify an Agent Passport token offline (expiration, issuer signature, threshold quorums)")
+  .option("-k, --public-key <key>", "Expected issuer Ed25519 public key (hex or SPKI PEM)")
+  .option("-a, --audience <aud>", "Expected audience identifier")
+  .option("--accumulator-root <root>", "Trusted 32-byte Merkle root for offline status list verification")
+  .option("--bls-sig <sig>", "BLS12-381 aggregate signature (48-byte hex)")
+  .option("--bls-signers <signers>", "Comma-separated list of BLS12-381 signer public keys (96-byte hex)")
+  .option("--dkg-sig <sig>", "BLS12-381 DKG master group signature (48-byte hex)")
+  .option("--dkg-group-pk <pk>", "BLS12-381 DKG master group public key (96-byte hex)")
+  .option("--dkg-indices <indices>", "Comma-separated list of participating participant indices (e.g. 1,3)")
+  .option("--json", "Output verification result as JSON", false)
+  .action((token, opts) => {
+    verifyPassportCommand(token, {
+      publicKey: opts.publicKey,
+      audience: opts.audience,
+      accumulatorRoot: opts.accumulatorRoot,
+      blsSig: opts.blsSig,
+      blsSigners: opts.blsSigners,
+      dkgSig: opts.dkgSig,
+      dkgGroupPk: opts.dkgGroupPk,
+      dkgIndices: opts.dkgIndices,
+      json: opts.json,
+    });
+  });
+
+passportCmd
+  .command("keygen [type]")
+  .description("Generate cryptographic keypairs for Agent Passports (ed25519 | bls | dkg)")
+  .option("-t, --threshold <number>", "Threshold quorum count for DKG (default: 2)", (val) => Number(val))
+  .option("-n, --total <number>", "Total participants for DKG (default: 3)", (val) => Number(val))
+  .option("--json", "Output generated keys as JSON", false)
+  .action((type = "ed25519", opts) => {
+    keygenPassportCommand(type, {
+      threshold: opts.threshold,
+      total: opts.total,
+      json: opts.json,
+    });
   });
 
 /* ── serve ── */

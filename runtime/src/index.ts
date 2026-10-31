@@ -21,6 +21,7 @@ import { validateSDS, enforceSDSCompliance } from "./sds-validator.js";
 import { fetchCloudProjectRules, formatProjectRulesSection, MAX_PROJECT_RULES_BYTES, ProjectRulesUnavailableError } from "./project-rules.js";
 import { chainSkillsInputSchema } from "./chain-skills-schema.js";
 import { ParsedSkill, SkillMetadata, SkillRegistry, SessionContext } from "./types.js";
+import { registerPassportTools } from "./passport-tools.js";
 
 const RUNTIME_VERSION = "3.0.3";
 
@@ -1244,6 +1245,9 @@ server.tool(
   }
 );
 
+// ─── Agent Passport Tools ──────────────────────────────────────────────────
+registerPassportTools(server);
+
 // ─── Stdio Entry Point ─────────────────────────────────────────────────────────
 // Local dev / CLI transport. In production, http-server.ts uses SSE instead.
 // The import guard prevents auto-execution when this module is imported by http-server.ts.
@@ -1253,7 +1257,7 @@ async function main(): Promise<void> {
 
   process.stderr.write(
     `[SkillOS Labs Inc Runtime v${RUNTIME_VERSION}] Starting stdio transport\n` +
-    `  Tools: list_skills, activate_skill, get_skill_info, chain_skills, create_workflow, get_skill_routing, list_connectors, test_connector\n`
+    `  Tools: list_skills, activate_skill, get_skill_info, chain_skills, create_workflow, get_skill_routing, list_connectors, test_connector, passport_inspect, passport_verify, passport_threshold_status\n`
   );
 
   const transport = new StdioServerTransport();

@@ -1,7 +1,7 @@
 {
   "name": "skillos-cli",
-  "version": "1.4.1",
-  "description": "Official SkillOS CLI — configure MCP clients, browse and inspect skills, validate SDS, and manage account connector credentials",
+  "version": "1.4.2",
+  "description": "Official SkillOS CLI — configure MCP clients, browse and inspect skills, validate SDS, manage connectors, and verify Agent Passports",
   "main": "dist/index.js",
   "bin": {
     "skillos": "dist/index.js",
@@ -17,27 +17,36 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Joshanihub/SkillOS.git"
+    "url": "git+https://github.com/Joshanihub/SkillOS.git",
+    "directory": "cli"
   },
+  "bugs": {
+    "url": "https://github.com/Joshanihub/SkillOS/issues"
+  },
+  "homepage": "https://github.com/Joshanihub/SkillOS/tree/main/cli#readme",
   "keywords": [
+    "SkillOS",
     "SkillOS Labs Inc",
     "mcp",
     "agent",
+    "agent-passport",
     "claude",
     "cursor",
     "windsurf",
+    "antigravity",
     "skills",
     "cli"
   ],
   "scripts": {
     "build": "tsc",
-    "test": "npm run test:dcs && tsx --test src/mcp-client.test.ts src/commands/connectors.test.ts src/commands/init.test.ts src/commands/inspect.test.ts src/commands/list.test.ts src/commands/validate.test.ts src/index.test.ts",
+    "test": "npm run test:dcs && tsx --test src/mcp-client.test.ts src/commands/connectors.test.ts src/commands/init.test.ts src/commands/inspect.test.ts src/commands/list.test.ts src/commands/validate.test.ts src/commands/passport.test.ts src/index.test.ts",
     "test:dcs": "tsx --test src/commands/validate-deployment.test.ts",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@noble/curves": "^2.4.0",
     "boxen": "^5.1.2",
     "chalk": "^4.1.2",
     "commander": "^12.1.0",

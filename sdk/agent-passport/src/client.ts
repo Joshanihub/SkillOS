@@ -28,6 +28,9 @@ import {
   BlsThresholdQuorumBuilder,
   type BlsQuorumRequirement,
 } from './bls-cosigner.js';
+import {
+  BlsDkgQuorumBuilder,
+} from './bls-dkg-threshold.js';
 import type {
   ClientConfig,
   IssuePassportParams,
@@ -187,6 +190,7 @@ export class AgentPassportClient {
       revocationWitness: params.revocationWitness,
       thresholdSignatures: params.thresholdSignatures,
       blsAggregateSignature: params.blsAggregateSignature,
+      groupThresholdEnvelope: params.groupThresholdEnvelope,
     };
 
     // If delegating, enforce monotonic attenuation
@@ -335,5 +339,16 @@ export class AgentPassportClient {
     requirement: BlsQuorumRequirement
   ): BlsThresholdQuorumBuilder {
     return new BlsThresholdQuorumBuilder(token, requirement);
+  }
+
+  /**
+   * Creates a BlsDkgQuorumBuilder for accumulating threshold shares into a constant 48-byte group signature.
+   */
+  public createDkgQuorumBuilder(
+    token: string,
+    threshold: number,
+    groupPublicKeyHex: string
+  ): BlsDkgQuorumBuilder {
+    return new BlsDkgQuorumBuilder(token, threshold, groupPublicKeyHex);
   }
 }

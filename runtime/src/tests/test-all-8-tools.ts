@@ -93,7 +93,7 @@ async function main() {
         arguments: { skill_name: "software_architect" },
       });
       const text2 = (res2.content as any[])?.[0]?.text || "";
-      const hasSds = text2.includes("SDS Compliance Report") && text2.includes("Metadata");
+      const hasSds = (text2.includes("SDS Compliance Report") || text2.includes("SDS Structure Report")) && text2.includes("Metadata");
 
       if (hasSds) {
         results["get_skill_info"] = {

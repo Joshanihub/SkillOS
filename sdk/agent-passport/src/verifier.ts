@@ -13,8 +13,9 @@ import {
   canonicalJson,
 } from './crypto.js';
 import { verifyRevocationWitness } from './revocation-accumulator.js';
-import { evaluateThresholdQuorum } from './threshold-cosigner.js';
+import { evaluateThresholdQuorum, normalizeKeyToHex } from './threshold-cosigner.js';
 import { evaluateBlsQuorum } from './bls-cosigner.js';
+import { verifyGroupSignature } from './bls-dkg-threshold.js';
 import type {
   PassportClaims,
   VerificationOptions,
@@ -252,10 +253,52 @@ export async function verifyPassportLocally(
       }
     }
 
-    // Check multi-agent threshold quorum approval (Ed25519 or BLS12-381 aggregate)
+    // Check multi-agent threshold quorum approval (Ed25519, BLS12-381 aggregate, or BLS12-381 DKG group)
     if (payload.constraints.thresholdApproval && payload.constraints.thresholdApproval.threshold > 0) {
+      const groupEnvelope = options.groupThresholdEnvelope ?? payload.groupThresholdEnvelope;
       const blsSig = options.blsAggregateSignature ?? payload.blsAggregateSignature;
-      if (blsSig || payload.constraints.thresholdApproval.scheme === 'bls12-381') {
+      const scheme = payload.constraints.thresholdApproval.scheme;
+
+      if (groupEnvelope || scheme === 'bls12-381-dkg') {
+        if (!groupEnvelope) {
+          return {
+            valid: false,
+            reason: 'BLS12-381 DKG group threshold signature required for threshold approval',
+            claims: payload,
+          };
+        }
+
+        const uniqueIndices = new Set(groupEnvelope.participatingIndices);
+        if (uniqueIndices.size < payload.constraints.thresholdApproval.threshold) {
+          return {
+            valid: false,
+            reason: `BLS DKG threshold failed: received ${uniqueIndices.size} shares, required ${payload.constraints.thresholdApproval.threshold}`,
+            claims: payload,
+          };
+        }
+
+        const normGroupPk = normalizeKeyToHex(groupEnvelope.groupPublicKey);
+        const allowedGroupKeys = payload.constraints.thresholdApproval.approverPublicKeys.map((pk) =>
+          normalizeKeyToHex(pk)
+        );
+
+        if (!allowedGroupKeys.includes(normGroupPk)) {
+          return {
+            valid: false,
+            reason: `Group public key ${normGroupPk} is not in authorized threshold approver list`,
+            claims: payload,
+          };
+        }
+
+        const isGroupValid = verifyGroupSignature(groupEnvelope.groupSignature, token, normGroupPk);
+        if (!isGroupValid) {
+          return {
+            valid: false,
+            reason: 'BLS DKG master group signature verification failed: invalid signature or tampered token',
+            claims: payload,
+          };
+        }
+      } else if (blsSig || scheme === 'bls12-381') {
         if (!blsSig) {
           return {
             valid: false,

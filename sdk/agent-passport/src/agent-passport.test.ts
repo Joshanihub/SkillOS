@@ -22,6 +22,12 @@ import {
   verifyBlsAggregate,
   BlsThresholdQuorumBuilder,
   evaluateBlsQuorum,
+  generateThresholdKeyPackage,
+  verifyParticipantShare,
+  signThresholdShare,
+  reconstructGroupSignature,
+  verifyGroupSignature,
+  BlsDkgQuorumBuilder,
 } from './index.js';
 
 test('agent-passport: generates Ed25519 keypair and signs/verifies JWT', () => {
@@ -651,6 +657,7 @@ test('agent-passport: multi-agent threshold cosigning accumulates signatures and
 
   const envelope = builder.buildEnvelope();
   assert.equal(envelope.token, token);
+  assert.ok(envelope.thresholdSignatures);
   assert.equal(envelope.thresholdSignatures.length, 2);
 });
 
@@ -864,5 +871,123 @@ test('agent-passport: verifyPassportLocally enforces BLS12-381 aggregate multi-s
   assert.equal(failCorrupted.valid, false);
   assert.ok(failCorrupted.reason?.includes('BLS aggregate signature cryptographic verification failed'));
 });
+
+test('agent-passport: Feldman VSS verifiable secret sharing and BLS Lagrange threshold reconstruction', () => {
+  // 2-of-3 threshold group
+  const pkg = generateThresholdKeyPackage(2, 3, 'test_group_cluster');
+
+  assert.equal(pkg.threshold, 2);
+  assert.equal(pkg.totalParticipants, 3);
+  assert.equal(pkg.commitmentsHex.length, 2);
+  assert.equal(pkg.shares.length, 3);
+  assert.equal(pkg.groupPublicKey.length, 96);
+
+  // 1. Each participant independently verifies their share against Feldman VSS commitments
+  for (const share of pkg.shares) {
+    const isShareValid = verifyParticipantShare(share, pkg.commitmentsHex);
+    assert.equal(isShareValid, true);
+  }
+
+  const message = 'production.cluster.drain.authorization';
+
+  // 2. Participants 1 and 3 sign the message
+  const sig1 = signThresholdShare(message, pkg.shares[0]); // index 1
+  const sig3 = signThresholdShare(message, pkg.shares[2]); // index 3
+
+  assert.equal(sig1.length, 48);
+  assert.equal(sig3.length, 48);
+
+  // 3. Reconstruct group signature from shares {1, 3}
+  const reconstructedGroupSig = reconstructGroupSignature([
+    { participantIndex: 1, signature: sig1 },
+    { participantIndex: 3, signature: sig3 },
+  ]);
+
+  assert.equal(reconstructedGroupSig.length, 48);
+
+  // 4. Constant O(1) single pairing verification against master group public key
+  const isMasterValid = verifyGroupSignature(reconstructedGroupSig, message, pkg.groupPublicKeyHex);
+  assert.equal(isMasterValid, true);
+
+  // 5. Participants 2 and 3 reconstruct the EXACT same group signature
+  const sig2 = signThresholdShare(message, pkg.shares[1]); // index 2
+  const reconstructed23 = reconstructGroupSignature([
+    { participantIndex: 2, signature: sig2 },
+    { participantIndex: 3, signature: sig3 },
+  ]);
+
+  // Both subsets produce identical 48-byte master group signatures!
+  assert.equal(Buffer.from(reconstructedGroupSig).toString('hex'), Buffer.from(reconstructed23).toString('hex'));
+
+  // 6. Tamper detection: altered message fails
+  const tamperedResult = verifyGroupSignature(reconstructedGroupSig, 'tampered.message', pkg.groupPublicKeyHex);
+  assert.equal(tamperedResult, false);
+});
+
+test('agent-passport: verifyPassportLocally enforces BLS12-381 DKG group threshold envelope with zero public keys', async () => {
+  const issuerClient = new AgentPassportClient();
+  const pkg = generateThresholdKeyPackage(2, 4, 'prod_governance_gate');
+
+  // Issue passport requiring BLS12-381 DKG master group approval
+  const issued = await issuerClient.issuePassport({
+    agent: {
+      name: 'Autonomous Infrastructure Scaler',
+      clientId: 'agent-swarm-dkg-01',
+      version: '1.0.0',
+      platform: 'cursor',
+    },
+    purpose: 'Provision 500 GPU instances for LLM fine-tuning',
+    capabilities: ['cloud.provision'],
+    resources: ['compute:cloud/gpu/*'],
+    constraints: {
+      thresholdApproval: {
+        threshold: 2,
+        scheme: 'bls12-381-dkg',
+        approverPublicKeys: [pkg.groupPublicKeyHex], // Single 96-byte master group public key
+      },
+    },
+  });
+
+  const token = issued.token;
+
+  // 1. Verification fails without DKG group envelope
+  const failNoEnvelope = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+  });
+  assert.equal(failNoEnvelope.valid, false);
+  assert.ok(failNoEnvelope.reason?.includes('BLS12-381 DKG group threshold signature required'));
+
+  // 2. Accumulate shares using BlsDkgQuorumBuilder
+  const builder = issuerClient.createDkgQuorumBuilder(token, 2, pkg.groupPublicKeyHex);
+  builder.cosign(pkg.shares[1]); // participant 2
+  builder.cosign(pkg.shares[3]); // participant 4
+
+  assert.equal(builder.isComplete(), true);
+  const groupEnvelope = builder.buildEnvelope();
+
+  assert.equal(groupEnvelope.scheme, 'bls12-381-dkg');
+  assert.equal(Buffer.from(groupEnvelope.groupSignature, 'hex').length, 48); // 48 bytes constant!
+  assert.equal(groupEnvelope.participatingIndices.length, 2);
+
+  // 3. Verification succeeds with valid DKG group threshold envelope
+  const passResult = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+    groupThresholdEnvelope: groupEnvelope,
+  });
+  assert.equal(passResult.valid, true);
+
+  // 4. Fail-closed: unauthorized group public key
+  const roguePkg = generateThresholdKeyPackage(2, 3, 'rogue_group');
+  const failWrongKey = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+    groupThresholdEnvelope: {
+      ...groupEnvelope,
+      groupPublicKey: roguePkg.groupPublicKeyHex,
+    },
+  });
+  assert.equal(failWrongKey.valid, false);
+  assert.ok(failWrongKey.reason?.includes('not in authorized threshold approver list'));
+});
+
 
 

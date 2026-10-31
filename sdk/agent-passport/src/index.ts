@@ -12,6 +12,7 @@ export * from './hardware-signer.js';
 export * from './revocation-accumulator.js';
 export * from './threshold-cosigner.js';
 export * from './bls-cosigner.js';
+export * from './bls-dkg-threshold.js';
 export * from './providers/base.js';
 export * from './providers/github.js';
 export * from './providers/anthropic.js';

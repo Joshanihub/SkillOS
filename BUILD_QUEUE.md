@@ -1093,11 +1093,42 @@ npx tsx --test src/__tests__/skill-graph.test.ts
   - `agent-passport: verifyPassportLocally enforces BLS12-381 aggregate multi-signatures fail-closed`
 - **Distribution Artifacts** — Validated via `npm pack` generating canonical tarball `skillos-agent-passport-1.0.0.tgz` (42.0 kB gzipped, 54 files, 181.2 kB unpacked). All 17 SDK tests passing. Total repo test count: 158 tests passing.
 
+## FS-31 — BLS12-381 Threshold Group Signatures via Feldman Verifiable Secret Sharing (VSS) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Implemented the decision to revisit from FS-30. When verifying threshold quorums ($t$-of-$n$) in massive agent networks, transmitting lists of participating public keys $S \subseteq N$ and calculating dynamic public key aggregates $PK_{agg} = \sum_{i \in S} PK_i$ imposes $O(t)$ network transmission and verification overhead. FS-31 implements Feldman Verifiable Secret Sharing (VSS) and threshold group signatures over BLS12-381, enabling true $O(1)$ constant verification overhead verified against a single permanent 96-byte master group public key ($PK_{group}$) in a single pairing check, with 0 transmitted public keys in verification envelopes.
+
+**Implementation Details:**
+- **DKG Threshold Engine ([`sdk/agent-passport/src/bls-dkg-threshold.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/bls-dkg-threshold.ts))** —
+  - `generateThresholdKeyPackage(t, n)`: Samples random polynomial $f(x) = \sum_{j=0}^{t-1} a_j x^j \pmod r$, generates Feldman public commitments $C_j = a_j \cdot G_2$, establishes master group public key $PK_{group} = C_0$, and computes verifiable secret shares $s_i = f(i) \pmod r$ for $i \in [1, n]$.
+  - `verifyParticipantShare()`: Allows each participant to independently verify their private share before signing rounds: $s_i \cdot G_2 \stackrel{?}{=} \sum_{j=0}^{t-1} i^j C_j$.
+  - `signThresholdShare()`: Evaluates hash-to-curve onto $G_1$ and generates 48-byte partial threshold signature share $\sigma_i = s_i \cdot H(m)$.
+  - `computeLagrangeCoefficients()`: Computes Lagrange interpolation basis coefficients at $x=0$: $\lambda_i(0) = \prod_{j \in S, j \neq i} \frac{-j}{i - j} \pmod r$.
+  - `reconstructGroupSignature()`: Lagrange interpolation in the exponent $\sigma_{group} = \sum_{i \in S} \lambda_i(0) \cdot \sigma_i$ reconstructing the exact 48-byte master group signature point.
+  - `verifyGroupSignature()`: Constant $O(1)$ verification in a single algebraic pairing check $e(\sigma_{group}, G_2) \stackrel{?}{=} e(H(m), PK_{group})$.
+  - `BlsDkgQuorumBuilder`: Accumulates participant shares, validates indices, reconstructs master group signatures, and emits `BlsGroupThresholdEnvelope`.
+- **Fail-Closed Verifier Integration ([`sdk/agent-passport/src/verifier.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/verifier.ts))** — Added fail-closed verification branch for `constraints.thresholdApproval.scheme: 'bls12-381-dkg'`, enforcing $O(1)$ verification against master group public key.
+- **Client SDK Support ([`sdk/agent-passport/src/client.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/client.ts))** — Added `createDkgQuorumBuilder(token, threshold, groupPublicKeyHex)` for multi-agent quorum coordination.
+- **CLI Commands ([`cli/src/commands/passport.ts`](file:///c:/Dev/SkillOS/cli/src/commands/passport.ts))** — Added full CLI support:
+  - `skillos passport inspect <token>`: Decodes JWT header, payload, agent identity, capabilities, and threshold constraints.
+  - `skillos passport verify <token> [options]`: Validates expiration, audience, Ed25519 issuer signatures, BLS aggregate signatures, and Feldman VSS DKG group signatures.
+  - `skillos passport keygen --type dkg --threshold <k> --total <n>`: Generates complete Feldman VSS key packages with commitments, master group public key, and participant shares.
+  - Added `cli/README.md`, `cli/LICENSE` (Apache-2.0), and updated `cli/package.json` to version `1.4.2`.
+- **MCP Server Tools ([`runtime/src/passport-tools.ts`](file:///c:/Dev/SkillOS/runtime/src/passport-tools.ts))** — Registered 3 new MCP tools on `skillos-mcp-server`:
+  - `passport_inspect`: Inspects and decodes Agent Passport tokens.
+  - `passport_verify`: Cryptographically verifies passports with Ed25519, BLS aggregate, or Feldman VSS DKG group signatures.
+  - `passport_threshold_status`: Evaluates whether a passport meets declared quorum constraints.
+- **Unit & Integration Test Coverage** —
+  - `sdk/agent-passport`: 19 unit tests passing (including Feldman VSS DKG keygen, share verification, threshold reconstruction, and verifier integration).
+  - `cli`: 44 unit and integration tests passing.
+  - `runtime`: 107 unit tests and live 8-tool MCP harness passing.
+
 **The One Decision to Revisit as the System Grows:**
-> **Distributed Key Generation (DKG / Pedersen-FROST) vs Public Key Aggregation for Subgroup-Free BLS Verification:** Currently, the aggregate public key $PK_{agg} = \sum_{i \in S} PK_i$ is computed dynamically by the verifier from the list of participating public keys $S \subseteq N$, requiring $O(|S|)$ elliptic curve additions. For ultra-dense clusters exceeding 1,000+ signers per swarm, transition to asynchronous Distributed Key Generation (DKG with verifiable secret sharing) where the threshold quorum shares a single permanent master group public key $PK_{group}$, eliminating the transmission of participating public key arrays entirely and enabling true $O(1)$ verification overhead.
+> **Dealerless Non-Interactive Distributed Key Generation (Pedersen DKG / FROST-BLS) vs Dealer-Based Feldman VSS:** Currently, the initial polynomial setup uses Feldman VSS where an initial trusted dealer generates the polynomial and distributes shares $s_i$. As agent swarms transition to fully decentralized, zero-trust autonomous DAOs with no privileged bootstrap coordinator, migrate to a decentralized Pedersen DKG ceremony (where each participant acts as a Feldman dealer and private shares are the sum of sub-shares $s_i = \sum_{k=1}^n s_{ki}$), guaranteeing that no single agent or orchestrator ever observes or possesses the master group secret scalar.
 
 ---
 
-*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization + FS-27 Portable Agent Passport Client SDK + FS-28 Decentralized Revocation Accumulators + FS-29 Multi-Agent Threshold Co-Signing & Quorum Delegation + FS-30 BLS12-381 Aggregated Multi-Signatures, MCP runtime v3.0.3, 54 active skills + 1 archived, 158 tests passing)*
+*Last updated: 2026-11-01 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization + FS-27 Portable Agent Passport Client SDK + FS-28 Decentralized Revocation Accumulators + FS-29 Multi-Agent Threshold Co-Signing & Quorum Delegation + FS-30 BLS12-381 Aggregated Multi-Signatures + FS-31 BLS12-381 Threshold Group Signatures via Feldman VSS, MCP runtime v3.0.3, 11 MCP tools, 54 active skills + 1 archived, 170+ total test suite pass)*
+
 
 

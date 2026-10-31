@@ -43,7 +43,7 @@ export interface PassportConstraints {
   thresholdApproval?: {
     threshold: number;
     approverPublicKeys: string[];
-    scheme?: 'ed25519' | 'bls12-381';
+    scheme?: 'ed25519' | 'bls12-381' | 'bls12-381-dkg';
   };
 }
 
@@ -61,10 +61,19 @@ export interface BlsAggregateSignature {
   signedAt?: string;
 }
 
+export interface BlsGroupThresholdEnvelope {
+  scheme: 'bls12-381-dkg';
+  groupSignature: string; // 48-byte hex (96 hex chars)
+  groupPublicKey: string; // 96-byte hex (192 hex chars)
+  participatingIndices: number[];
+  signedAt?: string;
+}
+
 export interface ThresholdPassportEnvelope {
   token: string;
   thresholdSignatures?: ThresholdSignature[];
   blsAggregateSignature?: BlsAggregateSignature;
+  groupThresholdEnvelope?: BlsGroupThresholdEnvelope;
 }
 
 export interface AgentIdentity {
@@ -105,6 +114,7 @@ export interface PassportCustomClaims {
   revocationWitness?: import('./revocation-accumulator.js').RevocationWitness;
   thresholdSignatures?: ThresholdSignature[];
   blsAggregateSignature?: BlsAggregateSignature;
+  groupThresholdEnvelope?: BlsGroupThresholdEnvelope;
 }
 
 export type PassportClaims = JWTStandardClaims & PassportCustomClaims;
@@ -139,17 +149,19 @@ export interface IssuePassportParams {
     thresholdApproval?: {
       threshold: number;
       approverPublicKeys: string[];
-      scheme?: 'ed25519' | 'bls12-381';
+      scheme?: 'ed25519' | 'bls12-381' | 'bls12-381-dkg';
     };
   };
   policyVersion?: string;
   parentPassport?: string; // Raw parent JWT if delegating
   parentThresholdSignatures?: ThresholdSignature[];
   parentBlsAggregateSignature?: BlsAggregateSignature;
+  parentGroupThresholdEnvelope?: BlsGroupThresholdEnvelope;
   statusListIndex?: number;
   revocationWitness?: import('./revocation-accumulator.js').RevocationWitness;
   thresholdSignatures?: ThresholdSignature[];
   blsAggregateSignature?: BlsAggregateSignature;
+  groupThresholdEnvelope?: BlsGroupThresholdEnvelope;
   issuer?: string;
   subject?: string;
   audience?: string;
@@ -212,6 +224,8 @@ export interface VerificationOptions {
   thresholdSignatures?: ThresholdSignature[];
   /** Optional BLS aggregate signature submitted with passport verification */
   blsAggregateSignature?: BlsAggregateSignature;
+  /** Optional BLS DKG group threshold envelope submitted with passport verification */
+  groupThresholdEnvelope?: BlsGroupThresholdEnvelope;
   toleranceSeconds?: number;
   now?: number; // Unix timestamp override for testing
 }
