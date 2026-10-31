@@ -17,33 +17,17 @@ import { createHash } from "node:crypto";
 import { parseMarkdownFrontmatter } from "./markdown-frontmatter";
 import { prisma } from "./prisma";
 import { batchGetSkillActivationCounts } from "./telemetry/activation-stream";
-import { localReplica } from "./local-replica/embedded-catalog-replica";
-
-export type AccessLevel = "ordinary" | "premium" | "enterprise_only";
-export type SkillStatus = "stable" | "experimental" | "deprecated" | "draft";
-export type TemperatureMode = "precise" | "balanced" | "creative";
-
-export interface SkillMeta {
-  skillName: string;
-  slug: string;
-  displayName: string;
-  version: string;
-  tier: number;
-  domain: string;
-  subdomain: string | null;
-  status: SkillStatus;
-  accessLevel: AccessLevel;
-  temperatureMode: TemperatureMode;
-  vertical: string | null;
-  tags: string[];
-  languages?: string[];
-  platforms: string[];  // models this skill has been validated against
-  license: string;
-  filePath: string;   // relative path to .md file, safe to display publicly
-  content: string;   // markdown body, excluding frontmatter
-  description: string;   // first substantive paragraph from body
-  activationCount: number;   // injected from DB by callers; 0 here
+// Lazy import breaks the module-initialization cycle:
+//   skill-reader (this file) → embedded-catalog-replica → skill-reader
+// By deferring to an async import at call-site we eliminate the static edge.
+async function getLocalReplica() {
+  const m = await import("./local-replica/embedded-catalog-replica");
+  return m.localReplica;
 }
+
+// Re-export from shared leaf so existing importers require no changes.
+export type { AccessLevel, SkillStatus, TemperatureMode, SkillMeta } from "./types/skill-meta";
+import type { AccessLevel, SkillStatus, TemperatureMode, SkillMeta } from "./types/skill-meta";
 
 export interface SkillArtifact {
   skill: SkillMeta;
@@ -303,7 +287,7 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
   // Oct 17 Singapore bandwidth cap (5.51 GB transferred for 47 MB stored).
   // The replica uses SWR caching + single-flight coalescing + 60s circuit breaker
   // so even if Neon is unreachable the catalog remains available from local bundles.
-  const replicaSkills = await localReplica.getSkills();
+  const replicaSkills = await (await getLocalReplica()).getSkills();
   const skills: SkillMeta[] = [...replicaSkills];
 
   // The database is still needed for DB-only community contributions that have
@@ -437,7 +421,7 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
   // This eliminates the raw groupBy round-trip on every cold getAllSkills() call
   // (was the #2 source of Neon Singapore bandwidth after the catalog findMany fix).
   try {
-    const countMap = await localReplica.getActivationCounts();
+    const countMap = await (await getLocalReplica()).getActivationCounts();
     for (const skill of skills) {
       const fromActivations =
         countMap.get(skill.skillName) ??

@@ -9,6 +9,12 @@ import {
   verifyEvidence,
   checkMonotonicAttenuation,
   GitHubProviderAdapter,
+  CryptographicStatusList,
+  verifyRevocationWitness,
+  SoftwareMemorySigner,
+  ThresholdQuorumBuilder,
+  cosignPassport,
+  evaluateThresholdQuorum,
 } from './index.js';
 
 test('agent-passport: generates Ed25519 keypair and signs/verifies JWT', () => {
@@ -439,5 +445,262 @@ test('agent-passport: openai provider adapter enforces model capability and emit
 
   assert.equal(denied.success, false);
   assert.equal(denied.evidence.decision, 'DENY');
+});
+
+test('agent-passport: cryptographic status list flips bits and round-trips compressed representation', () => {
+  const statusList = new CryptographicStatusList(1024);
+
+  // Initial state: all active (false / 0)
+  assert.equal(statusList.isRevoked(0), false);
+  assert.equal(statusList.isRevoked(42), false);
+  assert.equal(statusList.isRevoked(999), false);
+
+  // Revoke agent 42 and 999
+  statusList.setRevocationStatus(42, true);
+  statusList.setRevocationStatus(999, true);
+
+  assert.equal(statusList.isRevoked(42), true);
+  assert.equal(statusList.isRevoked(999), true);
+  assert.equal(statusList.isRevoked(43), false);
+
+  // Export compressed base64url and re-import
+  const compressed = statusList.exportCompressed();
+  assert.ok(compressed.length > 0);
+
+  const restored = CryptographicStatusList.importCompressed(compressed, 1024);
+  assert.equal(restored.isRevoked(42), true);
+  assert.equal(restored.isRevoked(999), true);
+  assert.equal(restored.isRevoked(41), false);
+});
+
+test('agent-passport: verifies succinct O(log N) witness proof against 32-byte accumulator root', async () => {
+  const statusList = new CryptographicStatusList(512);
+
+  // Mark agent 17 as revoked, agent 18 as active
+  statusList.setRevocationStatus(17, true);
+
+  const root = statusList.getAccumulatorRoot();
+  assert.ok(root.length === 64); // 32 bytes in hex
+
+  // Witness for active agent 18
+  const witness18 = statusList.generateWitness(18);
+  const verify18 = verifyRevocationWitness(witness18, root);
+  assert.equal(verify18.valid, true);
+  assert.equal(verify18.isRevoked, false);
+
+  // Witness for revoked agent 17
+  const witness17 = statusList.generateWitness(17);
+  const verify17 = verifyRevocationWitness(witness17, root);
+  assert.equal(verify17.valid, true);
+  assert.equal(verify17.isRevoked, true);
+
+  // Tampered witness: change chunk data or accumulator root
+  const tamperedWitness = {
+    ...witness18,
+    chunkDataHex: 'ff'.repeat(8),
+  };
+  const verifyTampered = verifyRevocationWitness(tamperedWitness, root);
+  assert.equal(verifyTampered.valid, false);
+  assert.equal(verifyTampered.isRevoked, true);
+});
+
+test('agent-passport: verifyPassportLocally enforces air-gapped accumulator root fail-closed', async () => {
+  const client = new AgentPassportClient();
+  const statusList = new CryptographicStatusList(256);
+  const root = statusList.getAccumulatorRoot();
+
+  // Issue passport with status list index 5
+  const issued = await client.issuePassport({
+    agent: {
+      name: 'Accumulator Monitored Agent',
+      clientId: 'agent-acc-1',
+      version: '1.0.0',
+      platform: 'cursor',
+    },
+    purpose: 'Autonomous testing',
+    capabilities: ['fs.read'],
+    resources: ['repo:*'],
+    statusListIndex: 5,
+  });
+
+  const witness = statusList.generateWitness(5);
+
+  // 1. Should verify successfully with witness when active
+  const activeVerification = await verifyPassportLocally(issued.token, {
+    publicKey: client.ensureSigningKey().publicKey,
+    trustedAccumulatorRoot: root,
+    revocationWitness: witness,
+  });
+  assert.equal(activeVerification.valid, true);
+
+  // 2. Fail-closed: missing witness when root required
+  const missingWitnessVerification = await verifyPassportLocally(issued.token, {
+    publicKey: client.ensureSigningKey().publicKey,
+    trustedAccumulatorRoot: root,
+  });
+  assert.equal(missingWitnessVerification.valid, false);
+  assert.ok(missingWitnessVerification.reason?.includes('witness required'));
+
+  // 3. Mark agent index 5 as revoked and generate updated witness
+  statusList.setRevocationStatus(5, true);
+  const updatedRoot = statusList.getAccumulatorRoot();
+  const revokedWitness = statusList.generateWitness(5);
+
+  const revokedVerification = await verifyPassportLocally(issued.token, {
+    publicKey: client.ensureSigningKey().publicKey,
+    trustedAccumulatorRoot: updatedRoot,
+    revocationWitness: revokedWitness,
+  });
+  assert.equal(revokedVerification.valid, false);
+  assert.ok(revokedVerification.reason?.includes('revoked'));
+});
+
+test('agent-passport: multi-agent threshold cosigning accumulates signatures and satisfies quorum', async () => {
+  const issuerClient = new AgentPassportClient();
+
+  // Three distinct signer identities (e.g. Agent A, Agent B, Security Gate C)
+  const signerA = new SoftwareMemorySigner('signer_a');
+  const signerB = new SoftwareMemorySigner('signer_b');
+  const signerC = new SoftwareMemorySigner('signer_c');
+  const unauthorizedSignerD = new SoftwareMemorySigner('signer_d');
+
+  const pubA = Buffer.from(await signerA.getPublicKey()).toString('hex');
+  const pubB = Buffer.from(await signerB.getPublicKey()).toString('hex');
+  const pubC = Buffer.from(await signerC.getPublicKey()).toString('hex');
+
+  // Issue passport requiring 2-of-3 threshold approval
+  const issued = await issuerClient.issuePassport({
+    agent: {
+      name: 'High-Risk Production Deployer',
+      clientId: 'agent-deploy-01',
+      version: '1.0.0',
+      platform: 'cursor',
+    },
+    purpose: 'Deploy database migration to production',
+    capabilities: ['production.deploy'],
+    resources: ['infrastructure:production/db'],
+    constraints: {
+      thresholdApproval: {
+        threshold: 2,
+        approverPublicKeys: [pubA, pubB, pubC],
+      },
+    },
+  });
+
+  const token = issued.token;
+
+  // 1. Verification fails without any co-signatures
+  const noSigResult = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+  });
+  assert.equal(noSigResult.valid, false);
+  assert.ok(noSigResult.reason?.includes('Threshold quorum failed'));
+
+  // 2. Co-sign with Signer A only (1 of 2 required)
+  const sigA = await cosignPassport(token, signerA);
+  const oneSigResult = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+    thresholdSignatures: [sigA],
+  });
+  assert.equal(oneSigResult.valid, false);
+  assert.ok(oneSigResult.reason?.includes('received 1 verified signatures, minimum required is 2'));
+
+  // 3. Sybil resistance: Signer A signs twice -> should still count as 1 and fail
+  const duplicateSigResult = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+    thresholdSignatures: [sigA, sigA],
+  });
+  assert.equal(duplicateSigResult.valid, false);
+  assert.ok(duplicateSigResult.reason?.includes('received 1 verified signatures'));
+
+  // 4. Unauthorized signer D attempts to co-sign -> rejected
+  const sigD = await cosignPassport(token, unauthorizedSignerD);
+  const unauthorizedResult = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+    thresholdSignatures: [sigA, sigD],
+  });
+  assert.equal(unauthorizedResult.valid, false);
+  assert.ok(unauthorizedResult.reason?.includes('received 1 verified signatures'));
+
+  // 5. Co-sign with Signer B -> meets 2-of-3 threshold!
+  const sigB = await cosignPassport(token, signerB);
+  const twoSigResult = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+    thresholdSignatures: [sigA, sigB],
+  });
+  assert.equal(twoSigResult.valid, true);
+
+  // 6. ThresholdQuorumBuilder accumulates signatures and builds envelope
+  const builder = new ThresholdQuorumBuilder(token, {
+    threshold: 2,
+    approverPublicKeys: [pubA, pubB, pubC],
+  });
+  assert.equal(builder.isComplete(), false);
+  assert.equal(builder.addSignature(sigA), true);
+  assert.equal(builder.isComplete(), false);
+  assert.equal(builder.addSignature(sigD), false); // Rejected: not in approver list
+  assert.equal(builder.addSignature(sigB), true);
+  assert.equal(builder.isComplete(), true);
+
+  const envelope = builder.buildEnvelope();
+  assert.equal(envelope.token, token);
+  assert.equal(envelope.thresholdSignatures.length, 2);
+});
+
+test('agent-passport: monotonic attenuation enforces threshold approval constraints in delegations', async () => {
+  const client = new AgentPassportClient();
+  const signerA = new SoftwareMemorySigner('lead_signer');
+  const signerB = new SoftwareMemorySigner('peer_signer');
+  const pubA = Buffer.from(await signerA.getPublicKey()).toString('hex');
+  const pubB = Buffer.from(await signerB.getPublicKey()).toString('hex');
+
+  // Parent passport requires 2 signers
+  const parent = await client.issuePassport({
+    agent: {
+      name: 'Parent Autonomous Agent',
+      clientId: 'agent-parent',
+      version: '1.0.0',
+      platform: 'cursor',
+    },
+    purpose: 'Governance administration',
+    capabilities: ['cluster.admin'],
+    resources: ['k8s:*'],
+    constraints: {
+      thresholdApproval: {
+        threshold: 2,
+        approverPublicKeys: [pubA, pubB],
+      },
+    },
+  });
+
+  // Satisfy parent passport quorum with valid co-signatures
+  const sigA = await cosignPassport(parent.token, signerA);
+  const sigB = await cosignPassport(parent.token, signerB);
+
+  // Attempt delegation that relaxes threshold from 2 to 1 -> must throw monotonic violation
+  await assert.rejects(
+    async () => {
+      await client.issuePassport({
+        parentPassport: parent.token,
+        parentThresholdSignatures: [sigA, sigB],
+        agent: {
+          name: 'Child Rogue Agent',
+          clientId: 'agent-child',
+          version: '1.0.0',
+          platform: 'cursor',
+        },
+        purpose: 'Relaxed cluster administration',
+        capabilities: ['cluster.admin'],
+        resources: ['k8s:*'],
+        constraints: {
+          thresholdApproval: {
+            threshold: 1, // Illegal relaxation
+            approverPublicKeys: [pubA, pubB],
+          },
+        },
+      });
+    },
+    /Monotonic scope reduction violated: Parent passport requires threshold approval of at least 2 signers/
+  );
 });
 

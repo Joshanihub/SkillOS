@@ -18,7 +18,7 @@ import fsSync from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { prisma } from "../prisma";
-import { SkillMeta } from "../skill-reader";
+import { SkillMeta } from "../types/skill-meta";
 
 export interface ReplicaTelemetry {
   queriesAvoided: number;
@@ -252,13 +252,15 @@ export class LocalFirstReplicaManager {
           }
         }
       } catch (bundleErr) {
-        // Fall through to raw files
+        // Fall through — bundles dir exists but all bundles failed
       }
     }
 
-    // Secondary path: Parse raw markdown tier directories directly
-    const { getAllSkills } = await import("../skill-reader.js");
-    return getAllSkills();
+    // Secondary path: Bundle files not found or parsing failed.
+    // Return empty array — skill-reader.ts (which imports us) will call this method
+    // and then merge with its own file-system parse. Importing skill-reader.js here
+    // would create a circular dependency that crashes the Turbopack bundler.
+    return [];
   }
 
   /**
