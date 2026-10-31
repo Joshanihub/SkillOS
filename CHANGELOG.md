@@ -68,6 +68,24 @@ Format: newest entries at the top.
 - **Vercel function bundle pruning** — Scoped `outputFileTracingIncludes` in `next.config.ts` from broad `"/*": ["../registry/**/*"]` down to only `/skills*` and `/studio*` routes, stripping the entire registry directory from 40+ unneeded API function bundles. Expanded `outputFileTracingExcludes` to prune Prisma CLI, `@prisma/engines`, source maps (`*.map`), and node_modules docs. Expanded root `.vercelignore` to exclude docs, rfcs, scripts, validation, workflows, sds, sdk, and markdown documentation files.
 - **9 new unit tests** (141 total; 9/9 pass, 0 fail) — `embedded-catalog-replica.test.ts` (4 tests) covers bundle snapshot load, SWR cache hit with zero DB queries, single-flight coalescing, and `getSkillBySlug`. `neon-bandwidth-guard.test.ts` (5 tests) covers query cost tracking, mutation bypass, unknown query fallback, 24-hour window reset, and query cost key completeness.
 
+### FS-31 — BLS12-381 Threshold Group Signatures via Feldman Verifiable Secret Sharing (VSS)
+- **$O(1)$ Constant-Size Verification Engine** (`sdk/agent-passport/src/bls-dkg-threshold.ts`) — Feldman VSS key generation, commitments $C_j = a_j \cdot G_2$, secret shares $s_i = f(i)$, and Lagrange coefficient reconstruction in $G_1$ yielding constant 48-byte group signatures verified against a single 96-byte master public key in a single pairing operation. Zero public key arrays transmitted in envelopes.
+- **Fail-Closed Verifier** (`sdk/agent-passport/src/verifier.ts`) — Added `bls12-381-dkg` verification branch for passports and envelopes.
+- **CLI Commands** (`cli/src/commands/passport.ts`) — `passport inspect`, `passport verify` (with DKG group flags), `passport keygen --type dkg`. Created `cli/README.md`, `cli/LICENSE` (Apache-2.0), and updated `package.json` to 1.4.2.
+- **MCP Server Tools** (`runtime/src/passport-tools.ts`) — Added `passport_inspect`, `passport_verify`, and `passport_threshold_status` tools to `skillos-mcp-server`.
+- **Unit & Integration Test Coverage** — 19 tests in SDK, 44 tests in CLI, 107 tests in MCP server.
+
+### FS-30 — BLS12-381 Constant-Size Aggregated Multi-Signatures for Massive Agent Swarms
+- **BLS Signature Aggregation** (`sdk/agent-passport/src/bls-cosigner.ts`) — Aggregation of $K$ discrete signatures into 48-byte aggregate signature point and 96-byte aggregate public key verified in a single algebraic pairing check.
+- **Fail-Closed Verifier Integration** (`sdk/agent-passport/src/verifier.ts`) — Supports `scheme: 'bls12-381'` with Sybil-resistant deduplication.
+
+### FS-29 — Multi-Agent Threshold Co-Signing & Quorum Delegation Envelopes
+- **Threshold Co-Signer** (`sdk/agent-passport/src/threshold-cosigner.ts`) — Asynchronous Ed25519 co-signing across agent swarms with $t$-of-$n$ quorum evaluation.
+- **Monotonic Attenuation Enforcement** — Enforces non-decreasing threshold counts ($t_{child} \ge t_{parent}$) in delegation chains.
+
+### FS-28 — Decentralized Cryptographic Revocation Accumulators & Air-Gapped Status List Verification
+- **Cryptographic Status List** (`sdk/agent-passport/src/revocation-accumulator.ts`) — High-density Deflate-compressed bitstring status list with 32-byte Merkle vector accumulator root and $O(\log N)$ succinct witness verification.
+
 ### FS-27 — Portable Agent Passport Client SDK & Local Evidence Verifier (@skillos/agent-passport)
 - **`@skillos/agent-passport` package** (`sdk/agent-passport/`) — Lightweight, zero-dependency client SDK implementing RFC 8032 (Ed25519) and RFC 7519 (JWT) using native Node.js `node:crypto` / WebCrypto.
 - **`AgentPassportClient`** (`src/client.ts`) — Programmatic client supporting standalone passport issuance with Ed25519 keypairs, capability decision authorization (`ALLOW`, `DENY`, `REQUIRE_APPROVAL`, `INCONCLUSIVE`), and tamper-evident `EvidenceReceipt` emission binding execution outcomes and SHA-256 digests.
