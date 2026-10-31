@@ -15,6 +15,13 @@ import {
   ThresholdQuorumBuilder,
   cosignPassport,
   evaluateThresholdQuorum,
+  generateBlsKeyPair,
+  signBls,
+  aggregateBlsSignatures,
+  aggregateBlsPublicKeys,
+  verifyBlsAggregate,
+  BlsThresholdQuorumBuilder,
+  evaluateBlsQuorum,
 } from './index.js';
 
 test('agent-passport: generates Ed25519 keypair and signs/verifies JWT', () => {
@@ -703,4 +710,159 @@ test('agent-passport: monotonic attenuation enforces threshold approval constrai
     /Monotonic scope reduction violated: Parent passport requires threshold approval of at least 2 signers/
   );
 });
+
+test('agent-passport: BLS12-381 keygen, constant 48-byte signature aggregation, and pairing check', () => {
+  const keyA = generateBlsKeyPair('approver_a');
+  const keyB = generateBlsKeyPair('approver_b');
+  const keyC = generateBlsKeyPair('approver_c');
+
+  assert.equal(keyA.secretKey.length, 32);
+  assert.equal(keyA.publicKey.length, 96);
+  assert.equal(keyA.publicKeyHex.length, 192);
+
+  const message = 'header.payload.canonic-test-digest';
+
+  // Individual signatures are 48 bytes (G1)
+  const sigA = signBls(message, keyA.secretKey);
+  const sigB = signBls(message, keyB.secretKey);
+  const sigC = signBls(message, keyC.secretKey);
+
+  assert.equal(sigA.length, 48);
+  assert.equal(sigB.length, 48);
+  assert.equal(sigC.length, 48);
+
+  // Aggregated signature remains constant 48 bytes whether 2 or 3 signers!
+  const agg2 = aggregateBlsSignatures([sigA, sigB]);
+  assert.equal(agg2.length, 48);
+
+  const agg3 = aggregateBlsSignatures([sigA, sigB, sigC]);
+  assert.equal(agg3.length, 48);
+
+  // Single pairing verification check
+  const valid2 = verifyBlsAggregate(agg2, message, [keyA.publicKeyHex, keyB.publicKeyHex]);
+  assert.equal(valid2, true);
+
+  const valid3 = verifyBlsAggregate(agg3, message, [keyA.publicKeyHex, keyB.publicKeyHex, keyC.publicKeyHex]);
+  assert.equal(valid3, true);
+
+  // Tamper detection: wrong message or wrong signer public keys
+  const tamperedMsgResult = verifyBlsAggregate(agg2, 'tampered.message', [keyA.publicKeyHex, keyB.publicKeyHex]);
+  assert.equal(tamperedMsgResult, false);
+
+  const wrongSignerResult = verifyBlsAggregate(agg2, message, [keyA.publicKeyHex, keyC.publicKeyHex]);
+  assert.equal(wrongSignerResult, false);
+});
+
+test('agent-passport: BlsThresholdQuorumBuilder accumulates signatures, enforces Sybil resistance and build aggregate', () => {
+  const keyA = generateBlsKeyPair('approver_a');
+  const keyB = generateBlsKeyPair('approver_b');
+  const keyC = generateBlsKeyPair('approver_c');
+  const unauthorizedKeyD = generateBlsKeyPair('unauthorized_d');
+
+  const token = 'headerSegment.payloadSegment.sigSegment';
+  const requirement = {
+    threshold: 2,
+    approverPublicKeys: [keyA.publicKeyHex, keyB.publicKeyHex, keyC.publicKeyHex],
+  };
+
+  const builder = new BlsThresholdQuorumBuilder(token, requirement);
+  assert.equal(builder.isComplete(), false);
+
+  // 1. Unauthorized key D cannot be added
+  const cosignD = builder.cosign(unauthorizedKeyD);
+  assert.equal(cosignD, false);
+  assert.equal(builder.isComplete(), false);
+
+  // 2. Add signer A
+  assert.equal(builder.cosign(keyA), true);
+  assert.equal(builder.isComplete(), false);
+
+  // 3. Sybil resistance: adding signer A again does not increase count
+  assert.equal(builder.cosign(keyA), true);
+  assert.equal(builder.isComplete(), false);
+
+  // 4. Add signer B -> quorum reached (2 of 3)
+  assert.equal(builder.cosign(keyB), true);
+  assert.equal(builder.isComplete(), true);
+
+  // 5. Build aggregate envelope
+  const aggregate = builder.buildAggregate();
+  assert.equal(aggregate.scheme, 'bls12-381');
+  assert.equal(Buffer.from(aggregate.aggregateSignature, 'hex').length, 48);
+  assert.equal(aggregate.signerPublicKeys.length, 2);
+
+  // 6. Evaluate quorum
+  const evalResult = evaluateBlsQuorum(token, requirement, aggregate);
+  assert.equal(evalResult.valid, true);
+  assert.equal(evalResult.verifiedCount, 2);
+});
+
+test('agent-passport: verifyPassportLocally enforces BLS12-381 aggregate multi-signatures fail-closed', async () => {
+  const issuerClient = new AgentPassportClient();
+
+  const approver1 = generateBlsKeyPair('bls_gate_1');
+  const approver2 = generateBlsKeyPair('bls_gate_2');
+  const approver3 = generateBlsKeyPair('bls_gate_3');
+
+  // Issue passport requiring BLS12-381 2-of-3 threshold approval
+  const issued = await issuerClient.issuePassport({
+    agent: {
+      name: 'High-Value Transfer Agent',
+      clientId: 'agent-swarm-bls-01',
+      version: '1.0.0',
+      platform: 'cursor',
+    },
+    purpose: 'Execute 1,000,000 USD treasury rebalance',
+    capabilities: ['treasury.transfer'],
+    resources: ['vault:treasury/main'],
+    constraints: {
+      thresholdApproval: {
+        threshold: 2,
+        scheme: 'bls12-381',
+        approverPublicKeys: [approver1.publicKeyHex, approver2.publicKeyHex, approver3.publicKeyHex],
+      },
+    },
+  });
+
+  const token = issued.token;
+
+  // 1. Verification fails without any BLS aggregate signature
+  const failNoSig = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+  });
+  assert.equal(failNoSig.valid, false);
+  assert.ok(failNoSig.reason?.includes('BLS12-381 aggregate signature required'));
+
+  // 2. Accumulate signatures with BlsThresholdQuorumBuilder
+  const builder = issuerClient.createBlsQuorumBuilder(token, {
+    threshold: 2,
+    approverPublicKeys: [approver1.publicKeyHex, approver2.publicKeyHex, approver3.publicKeyHex],
+  });
+
+  builder.cosign(approver1);
+  builder.cosign(approver2);
+  assert.equal(builder.isComplete(), true);
+
+  const aggregateEnvelope = builder.buildAggregate();
+
+  // 3. Verification succeeds with valid BLS aggregate signature
+  const passResult = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+    blsAggregateSignature: aggregateEnvelope,
+  });
+  assert.equal(passResult.valid, true);
+
+  // 4. Fail-closed on corrupted aggregate signature
+  const corruptedEnvelope = {
+    ...aggregateEnvelope,
+    aggregateSignature: 'aa'.repeat(48), // random bytes
+  };
+  const failCorrupted = await verifyPassportLocally(token, {
+    publicKey: issuerClient.ensureSigningKey().publicKey,
+    blsAggregateSignature: corruptedEnvelope,
+  });
+  assert.equal(failCorrupted.valid, false);
+  assert.ok(failCorrupted.reason?.includes('BLS aggregate signature cryptographic verification failed'));
+});
+
 

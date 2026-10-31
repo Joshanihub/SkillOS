@@ -39,8 +39,12 @@ export class SoftwareMemorySigner implements KeySigner {
   public storageType: KeyStorageType = 'software';
   private keypair: Ed25519KeyPair;
 
-  constructor(keypair?: Ed25519KeyPair) {
-    this.keypair = keypair ?? generateEd25519KeyPair();
+  constructor(keypairOrKeyId?: Ed25519KeyPair | string) {
+    if (typeof keypairOrKeyId === 'string') {
+      this.keypair = generateEd25519KeyPair(keypairOrKeyId);
+    } else {
+      this.keypair = keypairOrKeyId ?? generateEd25519KeyPair();
+    }
     this.keyId = this.keypair.keyId;
   }
 

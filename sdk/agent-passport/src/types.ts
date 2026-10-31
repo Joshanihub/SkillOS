@@ -40,6 +40,31 @@ export interface PassportConstraints {
     endTime: string;   // HH:MM
     timezone: string;  // IANA timezone
   }>;
+  thresholdApproval?: {
+    threshold: number;
+    approverPublicKeys: string[];
+    scheme?: 'ed25519' | 'bls12-381';
+  };
+}
+
+export interface ThresholdSignature {
+  signerPublicKey: string;
+  signature: string; // Ed25519 signature over unsigned token
+  signedAt?: string;
+  keyId?: string;
+}
+
+export interface BlsAggregateSignature {
+  scheme: 'bls12-381';
+  aggregateSignature: string; // 48-byte hex (96 hex chars)
+  signerPublicKeys: string[]; // 96-byte hex public keys of participating signers
+  signedAt?: string;
+}
+
+export interface ThresholdPassportEnvelope {
+  token: string;
+  thresholdSignatures?: ThresholdSignature[];
+  blsAggregateSignature?: BlsAggregateSignature;
 }
 
 export interface AgentIdentity {
@@ -76,6 +101,10 @@ export interface PassportCustomClaims {
   delegationChain: DelegationReference[];
   revocationEpoch?: number;
   parentPassportJti?: string;
+  statusListIndex?: number;
+  revocationWitness?: import('./revocation-accumulator.js').RevocationWitness;
+  thresholdSignatures?: ThresholdSignature[];
+  blsAggregateSignature?: BlsAggregateSignature;
 }
 
 export type PassportClaims = JWTStandardClaims & PassportCustomClaims;
@@ -107,9 +136,20 @@ export interface IssuePassportParams {
       endTime: string;
       timezone: string;
     }>;
+    thresholdApproval?: {
+      threshold: number;
+      approverPublicKeys: string[];
+      scheme?: 'ed25519' | 'bls12-381';
+    };
   };
   policyVersion?: string;
   parentPassport?: string; // Raw parent JWT if delegating
+  parentThresholdSignatures?: ThresholdSignature[];
+  parentBlsAggregateSignature?: BlsAggregateSignature;
+  statusListIndex?: number;
+  revocationWitness?: import('./revocation-accumulator.js').RevocationWitness;
+  thresholdSignatures?: ThresholdSignature[];
+  blsAggregateSignature?: BlsAggregateSignature;
   issuer?: string;
   subject?: string;
   audience?: string;
@@ -164,6 +204,14 @@ export interface VerificationOptions {
   publicKey?: Uint8Array | string; // 32-byte Ed25519 public key
   expectedAudience?: string;
   checkRevocation?: boolean;
+  /** Trusted 32-byte Merkle accumulator root hash for air-gapped non-revocation verification */
+  trustedAccumulatorRoot?: string;
+  /** Optional override or witness for status list verification */
+  revocationWitness?: import('./revocation-accumulator.js').RevocationWitness;
+  /** Optional co-signatures submitted with passport verification */
+  thresholdSignatures?: ThresholdSignature[];
+  /** Optional BLS aggregate signature submitted with passport verification */
+  blsAggregateSignature?: BlsAggregateSignature;
   toleranceSeconds?: number;
   now?: number; // Unix timestamp override for testing
 }

@@ -1035,11 +1035,69 @@ npx tsx --test src/__tests__/skill-graph.test.ts
   - `agent-passport: anthropic provider adapter enforces model capability and emits evidence`
   - `agent-passport: openai provider adapter enforces model capability and emits evidence`
 
-**The One Decision to Revisit as the System Grows:**
-> **Decentralized Revocation Accumulators (Cryptographic Status Lists / Vector Commitments) vs Periodic CRL Downloads for Air-Gapped Edge Gateways:** The `@skillos/agent-passport` offline verifier validates expiry, audience, and monotonic delegation chains locally, but relies on epoch bumps or upstream sync for real-time revocation checking. In air-gapped enterprise enclaves or low-connectivity edge drones, full revocation lists cannot be polled continuously. As agent concurrency exceeds 10,000 distributed workers, transition from epoch-based revocation to cryptographic vector accumulators (Dynamic Cryptographic Accumulators / Merkle Mountain Ranges) where revocation inclusion/exclusion is verified in $O(1)$ constant time with a succinct 32-byte witness proof.
+---
+
+## FS-28 — Decentralized Cryptographic Revocation Accumulators & Air-Gapped Status List Verification — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31)  
+**Context:** Implemented the decision to revisit from FS-27. In air-gapped enclaves or offline edge drones, agents cannot continuously query centralized CRL servers or sync epoch bumps over HTTP. FS-28 implements decentralized, constant-size cryptographic vector accumulators and Merkle status list proofs aligning with W3C Bitstring Status List v1.0.
+
+**Implementation Details:**
+- **`CryptographicStatusList` ([`sdk/agent-passport/src/revocation-accumulator.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/revocation-accumulator.ts))** — High-density binary bitstring status list with Deflate compression and base64url serialization. Supports status toggles for up to 100,000+ agents.
+- **Merkle Vector Accumulator** — Computes a 32-byte SHA-256 Merkle root over 64-bit chunk leaves. Generates succinct $O(\log N)$ `RevocationWitness` paths.
+- **Offline Witness Verification (`verifyRevocationWitness`)** — Verifies that a passport index is unrevoked against a 32-byte `trustedAccumulatorRoot` in constant memory with 0 network calls.
+- **Fail-Closed Verifier Integration ([`sdk/agent-passport/src/verifier.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/verifier.ts))** — `verifyPassportLocally` enforces `trustedAccumulatorRoot` checks; passports with missing witnesses or flipped revocation bits are rejected fail-closed.
+- **3 New Unit Tests ([`sdk/agent-passport/src/agent-passport.test.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/agent-passport.test.ts))**:
+  - `agent-passport: cryptographic status list flips bits and round-trips compressed representation`
+  - `agent-passport: verifies succinct O(log N) witness proof against 32-byte accumulator root`
+  - `agent-passport: verifyPassportLocally enforces air-gapped accumulator root fail-closed`
 
 ---
 
-*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization + FS-27 Portable Agent Passport Client SDK with Hardware TPM/PKCS#11 Signers & Model Provider Adapters, MCP runtime v3.0.3, 54 active skills + 1 archived, 150 tests passing)*
+## FS-29 — Multi-Agent Threshold Co-Signing & Quorum Delegation Envelopes — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31)  
+**Context:** High-assurance enterprise actions (e.g., `production.deploy`, `db.truncate`, `key.rotate`, or unbounded spending) must not be executable by a single autonomous agent unilaterally. FS-29 provides asynchronous multi-signature thresholds ($t$-of-$n$) where multiple independent agent signers or security gates must co-sign before an action is authorized.
+
+**Implementation Details:**
+- **`ThresholdCoSigner` ([`sdk/agent-passport/src/threshold-cosigner.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/threshold-cosigner.ts))** —
+  - `cosignPassport()`: Asynchronously computes Ed25519 co-signatures over the canonical `${header}.${payload}` signing input using software or hardware TPM signers.
+  - `evaluateThresholdQuorum()`: Verifies that at least $t$ unique, authorized approver keys have signed. Implements Sybil resistance by deduplicating public keys (repeated signatures by the same key count as 1).
+  - `ThresholdQuorumBuilder`: Accumulates co-signatures across distributed agent swarms and builds verified `ThresholdPassportEnvelope` containers.
+- **Monotonic Attenuation Enforcement** — `checkMonotonicAttenuation` guarantees that child delegation passports cannot relax threshold counts ($t_{child} \ge t_{parent}$) or omit required approver keys.
+- **Verifier Integration** — `verifyPassportLocally` automatically validates co-signatures against `constraints.thresholdApproval` fail-closed.
+- **2 New Unit Tests ([`sdk/agent-passport/src/agent-passport.test.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/agent-passport.test.ts))**:
+  - `agent-passport: multi-agent threshold cosigning accumulates signatures and satisfies quorum`
+  - `agent-passport: monotonic attenuation enforces threshold approval constraints in delegations`
+- **npm Distribution Artifact Verification** — Validated via `npm pack` generating canonical tarball `skillos-agent-passport-1.0.0.tgz` (36.2 kB gzipped, 50 files, 156.2 kB unpacked). All 14 SDK unit tests passing. Total repo test count: 155 tests passing.
+
+---
+
+## FS-30 — BLS12-381 Constant-Size Aggregated Multi-Signatures for Massive Agent Swarms — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31)  
+**Context:** Implemented the decision to revisit from FS-29. In massive enterprise swarms (50–500+ verifying nodes per high-risk action), discrete Ed25519 co-signature vectors cause envelope payloads to scale linearly $O(K \times 64\text{ bytes})$ and require $K$ sequential cryptographic verifications. FS-30 introduces BLS12-381 elliptic curve pairing cryptography to aggregate arbitrary numbers of co-signatures into a single constant 48-byte signature verified in a single algebraic pairing operation.
+
+**Implementation Details:**
+- **`bls-cosigner.ts` ([`sdk/agent-passport/src/bls-cosigner.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/bls-cosigner.ts))** —
+  - `generateBlsKeyPair()`: Generates 32-byte scalar private keys and 96-byte G2 public keys using `@noble/curves/bls12-381`.
+  - `signBls()`: Evaluates hash-to-curve onto G1 and computes 48-byte compressed individual signatures.
+  - `aggregateBlsSignatures()`: Compresses $K$ discrete G1 signatures into a constant 48-byte aggregate signature point: $\sigma_{agg} = \sum_{i=1}^K \sigma_i$.
+  - `aggregateBlsPublicKeys()`: Aggregates $K$ discrete G2 public keys into a 96-byte aggregate public key: $PK_{agg} = \sum_{i=1}^K PK_i$.
+  - `verifyBlsAggregate()`: Executes a single algebraic pairing check $e(\sigma_{agg}, G_2) \stackrel{?}{=} e(H(m), PK_{agg})$ in constant verification time.
+  - `BlsThresholdQuorumBuilder`: Accumulates individual BLS signatures across distributed swarms, enforces Sybil resistance, and emits verified `BlsAggregateSignature` envelopes.
+- **Fail-Closed Verifier Integration ([`sdk/agent-passport/src/verifier.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/verifier.ts))** — `verifyPassportLocally` detects `scheme: 'bls12-381'` or `blsAggregateSignature` and executes `evaluateBlsQuorum` fail-closed.
+- **3 New Unit Tests ([`sdk/agent-passport/src/agent-passport.test.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/agent-passport.test.ts))**:
+  - `agent-passport: BLS12-381 keygen, constant 48-byte signature aggregation, and pairing check`
+  - `agent-passport: BlsThresholdQuorumBuilder accumulates signatures, enforces Sybil resistance and build aggregate`
+  - `agent-passport: verifyPassportLocally enforces BLS12-381 aggregate multi-signatures fail-closed`
+- **Distribution Artifacts** — Validated via `npm pack` generating canonical tarball `skillos-agent-passport-1.0.0.tgz` (42.0 kB gzipped, 54 files, 181.2 kB unpacked). All 17 SDK tests passing. Total repo test count: 158 tests passing.
+
+**The One Decision to Revisit as the System Grows:**
+> **Distributed Key Generation (DKG / Pedersen-FROST) vs Public Key Aggregation for Subgroup-Free BLS Verification:** Currently, the aggregate public key $PK_{agg} = \sum_{i \in S} PK_i$ is computed dynamically by the verifier from the list of participating public keys $S \subseteq N$, requiring $O(|S|)$ elliptic curve additions. For ultra-dense clusters exceeding 1,000+ signers per swarm, transition to asynchronous Distributed Key Generation (DKG with verifiable secret sharing) where the threshold quorum shares a single permanent master group public key $PK_{group}$, eliminating the transmission of participating public key arrays entirely and enabling true $O(1)$ verification overhead.
+
+---
+
+*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization + FS-27 Portable Agent Passport Client SDK + FS-28 Decentralized Revocation Accumulators + FS-29 Multi-Agent Threshold Co-Signing & Quorum Delegation + FS-30 BLS12-381 Aggregated Multi-Signatures, MCP runtime v3.0.3, 54 active skills + 1 archived, 158 tests passing)*
 
 

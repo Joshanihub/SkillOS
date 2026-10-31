@@ -12,6 +12,9 @@ import {
   sha256Hex,
   canonicalJson,
 } from './crypto.js';
+import { verifyRevocationWitness } from './revocation-accumulator.js';
+import { evaluateThresholdQuorum } from './threshold-cosigner.js';
+import { evaluateBlsQuorum } from './bls-cosigner.js';
 import type {
   PassportClaims,
   VerificationOptions,
@@ -97,6 +100,18 @@ export function checkMonotonicAttenuation(
       return {
         valid: false,
         reason: `Parent passport requires human approval for '${requiredApproval}', which cannot be omitted in child delegation`,
+      };
+    }
+  }
+
+  // 5. Child cannot relax threshold approval constraints
+  if (parentClaims.constraints.thresholdApproval && parentClaims.constraints.thresholdApproval.threshold > 0) {
+    const parentThreshold = parentClaims.constraints.thresholdApproval;
+    const childThreshold = childClaims.constraints.thresholdApproval;
+    if (!childThreshold || childThreshold.threshold < parentThreshold.threshold) {
+      return {
+        valid: false,
+        reason: `Parent passport requires threshold approval of at least ${parentThreshold.threshold} signers, which cannot be relaxed in child delegation`,
       };
     }
   }
@@ -214,6 +229,63 @@ export async function verifyPassportLocally(
         reason: 'Malformed passport claims: missing agent, capabilities, resources, or constraints',
         claims: payload,
       };
+    }
+
+    // Check air-gapped cryptographic revocation accumulator
+    if (options.trustedAccumulatorRoot) {
+      const witness = options.revocationWitness ?? payload.revocationWitness;
+      if (!witness) {
+        return {
+          valid: false,
+          reason: 'Revocation witness required when trustedAccumulatorRoot is enforced',
+          claims: payload,
+        };
+      }
+
+      const statusResult = verifyRevocationWitness(witness, options.trustedAccumulatorRoot);
+      if (!statusResult.valid || statusResult.isRevoked) {
+        return {
+          valid: false,
+          reason: statusResult.reason ?? 'Passport revoked in cryptographic accumulator',
+          claims: payload,
+        };
+      }
+    }
+
+    // Check multi-agent threshold quorum approval (Ed25519 or BLS12-381 aggregate)
+    if (payload.constraints.thresholdApproval && payload.constraints.thresholdApproval.threshold > 0) {
+      const blsSig = options.blsAggregateSignature ?? payload.blsAggregateSignature;
+      if (blsSig || payload.constraints.thresholdApproval.scheme === 'bls12-381') {
+        if (!blsSig) {
+          return {
+            valid: false,
+            reason: 'BLS12-381 aggregate signature required for threshold approval',
+            claims: payload,
+          };
+        }
+        const blsResult = evaluateBlsQuorum(token, payload.constraints.thresholdApproval, blsSig);
+        if (!blsResult.valid) {
+          return {
+            valid: false,
+            reason: blsResult.reason ?? 'BLS threshold approval quorum not satisfied',
+            claims: payload,
+          };
+        }
+      } else {
+        const signatures = options.thresholdSignatures ?? payload.thresholdSignatures ?? [];
+        const quorumResult = evaluateThresholdQuorum(
+          token,
+          payload.constraints.thresholdApproval,
+          signatures
+        );
+        if (!quorumResult.valid) {
+          return {
+            valid: false,
+            reason: quorumResult.reason ?? 'Threshold approval quorum not satisfied',
+            claims: payload,
+          };
+        }
+      }
     }
 
     return { valid: true, claims: payload };

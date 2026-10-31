@@ -18,6 +18,16 @@ import {
   evaluateDecisionLocally,
   checkMonotonicAttenuation,
 } from './verifier.js';
+import {
+  cosignPassport,
+  ThresholdQuorumBuilder,
+  normalizeKeyToHex,
+  type QuorumRequirement,
+} from './threshold-cosigner.js';
+import {
+  BlsThresholdQuorumBuilder,
+  type BlsQuorumRequirement,
+} from './bls-cosigner.js';
 import type {
   ClientConfig,
   IssuePassportParams,
@@ -105,7 +115,9 @@ export class AgentPassportClient {
 
     // If delegating from parent, verify parent first
     if (params.parentPassport) {
-      const parentVerification = await verifyPassportLocally(params.parentPassport);
+      const parentVerification = await verifyPassportLocally(params.parentPassport, {
+        thresholdSignatures: params.parentThresholdSignatures,
+      });
       if (!parentVerification.valid || !parentVerification.claims) {
         throw new Error(`Invalid parent passport: ${parentVerification.reason}`);
       }
@@ -149,6 +161,15 @@ export class AgentPassportClient {
         rateLimit: params.constraints?.rateLimit,
         allowedIpRanges: params.constraints?.allowedIpRanges,
         allowedTimeWindows: params.constraints?.allowedTimeWindows,
+        thresholdApproval: params.constraints?.thresholdApproval
+          ? {
+              threshold: params.constraints.thresholdApproval.threshold,
+              scheme: params.constraints.thresholdApproval.scheme,
+              approverPublicKeys: params.constraints.thresholdApproval.approverPublicKeys.map((pk) =>
+                normalizeKeyToHex(pk)
+              ),
+            }
+          : undefined,
       },
       policyVersion: params.policyVersion ?? parentClaims?.policyVersion ?? sha256Hex({ default: 'policy:v1' }),
       delegationChain: parentClaims
@@ -162,6 +183,10 @@ export class AgentPassportClient {
           ]
         : [],
       parentPassportJti: parentClaims?.jti,
+      statusListIndex: params.statusListIndex,
+      revocationWitness: params.revocationWitness,
+      thresholdSignatures: params.thresholdSignatures,
+      blsAggregateSignature: params.blsAggregateSignature,
     };
 
     // If delegating, enforce monotonic attenuation
@@ -282,5 +307,33 @@ export class AgentPassportClient {
       signerPublicKey,
       signature,
     };
+  }
+
+  /**
+   * Co-signs an existing passport token using the client's configured signer.
+   */
+  public async cosignPassport(token: string) {
+    const signer = this.getSigner();
+    return cosignPassport(token, signer);
+  }
+
+  /**
+   * Creates a ThresholdQuorumBuilder for accumulating approvals on a token.
+   */
+  public createQuorumBuilder(
+    token: string,
+    requirement: QuorumRequirement
+  ): ThresholdQuorumBuilder {
+    return new ThresholdQuorumBuilder(token, requirement);
+  }
+
+  /**
+   * Creates a BlsThresholdQuorumBuilder for accumulating BLS signatures into a constant 48-byte aggregate.
+   */
+  public createBlsQuorumBuilder(
+    token: string,
+    requirement: BlsQuorumRequirement
+  ): BlsThresholdQuorumBuilder {
+    return new BlsThresholdQuorumBuilder(token, requirement);
   }
 }
