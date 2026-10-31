@@ -1,0 +1,83 @@
+apiVersion: actions.github.com/v1alpha1
+kind: AutoscalingRunnerSet
+metadata:
+  name: skillos-evidence-runner-set
+  namespace: arc-runners
+  labels:
+    app.kubernetes.io/name: skillos-arc-runners
+    app.kubernetes.io/part-of: skillos
+    app.kubernetes.io/component: ci-runner
+spec:
+  githubConfigUrl: "https://github.com/Joshanihub/SkillOS"
+  githubConfigSecret: arc-github-secret
+  minRunners: 0
+  maxRunners: 10
+  runnerGroup: "Default"
+  template:
+    metadata:
+      labels:
+        arc-runner: "true"
+        skillos-evidence: "true"
+    spec:
+      initContainers:
+        - name: init-dind-externals
+          image: ghcr.io/actions/actions-runner:latest
+          command: ["cp", "-r", "-u", "/home/runner/externals/.", "/home/runner/tmpDir/"]
+          volumeMounts:
+            - name: dind-externals
+              mountPath: /home/runner/tmpDir
+      containers:
+        - name: runner
+          image: ghcr.io/actions/actions-runner:latest
+          command: ["/home/runner/run.sh"]
+          env:
+            - name: DOCKER_HOST
+              value: tcp://127.0.0.1:2375
+            - name: RUNNER_LABELS
+              value: "arc-runner,skillos-evidence,self-hosted,linux,x64"
+          securityContext:
+            runAsUser: 1001
+            runAsGroup: 1001
+            readOnlyRootFilesystem: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+            limits:
+              cpu: "4"
+              memory: "8Gi"
+          volumeMounts:
+            - name: work
+              mountPath: /home/runner/_work
+            - name: dind-externals
+              mountPath: /home/runner/externals
+        - name: dind
+          image: docker:dind
+          securityContext:
+            privileged: true
+          env:
+            - name: DOCKER_TLS_CERTDIR
+              value: ""
+          resources:
+            requests:
+              cpu: "1"
+              memory: "2Gi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+          volumeMounts:
+            - name: work
+              mountPath: /home/runner/_work
+            - name: dind-storage
+              mountPath: /var/lib/docker
+      volumes:
+        - name: work
+          emptyDir: {}
+        - name: dind-storage
+          emptyDir: {}
+        - name: dind-externals
+          emptyDir: {}

@@ -34,6 +34,13 @@ Format: newest entries at the top.
 - **Self-hosted runner container infrastructure** — Added `infra/ci-runner/` with Dockerfile (Ubuntu 24.04, Node 24, Docker CLI, PostgreSQL client), automated ephemeral registration entrypoint, Docker Compose multi-node stack, and operational threat model documentation.
 - **Dependency audit hardening** — Locked `systeminformation: "^5.33.19"` via package overrides to eliminate high severity advisory (GHSA-4vjg-vx72-qq4g / GHSA-7648-jmwf-vw7j), returning Gate 1 audit to 100% clean green.
 
+### FS-22 — Ephemeral Auto-Scaling Runner Cluster (Actions Runner Controller / Kubernetes ARC)
+- **AutoscalingRunnerSet specification** — Added `infra/arc/runner-scale-set.yaml` declaring dynamic auto-scaling from 0 to 10 ephemeral runner pods (`minRunners: 0`, `maxRunners: 10`) under namespace `arc-runners`.
+- **Sidecar DinD isolation** — Replaced host Docker socket mounting with an isolated `docker:dind` sidecar container communicating over localhost TCP (`tcp://127.0.0.1:2375`), eliminating root host compromise risks.
+- **Unprivileged runner process** — Configured runner container to execute as non-root UID `1001` with `allowPrivilegeEscalation: false` and dropped Linux capabilities (`capabilities: drop: [ALL]`).
+- **Kubernetes RBAC & Kustomization** — Added `infra/arc/rbac.yaml` and `infra/arc/kustomization.yaml` with scoped ServiceAccount, Role, and RoleBinding strictly bounded to the `arc-runners` namespace.
+- **Operational deployment runbook** — Authored `infra/arc/arc-deployment-guide.md` with Helm chart deployment commands, GitHub App authentication setup, zero-trust security boundary documentation, and verification commands.
+
 ## [Unreleased] — 2026-10-22 · Security claim corrections
 
 

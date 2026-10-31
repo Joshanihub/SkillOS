@@ -884,11 +884,26 @@ npx tsx --test src/__tests__/skill-graph.test.ts
   - `README.md` (complete operational runbook and threat model for untrusted PR code isolation).
 - **Dependency Audit Hardening** — Fixed high severity security advisory in transitive `systeminformation` by locking `"systeminformation": "^5.33.19"` via package overrides, returning Gate 1 (`npm audit --omit=dev --audit-level=high`) to 100% clean green.
 
+---
+
+## FS-22 — Ephemeral Auto-Scaling Runner Cluster (Actions Runner Controller / Kubernetes ARC) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-10-31)  
+**Context:** As pull request velocity scales past 20 PRs/day, static self-hosted nodes become either underutilized or bottle-necked on queue depth, while persistent file mounts introduce cross-job contamination risks. The system now provides a cloud-native Kubernetes ARC architecture that dynamically scales sterile, ephemeral runner pods from 0 up to 10 nodes on-demand.
+
+**Implementation Details:**
+- **AutoscalingRunnerSet CRD (`infra/arc/runner-scale-set.yaml`)** — Declares `skillos-evidence-runner-set` in namespace `arc-runners` with `minRunners: 0`, `maxRunners: 10`, and auto-scaling to zero when idle.
+- **Sidecar DinD Isolation** — Decouples Docker operations from the host node by providing an ephemeral `docker:dind` container over localhost TCP (`tcp://127.0.0.1:2375`). Workflows run without privileged host socket mounting (`/var/run/docker.sock` is never exposed).
+- **Unprivileged Runner SecurityContext** — Runner process runs as non-root UID `1001` with `allowPrivilegeEscalation: false` and dropped Linux capabilities (`drop: [ALL]`).
+- **Resource Constraints** — 2 vCPU / 4 GiB requests and 4 vCPU / 8 GiB limits per runner, backed by ephemeral `emptyDir` in-memory workspace mounts wiped immediately upon pod termination.
+- **Kustomize & RBAC Bundle** — [`infra/arc/kustomization.yaml`](file:///c:/Dev/SkillOS/infra/arc/kustomization.yaml) and [`infra/arc/rbac.yaml`](file:///c:/Dev/SkillOS/infra/arc/rbac.yaml) provide scoped ServiceAccount, Role, and RoleBinding strictly bounded to the `arc-runners` namespace.
+- **Operational Runbook** — [`infra/arc/arc-deployment-guide.md`](file:///c:/Dev/SkillOS/infra/arc/arc-deployment-guide.md) documents Helm installation, GitHub token/App authentication, scale-set validation, and threat model.
+
 **The One Decision to Revisit as the System Grows:**
-> **Ephemeral Auto-Scaling Runner Cluster (Actions Runner Controller / Kubernetes ARC)** — As the engineering team and PR frequency scale past 20 PRs/day, a static self-hosted node pool becomes either underutilized or bottle-necked on concurrent queue depths. At that threshold, transition from static Docker Compose runner nodes to Kubernetes ARC with ephemeral pod runners scaled dynamically to zero.
+> **Hardware MicroVMs (Firecracker / Kata Containers) vs Container Pods for Untrusted Model Code Execution** — As the platform expands into running untrusted third-party Python models, WASM agents, and custom MCP tools in CI, Linux container namespaces share a common kernel and remain vulnerable to kernel-level escapes. At scale, transition the ARC runtime from standard runc container pods to hardware-isolated Firecracker microVMs or Kata Containers to provide true hardware-assisted hypervisor virtualization boundaries.
 
 ---
 
-*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted CI runner strategy, MCP runtime v3.0.3, 54 active skills + 1 archived)*
+*Last updated: 2026-10-31 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster, MCP runtime v3.0.3, 54 active skills + 1 archived)*
 
 
