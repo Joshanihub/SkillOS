@@ -1321,7 +1321,68 @@ The master group secret scalar $a_0 = \sum_k a_{k0}$ never materialises on any s
 
 ---
 
-*Last updated: 2026-11-01 (DB-01 Production Database Restoration & Reconciliation + FS-34 Multi-Region Routing + FS-35 WAL LSN Causal Gate + FS-36 MCA + FS-37 Heartbeat Worker + FS-38 Physical DCS v2.0, all test suites green)*
+## FS-39 — Skill Manifest v2 Machine-Readable Policy Format & Registry Coverage — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Extends prose SDS files across the entire registry with enforceable machine-readable capability contracts. Manifests specify allowed actions, human-approval requirements, prohibited actions, evidence retention schedules, resource size bounds, cost caps, and compliance classifications per skill tier.
+
+**Implementation Details:**
+- **Skill Manifest Schema & Runtime Engine ([`platform/src/lib/agent-passport/skill-manifest.ts`](file:///c:/Dev/SkillOS/platform/src/lib/agent-passport/skill-manifest.ts))**:
+  - `SkillManifestSchema`: Zod schema validating semantic versioning, action allowlists, bounded string arrays (max 100 items), resource constraints, execution limits, and compliance tags.
+  - `loadSkillManifest`: Bounded file loader enforcing 64KB size limit and deterministic YAML parsing.
+  - `isActionAllowed` & `validateResource`: Precise capability checks returning `{ allowed, reason, requiresApproval }`.
+  - `checkExecutionLimits`: Bounded cost verification with fail-closed behavior on unverified time windows.
+  - `manifestToPolicyBundle`: Translates manifest into database-compatible PolicyBundle format.
+- **Full Registry Generator ([`platform/scripts/generate-skill-manifests.mjs`](file:///c:/Dev/SkillOS/platform/scripts/generate-skill-manifests.mjs))**:
+  - Scanned all 56 registry skill files across tiers 0–4 and generated 48 missing manifests with domain-specific overrides (healthcare, fintech, cybersecurity, alignment guardian, etc.). Total active manifests: 55.
+- **Unit Test Suite ([`platform/src/lib/agent-passport/skill-manifest.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/agent-passport/skill-manifest.test.ts))**:
+  - 6/6 tests passing (unbounded execution checks, cost limit enforcement, time-window fail-closed checks, negative cost rejection, item count boundaries, full bundled root-registry manifest validation).
+
+---
+
+## FS-40 — Canonical Policy Bundles & Database Seeding — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Implements Phase C step 4 of `AGENT-GOVERNANCE-PLANE-2027.md`. Establishes versioned, cryptographically hashed policy bundles in PostgreSQL governing code development, creative generation, research, cloud deployments, fintech compliance, and healthcare.
+
+**Implementation Details:**
+- **Canonical Policy Seeder ([`platform/scripts/seed-policy-bundles.mjs`](file:///c:/Dev/SkillOS/platform/scripts/seed-policy-bundles.mjs))**:
+  - Computes deterministic SHA-256 `policyHash` over normalized capability sets and constraints.
+  - Seeds 6 production policy bundles:
+    1. `code_development_v1` (`c78bee13...`)
+    2. `creative_generation_v1` (`09b4da28...`)
+    3. `research_analysis_v1` (`ce8b9878...`)
+    4. `deployment_infrastructure_v1` (`70bb7b2b...`)
+    5. `fintech_compliance_v1` (`5032276a...`)
+    6. `healthcare_clinical_v1` (`69fa3a31...`)
+  - All 6 bundles successfully upserted into authoritative Neon PostgreSQL database.
+
+---
+
+## FS-41 — Evidence Receipt Enterprise Audit Viewer UI & Verification — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Implements Phase C step 2 of `AGENT-GOVERNANCE-PLANE-2027.md`. Provides a dedicated Enterprise Audit Viewer for Evidence Gateway receipts with full outcome status tracking, cryptographic signature inspection, and CSV/JSON export.
+
+**Implementation Details:**
+- **Evidence Viewer Component ([`platform/src/app/admin/agent-passports/_components/EvidenceViewer.tsx`](file:///c:/Dev/SkillOS/platform/src/app/admin/agent-passports/_components/EvidenceViewer.tsx))**:
+  - Real-time filtering by capability, resource, decision ID, and execution outcome (`COMPLETED`, `FAILED`, `REQUIRE_APPROVAL`, `INCONCLUSIVE`).
+  - Slide-over audit inspection modal detailing:
+    - Receipt ID, Decision ID, Passport JTI, and Policy Hash.
+    - Capability and resource target with request fingerprint.
+    - AI inference provenance: Model ID, Provider, and Model Config Hash.
+    - Outcome status, cost breakdown, and execution latency (ms).
+    - Ed25519 signature payload and signing key ID verification.
+  - Direct 1-click export actions for CSV and JSON compliance bundles.
+- **Admin Agent Passports Dashboard Integration ([`platform/src/app/admin/agent-passports/page.tsx`](file:///c:/Dev/SkillOS/platform/src/app/admin/agent-passports/page.tsx))**:
+  - Populates `#evidence` tab with live receipts from PostgreSQL.
+- **Verification Proof**:
+  - `npx tsc --noEmit` — 0 errors across entire platform.
+  - 31/31 unit tests passing across Agent Passport, MCA, Physical DCS, and Multi-Region Routing.
+
+---
+
+*Last updated: 2026-11-01 (DB-01 Production Database Restoration & Reconciliation + FS-34 Multi-Region Routing + FS-35 WAL LSN Causal Gate + FS-36 MCA + FS-37 Heartbeat Worker + FS-38 Physical DCS v2.0 + FS-39 Skill Manifest v2 + FS-40 Policy Bundles + FS-41 Evidence Viewer UI, 31/31 test suites green)*
 
 
 

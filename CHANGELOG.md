@@ -8,7 +8,28 @@
 
 Format: newest entries at the top.
 
-## [Unreleased] — 2026-11-01 · Production DB Restoration, Multi-Region Routing, LSN Consistency Gate, MCA, DCS v2.0 Robotics & Full DB Population
+## [Unreleased] — 2026-11-01 · Production DB Restoration, Multi-Region Routing, LSN Consistency Gate, MCA, DCS v2.0 Robotics, Skill Manifest v2, Policy Bundles & Evidence Audit Viewer
+
+### FS-41 — Evidence Receipt Enterprise Audit Viewer UI & Verification
+- **Enterprise Audit Viewer (`platform/src/app/admin/agent-passports/_components/EvidenceViewer.tsx`)** — Full audit interface displaying cryptographically signed outcome assertions and execution receipts. Supports search and filter by capability, resource, decision ID, and execution outcome (`COMPLETED`, `FAILED`, `REQUIRE_APPROVAL`, `INCONCLUSIVE`).
+- **Cryptographic Provenance Slide-Over** — Displays deep audit trails including Request Fingerprint (SHA-256), Model ID & Provider, Model Config Hash, Result Artifact Hash & Byte Size, Execution Latency (ms), Cost Breakdown, and Ed25519 signature payload.
+- **Compliance Export** — Direct 1-click export actions for CSV and JSON compliance bundles invoking `/api/evidence/export`.
+- **Admin Dashboard Integration (`platform/src/app/admin/agent-passports/page.tsx`)** — Embedded into the `#evidence` tab of the Agent Passports admin dashboard.
+
+### FS-40 — Canonical Policy Bundles & Database Seeding
+- **Policy Bundle Seeder (`platform/scripts/seed-policy-bundles.mjs`)** — Computes deterministic canonical SHA-256 `policyHash` over normalized capability sets and constraints.
+- **Seeded 6 Production Policy Bundles** into PostgreSQL:
+  1. `code_development_v1` (`c78bee13...`) — Code analysis, generation, and test execution with human approval for repository writes.
+  2. `creative_generation_v1` (`09b4da28...`) — Multi-modal asset generation within budget caps, requiring approval for publishing.
+  3. `research_analysis_v1` (`ce8b9878...`) — Read-only knowledge retrieval, search, and synthesis.
+  4. `deployment_infrastructure_v1` (`70bb7b2b...`) — System inspection and canary checks; strict human approval for deployments.
+  5. `fintech_compliance_v1` (`5032276a...`) — PCI-DSS and SOC2 compliance with autonomous financial transfers strictly prohibited.
+  6. `healthcare_clinical_v1` (`69fa3a31...`) — HIPAA compliance with medical prescribing strictly prohibited and human doctor review required.
+
+### FS-39 — Skill Manifest v2 Machine-Readable Policy Format & Registry Coverage
+- **Machine-Readable Manifest Schema (`platform/src/lib/agent-passport/skill-manifest.ts`)** — Zod schema validating semantic versioning, action allowlists, bounded string arrays (max 100 items), resource constraints, execution limits, and compliance tags.
+- **Full Registry Coverage Generator (`platform/scripts/generate-skill-manifests.mjs`)** — Generated 48 missing policy manifests across tiers 0–4 with domain-specific overrides, bringing the registry to 55 active manifests.
+- **Unit Test Coverage (`platform/src/lib/agent-passport/skill-manifest.test.ts`)** — 6/6 tests passing.
 
 ### OPS-DB-POP — Comprehensive Production Database Population (11 Data Categories)
 - **Rate Limit Policies** — Seeded 12 rows covering all 4 plan tiers (`free`, `pro`, `team`, `enterprise`) × 3 skill access levels (`ordinary`, `premium`, `enterprise_only`). Team/enterprise use pooled org-level quota buckets.

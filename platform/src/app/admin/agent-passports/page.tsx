@@ -19,6 +19,7 @@ import { prisma } from '@/lib/prisma';
 import PassportList from './_components/PassportList';
 import PassportStats from './_components/PassportStats';
 import KeyManagement from './_components/KeyManagement';
+import EvidenceViewer from './_components/EvidenceViewer';
 
 export const metadata = {
   title: 'Agent Passports | Admin',
@@ -26,7 +27,7 @@ export const metadata = {
 };
 
 async function getPassportData() {
-  const [passports, keys, decisions, evidence] = await Promise.all([
+  const [passports, keys, decisions, evidence, recentReceipts] = await Promise.all([
     // Recent passports
     prisma.agentPassport.findMany({
       take: 50,
@@ -82,8 +83,37 @@ async function getPassportData() {
       },
     }),
 
-    // Evidence count
+    // Evidence count and recent receipts
     prisma.evidenceReceipt.count(),
+    prisma.evidenceReceipt.findMany({
+      take: 50,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        passport: {
+          select: {
+            jti: true,
+            purpose: true,
+            agent: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+        decision: {
+          select: {
+            decisionId: true,
+            decision: true,
+            reason: true,
+          },
+        },
+        signingKey: {
+          select: {
+            keyId: true,
+          },
+        },
+      },
+    }),
   ]);
 
   const serializedKeys = keys.map(k => ({
@@ -96,7 +126,7 @@ async function getPassportData() {
     _count: k._count,
   }));
 
-  return { passports, keys: serializedKeys, decisions, evidence };
+  return { passports, keys: serializedKeys, decisions, evidence, recentReceipts };
 }
 
 export default async function AgentPassportsPage() {
@@ -166,6 +196,16 @@ export default async function AgentPassportsPage() {
           <section id="keys" className="mb-12">
             <Suspense fallback={<ListLoading />}>
               <KeyManagement keys={data.keys} />
+            </Suspense>
+          </section>
+
+          {/* Evidence Receipts */}
+          <section id="evidence" className="mb-12">
+            <Suspense fallback={<ListLoading />}>
+              <EvidenceViewer
+                receipts={data.recentReceipts as any}
+                totalCount={data.evidence}
+              />
             </Suspense>
           </section>
         </div>
