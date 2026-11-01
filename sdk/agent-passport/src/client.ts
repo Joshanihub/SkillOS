@@ -31,6 +31,11 @@ import {
 import {
   BlsDkgQuorumBuilder,
 } from './bls-dkg-threshold.js';
+import {
+  PedersenDkgQuorumBuilder,
+  runPedersenDkgCeremony,
+  type PedersenDkgResult,
+} from './bls-pedersen-dkg.js';
 import type {
   ClientConfig,
   IssuePassportParams,
@@ -343,6 +348,7 @@ export class AgentPassportClient {
 
   /**
    * Creates a BlsDkgQuorumBuilder for accumulating threshold shares into a constant 48-byte group signature.
+   * Uses Feldman VSS (dealer-based).
    */
   public createDkgQuorumBuilder(
     token: string,
@@ -350,5 +356,28 @@ export class AgentPassportClient {
     groupPublicKeyHex: string
   ): BlsDkgQuorumBuilder {
     return new BlsDkgQuorumBuilder(token, threshold, groupPublicKeyHex);
+  }
+
+  /**
+   * Creates a PedersenDkgQuorumBuilder for dealerless Pedersen DKG group signatures.
+   * No trusted dealer — no single participant ever holds the master group secret key.
+   */
+  public createPedersenDkgQuorumBuilder(
+    token: string,
+    threshold: number,
+    groupPublicKeyHex: string
+  ): PedersenDkgQuorumBuilder {
+    return new PedersenDkgQuorumBuilder(token, threshold, groupPublicKeyHex);
+  }
+
+  /**
+   * Runs a complete simulated dealerless Pedersen DKG ceremony for n participants (t-of-n).
+   * Each participant generates their own polynomial; no coordinator ever holds the master secret.
+   */
+  public static runPedersenDkgCeremony(
+    threshold: number,
+    totalParticipants: number
+  ): PedersenDkgResult {
+    return runPedersenDkgCeremony(threshold, totalParticipants);
   }
 }

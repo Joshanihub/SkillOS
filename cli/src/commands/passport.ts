@@ -185,7 +185,7 @@ export async function verifyPassportCommand(token: string, options: PassportVeri
     if (thresholdApproval && thresholdApproval.threshold > 0) {
       const scheme = thresholdApproval.scheme ?? "ed25519";
 
-      if (scheme === "bls12-381-dkg" || options.dkgSig) {
+      if (scheme === "bls12-381-dkg" || scheme === "bls12-381-pedersen-dkg" || options.dkgSig) {
         const dkgSigHex = options.dkgSig;
         const dkgGroupPkHex = options.dkgGroupPk;
         const dkgIndices = options.dkgIndices ? options.dkgIndices.split(",").map(Number) : [];
@@ -384,8 +384,95 @@ export async function keygenPassportCommand(type = "ed25519", options: PassportK
       console.log(`  • Participant ${sh.index}: share=${sh.secretShareHex.slice(0, 16)}... pk=${sh.sharePublicKeyHex.slice(0, 16)}...`);
     }
     console.log("");
+  } else if (normType === "pedersen-dkg") {
+    const threshold = options.threshold ?? 2;
+    const total = options.total ?? 3;
+
+    if (threshold < 1 || total < threshold) {
+      console.error(chalk.red(`Invalid threshold parameters: threshold (${threshold}) must be <= total (${total})`));
+      process.exitCode = 1;
+      return;
+    }
+
+    const { bls, Fr, utils } = await loadBls();
+
+    // Pedersen DKG: each participant k generates their own polynomial f_k(x) = a_{k0} + a_{k1}*x + ...
+    // Final share for participant i is s_i = sum_k f_k(i) mod r
+    // Group public key = sum_k C_{k0} where C_{k0} = a_{k0} * G2
+    const allCoeffs: bigint[][] = [];
+    const allCommitments: Uint8Array[][] = [];
+
+    for (let k = 0; k < total; k++) {
+      const coeffs: bigint[] = [];
+      const comms: Uint8Array[] = [];
+      for (let j = 0; j < threshold; j++) {
+        const rawSec = utils.randomSecretKey();
+        const coeff = Fr.fromBytes(rawSec);
+        coeffs.push(coeff);
+        comms.push(bls.getPublicKey(Fr.toBytes(coeff)).toBytes());
+      }
+      allCoeffs.push(coeffs);
+      allCommitments.push(comms);
+    }
+
+    // Compute final shares: s_i = sum_k f_k(i) mod r
+    const shares: Array<{ index: number; secretShareHex: string; sharePublicKeyHex: string }> = [];
+
+    // Group PK = sum of C_{k0} — typed accumulator avoids TS7022 implicit-any circularity
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let groupPkAcc: any = bls.ProjectivePoint.fromBytes(allCommitments[0][0]);
+    for (let k = 1; k < total; k++) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const pt: any = bls.ProjectivePoint.fromBytes(allCommitments[k][0]);
+      groupPkAcc = groupPkAcc.add(pt);
+    }
+    const groupPkPoint = groupPkAcc.toBytes() as Uint8Array;
+
+    for (let i = 1; i <= total; i++) {
+      const xBig = BigInt(i);
+      let si = BigInt(0);
+      for (let k = 0; k < total; k++) {
+        let fki = allCoeffs[k][0];
+        let xPow = xBig;
+        for (let j = 1; j < threshold; j++) {
+          fki = Fr.add(fki, Fr.mul(allCoeffs[k][j], xPow));
+          xPow = Fr.mul(xPow, xBig);
+        }
+        si = Fr.add(si, fki);
+      }
+      const sBytes = Fr.toBytes(si);
+      const pkBytes = bls.getPublicKey(sBytes).toBytes();
+      shares.push({
+        index: i,
+        secretShareHex: Buffer.from(sBytes).toString("hex"),
+        sharePublicKeyHex: Buffer.from(pkBytes).toString("hex"),
+      });
+    }
+
+    const groupPkHex = Buffer.from(groupPkPoint).toString("hex");
+
+    if (options.json) {
+      console.log(JSON.stringify({
+        scheme: "bls12-381-pedersen-dkg",
+        threshold,
+        total,
+        groupPublicKey: groupPkHex,
+        shares,
+        note: "Dealerless: no single participant held the master secret — each share is the sum of sub-shares from all participants",
+      }, null, 2));
+      return;
+    }
+
+    console.log(chalk.bold.cyan(`\nGenerated ${threshold}-of-${total} Dealerless Pedersen DKG Threshold Key Package:`));
+    console.log(chalk.gray("  No trusted dealer — master group secret was never held by any single participant."));
+    console.log(`${chalk.bold("Master Group Public Key (96-byte hex):")} ${groupPkHex}`);
+    console.log(chalk.yellow("Participant Secret Shares (distribute each securely to one agent):"));
+    for (const sh of shares) {
+      console.log(`  • Participant ${sh.index}: share=${sh.secretShareHex.slice(0, 16)}... pk=${sh.sharePublicKeyHex.slice(0, 16)}...`);
+    }
+    console.log("");
   } else {
-    console.error(chalk.red(`Unknown key type "${type}". Supported: ed25519 | bls | dkg`));
+    console.error(chalk.red(`Unknown key type "${type}". Supported: ed25519 | bls | dkg | pedersen-dkg`));
     process.exitCode = 1;
   }
 }

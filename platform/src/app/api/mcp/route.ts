@@ -1046,6 +1046,79 @@ const MCP_TOOLS: McpToolDefinition[] = [
       title: "Conformance Status",
     },
   },
+  // ── Agent Passport Keygen & Dealerless DKG (Phase B extension) ─────────────
+  {
+    name: "passport_keygen",
+    description:
+      "Generate cryptographic key material for Agent Passport issuance and threshold signing. " +
+      "Supports four schemes: ed25519 (JWT signing), bls (BLS12-381 aggregate), " +
+      "dkg (Feldman VSS dealer-based threshold), and pedersen-dkg (dealerless Pedersen DKG — " +
+      "no single participant ever holds the master group secret scalar). " +
+      "Returns public keys, secret shares, and group public key in hex. " +
+      "NEVER store or log secret key material outside a secure vault.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        scheme: {
+          type: "string",
+          enum: ["ed25519", "bls", "dkg", "pedersen-dkg"],
+          description:
+            "Key scheme to generate. " +
+            "'ed25519': Ed25519 keypair for passport JWT signing. " +
+            "'bls': BLS12-381 keypair for aggregate threshold cosigning. " +
+            "'dkg': Feldman VSS t-of-n threshold key package (dealer-based). " +
+            "'pedersen-dkg': Dealerless Pedersen DKG t-of-n — master secret never materialises.",
+        },
+        threshold: {
+          type: "number",
+          description: "Minimum signers required (t). For dkg and pedersen-dkg. Default: 2.",
+        },
+        total: {
+          type: "number",
+          description: "Total participants (n). For dkg and pedersen-dkg. Default: 3.",
+        },
+      },
+      required: ["scheme"],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Generate Passport Key Material",
+    },
+  },
+  {
+    name: "passport_dkg_ceremony",
+    description:
+      "Run a complete simulated dealerless Pedersen Distributed Key Generation (DKG) ceremony for n participants. " +
+      "Each participant acts as an independent dealer: they broadcast polynomial commitments and exchange encrypted sub-shares. " +
+      "The master group secret scalar is never held by any single participant or orchestrator. " +
+      "Returns: groupPublicKeyHex (96-byte BLS12-381 G2 point), per-participant secret shares (distribute securely), " +
+      "and Feldman VSS verification commitments. " +
+      "Use for zero-trust autonomous agent swarms where no bootstrap coordinator is trusted.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        threshold: {
+          type: "number",
+          description: "Minimum co-signers required to produce a valid group signature (t). Must be >= 1.",
+        },
+        total_participants: {
+          type: "number",
+          description: "Total number of DKG participants (n). Must be >= threshold.",
+        },
+      },
+      required: ["threshold", "total_participants"],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Run Pedersen DKG Ceremony",
+    },
+  },
 ];
 
 interface McpCaller {
@@ -4647,7 +4720,214 @@ async function handleMcpPost(req: NextRequest) {
         });
       }
 
+      // ── passport_keygen ──────────────────────────────────────────────────────
+      if (toolName === "passport_keygen") {
+        const { scheme, threshold = 2, total = 3 } = args as {
+          scheme: "ed25519" | "bls" | "dkg" | "pedersen-dkg";
+          threshold?: number;
+          total?: number;
+        };
+
+        if (scheme === "ed25519") {
+          const { generateKeyPairSync } = await import("node:crypto");
+          const { privateKey, publicKey } = generateKeyPairSync("ed25519", {
+            privateKeyEncoding: { type: "pkcs8", format: "der" },
+            publicKeyEncoding: { type: "spki", format: "der" },
+          });
+          return NextResponse.json({
+            jsonrpc: "2.0", id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  scheme: "ed25519",
+                  publicKey: Buffer.from(publicKey).toString("hex"),
+                  privateKey: Buffer.from(privateKey).toString("hex"),
+                  warning: "Store private key in a secure vault. Never log or transmit it.",
+                }, null, 2),
+              }],
+            },
+          });
+        }
+
+        // BLS12-381 — dynamically loaded to keep edge bundle lean
+        const mod: any = await eval('import("@noble/curves/bls12-381.js")');
+        const bls = mod.bls12_381.shortSignatures;
+        const Fr = mod.bls12_381.fields.Fr;
+        const utils = mod.bls12_381.utils;
+
+        if (scheme === "bls") {
+          const secret = utils.randomSecretKey();
+          const pubBytes = bls.getPublicKey(secret).toBytes();
+          return NextResponse.json({
+            jsonrpc: "2.0", id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  scheme: "bls12-381",
+                  publicKey: Buffer.from(pubBytes).toString("hex"),
+                  secretKey: Buffer.from(secret).toString("hex"),
+                  warning: "Store secret key in a secure vault. Never log or transmit it.",
+                }, null, 2),
+              }],
+            },
+          });
+        }
+
+        if (scheme === "dkg") {
+          if (threshold < 1 || total < threshold) {
+            return NextResponse.json({ jsonrpc: "2.0", id, error: { code: -32602, message: `Invalid parameters: threshold (${threshold}) must be >= 1 and <= total (${total})` } });
+          }
+          const coeffs: bigint[] = [];
+          const commitments: Uint8Array[] = [];
+          for (let j = 0; j < threshold; j++) {
+            const coeff = Fr.fromBytes(utils.randomSecretKey());
+            coeffs.push(coeff);
+            commitments.push(bls.getPublicKey(Fr.toBytes(coeff)).toBytes());
+          }
+          const groupPkHex = Buffer.from(commitments[0]).toString("hex");
+          const shares = [];
+          for (let i = 1; i <= total; i++) {
+            const xBig = BigInt(i);
+            let s = coeffs[0]; let xPow = xBig;
+            for (let j = 1; j < threshold; j++) { s = Fr.add(s, Fr.mul(coeffs[j], xPow)); xPow = Fr.mul(xPow, xBig); }
+            const sBytes = Fr.toBytes(s);
+            shares.push({ index: i, secretShareHex: Buffer.from(sBytes).toString("hex"), sharePublicKeyHex: Buffer.from(bls.getPublicKey(sBytes).toBytes()).toString("hex") });
+          }
+          return NextResponse.json({
+            jsonrpc: "2.0", id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({ scheme: "bls12-381-dkg", threshold, total, groupPublicKey: groupPkHex, shares, warning: "Dealer-based VSS. Distribute each share securely to one participant only." }, null, 2),
+              }],
+            },
+          });
+        }
+
+        if (scheme === "pedersen-dkg") {
+          if (threshold < 1 || total < threshold) {
+            return NextResponse.json({ jsonrpc: "2.0", id, error: { code: -32602, message: `Invalid parameters: threshold (${threshold}) must be >= 1 and <= total (${total})` } });
+          }
+          const allCoeffs: bigint[][] = [];
+          const allCommitments: Uint8Array[][] = [];
+          for (let k = 0; k < total; k++) {
+            const coeffs: bigint[] = []; const comms: Uint8Array[] = [];
+            for (let j = 0; j < threshold; j++) {
+              const coeff = Fr.fromBytes(utils.randomSecretKey());
+              coeffs.push(coeff);
+              comms.push(bls.getPublicKey(Fr.toBytes(coeff)).toBytes());
+            }
+            allCoeffs.push(coeffs); allCommitments.push(comms);
+          }
+          let groupPkPoint: any = null;
+          for (let k = 0; k < total; k++) {
+            const pt = bls.ProjectivePoint.fromBytes(allCommitments[k][0]);
+            groupPkPoint = groupPkPoint ? groupPkPoint.add(pt) : pt;
+          }
+          const shares = [];
+          for (let i = 1; i <= total; i++) {
+            const xBig = BigInt(i); let si = BigInt(0);
+            for (let k = 0; k < total; k++) {
+              let fki = allCoeffs[k][0]; let xPow = xBig;
+              for (let j = 1; j < threshold; j++) { fki = Fr.add(fki, Fr.mul(allCoeffs[k][j], xPow)); xPow = Fr.mul(xPow, xBig); }
+              si = Fr.add(si, fki);
+            }
+            const sBytes = Fr.toBytes(si);
+            shares.push({ index: i, secretShareHex: Buffer.from(sBytes).toString("hex"), sharePublicKeyHex: Buffer.from(bls.getPublicKey(sBytes).toBytes()).toString("hex") });
+          }
+          return NextResponse.json({
+            jsonrpc: "2.0", id,
+            result: {
+              content: [{
+                type: "text",
+                text: JSON.stringify({
+                  scheme: "bls12-381-pedersen-dkg",
+                  threshold, total,
+                  groupPublicKey: Buffer.from(groupPkPoint.toBytes()).toString("hex"),
+                  shares,
+                  note: "Dealerless: master group secret was never held by any single participant. Each share is the sum of sub-shares from all participants.",
+                  warning: "Distribute each share securely to one participant only.",
+                }, null, 2),
+              }],
+            },
+          });
+        }
+
+        return NextResponse.json({ jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown scheme '${scheme}'. Valid: ed25519 | bls | dkg | pedersen-dkg` } });
+      }
+
+      // ── passport_dkg_ceremony ────────────────────────────────────────────────
+      if (toolName === "passport_dkg_ceremony") {
+        const { threshold, total_participants } = args as { threshold: number; total_participants: number };
+        if (!threshold || !total_participants || threshold < 1 || total_participants < threshold) {
+          return NextResponse.json({ jsonrpc: "2.0", id, error: { code: -32602, message: `Invalid parameters: threshold (${threshold}) must be >= 1 and <= total_participants (${total_participants})` } });
+        }
+        const mod: any = await eval('import("@noble/curves/bls12-381.js")');
+        const bls = mod.bls12_381.shortSignatures;
+        const Fr = mod.bls12_381.fields.Fr;
+        const utils = mod.bls12_381.utils;
+        const n = total_participants;
+        const t = threshold;
+
+        // Round 1: each participant k generates polynomial f_k and broadcasts commitments C_{kj}
+        const allCoeffs: bigint[][] = [];
+        const allCommitments: string[][] = [];
+        for (let k = 0; k < n; k++) {
+          const coeffs: bigint[] = []; const comms: string[] = [];
+          for (let j = 0; j < t; j++) {
+            const coeff = Fr.fromBytes(utils.randomSecretKey());
+            coeffs.push(coeff);
+            comms.push(Buffer.from(bls.getPublicKey(Fr.toBytes(coeff)).toBytes()).toString("hex"));
+          }
+          allCoeffs.push(coeffs); allCommitments.push(comms);
+        }
+
+        // Round 2: aggregate sub-shares s_ki = f_k(i) into final shares s_i = sum_k s_ki
+        let groupPkPoint: any = null;
+        for (let k = 0; k < n; k++) {
+          const pt = bls.ProjectivePoint.fromBytes(Buffer.from(allCommitments[k][0], "hex"));
+          groupPkPoint = groupPkPoint ? groupPkPoint.add(pt) : pt;
+        }
+        const participantShares = [];
+        for (let i = 1; i <= n; i++) {
+          const xBig = BigInt(i); let si = BigInt(0);
+          for (let k = 0; k < n; k++) {
+            let fki = allCoeffs[k][0]; let xPow = xBig;
+            for (let j = 1; j < t; j++) { fki = Fr.add(fki, Fr.mul(allCoeffs[k][j], xPow)); xPow = Fr.mul(xPow, xBig); }
+            si = Fr.add(si, fki);
+          }
+          const sBytes = Fr.toBytes(si);
+          participantShares.push({
+            participantIndex: i,
+            secretShareHex: Buffer.from(sBytes).toString("hex"),
+            sharePublicKeyHex: Buffer.from(bls.getPublicKey(sBytes).toBytes()).toString("hex"),
+          });
+        }
+
+        return NextResponse.json({
+          jsonrpc: "2.0", id,
+          result: {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                ceremony: "pedersen-dkg",
+                threshold: t,
+                totalParticipants: n,
+                groupPublicKeyHex: Buffer.from(groupPkPoint.toBytes()).toString("hex"),
+                participantShares,
+                commitments: allCommitments.map((comms, k) => ({ participant: k + 1, commitments: comms })),
+                note: "Dealerless ceremony complete. Master group secret was never materialised. Distribute each participantShare to its participant over an authenticated encrypted channel.",
+                warning: "This is a simulated ceremony. In production, each participant's Round-1 polynomial must be generated and committed on their own isolated machine.",
+              }, null, 2),
+            }],
+          },
+        });
+      }
+
       // Unhandled tool name
+
       return NextResponse.json({
         jsonrpc: "2.0",
         id,

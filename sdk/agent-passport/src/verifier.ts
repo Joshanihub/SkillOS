@@ -259,16 +259,17 @@ export async function verifyPassportLocally(
       const blsSig = options.blsAggregateSignature ?? payload.blsAggregateSignature;
       const scheme = payload.constraints.thresholdApproval.scheme;
 
-      if (groupEnvelope || scheme === 'bls12-381-dkg') {
+      if (groupEnvelope || scheme === 'bls12-381-dkg' || scheme === 'bls12-381-pedersen-dkg') {
         if (!groupEnvelope) {
           return {
             valid: false,
-            reason: 'BLS12-381 DKG group threshold signature required for threshold approval',
+            reason: 'BLS12-381 DKG group threshold signature required (dealerless Pedersen or Feldman VSS) for threshold approval',
             claims: payload,
           };
         }
 
-        const uniqueIndices = new Set(groupEnvelope.participatingIndices);
+        const indices = groupEnvelope.participatingIndices ?? groupEnvelope.participantIndices ?? [];
+        const uniqueIndices = new Set(indices);
         if (uniqueIndices.size < payload.constraints.thresholdApproval.threshold) {
           return {
             valid: false,
@@ -277,7 +278,16 @@ export async function verifyPassportLocally(
           };
         }
 
-        const normGroupPk = normalizeKeyToHex(groupEnvelope.groupPublicKey);
+        const rawGroupPk = groupEnvelope.groupPublicKey ?? groupEnvelope.groupPublicKeyHex;
+        if (!rawGroupPk) {
+          return {
+            valid: false,
+            reason: 'BLS DKG threshold envelope missing group public key',
+            claims: payload,
+          };
+        }
+
+        const normGroupPk = normalizeKeyToHex(rawGroupPk);
         const allowedGroupKeys = payload.constraints.thresholdApproval.approverPublicKeys.map((pk) =>
           normalizeKeyToHex(pk)
         );
@@ -290,7 +300,16 @@ export async function verifyPassportLocally(
           };
         }
 
-        const isGroupValid = verifyGroupSignature(groupEnvelope.groupSignature, token, normGroupPk);
+        const rawGroupSig = groupEnvelope.groupSignature ?? groupEnvelope.groupSignatureHex;
+        if (!rawGroupSig) {
+          return {
+            valid: false,
+            reason: 'BLS DKG threshold envelope missing group signature',
+            claims: payload,
+          };
+        }
+
+        const isGroupValid = verifyGroupSignature(rawGroupSig, token, normGroupPk);
         if (!isGroupValid) {
           return {
             valid: false,

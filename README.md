@@ -2,6 +2,8 @@
 
 ### A structured skill registry, runtime, and web platform.
 
+[![SkillOS MCP server](https://mcprush.com/badge/skillos-mcp/card.svg)](https://mcprush.com/to/skillos-mcp?ref=badge)
+
 ---
 
 SkillOS Labs Inc is a project to structure, validate, and execute AI skills across compatible tools.

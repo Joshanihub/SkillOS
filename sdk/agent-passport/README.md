@@ -1,393 +1,269 @@
-# SkillOS Agent Passport SDK
+# @skillos/agent-passport
 
-TypeScript SDK for capability-based agent authorization with verifiable evidence receipts.
+[![npm version](https://img.shields.io/npm/v/@skillos/agent-passport?color=blue&label=npm)](https://www.npmjs.com/package/@skillos/agent-passport)
+[![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+[![SkillOS MCP server](https://mcprush.com/badge/skillos-mcp/card.svg)](https://mcprush.com/to/skillos-mcp?ref=badge)
 
-## Features
+> Capability-based agent authorization with verifiable evidence receipts, BLS12-381 threshold cosigning, and dealerless Pedersen DKG — all fully offline-verifiable.
 
-- **Ed25519 signatures**: Fast, quantum-resistant cryptography
-- **Offline-first**: Verify passports locally without API calls
-- **Evidence receipts**: Tamper-evident audit trail
-- **Policy-driven**: Explicit ALLOW/DENY/REQUIRE_APPROVAL/INCONCLUSIVE decisions
-- **Delegation chains**: Scope reduction enforced cryptographically
-- **Provider adapters**: GitHub, AWS, OpenAI, Anthropic (more coming)
+---
 
-## Installation
+## Why
+
+AI agents need more than API keys. They need:
+
+- **Scoped capabilities** — *what* an agent can do, not just *who* it is
+- **Threshold approval** — high-risk actions require multi-agent consensus
+- **Verifiable evidence** — every decision leaves a cryptographically-signed receipt
+- **Zero-trust key generation** — no single coordinator ever holds the master secret
+
+`@skillos/agent-passport` delivers all four in ~50 kB, with no server round-trips required for verification.
+
+---
+
+## Install
 
 ```bash
 npm install @skillos/agent-passport
 ```
 
+---
+
 ## Quick Start
 
-### 1. Issue a Passport
+### 1 — Issue a Passport
 
 ```typescript
 import { AgentPassportClient } from '@skillos/agent-passport';
 
-const client = new AgentPassportClient({
-  apiUrl: 'https://api.skillos.com',
-  apiKey: process.env.SKILLOS_API_KEY,
+const client = new AgentPassportClient();
+
+const { token } = await client.issuePassport({
+  agent: { name: 'Code Reviewer', clientId: 'agent-cr-01', version: '1.0.0', platform: 'cursor' },
+  purpose: 'Review and merge PRs for project alpha',
+  capabilities: ['repository.read', 'repository.write'],
+  resources: ['repository:acme/alpha'],
+  ttlSeconds: 3600,
+});
+```
+
+### 2 — Verify Offline
+
+```typescript
+import { verifyPassportLocally } from '@skillos/agent-passport';
+
+const result = await verifyPassportLocally(token, {
+  publicKey: client.ensureSigningKey().publicKey,
 });
 
-const passport = await client.issuePassport({
-  agent: {
-    name: 'Documentation Bot',
-    clientId: 'bot-docs-001',
-    version: '1.0.0',
-    platform: 'claude-desktop',
-  },
-  purpose: 'Update documentation after PR merge',
-  capabilities: ['repository.write', 'pull_request.merge'],
-  resources: ['repository:acme-corp/docs'],
+console.log(result.valid, result.claims?.capabilities);
+```
+
+### 3 — Evaluate a Decision
+
+```typescript
+const client2 = new AgentPassportClient({ token });
+const decision = await client2.evaluateDecision({
+  capability: 'repository.write',
+  resource: 'repository:acme/alpha',
+  intent: 'Merge PR #42 after review',
+});
+// { decision: 'ALLOW' | 'DENY' | 'REQUIRE_APPROVAL' | 'INCONCLUSIVE' }
+```
+
+---
+
+## BLS12-381 Aggregate Threshold Cosigning
+
+Multiple agents each sign the token; a single 48-byte aggregate signature is verified in one pairing check.
+
+```typescript
+import { BlsThresholdQuorumBuilder, generateBlsKeyPair } from '@skillos/agent-passport';
+
+const agent1 = await generateBlsKeyPair();
+const agent2 = await generateBlsKeyPair();
+const agent3 = await generateBlsKeyPair();
+
+// Issue passport requiring 2-of-3 BLS aggregate approval
+const { token } = await client.issuePassport({
+  ...params,
   constraints: {
-    durationSeconds: 3600, // 1 hour
-    maxActions: 10,
-    humanApprovalRequired: ['repository.delete'],
-  },
-});
-
-console.log('Passport issued:', passport.jti);
-console.log('Expires:', passport.expiresAt);
-```
-
-### 2. Use a Provider Adapter
-
-```typescript
-import { GitHubProviderAdapter } from '@skillos/agent-passport/providers';
-
-const adapter = new GitHubProviderAdapter(passport.token, {
-  requestIp: '203.0.113.1',
-  userAgent: 'SkillOS-Agent/1.0',
-  environment: 'production',
-});
-
-const result = await adapter.execute({
-  capability: 'pull_request.merge',
-  resource: 'repository:acme-corp/docs',
-  intent: 'Merge documentation PR #142',
-  method: 'PUT',
-  endpoint: '/repos/acme-corp/docs/pulls/142/merge',
-  payload: { merge_method: 'squash' },
-  githubToken: process.env.GITHUB_TOKEN!,
-});
-
-if (result.success) {
-  console.log('PR merged!');
-  console.log('Evidence receipt:', result.evidence.receiptId);
-  console.log('Rate limit remaining:', result.rateLimit?.remaining);
-} else {
-  console.error('Operation failed:', result.error?.message);
-  console.log('Evidence collected:', result.evidence.receiptId);
-}
-```
-
-### 3. Verify Evidence Offline
-
-```typescript
-import { verifyEvidence } from '@skillos/agent-passport';
-
-const isValid = await verifyEvidence(result.evidence, {
-  publicKey: await client.getPublicKey(passport.keyId),
-  checkRevocation: false, // Offline mode
-});
-
-console.log('Evidence verified:', isValid);
-```
-
-## Core Concepts
-
-### Capabilities
-
-Capabilities define what an agent can do. Format: `domain.action`
-
-Examples:
-- `repository.read` - Read repository contents
-- `repository.write` - Create commits, branches
-- `pull_request.merge` - Merge pull requests
-- `deployment.trigger` - Trigger deployments
-- `financial.read` - View financial data
-- `financial.transfer` - Transfer funds (always requires approval)
-
-### Resources
-
-Resources define where capabilities apply. Format: `type:identifier`
-
-Examples:
-- `repository:owner/repo` - Specific GitHub repository
-- `project:campaign-42` - Project or campaign
-- `org:acme-corp:production` - Organization environment
-- `connector:*` - All connectors (wildcard)
-
-### Constraints
-
-Constraints limit passport usage:
-
-```typescript
-{
-  durationSeconds: 3600,           // Expires in 1 hour
-  maxSpend: {                      // Maximum cost
-    currency: 'USD',
-    amount: '100.00',
-  },
-  maxActions: 50,                  // Maximum operations
-  humanApprovalRequired: [         // Always require approval
-    'repository.delete',
-    'financial.transfer',
-  ],
-  rateLimit: {                     // Rate limiting
-    actions: 10,
-    windowSeconds: 60,
-  },
-  allowedIpRanges: [               // IP restrictions
-    '203.0.113.0/24',
-  ],
-  allowedTimeWindows: [            // Time-of-day restrictions
-    {
-      startTime: '09:00',
-      endTime: '17:00',
-      timezone: 'America/New_York',
-    },
-  ],
-}
-```
-
-### Authorization Decisions
-
-Policy engine returns explicit decisions:
-
-- **ALLOW**: Grant execution permit (includes short-lived grant token)
-- **DENY**: Explicitly prohibited by policy
-- **REQUIRE_APPROVAL**: Human confirmation needed
-- **INCONCLUSIVE**: Insufficient policy data
-
-Never use boolean authorization - explicit states enable clear audit trails.
-
-## Advanced Usage
-
-### Delegation
-
-```typescript
-// Issue parent passport
-const parentPassport = await client.issuePassport({ /* ... */ });
-
-// Delegate subset of capabilities
-const delegatedPassport = await client.issuePassport({
-  agent: { /* ... */ },
-  purpose: 'Limited delegation for subtask',
-  capabilities: ['repository.read'], // Subset of parent
-  resources: ['repository:acme-corp/docs'], // Same or narrower
-  constraints: {
-    durationSeconds: 1800, // Shorter than parent
-  },
-  parentPassport: parentPassport.token, // Link to parent
-});
-```
-
-Delegation enforces **monotonic scope reduction**:
-- Cannot add new capabilities
-- Cannot widen resource scope
-- Cannot extend expiration
-- Revocation cascades down chain
-
-### Policy Bundles
-
-```typescript
-// Create reusable policy
-const policy = await client.createPolicyBundle({
-  name: 'Safe Repository Operations',
-  description: 'Read-heavy operations with write approval',
-  capabilities: {
-    'repository.read': 'ALLOW',
-    'repository.write': 'REQUIRE_APPROVAL',
-    'repository.delete': 'DENY',
-  },
-  constraints: {
-    maxActions: 100,
-    rateLimit: {
-      actions: 10,
-      windowSeconds: 60,
+    thresholdApproval: {
+      threshold: 2,
+      scheme: 'bls12-381',
+      approverPublicKeys: [agent1.publicKeyHex, agent2.publicKeyHex, agent3.publicKeyHex],
     },
   },
-  isPublic: false,
 });
 
-// Issue passport with policy
-const passport = await client.issuePassport({
-  /* ... */
-  policyBundleId: policy.id,
-});
-```
+// Agents cosign
+const builder = new BlsThresholdQuorumBuilder(token, 2, [agent1.publicKeyHex, agent2.publicKeyHex, agent3.publicKeyHex]);
+await builder.cosign(agent1.secretKeyHex);
+await builder.cosign(agent2.secretKeyHex);
 
-### Evidence Export
+const { aggregateSignatureHex } = builder.buildAggregate();
 
-```typescript
-// Export evidence for compliance
-const evidence = await client.exportEvidence({
-  startDate: '2026-01-01',
-  endDate: '2026-12-31',
-  format: 'csv', // or 'json'
-  includePassportDetails: true,
-});
-
-// Evidence includes:
-// - Receipt ID
-// - Decision ID
-// - Capability exercised
-// - Resource accessed
-// - Execution timestamps
-// - Outcome
-// - Cost (if applicable)
-// - Cryptographic signature
-```
-
-### Custom Provider Adapters
-
-```typescript
-import { ProviderAdapter } from '@skillos/agent-passport';
-
-class CustomProviderAdapter extends ProviderAdapter {
-  async execute(operation: CustomOperation) {
-    // 1. Request authorization
-    const auth = await this.authorize({
-      capability: operation.capability,
-      resource: operation.resource,
-      intent: operation.intent,
-    });
-
-    if (auth.decision !== 'ALLOW') {
-      return this.handleDenial(auth);
-    }
-
-    // 2. Execute operation
-    const result = await this.performOperation(operation);
-
-    // 3. Collect evidence
-    const evidence = await this.collectEvidence({
-      decision: auth,
-      operation,
-      result,
-    });
-
-    return { success: true, data: result, evidence };
-  }
-}
-```
-
-## API Reference
-
-### AgentPassportClient
-
-```typescript
-class AgentPassportClient {
-  constructor(options: {
-    apiUrl: string;
-    apiKey: string;
-    timeout?: number;
-  });
-
-  issuePassport(request: IssuePassportRequest): Promise<IssuedPassport>;
-  verifyPassport(token: string): Promise<VerificationResult>;
-  revokePassport(jti: string, reason: string): Promise<void>;
-  listPassports(filters?: PassportFilters): Promise<Passport[]>;
-  
-  createPolicyBundle(bundle: PolicyBundleRequest): Promise<PolicyBundle>;
-  getPolicyBundle(id: string): Promise<PolicyBundle>;
-  
-  getPublicKey(keyId: string): Promise<Uint8Array>;
-  exportEvidence(query: EvidenceQuery): Promise<EvidenceExport>;
-}
-```
-
-### GitHubProviderAdapter
-
-```typescript
-class GitHubProviderAdapter {
-  constructor(passport: string, context?: Record<string, unknown>);
-
-  execute<T>(operation: GitHubOperation): Promise<GitHubOperationResult<T>>;
-  executeBatch<T>(operations: GitHubOperation[]): Promise<GitHubOperationResult<T>[]>;
-
-  static capabilityToScopes(capability: GitHubCapability): string[];
-}
-```
-
-## Security
-
-### Key Rotation
-
-```typescript
-// Generate new signing key
-const newKey = await client.rotateKey({
-  purpose: 'passport_signing',
-  expiresInDays: 90,
-});
-
-// Old passports remain valid until expiry
-// New passports use new key
-```
-
-### Revocation
-
-```typescript
-// Revoke single passport
-await client.revokePassport(passport.jti, 'Suspected compromise');
-
-// Revoke with cascade (all child delegations)
-await client.revokePassport(passport.jti, 'Policy violation', {
-  revokeChain: true,
+// Verify offline — O(1) pairing check
+const result = await verifyPassportLocally(token, {
+  publicKey: issuerPubKey,
+  blsAggregateSignature: { aggregateSignatureHex, signerPublicKeyHexes: [...] },
 });
 ```
 
-### Offline Verification
+---
+
+## Feldman VSS — Dealer-Based Threshold DKG
+
+A trusted dealer generates a polynomial and distributes shares to participants.
 
 ```typescript
-import { verifyPassportOffline } from '@skillos/agent-passport';
+import { generateThresholdKeyPackage, BlsDkgQuorumBuilder } from '@skillos/agent-passport';
 
-// No API call - pure cryptographic verification
-const result = await verifyPassportOffline(token, {
-  publicKey: publicKeyBytes,
-  audience: 'my-service',
-  checkExpiry: true,
-  checkRevocation: false, // Can't check revocation offline
+// 2-of-4 threshold
+const pkg = generateThresholdKeyPackage(2, 4, 'governance-gate-v1');
+
+const { token } = await client.issuePassport({
+  ...params,
+  constraints: {
+    thresholdApproval: {
+      threshold: 2,
+      scheme: 'bls12-381-dkg',
+      approverPublicKeys: [pkg.groupPublicKeyHex],
+    },
+  },
 });
 
-if (result.valid) {
-  // Passport signature, expiry, audience all verified
-  // Still need online check for revocation
-  console.log('Claims:', result.claims);
-}
+const builder = client.createDkgQuorumBuilder(token, 2, pkg.groupPublicKeyHex);
+builder.cosign(pkg.shares[0]); // participant 1
+builder.cosign(pkg.shares[2]); // participant 3
+
+const envelope = builder.buildEnvelope();
+// envelope.groupSignature — constant 48 bytes
 ```
 
-## Examples
+---
 
-See `/examples` directory:
-- `basic-workflow.ts` - Simple passport issuance and usage
-- `github-automation.ts` - GitHub PR automation
-- `delegation-chain.ts` - Multi-level delegation
-- `approval-flow.ts` - Human-in-the-loop approval
-- `cost-tracking.ts` - Track API costs across agents
-- `evidence-export.ts` - Compliance evidence export
+## Pedersen DKG — Dealerless Threshold (Zero-Trust Swarms)
 
-## TypeScript Support
+No coordinator. No trusted dealer. The master group secret scalar **never exists** on any single machine.
 
-Full TypeScript support with comprehensive type definitions:
+Each participant $k$ independently generates a random polynomial $f_k(x)$ and broadcasts commitments $C_{kj} = a_{kj} \cdot G_2$. Each agent's final share is the sum of sub-shares from all other participants: $s_i = \sum_{k=1}^{n} f_k(i) \bmod r$.
 
 ```typescript
-import type {
-  SignedPassport,
-  PassportClaims,
-  AuthorizationDecision,
-  EvidenceReceipt,
-  ExecutionOutcome,
-} from '@skillos/agent-passport';
+import { AgentPassportClient, PedersenDkgQuorumBuilder } from '@skillos/agent-passport';
+
+// Simulate a full 3-of-5 dealerless ceremony
+const ceremony = AgentPassportClient.runPedersenDkgCeremony(3, 5);
+// ceremony.groupPublicKeyHex — 96-byte G2 point: sum of all C_{k0}
+// ceremony.participantShares  — distribute securely to each participant
+
+const { token } = await client.issuePassport({
+  ...params,
+  constraints: {
+    thresholdApproval: {
+      threshold: 3,
+      scheme: 'bls12-381-pedersen-dkg',
+      approverPublicKeys: [ceremony.groupPublicKeyHex],
+    },
+  },
+});
+
+// Participants cosign using their Lagrange-reconstructed share
+const builder = client.createPedersenDkgQuorumBuilder(token, 3, ceremony.groupPublicKeyHex);
+builder.addPartialSignature(ceremony.participantShares[0]);
+builder.addPartialSignature(ceremony.participantShares[1]);
+builder.addPartialSignature(ceremony.participantShares[2]);
+
+const envelope = builder.buildEnvelope();
+
+// Constant O(1) pairing check — no master secret ever materialised
+const result = await verifyPassportLocally(token, {
+  publicKey: issuerPubKey,
+  groupThresholdEnvelope: envelope,
+});
 ```
+
+### Security Guarantee
+
+| Property | Feldman VSS (dealer) | Pedersen DKG (dealerless) |
+|----------|---------------------|--------------------------|
+| Master secret materialises | ✅ At dealer | ❌ Never |
+| Trust assumption | Dealer honest | None (cryptographic) |
+| Collusion resistance | $t-1$ out of $n$ | $t-1$ out of $n$ |
+| Group signature size | 48 bytes (constant) | 48 bytes (constant) |
+| Verification cost | $O(1)$ pairing | $O(1)$ pairing |
+
+---
+
+## Revocation
+
+```typescript
+import { RevocationAccumulator } from '@skillos/agent-passport';
+
+const acc = new RevocationAccumulator();
+const { root, witness } = acc.add('agent-passport-id-001');
+
+// Verify in O(log N) without downloading the full list
+const check = await verifyPassportLocally(token, {
+  publicKey: issuerPubKey,
+  trustedAccumulatorRoot: root,
+  revocationWitness: witness,
+});
+```
+
+---
+
+## Provider Adapters
+
+Wrap any AI provider to auto-enforce passport constraints on every call:
+
+```typescript
+import { AnthropicPassportAdapter } from '@skillos/agent-passport/providers/anthropic';
+import Anthropic from '@anthropic-ai/sdk';
+
+const sdk = new Anthropic();
+const adapter = new AnthropicPassportAdapter(sdk, {
+  passportToken: token,
+  issuerPublicKey: issuerPubKey,
+  allowedModels: ['claude-opus-4-5'],
+});
+
+// Throws if passport expired, capability denied, or threshold not met
+const response = await adapter.createMessage({ model: 'claude-opus-4-5', ... });
+```
+
+Adapters available: `github`, `anthropic`, `openai`.
+
+---
+
+## MCP Integration
+
+The SkillOS MCP server exposes `passport_keygen` and `passport_dkg_ceremony` tools that run key generation server-side via BLS12-381, with no private key storage:
+
+```
+npx skillos-cli passport keygen --type pedersen-dkg --threshold 2 --total 4 --json
+```
+
+---
+
+## API
+
+| Export | Description |
+|--------|-------------|
+| `AgentPassportClient` | Issue passports, evaluate decisions, build quorums |
+| `verifyPassportLocally` | Offline JWT + threshold + revocation verification |
+| `evaluateDecisionLocally` | Offline quad-state ALLOW/DENY/REQUIRE_APPROVAL/INCONCLUSIVE |
+| `generateBlsKeyPair` | Generate BLS12-381 keypair |
+| `BlsThresholdQuorumBuilder` | Accumulate aggregate BLS signatures |
+| `generateThresholdKeyPackage` | Generate Feldman VSS t-of-n key package (dealer) |
+| `BlsDkgQuorumBuilder` | Accumulate DKG group shares into constant 48-byte signature |
+| `AgentPassportClient.runPedersenDkgCeremony` | Simulate dealerless Pedersen DKG ceremony |
+| `PedersenDkgQuorumBuilder` | Accumulate Pedersen DKG partial signatures |
+| `RevocationAccumulator` | Sparse Merkle accumulator for O(log N) revocation |
+| `checkMonotonicAttenuation` | Enforce delegation scope narrowing |
+
+---
 
 ## License
 
-BSL 1.1 → Apache 2.0 (Feb 2027)
-
-## Support
-
-- Documentation: https://docs.skillos.com/agent-passport
-- GitHub: https://github.com/SkillOsInc/SkillOS
-- Discord: https://discord.gg/skillos
+Apache-2.0 © SkillOS Labs Inc

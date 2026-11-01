@@ -53,6 +53,8 @@ export const MCP_TOOL_NAMES = [
   "system_health",
   "policy_authorize",
   "conformance_status",
+  "passport_keygen",
+  "passport_dkg_ceremony",
 ] as const;
 
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
@@ -108,6 +110,8 @@ export const MCP_TOOL_DESCRIPTIONS: Record<McpToolName, string> = {
   system_health: "Report live platform health checks.",
   policy_authorize: "Evaluate an authorization policy for a capability.",
   conformance_status: "Report conformance evidence status for MCP tools and adapters.",
+  passport_keygen: "Generate Ed25519, BLS12-381, Feldman VSS DKG, or dealerless Pedersen DKG cryptographic key material for Agent Passport issuance and threshold signing.",
+  passport_dkg_ceremony: "Run a complete simulated dealerless Pedersen Distributed Key Generation (DKG) ceremony — master group secret is never held by any single participant.",
 };
 
 export const MCP_ADAPTERS = ["github", "oauth-oidc-bridge"] as const;

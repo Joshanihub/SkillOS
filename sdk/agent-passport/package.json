@@ -1,13 +1,23 @@
 {
-  "name": "@skillos/agent-passport",
-  "version": "1.0.0",
-  "description": "TypeScript SDK for capability-based agent authorization with verifiable evidence receipts",
+  "name": "skillos-agent-passport",
+  "version": "1.0.1",
+  "description": "TypeScript SDK for capability-based agent authorization with verifiable evidence receipts, Feldman VSS DKG, and Pedersen Dealerless DKG",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Joshanihub/SkillOS.git",
+    "directory": "sdk/agent-passport"
+  },
+  "homepage": "https://github.com/Joshanihub/SkillOS/tree/main/sdk/agent-passport#readme",
+  "bugs": {
+    "url": "https://github.com/Joshanihub/SkillOS/issues"
+  },
   "scripts": {
     "build": "node ../../platform/node_modules/typescript/bin/tsc -p tsconfig.build.json",
     "test": "npx tsx --test src/**/*.test.ts",
@@ -19,6 +29,11 @@
     "passport",
     "governance",
     "ed25519",
+    "bls12-381",
+    "dkg",
+    "pedersen-dkg",
+    "frost",
+    "threshold-signatures",
     "evidence",
     "audit",
     "mcp",
