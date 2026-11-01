@@ -37,7 +37,7 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
   const [showGuideAssistant, setShowGuideAssistant] = useState(false);
 
   // ── PRIMARY: context-based signal ────────────────────────────────────────
-  const { pending, clearSignal, heroDockMounted } = useAssistantSignal();
+  const { pending, clearSignal, heroDockMounted, scrolledPastHero } = useAssistantSignal();
 
   useEffect(() => {
     if (pending === "assistant") {
@@ -103,12 +103,15 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
     setSelectedAssistant(null);
   };
 
+  // Floating bottom-right triggers are visible on:
+  // 1. Any other page by default (!heroDockMounted)
+  // 2. On the home page, ONLY after the user scrolls down past the hero section (scrolledPastHero)
+  const shouldShowFloatingButtons = !heroDockMounted || scrolledPastHero;
+
   return (
     <div className={styles.assistantContainer}>
-      {/* Assistant Selection Buttons — hidden when HeroAssistantDock is mounted
-          on the same page, to prevent visual duplication. The hero dock buttons
-          call openAssistant() via context, which still opens these panels. */}
-      {!heroDockMounted && (
+      {/* Assistant Selection Buttons — bottom-right triggers */}
+      {shouldShowFloatingButtons && (
         <div className={styles.assistantButtons}>
           {/* SkillOS Assistant (Panel-based with Buddy functionality) */}
           <button

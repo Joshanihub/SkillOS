@@ -3,24 +3,19 @@
 /**
  * AssistantSignalContext.tsx
  *
- * A deterministic, store-based signal bus for opening the platform's assistant
- * panels. This replaces the earlier DOM-click + CustomEvent dual-fallback pattern
- * that was identified as a "decision to revisit" in the hero redesign commit.
+ * A deterministic signal bus for opening the platform's assistant panels.
  *
  * Architecture:
  *   AssistantSignalProvider (in Providers.tsx)
  *     ├── HeroAssistantDock  → calls openAssistant("assistant" | "guide")
- *     │                        + registers itself so DualAssistantInterface
- *     │                          hides its duplicate trigger buttons
+ *     │                        + registers itself via registerHeroDock()
  *     └── DualAssistantInterface → reads pending signal, resets after handling;
- *                                   hides own trigger buttons when heroDockMounted
- *
- * The CustomEvent ("skillos:open-assistant") is retained as an *external* escape
- * hatch for third-party embeds, browser extensions, or future pages that sit
- * outside the React tree, but DualAssistantInterface no longer depends on it.
+ *                                   suppresses floating buttons ONLY when
+ *                                   heroDockMounted is true AND user has not
+ *                                   scrolled past the hero section.
  */
 
-import { createContext, useContext, useState, useCallback } from "react";
+import { createContext, useContext, useState, useCallback, useEffect } from "react";
 
 export type AssistantTarget = "assistant" | "guide";
 
@@ -32,10 +27,14 @@ interface AssistantSignalState {
   /** Called by DualAssistantInterface after applying the signal. */
   clearSignal: () => void;
   /**
-   * True when HeroAssistantDock is mounted on the page.
-   * DualAssistantInterface hides its own trigger buttons to avoid duplication.
+   * True when HeroAssistantDock is currently mounted on the page.
    */
   heroDockMounted: boolean;
+  /**
+   * True when user has scrolled down past the hero section (scrollY > hero height).
+   * When scrolledPastHero is true, the bottom-right floating triggers appear even on the home page!
+   */
+  scrolledPastHero: boolean;
   /**
    * Called by HeroAssistantDock on mount. Returns a cleanup function that
    * sets heroDockMounted back to false on unmount.
@@ -52,6 +51,7 @@ export function AssistantSignalProvider({
 }) {
   const [pending, setPending] = useState<AssistantTarget | null>(null);
   const [heroDockMounted, setHeroDockMounted] = useState(false);
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
 
   const openAssistant = useCallback((target: AssistantTarget) => {
     setPending(target);
@@ -63,12 +63,45 @@ export function AssistantSignalProvider({
 
   const registerHeroDock = useCallback(() => {
     setHeroDockMounted(true);
-    return () => setHeroDockMounted(false);
+    return () => {
+      setHeroDockMounted(false);
+      setScrolledPastHero(false);
+    };
   }, []);
+
+  // Monitor scroll position to reveal bottom-right triggers when scrolling downwards past the hero
+  useEffect(() => {
+    if (!heroDockMounted) {
+      setScrolledPastHero(false);
+      return;
+    }
+
+    const checkScroll = () => {
+      const heroEl = document.getElementById("main-hero");
+      if (heroEl) {
+        const heroBottom = heroEl.getBoundingClientRect().bottom;
+        // When hero bottom is near or above the viewport top (scrolled past), show floating triggers
+        setScrolledPastHero(heroBottom < 160);
+      } else {
+        setScrolledPastHero(window.scrollY > 450);
+      }
+    };
+
+    checkScroll();
+    window.addEventListener("scroll", checkScroll, { passive: true });
+    return () => window.removeEventListener("scroll", checkScroll);
+  }, [heroDockMounted]);
 
   return (
     <AssistantSignalContext.Provider
-      value={{ pending, openAssistant, clearSignal, heroDockMounted, registerHeroDock }}
+      value={{
+        pending,
+        openAssistant,
+        clearSignal,
+        heroDockMounted,
+        scrolledPastHero,
+        registerHeroDock,
+      }}
     >
       {children}
     </AssistantSignalContext.Provider>
@@ -76,7 +109,7 @@ export function AssistantSignalProvider({
 }
 
 /**
- * Hook for components that *write* to the signal bus (e.g. HeroAssistantDock).
+ * Hook for components that *write* to the signal bus.
  */
 export function useOpenAssistant(): (target: AssistantTarget) => void {
   const ctx = useContext(AssistantSignalContext);
@@ -89,12 +122,13 @@ export function useOpenAssistant(): (target: AssistantTarget) => void {
 }
 
 /**
- * Hook for components that *read* the signal bus (DualAssistantInterface).
+ * Hook for DualAssistantInterface to read signal and visibility conditions.
  */
 export function useAssistantSignal(): {
   pending: AssistantTarget | null;
   clearSignal: () => void;
   heroDockMounted: boolean;
+  scrolledPastHero: boolean;
 } {
   const ctx = useContext(AssistantSignalContext);
   if (!ctx) {
@@ -102,7 +136,12 @@ export function useAssistantSignal(): {
       "useAssistantSignal must be used inside <AssistantSignalProvider>."
     );
   }
-  return { pending: ctx.pending, clearSignal: ctx.clearSignal, heroDockMounted: ctx.heroDockMounted };
+  return {
+    pending: ctx.pending,
+    clearSignal: ctx.clearSignal,
+    heroDockMounted: ctx.heroDockMounted,
+    scrolledPastHero: ctx.scrolledPastHero,
+  };
 }
 
 /**

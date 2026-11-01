@@ -123,132 +123,162 @@ export default async function HomePage() {
       >
         {/* Decorative Architectural Drafting Accents — absolutely positioned, aria-hidden */}
 
-        {/* Left Astrolabe Celestial Rings */}
+        {/* ── THEMATIC BLUEPRINT SVG DIAGRAMS ── */}
+
+        {/* Left: Skill Graph & Merkle Provenance Consensus Architecture */}
         <div
           aria-hidden="true"
           style={{
             position: "absolute",
-            top: "20%",
-            left: "clamp(12px, 5vw, 70px)",
-            width: "clamp(160px, 18vw, 240px)",
-            height: "clamp(160px, 18vw, 240px)",
+            top: "16%",
+            left: "clamp(8px, 4vw, 55px)",
+            width: "clamp(180px, 20vw, 260px)",
+            height: "clamp(180px, 20vw, 260px)",
             pointerEvents: "none",
             zIndex: 1,
-            opacity: 0.85,
+            opacity: 0.9,
           }}
         >
-          <svg viewBox="0 0 220 220" width="100%" height="100%" fill="none">
-            <circle cx="110" cy="110" r="95" stroke="var(--accent)" strokeWidth="0.75" strokeDasharray="3 3" opacity="0.6"/>
-            <circle cx="110" cy="110" r="82" stroke="var(--text-tertiary)" strokeWidth="0.8" opacity="0.5"/>
-            <circle cx="110" cy="110" r="68" stroke="var(--accent)" strokeWidth="1" opacity="0.75"/>
-            <ellipse cx="110" cy="110" rx="95" ry="38" stroke="var(--text-tertiary)" strokeWidth="0.85" opacity="0.6" transform="rotate(-18 110 110)"/>
-            <ellipse cx="110" cy="110" rx="95" ry="38" stroke="var(--accent)" strokeWidth="0.85" opacity="0.7" transform="rotate(72 110 110)"/>
-            <polygon points="110,75 140,128 80,128" stroke="var(--accent)" strokeWidth="1.2" fill="var(--accent-muted)"/>
-            <polygon points="110,145 140,92 80,92" stroke="var(--accent)" strokeWidth="1.2" fill="var(--accent-muted)"/>
-            <circle cx="110" cy="110" r="8" stroke="var(--accent)" strokeWidth="1.5" fill="var(--bg-base)"/>
-            <circle cx="110" cy="110" r="2.5" fill="var(--accent)"/>
-            <line x1="10" y1="110" x2="210" y2="110" stroke="var(--text-tertiary)" strokeWidth="0.6" strokeDasharray="2 2" opacity="0.5"/>
-            <line x1="110" y1="10" x2="110" y2="210" stroke="var(--text-tertiary)" strokeWidth="0.6" strokeDasharray="2 2" opacity="0.5"/>
-            <polyline points="150,110 175,100 205,100" stroke="var(--text-tertiary)" strokeWidth="0.75"/>
-            <circle cx="150" cy="110" r="2" fill="var(--accent)"/>
-            <text x="175" y="93" fontSize="8" fontFamily="monospace" letterSpacing="0.8" fill="var(--text-tertiary)">ANCHOR_TERRA // N · REL 0.88</text>
+          <svg viewBox="0 0 240 240" width="100%" height="100%" fill="none">
+            {/* Outer coordinate boundary ring */}
+            <circle cx="120" cy="120" r="105" stroke="var(--border-default)" strokeWidth="0.8" strokeDasharray="3 3"/>
+            <circle cx="120" cy="120" r="88" stroke="var(--text-tertiary)" strokeWidth="0.7" opacity="0.6"/>
+
+            {/* Merkle / Skill DAG Directed Edges */}
+            <line x1="120" y1="45" x2="65" y2="105" stroke="var(--border-strong)" strokeWidth="1"/>
+            <line x1="120" y1="45" x2="175" y2="105" stroke="var(--border-strong)" strokeWidth="1"/>
+            <line x1="65" y1="105" x2="45" y2="175" stroke="var(--accent)" strokeWidth="1" strokeDasharray="2 2"/>
+            <line x1="65" y1="105" x2="95" y2="175" stroke="var(--accent)" strokeWidth="1"/>
+            <line x1="175" y1="105" x2="145" y2="175" stroke="var(--accent)" strokeWidth="1"/>
+            <line x1="175" y1="105" x2="195" y2="175" stroke="var(--accent)" strokeWidth="1" strokeDasharray="2 2"/>
+
+            {/* Root Anchor: Merkle Root Hash Node */}
+            <circle cx="120" cy="45" r="14" stroke="var(--accent)" strokeWidth="1.5" fill="var(--bg-surface)"/>
+            <circle cx="120" cy="45" r="5" fill="var(--accent)"/>
+            <text x="120" y="24" textAnchor="middle" fontSize="8" fontFamily="monospace" fill="var(--accent)" letterSpacing="0.08em">ROOT // SHA-256</text>
+
+            {/* Intermediate Skill Cluster Nodes */}
+            <rect x="52" y="93" width="26" height="24" rx="4" stroke="var(--border-strong)" strokeWidth="1.2" fill="var(--bg-surface)"/>
+            <text x="65" y="108" textAnchor="middle" fontSize="7" fontFamily="monospace" fill="var(--text-secondary)">T1</text>
+
+            <rect x="162" y="93" width="26" height="24" rx="4" stroke="var(--border-strong)" strokeWidth="1.2" fill="var(--bg-surface)"/>
+            <text x="175" y="108" textAnchor="middle" fontSize="7" fontFamily="monospace" fill="var(--text-secondary)">T2</text>
+
+            {/* Leaf Evidence Tokens */}
+            <circle cx="45" cy="175" r="7" stroke="var(--accent)" strokeWidth="1" fill="var(--bg-base)"/>
+            <circle cx="45" cy="175" r="2.5" fill="var(--accent)"/>
+
+            <circle cx="95" cy="175" r="7" stroke="var(--text-tertiary)" strokeWidth="1" fill="var(--bg-base)"/>
+            <circle cx="95" cy="175" r="2.5" fill="var(--text-tertiary)"/>
+
+            <circle cx="145" cy="175" r="7" stroke="var(--text-tertiary)" strokeWidth="1" fill="var(--bg-base)"/>
+            <circle cx="145" cy="175" r="2.5" fill="var(--text-tertiary)"/>
+
+            <circle cx="195" cy="175" r="7" stroke="var(--accent)" strokeWidth="1" fill="var(--bg-base)"/>
+            <circle cx="195" cy="175" r="2.5" fill="var(--accent)"/>
+
+            {/* Coordinate Label */}
+            <text x="120" y="210" textAnchor="middle" fontSize="7.5" fontFamily="monospace" fill="var(--text-tertiary)" letterSpacing="0.1em">
+              DAG_TOPOLOGY // MERKLE_POLICY
+            </text>
           </svg>
         </div>
 
-        {/* Right Isometric 3D Wireframe Cube Accent */}
+        {/* Right: MCP Runtime Isolation & Gateway Protocol Engine */}
         <div
           aria-hidden="true"
           style={{
             position: "absolute",
-            top: "22%",
-            right: "clamp(12px, 5vw, 70px)",
-            width: "clamp(160px, 18vw, 240px)",
-            height: "clamp(160px, 18vw, 240px)",
+            top: "18%",
+            right: "clamp(8px, 4vw, 55px)",
+            width: "clamp(180px, 20vw, 260px)",
+            height: "clamp(180px, 20vw, 260px)",
             pointerEvents: "none",
             zIndex: 1,
-            opacity: 0.85,
+            opacity: 0.9,
           }}
         >
-          <svg viewBox="0 0 220 220" width="100%" height="100%" fill="none">
-            <circle cx="110" cy="110" r="95" stroke="var(--text-tertiary)" strokeWidth="0.75" strokeDasharray="2 3" opacity="0.5"/>
-            <circle cx="110" cy="110" r="62" stroke="var(--text-secondary)" strokeWidth="0.8" opacity="0.6"/>
-            <polygon points="110,32 178,71 178,149 110,188 42,149 42,71" stroke="var(--text-secondary)" strokeWidth="0.85" opacity="0.65"/>
-            <line x1="110" y1="32" x2="110" y2="110" stroke="var(--text-secondary)" strokeWidth="0.85" opacity="0.7"/>
-            <line x1="42" y1="149" x2="110" y2="110" stroke="var(--text-secondary)" strokeWidth="0.85" opacity="0.7"/>
-            <line x1="178" y1="149" x2="110" y2="110" stroke="var(--text-secondary)" strokeWidth="0.85" opacity="0.7"/>
-            <polygon points="110,90 128,100 110,110 92,100" stroke="var(--text-secondary)" strokeWidth="1.2" fill="color-mix(in srgb, var(--accent) 15%, transparent)"/>
-            <polygon points="92,100 110,110 110,130 92,120" stroke="var(--text-secondary)" strokeWidth="1.2" fill="color-mix(in srgb, var(--accent) 25%, transparent)"/>
-            <polygon points="110,110 128,100 128,120 110,130" stroke="var(--text-secondary)" strokeWidth="1.2" fill="color-mix(in srgb, var(--accent) 10%, transparent)"/>
-            <line x1="128" y1="110" x2="165" y2="110" stroke="var(--accent)" strokeWidth="0.8"/>
-            <circle cx="165" cy="110" r="2.5" fill="var(--accent)"/>
-            <text x="172" y="107" fontSize="8" fontFamily="monospace" letterSpacing="0.8" fill="var(--text-tertiary)">OE_02 // SYS_ORT_GRT</text>
+          <svg viewBox="0 0 240 240" width="100%" height="100%" fill="none">
+            {/* Outer Coordinate Target */}
+            <circle cx="120" cy="120" r="105" stroke="var(--border-default)" strokeWidth="0.8" strokeDasharray="2 3"/>
+            
+            {/* Isometric MCP Sandbox Frame */}
+            <polygon points="120,38 190,78 190,162 120,202 50,162 50,78" stroke="var(--border-strong)" strokeWidth="1" fill="color-mix(in srgb, var(--accent) 3%, transparent)"/>
+            <line x1="120" y1="38" x2="120" y2="120" stroke="var(--border-strong)" strokeWidth="0.8"/>
+            <line x1="50" y1="162" x2="120" y2="120" stroke="var(--border-strong)" strokeWidth="0.8"/>
+            <line x1="190" y1="162" x2="120" y2="120" stroke="var(--border-strong)" strokeWidth="0.8"/>
+
+            {/* Inner Core: MCP Gateway Kernel */}
+            <polygon points="120,95 142,108 120,121 98,108" stroke="var(--accent)" strokeWidth="1.3" fill="var(--accent-muted)"/>
+            <polygon points="98,108 120,121 120,144 98,131" stroke="var(--accent)" strokeWidth="1.3" fill="color-mix(in srgb, var(--accent) 25%, transparent)"/>
+            <polygon points="120,121 142,108 142,131 120,144" stroke="var(--accent)" strokeWidth="1.3" fill="color-mix(in srgb, var(--accent) 15%, transparent)"/>
+
+            {/* Protocol Bus Connectors */}
+            <line x1="120" y1="38" x2="120" y2="18" stroke="var(--accent)" strokeWidth="1.2"/>
+            <circle cx="120" cy="18" r="3" fill="var(--accent)"/>
+            <text x="120" y="10" textAnchor="middle" fontSize="7" fontFamily="monospace" fill="var(--accent)">JSON-RPC 2.0</text>
+
+            <line x1="190" y1="120" x2="218" y2="120" stroke="var(--text-tertiary)" strokeWidth="0.8" strokeDasharray="2 2"/>
+            <circle cx="221" cy="120" r="2" fill="var(--text-tertiary)"/>
+            <text x="215" y="132" fontSize="6.5" fontFamily="monospace" fill="var(--text-tertiary)">SSE_TRANSPORT</text>
+
+            <line x1="50" y1="120" x2="22" y2="120" stroke="var(--text-tertiary)" strokeWidth="0.8" strokeDasharray="2 2"/>
+            <circle cx="19" cy="120" r="2" fill="var(--text-tertiary)"/>
+            <text x="5" y="132" fontSize="6.5" fontFamily="monospace" fill="var(--text-tertiary)">STDIO_PIPE</text>
+
+            {/* Verification Hash Stamp */}
+            <text x="120" y="222" textAnchor="middle" fontSize="7.5" fontFamily="monospace" fill="var(--text-tertiary)" letterSpacing="0.08em">
+              MCP_RUNTIME // V1.2_COMPLIANT
+            </text>
           </svg>
         </div>
 
-        {/* Lower-left Horizon Reticle */}
+        {/* Lower-left: Deterministic Attestation Reticle */}
         <div
           aria-hidden="true"
           style={{
             position: "absolute",
             bottom: "16%",
-            left: "clamp(12px, 8vw, 120px)",
-            width: "clamp(130px, 14vw, 190px)",
+            left: "clamp(12px, 7vw, 100px)",
+            width: "clamp(140px, 15vw, 210px)",
             height: "auto",
+            pointerEvents: "none",
+            zIndex: 1,
+            opacity: 0.8,
+          }}
+        >
+          <svg viewBox="0 0 180 50" width="100%" height="100%" fill="none">
+            <path d="M 15 35 A 18 18 0 0 1 51 35 Z" stroke="var(--accent)" strokeWidth="1.2" fill="var(--accent-muted)"/>
+            <circle cx="33" cy="35" r="3" fill="var(--accent)"/>
+            <line x1="5" y1="35" x2="65" y2="35" stroke="var(--accent)" strokeWidth="0.75" strokeDasharray="2 2"/>
+            <polyline points="51,35 68,35 76,26 160,26" stroke="var(--accent)" strokeWidth="0.75"/>
+            <text x="80" y="21" fontSize="7.5" fontFamily="monospace" letterSpacing="0.8" fill="var(--accent)">
+              ATTESTATION // INCONCLUSIVE_DISCIPLINE
+            </text>
+          </svg>
+        </div>
+
+        {/* Bottom-right: 5-Tier Hierarchy Hexagram Constellation */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            bottom: "18%",
+            right: "clamp(12px, 8vw, 110px)",
+            width: "clamp(80px, 8vw, 100px)",
+            height: "clamp(80px, 8vw, 100px)",
             pointerEvents: "none",
             zIndex: 1,
             opacity: 0.75,
           }}
         >
-          <svg viewBox="0 0 160 50" width="100%" height="100%" fill="none">
-            <path d="M 15 35 A 18 18 0 0 1 51 35 Z" stroke="var(--accent)" strokeWidth="1.2" fill="var(--accent-muted)"/>
-            <circle cx="33" cy="35" r="3" fill="var(--accent)"/>
-            <line x1="5" y1="35" x2="65" y2="35" stroke="var(--accent)" strokeWidth="0.75" strokeDasharray="2 2"/>
-            <polyline points="51,35 68,35 76,28 140,28" stroke="var(--accent)" strokeWidth="0.75"/>
-            <text x="80" y="24" fontSize="8" fontFamily="monospace" letterSpacing="1" fill="var(--accent)">T_TRACE // DETERMINISTIC</text>
-          </svg>
-        </div>
-
-        {/* Top-right Target Reticle */}
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            top: "10%",
-            right: "clamp(16px, 12vw, 160px)",
-            width: 48,
-            height: 48,
-            pointerEvents: "none",
-            zIndex: 1,
-            opacity: 0.6,
-          }}
-        >
-          <svg viewBox="0 0 50 50" width="100%" height="100%" fill="none">
-            <circle cx="25" cy="25" r="16" stroke="var(--text-tertiary)" strokeWidth="0.75" opacity="0.5"/>
-            <circle cx="25" cy="25" r="8" stroke="var(--text-tertiary)" strokeWidth="0.75" strokeDasharray="2 2" opacity="0.6"/>
-            <circle cx="25" cy="25" r="2.5" fill="var(--text-secondary)"/>
-          </svg>
-        </div>
-
-        {/* Bottom-right Star Reticle */}
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            bottom: "20%",
-            right: "clamp(16px, 9vw, 130px)",
-            width: 64,
-            height: 64,
-            pointerEvents: "none",
-            zIndex: 1,
-            opacity: 0.65,
-          }}
-        >
-          <svg viewBox="0 0 70 70" width="100%" height="100%" fill="none">
-            <circle cx="35" cy="35" r="28" stroke="var(--text-tertiary)" strokeWidth="0.6" strokeDasharray="2 2" opacity="0.6"/>
-            <polygon points="35,14 49,42 21,42" stroke="var(--text-tertiary)" strokeWidth="0.8" opacity="0.7"/>
-            <polygon points="35,56 49,28 21,28" stroke="var(--text-tertiary)" strokeWidth="0.8" opacity="0.7"/>
-            <circle cx="35" cy="35" r="3" stroke="var(--text-tertiary)" strokeWidth="1" fill="var(--bg-base)"/>
-            <circle cx="35" cy="35" r="1" fill="var(--accent)"/>
+          <svg viewBox="0 0 80 80" width="100%" height="100%" fill="none">
+            <circle cx="40" cy="40" r="34" stroke="var(--border-default)" strokeWidth="0.7" strokeDasharray="2 2"/>
+            <polygon points="40,12 64,52 16,52" stroke="var(--text-tertiary)" strokeWidth="0.8"/>
+            <polygon points="40,68 64,28 16,28" stroke="var(--text-tertiary)" strokeWidth="0.8"/>
+            <circle cx="40" cy="40" r="5" stroke="var(--accent)" strokeWidth="1.2" fill="var(--bg-base)"/>
+            <circle cx="40" cy="40" r="2" fill="var(--accent)"/>
+            <text x="40" y="78" textAnchor="middle" fontSize="6.5" fontFamily="monospace" fill="var(--text-tertiary)">5-TIER_HIERARCHY</text>
           </svg>
         </div>
 
