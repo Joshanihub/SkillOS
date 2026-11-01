@@ -28,6 +28,7 @@ import { RealtimeUpdateProvider } from "./RealtimeUpdateProvider";
 import { UpdatesProvider } from "@/lib/updates-context";
 import { DEFAULT_UPDATES_POLL_INTERVAL_MS } from "@/lib/updates-query-policy";
 import { queryClient } from "@/lib/query-client";
+import { AssistantSignalProvider } from "./AssistantSignalContext";
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -39,10 +40,14 @@ export function Providers({ children, session }: ProvidersProps) {
     <SessionProvider session={session}>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <UpdatesProvider pollInterval={DEFAULT_UPDATES_POLL_INTERVAL_MS}>
-            {children}
-          </UpdatesProvider>
-          <ToastContainer />
+          {/* AssistantSignalProvider wraps the whole tree so HeroAssistantDock
+              and DualAssistantInterface share state without DOM coupling. */}
+          <AssistantSignalProvider>
+            <UpdatesProvider pollInterval={DEFAULT_UPDATES_POLL_INTERVAL_MS}>
+              {children}
+            </UpdatesProvider>
+            <ToastContainer />
+          </AssistantSignalProvider>
         </ThemeProvider>
         {/* React Query DevTools - only rendered in development */}
         {process.env.NODE_ENV === 'development' && <ReactQueryDevtools initialIsOpen={false} />}

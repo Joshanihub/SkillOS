@@ -1,52 +1,68 @@
 "use client";
 
-import { Desktop, BookOpen, ArrowDown } from "@phosphor-icons/react";
+/**
+ * HeroAssistantDock.tsx
+ *
+ * The three-element footer row of the hero section:
+ *   [SkillOS Assistant]    COORDINATES · SCROLL ↓    [System Docs]
+ *
+ * Design: flat blueprint-annotation style — no card borders, no backgrounds.
+ * Matches the hero's architectural drafting aesthetic (monospace, accent ink,
+ * coordinate annotations). The buttons are aria-accessible with 44px min targets.
+ *
+ * Interaction:
+ *   - Opens assistant panels via AssistantSignalContext (no DOM click fallback,
+ *     no CustomEvent required for internal navigation).
+ *   - Registers itself via registerHeroDock() so DualAssistantInterface hides
+ *     its own duplicate trigger buttons for the duration of this component's life.
+ */
+
+import { useEffect } from "react";
+import { Robot, Sparkle, ArrowDown } from "@phosphor-icons/react";
+import { useHeroDock } from "./AssistantSignalContext";
 import styles from "@/app/page.module.css";
 
 export function HeroAssistantDock() {
-  const triggerAssistant = (target: "assistant" | "guide") => {
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("skillos:open-assistant", { detail: { target } })
-      );
-      // Fallback DOM trigger
-      const triggerId = target === "assistant" ? "skillos-assistant-trigger" : "guide-assistant-trigger";
-      const triggerEl = document.getElementById(triggerId);
-      if (triggerEl) {
-        triggerEl.click();
-      }
-    }
-  };
+  const { openAssistant, registerHeroDock } = useHeroDock();
+
+  // Signal to DualAssistantInterface that this dock is active on the page.
+  // On unmount (navigating away from homepage), heroDockMounted → false and
+  // the global assistant buttons become visible again on other pages.
+  useEffect(() => {
+    const cleanup = registerHeroDock();
+    return cleanup;
+  }, [registerHeroDock]);
 
   const handleScroll = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
-    const target = document.getElementById("stats-overview");
-    if (target) {
-      target.scrollIntoView({ behavior: "smooth" });
-    }
+    document.getElementById("stats-overview")?.scrollIntoView({ behavior: "smooth" });
   };
 
   return (
-    <div className={styles.bottomDock} role="toolbar" aria-label="SkillOS Interactive Assistant and Documentation Dock">
-      {/* SkillOS Assistant Trigger Card */}
+    <div
+      className={styles.heroDock}
+      role="toolbar"
+      aria-label="SkillOS assistant and documentation quick access"
+    >
+      {/* Left: SkillOS Assistant — blueprint flat trigger */}
       <button
         type="button"
-        className={styles.dockCard}
+        className={styles.heroDockTrigger}
         id="hero-assistant-dock"
-        onClick={() => triggerAssistant("assistant")}
-        aria-label="SkillOS Assistant — open interactive onboarding and runtime inspector on the right"
+        onClick={() => openAssistant("assistant")}
+        aria-label="Open SkillOS Assistant — interactive onboarding and runtime inspector"
       >
-        <div className={styles.dockCardIconRust} aria-hidden="true">
-          <Desktop size={14} weight="duotone" />
-        </div>
-        <div className={styles.dockCardText}>
-          <span className={styles.dockCardTitle}>SkillOS Assistant</span>
-          <span className={styles.dockCardSub}>Runtime Inspector</span>
-        </div>
-        <div style={{ marginLeft: "auto", color: "var(--accent)", fontSize: "11px" }} aria-hidden="true">〰</div>
+        <span className={styles.heroDockTriggerIcon} aria-hidden="true">
+          <Robot size={13} weight="duotone" />
+        </span>
+        <span className={styles.heroDockTriggerLabel}>
+          <span className={styles.heroDockTriggerName}>SkillOS Assistant</span>
+          <span className={styles.heroDockTriggerSub}>Runtime Inspector</span>
+        </span>
+        <span className={styles.heroDockTriggerHint} aria-hidden="true">〰</span>
       </button>
 
-      {/* Center Coordinates Scroll Anchor */}
+      {/* Center: coordinate scroll anchor */}
       <a
         href="#stats-overview"
         onClick={handleScroll}
@@ -57,24 +73,23 @@ export function HeroAssistantDock() {
         <ArrowDown size={12} className={styles.scrollArrow} aria-hidden="true" />
       </a>
 
-      {/* User Guide Assistant Trigger Card */}
+      {/* Right: System Docs — blueprint flat trigger */}
       <button
         type="button"
-        className={styles.dockCard}
+        className={`${styles.heroDockTrigger} ${styles.heroDockTriggerRight}`}
         id="hero-docs-dock"
-        onClick={() => triggerAssistant("guide")}
-        aria-label="System Docs — open interactive MCP architecture guide and assistant on the right"
+        onClick={() => openAssistant("guide")}
+        aria-label="Open System Docs — MCP architecture guide and assistant"
       >
-        <div className={styles.dockCardIconNeutral} aria-hidden="true">
-          <BookOpen size={14} weight="duotone" />
-        </div>
-        <div className={styles.dockCardText}>
-          <span className={styles.dockCardTitle}>System Docs</span>
-          <span className={styles.dockCardSub}>MCP Architecture Guide</span>
-        </div>
-        <span className={styles.dockCardKeycap} aria-hidden="true">?</span>
+        <span className={styles.heroDockTriggerLabel}>
+          <span className={styles.heroDockTriggerName}>System Docs</span>
+          <span className={styles.heroDockTriggerSub}>MCP Architecture Guide</span>
+        </span>
+        <span className={styles.heroDockTriggerIcon} aria-hidden="true">
+          <Sparkle size={13} weight="duotone" />
+        </span>
+        <span className={`${styles.heroDockTriggerHint} ${styles.heroDockTriggerHintKey}`} aria-hidden="true">?</span>
       </button>
     </div>
   );
 }
-
