@@ -48,3 +48,4 @@ test("policy anchor route: returns 404 for nonexistent policy hash", async () =>
   const data = await res.json();
   assert.equal(data.code, "POLICY_NOT_FOUND");
 });
+
