@@ -1,12 +1,16 @@
 /**
- * SkillOS Labs Inc — Multi-Region Read Replica Router & Primary Write Delegation (FS-34)
+ * SkillOS Labs Inc — Multi-Region Read Replica Router & Causal LSN Gate (FS-34 & FS-35)
  *
  * Implements latency-optimized distributed database routing across Neon Serverless read replicas:
  * 1. Write Delegation: All write mutations (INSERT/UPDATE/DELETE/DDL) are strictly routed to the Primary compute instance (e.g. ap-southeast-1).
  * 2. Geo/Latency Read Routing: Directs read queries to the geographically closest Neon read replica.
- * 3. Read-Your-Own-Writes (RYOW) Session Affinity: Sessions with recent writes are pinned to the Primary instance for a configurable lag window (default 2000ms) to guarantee strong consistency before WAL replication completes.
- * 4. Resilient Fallback: If a regional replica fails or is over quota, gracefully falls back to the Primary, and then to the Embedded In-Memory Catalog Replica.
- * 5. Regional Health Telemetry: Exposes per-region query volume, latency estimates, and circuit-breaker status.
+ * 3. PostgreSQL WAL Log Sequence Number (LSN) Causal Consistency Gate (FS-35):
+ *    - Tracks commit LSNs (pg_current_wal_lsn) per write transaction.
+ *    - Unlocks regional replica reads immediately once the replica replays past the session's commit LSN (pg_last_wal_replay_lsn >= commit_lsn), eliminating arbitrary time waits.
+ *    - Falls back to Primary if the regional replica is lagging behind the causal commit point.
+ * 4. Read-Your-Own-Writes (RYOW) Fallback: When LSN tracking is not available, uses bounded time-window pinning (default 2000ms).
+ * 5. Resilient Fallback: If a regional replica fails or is over quota, gracefully falls back to Primary, and then to the Embedded In-Memory Catalog Replica.
+ * 6. Regional Health Telemetry: Exposes per-region query volume, replayed LSN, and circuit-breaker status.
  */
 
 import { CircuitBreaker, CircuitState, DbErrorCode, getCircuitBreaker } from "./db-circuit-breaker";
@@ -30,14 +34,23 @@ export interface RegionalReplicaConfig {
 export interface MultiRegionRouterOptions {
   primaryUrl: string;
   replicas?: RegionalReplicaConfig[];
-  ryowWindowMs?: number; // Read-Your-Own-Writes consistency window (ms)
+  ryowWindowMs?: number; // Read-Your-Own-Writes consistency fallback window (ms)
 }
 
 export interface RoutingDecision {
   targetRegion: SupportedCloudRegion;
   isPrimary: boolean;
   isRyowPinned: boolean;
-  reason: "write_operation" | "ryow_session_window" | "geo_nearest" | "replica_fallback" | "default_primary";
+  reason: 
+    | "write_operation" 
+    | "causal_lsn_satisfied"
+    | "causal_lsn_lag"
+    | "ryow_session_window" 
+    | "geo_nearest" 
+    | "replica_fallback" 
+    | "default_primary";
+  requiredLsn?: string;
+  replayedLsn?: string;
 }
 
 export interface RegionTelemetrySnapshot {
@@ -45,8 +58,48 @@ export interface RegionTelemetrySnapshot {
   isPrimary: boolean;
   readQueries: number;
   writeQueries: number;
+  lastReplayedLsn: string | null;
   circuitBreakerState: CircuitState;
   lastError: string | null;
+}
+
+/**
+ * Parses a PostgreSQL Log Sequence Number (LSN) string (e.g. "0/16B3748" or "16/B3748")
+ * into a monotonic 64-bit BigInt for strict linear comparison.
+ */
+export function parseLsn(lsn: string): bigint {
+  if (!lsn || typeof lsn !== "string") return 0n;
+  const parts = lsn.trim().split("/");
+  if (parts.length !== 2) return 0n;
+  try {
+    const high = BigInt(`0x${parts[0]}`);
+    const low = BigInt(`0x${parts[1]}`);
+    return (high << 32n) | low;
+  } catch {
+    return 0n;
+  }
+}
+
+/**
+ * Formats a 64-bit BigInt back into standard PostgreSQL LSN hex notation "X/Y".
+ */
+export function formatLsn(lsn: bigint): string {
+  if (lsn <= 0n) return "0/0";
+  const high = (lsn >> 32n).toString(16).toUpperCase();
+  const low = (lsn & 0xFFFFFFFFn).toString(16).toUpperCase();
+  return `${high}/${low}`;
+}
+
+/**
+ * Compares two PostgreSQL LSN strings.
+ * Returns >0 if a > b, <0 if a < b, and 0 if equal.
+ */
+export function compareLsn(a: string, b: string): number {
+  const valA = parseLsn(a);
+  const valB = parseLsn(b);
+  if (valA > valB) return 1;
+  if (valA < valB) return -1;
+  return 0;
 }
 
 export class MultiRegionDatabaseRouter {
@@ -56,8 +109,14 @@ export class MultiRegionDatabaseRouter {
   private readonly replicas: Map<SupportedCloudRegion, string> = new Map();
   private readonly ryowWindowMs: number;
   
-  // Session write tracking: sessionId/token -> timestamp of last write
+  // Session write tracking: sessionId -> timestamp of last write
   private readonly sessionWriteTimestamps: Map<string, number> = new Map();
+
+  // FS-35 Causal LSN Tracking: sessionId -> last commit LSN
+  private readonly sessionCommitLsns: Map<string, string> = new Map();
+
+  // Regional replica replay positions: region -> last known replayed LSN
+  private readonly replicaReplayPositions: Map<SupportedCloudRegion, string> = new Map();
   
   // Circuit breaker per region
   private readonly regionBreakers: Map<SupportedCloudRegion, CircuitBreaker> = new Map();
@@ -116,19 +175,44 @@ export class MultiRegionDatabaseRouter {
   }
 
   /**
-   * Records a completed mutation by a session to enforce Read-Your-Own-Writes consistency.
+   * Records a completed mutation by a session to enforce causal consistency and RYOW.
+   * Optionally records the PostgreSQL WAL commit LSN (e.g. "0/16B3748").
    */
-  public recordWrite(sessionId: string): void {
+  public recordWrite(sessionId: string, commitLsn?: string): void {
     if (!sessionId) return;
     this.sessionWriteTimestamps.set(sessionId, Date.now());
     
+    if (commitLsn) {
+      this.sessionCommitLsns.set(sessionId, commitLsn);
+    }
+
     // Prune stale entries (> 10x window)
     if (this.sessionWriteTimestamps.size > 5000) {
       const cutoff = Date.now() - (this.ryowWindowMs * 10);
       for (const [key, ts] of this.sessionWriteTimestamps.entries()) {
-        if (ts < cutoff) this.sessionWriteTimestamps.delete(key);
+        if (ts < cutoff) {
+          this.sessionWriteTimestamps.delete(key);
+          this.sessionCommitLsns.delete(key);
+        }
       }
     }
+  }
+
+  /**
+   * Updates the known WAL replay position for a regional read replica.
+   */
+  public recordReplicaReplayPosition(region: SupportedCloudRegion, replayLsn: string): void {
+    if (!region || !replayLsn) return;
+    this.replicaReplayPositions.set(region, replayLsn);
+  }
+
+  /**
+   * Evaluates whether a regional replica has replayed past the required LSN.
+   */
+  public isReplicaCaughtUp(region: SupportedCloudRegion, requiredLsn: string): boolean {
+    const replayed = this.replicaReplayPositions.get(region);
+    if (!replayed) return false;
+    return compareLsn(replayed, requiredLsn) >= 0;
   }
 
   /**
@@ -168,13 +252,15 @@ export class MultiRegionDatabaseRouter {
   }
 
   /**
-   * Computes the deterministic routing decision for an operation.
+   * Computes the deterministic routing decision for an operation, prioritizing
+   * FS-35 WAL LSN causal verification over blind time-window pinning.
    */
   public routeOperation(params: {
     operationType: "read" | "write";
     sessionId?: string | null;
     countryCode?: string | null;
     requestedRegion?: string | null;
+    requiredLsn?: string | null;
   }): RoutingDecision {
     const { operationType, sessionId, countryCode, requestedRegion } = params;
 
@@ -190,7 +276,43 @@ export class MultiRegionDatabaseRouter {
       };
     }
 
-    // 2. Read-Your-Own-Writes (RYOW) Session Pinning
+    const effectiveLsn = params.requiredLsn || (sessionId ? this.sessionCommitLsns.get(sessionId) : undefined);
+    const targetRegion = this.resolveClientRegion(countryCode, requestedRegion);
+    const isTargetReplica = targetRegion !== this.primaryRegion && this.replicas.has(targetRegion);
+    const targetBreaker = this.regionBreakers.get(targetRegion);
+    const isTargetHealthy = targetBreaker && targetBreaker.getState() !== CircuitState.OPEN;
+
+    // 2. FS-35: Causal LSN Gate
+    if (effectiveLsn && isTargetReplica && isTargetHealthy) {
+      const replayedLsn = this.replicaReplayPositions.get(targetRegion);
+      if (replayedLsn && compareLsn(replayedLsn, effectiveLsn) >= 0) {
+        // Causal consistency satisfied! Replica is caught up.
+        const metric = this.metrics.get(targetRegion)!;
+        metric.reads++;
+        return {
+          targetRegion,
+          isPrimary: false,
+          isRyowPinned: false,
+          reason: "causal_lsn_satisfied",
+          requiredLsn: effectiveLsn,
+          replayedLsn,
+        };
+      } else {
+        // Replica is lagging behind commit point; route to Primary to guarantee consistency
+        const metric = this.metrics.get(this.primaryRegion)!;
+        metric.reads++;
+        return {
+          targetRegion: this.primaryRegion,
+          isPrimary: true,
+          isRyowPinned: true,
+          reason: "causal_lsn_lag",
+          requiredLsn: effectiveLsn,
+          replayedLsn,
+        };
+      }
+    }
+
+    // 3. Fallback: Read-Your-Own-Writes (RYOW) Time-Window Pinning
     if (sessionId) {
       const lastWrite = this.sessionWriteTimestamps.get(sessionId);
       if (lastWrite && Date.now() - lastWrite < this.ryowWindowMs) {
@@ -205,25 +327,19 @@ export class MultiRegionDatabaseRouter {
       }
     }
 
-    // 3. Geo Read Routing
-    const targetRegion = this.resolveClientRegion(countryCode, requestedRegion);
-    
-    // Check if target replica is registered and healthy
-    if (targetRegion !== this.primaryRegion && this.replicas.has(targetRegion)) {
-      const breaker = this.regionBreakers.get(targetRegion);
-      if (breaker && breaker.getState() !== CircuitState.OPEN) {
-        const metric = this.metrics.get(targetRegion)!;
-        metric.reads++;
-        return {
-          targetRegion,
-          isPrimary: false,
-          isRyowPinned: false,
-          reason: "geo_nearest",
-        };
-      }
+    // 4. Standard Geo Read Routing
+    if (isTargetReplica && isTargetHealthy) {
+      const metric = this.metrics.get(targetRegion)!;
+      metric.reads++;
+      return {
+        targetRegion,
+        isPrimary: false,
+        isRyowPinned: false,
+        reason: "geo_nearest",
+      };
     }
 
-    // 4. Default / Fallback to Primary
+    // 5. Default / Fallback to Primary
     const primaryMetric = this.metrics.get(this.primaryRegion)!;
     primaryMetric.reads++;
     return {
@@ -244,6 +360,7 @@ export class MultiRegionDatabaseRouter {
       sessionId?: string | null;
       countryCode?: string | null;
       fallbackToReplicaCache?: boolean;
+      requiredLsn?: string | null;
     },
     fn: (endpointUrl: string, targetRegion: SupportedCloudRegion) => Promise<T>
   ): Promise<T> {
@@ -298,6 +415,7 @@ export class MultiRegionDatabaseRouter {
       isPrimary: true,
       readQueries: primaryMetric.reads,
       writeQueries: primaryMetric.writes,
+      lastReplayedLsn: null,
       circuitBreakerState: primaryBreaker.getState(),
       lastError: primaryBreaker.getLastError(),
     });
@@ -311,6 +429,7 @@ export class MultiRegionDatabaseRouter {
         isPrimary: false,
         readQueries: metric.reads,
         writeQueries: metric.writes,
+        lastReplayedLsn: this.replicaReplayPositions.get(region) ?? null,
         circuitBreakerState: breaker?.getState() ?? CircuitState.CLOSED,
         lastError: breaker?.getLastError() ?? null,
       });

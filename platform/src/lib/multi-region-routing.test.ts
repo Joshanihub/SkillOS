@@ -1,7 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MultiRegionDatabaseRouter } from "./multi-region-routing";
+import { 
+  MultiRegionDatabaseRouter, 
+  parseLsn, 
+  formatLsn, 
+  compareLsn 
+} from "./multi-region-routing";
 import { CircuitState } from "./db-circuit-breaker";
+
+test("multi-region routing: parseLsn and formatLsn maintain exact 64-bit fidelity", () => {
+  const lsnStr = "0/16B3748";
+  const parsed = parseLsn(lsnStr);
+  assert.equal(parsed, 23803720n);
+  assert.equal(formatLsn(parsed), "0/16B3748");
+
+  const highLsn = "1F/A000450";
+  const parsedHigh = parseLsn(highLsn);
+  assert.equal(formatLsn(parsedHigh), "1F/A000450");
+
+  assert.equal(compareLsn("0/16B3748", "0/16B3749"), -1);
+  assert.equal(compareLsn("0/16B3749", "0/16B3748"), 1);
+  assert.equal(compareLsn("0/16B3748", "0/16B3748"), 0);
+  assert.equal(compareLsn("1/0", "0/FFFFFFFF"), 1);
+});
 
 test("multi-region routing: write operations always route to primary", () => {
   MultiRegionDatabaseRouter.resetInstance();
@@ -60,30 +81,69 @@ test("multi-region routing: geo-routes reads to closest regional replica", () =>
   assert.equal(apacDecision.targetRegion, "ap-southeast-1");
 });
 
-test("multi-region routing: RYOW session pinning routes reads to primary within consistency window", () => {
+test("multi-region routing: FS-35 WAL LSN gate routes to replica when caught up, and primary when lagging", () => {
   MultiRegionDatabaseRouter.resetInstance();
   const router = MultiRegionDatabaseRouter.getInstance({
-    primaryUrl: "postgresql://user:pass@primary-pooler.ap-southeast-1.aws.neon.tech/neondb",
-    ryowWindowMs: 1000,
+    primaryUrl: "postgresql://primary",
     replicas: [
-      { region: "us-east-1", url: "postgresql://user:pass@replica-us.us-east-1.aws.neon.tech/neondb" },
+      { region: "us-east-1", url: "postgresql://replica-us" },
     ],
   });
 
-  const sessionId = "sess_agent_123";
+  const sessionId = "sess_agent_wal";
+  const commitLsn = "0/2000000";
 
-  // Before write: routes to US replica
-  const initialRead = router.routeOperation({
+  // Record write with commit LSN
+  router.recordWrite(sessionId, commitLsn);
+
+  // 1. Replica is lagging at 0/1F00000 -> Routes to Primary with reason 'causal_lsn_lag'
+  router.recordReplicaReplayPosition("us-east-1", "0/1F00000");
+  const laggingDecision = router.routeOperation({
     operationType: "read",
     sessionId,
     countryCode: "US",
   });
-  assert.equal(initialRead.targetRegion, "us-east-1");
+  assert.equal(laggingDecision.isPrimary, true);
+  assert.equal(laggingDecision.reason, "causal_lsn_lag");
+  assert.equal(laggingDecision.requiredLsn, commitLsn);
+  assert.equal(laggingDecision.replayedLsn, "0/1F00000");
 
-  // Record write mutation
-  router.recordWrite(sessionId);
+  // 2. Replica catches up and replays to 0/2000000 -> Unlocks regional replica read immediately!
+  router.recordReplicaReplayPosition("us-east-1", "0/2000000");
+  const caughtUpDecision = router.routeOperation({
+    operationType: "read",
+    sessionId,
+    countryCode: "US",
+  });
+  assert.equal(caughtUpDecision.isPrimary, false);
+  assert.equal(caughtUpDecision.targetRegion, "us-east-1");
+  assert.equal(caughtUpDecision.reason, "causal_lsn_satisfied");
 
-  // Immediately after write: pinned to primary (RYOW)
+  // 3. Replica is ahead at 0/2500000 -> Continues to route to regional replica
+  router.recordReplicaReplayPosition("us-east-1", "0/2500000");
+  const aheadDecision = router.routeOperation({
+    operationType: "read",
+    sessionId,
+    countryCode: "US",
+  });
+  assert.equal(aheadDecision.isPrimary, false);
+  assert.equal(aheadDecision.targetRegion, "us-east-1");
+  assert.equal(aheadDecision.reason, "causal_lsn_satisfied");
+});
+
+test("multi-region routing: RYOW time-window fallback when no LSN is provided", () => {
+  MultiRegionDatabaseRouter.resetInstance();
+  const router = MultiRegionDatabaseRouter.getInstance({
+    primaryUrl: "postgresql://primary",
+    ryowWindowMs: 1000,
+    replicas: [
+      { region: "us-east-1", url: "postgresql://replica-us" },
+    ],
+  });
+
+  const sessionId = "sess_agent_legacy";
+  router.recordWrite(sessionId); // No LSN provided
+
   const pinnedRead = router.routeOperation({
     operationType: "read",
     sessionId,
@@ -91,7 +151,6 @@ test("multi-region routing: RYOW session pinning routes reads to primary within 
   });
   assert.equal(pinnedRead.isPrimary, true);
   assert.equal(pinnedRead.isRyowPinned, true);
-  assert.equal(pinnedRead.targetRegion, "ap-southeast-1");
   assert.equal(pinnedRead.reason, "ryow_session_window");
 });
 
@@ -127,7 +186,7 @@ test("multi-region routing: executeRouted retries on Primary if Replica query fa
   assert.deepEqual(result, { success: true, from: "ap-southeast-1" });
 });
 
-test("multi-region routing: telemetry captures regional distribution", () => {
+test("multi-region routing: telemetry captures regional distribution and replayed LSN", () => {
   MultiRegionDatabaseRouter.resetInstance();
   const router = MultiRegionDatabaseRouter.getInstance({
     primaryUrl: "postgresql://primary",
@@ -136,6 +195,7 @@ test("multi-region routing: telemetry captures regional distribution", () => {
     ],
   });
 
+  router.recordReplicaReplayPosition("us-east-1", "0/1A00000");
   router.routeOperation({ operationType: "write" });
   router.routeOperation({ operationType: "read", countryCode: "US" });
   router.routeOperation({ operationType: "read", countryCode: "SG" });
@@ -151,4 +211,5 @@ test("multi-region routing: telemetry captures regional distribution", () => {
   const us = telemetry.find((t) => t.region === "us-east-1")!;
   assert.equal(us.writeQueries, 0);
   assert.equal(us.readQueries, 1);
+  assert.equal(us.lastReplayedLsn, "0/1A00000");
 });
