@@ -17,8 +17,8 @@ Format: newest entries at the top.
 
 ### FS-43 — Policy Merkle Anchor Registry & Independent Cryptographic Audit
 - **Decentralized Merkle Anchor Engine (`platform/src/lib/agent-passport/policy-merkle-anchor.ts`)** — Implements the "decision to revisit" from the Agent Governance Plane. Builds deterministic binary SHA-256 Merkle trees over canonical policy bundles and manifests, enabling third-party auditors and external swarms to verify policy immutability in $O(\log N)$ without platform database access.
-- **Ed25519 Anchor Certificates** — Issues and cryptographically validates epoch-bound Policy Anchor Certificates with signature verification.
-- **Unit Test Coverage (`platform/src/lib/agent-passport/policy-merkle-anchor.test.ts`)** — 5/5 unit tests passing.
+- **Ed25519 Anchor Certificates & Public API (`platform/src/app/api/policy/anchor/route.ts`)** — Exposes `GET /api/policy/anchor` returning epoch-bound Policy Anchor Certificates with Ed25519 signatures, inclusion proofs for specific `policyHash` queries, and zero-knowledge verification results.
+- **Unit Test Coverage (`platform/src/lib/agent-passport/policy-merkle-anchor.test.ts`, `platform/src/app/api/policy/anchor/route.test.ts`)** — 8/8 unit tests passing (5 engine + 3 API).
 
 ### FS-42 — MCP Trustworthiness Acceptance Suite & Conformance Engine
 - **Automated Acceptance Suite (`platform/scripts/conformance/mcp-acceptance-suite.ts`)** — Evaluates 55 platform endpoints (53 registered tools, 2 adapters) against input schemas, unauthenticated fail-closed guards, public inspection gates, and honest conformance reporting (`VERIFIED` / `PARTIAL`).

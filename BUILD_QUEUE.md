@@ -1409,8 +1409,10 @@ The master group secret scalar $a_0 = \sum_k a_{k0}$ never materialises on any s
   - `buildMerkleTree`: Binary Merkle tree algorithm constructing roots and $O(\log N)$ sibling proof paths for any policy collection.
   - `verifyProof`: Zero-database, zero-network cryptographic verification against a known Merkle root.
   - `issueAnchorCertificate` & `verifyAnchorCertificate`: Generates and verifies Ed25519 signed anchor certificates with epoch numbers and expiration bounds.
-- **Unit Test Suite ([`platform/src/lib/agent-passport/policy-merkle-anchor.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/agent-passport/policy-merkle-anchor.test.ts))**:
-  - 5/5 unit tests passing (leaf determinism, tree & inclusion proof generation, tamper rejection, Ed25519 issuance/verification, expiration/forgery rejection).
+- **Public Audit API Route ([`platform/src/app/api/policy/anchor/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/policy/anchor/route.ts))**:
+  - `GET /api/policy/anchor`: Exposes live signed anchor certificates, inclusion proofs for specific `policyHash` queries, and zero-knowledge verification results.
+- **Unit Test Suite ([`platform/src/lib/agent-passport/policy-merkle-anchor.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/agent-passport/policy-merkle-anchor.test.ts), [`platform/src/app/api/policy/anchor/route.test.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/policy/anchor/route.test.ts))**:
+  - 8/8 unit tests passing (5 engine tests + 3 API route tests).
 
 ---
 
