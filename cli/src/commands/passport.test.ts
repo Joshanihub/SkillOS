@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { inspectPassportCommand, verifyPassportCommand, keygenPassportCommand } from "./passport";
+import {
+  inspectPassportCommand,
+  verifyPassportCommand,
+  keygenPassportCommand,
+  refreshEpochPassportCommand,
+  reshareCommitteePassportCommand,
+} from "./passport";
 
 async function loadBls(): Promise<any> {
   const mod: any = await eval('import("@noble/curves/bls12-381.js")');
@@ -173,3 +179,41 @@ test("cli passport: keygenPassportCommand generates ed25519, bls, and dkg keys i
     console.log = origLog;
   }
 });
+
+test("cli passport: refreshEpochPassportCommand rotates shares in json mode preserving master key", async () => {
+  let captured = "";
+  const origLog = console.log;
+  console.log = (msg: string) => { captured += msg; };
+
+  try {
+    await refreshEpochPassportCommand({ threshold: 2, total: 3, epoch: 1, json: true });
+    const res = JSON.parse(captured);
+    assert.equal(res.scheme, "bls12-381-pss-refresh");
+    assert.equal(res.oldEpoch, 1);
+    assert.equal(res.newEpoch, 2);
+    assert.equal(res.groupPublicKey.length, 192); // 96 bytes hex
+    assert.equal(res.refreshedShares.length, 3);
+  } finally {
+    console.log = origLog;
+  }
+});
+
+test("cli passport: reshareCommitteePassportCommand dynamically reshares swarm in json mode", async () => {
+  let captured = "";
+  const origLog = console.log;
+  console.log = (msg: string) => { captured += msg; };
+
+  try {
+    await reshareCommitteePassportCommand({ oldThreshold: 2, newThreshold: 3, newTotal: 5, epoch: 1, json: true });
+    const res = JSON.parse(captured);
+    assert.equal(res.scheme, "bls12-381-dynamic-reshare");
+    assert.equal(res.oldCommittee.threshold, 2);
+    assert.equal(res.newCommittee.threshold, 3);
+    assert.equal(res.newCommittee.totalParticipants, 5);
+    assert.equal(res.groupPublicKey.length, 192);
+    assert.equal(res.newShares.length, 5);
+  } finally {
+    console.log = origLog;
+  }
+});
+

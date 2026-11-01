@@ -36,6 +36,12 @@ import {
   runPedersenDkgCeremony,
   type PedersenDkgResult,
 } from './bls-pedersen-dkg.js';
+import {
+  refreshSwarmEpoch,
+  reshareSwarmCommittee,
+  type EpochRefreshResult,
+  type CommitteeReshareResult,
+} from './bls-pss-resharing.js';
 import type {
   ClientConfig,
   IssuePassportParams,
@@ -379,5 +385,31 @@ export class AgentPassportClient {
     totalParticipants: number
   ): PedersenDkgResult {
     return runPedersenDkgCeremony(threshold, totalParticipants);
+  }
+
+  /**
+   * Performs an in-place Proactive Secret Sharing (PSS) epoch refresh.
+   * Samples zero-constant renewal polynomials to rotate shares while preserving PK_group.
+   */
+  public static refreshSwarmEpoch(
+    currentShares: Array<{ participantIndex: number; secretShareHex: string; groupPublicKeyHex?: string }>,
+    threshold: number,
+    totalParticipants: number,
+    currentEpoch = 1
+  ): EpochRefreshResult {
+    return refreshSwarmEpoch(currentShares, threshold, totalParticipants, currentEpoch);
+  }
+
+  /**
+   * Dynamically reshares a threshold swarm from (t, n) to (t', n') without mutating PK_group.
+   */
+  public static reshareSwarmCommittee(
+    oldShares: Array<{ participantIndex: number; secretShareHex: string; groupPublicKeyHex?: string }>,
+    oldThreshold: number,
+    newThreshold: number,
+    newTotalParticipants: number,
+    currentEpoch = 1
+  ): CommitteeReshareResult {
+    return reshareSwarmCommittee(oldShares, oldThreshold, newThreshold, newTotalParticipants, currentEpoch);
   }
 }

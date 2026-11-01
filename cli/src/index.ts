@@ -13,7 +13,13 @@ import { validateDeploymentCommand } from "./commands/validate-deployment";
 import { activateCommand } from "./commands/activate";
 import { initCommand } from "./commands/init";
 import { displayEnhancedHelp, displayCommandExamples } from "./commands/help";
-import { inspectPassportCommand, verifyPassportCommand, keygenPassportCommand } from "./commands/passport";
+import {
+  inspectPassportCommand,
+  verifyPassportCommand,
+  keygenPassportCommand,
+  refreshEpochPassportCommand,
+  reshareCommitteePassportCommand,
+} from "./commands/passport";
 
 const program = new Command();
 const cliPackageManifest = JSON.parse(
@@ -188,6 +194,44 @@ passportCmd
     keygenPassportCommand(type, {
       threshold: opts.threshold,
       total: opts.total,
+      json: opts.json,
+    });
+  });
+
+passportCmd
+  .command("refresh-epoch")
+  .description("Rotate threshold secret shares via Proactive Secret Sharing (PSS) without mutating the master group public key")
+  .option("-s, --shares <file-or-json>", "Path to shares JSON file or inline JSON string")
+  .option("-t, --threshold <number>", "Threshold quorum count (default: 2)", (val) => Number(val))
+  .option("-n, --total <number>", "Total participants (default: 3)", (val) => Number(val))
+  .option("-e, --epoch <number>", "Current epoch number (default: 1)", (val) => Number(val))
+  .option("--json", "Output refreshed shares as JSON", false)
+  .action((opts) => {
+    refreshEpochPassportCommand({
+      shares: opts.shares,
+      threshold: opts.threshold,
+      total: opts.total,
+      epoch: opts.epoch,
+      json: opts.json,
+    });
+  });
+
+passportCmd
+  .command("reshare")
+  .description("Dynamically reshare swarm committee from (t, n) to (t', n') preserving the invariant master group public key")
+  .option("-s, --shares <file-or-json>", "Path to old shares JSON file or inline JSON string")
+  .option("--old-threshold <number>", "Old committee threshold count (default: 2)", (val) => Number(val))
+  .option("--new-threshold <number>", "New committee threshold count (default: 3)", (val) => Number(val))
+  .option("--new-total <number>", "New committee total participants (default: 5)", (val) => Number(val))
+  .option("-e, --epoch <number>", "Current epoch number (default: 1)", (val) => Number(val))
+  .option("--json", "Output new committee shares as JSON", false)
+  .action((opts) => {
+    reshareCommitteePassportCommand({
+      shares: opts.shares,
+      oldThreshold: opts.oldThreshold,
+      newThreshold: opts.newThreshold,
+      newTotal: opts.newTotal,
+      epoch: opts.epoch,
       json: opts.json,
     });
   });

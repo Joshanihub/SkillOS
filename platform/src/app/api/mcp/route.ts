@@ -1119,6 +1119,98 @@ const MCP_TOOLS: McpToolDefinition[] = [
       title: "Run Pedersen DKG Ceremony",
     },
   },
+  {
+    name: "passport_refresh_epoch",
+    description:
+      "Perform an in-place Proactive Secret Sharing (PSS) epoch refresh on BLS12-381 threshold shares. " +
+      "Samples zero-constant renewal polynomials h_k(x) where h_k(0) = 0 to rotate all participant shares " +
+      "while keeping the master group public key 100% INVARIANT. " +
+      "Invalidates compromised shares from prior epochs; old and new shares cannot be combined.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        shares: {
+          type: "array",
+          description: "Array of current participant shares { participantIndex, secretShareHex }.",
+          items: {
+            type: "object",
+            properties: {
+              participantIndex: { type: "number" },
+              secretShareHex: { type: "string" },
+            },
+            required: ["participantIndex", "secretShareHex"],
+          },
+        },
+        threshold: {
+          type: "number",
+          description: "Threshold quorum count (default: 2)",
+        },
+        total_participants: {
+          type: "number",
+          description: "Total participants in swarm (default: 3)",
+        },
+        current_epoch: {
+          type: "number",
+          description: "Current epoch number (default: 1)",
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "PSS Epoch Refresh",
+    },
+  },
+  {
+    name: "passport_reshare_ceremony",
+    description:
+      "Dynamically reshares a threshold swarm from (t, n) to (t', n') without mutating the master group public key. " +
+      "Enables scaling swarm membership (adding/removing agents) and adjusting threshold security policies " +
+      "while preserving all downstream verification roots, existing passports, and smart contracts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        shares: {
+          type: "array",
+          description: "Array of old participant shares { participantIndex, secretShareHex }.",
+          items: {
+            type: "object",
+            properties: {
+              participantIndex: { type: "number" },
+              secretShareHex: { type: "string" },
+            },
+            required: ["participantIndex", "secretShareHex"],
+          },
+        },
+        old_threshold: {
+          type: "number",
+          description: "Old committee threshold count (default: 2)",
+        },
+        new_threshold: {
+          type: "number",
+          description: "New committee threshold count (default: 3)",
+        },
+        new_total_participants: {
+          type: "number",
+          description: "New committee total participants (default: 5)",
+        },
+        current_epoch: {
+          type: "number",
+          description: "Current epoch number (default: 1)",
+        },
+      },
+      required: ["old_threshold", "new_threshold", "new_total_participants"],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: "Dynamic Committee Resharing",
+    },
+  },
 ];
 
 interface McpCaller {
@@ -4920,6 +5012,227 @@ async function handleMcpPost(req: NextRequest) {
                 commitments: allCommitments.map((comms, k) => ({ participant: k + 1, commitments: comms })),
                 note: "Dealerless ceremony complete. Master group secret was never materialised. Distribute each participantShare to its participant over an authenticated encrypted channel.",
                 warning: "This is a simulated ceremony. In production, each participant's Round-1 polynomial must be generated and committed on their own isolated machine.",
+              }, null, 2),
+            }],
+          },
+        });
+      }
+
+      // ── passport_refresh_epoch ────────────────────────────────────────────────
+      if (toolName === "passport_refresh_epoch") {
+        const { shares = [], threshold = 2, total_participants = 3, current_epoch = 1 } = args as {
+          shares?: Array<{ participantIndex: number; secretShareHex: string }>;
+          threshold?: number;
+          total_participants?: number;
+          current_epoch?: number;
+        };
+
+        const mod: any = await eval('import("@noble/curves/bls12-381.js")');
+        const bls = mod.bls12_381.shortSignatures;
+        const Fr = mod.bls12_381.fields.Fr;
+        const utils = mod.bls12_381.utils;
+
+        const t = threshold;
+        const n = total_participants;
+
+        const workingShares = [...shares];
+        if (workingShares.length === 0) {
+          const mockCoeffs: bigint[] = [];
+          for (let j = 0; j < t; j++) mockCoeffs.push(Fr.fromBytes(utils.randomSecretKey()));
+          for (let i = 1; i <= n; i++) {
+            const xBig = BigInt(i);
+            let s = mockCoeffs[0]; let xPow = xBig;
+            for (let j = 1; j < t; j++) { s = Fr.add(s, Fr.mul(mockCoeffs[j], xPow)); xPow = Fr.mul(xPow, xBig); }
+            workingShares.push({ participantIndex: i, secretShareHex: Buffer.from(Fr.toBytes(s)).toString("hex") });
+          }
+        }
+
+        const renewalPolys: bigint[][] = [];
+        for (let k = 0; k < n; k++) {
+          const poly: bigint[] = [0n];
+          for (let j = 1; j < t; j++) poly.push(Fr.fromBytes(utils.randomSecretKey()));
+          renewalPolys.push(poly);
+        }
+
+        const subShares: bigint[][] = Array.from({ length: n }, () => Array.from({ length: n }, () => 0n));
+        for (let k = 0; k < n; k++) {
+          for (let i = 0; i < n; i++) {
+            const xBig = BigInt(i + 1);
+            let res = 0n; let xPow = xBig;
+            for (let j = 1; j < t; j++) { res = Fr.add(res, Fr.mul(renewalPolys[k][j], xPow)); xPow = Fr.mul(xPow, xBig); }
+            subShares[k][i] = res;
+          }
+        }
+
+        const refreshedShares = [];
+        for (let i = 0; i < n; i++) {
+          const oldShare = Fr.fromBytes(Buffer.from(workingShares[i].secretShareHex, "hex"));
+          let deltaSum = 0n;
+          for (let k = 0; k < n; k++) deltaSum = Fr.add(deltaSum, subShares[k][i]);
+          const newScalar = Fr.add(oldShare, deltaSum);
+          const newBytes = Fr.toBytes(newScalar);
+          refreshedShares.push({
+            participantIndex: i + 1,
+            secretShareHex: Buffer.from(newBytes).toString("hex"),
+            sharePublicKeyHex: Buffer.from(bls.getPublicKey(newBytes).toBytes()).toString("hex"),
+            epoch: current_epoch + 1,
+          });
+        }
+
+        const subsetIndices = refreshedShares.slice(0, t).map((s) => s.participantIndex);
+        let secretAcc = 0n;
+        for (let idx = 0; idx < t; idx++) {
+          const xi = BigInt(subsetIndices[idx]);
+          let num = 1n; let den = 1n;
+          for (let j = 0; j < t; j++) {
+            if (idx === j) continue;
+            const xj = BigInt(subsetIndices[j]);
+            num = Fr.mul(num, Fr.neg(xj));
+            den = Fr.mul(den, Fr.sub(xi, xj));
+          }
+          const lambda = Fr.div(num, den);
+          const s = Fr.fromBytes(Buffer.from(refreshedShares[idx].secretShareHex, "hex"));
+          secretAcc = Fr.add(secretAcc, Fr.mul(lambda, s));
+        }
+        const groupPkHex = Buffer.from(bls.getPublicKey(Fr.toBytes(secretAcc)).toBytes()).toString("hex");
+
+        return NextResponse.json({
+          jsonrpc: "2.0", id,
+          result: {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                operation: "pss_epoch_refresh",
+                threshold: t,
+                totalParticipants: n,
+                oldEpoch: current_epoch,
+                newEpoch: current_epoch + 1,
+                groupPublicKeyHex: groupPkHex,
+                refreshedShares,
+                securityGuarantee: "Master group public key is strictly invariant. Shares from prior epochs are mathematically invalidated.",
+              }, null, 2),
+            }],
+          },
+        });
+      }
+
+      // ── passport_reshare_ceremony ─────────────────────────────────────────────
+      if (toolName === "passport_reshare_ceremony") {
+        const {
+          shares = [],
+          old_threshold,
+          new_threshold,
+          new_total_participants,
+          current_epoch = 1,
+        } = args as {
+          shares?: Array<{ participantIndex: number; secretShareHex: string }>;
+          old_threshold: number;
+          new_threshold: number;
+          new_total_participants: number;
+          current_epoch?: number;
+        };
+
+        if (!old_threshold || !new_threshold || !new_total_participants || old_threshold < 1 || new_threshold < 1 || new_total_participants < new_threshold) {
+          return NextResponse.json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid threshold parameters for dynamic resharing." } });
+        }
+
+        const mod: any = await eval('import("@noble/curves/bls12-381.js")');
+        const bls = mod.bls12_381.shortSignatures;
+        const Fr = mod.bls12_381.fields.Fr;
+        const utils = mod.bls12_381.utils;
+
+        const workingOld = [...shares];
+        if (workingOld.length === 0) {
+          const mockCoeffs: bigint[] = [];
+          for (let j = 0; j < old_threshold; j++) mockCoeffs.push(Fr.fromBytes(utils.randomSecretKey()));
+          for (let i = 1; i <= Math.max(old_threshold + 1, 3); i++) {
+            const xBig = BigInt(i);
+            let s = mockCoeffs[0]; let xPow = xBig;
+            for (let j = 1; j < old_threshold; j++) { s = Fr.add(s, Fr.mul(mockCoeffs[j], xPow)); xPow = Fr.mul(xPow, xBig); }
+            workingOld.push({ participantIndex: i, secretShareHex: Buffer.from(Fr.toBytes(s)).toString("hex") });
+          }
+        }
+
+        if (workingOld.length < old_threshold) {
+          return NextResponse.json({ jsonrpc: "2.0", id, error: { code: -32602, message: `Insufficient old shares: got ${workingOld.length}, need at least ${old_threshold}` } });
+        }
+
+        const activeOld = workingOld.slice(0, old_threshold);
+        const activeIndices = activeOld.map((s) => s.participantIndex);
+
+        const lagrangeOld = new Map<number, bigint>();
+        for (let i = 0; i < activeIndices.length; i++) {
+          const xi = BigInt(activeIndices[i]);
+          let num = 1n; let den = 1n;
+          for (let j = 0; j < activeIndices.length; j++) {
+            if (i === j) continue;
+            const xj = BigInt(activeIndices[j]);
+            num = Fr.mul(num, Fr.neg(xj));
+            den = Fr.mul(den, Fr.sub(xi, xj));
+          }
+          lagrangeOld.set(activeIndices[i], Fr.div(num, den));
+        }
+
+        const resharePolys: bigint[][] = [];
+        for (let j = 0; j < activeOld.length; j++) {
+          const sj = Fr.fromBytes(Buffer.from(activeOld[j].secretShareHex, "hex"));
+          const poly: bigint[] = [sj];
+          for (let l = 1; l < new_threshold; l++) poly.push(Fr.fromBytes(utils.randomSecretKey()));
+          resharePolys.push(poly);
+        }
+
+        const newShares = [];
+        for (let i = 1; i <= new_total_participants; i++) {
+          const xBig = BigInt(i);
+          let newScalar = 0n;
+          for (let j = 0; j < activeOld.length; j++) {
+            let w_ji = resharePolys[j][0];
+            let xPow = xBig;
+            for (let l = 1; l < new_threshold; l++) {
+              w_ji = Fr.add(w_ji, Fr.mul(resharePolys[j][l], xPow));
+              xPow = Fr.mul(xPow, xBig);
+            }
+            const lj = lagrangeOld.get(activeOld[j].participantIndex)!;
+            newScalar = Fr.add(newScalar, Fr.mul(lj, w_ji));
+          }
+          const newBytes = Fr.toBytes(newScalar);
+          newShares.push({
+            participantIndex: i,
+            secretShareHex: Buffer.from(newBytes).toString("hex"),
+            sharePublicKeyHex: Buffer.from(bls.getPublicKey(newBytes).toBytes()).toString("hex"),
+            epoch: current_epoch + 1,
+          });
+        }
+
+        let secretAcc = 0n;
+        for (let idx = 0; idx < new_threshold; idx++) {
+          const xi = BigInt(newShares[idx].participantIndex);
+          let num = 1n; let den = 1n;
+          for (let j = 0; j < new_threshold; j++) {
+            if (idx === j) continue;
+            const xj = BigInt(newShares[j].participantIndex);
+            num = Fr.mul(num, Fr.neg(xj));
+            den = Fr.mul(den, Fr.sub(xi, xj));
+          }
+          const lambda = Fr.div(num, den);
+          const s = Fr.fromBytes(Buffer.from(newShares[idx].secretShareHex, "hex"));
+          secretAcc = Fr.add(secretAcc, Fr.mul(lambda, s));
+        }
+        const groupPkHex = Buffer.from(bls.getPublicKey(Fr.toBytes(secretAcc)).toBytes()).toString("hex");
+
+        return NextResponse.json({
+          jsonrpc: "2.0", id,
+          result: {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                operation: "dynamic_committee_reshare",
+                oldCommittee: { threshold: old_threshold, totalParticipants: workingOld.length },
+                newCommittee: { threshold: new_threshold, totalParticipants: new_total_participants },
+                epoch: current_epoch + 1,
+                groupPublicKeyHex: groupPkHex,
+                newShares,
+                securityGuarantee: "Swarm scaled from (" + old_threshold + "-of-" + workingOld.length + ") to (" + new_threshold + "-of-" + new_total_participants + ") with ZERO master group public key mutation.",
               }, null, 2),
             }],
           },

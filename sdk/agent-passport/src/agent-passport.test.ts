@@ -989,5 +989,111 @@ test('agent-passport: verifyPassportLocally enforces BLS12-381 DKG group thresho
   assert.ok(failWrongKey.reason?.includes('not in authorized threshold approver list'));
 });
 
+test('agent-passport: PSS epoch refresh preserves master group public key and prevents cross-epoch share mixing', async () => {
+  const { runPedersenDkgCeremony } = await import('./bls-pedersen-dkg.js');
+  const { refreshSwarmEpoch } = await import('./bls-pss-resharing.js');
+  const { signThresholdShare, reconstructGroupSignature, verifyGroupSignature } = await import('./bls-dkg-threshold.js');
+
+  // 1. Initial dealerless Pedersen DKG ceremony: 3-of-5
+  const initial = runPedersenDkgCeremony(3, 5);
+  const initialGroupPk = initial.groupPublicKeyHex;
+
+  // 2. Refresh epoch 1 -> epoch 2
+  const refreshed = refreshSwarmEpoch(initial.finalShares, 3, 5, 1);
+
+  assert.equal(refreshed.epoch, 2);
+  assert.equal(refreshed.groupPublicKeyHex.toLowerCase(), initialGroupPk.toLowerCase());
+  assert.equal(refreshed.refreshedShares.length, 5);
+
+  // Shares must have changed
+  assert.notEqual(refreshed.refreshedShares[0].secretShareHex, initial.finalShares[0].secretShareHex);
+
+  // 3. Any 3 refreshed shares sign message m and reconstruct group signature
+  const message = 'autonomous_swarm_critical_action';
+
+  const sig1 = signThresholdShare(message, {
+    participantIndex: refreshed.refreshedShares[0].participantIndex,
+    secretShare: Buffer.from(refreshed.refreshedShares[0].secretShareHex, 'hex'),
+  } as any);
+  const sig3 = signThresholdShare(message, {
+    participantIndex: refreshed.refreshedShares[2].participantIndex,
+    secretShare: Buffer.from(refreshed.refreshedShares[2].secretShareHex, 'hex'),
+  } as any);
+  const sig5 = signThresholdShare(message, {
+    participantIndex: refreshed.refreshedShares[4].participantIndex,
+    secretShare: Buffer.from(refreshed.refreshedShares[4].secretShareHex, 'hex'),
+  } as any);
+
+  const reconstructedSig = reconstructGroupSignature([
+    { participantIndex: 1, signature: sig1 },
+    { participantIndex: 3, signature: sig3 },
+    { participantIndex: 5, signature: sig5 },
+  ]);
+
+  // Verify group signature against original master group public key
+  const isValid = verifyGroupSignature(reconstructedSig, message, initialGroupPk);
+  assert.equal(isValid, true);
+
+  // 4. Cross-epoch corruption: mixing 1 share from epoch 1 and 2 shares from epoch 2 fails
+  const corruptSig1 = signThresholdShare(message, {
+    participantIndex: 1,
+    secretShare: Buffer.from(initial.finalShares[0].secretShareHex, 'hex'), // Epoch 1!
+  } as any);
+
+  const corruptReconstructed = reconstructGroupSignature([
+    { participantIndex: 1, signature: corruptSig1 },
+    { participantIndex: 3, signature: sig3 },
+    { participantIndex: 5, signature: sig5 },
+  ]);
+
+  const corruptIsValid = verifyGroupSignature(corruptReconstructed, message, initialGroupPk);
+  assert.equal(corruptIsValid, false);
+});
+
+test('agent-passport: dynamic committee resharing migrates (t,n) to (t\',n\') preserving master group public key', async () => {
+  const { runPedersenDkgCeremony } = await import('./bls-pedersen-dkg.js');
+  const { reshareSwarmCommittee } = await import('./bls-pss-resharing.js');
+  const { signThresholdShare, reconstructGroupSignature, verifyGroupSignature } = await import('./bls-dkg-threshold.js');
+
+  // 1. Initial swarm: 2-of-3
+  const initial = runPedersenDkgCeremony(2, 3);
+  const initialGroupPk = initial.groupPublicKeyHex;
+
+  // 2. Reshare to new committee: 3-of-5
+  const reshared = reshareSwarmCommittee(initial.finalShares, 2, 3, 5, 1);
+
+  assert.equal(reshared.oldThreshold, 2);
+  assert.equal(reshared.newThreshold, 3);
+  assert.equal(reshared.newTotalParticipants, 5);
+  assert.equal(reshared.groupPublicKeyHex.toLowerCase(), initialGroupPk.toLowerCase());
+  assert.equal(reshared.newShares.length, 5);
+
+  // 3. In the new committee, any 3 of 5 participants reconstruct the group signature
+  const message = 'scaled_committee_migration_envelope';
+
+  const sig2 = signThresholdShare(message, {
+    participantIndex: reshared.newShares[1].participantIndex,
+    secretShare: Buffer.from(reshared.newShares[1].secretShareHex, 'hex'),
+  } as any);
+  const sig3 = signThresholdShare(message, {
+    participantIndex: reshared.newShares[2].participantIndex,
+    secretShare: Buffer.from(reshared.newShares[2].secretShareHex, 'hex'),
+  } as any);
+  const sig5 = signThresholdShare(message, {
+    participantIndex: reshared.newShares[4].participantIndex,
+    secretShare: Buffer.from(reshared.newShares[4].secretShareHex, 'hex'),
+  } as any);
+
+  const reconstructedNew = reconstructGroupSignature([
+    { participantIndex: 2, signature: sig2 },
+    { participantIndex: 3, signature: sig3 },
+    { participantIndex: 5, signature: sig5 },
+  ]);
+
+  const isValid = verifyGroupSignature(reconstructedNew, message, initialGroupPk);
+  assert.equal(isValid, true);
+});
+
+
 
 

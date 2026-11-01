@@ -55,6 +55,8 @@ export const MCP_TOOL_NAMES = [
   "conformance_status",
   "passport_keygen",
   "passport_dkg_ceremony",
+  "passport_refresh_epoch",
+  "passport_reshare_ceremony",
 ] as const;
 
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
@@ -112,6 +114,8 @@ export const MCP_TOOL_DESCRIPTIONS: Record<McpToolName, string> = {
   conformance_status: "Report conformance evidence status for MCP tools and adapters.",
   passport_keygen: "Generate Ed25519, BLS12-381, Feldman VSS DKG, or dealerless Pedersen DKG cryptographic key material for Agent Passport issuance and threshold signing.",
   passport_dkg_ceremony: "Run a complete simulated dealerless Pedersen Distributed Key Generation (DKG) ceremony — master group secret is never held by any single participant.",
+  passport_refresh_epoch: "Perform an in-place Proactive Secret Sharing (PSS) epoch refresh on BLS12-381 threshold shares, rotating shares while keeping master group public key strictly invariant.",
+  passport_reshare_ceremony: "Dynamically reshare a threshold swarm committee from (t, n) to (t', n') without mutating the master group public key.",
 };
 
 export const MCP_ADAPTERS = ["github", "oauth-oidc-bridge"] as const;
