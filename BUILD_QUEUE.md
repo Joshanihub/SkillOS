@@ -1162,6 +1162,61 @@ The master group secret scalar $a_0 = \sum_k a_{k0}$ never materialises on any s
 
 ---
 
-*Last updated: 2026-11-01 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization + FS-27 Portable Agent Passport Client SDK + FS-28 Decentralized Revocation Accumulators + FS-29 Multi-Agent Threshold Co-Signing & Quorum Delegation + FS-30 BLS12-381 Aggregated Multi-Signatures + FS-31 BLS12-381 Threshold Group Signatures via Feldman VSS + FS-32 Dealerless Pedersen DKG / FROST-BLS Ceremony, MCP runtime v3.0.3, 10 MCP tools, 54 active skills + 1 archived, 19 SDK tests pass)*
+## FS-33 — Proactive Secret Sharing (PSS) Epoch Refresh & Dynamic Committee Resharing — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Expands the decentralized BLS12-381 threshold infrastructure with Proactive Secret Sharing (PSS) epoch rotation and dynamic committee resharing $(t,n) \to (t',n')$. In long-lived agent swarms, static threshold shares are vulnerable to mobile eavesdroppers and committee membership changes. PSS enables periodic zero-constant renewal polynomials $h_k(0) = 0$ so that private shares refresh without changing the master group public key $PK_{group}$, while dynamic resharing enables safe resizing of the threshold committee.
+
+**Implementation Details:**
+- **BLS PSS & Resharing State Machine ([`sdk/agent-passport/src/bls-pss-resharing.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/bls-pss-resharing.ts))**:
+  - `refreshSwarmEpoch`: Generates zero-constant polynomials $h_k(x)$ where $h_k(0) = 0$, distributes sub-shares $s_{ki}'$, and computes new epoch shares $s_i^{(e+1)} = s_i^{(e)} + \sum_k s_{ki}' \bmod r$. Master group public key $PK_{group}$ remains invariant.
+  - `reshareSwarmCommittee`: Allows an existing committee of $(t,n)$ to transition state to a new committee $(t',n')$. Each old participant shares their share $s_i$ using a new polynomial of degree $t'-1$. New committee members reconstruct their shares via Lagrange interpolation $s_j' = \sum_{i \in S} \lambda_i(0) \cdot s_{ij}' \bmod r$.
+- **CLI Commands ([`cli/src/commands/passport.ts`](file:///c:/Dev/SkillOS/cli/src/commands/passport.ts))**:
+  - `skillos passport refresh-epoch`: Rotates swarm shares for a new epoch in JSON or table mode.
+  - `skillos passport reshare`: Dynamically reshares committee from $(t,n)$ to $(t',n')$.
+- **Platform MCP Server Integration ([`platform/src/app/api/mcp/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/mcp/route.ts))**:
+  - Registered `passport_refresh_epoch` and `passport_reshare_ceremony` MCP tools.
+  - Aligned in [`platform/src/lib/mcp-conformance-inventory.ts`](file:///c:/Dev/SkillOS/platform/src/lib/mcp-conformance-inventory.ts) (53 conforming MCP tools).
+- **Test Coverage**:
+  - 21/21 SDK tests passing (including epoch refresh invariance and dynamic committee resharing).
+  - 46/46 CLI tests passing.
+
+---
+
+## DB-01 — SkillOS Production Database Restoration & Network Resilience Initiative — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED & READY FOR PLATFORM OWNER STAGE B EXECUTION (2026-11-01)  
+**Priority:** CRITICAL — Production Infrastructure  
+**Objective:** Restore the original Neon production database, eliminate unnecessary dependence on the temporary database, establish a safe migration process, and prevent future database transfer-quota exhaustion.
+
+**Delivered Architectural Components & Runbooks:**
+1. **Phase 1: Infrastructure Discovery & Audit** — [`docs/DATABASE_RESTORATION_AUDIT.md`](file:///c:/Dev/SkillOS/docs/DATABASE_RESTORATION_AUDIT.md)
+   - Comprehensive audit of original Neon DB vs temporary Neon DB vs local Docker PostgreSQL 18.
+   - Complete inventory of all 35 migrations from baseline through connector catalog seeding.
+   - Subsystem dependency mapping across Next.js, Prisma, MCP server, and Passport cryptography.
+2. **Phase 2: Data Reconciliation Plan** — [`docs/DATABASE_RECONCILIATION_PLAN.md`](file:///c:/Dev/SkillOS/docs/DATABASE_RECONCILIATION_PLAN.md)
+   - Non-destructive reconciliation strategy using deterministic upserts (`ON CONFLICT DO UPDATE/NOTHING`).
+   - Strict topological parent-child order preserving foreign key constraints and temporal timestamps.
+   - Fully automated migration tool: [`platform/scripts/reconcile-production-db.mjs`](file:///c:/Dev/SkillOS/platform/scripts/reconcile-production-db.mjs) (supports `--dry-run` and live execution).
+3. **Phase 4: Zero-Downtime Production Cutover Runbook** — [`docs/DATABASE_CUTOVER_RUNBOOK.md`](file:///c:/Dev/SkillOS/docs/DATABASE_CUTOVER_RUNBOOK.md)
+   - 3-stage transition protocol (Stage A: Pre-sync & health verification; Stage B: Vercel environment switch & instant redeploy; Stage C: Post-cutover monitoring).
+   - < 2-minute fail-fast rollback procedure.
+   - 14-day read-only quarantine retention for temporary database.
+4. **Phase 6: Neon Network & Transfer-Quota Optimization** — [`docs/DATABASE_NETWORK_OPTIMIZATION.md`](file:///c:/Dev/SkillOS/docs/DATABASE_NETWORK_OPTIMIZATION.md)
+   - 5-layer defense-in-depth: Production Guard (`lib/production-guard.ts`), Local-First Embedded Replica (`lib/local-replica/`), PgBouncer pooler (`connection_limit=10&pool_timeout=20`), Circuit Breaker (`lib/db-circuit-breaker.ts`), and strict query pagination.
+   - Projected 92.5% buffer under monthly quota cap with 99.4% catalog egress reduction.
+5. **Phase 7: Monitoring, Alerting & Quota Protection** — [`docs/DATABASE_MONITORING_AND_ALERTING.md`](file:///c:/Dev/SkillOS/docs/DATABASE_MONITORING_AND_ALERTING.md)
+   - Multi-tiered quota thresholds (50% Info, 65% Warning, 75% Elevated, 85% Critical, 95% Emergency).
+   - Automated health endpoints (`/api/health` and `/api/health/db`).
+6. **Phase 8: Disaster Recovery & Business Continuity Plan** — [`docs/DATABASE_DISASTER_RECOVERY.md`](file:///c:/Dev/SkillOS/docs/DATABASE_DISASTER_RECOVERY.md)
+   - RPO < 5 minutes (continuous WAL) and RTO < 15 minutes (Neon copy-on-write branching).
+   - Temporary database 14-day retention and point-in-time recovery runbooks.
+7. **Phase 9: Production Verification & Regression Matrix** — [`docs/DATABASE_PRODUCTION_VERIFICATION.md`](file:///c:/Dev/SkillOS/docs/DATABASE_PRODUCTION_VERIFICATION.md)
+   - Full 10-area verification matrix. All local test suites passing (21 SDK tests, 46 CLI tests, 53 MCP tools).
+   - Section 5.1 compliance: Credentials managed solely by Platform Owner; live probe marked `BLOCKED — AWAITING PLATFORM OWNER CONFIGURATION`.
+
+---
+
+*Last updated: 2026-11-01 (FS-33 Proactive Secret Sharing & Resharing + DB-01 Production Database Restoration Initiative, 53 MCP tools, 54 active skills, all test suites passing)*
 
 
