@@ -1,6 +1,6 @@
 {
   "name": "skillos-cli",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Official SkillOS CLI — configure MCP clients, browse and inspect skills, validate SDS, manage connectors, and verify Agent Passports",
   "main": "dist/index.js",
   "bin": {
