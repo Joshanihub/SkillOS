@@ -149,25 +149,71 @@
     radial-gradient(rgba(245, 240, 232, 0.12) 1px, transparent 1px);
 }
 
-.heroFrame {
-  width: min(100% - 2 * var(--space-4), 1280px);
+.heroCenterFrame {
+  width: min(100% - 2 * var(--space-4), 980px);
   margin-inline: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: clamp(var(--space-6), 4vw, var(--space-12));
+  text-align: center;
+  gap: clamp(var(--space-4), 2.8vh, var(--space-7));
   position: relative;
   z-index: 5;
   margin-block: auto;
-  padding-block: var(--space-4);
+  padding-block: var(--space-8);
 }
 
-.heroContent {
+.heroCenterFrame .heroTitle {
+  font-family: var(--font-display);
+  font-size: clamp(3rem, 6.8vw, 5.8rem);
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  font-weight: 400;
+  color: var(--text-primary);
+  margin: 0;
+  max-width: 22ch;
+}
+
+.heroCenterFrame .heroTitle em {
+  display: block;
+  font-style: italic;
+  color: var(--accent);
+  font-weight: 400;
+}
+
+.heroCenterFrame .heroSubtitle {
+  font-size: clamp(1rem, 1.4vw, 1.2rem);
+  line-height: 1.68;
+  color: var(--text-secondary);
+  max-width: 680px;
+  margin: 0;
+  font-weight: 400;
+}
+
+.heroCenterFrame .ctaCluster {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: clamp(var(--space-4), 2.5vh, var(--space-6));
-  max-width: 620px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.heroCenterFrame .metricsHairline {
+  width: 100%;
+  max-width: 760px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 2vw, 24px);
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  margin-top: var(--space-2);
 }
 
 .specBadge {
@@ -464,7 +510,7 @@
   box-sizing: border-box;
 }
 
-/* ── HERO DOCK — flat blueprint-annotation style (replaces card style) ── */
+/* ── HERO DOCK — solid, legible assistant triggers ── */
 
 .heroDock {
   position: relative;
@@ -473,112 +519,106 @@
   max-width: 1280px;
   margin-inline: auto;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
   padding-top: var(--space-4);
   box-sizing: border-box;
-  border-top: 1px solid color-mix(in srgb, var(--border-default) 55%, transparent);
 }
 
-/* Flat trigger — no card background, no shadow. Blueprint/annotation aesthetic. */
-.heroDockTrigger {
+/* Distinct clickable button with crisp borders, theme-aware background, and elevation */
+.dockCardButton {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-md);
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 8px 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
   color: inherit;
   cursor: pointer;
   text-align: left;
   font-family: inherit;
-  transition: color var(--duration-fast) ease, background var(--duration-fast) ease;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-fast) ease, border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
 }
 
-.heroDockTrigger:hover {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent-muted) 60%, transparent);
+.dockCardButton:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
 }
 
-.heroDockTrigger:focus-visible {
+.dockCardButton:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
-/* Right-aligned variant reverses the icon/label order via flex-direction */
-.heroDockTriggerRight {
-  flex-direction: row-reverse;
-  text-align: right;
+.dockCardButtonRight {
+  flex-direction: row;
 }
 
-.heroDockTriggerRight .heroDockTriggerLabel {
-  align-items: flex-end;
-}
-
-.heroDockTriggerIcon {
+.dockCardIconRust {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
   background: var(--accent-muted);
-  border: 1px solid var(--accent-border);
   color: var(--accent);
+  border: 1px solid var(--accent-border);
   flex-shrink: 0;
-  transition: background var(--duration-fast) ease;
 }
 
-.heroDockTrigger:hover .heroDockTriggerIcon {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+.dockCardIconNeutral {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-elevated));
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  flex-shrink: 0;
 }
 
-.heroDockTriggerLabel {
+.dockCardText {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
-.heroDockTriggerName {
-  font-size: var(--text-xs);
+.dockCardTitle {
+  font-size: var(--text-sm);
   font-weight: 650;
   color: var(--text-primary);
   line-height: 1.2;
-  white-space: nowrap;
 }
 
-.heroDockTrigger:hover .heroDockTriggerName {
-  color: var(--accent);
-}
-
-.heroDockTriggerSub {
+.dockCardSub {
   font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-tertiary);
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-
-.heroDockTriggerHint {
-  margin-left: var(--space-2);
   font-size: 11px;
-  color: var(--accent);
-  opacity: 0.7;
-  flex-shrink: 0;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
 }
 
-.heroDockTriggerHintKey {
+.dockCardCue {
+  margin-left: var(--space-2);
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.dockCardKeycap {
+  margin-left: var(--space-2);
   font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   color: var(--text-tertiary);
   border: 1px solid var(--border-default);
   background: var(--bg-base);
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: var(--radius-sm);
-  margin-left: var(--space-2);
 }
 
 .dockCard {
@@ -740,15 +780,12 @@
   .heroDock {
     flex-direction: column;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-3);
   }
-  .heroDockTrigger,
-  .heroDockTriggerRight {
-    flex-direction: row;
-    text-align: left;
-  }
-  .heroDockTriggerRight .heroDockTriggerLabel {
-    align-items: flex-start;
+  .dockCardButton {
+    width: 100%;
+    max-width: 320px;
+    justify-content: flex-start;
   }
 }
 
@@ -784,7 +821,7 @@
   .heroBtnSecondary,
   .heroBtnTertiary,
   .visualLabel,
-  .heroDockTrigger {
+  .dockCardButton {
     transition: none !important;
     transform: none !important;
   }
@@ -798,7 +835,7 @@
   .dockCard,
   .specBadge,
   .heroVisualDraft,
-  .heroDockTrigger {
+  .dockCardButton {
     border: 2px solid ButtonText;
   }
   .heroBtnPrimary,
@@ -806,7 +843,8 @@
   .heroBtnTertiary {
     border: 2px solid ButtonText;
   }
-  .heroDockTriggerIcon {
+  .dockCardIconRust,
+  .dockCardIconNeutral {
     border: 1px solid ButtonText;
     background: ButtonFace;
     color: ButtonText;

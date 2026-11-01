@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ThreeHeroClient } from "@/components/ThreeHeroClient";
 import { HeroAssistantDock } from "@/components/HeroAssistantDock";
 import { RevealSection } from "@/components/RevealSection";
 import { WaitlistForm } from "@/components/WaitlistForm";
@@ -116,21 +115,26 @@ export default async function HomePage() {
 
   return (
     <MarketingScrollProvider>
-      {/* ── HERO (Two-column Stitch Drafting Layout) ── */}
+      {/* ── HERO (Stitch Drafting Editorial Layout) ── */}
       <section
         className={`${styles.draftHero} noise-overlay`}
         aria-label="SkillOS Labs — platform overview and specification hero"
         id="main-hero"
       >
-        {/* Decorative Drafting Accents — absolutely positioned, aria-hidden */}
+        {/* Decorative Architectural Drafting Accents — absolutely positioned, aria-hidden */}
 
         {/* Left Astrolabe Celestial Rings */}
         <div
           aria-hidden="true"
           style={{
-            position: "absolute", top: "12%", left: "clamp(8px, 2vw, 32px)",
-            width: "clamp(140px, 14vw, 200px)", height: "clamp(140px, 14vw, 200px)",
-            pointerEvents: "none", zIndex: 1, opacity: 0.55,
+            position: "absolute",
+            top: "20%",
+            left: "clamp(12px, 5vw, 70px)",
+            width: "clamp(160px, 18vw, 240px)",
+            height: "clamp(160px, 18vw, 240px)",
+            pointerEvents: "none",
+            zIndex: 1,
+            opacity: 0.85,
           }}
         >
           <svg viewBox="0 0 220 220" width="100%" height="100%" fill="none">
@@ -145,6 +149,39 @@ export default async function HomePage() {
             <circle cx="110" cy="110" r="2.5" fill="var(--accent)"/>
             <line x1="10" y1="110" x2="210" y2="110" stroke="var(--text-tertiary)" strokeWidth="0.6" strokeDasharray="2 2" opacity="0.5"/>
             <line x1="110" y1="10" x2="110" y2="210" stroke="var(--text-tertiary)" strokeWidth="0.6" strokeDasharray="2 2" opacity="0.5"/>
+            <polyline points="150,110 175,100 205,100" stroke="var(--text-tertiary)" strokeWidth="0.75"/>
+            <circle cx="150" cy="110" r="2" fill="var(--accent)"/>
+            <text x="175" y="93" fontSize="8" fontFamily="monospace" letterSpacing="0.8" fill="var(--text-tertiary)">ANCHOR_TERRA // N · REL 0.88</text>
+          </svg>
+        </div>
+
+        {/* Right Isometric 3D Wireframe Cube Accent */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            top: "22%",
+            right: "clamp(12px, 5vw, 70px)",
+            width: "clamp(160px, 18vw, 240px)",
+            height: "clamp(160px, 18vw, 240px)",
+            pointerEvents: "none",
+            zIndex: 1,
+            opacity: 0.85,
+          }}
+        >
+          <svg viewBox="0 0 220 220" width="100%" height="100%" fill="none">
+            <circle cx="110" cy="110" r="95" stroke="var(--text-tertiary)" strokeWidth="0.75" strokeDasharray="2 3" opacity="0.5"/>
+            <circle cx="110" cy="110" r="62" stroke="var(--text-secondary)" strokeWidth="0.8" opacity="0.6"/>
+            <polygon points="110,32 178,71 178,149 110,188 42,149 42,71" stroke="var(--text-secondary)" strokeWidth="0.85" opacity="0.65"/>
+            <line x1="110" y1="32" x2="110" y2="110" stroke="var(--text-secondary)" strokeWidth="0.85" opacity="0.7"/>
+            <line x1="42" y1="149" x2="110" y2="110" stroke="var(--text-secondary)" strokeWidth="0.85" opacity="0.7"/>
+            <line x1="178" y1="149" x2="110" y2="110" stroke="var(--text-secondary)" strokeWidth="0.85" opacity="0.7"/>
+            <polygon points="110,90 128,100 110,110 92,100" stroke="var(--text-secondary)" strokeWidth="1.2" fill="color-mix(in srgb, var(--accent) 15%, transparent)"/>
+            <polygon points="92,100 110,110 110,130 92,120" stroke="var(--text-secondary)" strokeWidth="1.2" fill="color-mix(in srgb, var(--accent) 25%, transparent)"/>
+            <polygon points="110,110 128,100 128,120 110,130" stroke="var(--text-secondary)" strokeWidth="1.2" fill="color-mix(in srgb, var(--accent) 10%, transparent)"/>
+            <line x1="128" y1="110" x2="165" y2="110" stroke="var(--accent)" strokeWidth="0.8"/>
+            <circle cx="165" cy="110" r="2.5" fill="var(--accent)"/>
+            <text x="172" y="107" fontSize="8" fontFamily="monospace" letterSpacing="0.8" fill="var(--text-tertiary)">OE_02 // SYS_ORT_GRT</text>
           </svg>
         </div>
 
@@ -152,9 +189,14 @@ export default async function HomePage() {
         <div
           aria-hidden="true"
           style={{
-            position: "absolute", bottom: "15%", left: "clamp(8px, 3vw, 48px)",
-            width: "clamp(120px, 12vw, 180px)", height: "auto",
-            pointerEvents: "none", zIndex: 1, opacity: 0.6,
+            position: "absolute",
+            bottom: "16%",
+            left: "clamp(12px, 8vw, 120px)",
+            width: "clamp(130px, 14vw, 190px)",
+            height: "auto",
+            pointerEvents: "none",
+            zIndex: 1,
+            opacity: 0.75,
           }}
         >
           <svg viewBox="0 0 160 50" width="100%" height="100%" fill="none">
@@ -170,9 +212,14 @@ export default async function HomePage() {
         <div
           aria-hidden="true"
           style={{
-            position: "absolute", top: "8%", right: "clamp(8px, 3vw, 48px)",
-            width: 46, height: 46,
-            pointerEvents: "none", zIndex: 1, opacity: 0.5,
+            position: "absolute",
+            top: "10%",
+            right: "clamp(16px, 12vw, 160px)",
+            width: 48,
+            height: 48,
+            pointerEvents: "none",
+            zIndex: 1,
+            opacity: 0.6,
           }}
         >
           <svg viewBox="0 0 50 50" width="100%" height="100%" fill="none">
@@ -186,9 +233,14 @@ export default async function HomePage() {
         <div
           aria-hidden="true"
           style={{
-            position: "absolute", bottom: "18%", right: "clamp(8px, 2vw, 32px)",
-            width: 60, height: 60,
-            pointerEvents: "none", zIndex: 1, opacity: 0.45,
+            position: "absolute",
+            bottom: "20%",
+            right: "clamp(16px, 9vw, 130px)",
+            width: 64,
+            height: 64,
+            pointerEvents: "none",
+            zIndex: 1,
+            opacity: 0.65,
           }}
         >
           <svg viewBox="0 0 70 70" width="100%" height="100%" fill="none">
@@ -200,89 +252,61 @@ export default async function HomePage() {
           </svg>
         </div>
 
-        {/* ── TWO-COLUMN HERO FRAME ── */}
-        <div className={styles.heroFrame}>
-          {/* LEFT: Text Content */}
-          <div className={styles.heroContent}>
-            {/* Eyebrow Specification Badge */}
-            <div className={styles.specBadge} id="hero-spec-badge" role="note" aria-label="Runtime specification status">
-              <span className={styles.badgeBullet} aria-hidden="true" />
-              SkillOS Labs — skills, evidence, and decisions in one system
-            </div>
-
-            {/* Display Headline */}
-            <h1 className={styles.heroTitle}>
-              Build answers<br />
-              <em>you can defend.</em>
-            </h1>
-
-            {/* Subtitle */}
-            <p className={styles.heroSubtitle}>
-              SkillOS Labs helps teams structure expert practice into skills for AI workflows.
-              Inspect sources, route work, and keep people involved in consequential decisions.
-            </p>
-
-            {/* CTA Cluster */}
-            <div className={styles.ctaCluster} role="group" aria-label="Primary platform actions">
-              <Link href="/start" className={`btn btn--primary btn--lg ${styles.heroBtnPrimary}`} id="hero-start-btn">
-                Get Started Free
-                <ArrowRight size={18} weight="bold" aria-hidden="true" />
-              </Link>
-              <Link href="/marketplace" className={`btn btn--secondary btn--lg ${styles.heroBtnSecondary}`} id="hero-browse-btn">
-                <List size={18} weight="bold" aria-hidden="true" />
-                Browse Marketplace
-              </Link>
-              <Link href="/answers" className={`btn btn--outline btn--lg ${styles.heroBtnTertiary}`} id="hero-contribute-btn">
-                Try Answer Studio
-                <ArrowUpRight size={16} weight="bold" aria-hidden="true" />
-              </Link>
-            </div>
-
-            {/* Verification Metrics Hairline Divider */}
-            <div className={styles.metricsHairline} role="region" aria-label="Platform verification metrics">
-              <span className={styles.metricItem}>
-                <span className={styles.metricDot} aria-hidden="true">●</span>
-                <strong>{allSkills.length > 0 ? `${allSkills.length} SKILLS` : "55 SKILLS"}</strong> CERTIFIED
-              </span>
-              <span className={styles.metricItem}>
-                <strong>0% HALLUCINATION</strong> TARGET
-              </span>
-              <span className={styles.metricItem}>
-                <strong>DETERMINISTIC AUDIT</strong> TRAIL
-              </span>
-              <span className={styles.metricItem}>
-                <strong>MCP</strong> NATIVE
-              </span>
-            </div>
+        {/* ── CENTERED EDITORIAL HERO CONTENT ── */}
+        <div className={styles.heroCenterFrame}>
+          {/* Eyebrow Specification Badge */}
+          <div className={styles.specBadge} id="hero-spec-badge" role="note" aria-label="Runtime specification status">
+            <span className={styles.badgeBullet} aria-hidden="true" />
+            SkillOS Labs — skills, evidence, and decisions in one system
           </div>
 
-          {/* RIGHT: 3D Skill Atlas Visual Frame */}
-          <div
-            className={styles.heroVisualDraft}
-            aria-label="Skill Atlas: skills connect to evidence and reviewer-approved next steps"
-          >
-            {/* Architectural drafting grid overlay */}
-            <div className={styles.visualGridLines} aria-hidden="true" />
-            {/* Corner coordinate markers */}
-            <span className={`${styles.draftCornerMarker} ${styles.draftCornerTopLeft}`} aria-hidden="true">SKILL_ATLAS // V3</span>
-            <span className={`${styles.draftCornerMarker} ${styles.draftCornerTopRight}`} aria-hidden="true">MCP_NATIVE</span>
-            <span className={`${styles.draftCornerMarker} ${styles.draftCornerBottomLeft}`} aria-hidden="true">REL 0.88</span>
+          {/* Display Headline */}
+          <h1 className={styles.heroTitle}>
+            Build answers<br />
+            <em>you can defend.</em>
+          </h1>
 
-            {/* Three.js 3D Atlas — code-split, SSR-safe */}
-            <ThreeHeroClient />
+          {/* Subtitle */}
+          <p className={styles.heroSubtitle}>
+            SkillOS Labs helps teams structure expert practice into skills for AI workflows.
+            Inspect sources, route work, and keep people involved in consequential decisions.
+          </p>
 
-            {/* Floating node labels */}
-            <div className={`${styles.visualLabel} ${styles.visualLabelTop}`}>01 / Skill</div>
-            <div className={`${styles.visualLabel} ${styles.visualLabelMiddle}`}>02 / Evidence</div>
-            <div className={`${styles.visualLabel} ${styles.visualLabelBottom}`}>03 / Next step for review</div>
-            <div className={styles.visualCaption}>
-              <span>SKILL ATLAS</span>
-              <strong>Structure expertise. Keep decisions reviewable.</strong>
-            </div>
+          {/* CTA Cluster */}
+          <div className={styles.ctaCluster} role="group" aria-label="Primary platform actions">
+            <Link href="/start" className={`btn btn--primary btn--lg ${styles.heroBtnPrimary}`} id="hero-start-btn">
+              Get Started Free
+              <ArrowRight size={18} weight="bold" aria-hidden="true" />
+            </Link>
+            <Link href="/marketplace" className={`btn btn--secondary btn--lg ${styles.heroBtnSecondary}`} id="hero-browse-btn">
+              <List size={18} weight="bold" aria-hidden="true" />
+              Browse Marketplace
+            </Link>
+            <Link href="/answers" className={`btn btn--outline btn--lg ${styles.heroBtnTertiary}`} id="hero-contribute-btn">
+              Try Answer Studio
+              <ArrowUpRight size={16} weight="bold" aria-hidden="true" />
+            </Link>
+          </div>
+
+          {/* Verification Metrics Hairline Divider */}
+          <div className={styles.metricsHairline} role="region" aria-label="Platform verification metrics">
+            <span className={styles.metricItem}>
+              <span className={styles.metricDot} aria-hidden="true">●</span>
+              <strong>{allSkills.length > 0 ? `${allSkills.length} SKILLS` : "55 SKILLS"}</strong> CERTIFIED
+            </span>
+            <span className={styles.metricItem}>
+              <strong>0% HALLUCINATION</strong> TARGET
+            </span>
+            <span className={styles.metricItem}>
+              <strong>DETERMINISTIC AUDIT</strong> TRAIL
+            </span>
+            <span className={styles.metricItem}>
+              <strong>MCP</strong> NATIVE
+            </span>
           </div>
         </div>
 
-        {/* ── FLOATING BOTTOM DOCK — triggers existing assistant panels ── */}
+        {/* ── FLOATING BOTTOM DOCK — triggers assistant modals on the right ── */}
         <HeroAssistantDock />
       </section>
 
