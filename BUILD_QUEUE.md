@@ -1183,40 +1183,37 @@ The master group secret scalar $a_0 = \sum_k a_{k0}$ never materialises on any s
 
 ---
 
-## DB-01 — SkillOS Production Database Restoration & Network Resilience Initiative — ✅ IMPLEMENTED
+## DB-01 — SkillOS Production Database Restoration & Network Resilience Initiative — ✅ FULLY RESTORED & MIGRATED
 
-**Status:** ✅ RESOLVED & READY FOR PLATFORM OWNER STAGE B EXECUTION (2026-11-01)  
+**Status:** ✅ RESOLVED & VERIFIED ON NEON PRODUCTION (2026-11-01)  
 **Priority:** CRITICAL — Production Infrastructure  
 **Objective:** Restore the original Neon production database, eliminate unnecessary dependence on the temporary database, establish a safe migration process, and prevent future database transfer-quota exhaustion.
 
 **Delivered Architectural Components & Runbooks:**
-1. **Phase 1: Infrastructure Discovery & Audit** — [`docs/DATABASE_RESTORATION_AUDIT.md`](file:///c:/Dev/SkillOS/docs/DATABASE_RESTORATION_AUDIT.md)
-   - Comprehensive audit of original Neon DB vs temporary Neon DB vs local Docker PostgreSQL 18.
-   - Complete inventory of all 35 migrations from baseline through connector catalog seeding.
-   - Subsystem dependency mapping across Next.js, Prisma, MCP server, and Passport cryptography.
-2. **Phase 2: Data Reconciliation Plan** — [`docs/DATABASE_RECONCILIATION_PLAN.md`](file:///c:/Dev/SkillOS/docs/DATABASE_RECONCILIATION_PLAN.md)
-   - Non-destructive reconciliation strategy using deterministic upserts (`ON CONFLICT DO UPDATE/NOTHING`).
-   - Strict topological parent-child order preserving foreign key constraints and temporal timestamps.
-   - Fully automated migration tool: [`platform/scripts/reconcile-production-db.mjs`](file:///c:/Dev/SkillOS/platform/scripts/reconcile-production-db.mjs) (supports `--dry-run` and live execution).
-3. **Phase 4: Zero-Downtime Production Cutover Runbook** — [`docs/DATABASE_CUTOVER_RUNBOOK.md`](file:///c:/Dev/SkillOS/docs/DATABASE_CUTOVER_RUNBOOK.md)
-   - 3-stage transition protocol (Stage A: Pre-sync & health verification; Stage B: Vercel environment switch & instant redeploy; Stage C: Post-cutover monitoring).
-   - < 2-minute fail-fast rollback procedure.
-   - 14-day read-only quarantine retention for temporary database.
-4. **Phase 6: Neon Network & Transfer-Quota Optimization** — [`docs/DATABASE_NETWORK_OPTIMIZATION.md`](file:///c:/Dev/SkillOS/docs/DATABASE_NETWORK_OPTIMIZATION.md)
-   - 5-layer defense-in-depth: Production Guard (`lib/production-guard.ts`), Local-First Embedded Replica (`lib/local-replica/`), PgBouncer pooler (`connection_limit=10&pool_timeout=20`), Circuit Breaker (`lib/db-circuit-breaker.ts`), and strict query pagination.
-   - Projected 92.5% buffer under monthly quota cap with 99.4% catalog egress reduction.
-5. **Phase 7: Monitoring, Alerting & Quota Protection** — [`docs/DATABASE_MONITORING_AND_ALERTING.md`](file:///c:/Dev/SkillOS/docs/DATABASE_MONITORING_AND_ALERTING.md)
-   - Multi-tiered quota thresholds (50% Info, 65% Warning, 75% Elevated, 85% Critical, 95% Emergency).
-   - Automated health endpoints (`/api/health` and `/api/health/db`).
-6. **Phase 8: Disaster Recovery & Business Continuity Plan** — [`docs/DATABASE_DISASTER_RECOVERY.md`](file:///c:/Dev/SkillOS/docs/DATABASE_DISASTER_RECOVERY.md)
-   - RPO < 5 minutes (continuous WAL) and RTO < 15 minutes (Neon copy-on-write branching).
-   - Temporary database 14-day retention and point-in-time recovery runbooks.
-7. **Phase 9: Production Verification & Regression Matrix** — [`docs/DATABASE_PRODUCTION_VERIFICATION.md`](file:///c:/Dev/SkillOS/docs/DATABASE_PRODUCTION_VERIFICATION.md)
-   - Full 10-area verification matrix. All local test suites passing (21 SDK tests, 46 CLI tests, 53 MCP tools).
-   - Section 5.1 compliance: Credentials managed solely by Platform Owner; live probe marked `BLOCKED — AWAITING PLATFORM OWNER CONFIGURATION`.
+- **Authoritative Consolidated Guide**: [`docs/DATABASE_RESTORATION_AND_NETWORK_RESILIENCE.md`](file:///c:/Dev/SkillOS/docs/DATABASE_RESTORATION_AND_NETWORK_RESILIENCE.md)
+  - Covers discovery, audit, 35 applied migrations, 3-stage cutover protocol, PgBouncer pooling (`connection_limit=10&pool_timeout=20`), 5-layer network resilience, multi-tier monitoring (50% to 95%), and disaster recovery (RPO < 5 min, RTO < 15 min).
+  - All 35 Prisma migrations successfully applied to restored Neon PostgreSQL 18.6 instance (`ep-silent-morning-azxq8bzr.c-3.ap-southeast-1.aws.neon.tech`). Status: `Database schema is up to date!`.
+  - Non-destructive delta reconciliation tool: [`platform/scripts/reconcile-production-db.mjs`](file:///c:/Dev/SkillOS/platform/scripts/reconcile-production-db.mjs).
 
 ---
 
-*Last updated: 2026-11-01 (FS-33 Proactive Secret Sharing & Resharing + DB-01 Production Database Restoration Initiative, 53 MCP tools, 54 active skills, all test suites passing)*
+## FS-34 — Multi-Region Read Replica Dynamic Routing & Consensus Primary Write Delegation — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Implements the "decision to revisit" from DB-01. As autonomous agent swarms scale across Europe and the Americas, routing all reads to Singapore (`ap-southeast-1`) adds 200–300ms latency and concentrates connection loads on the primary pooler. FS-34 provides latency/geo-based read routing to distributed Neon read replicas, while strictly delegating all mutations to the Primary instance and enforcing Read-Your-Own-Writes (RYOW) session consistency.
+
+**Implementation Details:**
+- **Multi-Region Database Router ([`platform/src/lib/multi-region-routing.ts`](file:///c:/Dev/SkillOS/platform/src/lib/multi-region-routing.ts))**:
+  - `MultiRegionDatabaseRouter`: Singleton router managing primary write delegation (`ap-southeast-1`) and distributed read replicas across `us-east-1`, `eu-central-1`, `ap-northeast-1`, and `sa-east-1`.
+  - `resolveClientRegion`: Geolocation and latency resolver mapping country codes and request hints to the nearest healthy regional replica.
+  - `recordWrite` & RYOW Window: Pins sessions with recent mutations to the Primary database for 2000ms, guaranteeing read-after-write consistency before WAL streaming completes.
+  - Fail-Closed Circuit Breakers: Per-region circuit breakers fail fast on replica timeouts (`P1001`) and gracefully fall back to Primary, and then to the Embedded In-Memory Catalog Replica (`LocalFirstReplicaManager`).
+  - Regional Health Telemetry: Exposes read/write query volume, latency estimates, and circuit states per region.
+- **Unit Test Suite ([`platform/src/lib/multi-region-routing.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/multi-region-routing.test.ts))**:
+  - 5/5 unit tests passing (write primary routing, geo read routing, RYOW session pinning, replica failover, regional telemetry).
+
+---
+
+*Last updated: 2026-11-01 (FS-33 Proactive Secret Sharing & Resharing + DB-01 Production Database Restoration Initiative + FS-34 Multi-Region Read Replica Routing, 53 MCP tools, 54 active skills, all test suites passing)*
 
 

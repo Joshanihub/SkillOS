@@ -1,18 +1,26 @@
 -- CreateEnum
-CREATE TYPE "ChangelogVisibility" AS ENUM ('PUBLIC', 'INTERNAL');
+DO $$ BEGIN
+    CREATE TYPE "ChangelogVisibility" AS ENUM ('PUBLIC', 'INTERNAL');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 -- CreateEnum
-CREATE TYPE "ChangelogSource" AS ENUM ('MANUAL', 'AUTO_SYNC');
+DO $$ BEGIN
+    CREATE TYPE "ChangelogSource" AS ENUM ('MANUAL', 'AUTO_SYNC');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 -- AlterTable
-ALTER TABLE "ChangelogEntry" ADD COLUMN     "source" "ChangelogSource" NOT NULL DEFAULT 'MANUAL',
-ADD COLUMN     "visibility" "ChangelogVisibility" NOT NULL DEFAULT 'PUBLIC';
+ALTER TABLE "ChangelogEntry" ADD COLUMN IF NOT EXISTS "source" "ChangelogSource" NOT NULL DEFAULT 'MANUAL',
+ADD COLUMN IF NOT EXISTS "visibility" "ChangelogVisibility" NOT NULL DEFAULT 'PUBLIC';
 
 -- AlterTable
-ALTER TABLE "Subscription" ADD COLUMN     "pausedAt" TIMESTAMP(3);
+ALTER TABLE "Subscription" ADD COLUMN IF NOT EXISTS "pausedAt" TIMESTAMP(3);
 
 -- CreateTable
-CREATE TABLE "Invoice" (
+CREATE TABLE IF NOT EXISTS "Invoice" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "reference" TEXT NOT NULL,
@@ -37,7 +45,7 @@ CREATE TABLE "Invoice" (
 );
 
 -- CreateTable
-CREATE TABLE "UsageAddon" (
+CREATE TABLE IF NOT EXISTS "UsageAddon" (
     "id" TEXT NOT NULL,
     "subscriptionId" TEXT NOT NULL,
     "addonType" TEXT NOT NULL,
@@ -52,7 +60,7 @@ CREATE TABLE "UsageAddon" (
 );
 
 -- CreateTable
-CREATE TABLE "McpServerListing" (
+CREATE TABLE IF NOT EXISTS "McpServerListing" (
     "id" TEXT NOT NULL,
     "authorId" TEXT NOT NULL,
     "name" TEXT NOT NULL,
@@ -74,7 +82,7 @@ CREATE TABLE "McpServerListing" (
 );
 
 -- CreateTable
-CREATE TABLE "EvaluationEvidence" (
+CREATE TABLE IF NOT EXISTS "EvaluationEvidence" (
     "id" TEXT NOT NULL,
     "skillName" TEXT NOT NULL,
     "evaluationType" TEXT NOT NULL,
@@ -90,7 +98,7 @@ CREATE TABLE "EvaluationEvidence" (
 );
 
 -- CreateTable
-CREATE TABLE "AgentSeat" (
+CREATE TABLE IF NOT EXISTS "AgentSeat" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "seatCode" TEXT NOT NULL,
@@ -102,7 +110,7 @@ CREATE TABLE "AgentSeat" (
 );
 
 -- CreateTable
-CREATE TABLE "AgentExecution" (
+CREATE TABLE IF NOT EXISTS "AgentExecution" (
     "id" TEXT NOT NULL,
     "agentId" TEXT NOT NULL,
     "workflowId" TEXT,
@@ -120,7 +128,7 @@ CREATE TABLE "AgentExecution" (
 );
 
 -- CreateTable
-CREATE TABLE "LedgerChunkAttestation" (
+CREATE TABLE IF NOT EXISTS "LedgerChunkAttestation" (
     "id" TEXT NOT NULL,
     "chunkId" TEXT NOT NULL,
     "epoch" INTEGER NOT NULL DEFAULT 1,
@@ -140,7 +148,7 @@ CREATE TABLE "LedgerChunkAttestation" (
 );
 
 -- CreateTable
-CREATE TABLE "consortium_policies" (
+CREATE TABLE IF NOT EXISTS "consortium_policies" (
     "id" TEXT NOT NULL,
     "consortiumId" TEXT NOT NULL,
     "name" TEXT NOT NULL,
@@ -158,7 +166,7 @@ CREATE TABLE "consortium_policies" (
 );
 
 -- CreateTable
-CREATE TABLE "consortium_trustees" (
+CREATE TABLE IF NOT EXISTS "consortium_trustees" (
     "id" TEXT NOT NULL,
     "consortiumId" TEXT NOT NULL,
     "did" TEXT NOT NULL,
@@ -176,7 +184,7 @@ CREATE TABLE "consortium_trustees" (
 );
 
 -- CreateTable
-CREATE TABLE "webhook_event_ledger" (
+CREATE TABLE IF NOT EXISTS "webhook_event_ledger" (
     "id" TEXT NOT NULL,
     "provider" TEXT NOT NULL,
     "eventId" TEXT NOT NULL,
@@ -186,103 +194,127 @@ CREATE TABLE "webhook_event_ledger" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Invoice_reference_key" ON "Invoice"("reference");
+CREATE UNIQUE INDEX IF NOT EXISTS "Invoice_reference_key" ON "Invoice"("reference");
 
 -- CreateIndex
-CREATE INDEX "Invoice_userId_createdAt_idx" ON "Invoice"("userId", "createdAt");
+CREATE INDEX IF NOT EXISTS "Invoice_userId_createdAt_idx" ON "Invoice"("userId", "createdAt");
 
 -- CreateIndex
-CREATE INDEX "Invoice_reference_idx" ON "Invoice"("reference");
+CREATE INDEX IF NOT EXISTS "Invoice_reference_idx" ON "Invoice"("reference");
 
 -- CreateIndex
-CREATE INDEX "Invoice_status_idx" ON "Invoice"("status");
+CREATE INDEX IF NOT EXISTS "Invoice_status_idx" ON "Invoice"("status");
 
 -- CreateIndex
-CREATE INDEX "UsageAddon_subscriptionId_idx" ON "UsageAddon"("subscriptionId");
+CREATE INDEX IF NOT EXISTS "UsageAddon_subscriptionId_idx" ON "UsageAddon"("subscriptionId");
 
 -- CreateIndex
-CREATE INDEX "UsageAddon_addonType_idx" ON "UsageAddon"("addonType");
+CREATE INDEX IF NOT EXISTS "UsageAddon_addonType_idx" ON "UsageAddon"("addonType");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "McpServerListing_name_key" ON "McpServerListing"("name");
+CREATE UNIQUE INDEX IF NOT EXISTS "McpServerListing_name_key" ON "McpServerListing"("name");
 
 -- CreateIndex
-CREATE INDEX "McpServerListing_status_trustScore_idx" ON "McpServerListing"("status", "trustScore");
+CREATE INDEX IF NOT EXISTS "McpServerListing_status_trustScore_idx" ON "McpServerListing"("status", "trustScore");
 
 -- CreateIndex
-CREATE INDEX "McpServerListing_authorId_idx" ON "McpServerListing"("authorId");
+CREATE INDEX IF NOT EXISTS "McpServerListing_authorId_idx" ON "McpServerListing"("authorId");
 
 -- CreateIndex
-CREATE INDEX "EvaluationEvidence_skillName_evaluationType_idx" ON "EvaluationEvidence"("skillName", "evaluationType");
+CREATE INDEX IF NOT EXISTS "EvaluationEvidence_skillName_evaluationType_idx" ON "EvaluationEvidence"("skillName", "evaluationType");
 
 -- CreateIndex
-CREATE INDEX "EvaluationEvidence_status_collectedAt_idx" ON "EvaluationEvidence"("status", "collectedAt");
+CREATE INDEX IF NOT EXISTS "EvaluationEvidence_status_collectedAt_idx" ON "EvaluationEvidence"("status", "collectedAt");
 
 -- CreateIndex
-CREATE INDEX "EvaluationEvidence_evidenceHash_idx" ON "EvaluationEvidence"("evidenceHash");
+CREATE INDEX IF NOT EXISTS "EvaluationEvidence_evidenceHash_idx" ON "EvaluationEvidence"("evidenceHash");
 
 -- CreateIndex
-CREATE INDEX "AgentSeat_userId_idx" ON "AgentSeat"("userId");
+CREATE INDEX IF NOT EXISTS "AgentSeat_userId_idx" ON "AgentSeat"("userId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "AgentSeat_userId_seatCode_key" ON "AgentSeat"("userId", "seatCode");
+CREATE UNIQUE INDEX IF NOT EXISTS "AgentSeat_userId_seatCode_key" ON "AgentSeat"("userId", "seatCode");
 
 -- CreateIndex
-CREATE INDEX "AgentExecution_agentId_status_idx" ON "AgentExecution"("agentId", "status");
+CREATE INDEX IF NOT EXISTS "AgentExecution_agentId_status_idx" ON "AgentExecution"("agentId", "status");
 
 -- CreateIndex
-CREATE INDEX "AgentExecution_status_startedAt_idx" ON "AgentExecution"("status", "startedAt");
+CREATE INDEX IF NOT EXISTS "AgentExecution_status_startedAt_idx" ON "AgentExecution"("status", "startedAt");
 
 -- CreateIndex
-CREATE INDEX "AgentExecution_workflowId_idx" ON "AgentExecution"("workflowId");
+CREATE INDEX IF NOT EXISTS "AgentExecution_workflowId_idx" ON "AgentExecution"("workflowId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "LedgerChunkAttestation_chunkId_key" ON "LedgerChunkAttestation"("chunkId");
+CREATE UNIQUE INDEX IF NOT EXISTS "LedgerChunkAttestation_chunkId_key" ON "LedgerChunkAttestation"("chunkId");
 
 -- CreateIndex
-CREATE INDEX "LedgerChunkAttestation_archivedAt_idx" ON "LedgerChunkAttestation"("archivedAt");
+CREATE INDEX IF NOT EXISTS "LedgerChunkAttestation_archivedAt_idx" ON "LedgerChunkAttestation"("archivedAt");
 
 -- CreateIndex
-CREATE INDEX "LedgerChunkAttestation_firstStartedAt_lastCompletedAt_idx" ON "LedgerChunkAttestation"("firstStartedAt", "lastCompletedAt");
+CREATE INDEX IF NOT EXISTS "LedgerChunkAttestation_firstStartedAt_lastCompletedAt_idx" ON "LedgerChunkAttestation"("firstStartedAt", "lastCompletedAt");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "consortium_policies_consortiumId_key" ON "consortium_policies"("consortiumId");
+CREATE UNIQUE INDEX IF NOT EXISTS "consortium_policies_consortiumId_key" ON "consortium_policies"("consortiumId");
 
 -- CreateIndex
-CREATE INDEX "consortium_policies_consortiumId_idx" ON "consortium_policies"("consortiumId");
+CREATE INDEX IF NOT EXISTS "consortium_policies_consortiumId_idx" ON "consortium_policies"("consortiumId");
 
 -- CreateIndex
-CREATE INDEX "consortium_trustees_consortiumId_status_idx" ON "consortium_trustees"("consortiumId", "status");
+CREATE INDEX IF NOT EXISTS "consortium_trustees_consortiumId_status_idx" ON "consortium_trustees"("consortiumId", "status");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "consortium_trustees_consortiumId_did_key" ON "consortium_trustees"("consortiumId", "did");
+CREATE UNIQUE INDEX IF NOT EXISTS "consortium_trustees_consortiumId_did_key" ON "consortium_trustees"("consortiumId", "did");
 
 -- CreateIndex
-CREATE INDEX "webhook_event_ledger_provider_processedAt_idx" ON "webhook_event_ledger"("provider", "processedAt");
+CREATE INDEX IF NOT EXISTS "webhook_event_ledger_provider_processedAt_idx" ON "webhook_event_ledger"("provider", "processedAt");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "webhook_event_ledger_provider_eventId_key" ON "webhook_event_ledger"("provider", "eventId");
+CREATE UNIQUE INDEX IF NOT EXISTS "webhook_event_ledger_provider_eventId_key" ON "webhook_event_ledger"("provider", "eventId");
 
 -- CreateIndex
-CREATE INDEX "ChangelogEntry_visibility_idx" ON "ChangelogEntry"("visibility");
+CREATE INDEX IF NOT EXISTS "ChangelogEntry_visibility_idx" ON "ChangelogEntry"("visibility");
 
 -- CreateIndex
-CREATE INDEX "ChangelogEntry_visibility_releaseDate_idx" ON "ChangelogEntry"("visibility", "releaseDate");
+CREATE INDEX IF NOT EXISTS "ChangelogEntry_visibility_releaseDate_idx" ON "ChangelogEntry"("visibility", "releaseDate");
 
 -- AddForeignKey
-ALTER TABLE "Invoice" ADD CONSTRAINT "Invoice_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+    ALTER TABLE "Invoice" ADD CONSTRAINT "Invoice_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "UsageAddon" ADD CONSTRAINT "UsageAddon_subscriptionId_fkey" FOREIGN KEY ("subscriptionId") REFERENCES "Subscription"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+    ALTER TABLE "UsageAddon" ADD CONSTRAINT "UsageAddon_subscriptionId_fkey" FOREIGN KEY ("subscriptionId") REFERENCES "Subscription"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "McpServerListing" ADD CONSTRAINT "McpServerListing_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+    ALTER TABLE "McpServerListing" ADD CONSTRAINT "McpServerListing_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "AgentSeat" ADD CONSTRAINT "AgentSeat_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+    ALTER TABLE "AgentSeat" ADD CONSTRAINT "AgentSeat_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "AgentExecution" ADD CONSTRAINT "AgentExecution_agentId_fkey" FOREIGN KEY ("agentId") REFERENCES "AgentSeat"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+    ALTER TABLE "AgentExecution" ADD CONSTRAINT "AgentExecution_agentId_fkey" FOREIGN KEY ("agentId") REFERENCES "AgentSeat"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 -- AddForeignKey
-ALTER TABLE "consortium_trustees" ADD CONSTRAINT "consortium_trustees_consortiumId_fkey" FOREIGN KEY ("consortiumId") REFERENCES "consortium_policies"("consortiumId") ON DELETE CASCADE ON UPDATE CASCADE;
+DO $$ BEGIN
+    ALTER TABLE "consortium_trustees" ADD CONSTRAINT "consortium_trustees_consortiumId_fkey" FOREIGN KEY ("consortiumId") REFERENCES "consortium_policies"("consortiumId") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
