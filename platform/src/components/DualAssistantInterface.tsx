@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Robot, Sparkle } from "@phosphor-icons/react";
 import { SkillOSAssistant } from "./SkillOSAssistant";
 import { BuddyProvider } from "./buddy/BuddyContext";
@@ -15,6 +15,27 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
   const [selectedAssistant, setSelectedAssistant] = useState<"assistant" | "guide" | null>(null);
   const [showSkillOSAssistant, setShowSkillOSAssistant] = useState(false);
   const [showGuideAssistant, setShowGuideAssistant] = useState(false);
+
+  useEffect(() => {
+    const handleCustomOpen = (event: Event) => {
+      const customEvent = event as CustomEvent<{ target?: "assistant" | "guide" } | undefined>;
+      const target = customEvent.detail?.target;
+      if (target === "assistant") {
+        setSelectedAssistant("assistant");
+        setShowSkillOSAssistant(true);
+        setShowGuideAssistant(false);
+      } else if (target === "guide") {
+        setSelectedAssistant("guide");
+        setShowGuideAssistant(true);
+        setShowSkillOSAssistant(false);
+      }
+    };
+
+    window.addEventListener("skillos:open-assistant", handleCustomOpen);
+    return () => {
+      window.removeEventListener("skillos:open-assistant", handleCustomOpen);
+    };
+  }, []);
 
   const handleAssistantClick = () => {
     setSelectedAssistant(showSkillOSAssistant ? null : "assistant");
@@ -67,6 +88,7 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
 
         {/* User Guide Assistant (Documentation Help) */}
         <button
+          id="guide-assistant-trigger"
           type="button"
           className={`${styles.assistantTrigger} ${styles.guideAssistant} ${selectedAssistant === "guide" ? styles.active : ""}`}
           onClick={handleGuideAssistantClick}

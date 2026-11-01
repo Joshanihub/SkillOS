@@ -130,7 +130,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: clamp(var(--space-6), 4vw, var(--space-12)) clamp(var(--space-4), 4vw, var(--space-12)) var(--space-6);
+  padding: clamp(var(--space-6), 3vw, var(--space-10)) clamp(var(--space-4), 3vw, var(--space-8)) var(--space-6);
   overflow: hidden;
   background-color: var(--bg-base);
   background-image: 
@@ -149,16 +149,25 @@
     radial-gradient(rgba(245, 240, 232, 0.12) 1px, transparent 1px);
 }
 
-.heroCenter {
+.heroFrame {
+  width: min(100% - 2 * var(--space-4), 1280px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: center;
+  gap: clamp(var(--space-6), 4vw, var(--space-12));
   position: relative;
   z-index: 5;
-  max-width: 840px;
-  margin: auto;
-  text-align: center;
+  margin-block: auto;
+  padding-block: var(--space-4);
+}
+
+.heroContent {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: clamp(1.5rem, 5vh, 3.5rem) 1rem 1.5rem;
+  align-items: flex-start;
+  gap: clamp(var(--space-4), 2.5vh, var(--space-6));
+  max-width: 620px;
 }
 
 .specBadge {
@@ -168,7 +177,7 @@
   border: 1px solid var(--border-default);
   background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
   backdrop-filter: blur(8px);
-  padding: 6px 16px;
+  padding: 6px 14px;
   border-radius: var(--radius-full);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -177,7 +186,6 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   box-shadow: var(--shadow-sm);
-  margin-bottom: clamp(1.25rem, 3.5vh, 2rem);
   transition: border-color var(--duration-fast) ease, transform var(--duration-fast) ease;
 }
 
@@ -208,12 +216,12 @@
 
 .heroTitle {
   font-family: var(--font-display);
-  font-size: clamp(2.75rem, 7.5vw, 6.2rem);
+  font-size: clamp(2.75rem, 6vw, 5.2rem);
   line-height: 1.0;
   letter-spacing: -0.025em;
   font-weight: 400;
   color: var(--text-primary);
-  margin-bottom: clamp(1rem, 2.5vh, 1.6rem);
+  margin: 0;
 }
 
 .heroTitle em {
@@ -224,21 +232,20 @@
 }
 
 .heroSubtitle {
-  font-size: clamp(1rem, 1.4vw, 1.15rem);
+  font-size: clamp(0.95rem, 1.3vw, 1.15rem);
   line-height: 1.65;
   color: var(--text-secondary);
-  max-width: 620px;
-  margin: 0 auto clamp(1.5rem, 3.5vh, 2.4rem);
+  max-width: 560px;
+  margin: 0;
   font-weight: 400;
 }
 
 .ctaCluster {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--space-3);
   flex-wrap: wrap;
-  margin-bottom: clamp(1.5rem, 4vh, 2.75rem);
 }
 
 /* Composed CTA Buttons adhering to global theme system */
@@ -273,14 +280,13 @@
 }
 
 .metricsHairline {
-  width: min(100%, 720px);
-  margin: 0 auto;
+  width: 100%;
   border-top: 1px solid var(--border-subtle);
-  padding-top: var(--space-4);
+  padding-top: var(--space-3);
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: clamp(10px, 2.5vw, 24px);
+  justify-content: flex-start;
+  gap: clamp(8px, 1.8vw, 18px);
   flex-wrap: wrap;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -308,70 +314,154 @@
   margin-right: 4px;
 }
 
-/* Drafting Accents */
-.draftAccent {
+/* ── 3D SKILL ATLAS ARCHITECTURAL DRAFTING FRAME ── */
+.heroVisualDraft {
+  position: relative;
+  min-height: clamp(380px, 42vw, 520px);
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-2xl);
+  background: radial-gradient(circle at 50% 46%, var(--accent-muted), transparent 48%), var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:global([data-theme="dark"]) .heroVisualDraft {
+  background: radial-gradient(circle at 50% 46%, rgba(232, 96, 31, 0.15), transparent 50%), var(--bg-surface);
+  border-color: var(--border-default);
+}
+
+.visualGridLines {
   position: absolute;
+  inset: 0;
   pointer-events: none;
-  user-select: none;
-  z-index: 2;
+  background-image: 
+    linear-gradient(to right, color-mix(in srgb, var(--border-default) 40%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--border-default) 40%, transparent) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.45;
+  z-index: 1;
 }
 
-.accentAstrolabe {
-  left: clamp(2%, 4vw, 9%);
-  top: 36%;
-  transform: translateY(-50%);
-  width: clamp(140px, 16vw, 210px);
-  height: clamp(140px, 16vw, 210px);
-}
-
-.accentIsocube {
-  right: clamp(2%, 4vw, 9%);
-  top: 38%;
-  transform: translateY(-50%);
-  width: clamp(140px, 16vw, 210px);
-  height: clamp(140px, 16vw, 210px);
-}
-
-.accentHorizon {
-  left: clamp(4%, 7vw, 15%);
-  bottom: clamp(70px, 10vh, 110px);
-  width: 140px;
-  height: 50px;
-}
-
-.accentStar {
-  right: clamp(5%, 8vw, 16%);
-  bottom: clamp(80px, 12vh, 120px);
-  width: 70px;
-  height: 70px;
-}
-
-.accentTarget {
-  right: clamp(8%, 18vw, 23%);
-  top: clamp(70px, 10vh, 130px);
-  width: 48px;
-  height: 48px;
-}
-
-.draftAnnotation {
+.draftCornerMarker {
+  position: absolute;
   font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: 0.12em;
+  font-size: 9px;
   color: var(--text-tertiary);
-  text-transform: uppercase;
-  white-space: nowrap;
+  letter-spacing: 0.1em;
+  z-index: 3;
+  pointer-events: none;
 }
 
-/* Floating Bottom Dock */
+.draftCornerTopLeft {
+  top: 14px;
+  left: 16px;
+}
+
+.draftCornerTopRight {
+  top: 14px;
+  right: 16px;
+}
+
+.draftCornerBottomLeft {
+  bottom: 14px;
+  left: 16px;
+}
+
+/* Floating Node Labels inside 3D Atlas */
+.visualLabel {
+  position: absolute;
+  z-index: 3;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  padding: var(--space-2) var(--space-3);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  cursor: default;
+  transition: transform var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+
+.visualLabel:hover {
+  transform: translateY(-2px) scale(1.04);
+  border-color: var(--accent);
+}
+
+.visualLabel::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-right: 6px;
+  vertical-align: middle;
+  box-shadow: 0 0 6px rgba(232, 96, 31, 0.6);
+}
+
+.visualLabelTop {
+  top: 10%;
+  left: 8%;
+}
+
+.visualLabelMiddle {
+  top: 45%;
+  right: 8%;
+  color: var(--accent);
+}
+
+.visualLabelBottom {
+  bottom: 16%;
+  left: 10%;
+}
+
+.visualCaption {
+  position: absolute;
+  z-index: 3;
+  right: 8%;
+  bottom: 7%;
+  display: grid;
+  gap: var(--space-1);
+  max-width: 180px;
+  text-align: right;
+  pointer-events: none;
+}
+
+.visualCaption span {
+  font-size: 10px;
+  letter-spacing: .12em;
+  color: var(--text-tertiary);
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+.visualCaption strong {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: 1.1;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+/* ── FLOATING BOTTOM DOCK ── */
 .bottomDock {
   position: relative;
   z-index: 10;
   width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4);
   padding-top: var(--space-4);
+  box-sizing: border-box;
 }
 
 .dockCard {
@@ -387,6 +477,10 @@
   min-height: 44px;
   text-decoration: none;
   color: inherit;
+  cursor: pointer;
+  background-clip: padding-box;
+  font-family: inherit;
+  text-align: left;
   transition: transform var(--duration-fast) ease, border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
 }
 
@@ -410,6 +504,7 @@
   background: var(--accent-muted);
   color: var(--accent);
   border: 1px solid var(--accent-border);
+  flex-shrink: 0;
 }
 
 .dockCardIconNeutral {
@@ -421,6 +516,7 @@
   background: var(--border-subtle);
   color: var(--text-secondary);
   border: 1px solid var(--border-default);
+  flex-shrink: 0;
 }
 
 .dockCardText {
@@ -492,9 +588,24 @@
 
 /* ── Responsive & Accessibility Overrides ── */
 
-@media (max-width: 980px) {
-  .draftAccent {
-    opacity: 0.25;
+@media (max-width: 900px) {
+  .heroFrame {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+  .heroContent {
+    align-items: center;
+    max-width: 100%;
+  }
+  .ctaCluster {
+    justify-content: center;
+  }
+  .metricsHairline {
+    justify-content: center;
+  }
+  .heroVisualDraft {
+    min-height: 320px;
+    width: 100%;
   }
 }
 
@@ -508,12 +619,6 @@
     width: 100%;
     max-width: 340px;
     justify-content: flex-start;
-  }
-  .draftAccent {
-    display: none;
-  }
-  .heroCenter {
-    padding-top: 1.5rem;
   }
 }
 
@@ -547,7 +652,8 @@
   .specBadge,
   .heroBtnPrimary,
   .heroBtnSecondary,
-  .heroBtnTertiary {
+  .heroBtnTertiary,
+  .visualLabel {
     transition: none !important;
     transform: none !important;
   }
@@ -559,7 +665,8 @@
     background-image: none;
   }
   .dockCard,
-  .specBadge {
+  .specBadge,
+  .heroVisualDraft {
     border: 2px solid ButtonText;
   }
   .heroBtnPrimary,
