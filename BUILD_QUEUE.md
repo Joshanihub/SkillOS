@@ -6,6 +6,39 @@
 
 ---
 
+## OPS-DB-POP — Comprehensive Production Database Population — ✅ COMPLETE
+
+**Status:** ✅ RESOLVED (2026-11-01)
+**Script:** `platform/scripts/populate-production-db.mjs` (idempotent, `--apply` flag required to write)
+**Result:** 92 operations applied, 0 errors against `ep-silent-morning-azxq8bzr` (original production Neon DB)
+
+**Data Seeded:**
+| Section | Count | Details |
+|---------|-------|---------|
+| RateLimitPolicy | 12 | 4 plans × 3 skill access levels; team/enterprise pooled |
+| Connector | 15 | GitHub, Slack, Notion, Stripe, Paystack, M-Pesa, PostgreSQL, etc. |
+| SkillCategory | 14 | API Design, Security, Healthcare, Fintech, Legal, AI Governance, etc. |
+| WorkflowTemplate | 8 | Research Pipeline, Code Review, Security Audit, etc. |
+| ChangelogEntry | +6 | DCS v1.0, FS-37, FS-38, Kill-Switch, DB Restore |
+| MemoryRecord | 10 | ADRs, standards, and execution pattern seeds |
+| Founder Access | 7 rows | PlatformOwnership, Subscription, FounderSubscriptionSelection, AccessOverride, UserSettings, OnboardingProgress, role |
+| OAuthClient | 2 | MCP public + Cursor integration |
+| AdminAuditLog | 1 | Bootstrap `system.db_restored` entry |
+| UpdateEvent | 6 | Platform announcement entries |
+| AdminCapabilityGrant | 13 | Full founder admin + governance capabilities |
+
+**Founder State Confirmed (Joshua Amani — joshnn25072002@gmail.com):**
+- `role = platform_owner` ✅
+- `PlatformOwnership.id = "primary"` ✅
+- `Subscription.plan = "enterprise"`, `status = "active"`, period 2026–2027 ✅
+- `FounderSubscriptionSelection.selectedPlan = "enterprise"`, `endsAt = null` ✅
+- `AccessOverride.plan = "enterprise"`, `status = "active"`, expires 2030-12-31 ✅
+- `UserSettings` — defaults seeded ✅
+- `OnboardingProgress` — dismissed ✅
+- 13 `AdminCapabilityGrant` rows including `platform.owner.all` ✅
+
+---
+
 ## REPAIR 0 — Next.js 16.3.3 Upgrade (RCE CVE) — ✅ CLOSED
 
 **Status:** ✅ RESOLVED — Pre-existing. `package.json` already specifies `"next": "16.3.3"`.  

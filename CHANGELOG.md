@@ -8,7 +8,21 @@
 
 Format: newest entries at the top.
 
-## [Unreleased] — 2026-11-01 · Production DB Restoration, Multi-Region Routing, LSN Consistency Gate, MCA, & DCS v2.0 Robotics
+## [Unreleased] — 2026-11-01 · Production DB Restoration, Multi-Region Routing, LSN Consistency Gate, MCA, DCS v2.0 Robotics & Full DB Population
+
+### OPS-DB-POP — Comprehensive Production Database Population (11 Data Categories)
+- **Rate Limit Policies** — Seeded 12 rows covering all 4 plan tiers (`free`, `pro`, `team`, `enterprise`) × 3 skill access levels (`ordinary`, `premium`, `enterprise_only`). Team/enterprise use pooled org-level quota buckets.
+- **Connectors Catalog** — 15 production connectors upserted: GitHub, Linear, Jira, Slack, Notion, Stripe, Paystack, M-Pesa, PostgreSQL, Snowflake, Epic Systems, Google Calendar, Google Drive, HubSpot, and Webhook.
+- **Skill Categories** — 14 categories seeded: API Design, Security & Compliance, Frontend Engineering, Backend Systems, Data & ML Engineering, DevOps & Platform, Healthcare, Fintech & Finance, Legal & Contracts, Research & Analysis, Writing & Communication, Architecture & Design, AI Governance, Mobile Development.
+- **Workflow Templates** — 8 templates seeded including Research Pipeline, Code Review Chain, Healthcare Documentation, Security Audit, Financial Analysis, GitHub Issue Triage, Legal Contract Review, and Developer Onboarding.
+- **Changelog Entries** — 6 new entries added for DCS v1.0, FS-37, FS-38, Kill-Switch Consortium, and DB Restoration.
+- **Memory Records** — 10 global seeded records covering ADRs (PostgreSQL, Ed25519, rate limiting), standards (platform owner bypass, decision rationale), and execution patterns (skill activation gate, webhook idempotency, passport validation chain).
+- **Founder Access** — Complete enterprise access confirmed for Joshua Amani (`joshnn25072002@gmail.com`, userId=`cmt7hg6vt00003b5htfyfrbyq`): `role=platform_owner`, `PlatformOwnership` (singleton), `Subscription` (enterprise/active, 2026–2027), `FounderSubscriptionSelection` (enterprise, no-expiry), `AccessOverride` (active, expires 2030-12-31), `UserSettings` (defaults), `OnboardingProgress` (dismissed).
+- **OAuthClients** — 2 MCP OAuth clients: `skillos-mcp-public` (Claude/CIMD) and `skillos-cursor-client` (Cursor integration).
+- **AdminAuditLog** — Bootstrap `system.db_restored` audit entry created under founder userId.
+- **UpdateEvents** — 6 platform announcement entries for governance, kill-switch, skills, MCP, connectors, and DB restoration.
+- **AdminCapabilityGrants** — 13 capabilities granted to founder: `admin.users.*`, `admin.skills.*`, `admin.subscriptions.override`, `admin.rate_limits.override`, `admin.kill_switch.initiate`, `admin.audit.read`, `admin.waitlist.export`, `admin.health.read`, `governance.constitution.certify`, `governance.policy.write`, `platform.owner.all`.
+- **Tool:** `platform/scripts/populate-production-db.mjs` — Idempotent, dry-run by default (`--apply` to write). 92 operations applied, 0 errors.
 
 ### FS-38 — Physical Deployment Constitution (DCS v2.0) for Humanoids & Embodied Robotics
 - **Physical Action Tiers (`platform/src/lib/dcs/physical-constitution.ts`)** — Implemented 4 operational tiers: `OBSERVE_ONLY`, `ADVISORY`, `ACTUATE_WITH_GATE`, `ACTUATE_AUTONOMOUS`.
