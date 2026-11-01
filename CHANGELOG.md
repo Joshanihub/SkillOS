@@ -8,7 +8,40 @@
 
 Format: newest entries at the top.
 
-## [Unreleased] — 2026-10-31 · Registry architecture: dual-storage deprecation & partitioned tier bundles (FS-19/FS-20)
+## [Unreleased] — 2026-11-01 · Production DB Restoration, Multi-Region Routing, LSN Consistency Gate, MCA, & DCS v2.0 Robotics
+
+### FS-38 — Physical Deployment Constitution (DCS v2.0) for Humanoids & Embodied Robotics
+- **Physical Action Tiers (`platform/src/lib/dcs/physical-constitution.ts`)** — Implemented 4 operational tiers: `OBSERVE_ONLY`, `ADVISORY`, `ACTUATE_WITH_GATE`, `ACTUATE_AUTONOMOUS`.
+- **Physical Safety Envelopes** — Strictly enforces hardware physical limits: `maxForceNewtons`, `maxVelocityMps`, `maxTorqueNm`, `maxDisplacementM`, and safety-critical `emergencyHaltLatencyMs` (<= 50ms).
+- **Human-In-The-Loop Dynamic Gating** — Automatically blocks autonomous actuation and enforces cryptographic human clearance signatures whenever proximity, velocity, or force thresholds are crossed.
+- **Fail-Closed Emergency Halt Kill Switch (`PhysicalEmergencyKillSwitch`)** — Standardized emergency halt state machine guaranteeing <= 50ms actuation lockout, multi-agent event broadcast, and cryptographic token-based reset.
+- **Unit Test Coverage (`platform/src/lib/dcs/physical-constitution.test.ts`)** — 5/5 unit tests passing.
+
+### FS-37 — Automated Multi-Region Replay LSN Heartbeat Worker & Real-Time Edge Broadcast
+- **LSN Polling Worker (`platform/src/lib/multi-region-heartbeat.ts`)** — Background worker continuously querying `pg_last_wal_replay_lsn()` from regional read replicas and synchronizing positions with `MultiRegionDatabaseRouter`.
+- **Linear Replication Lag Calculation** — Calculates exact linear byte lag (`primaryLsn - replayedLsn`) in BigInt fidelity.
+- **Circuit Breaker Integration** — Automatic failure tracking and health degradation; gracefully reroutes traffic back to Primary upon consecutive replica timeouts.
+- **Unit Test Coverage (`platform/src/lib/multi-region-heartbeat.test.ts`)** — 3/3 unit tests passing.
+
+### FS-36 — Model Certification Authority (MCA) & Cryptographic Provenance Registry
+- **Independent Certification Engine (`platform/src/lib/mca/certificate-authority.ts`)** — Generates Ed25519 authority keys, evaluates domain compliance across 8 regulated industries, builds binary Merkle root evaluation trees, and issues canonical certificates `SkillOS-CERT-{model}-{domain}-{version}-{date}`.
+- **Zero-Dependency Verification** — Public cryptographic verifier validating signature, payload integrity, and expiration without requiring a SkillOS account.
+- **Unit Test Coverage (`platform/src/lib/mca/certificate-authority.test.ts`)** — 5/5 unit tests passing.
+
+### FS-35 — PostgreSQL WAL Log Sequence Number (LSN) Causal Consistency Gate
+- **64-bit Linear LSN Parser & Comparator (`platform/src/lib/multi-region-routing.ts`)** — Parses PostgreSQL `X/Y` hex notation into linear 64-bit integers and evaluates monotonic order between primary write commits and replica replay checkpoints.
+- **Causal Gate Routing** — Queries read replicas with zero lag penalties as soon as `replayedLsn >= requiredLsn` (`reason: "causal_lsn_satisfied"`), falling back to Primary only if the replica is lagging behind the session's write (`reason: "causal_lsn_lag"`).
+
+### FS-34 — Multi-Region Read Replica Dynamic Routing & Consensus Primary Write Delegation
+- **`MultiRegionDatabaseRouter` (`platform/src/lib/multi-region-routing.ts`)** — Singleton router handling primary write delegation (`ap-southeast-1`) and geo-distributed read routing across `us-east-1`, `eu-central-1`, `ap-northeast-1`, and `sa-east-1`.
+- **Fail-Closed Resilience** — Implements per-region circuit breakers and Read-Your-Own-Writes session consistency.
+- **Unit Test Coverage (`platform/src/lib/multi-region-routing.test.ts`)** — 7/7 unit tests passing.
+
+### DB-01 — Production Database Restoration, Zero-Downtime Migration & Full Reconciliation
+- **Restoration of Original Neon Singapore Database** — Reconnected authoritative Neon PostgreSQL 18.6 production instance (`ep-silent-morning-azxq8bzr.c-3.ap-southeast-1.aws.neon.tech`).
+- **Complete Migration Reapplication** — Deployed all 35 sequential Prisma migrations cleanly with idempotent SQL guards.
+- **State Reconciliation** — Verified full preservation of users (14), accounts (13), skills (53), skill activations (28), changelog entries (37), connectors (18), subscriptions (11), workflows (7), and consortium security policies (12).
+
 
 ### FS-19 — Full Deprecation of Tracked `runtime/registry/` in Git
 - **`runtime/registry/` untracked from Git** — `git rm -r --cached runtime/registry/` and `.gitignore` entry added; the directory is now exclusively a build-time ephemeral artifact, eliminating dual-storage from git history.

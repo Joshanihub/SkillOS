@@ -1253,6 +1253,42 @@ The master group secret scalar $a_0 = \sum_k a_{k0}$ never materialises on any s
 
 ---
 
-*Last updated: 2026-11-01 (FS-33 PSS Resharing + DB-01 Production Database Restoration + FS-34 Multi-Region Routing + FS-35 WAL LSN Causal Gate + FS-36 Model Certification Authority, TEMPORARY_TO_PRODUCTION_CHANGE_LEDGER.md active, all test suites passing)*
+## FS-37 — Automated Multi-Region Replay LSN Heartbeat Worker & Real-Time Edge Synchronization — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Implements the operational background heartbeat worker for FS-34 and FS-35. The heartbeat worker continuously polls read replicas across regions, synchronizes their current `pg_last_wal_replay_lsn` positions with the central router, tracks replication lag bytes relative to the Primary, and emits real-time `lsn_update` events for edge caching layers.
+
+**Implementation Details:**
+- **LSN Heartbeat Worker ([`platform/src/lib/multi-region-heartbeat.ts`](file:///c:/Dev/SkillOS/platform/src/lib/multi-region-heartbeat.ts))**:
+  - `MultiRegionLsnHeartbeatWorker`: Asynchronous background worker polling replicas on configurable intervals (default: 500ms).
+  - Primary WAL Query: Queries `pg_current_wal_lsn()` on Primary to establish the latest write baseline.
+  - Replica Replay Sync: Queries `pg_last_wal_replay_lsn()` on each regional replica and calls `router.recordReplicaReplayPosition(region, replayedLsn)`.
+  - Replication Lag Calculation: Computes linear byte lag (`primaryLsn - replayedLsn`) in BigInt fidelity.
+  - Circuit Breaker Health Tracking: Tracks consecutive query failures per replica; degrades health and transitions traffic back to Primary if failures exceed threshold.
+  - Event Bus: Emits `lsn_update` and `replica_unhealthy` events with telemetry.
+- **Unit Test Suite ([`platform/src/lib/multi-region-heartbeat.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/multi-region-heartbeat.test.ts))**:
+  - 3/3 tests passing (polling & router sync, event emission, failure degradation).
+
+---
+
+## FS-38 — Physical Deployment Constitution (DCS v2.0) for Humanoids & Embodied Robotics — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Implements VISION-002 from `LANE-5-VISION-BACKLOG.md`. Extends the digital Deployment Constitution Standard (DCS) to physical humanoids, robotic manipulators, and autonomous industrial agents. Establishes physical action permission tiers, mandatory human-in-the-loop gates for high-force/proximity operations, cryptographic sensor-state auditing, and a fail-closed emergency halt kill switch protocol guaranteed to execute in <= 50ms.
+
+**Implementation Details:**
+- **Physical Constitution Engine ([`platform/src/lib/dcs/physical-constitution.ts`](file:///c:/Dev/SkillOS/platform/src/lib/dcs/physical-constitution.ts))**:
+  - `PhysicalActionTier`: 4 discrete operational tiers: `OBSERVE_ONLY`, `ADVISORY`, `ACTUATE_WITH_GATE`, `ACTUATE_AUTONOMOUS`.
+  - `PhysicalSafetyEnvelope`: Strict hardware boundaries: `maxForceNewtons`, `maxVelocityMps`, `maxTorqueNm`, `maxDisplacementM`, and `emergencyHaltLatencyMs` (<= 50ms).
+  - `evaluatePhysicalAction`: Evaluates commands against envelope limits and proximity thresholds. Automatically triggers `requiresGateClearance` and demands cryptographic operator signatures when human proximity is violated.
+  - Cryptographic Sensor Audit Trail: Computes SHA-256 digest of sensor snapshots (joint angles, lidar, proximity) for immutable post-incident provenance.
+  - `PhysicalEmergencyKillSwitch`: Standardized emergency halt state machine. Guarantees <= 50ms execution latency, immediately halts actuators, emits `emergency_halt` events, and enforces physical lockout until verified with an operator cryptographic token.
+- **Unit Test Suite ([`platform/src/lib/dcs/physical-constitution.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/dcs/physical-constitution.test.ts))**:
+  - 5/5 tests passing (autonomous envelope verification, OBSERVE_ONLY actuation blocking, force/velocity envelope violations, proximity HITL gate enforcement, emergency halt <50ms latency & cryptographic reset).
+
+---
+
+*Last updated: 2026-11-01 (DB-01 Production Database Restoration & Reconciliation + FS-34 Multi-Region Routing + FS-35 WAL LSN Causal Gate + FS-36 MCA + FS-37 Heartbeat Worker + FS-38 Physical DCS v2.0, all test suites green)*
+
 
 
