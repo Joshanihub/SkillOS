@@ -495,19 +495,123 @@
   color: var(--text-primary);
 }
 
-/* ── FLOATING BOTTOM DOCK ── */
-.bottomDock {
+/* ── 02. BLUEPRINT STATS BAR & MARQUEE ── */
+
+.blueprintStatsBar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-default);
   position: relative;
-  z-index: 10;
-  width: 100%;
-  max-width: 1280px;
-  margin-inline: auto;
+  overflow: hidden;
+}
+
+.blueprintStatItem {
+  position: relative;
+  background: var(--bg-base);
+  padding: var(--space-6) var(--space-6);
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding-top: var(--space-4);
-  box-sizing: border-box;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-right: 1px solid var(--border-subtle);
+  transition: background-color var(--duration-fast) ease;
+}
+
+.blueprintStatItem:last-child {
+  border-right: none;
+}
+
+.blueprintStatItem:hover {
+  background: color-mix(in srgb, var(--accent-muted) 35%, var(--bg-base));
+}
+
+.blueprintStatTag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--accent);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.blueprintStatValue {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.2vw, 2.75rem);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.blueprintStatLabel {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 500;
+}
+
+.blueprintMarqueeContainer {
+  border-bottom: 1px solid var(--border-default);
+  padding: var(--space-4) 0;
+  overflow: hidden;
+  max-width: 100%;
+  background: color-mix(in srgb, var(--bg-surface) 60%, transparent);
+  position: relative;
+}
+
+.blueprintMarqueeContainer::before,
+.blueprintMarqueeContainer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 60px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.blueprintMarqueeContainer::before {
+  left: 0;
+  background: linear-gradient(to right, var(--bg-base), transparent);
+}
+
+.blueprintMarqueeContainer::after {
+  right: 0;
+  background: linear-gradient(to left, var(--bg-base), transparent);
+}
+
+.blueprintMarqueeItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: all var(--duration-fast) ease;
+  cursor: pointer;
+}
+
+.blueprintMarqueeItem:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.blueprintMarqueeTier {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--border-subtle);
+  color: var(--text-tertiary);
+  letter-spacing: 0.04em;
 }
 
 /* ── HERO DOCK — solid, legible assistant triggers ── */

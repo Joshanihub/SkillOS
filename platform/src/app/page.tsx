@@ -310,34 +310,39 @@ export default async function HomePage() {
         <HeroAssistantDock />
       </section>
 
-      {/* ── LIVE STATS ───────────────────────────────────────────────────────── */}
-      <div className="stats-bar" id="stats-overview">
-        <div className="stat-item">
-          <span className="stat-item__value">{allSkills.length}</span>
-          <span className="stat-item__label">Skills in registry</span>
+      {/* ── LIVE STATS (02. Blueprint Coordinate Metrics Bar) ───────────────────────── */}
+      <div className={styles.blueprintStatsBar} id="stats-overview" role="region" aria-label="Live platform overview metrics">
+        <div className={styles.blueprintStatItem}>
+          <span className={styles.blueprintStatTag}>01 // REGISTRY</span>
+          <span className={styles.blueprintStatValue}>{allSkills.length}</span>
+          <span className={styles.blueprintStatLabel}>Skills Certified</span>
         </div>
-        <div className="stat-item">
-          <span className="stat-item__value">{fmt(publicMetrics?.totalActivations ?? null)}</span>
-          <span className="stat-item__label">Skill activations</span>
+        <div className={styles.blueprintStatItem}>
+          <span className={styles.blueprintStatTag}>02 // EXECUTIONS</span>
+          <span className={styles.blueprintStatValue}>{fmt(publicMetrics?.totalActivations ?? null)}</span>
+          <span className={styles.blueprintStatLabel}>Skill Activations</span>
         </div>
-        <div className="stat-item">
-          <span className="stat-item__value">{fmt(publicMetrics?.totalUsers ?? null)}</span>
-          <span className="stat-item__label">Registered users</span>
+        <div className={styles.blueprintStatItem}>
+          <span className={styles.blueprintStatTag}>03 // OPERATORS</span>
+          <span className={styles.blueprintStatValue}>{fmt(publicMetrics?.totalUsers ?? null)}</span>
+          <span className={styles.blueprintStatLabel}>Registered Builders</span>
         </div>
-        <div className="stat-item">
-          <span className="stat-item__value">{fmt(publicMetrics?.activeConnectors ?? null)}</span>
-          <span className="stat-item__label">Active connectors</span>
+        <div className={styles.blueprintStatItem}>
+          <span className={styles.blueprintStatTag}>04 // PIPELINE</span>
+          <span className={styles.blueprintStatValue}>{fmt(publicMetrics?.activeConnectors ?? null)}</span>
+          <span className={styles.blueprintStatLabel}>Active Connectors</span>
         </div>
-        <div className="stat-item">
-          <span className="stat-item__value">13</span>
-          <span className="stat-item__label">SDS components</span>
+        <div className={styles.blueprintStatItem}>
+          <span className={styles.blueprintStatTag}>05 // STANDARD</span>
+          <span className={styles.blueprintStatValue}>13</span>
+          <span className={styles.blueprintStatLabel}>SDS Core Components</span>
         </div>
       </div>
 
-      {/* ── MARQUEE — skill names scrolling ──────────────────────────────────── */}
+      {/* ── MARQUEE — Certified Skill Stream ──────────────────────────────────── */}
       {allSkills.length > 0 && (
-        <div style={{ borderBottom: "1px solid var(--border-subtle)", padding: "var(--space-4) 0", overflow: "hidden", maxWidth: "100%" }}>
-          <div className="marquee" aria-label="All available skills">
+        <div className={styles.blueprintMarqueeContainer}>
+          <div className="marquee" aria-label="All available certified skills">
             <div className="marquee__track">
               {[...allSkills, ...allSkills].map((s, i) => {
                 const isDuplicate = i >= allSkills.length;
@@ -345,13 +350,14 @@ export default async function HomePage() {
                   <Link
                     key={`${s.slug}-${i}`}
                     href={`/skills/${s.slug}`}
-                    className="marquee__item"
+                    className={styles.blueprintMarqueeItem}
                     style={{ textDecoration: 'none' }}
                     aria-hidden={isDuplicate ? true : undefined}
                     tabIndex={isDuplicate ? -1 : undefined}
                   >
                     <span className={`marquee__dot marquee__dot--tier-${s.tier}`} />
-                    {s.displayName}
+                    <span className={styles.blueprintMarqueeTier}>T{s.tier}</span>
+                    <span>{s.displayName}</span>
                   </Link>
                 );
               })}

@@ -36,7 +36,7 @@ Applies to: All marketing, platform, dashboard, studio, and settings interfaces.
 | Phase / Section | Target View / Route | Current State | Required Redesign & Implementation | Status |
 |---|---|---|---|---|
 | **01. Hero Section** | `/` (Homepage Top) | Stitch drafting editorial layout, astrolabe + isometric math SVGs, high-contrast dock cards for SkillOS Assistant + Ask Guide | Completed & verified; no card overlay, crisp assistant dock opening modals on right | ✅ DONE |
-| **02. Live Stats & Marquee** | `/` (`#stats-overview`) | Standard stats strip and linear marquee | Align with blueprint coordinate aesthetic; hairline dividers, monospace metric labels, tier indicator pips | ⏳ QUEUED |
+| **02. Live Stats & Marquee** | `/` (`#stats-overview`) | Blueprint coordinate metrics bar with numbered tags, uppercase monospace telemetry labels, gradient-masked skill ticker with tier chips | Completed & verified; high-contrast blueprint aesthetic | ✅ DONE |
 | **03. Problem & SDS Overview** | `/` (`.problemIntro`) | 2-column comparison card | Convert comparison into formal architectural specification blueprint (Before vs After) | ⏳ QUEUED |
 | **04. Tier Architecture Map** | `/` (`Tier Map`) | Colored badge pills | Blueprint matrix layout illustrating Tier 0 -> Tier 4 dependency DAG with SVG connecting traces | ⏳ QUEUED |
 | **05. Featured Skills Grid** | `/` (`Featured Skills`) | Standard rectangular cards | Technical blueprint manifests showing failure mode detector stats, SHA-256 hashes, and verification badges | ⏳ QUEUED |
@@ -59,3 +59,4 @@ Applies to: All marketing, platform, dashboard, studio, and settings interfaces.
    npm run test:truthfulness
    npx tsx scripts/reports/skill-detector-report.ts
    ```
+
