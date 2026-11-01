@@ -1126,9 +1126,42 @@ npx tsx --test src/__tests__/skill-graph.test.ts
 **The One Decision to Revisit as the System Grows:**
 > **Dealerless Non-Interactive Distributed Key Generation (Pedersen DKG / FROST-BLS) vs Dealer-Based Feldman VSS:** Currently, the initial polynomial setup uses Feldman VSS where an initial trusted dealer generates the polynomial and distributes shares $s_i$. As agent swarms transition to fully decentralized, zero-trust autonomous DAOs with no privileged bootstrap coordinator, migrate to a decentralized Pedersen DKG ceremony (where each participant acts as a Feldman dealer and private shares are the sum of sub-shares $s_i = \sum_{k=1}^n s_{ki}$), guaranteeing that no single agent or orchestrator ever observes or possesses the master group secret scalar.
 
+## FS-32 — Dealerless Non-Interactive Distributed Key Generation (Pedersen DKG / FROST-BLS) — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Implements the "one decision to revisit" deferred at the close of FS-31. In Feldman VSS, a trusted dealer generates the master polynomial $f(x)$ and distributes shares $s_i = f(i) \bmod r$ — meaning the dealer momentarily holds the complete master group secret $a_0$. As autonomous agent swarms evolve into fully decentralised, zero-trust networks with no privileged bootstrap coordinator, this is unacceptable. FS-32 migrates to Pedersen DKG: each of the $n$ participants independently acts as a dealer, generating their own random polynomial $f_k(x)$, broadcasting Feldman commitments $C_{kj} = a_{kj} \cdot G_2$, and computing sub-shares $s_{ki} = f_k(i) \bmod r$. Each participant's final share is $s_i = \sum_{k=1}^n s_{ki} \bmod r$. The master group secret scalar **never exists** on any single machine at any point in the protocol.
+
+**Implementation Details:**
+
+- **Pedersen DKG State Machine ([`sdk/agent-passport/src/bls-pedersen-dkg.ts`](file:///c:/Dev/SkillOS/sdk/agent-passport/src/bls-pedersen-dkg.ts))**
+  - `PedersenDkgParticipant`: Per-participant state machine tracking polynomial coefficients, commitments ($C_{kj}$), sub-share generation (Round 2A), Feldman VSS verification of peer sub-shares against commitments (Round 2B: $s_{ki} \cdot G_2 \stackrel{?}{=} \sum_j i^j C_{kj}$), and final share aggregation $s_i = \sum_k s_{ki}$.
+  - `runPedersenDkgCeremony(t, n)`: Simulates the complete multi-round ceremony: Round 1 (commitment broadcast), Round 2A (sub-share generation), Round 2B (verification + aggregation). Returns `groupPublicKeyHex` ($PK_{group} = \sum_k C_{k0}$) and per-participant final shares.
+  - `signPartial()`: Each participant signs with their $s_i$ share to produce a 48-byte partial signature $\sigma_i = s_i \cdot H(m)$.
+  - `reconstructGroupSignature()`: Lagrange interpolation in the exponent $\sigma_{group} = \sum_{i \in S} \lambda_i(0) \cdot \sigma_i$.
+  - `PedersenDkgQuorumBuilder`: Accumulates partial signatures, validates Sybil resistance (unique indices), reconstructs master group signature, and emits `BlsGroupThresholdEnvelope`.
+- **SDK Integration**
+  - `sdk/agent-passport/src/types.ts`: Added `'bls12-381-pedersen-dkg'` scheme and normalized envelope field access.
+  - `sdk/agent-passport/src/verifier.ts`: Fail-closed verification branch handling both `bls12-381-dkg` and `bls12-381-pedersen-dkg` schemes.
+  - `sdk/agent-passport/src/client.ts`: `createPedersenDkgQuorumBuilder()` instance method + `AgentPassportClient.runPedersenDkgCeremony()` static factory.
+  - `sdk/agent-passport/src/index.ts`: Full public export of `PedersenDkgQuorumBuilder`, `runPedersenDkgCeremony`, `PedersenDkgResult`.
+- **CLI ([`cli/src/commands/passport.ts`](file:///c:/Dev/SkillOS/cli/src/commands/passport.ts))**
+  - `skillos passport keygen --type pedersen-dkg --threshold <t> --total <n>`: Generates a complete dealerless Pedersen DKG key package. Output includes `groupPublicKey` and per-participant shares with a note that the master secret was never held by any single participant.
+  - `skillos passport verify`: Now detects `bls12-381-pedersen-dkg` scheme and routes to DKG group signature verification.
+- **MCP Server ([`platform/src/app/api/mcp/route.ts`](file:///c:/Dev/SkillOS/platform/src/app/api/mcp/route.ts))**
+  - `passport_keygen` tool: Generates Ed25519, BLS12-381, Feldman VSS DKG, or Pedersen DKG key material inline (10 total MCP tools).
+  - `passport_dkg_ceremony` tool: Runs a complete simulated dealerless Pedersen DKG ceremony server-side, returning `groupPublicKeyHex`, per-participant shares, and Round 1 Feldman VSS commitments.
+  - Both tools registered in `platform/src/lib/mcp-conformance-inventory.ts`.
+- **npm Packages Published**
+  - `@skillos/agent-passport@1.0.1` — Full Pedersen DKG SDK, complete README, Apache-2.0 LICENSE.
+  - `skillos-cli@1.4.3` — `pedersen-dkg` keygen type added.
+- **mcprush Badge** — Added to [`README.md`](file:///c:/Dev/SkillOS/README.md) to satisfy the mcprush studio notification and display live security grade on the listing.
+- **Test Coverage** — 19/19 SDK unit tests passing (including `verifyPassportLocally enforces BLS12-381 DKG group threshold envelope with zero public keys`).
+
+**Security Guarantee:**  
+The master group secret scalar $a_0 = \sum_k a_{k0}$ never materialises on any single machine. Verification is $O(1)$: one pairing check $e(\sigma_{group}, G_2) \stackrel{?}{=} e(H(m), PK_{group})$ against the 96-byte group public key.
+
 ---
 
-*Last updated: 2026-11-01 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization + FS-27 Portable Agent Passport Client SDK + FS-28 Decentralized Revocation Accumulators + FS-29 Multi-Agent Threshold Co-Signing & Quorum Delegation + FS-30 BLS12-381 Aggregated Multi-Signatures + FS-31 BLS12-381 Threshold Group Signatures via Feldman VSS, MCP runtime v3.0.3, 11 MCP tools, 54 active skills + 1 archived, 170+ total test suite pass)*
-
+*Last updated: 2026-11-01 (FS-19 dual-storage deprecation + FS-20 partitioned tier bundles + FS-21 self-hosted runner strategy + FS-22 Kubernetes ARC auto-scaling runner cluster + FS-23 Kata/Firecracker microVM isolation + FS-24 Confidential Computing TEE enclaves + FS-25 Zero-Knowledge zkML Engine + FS-26 Local-First Replicas & Vercel Storage Optimization + FS-27 Portable Agent Passport Client SDK + FS-28 Decentralized Revocation Accumulators + FS-29 Multi-Agent Threshold Co-Signing & Quorum Delegation + FS-30 BLS12-381 Aggregated Multi-Signatures + FS-31 BLS12-381 Threshold Group Signatures via Feldman VSS + FS-32 Dealerless Pedersen DKG / FROST-BLS Ceremony, MCP runtime v3.0.3, 10 MCP tools, 54 active skills + 1 archived, 19 SDK tests pass)*
 
 

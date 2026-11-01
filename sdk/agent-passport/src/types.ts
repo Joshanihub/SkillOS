@@ -43,7 +43,7 @@ export interface PassportConstraints {
   thresholdApproval?: {
     threshold: number;
     approverPublicKeys: string[];
-    scheme?: 'ed25519' | 'bls12-381' | 'bls12-381-dkg';
+    scheme?: 'ed25519' | 'bls12-381' | 'bls12-381-dkg' | 'bls12-381-pedersen-dkg';
   };
 }
 
@@ -62,11 +62,16 @@ export interface BlsAggregateSignature {
 }
 
 export interface BlsGroupThresholdEnvelope {
-  scheme: 'bls12-381-dkg';
-  groupSignature: string; // 48-byte hex (96 hex chars)
-  groupPublicKey: string; // 96-byte hex (192 hex chars)
-  participatingIndices: number[];
+  scheme: 'bls12-381-dkg' | 'bls12-381-pedersen-dkg';
+  groupSignature?: string; // 48-byte hex (96 hex chars)
+  groupSignatureHex?: string;
+  groupPublicKey?: string; // 96-byte hex (192 hex chars)
+  groupPublicKeyHex?: string;
+  participatingIndices?: number[];
+  participantIndices?: number[];
+  threshold?: number;
   signedAt?: string;
+  token?: string;
 }
 
 export interface ThresholdPassportEnvelope {

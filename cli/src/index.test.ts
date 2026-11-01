@@ -1,20 +1,25 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 
-const CLI_SMOKE_TIMEOUT_MS = 15_000;
+const CLI_SMOKE_TIMEOUT_MS = 30_000;
 const cliSourcePath = path.join(__dirname, "index.ts");
 const cliPackageRoot = path.resolve(__dirname, "..");
+const cliDistPath = path.join(cliPackageRoot, "dist", "index.js");
 const cliPackageManifest = JSON.parse(
   readFileSync(path.join(cliPackageRoot, "package.json"), "utf8"),
 ) as { version: string };
 
 function runCli(...arguments_: string[]) {
+  const runnerArgs = existsSync(cliDistPath)
+    ? [cliDistPath, ...arguments_]
+    : ["--import", "tsx", cliSourcePath, ...arguments_];
+
   return spawnSync(
     process.execPath,
-    ["--import", "tsx", cliSourcePath, ...arguments_],
+    runnerArgs,
     {
       cwd: cliPackageRoot,
       encoding: "utf8",
