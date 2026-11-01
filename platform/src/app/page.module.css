@@ -141,6 +141,14 @@
   background-position: -1px -1px, -1px -1px, -1px -1px;
 }
 
+:global([data-theme="dark"]) .draftHero {
+  background-color: var(--bg-base);
+  background-image: 
+    linear-gradient(to right, rgba(245, 240, 232, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(245, 240, 232, 0.05) 1px, transparent 1px),
+    radial-gradient(rgba(245, 240, 232, 0.12) 1px, transparent 1px);
+}
+
 .heroCenter {
   position: relative;
   z-index: 5;
@@ -160,7 +168,7 @@
   border: 1px solid var(--border-default);
   background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
   backdrop-filter: blur(8px);
-  padding: 5px 14px;
+  padding: 6px 16px;
   border-radius: var(--radius-full);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -170,12 +178,23 @@
   text-transform: uppercase;
   box-shadow: var(--shadow-sm);
   margin-bottom: clamp(1.25rem, 3.5vh, 2rem);
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  transition: border-color var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+
+:global([data-theme="dark"]) .specBadge {
+  background: rgba(17, 17, 16, 0.85);
+  border-color: var(--border-default);
+  color: var(--text-secondary);
 }
 
 .specBadge:hover {
   border-color: var(--accent);
   transform: translateY(-1px);
+}
+
+.specBadge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .badgeBullet {
@@ -189,7 +208,7 @@
 
 .heroTitle {
   font-family: var(--font-display);
-  font-size: clamp(3rem, 7.5vw, 6.2rem);
+  font-size: clamp(2.75rem, 7.5vw, 6.2rem);
   line-height: 1.0;
   letter-spacing: -0.025em;
   font-weight: 400;
@@ -222,62 +241,34 @@
   margin-bottom: clamp(1.5rem, 4vh, 2.75rem);
 }
 
-.btnPrimary {
-  background: var(--accent);
-  color: #ffffff !important;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  padding: 11px 22px;
-  border-radius: var(--radius-md);
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  border: 1px solid transparent;
+/* Composed CTA Buttons adhering to global theme system */
+.heroBtnPrimary {
+  min-height: 44px;
   box-shadow: 0 2px 8px rgba(232, 96, 31, 0.28);
-  transition: background-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color var(--duration-fast) ease, transform var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
 }
 
-.btnPrimary:hover {
-  background: color-mix(in srgb, var(--accent) 90%, black);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(232, 96, 31, 0.35);
+.heroBtnPrimary:hover {
+  box-shadow: 0 4px 16px rgba(232, 96, 31, 0.38);
 }
 
-.btnSecondary {
-  background: var(--bg-surface);
-  color: var(--text-primary) !important;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  padding: 11px 20px;
-  border-radius: var(--radius-md);
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  border: 1px solid var(--border-default);
+.heroBtnSecondary {
+  min-height: 44px;
   box-shadow: var(--shadow-sm);
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, transform var(--duration-fast) ease;
 }
 
-.btnSecondary:hover {
+.heroBtnSecondary:hover {
   border-color: var(--text-secondary);
   transform: translateY(-1px);
 }
 
-.btnTertiary {
-  color: var(--text-primary);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  padding: 11px 16px;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: color 0.15s ease;
+.heroBtnTertiary {
+  min-height: 44px;
+  transition: color var(--duration-fast) ease;
 }
 
-.btnTertiary:hover {
+.heroBtnTertiary:hover {
   color: var(--accent);
 }
 
@@ -393,15 +384,21 @@
   gap: var(--space-3);
   box-shadow: var(--shadow-sm);
   min-width: 200px;
+  min-height: 44px;
   text-decoration: none;
   color: inherit;
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: transform var(--duration-fast) ease, border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
 }
 
 .dockCard:hover {
   transform: translateY(-2px);
   border-color: var(--accent);
   box-shadow: var(--shadow-md);
+}
+
+.dockCard:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .dockCardIconRust {
@@ -469,13 +466,19 @@
   text-transform: uppercase;
   text-decoration: none;
   cursor: pointer;
-  transition: color 0.15s ease, transform 0.15s ease;
+  transition: color var(--duration-fast) ease, transform var(--duration-fast) ease;
   padding: 8px;
+  min-height: 44px;
 }
 
 .dockScroll:hover {
   color: var(--accent);
   transform: translateY(2px);
+}
+
+.dockScroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .scrollArrow {
@@ -487,9 +490,11 @@
   50% { transform: translateY(4px); }
 }
 
+/* ── Responsive & Accessibility Overrides ── */
+
 @media (max-width: 980px) {
   .draftAccent {
-    opacity: 0.35;
+    opacity: 0.25;
   }
 }
 
@@ -502,11 +507,64 @@
   .dockCard {
     width: 100%;
     max-width: 340px;
+    justify-content: flex-start;
   }
   .draftAccent {
     display: none;
   }
   .heroCenter {
     padding-top: 1.5rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .heroTitle {
+    font-size: clamp(2.1rem, 9vw, 3rem);
+  }
+  .ctaCluster {
+    flex-direction: column;
+    width: 100%;
+  }
+  .heroBtnPrimary,
+  .heroBtnSecondary,
+  .heroBtnTertiary {
+    width: 100%;
+    justify-content: center;
+  }
+  .metricsHairline {
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+}
+
+/* Reduced Motion Override */
+@media (prefers-reduced-motion: reduce) {
+  .scrollArrow {
+    animation: none !important;
+  }
+  .dockCard,
+  .dockScroll,
+  .specBadge,
+  .heroBtnPrimary,
+  .heroBtnSecondary,
+  .heroBtnTertiary {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+/* High Contrast Mode (Windows / Forced Colors) */
+@media (forced-colors: active) {
+  .draftHero {
+    background-image: none;
+  }
+  .dockCard,
+  .specBadge {
+    border: 2px solid ButtonText;
+  }
+  .heroBtnPrimary,
+  .heroBtnSecondary,
+  .heroBtnTertiary {
+    border: 2px solid ButtonText;
   }
 }

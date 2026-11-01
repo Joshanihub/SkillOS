@@ -120,12 +120,13 @@ export default async function HomePage() {
     <MarketingScrollProvider>
       {/* ── HERO (Stitch Drafting Screen 22b1eaae28e64697ae82e1955677420e) ── */}
       <section
-        className={styles.draftHero}
-        aria-label="SkillOS Labs — hero"
+        className={`${styles.draftHero} noise-overlay`}
+        aria-label="SkillOS Labs — platform overview and specification hero"
+        id="main-hero"
       >
         {/* Left Astrolabe Celestial Rings Accent */}
-        <div className={`${styles.draftAccent} ${styles.accentAstrolabe}`} aria-hidden="true">
-          <svg viewBox="0 0 220 220" width="100%" height="100%" fill="none">
+        <div className={`${styles.draftAccent} ${styles.accentAstrolabe}`} aria-hidden="true" role="presentation">
+          <svg viewBox="0 0 220 220" width="100%" height="100%" fill="none" aria-hidden="true">
             <circle cx="110" cy="110" r="95" stroke="var(--accent)" strokeWidth="0.75" strokeDasharray="3 3" opacity="0.6"/>
             <circle cx="110" cy="110" r="82" stroke="var(--text-tertiary)" strokeWidth="0.8" opacity="0.5"/>
             <circle cx="110" cy="110" r="68" stroke="var(--accent)" strokeWidth="1" opacity="0.75"/>
@@ -144,8 +145,8 @@ export default async function HomePage() {
         </div>
 
         {/* Right Isometric 3D Wireframe Cube Accent */}
-        <div className={`${styles.draftAccent} ${styles.accentIsocube}`} aria-hidden="true">
-          <svg viewBox="0 0 220 220" width="100%" height="100%" fill="none">
+        <div className={`${styles.draftAccent} ${styles.accentIsocube}`} aria-hidden="true" role="presentation">
+          <svg viewBox="0 0 220 220" width="100%" height="100%" fill="none" aria-hidden="true">
             <circle cx="110" cy="110" r="95" stroke="var(--text-tertiary)" strokeWidth="0.75" strokeDasharray="2 3" opacity="0.5"/>
             <circle cx="110" cy="110" r="62" stroke="var(--text-secondary)" strokeWidth="0.8" opacity="0.6"/>
             <polygon points="110,32 178,71 178,149 110,188 42,149 42,71" stroke="var(--text-secondary)" strokeWidth="0.85" opacity="0.65"/>
@@ -162,8 +163,8 @@ export default async function HomePage() {
         </div>
 
         {/* Lower Left Horizon Reticle Accent */}
-        <div className={`${styles.draftAccent} ${styles.accentHorizon}`} aria-hidden="true">
-          <svg viewBox="0 0 160 50" width="100%" height="100%" fill="none">
+        <div className={`${styles.draftAccent} ${styles.accentHorizon}`} aria-hidden="true" role="presentation">
+          <svg viewBox="0 0 160 50" width="100%" height="100%" fill="none" aria-hidden="true">
             <path d="M 15 35 A 18 18 0 0 1 51 35 Z" stroke="var(--accent)" strokeWidth="1.2" fill="var(--accent-muted)"/>
             <circle cx="33" cy="35" r="3" fill="var(--accent)"/>
             <line x1="5" y1="35" x2="65" y2="35" stroke="var(--accent)" strokeWidth="0.75" strokeDasharray="2 2"/>
@@ -173,8 +174,8 @@ export default async function HomePage() {
         </div>
 
         {/* Lower Right Star Reticle Accent */}
-        <div className={`${styles.draftAccent} ${styles.accentStar}`} aria-hidden="true">
-          <svg viewBox="0 0 70 70" width="100%" height="100%" fill="none">
+        <div className={`${styles.draftAccent} ${styles.accentStar}`} aria-hidden="true" role="presentation">
+          <svg viewBox="0 0 70 70" width="100%" height="100%" fill="none" aria-hidden="true">
             <circle cx="35" cy="35" r="28" stroke="var(--text-tertiary)" strokeWidth="0.6" strokeDasharray="2 2" opacity="0.6"/>
             <polygon points="35,14 49,42 21,42" stroke="var(--text-tertiary)" strokeWidth="0.8" opacity="0.7"/>
             <polygon points="35,56 49,28 21,28" stroke="var(--text-tertiary)" strokeWidth="0.8" opacity="0.7"/>
@@ -184,8 +185,8 @@ export default async function HomePage() {
         </div>
 
         {/* Top Right Coordinate Target Accent */}
-        <div className={`${styles.draftAccent} ${styles.accentTarget}`} aria-hidden="true">
-          <svg viewBox="0 0 50 50" width="100%" height="100%" fill="none">
+        <div className={`${styles.draftAccent} ${styles.accentTarget}`} aria-hidden="true" role="presentation">
+          <svg viewBox="0 0 50 50" width="100%" height="100%" fill="none" aria-hidden="true">
             <circle cx="25" cy="25" r="16" stroke="var(--text-tertiary)" strokeWidth="0.75" opacity="0.5"/>
             <circle cx="25" cy="25" r="8" stroke="var(--text-tertiary)" strokeWidth="0.75" strokeDasharray="2 2" opacity="0.6"/>
             <circle cx="25" cy="25" r="2.5" fill="var(--text-secondary)"/>
@@ -195,8 +196,8 @@ export default async function HomePage() {
         {/* ── CENTER EDITORIAL CORE ── */}
         <div className={styles.heroCenter}>
           {/* Eyebrow Specification Badge */}
-          <div className={styles.specBadge} id="hero-spec-badge">
-            <span className={styles.badgeBullet} />
+          <div className={styles.specBadge} id="hero-spec-badge" role="note" aria-label="Runtime specification status">
+            <span className={styles.badgeBullet} aria-hidden="true" />
             SkillOS Labs — skills, evidence, and decisions in one system
           </div>
 
@@ -213,25 +214,25 @@ export default async function HomePage() {
           </p>
 
           {/* CTA Cluster */}
-          <div className={styles.ctaCluster}>
-            <Link href="/start" className={styles.btnPrimary} id="hero-start-btn">
+          <div className={styles.ctaCluster} role="group" aria-label="Primary platform actions">
+            <Link href="/start" className={`btn btn--primary btn--lg ${styles.heroBtnPrimary}`} id="hero-start-btn">
               Get Started Free
-              <ArrowRight size={16} weight="bold" />
+              <ArrowRight size={18} weight="bold" aria-hidden="true" />
             </Link>
-            <Link href="/marketplace" className={styles.btnSecondary} id="hero-browse-btn">
-              <List size={16} weight="bold" />
+            <Link href="/marketplace" className={`btn btn--secondary btn--lg ${styles.heroBtnSecondary}`} id="hero-browse-btn">
+              <List size={18} weight="bold" aria-hidden="true" />
               Browse Marketplace
             </Link>
-            <Link href="/answers" className={styles.btnTertiary} id="hero-contribute-btn">
+            <Link href="/answers" className={`btn btn--outline btn--lg ${styles.heroBtnTertiary}`} id="hero-contribute-btn">
               Try Answer Studio
-              <ArrowUpRight size={14} weight="bold" />
+              <ArrowUpRight size={16} weight="bold" aria-hidden="true" />
             </Link>
           </div>
 
           {/* Verification Metrics Hairline Divider */}
-          <div className={styles.metricsHairline}>
+          <div className={styles.metricsHairline} role="region" aria-label="Platform verification metrics">
             <span className={styles.metricItem}>
-              <span className={styles.metricDot}>●</span>
+              <span className={styles.metricDot} aria-hidden="true">●</span>
               <strong>{allSkills.length > 0 ? `${allSkills.length} SKILLS` : "55 SKILLS"}</strong> CERTIFIED
             </span>
             <span className={styles.metricItem}>
@@ -247,32 +248,32 @@ export default async function HomePage() {
         </div>
 
         {/* ── FLOATING BOTTOM DOCK CARDS ── */}
-        <div className={styles.bottomDock}>
-          <Link href="/dashboard" className={styles.dockCard} id="hero-assistant-dock">
-            <div className={styles.dockCardIconRust}>
+        <div className={styles.bottomDock} role="toolbar" aria-label="Quick tools and navigation dock">
+          <Link href="/dashboard" className={styles.dockCard} id="hero-assistant-dock" aria-label="SkillOS Assistant — open Runtime Inspector">
+            <div className={styles.dockCardIconRust} aria-hidden="true">
               <Desktop size={14} weight="duotone" />
             </div>
             <div className={styles.dockCardText}>
               <span className={styles.dockCardTitle}>SkillOS Assistant</span>
               <span className={styles.dockCardSub}>Runtime Inspector</span>
             </div>
-            <div style={{ marginLeft: "auto", color: "var(--accent)", fontSize: "11px" }}>〰</div>
+            <div style={{ marginLeft: "auto", color: "var(--accent)", fontSize: "11px" }} aria-hidden="true">〰</div>
           </Link>
 
-          <a href="#stats-overview" className={styles.dockScroll} aria-label="Scroll to platform overview">
+          <a href="#stats-overview" className={styles.dockScroll} aria-label="Scroll to platform overview and registry metrics">
             <span>COORDINATES · SCROLL</span>
-            <ArrowDown size={12} className={styles.scrollArrow} />
+            <ArrowDown size={12} className={styles.scrollArrow} aria-hidden="true" />
           </a>
 
-          <Link href="/docs" className={styles.dockCard} id="hero-docs-dock">
-            <div className={styles.dockCardIconNeutral}>
+          <Link href="/docs" className={styles.dockCard} id="hero-docs-dock" aria-label="System Documentation — read MCP Architecture Guide">
+            <div className={styles.dockCardIconNeutral} aria-hidden="true">
               <BookOpen size={14} weight="duotone" />
             </div>
             <div className={styles.dockCardText}>
               <span className={styles.dockCardTitle}>System Docs</span>
               <span className={styles.dockCardSub}>MCP Architecture Guide</span>
             </div>
-            <span className={styles.dockCardKeycap}>?</span>
+            <span className={styles.dockCardKeycap} aria-hidden="true">?</span>
           </Link>
         </div>
       </section>
