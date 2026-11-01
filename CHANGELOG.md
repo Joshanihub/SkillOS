@@ -8,7 +8,22 @@
 
 Format: newest entries at the top.
 
-## [Unreleased] — 2026-11-01 · Production DB Restoration, Multi-Region Routing, LSN Consistency Gate, MCA, DCS v2.0 Robotics, Skill Manifest v2, Policy Bundles & Evidence Audit Viewer
+## [Unreleased] — 2026-11-01 · Production DB Restoration, Multi-Region Routing, LSN Consistency Gate, MCA, DCS v2.0 Robotics, Skill Manifest v2, Policy Bundles, Evidence Audit Viewer, Merkle Anchors, Delegation Escalation Guard & MCP Acceptance Suite
+
+### FS-44 — Capability Delegation Escalation Guard
+- **Strict Monotonic Delegation Engine (`platform/src/lib/agent-passport/delegation-escalation-guard.ts`)** — Enforces mathematical monotonicity across sub-delegated passports in multi-agent swarms: child capabilities must be subset or equal to parent ($C_{child} \subseteq C_{parent}$), resources must be contained ($R_{child} \subseteq R_{parent}$), expiration must be $\le$ parent expiration, and spend/action limits must be bounded.
+- **Typed Violation Diagnostic Codes** — Emits explicit audit codes: `CAPABILITY_ESCALATION`, `RESOURCE_ESCALATION`, `EXPIRY_ESCALATION`, `SPEND_LIMIT_ESCALATION`, and `ACTION_LIMIT_ESCALATION`.
+- **Unit Test Coverage (`platform/src/lib/agent-passport/delegation-escalation-guard.test.ts`)** — 4/4 unit tests passing.
+
+### FS-43 — Policy Merkle Anchor Registry & Independent Cryptographic Audit
+- **Decentralized Merkle Anchor Engine (`platform/src/lib/agent-passport/policy-merkle-anchor.ts`)** — Implements the "decision to revisit" from the Agent Governance Plane. Builds deterministic binary SHA-256 Merkle trees over canonical policy bundles and manifests, enabling third-party auditors and external swarms to verify policy immutability in $O(\log N)$ without platform database access.
+- **Ed25519 Anchor Certificates** — Issues and cryptographically validates epoch-bound Policy Anchor Certificates with signature verification.
+- **Unit Test Coverage (`platform/src/lib/agent-passport/policy-merkle-anchor.test.ts`)** — 5/5 unit tests passing.
+
+### FS-42 — MCP Trustworthiness Acceptance Suite & Conformance Engine
+- **Automated Acceptance Suite (`platform/scripts/conformance/mcp-acceptance-suite.ts`)** — Evaluates 55 platform endpoints (53 registered tools, 2 adapters) against input schemas, unauthenticated fail-closed guards, public inspection gates, and honest conformance reporting (`VERIFIED` / `PARTIAL`).
+- **Runtime Skill Manifest Coupling** — Proves canonical skill activation loads companion `.manifest.yaml` policy contracts into the operational context.
+- **Unit Test Coverage (`platform/scripts/conformance/mcp-acceptance-suite.test.ts`)** — Acceptance suite test passing.
 
 ### FS-41 — Evidence Receipt Enterprise Audit Viewer UI & Verification
 - **Enterprise Audit Viewer (`platform/src/app/admin/agent-passports/_components/EvidenceViewer.tsx`)** — Full audit interface displaying cryptographically signed outcome assertions and execution receipts. Supports search and filter by capability, resource, decision ID, and execution outcome (`COMPLETED`, `FAILED`, `REQUIRE_APPROVAL`, `INCONCLUSIVE`).

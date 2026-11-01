@@ -1382,7 +1382,58 @@ The master group secret scalar $a_0 = \sum_k a_{k0}$ never materialises on any s
 
 ---
 
-*Last updated: 2026-11-01 (DB-01 Production Database Restoration & Reconciliation + FS-34 Multi-Region Routing + FS-35 WAL LSN Causal Gate + FS-36 MCA + FS-37 Heartbeat Worker + FS-38 Physical DCS v2.0 + FS-39 Skill Manifest v2 + FS-40 Policy Bundles + FS-41 Evidence Viewer UI, 31/31 test suites green)*
+## FS-42 — MCP Trustworthiness Acceptance Suite & Conformance Engine — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Implements Phase A step 2 and Phase D of `AGENT-GOVERNANCE-PLANE-2027.md`. Establishes an automated acceptance suite covering all 53 registered MCP tools, ensuring valid schema definitions, unauthenticated fail-closed guards, honest conformance state reporting (`VERIFIED` / `PARTIAL` / `UNAVAILABLE`), and runtime Skill Manifest v2 policy coupling.
+
+**Implementation Details:**
+- **Acceptance Suite Engine ([`platform/scripts/conformance/mcp-acceptance-suite.ts`](file:///c:/Dev/SkillOS/platform/scripts/conformance/mcp-acceptance-suite.ts))**:
+  - Validates all 53 registered MCP tools against declared `JSONSchema` parameter constraints.
+  - Verifies public read tool access vs sensitive write tool authentication boundaries.
+  - Proves Skill Manifest v2 coupling: verified canonical skills (`software_architect`, `judgment_engine`, `agentic_orchestrator`) load companion `.manifest.yaml` policy boundaries at activation.
+  - Verified 55 total endpoints (53 tools, 2 platform adapters) reporting 0 UNAVAILABLE states.
+- **Unit Test Suite ([`platform/scripts/conformance/mcp-acceptance-suite.test.ts`](file:///c:/Dev/SkillOS/platform/scripts/conformance/mcp-acceptance-suite.test.ts))**:
+  - Acceptance suite unit test passing.
+
+---
+
+## FS-43 — Policy Merkle Anchor Registry & Independent Cryptographic Audit — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Implements the "decision to revisit" from the Agent Governance Plane. Eliminates database trust dependency for external auditors and cross-organization agent swarms by creating deterministic binary SHA-256 Merkle trees over policy bundles and manifests, generating $O(\log N)$ inclusion proofs, and signing Policy Anchor Certificates with Ed25519.
+
+**Implementation Details:**
+- **Policy Merkle Anchor Engine ([`platform/src/lib/agent-passport/policy-merkle-anchor.ts`](file:///c:/Dev/SkillOS/platform/src/lib/agent-passport/policy-merkle-anchor.ts))**:
+  - `computeLeafHash`: Deterministic canonical JSON digest for normalized policy leaves.
+  - `buildMerkleTree`: Binary Merkle tree algorithm constructing roots and $O(\log N)$ sibling proof paths for any policy collection.
+  - `verifyProof`: Zero-database, zero-network cryptographic verification against a known Merkle root.
+  - `issueAnchorCertificate` & `verifyAnchorCertificate`: Generates and verifies Ed25519 signed anchor certificates with epoch numbers and expiration bounds.
+- **Unit Test Suite ([`platform/src/lib/agent-passport/policy-merkle-anchor.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/agent-passport/policy-merkle-anchor.test.ts))**:
+  - 5/5 unit tests passing (leaf determinism, tree & inclusion proof generation, tamper rejection, Ed25519 issuance/verification, expiration/forgery rejection).
+
+---
+
+## FS-44 — Capability Delegation Escalation Guard — ✅ IMPLEMENTED
+
+**Status:** ✅ RESOLVED (2026-11-01)  
+**Context:** Protects multi-agent swarm delegation hierarchies against privilege escalation, permission laundering, and confused-deputy attacks. Enforces strict mathematical monotonicity across delegated child passports.
+
+**Implementation Details:**
+- **Escalation Guard Engine ([`platform/src/lib/agent-passport/delegation-escalation-guard.ts`](file:///c:/Dev/SkillOS/platform/src/lib/agent-passport/delegation-escalation-guard.ts))**:
+  - `validateDelegation`: Fails closed upon any scope widening.
+  - Enforces 5 monotonic invariants:
+    1. Capabilities: $C_{child} \subseteq C_{parent}$ (`CAPABILITY_ESCALATION`).
+    2. Resources: $R_{child} \subseteq R_{parent}$ (`RESOURCE_ESCALATION`).
+    3. Expiration: $exp_{child} \le exp_{parent}$ (`EXPIRY_ESCALATION`).
+    4. Spend Limit: $spend_{child} \le spend_{parent}$ (`SPEND_LIMIT_ESCALATION`).
+    5. Action Limits: $actions_{child} \le actions_{parent}$ (`ACTION_LIMIT_ESCALATION`).
+- **Unit Test Suite ([`platform/src/lib/agent-passport/delegation-escalation-guard.test.ts`](file:///c:/Dev/SkillOS/platform/src/lib/agent-passport/delegation-escalation-guard.test.ts))**:
+  - 4/4 tests passing (monotonic approval, capability escalation rejection, resource scope widening rejection, multidimensional limit enforcement).
+
+---
+
+*Last updated: 2026-11-01 (DB-01 Production DB Restoration + FS-34 Multi-Region Routing + FS-35 WAL LSN Causal Gate + FS-36 MCA + FS-37 Heartbeat Worker + FS-38 Physical DCS v2.0 + FS-39 Skill Manifest v2 + FS-40 Policy Bundles + FS-41 Evidence Viewer UI + FS-42 MCP Acceptance Suite + FS-43 Policy Merkle Anchors + FS-44 Delegation Escalation Guard, 41/41 test suites green)*
 
 
 

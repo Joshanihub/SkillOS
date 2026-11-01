@@ -28,6 +28,7 @@ async function getLocalReplica() {
 // Re-export from shared leaf so existing importers require no changes.
 export type { AccessLevel, SkillStatus, TemperatureMode, SkillMeta } from "./types/skill-meta";
 import type { AccessLevel, SkillStatus, TemperatureMode, SkillMeta } from "./types/skill-meta";
+import { loadSkillManifest, type SkillManifest } from "./agent-passport/skill-manifest";
 
 export interface SkillArtifact {
   skill: SkillMeta;
@@ -35,6 +36,10 @@ export interface SkillArtifact {
   sourceDigest?: string;
   /** Full raw file content including YAML frontmatter — used by SDS validator */
   rawContent: string;
+  /** Companion Skill Manifest v2 machine-readable policy contract */
+  manifest?: SkillManifest;
+  /** SHA-256 digest of the companion manifest file */
+  manifestSha256?: string;
 }
 
 interface SkillIntegrityManifest {
@@ -227,7 +232,7 @@ export interface VerifiedDatabaseSkillSource {
 }
 
 export function isPackagedRegistryPath(filePath: string): boolean {
-  return /^(?:\.\.\/)*registry\/tier-[0-4]\//.test(filePath.replace(/\\/g, "/"));
+  return /(?:^|[\\/])registry[\\/]tier-[0-4][\\/]/.test(filePath);
 }
 
 /**
@@ -480,7 +485,7 @@ export async function getSkillArtifactSha256(skillName: string): Promise<string 
 /** Load the exact immutable artifact returned by activation and fingerprint it. */
 export async function loadSkillArtifact(skillName: string): Promise<SkillArtifact | null> {
   const metadata = await getSkill(skillName);
-  if (!metadata || !/^\.?[./\\]*registry[\\/]tier-[0-4][\\/]/.test(metadata.filePath)) return null;
+  if (!metadata || !isPackagedRegistryPath(metadata.filePath)) return null;
 
   // Fix F1: Normalize path separators for cross-platform compatibility
   // Windows stores backslashes in filePath, but Linux needs forward slashes for path.basename()
@@ -498,10 +503,28 @@ export async function loadSkillArtifact(skillName: string): Promise<SkillArtifac
   // Read the raw file (includes YAML frontmatter) for SDS validation
   const rawContent = await fs.readFile(registryFile, "utf-8");
   const sha256 = createHash("sha256").update(skill.content, "utf8").digest("hex");
+
+  // Check for companion Skill Manifest v2 policy contract
+  const manifestFile = registryFile.replace(/\.md$/, ".manifest.yaml");
+  let companionManifest: SkillManifest | undefined;
+  let manifestSha256: string | undefined;
+  try {
+    const manifestResult = await loadSkillManifest(manifestFile);
+    if (manifestResult.success) {
+      companionManifest = manifestResult.manifest;
+      const manifestBytes = await fs.readFile(manifestFile, "utf-8");
+      manifestSha256 = createHash("sha256").update(manifestBytes, "utf8").digest("hex");
+    }
+  } catch {
+    // Non-fatal if manifest is absent
+  }
+
   return {
     skill,
     sha256,
     rawContent,
+    manifest: companionManifest,
+    manifestSha256,
   };
 }
 

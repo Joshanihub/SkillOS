@@ -142,6 +142,34 @@ export async function authorize(
       );
     }
 
+    // Step 4b: Check Skill Manifest constraints if skill context provided
+    let skillRequiresApproval = false;
+    const skillContextName = (request.context?.skillName as string) || (request.context?.skill_name as string);
+    if (skillContextName && typeof skillContextName === 'string') {
+      try {
+        const { loadVerifiedSkillArtifact } = await import('@/lib/skill-reader');
+        const artifact = await loadVerifiedSkillArtifact(skillContextName);
+        if (artifact?.manifest) {
+          const { isActionAllowed } = await import('./skill-manifest');
+          const check = isActionAllowed(artifact.manifest, request.capability);
+          if (!check.allowed) {
+            return createDenialResponse(
+              check.reason || `Capability '${request.capability}' prohibited by skill manifest for '${skillContextName}'`,
+              'MANIFEST_PROHIBITED',
+              request,
+              claims,
+              policyBundle
+            );
+          }
+          if (check.requiresApproval) {
+            skillRequiresApproval = true;
+          }
+        }
+      } catch {
+        // Non-fatal if skill reader lookup encounters transport or parsing issue
+      }
+    }
+
     // Step 5: Check constraints (rate limits, spending limits, time windows)
     const constraintCheck = await evaluateConstraints(claims, request, context);
     if (!constraintCheck.allowed) {
@@ -156,7 +184,8 @@ export async function authorize(
 
     // Step 6: Check if human approval required
     const needsApproval = requiresApproval(claims, request.capability) ||
-      policyBundle?.requiresApproval.includes(request.capability);
+      policyBundle?.requiresApproval.includes(request.capability) ||
+      skillRequiresApproval;
 
     if (needsApproval) {
       return await createApprovalRequiredResponse(

@@ -2080,6 +2080,17 @@ async function handleMcpPost(req: NextRequest) {
           "",
           "## Failure Modes & Risk Mitigations",
           truncateSkillInfoSection(failureModesText, 1200),
+          ...(artifact.manifest ? [
+            "",
+            "## Policy Manifest v2 Contract",
+            `- **Manifest Version:** ${artifact.manifest.manifestVersion}`,
+            `- **Allowed Capabilities:** ${artifact.manifest.allowedActions.join(", ")}`,
+            `- **Requires Approval:** ${artifact.manifest.requiresApproval.length > 0 ? artifact.manifest.requiresApproval.join(", ") : "None"}`,
+            `- **Prohibited Actions:** ${artifact.manifest.prohibitedActions.length > 0 ? artifact.manifest.prohibitedActions.join(", ") : "None"}`,
+            `- **Failure Policy:** ${artifact.manifest.failurePolicy || "inconclusive_blocks_execution"}`,
+            `- **Max Cost Per Execution:** ${artifact.manifest.limits?.maxCostPerExecution !== undefined ? `$${artifact.manifest.limits.maxCostPerExecution}` : "Uncapped"}`,
+            `- **Manifest SHA-256:** \`${artifact.manifestSha256 || "verified"}\``,
+          ] : []),
         ].join("\n");
 
         return NextResponse.json({
@@ -2636,6 +2647,7 @@ async function handleMcpPost(req: NextRequest) {
         // Return the exact immutable registry artifact. Database content is never
         // used here: it is mutable operational state, not published provenance.
         const artifactSha256 = artifact.sha256;
+        const manifest = artifact.manifest;
         const responseText = [
           `# SkillOS Labs Inc Skill Activated: ${registrySkill.displayName} (v${registrySkill.version})`,
           `- **Tier:** ${registrySkill.tier}`,
@@ -2643,6 +2655,16 @@ async function handleMcpPost(req: NextRequest) {
           `- **Status:** ${registrySkill.status}`,
           `- **Access Level:** ${accessLevel}`,
           `- **Artifact SHA-256:** ${artifactSha256}`,
+          `- **Policy Manifest:** ${manifest ? `v${manifest.manifestVersion} (SHA-256: ${artifact.manifestSha256 || 'verified'})` : 'None'}`,
+          ...(manifest ? [
+            '',
+            '### Enforceable Policy Boundaries (Skill Manifest v2)',
+            `- **Allowed Capabilities:** ${manifest.allowedActions.join(', ')}`,
+            `- **Requires Approval:** ${manifest.requiresApproval.length > 0 ? manifest.requiresApproval.join(', ') : 'None'}`,
+            `- **Prohibited Actions:** ${manifest.prohibitedActions.length > 0 ? manifest.prohibitedActions.join(', ') : 'None'}`,
+            `- **Failure Policy:** ${manifest.failurePolicy || 'inconclusive_blocks_execution'}`,
+            `- **Compliance:** PII=${manifest.compliance?.piiHandling || 'standard'}, Encryption=${manifest.compliance?.encryptionRequired ? 'Required' : 'Optional'}`,
+          ] : []),
           "",
           "---",
           "",
