@@ -6,7 +6,6 @@ import { DualAssistantInterface } from "@/components/DualAssistantInterface";
 import { CookieConsent } from "@/components/CookieConsent";
 import { Providers } from "@/components/Providers";
 import { ServiceStatusBanner } from "@/components/ServiceStatusBanner";
-import { auth } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: { default: "SkillOS Labs", template: "%s — SkillOS Labs" },
@@ -23,14 +22,12 @@ export const metadata: Metadata = {
   keywords: ["AI skills", "MCP", "AI agents", "skill registry", "LLM"],
 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth();
-
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body suppressHydrationWarning>
         {/* The global stylesheet defaults to the light theme. ThemeProvider restores a saved preference after hydration. */}
-        <Providers session={session}>
+        <Providers>
           {/* Skip-to-content for keyboard accessibility */}
           <a href="#main-content" className="skip-link">
             Skip to content

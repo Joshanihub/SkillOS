@@ -288,7 +288,7 @@ export async function batchGetSkillActivationCounts(
   if (missingFromRedis.length > 0) {
     try {
       // Lazy import to avoid circular dependency at module load time
-      const { localReplica } = await import("../local-replica/embedded-catalog-replica.js");
+      const { localReplica } = await import("../local-replica/embedded-catalog-replica");
       const replicaCounts = await localReplica.getActivationCounts();
       for (const norm of missingFromRedis) {
         const count = replicaCounts.get(norm) ?? replicaCounts.get(norm.replace(/_/g, "-")) ?? 0;

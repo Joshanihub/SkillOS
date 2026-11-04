@@ -8,17 +8,25 @@
  *   Center: COORDINATES · SCROLL ↓
  *   Right: Ask Guide (Product docs & how-to help)
  *
- * Uses solid high-contrast card styling with clear icons and legible subtitles
- * so users can immediately distinguish and click each assistant trigger.
- * When clicked, triggers the right-side drawer panels via AssistantSignalContext.
+ * Calls registerHeroDock() on mount so DualAssistantInterface knows it is
+ * on the home page hero section and suppresses the duplicate bottom-right
+ * floating buttons until the user scrolls past the hero.
  */
 
+import { useEffect } from "react";
 import { Robot, Sparkle, ArrowDown } from "@phosphor-icons/react";
 import { useHeroDock } from "./AssistantSignalContext";
 import styles from "@/app/page.module.css";
 
 export function HeroAssistantDock() {
-  const { openAssistant } = useHeroDock();
+  const { openAssistant, registerHeroDock } = useHeroDock();
+
+  // Register on mount so the layout knows HeroAssistantDock is active on this page.
+  // On unmount (e.g. navigating to another route), cleanup runs and enables floating buttons.
+  useEffect(() => {
+    const cleanup = registerHeroDock();
+    return cleanup;
+  }, [registerHeroDock]);
 
   const handleScroll = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();

@@ -17,9 +17,17 @@
  * 3AM test: if this fails, the assistant buttons simply won't open.
  * Check Providers.tsx for AssistantSignalProvider mounting, then
  * AssistantSignalContext.tsx for the pending state logic.
+ *
+ * Visibility behaviour:
+ *   - On any non-home page: Floating buttons in bottom-right appear by default.
+ *   - On the homepage (`/`): Floating buttons in bottom-right are HIDDEN while
+ *     the user is viewing the hero section (HeroAssistantDock provides access).
+ *   - On the homepage (`/`): As soon as the user scrolls down past the hero
+ *     section, the bottom-right floating buttons appear smoothly.
  */
 
 import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { Robot, Sparkle } from "@phosphor-icons/react";
 import { SkillOSAssistant } from "./SkillOSAssistant";
 import { BuddyProvider } from "./buddy/BuddyContext";
@@ -32,12 +40,19 @@ interface DualAssistantInterfaceProps {
 }
 
 function DualAssistantInterfaceInner(): React.JSX.Element {
+  const pathname = usePathname();
+  const isHomePage = !pathname || pathname === "/" || pathname === "";
+
   const [selectedAssistant, setSelectedAssistant] = useState<"assistant" | "guide" | null>(null);
   const [showSkillOSAssistant, setShowSkillOSAssistant] = useState(false);
   const [showGuideAssistant, setShowGuideAssistant] = useState(false);
 
-  // ── PRIMARY: context-based signal ────────────────────────────────────────
-  const { pending, clearSignal, heroDockMounted, scrolledPastHero } = useAssistantSignal();
+  // Scroll-past-hero state: driven by a local scroll listener.
+  // On non-home pages this is immediately set to true so buttons are always visible.
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
+
+  // ── PRIMARY: context-based signal from HeroAssistantDock or other callers ──
+  const { pending, clearSignal } = useAssistantSignal();
 
   useEffect(() => {
     if (pending === "assistant") {
@@ -53,8 +68,39 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
     }
   }, [pending, clearSignal]);
 
-  // ── SECONDARY: CustomEvent escape hatch for out-of-tree callers ──────────
-  // This is intentionally kept lean. Internal navigation should use the context.
+  // ── Scroll listener — detects when user has scrolled past the hero ─────────
+  useEffect(() => {
+    // On any page other than home, floating buttons should always be visible.
+    if (!isHomePage) {
+      setScrolledPastHero(true);
+      return;
+    }
+
+    const checkScroll = () => {
+      // If user is within the first 100px of the page, hero dock is definitively in view
+      if (typeof window !== "undefined" && window.scrollY <= 100) {
+        setScrolledPastHero(false);
+        return;
+      }
+
+      const heroEl = document.getElementById("main-hero");
+      if (heroEl) {
+        const rect = heroEl.getBoundingClientRect();
+        // When hero bottom is at or above 120 px from the viewport top, user has scrolled past it.
+        setScrolledPastHero(rect.bottom <= 120);
+      } else {
+        setScrolledPastHero(window.scrollY > 400);
+      }
+    };
+
+    // Run once immediately in case page loads mid-scroll.
+    checkScroll();
+    window.addEventListener("scroll", checkScroll, { passive: true });
+    return () => window.removeEventListener("scroll", checkScroll);
+  }, [isHomePage]);
+
+  // ── SECONDARY: CustomEvent escape hatch for out-of-tree callers ───────────
+  // Internal navigation must use AssistantSignalContext, not this event.
   useEffect(() => {
     const handleExternalOpen = (event: Event) => {
       const customEvent = event as CustomEvent<{ target?: "assistant" | "guide" } | undefined>;
@@ -76,7 +122,7 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
     };
   }, []);
 
-  // ── Toggle handlers (direct button clicks in the dock) ───────────────────
+  // ── Toggle handlers ──────────────────────────────────────────────────────
   const handleAssistantClick = () => {
     setSelectedAssistant(showSkillOSAssistant ? null : "assistant");
     setShowSkillOSAssistant(!showSkillOSAssistant);
@@ -104,16 +150,16 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
   };
 
   // Floating bottom-right triggers are visible on:
-  // 1. Any other page by default (!heroDockMounted)
-  // 2. On the home page, ONLY after the user scrolls down past the hero section (scrolledPastHero)
-  const shouldShowFloatingButtons = !heroDockMounted || scrolledPastHero;
+  //   • Any non-home page (always)
+  //   • Home page ONLY after the user scrolls down past the hero section
+  const showFloatingButtons = !isHomePage || scrolledPastHero;
 
   return (
     <div className={styles.assistantContainer}>
-      {/* Assistant Selection Buttons — bottom-right triggers */}
-      {shouldShowFloatingButtons && (
+      {/* Floating Bottom-Right Assistant Buttons */}
+      {showFloatingButtons ? (
         <div className={styles.assistantButtons}>
-          {/* SkillOS Assistant (Panel-based with Buddy functionality) */}
+          {/* SkillOS Assistant */}
           <button
             id="skillos-assistant-trigger"
             type="button"
@@ -132,13 +178,13 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
             </div>
           </button>
 
-          {/* User Guide Assistant (Documentation Help) */}
+          {/* Ask Guide (Documentation Help) */}
           <button
             id="guide-assistant-trigger"
             type="button"
             className={`${styles.assistantTrigger} ${styles.guideAssistant} ${selectedAssistant === "guide" ? styles.active : ""}`}
             onClick={handleGuideAssistantClick}
-            aria-label="Open User Guide Assistant for documentation help"
+            aria-label="Open Ask Guide for documentation help"
           >
             <div className={styles.triggerIcon}>
               <Sparkle size={20} weight="fill" />
@@ -151,20 +197,20 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
             </div>
           </button>
         </div>
-      )}
+      ) : null}
 
-      {/* SkillOS Assistant Panel (with all buddy features, NO floating robot) */}
-      {showSkillOSAssistant && (
+      {/* SkillOS Assistant Panel */}
+      {showSkillOSAssistant ? (
         <div className={styles.assistantPanel}>
           <SkillOSAssistant
             isOpen={showSkillOSAssistant}
             onClose={handleCloseAssistant}
           />
         </div>
-      )}
+      ) : null}
 
-      {/* User Guide Assistant Panel */}
-      {showGuideAssistant && (
+      {/* Ask Guide Panel */}
+      {showGuideAssistant ? (
         <div className={styles.assistantPanel}>
           <UserGuideAssistant
             isOpen={showGuideAssistant}
@@ -172,7 +218,7 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
             hideFloatingButton={true}
           />
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
