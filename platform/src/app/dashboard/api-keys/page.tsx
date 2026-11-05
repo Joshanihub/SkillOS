@@ -35,7 +35,8 @@ export default async function ApiKeysPage() {
   const canCreate = apiKeys !== null && apiKeys.length < maxForPlan;
 
   return (
-    <div className="container section" style={{ paddingTop: "var(--space-16)", maxWidth: 860 }}>
+    <div className="page-body">
+      <div className="container section" style={{ maxWidth: 860 }}>
       {/* Header */}
       <div style={{ marginBottom: "var(--space-8)" }}>
         <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center", marginBottom: "var(--space-2)", fontSize: "var(--text-sm)" }}>
@@ -165,6 +166,7 @@ export default async function ApiKeysPage() {
         <p style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", margin: 0 }}>
           See <Link href="https://github.com/Joshanihub/SkillOS/blob/main/MCP-SETUP.md" target="_blank" style={{ color: "var(--accent)", textDecoration: "underline" }}>MCP-SETUP.md</Link> for client-specific setup instructions and troubleshooting. · <Link href="/connectors">View connector setup</Link>
         </p>
+      </div>
       </div>
     </div>
   );

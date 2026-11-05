@@ -147,7 +147,7 @@ export function MemoryManager({
   }
 
   return (
-    <section style={{ marginTop: "var(--space-10)" }} aria-labelledby="memory-items-heading">
+    <section style={{ marginTop: "var(--space-10)", maxWidth: "100%", overflowX: "hidden" }} aria-labelledby="memory-items-heading">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "var(--space-4)", marginBottom: "var(--space-6)" }}>
         <div>
           <span className="overline">Persistent Memory Records</span>
@@ -319,22 +319,22 @@ export function MemoryManager({
       )}
 
       {/* Filter and Search Bar */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)", alignItems: "center", marginBottom: "var(--space-6)" }}>
-        <div style={{ display: "flex", gap: "var(--space-2)", overflowX: "auto" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)", alignItems: "center", marginBottom: "var(--space-6)", maxWidth: "100%", width: "100%" }}>
+        <div style={{ display: "flex", gap: "var(--space-2)", overflowX: "auto", maxWidth: "100%", WebkitOverflowScrolling: "touch", paddingBottom: "4px" }}>
           {CATEGORIES.map((cat) => (
             <button
               key={cat.id}
               type="button"
               className={`btn ${filterCategory === cat.id ? "btn--primary" : "btn--secondary"} btn--sm`}
               onClick={() => setFilterCategory(cat.id)}
-              style={{ whiteSpace: "nowrap" }}
+              style={{ whiteSpace: "nowrap", flexShrink: 0 }}
             >
               {cat.label}
             </button>
           ))}
         </div>
 
-        <div style={{ flex: "1 1 200px", minWidth: "180px", position: "relative" }}>
+        <div style={{ flex: "1 1 200px", minWidth: "160px", maxWidth: "100%", position: "relative" }}>
           <input
             type="text"
             placeholder="Search memory..."
@@ -376,10 +376,13 @@ export function MemoryManager({
                   border: "1px solid var(--border)",
                   borderRadius: "var(--radius-md)",
                   background: "var(--surface-1)",
+                  minWidth: 0,
+                  maxWidth: "100%",
+                  overflow: "hidden",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "var(--space-4)" }}>
-                  <div style={{ flex: 1, cursor: "pointer" }} onClick={() => toggleExpand(item.id)}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "var(--space-4)", minWidth: 0, maxWidth: "100%" }}>
+                  <div style={{ flex: 1, minWidth: 0, cursor: "pointer" }} onClick={() => toggleExpand(item.id)}>
                     <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap", marginBottom: "var(--space-1)" }}>
                       <span className="badge badge--free" style={{ fontSize: "11px", textTransform: "uppercase" }}>
                         {item.category.replace(/_/g, " ")}
@@ -395,12 +398,12 @@ export function MemoryManager({
                       </span>
                     </div>
 
-                    <strong style={{ fontSize: "var(--text-base)", color: "var(--text-primary)" }}>
+                    <strong style={{ fontSize: "var(--text-base)", color: "var(--text-primary)", display: "block", wordBreak: "break-word" }}>
                       {item.title}
                     </strong>
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexShrink: 0 }}>
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
@@ -435,6 +438,7 @@ export function MemoryManager({
                     whiteSpace: isExpanded ? "pre-wrap" : "nowrap",
                     overflow: "hidden",
                     textOverflow: isExpanded ? "clip" : "ellipsis",
+                    maxWidth: "100%",
                   }}
                 >
                   {item.content}

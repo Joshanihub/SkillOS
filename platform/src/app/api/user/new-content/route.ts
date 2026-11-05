@@ -9,7 +9,7 @@ function privateUpdatesResponse(request: Request, userId: string, body: unknown)
   const etag = createUpdatesEtag(userId, body);
   const headers = {
     ETag: etag,
-    'Cache-Control': 'private, max-age=30, stale-while-revalidate=60',
+    'Cache-Control': 'private, no-cache, no-store, max-age=0, must-revalidate',
     Vary: 'Cookie',
   };
   if (ifNoneMatchMatches(request.headers.get('if-none-match'), etag)) {

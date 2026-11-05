@@ -140,6 +140,9 @@ const nextConfig: NextConfig = {
       "../node_modules/playwright/**/*",
       "../node_modules/playwright-core/**/*",
       "../node_modules/.bin/**/*",
+      "**/node_modules/.cache/**/*",
+      "**/.turbo/**/*",
+      "**/.next/cache/**/*",
     ],
   },
 };

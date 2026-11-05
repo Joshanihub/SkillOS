@@ -74,10 +74,11 @@ export default async function EnterprisePage() {
   const isEnterprise = session.user.founderAccess === true || plan === "enterprise";
 
   return (
-    <div
-      className="container section"
-      style={{ paddingTop: "var(--space-16)", maxWidth: 900 }}
-    >
+    <div className="page-body">
+      <div
+        className="container section"
+        style={{ maxWidth: 900 }}
+      >
       {/* Header */}
       <div style={{ marginBottom: "var(--space-8)" }}>
         <div
@@ -282,5 +283,6 @@ export default async function EnterprisePage() {
         </div>
       </div>
     </div>
+  </div>
   );
 }

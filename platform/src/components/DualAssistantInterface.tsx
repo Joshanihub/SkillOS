@@ -47,12 +47,11 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
   const [showSkillOSAssistant, setShowSkillOSAssistant] = useState(false);
   const [showGuideAssistant, setShowGuideAssistant] = useState(false);
 
-  // Scroll-past-hero state: driven by a local scroll listener.
-  // On non-home pages this is immediately set to true so buttons are always visible.
-  const [scrolledPastHero, setScrolledPastHero] = useState(false);
+  // Scroll-past-hero state: driven by local scroll listener and context state.
+  const [localScrolledPastHero, setLocalScrolledPastHero] = useState(false);
 
   // ── PRIMARY: context-based signal from HeroAssistantDock or other callers ──
-  const { pending, clearSignal } = useAssistantSignal();
+  const { pending, clearSignal, heroDockMounted, scrolledPastHero: contextScrolledPastHero } = useAssistantSignal();
 
   useEffect(() => {
     if (pending === "assistant") {
@@ -71,15 +70,15 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
   // ── Scroll listener — detects when user has scrolled past the hero ─────────
   useEffect(() => {
     // On any page other than home, floating buttons should always be visible.
-    if (!isHomePage) {
-      setScrolledPastHero(true);
+    if (!isHomePage && !heroDockMounted) {
+      setLocalScrolledPastHero(true);
       return;
     }
 
     const checkScroll = () => {
       // If user is within the first 100px of the page, hero dock is definitively in view
       if (typeof window !== "undefined" && window.scrollY <= 100) {
-        setScrolledPastHero(false);
+        setLocalScrolledPastHero(false);
         return;
       }
 
@@ -87,9 +86,9 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
       if (heroEl) {
         const rect = heroEl.getBoundingClientRect();
         // When hero bottom is at or above 120 px from the viewport top, user has scrolled past it.
-        setScrolledPastHero(rect.bottom <= 120);
+        setLocalScrolledPastHero(rect.bottom <= 120);
       } else {
-        setScrolledPastHero(window.scrollY > 400);
+        setLocalScrolledPastHero(window.scrollY > 400);
       }
     };
 
@@ -97,7 +96,7 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
     checkScroll();
     window.addEventListener("scroll", checkScroll, { passive: true });
     return () => window.removeEventListener("scroll", checkScroll);
-  }, [isHomePage]);
+  }, [isHomePage, heroDockMounted]);
 
   // ── SECONDARY: CustomEvent escape hatch for out-of-tree callers ───────────
   // Internal navigation must use AssistantSignalContext, not this event.
@@ -152,7 +151,8 @@ function DualAssistantInterfaceInner(): React.JSX.Element {
   // Floating bottom-right triggers are visible on:
   //   • Any non-home page (always)
   //   • Home page ONLY after the user scrolls down past the hero section
-  const showFloatingButtons = !isHomePage || scrolledPastHero;
+  const isPastHero = localScrolledPastHero || contextScrolledPastHero;
+  const showFloatingButtons = (!heroDockMounted && !isHomePage) || isPastHero;
 
   return (
     <div className={styles.assistantContainer}>

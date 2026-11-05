@@ -332,11 +332,11 @@
 }
 
 .modalContent {
-  /* High-contrast solid surface floating clearly above the backdrop */
-  background: var(--surface-modal, #181815);
-  border: 1.5px solid var(--surface-modal-border, rgba(245, 240, 232, 0.28));
+  /* Theme-aware surface — readable in both light and dark mode */
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-default);
   border-radius: var(--radius-xl);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85), 0 0 0 1px var(--border-default);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--border-default);
   max-width: 680px;
   width: 100%;
   max-height: 90vh;
@@ -455,15 +455,15 @@
 }
 
 .feedCard {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-3);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
 }
 
 .feedInfo {
@@ -571,12 +571,12 @@
 }
 
 .feedAddBox {
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border-default);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: var(--space-5);
   margin-top: var(--space-4);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
 }
 
 .feedAddBoxTitle {

@@ -132,10 +132,30 @@ export function UpdatesProvider({
         throw new Error(`Failed to mark section as read: ${response.statusText}`);
       }
 
-      // Invalidate and refetch the query to get updated counts
+      // Optimistically update counts and immediately refresh
       if (userId) {
-        await queryClient.invalidateQueries({ queryKey: getUpdatesQueryKey(userId), exact: true });
-        await queryClient.invalidateQueries({ queryKey: ['user', userId, 'section-updates'] });
+        queryClient.setQueryData(getUpdatesQueryKey(userId), (old: any) => {
+          if (!old?.newContent) return old;
+          const updatedCounts = { ...old.newContent };
+          if (section === 'marketplace') {
+            updatedCounts.marketplace = { skills: 0, connectors: 0, workflows: 0, total: 0 };
+            updatedCounts.skills = 0;
+            updatedCounts.connectors = 0;
+            updatedCounts.workflows = 0;
+          } else if (section in updatedCounts) {
+            updatedCounts[section] = 0;
+          }
+          return {
+            ...old,
+            newContent: updatedCounts,
+          };
+        });
+
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: getUpdatesQueryKey(userId), exact: true }),
+          queryClient.invalidateQueries({ queryKey: ['user', userId, 'section-updates'] }),
+        ]);
+        await refetch();
       }
     } catch (err) {
       console.error('Failed to mark section as read:', err);

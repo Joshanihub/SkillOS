@@ -75,7 +75,10 @@ export async function POST(request: NextRequest) {
 
     await markUpdateEventsRead(transaction, session.user.id, sectionsToMark, readAt);
   });
-  await redisDel(`new-content:v4:${session.user.id}`);
+  await Promise.all([
+    redisDel(`new-content:v5:${session.user.id}`),
+    redisDel(`new-content:v4:${session.user.id}`),
+  ]);
 
   return NextResponse.json({
     success: true,
