@@ -98,13 +98,12 @@ $failedCount = 0
 
 foreach ($dep in $eligibleForDeletion) {
     $depId = $dep.uid
-    $depUrl = $dep.url
     $target = if ($dep.target) { $dep.target } else { "preview" }
     $created = [DateTimeOffset]::FromUnixTimeMilliseconds($dep.created).DateTime.ToString("yyyy-MM-dd HH:mm")
     
-    Write-Host "Pruning $target ($depId, $created)..." -NoNewline
+    Write-Host "Pruning $target ($depId, $($dep.url), $created)..." -NoNewline
     try {
-        $delRes = Invoke-RestMethod -Uri "https://api.vercel.com/v13/deployments/$depId" -Headers $headers -Method Delete
+        $null = Invoke-RestMethod -Uri "https://api.vercel.com/v13/deployments/$depId" -Headers $headers -Method Delete
         Write-Host " [DELETED]" -ForegroundColor Green
         $deletedCount++
     } catch {
