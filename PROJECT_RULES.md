@@ -103,7 +103,25 @@ Any change touching data fetching MUST include a test showing:
 
 ---
 
-## 5. Failure Must Be Friendly and Safe
+## 5. Vercel Storage & Resource Limits (< 2 GB Ceiling)
+
+### Hard Quota Ceiling
+- **Functions Storage target:** MUST remain below **2.0 GB** (hard ceiling on Vercel's 10 GB quota).
+- **Measurement:** Vercel calculates Functions Storage as a **30-day cumulative rolling daily maximum** across all retained deployments.
+
+### Bundle Budget & Pruning Rules
+- **Serverless bundles:** Pruned via `outputFileTracingExcludes` in `platform/next.config.ts`.
+- **Never bundle:** Dev tools, Prisma CLI engines, multi-OS WASMs (`mysql`, `sqlite`, `postgresql`), Playwright, TypeScript, ESLint, or test fixtures.
+- **Scope assets:** `registry/` assets are scoped exclusively to `/skills/[slug]`, `/studio`, and `/api/skills` routes. Never trace assets with global wildcards into all endpoints.
+
+### Deployment Retention Policy
+- **Maximum 2 production deployments:** The current active production build + 1 immediate rollback backup.
+- **All old superseded builds & previews:** Must be purged periodically using `pwsh -File scripts/vercel-cleanup.ps1`.
+- **Zero dangling previews:** Preview deployments are deleted immediately once verified.
+
+---
+
+## 6. Failure Must Be Friendly and Safe
 
 ### When database is unreachable/slow/over-quota:
 
