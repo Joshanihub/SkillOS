@@ -10,6 +10,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ShareSkillButton } from "@/components/ShareSkillButton";
 import { SkillActions } from "@/components/SkillActions";
+import { SkillOperatingGuidelines } from "@/components/SkillOperatingGuidelines";
 
 export async function generateMetadata(props: { params: Promise<{ skillName: string }> }): Promise<Metadata> {
   const params = await props.params;
@@ -17,9 +18,22 @@ export async function generateMetadata(props: { params: Promise<{ skillName: str
 
   if (!skill) return { title: "Skill Not Found" };
 
+  const title = `${skill.displayName} — SkillOS Labs`;
+  const description = skill.description?.trim() || `SkillOS Labs ${skill.domain} skill: ${skill.displayName}`;
+
   return {
-    title: `${skill.displayName} — SkillOS Labs Inc`,
-    description: `SkillOS Labs Inc ${skill.domain} skill: ${skill.displayName}`,
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
   };
 }
 
@@ -160,6 +174,8 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
           </div>
         </div>
       </header>
+
+      <SkillOperatingGuidelines skillContent={skill.content} />
 
       {canViewBody ? (
         <article id="skill-specification" className={styles.markdown}>

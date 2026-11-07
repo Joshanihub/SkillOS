@@ -41,6 +41,11 @@ export const metadata: Metadata = {
     description: "Build, review, and use structured AI skills through the SkillOS registry and MCP gateway.",
     type: "website",
   },
+  twitter: {
+    card: "summary_large_image",
+    title: "SkillOS Labs — Structured Skills for AI Workflows",
+    description: "Build, review, and use structured AI skills through the SkillOS registry and MCP gateway.",
+  },
 };
 
 const VERTICALS = [
