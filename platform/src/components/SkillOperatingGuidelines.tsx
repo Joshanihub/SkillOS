@@ -14,6 +14,7 @@ interface ValidationRecord {
   validationDate: string | null;
   model: string | null;
   validatedBy: string | null;
+  overallResult: string | null;
   tests: ValidationTest[];
 }
 
@@ -182,14 +183,27 @@ function parseComponent13(rawText: string | null): ValidationRecord | null {
     text.match(/validated_by:\s*"*([^"\r\n]+)"*/i)?.[1]?.trim() ||
     null;
 
+  // Surface overall_result verbatim
+  const overallResult =
+    root.overall_result ||
+    text.match(/overall_result:\s*"?([^"\r\n]+)"?/i)?.[1]?.trim() ||
+    null;
+
   const tests: ValidationTest[] = [];
 
   if (data && typeof data === "object") {
     for (const [k, v] of Object.entries(root)) {
       if (/^test[_\d]/i.test(k) && typeof v === "object" && v !== null) {
         const testName = k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-        const testResult = String((v as any).result || (v as any).expected_result || "PASS").replace(/["?]/g, "").trim();
-        tests.push({ name: testName, result: testResult });
+        // prefer explicit result; fall back to expected_result; ignore expected_elements (array, not a result)
+        const rawResult = (v as any).result || (v as any).expected_result || null;
+        if (!rawResult) continue; // skip entries that only have expected_elements / notes
+        const testResult = String(rawResult).replace(/["?]/g, "").trim();
+        // Surface expected_elements count if present
+        const expectedElements = Array.isArray((v as any).expected_elements)
+          ? ` (${(v as any).expected_elements.length} criteria)`
+          : "";
+        tests.push({ name: testName + expectedElements, result: testResult });
       }
     }
     if (root.test_scenarios && Array.isArray(root.test_scenarios)) {
@@ -223,7 +237,7 @@ function parseComponent13(rawText: string | null): ValidationRecord | null {
     return null;
   }
 
-  return { validationDate, model, validatedBy, tests: tests.slice(0, 4) };
+  return { validationDate, model, validatedBy, overallResult, tests: tests.slice(0, 4) };
 }
 
 function extractGuidelines(content: string): ParsedGuidelines {
@@ -447,6 +461,14 @@ export function SkillOperatingGuidelines({ skillContent }: SkillOperatingGuideli
 
           {guidelines.validation ? (
             <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+              {guidelines.validation.overallResult && (
+                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                  <span style={{ color: "var(--text-tertiary)" }}>Overall:</span>
+                  <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem" }}>
+                    {guidelines.validation.overallResult}
+                  </span>
+                </div>
+              )}
               {guidelines.validation.validationDate && (
                 <div style={{ display: "flex", gap: "0.4rem" }}>
                   <span style={{ color: "var(--text-tertiary)" }}>Date:</span>
@@ -466,23 +488,23 @@ export function SkillOperatingGuidelines({ skillContent }: SkillOperatingGuideli
                 </div>
               )}
               {guidelines.validation.tests.length > 0 && (
-                <div style={{ marginTop: "0.25rem", display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+                <div style={{ paddingTop: "0.25rem", display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                   <span style={{ color: "var(--text-tertiary)", fontSize: "0.725rem", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                     Test Scenarios:
                   </span>
                   <ul style={{ margin: 0, paddingLeft: "1.2rem", display: "flex", flexDirection: "column", gap: "0.2rem" }}>
                     {guidelines.validation.tests.map((t, idx) => {
-                      const isPass = t.result.toLowerCase().includes("pass");
+                      // Neutral label — the validation is self-reported, not independently verified.
+                      // Colour-coding pass/fail would imply verification we do not have.
+                      // All results are shown in --text-secondary (meets 4.5:1 on both light and dark bg-surface).
+                      const resultLabel = t.result
+                        ? t.result.slice(0, 40) + " (declared)"
+                        : "declared";
                       return (
                         <li key={idx} style={{ fontSize: "0.775rem" }}>
-                          <span>{t.name}: </span>
-                          <span
-                            style={{
-                              fontWeight: 600,
-                              color: isPass ? "#166534" : "var(--accent)",
-                            }}
-                          >
-                            {t.result.slice(0, 40)}
+                          <span style={{ color: "var(--text-tertiary)" }}>{t.name}:</span>{" "}
+                          <span style={{ color: "var(--text-secondary)", fontFamily: "var(--font-mono)", fontSize: "0.75rem" }}>
+                            {resultLabel}
                           </span>
                         </li>
                       );
