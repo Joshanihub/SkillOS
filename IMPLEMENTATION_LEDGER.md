@@ -125,7 +125,7 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 | `admin/*` | 28 | WRITTEN | file-listed | 28 route.ts files (analytics, audit, capabilities, decisions, users, etc.) |
 | `agent-passport/*` | 22 | WRITTEN | file-listed | 22 route.ts files (issue, verify, keys, quorum, kill-switch, etc.) |
 | `billing/*` | 20 | WRITTEN | file-listed | 20 route.ts files (addons, checkout, invoices, paystack/*, portal, webhook) |
-| `billing/portal` | 1 | EXECUTED | test | `test:billing-portal` passed (11/11) |
+| `billing/portal` | 1 | WRITTEN | file-listed | `test:billing-portal` passed in Brief 2 (evidence not saved) |
 | `orgs/*` | 9 | WRITTEN | file-listed | 9 route.ts files (orgs, agents, members, usage, audit-events) |
 | `oauth/*` | 7 | WRITTEN | file-listed | 7 route.ts files (authorize, token, jwks, register, revoke, delegate, userinfo) |
 | `user/*` | 7 | WRITTEN | file-listed | 7 route.ts files (profile, settings, new-content, mark-viewed, etc.) |
@@ -133,9 +133,9 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 | `changelog/*` | 5 | WRITTEN | file-listed | 5 route.ts files (root, auto, feed.xml, latest, visibility) |
 | `evidence/*` | 5 | WRITTEN | file-listed | 5 route.ts files (collect, cost-summary, export, list, verify) |
 | `knowledge/*` | 5 | WRITTEN | file-listed | 5 route.ts files (root, crawl, feeds, ingest, status) |
-| `knowledge/feeds` | 1 | EXECUTED | test | `test:knowledge-feeds` passed (6/6) |
+| `knowledge/feeds` | 1 | WRITTEN | file-listed | `test:knowledge-feeds` passed in Brief 2 (evidence not saved) |
 | `policy/*` | 5 | WRITTEN | file-listed | 5 route.ts files (anchor, approve, authorize, decisions, grant/verify) |
-| `mcp/*` | 4 | VERIFIED | test+live | Streamable HTTP probe (HTTP 200, 53 tools) + `test:mcp` passed |
+| `mcp/*` | 4 | VERIFIED | test+live | [manifest:test-mcp] Streamable HTTP probe (HTTP 200, 53 tools) + `test:mcp` passed |
 | `skills/*` | 4 | WRITTEN | file-listed | 4 route.ts files (root, graph, manifests, submit) |
 | `studio/*` | 4 | WRITTEN | file-listed | 4 route.ts files (extract, sessions, submit, transcribe) |
 | `conformance/*` | 3 | WRITTEN | file-listed | 3 route.ts files (badge, matrix, run) |
@@ -146,13 +146,13 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 | `governance/*` | 3 | WRITTEN | file-listed | 3 route.ts files (design-partner, metrics, registry) |
 | `keys/*` | 3 | WRITTEN | file-listed | 3 route.ts files (root, revoke, rotate) |
 | `approvals/*` | 2 | WRITTEN | file-listed | 2 route.ts files (request, respond) |
-| `dcs/*` | 2 | EXECUTED | test | `test:dcs` passed (13/13) covering validate/evaluate |
+| `dcs/*` | 2 | WRITTEN | file-listed | `test:dcs` passed in Brief 2 (evidence not saved) |
 | `project-intelligence/*` | 2 | WRITTEN | file-listed | 2 route.ts files (current, refresh) |
 | `skillos-assistant/*` | 2 | WRITTEN | file-listed | 2 route.ts files (root, feedback) |
 | `support/*` | 2 | WRITTEN | file-listed | 2 route.ts files (root, [ticketId]) |
 | `user-guide/*` | 2 | WRITTEN | file-listed | 2 route.ts files (root, feedback) |
 | `workflow-templates/*` | 2 | WRITTEN | file-listed | 2 route.ts files (root, install) |
-| `health` | 1 | VERIFIED | test+live | `test:health-polling` passed + live GET `/api/health` HTTP 200 |
+| `health` | 1 | VERIFIED | test+live | [manifest:test-health-polling] `test:health-polling` passed + live GET `/api/health` HTTP 200 |
 | Remaining 18 single-route groups | 18 | WRITTEN | file-listed | `answers`, `auth`, `contact`, `contributions`, `deployments`, `entitlements`, `inference`, `inngest`, `jobs`, `marketplace`, `memory`, `models`, `onboarding`, `org-invitations`, `rules`, `sections`, `waitlist`, `webhooks` |
 | **Total** | **186** | | | **All 186 accounted for** |
 
@@ -164,20 +164,20 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 
 | Tool group | Tools (53 canonical) | Status | Evidence type | Evidence |
 |---|---|---|---|---|
-| Skills: invoked (3) | `activate_skill`, `list_skills`, `get_skill_info` | EXECUTED | invoked | Invoked over Streamable HTTP in `test:mcp` and front-door path test |
+| Skills: invoked (3) | `activate_skill`, `list_skills`, `get_skill_info` | EXECUTED | invoked | [manifest:front-door-and-tool-smoke] Invoked over Streamable HTTP in front-door path test (HTTP 200) |
 | Skills: other (8) | `chain_skills`, `get_skill_routing`, `skill_publish`, `skill_validate`, `skill_contribute`, `skill_evaluate`, `skill_version_history`, `marketplace_search` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Workflows: `workflow_list` (1) | `workflow_list` | EXECUTED | invoked | Invoked over Streamable HTTP in front-door path test (HTTP 200) |
+| Workflows: `workflow_list` (1) | `workflow_list` | EXECUTED | invoked | [manifest:front-door-and-tool-smoke] Invoked over Streamable HTTP in front-door path test (HTTP 200) |
 | Workflows: other (5) | `create_workflow`, `workflow_trigger`, `workflow_pause`, `workflow_approve`, `workflow_run_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Connectors: `list_connectors` (1) | `list_connectors` | EXECUTED | invoked | Invoked over Streamable HTTP in front-door path test (HTTP 200) |
+| Connectors: `list_connectors` (1) | `list_connectors` | EXECUTED | invoked | [manifest:front-door-and-tool-smoke] Invoked over Streamable HTTP in front-door path test (HTTP 200) |
 | Connectors: other (2) | `test_connector`, `connector_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Agents: `list_agents` (1) | `list_agents` | EXECUTED | invoked | Invoked over Streamable HTTP in front-door path test (HTTP 200) |
+| Agents: `list_agents` (1) | `list_agents` | EXECUTED | invoked | [manifest:front-door-and-tool-smoke] Invoked over Streamable HTTP in front-door path test (HTTP 200) |
 | Agents: other (7) | `create_agent`, `execute_agent`, `get_agent_status`, `pause_agent`, `resume_agent`, `terminate_agent`, `get_agent_logs` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Knowledge: `knowledge_search` (1) | `knowledge_search` | EXECUTED | invoked | Invoked over Streamable HTTP in front-door path test (HTTP 200) |
+| Knowledge: `knowledge_search` (1) | `knowledge_search` | EXECUTED | invoked | [manifest:front-door-and-tool-smoke] Invoked over Streamable HTTP in front-door path test (HTTP 200) |
 | Knowledge: other (6) | `knowledge_query`, `knowledge_add`, `knowledge_share`, `knowledge_crawl`, `research_query`, `research_share` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Decisions: `decision_history` (1) | `decision_history` | EXECUTED | invoked | Invoked over Streamable HTTP in front-door path test (HTTP 200) |
+| Decisions: `decision_history` (1) | `decision_history` | EXECUTED | invoked | [manifest:front-door-and-tool-smoke] Invoked over Streamable HTTP in front-door path test (HTTP 200) |
 | Decisions: other (4) | `decision_log`, `boardroom_submit`, `decision_outcome`, `alignment_calibration` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
 | Org (1) | `org_members` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Governance: invoked (2) | `system_health`, `user_context` | EXECUTED | invoked | Invoked live over Streamable HTTP (HTTP 200) and in front-door path test |
+| Governance: invoked (2) | `system_health`, `user_context` | EXECUTED | invoked | [manifest:front-door-and-tool-smoke] Invoked live over Streamable HTTP (HTTP 200) |
 | Governance: other (5) | `provenance_verify`, `audit_log`, `deployment_validate`, `policy_authorize`, `conformance_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
 | Memory (1) | `memory_search` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
 | Agent Passport (4) | `passport_keygen`, `passport_dkg_ceremony`, `passport_refresh_epoch`, `passport_reshare_ceremony` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
@@ -202,42 +202,42 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 
 **Source:** `platform/prisma/schema.prisma`
 
-| Group | Models | Status | Evidence type |
-|---|---|---|---|
-| Auth: `User` (1) | `User` | EXECUTED | test (front-door script verified `User` creation) |
-| Auth: others (3) | `Account`, `Session`, `VerificationToken` | WRITTEN | file-listed |
-| Billing: `Subscription` (1) | `Subscription` | EXECUTED | test (front-door script verified `Subscription` creation) |
-| Billing: `AiCallRecord` (1) | `AiCallRecord` | EXECUTED | test (`test:ai-costs` pricing & calculation) |
-| Billing: others (7) | `FounderSubscriptionSelection`, `PlatformOwnership`, `AccessOverride`, `PaymentAttempt`, `Invoice`, `PaystackRefund`, `UsageAddon` | WRITTEN | file-listed |
-| Onboarding / Orgs (5) | `OnboardingProgress`, `OrgAccount`, `OrgMembership`, `OrganizationAuditEvent`, `OrgInvitation` | WRITTEN | file-listed |
-| Rate Limits (2) | `RateLimitPolicy`, `RateLimitUsage` | EXECUTED | test (`test:platform-authorization`) |
-| API Keys (1) | `ApiKey` | EXECUTED | test (front-door script verified `ApiKey` creation/lookup) |
-| Skills: `SkillActivation` (1) | `SkillActivation` | EXECUTED | test (front-door script verified `SkillActivation` write) |
-| Skills: others (4) | `Skill`, `SkillCategory`, `SkillRecording`, `SkillDraft` | WRITTEN | file-listed |
-| Connectors (4) | `Connector`, `McpServerListing`, `UserConnector`, `OrgConnector` | WRITTEN | file-listed |
-| Workflows (6) | `WorkflowTemplate`, `Workflow`, `WorkflowRun`, `WorkflowInboundEvent`, `WorkflowRunAttempt`, `WorkflowEvent` | WRITTEN | file-listed (deduplicated) |
-| Answers / Evidence (3) | `AnswerRecord`, `AnswerEvidence`, `AnswerClaim` | EXECUTED | test (`test:grounding`) |
-| Ratings / Contributions (4) | `Rating`, `Contribution`, `ValidationResult`, `EvaluationRunRecord` | WRITTEN | file-listed |
-| Admin: `AdminCapabilityGrant` (1) | `AdminCapabilityGrant` | EXECUTED | test (`test:platform-authorization`) |
-| Admin: `AdminAuditLog` (1) | `AdminAuditLog` | WRITTEN | file-listed |
-| Decisions (1) | `DecisionRecord` | EXECUTED | test (`test:decision-accountability`) |
-| Memory (1) | `MemoryRecord` | WRITTEN | file-listed |
-| Project Intelligence (1) | `ProjectIntelligenceRecord` | WRITTEN | file-listed |
-| Knowledge (2) | `KnowledgeDocument`, `FounderKnowledgeItem` | WRITTEN | file-listed |
-| Waitlist / Updates (3) | `WaitlistEntry`, `UpdateEvent`, `UserUpdateState` | WRITTEN | file-listed |
-| Changelog (1) | `ChangelogEntry` | WRITTEN | file-listed |
-| Approvals / Delegation (2) | `ApprovalRequest`, `UserActionDelegation` | EXECUTED | test (`test:approvals`) |
-| DCS (1) | `DeploymentConstitution` | EXECUTED | test (`test:dcs`) |
-| OAuth (4) | `OAuthClient`, `OAuthAuthorizationCode`, `OAuthRefreshToken`, `OAuthAccessTokenRevocation` | WRITTEN | file-listed |
-| Evaluation Evidence (1) | `EvaluationEvidence` | WRITTEN | file-listed |
-| Agent Seats (2) | `AgentSeat`, `AgentExecution` | WRITTEN | file-listed |
-| Agent Passport (3) | `Ed25519KeyPair`, `AgentRegistration`, `AgentPassport` | EXECUTED | test (`test:truthfulness`) |
-| Policy (5) | `PolicyBundle`, `PolicyDecision`, `EvidenceReceipt`, `PolicyApprovalRequest`, `LedgerChunkAttestation` | EXECUTED | test (`test:truthfulness`) |
-| Support (2) | `SupportTicket`, `SupportTicketResponse` | WRITTEN | file-listed |
-| Feedback / Settings (3) | `AssistantFeedback`, `UserSettings`, `UserSectionView` | WRITTEN | file-listed |
-| Consortium (3) | `ConsortiumPolicy`, `ConsortiumTrustee`, `ConsortiumTrusteeChallenge` | EXECUTED | test (`test:truthfulness`) |
-| Kill Switch (4) | `AgentKillSwitchOrder`, `AgentKillSwitchActivationVote`, `AgentKillSwitchDeactivationProposal`, `AgentKillSwitchDeactivationVote` | EXECUTED | test (`test:truthfulness`) |
-| Governance Quorum (2) | `AgentGovernanceQuorumProposal`, `AgentGovernanceQuorumVote` | EXECUTED | test (`test:truthfulness`) |
+| Group | Models | Status | Evidence type | Evidence |
+|---|---|---|---|---|
+| Auth: `User` (1) | `User` | EXECUTED | test | [manifest:front-door-and-tool-smoke] Verified User creation and resolution in PostgreSQL |
+| Auth: others (3) | `Account`, `Session`, `VerificationToken` | WRITTEN | file-listed | Files listed |
+| Billing: `Subscription` (1) | `Subscription` | EXECUTED | test | [manifest:front-door-and-tool-smoke] Verified Subscription creation in PostgreSQL |
+| Billing: `AiCallRecord` (1) | `AiCallRecord` | WRITTEN | file-listed | `test:ai-costs` pricing & calculation in Brief 2 (evidence not saved) |
+| Billing: others (7) | `FounderSubscriptionSelection`, `PlatformOwnership`, `AccessOverride`, `PaymentAttempt`, `Invoice`, `PaystackRefund`, `UsageAddon` | WRITTEN | file-listed | Files listed |
+| Onboarding / Orgs (5) | `OnboardingProgress`, `OrgAccount`, `OrgMembership`, `OrganizationAuditEvent`, `OrgInvitation` | WRITTEN | file-listed | Files listed |
+| Rate Limits (2) | `RateLimitPolicy`, `RateLimitUsage` | WRITTEN | file-listed | `test:platform-authorization` in Brief 2 (evidence not saved) |
+| API Keys (1) | `ApiKey` | EXECUTED | test | [manifest:front-door-and-tool-smoke] Verified ApiKey creation and Bearer resolution in PostgreSQL |
+| Skills: `SkillActivation` (1) | `SkillActivation` | EXECUTED | test | [manifest:front-door-and-tool-smoke] Verified SkillActivation write in PostgreSQL |
+| Skills: others (4) | `Skill`, `SkillCategory`, `SkillRecording`, `SkillDraft` | WRITTEN | file-listed | Files listed |
+| Connectors (4) | `Connector`, `McpServerListing`, `UserConnector`, `OrgConnector` | WRITTEN | file-listed | Files listed |
+| Workflows (6) | `WorkflowTemplate`, `Workflow`, `WorkflowRun`, `WorkflowInboundEvent`, `WorkflowRunAttempt`, `WorkflowEvent` | WRITTEN | file-listed (deduplicated) | Files listed |
+| Answers / Evidence (3) | `AnswerRecord`, `AnswerEvidence`, `AnswerClaim` | WRITTEN | file-listed | `test:grounding` in Brief 2 (evidence not saved) |
+| Ratings / Contributions (4) | `Rating`, `Contribution`, `ValidationResult`, `EvaluationRunRecord` | WRITTEN | file-listed | Files listed |
+| Admin: `AdminCapabilityGrant` (1) | `AdminCapabilityGrant` | WRITTEN | file-listed | `test:platform-authorization` in Brief 2 (evidence not saved) |
+| Admin: `AdminAuditLog` (1) | `AdminAuditLog` | WRITTEN | file-listed | Files listed |
+| Decisions (1) | `DecisionRecord` | WRITTEN | file-listed | `test:decision-accountability` in Brief 2 (evidence not saved) |
+| Memory (1) | `MemoryRecord` | WRITTEN | file-listed | Files listed |
+| Project Intelligence (1) | `ProjectIntelligenceRecord` | WRITTEN | file-listed | Files listed |
+| Knowledge (2) | `KnowledgeDocument`, `FounderKnowledgeItem` | WRITTEN | file-listed | Files listed |
+| Waitlist / Updates (3) | `WaitlistEntry`, `UpdateEvent`, `UserUpdateState` | WRITTEN | file-listed | Files listed |
+| Changelog (1) | `ChangelogEntry` | WRITTEN | file-listed | Files listed |
+| Approvals / Delegation (2) | `ApprovalRequest`, `UserActionDelegation` | WRITTEN | file-listed | `test:approvals` in Brief 2 (evidence not saved) |
+| DCS (1) | `DeploymentConstitution` | WRITTEN | file-listed | `test:dcs` in Brief 2 (evidence not saved) |
+| OAuth (4) | `OAuthClient`, `OAuthAuthorizationCode`, `OAuthRefreshToken`, `OAuthAccessTokenRevocation` | WRITTEN | file-listed | Files listed |
+| Evaluation Evidence (1) | `EvaluationEvidence` | WRITTEN | file-listed | Files listed |
+| Agent Seats (2) | `AgentSeat`, `AgentExecution` | WRITTEN | file-listed | Files listed |
+| Agent Passport (3) | `Ed25519KeyPair`, `AgentRegistration`, `AgentPassport` | WRITTEN | file-listed | `test:truthfulness` in Brief 2 (evidence not saved) |
+| Policy (5) | `PolicyBundle`, `PolicyDecision`, `EvidenceReceipt`, `PolicyApprovalRequest`, `LedgerChunkAttestation` | WRITTEN | file-listed | `test:truthfulness` in Brief 2 (evidence not saved) |
+| Support (2) | `SupportTicket`, `SupportTicketResponse` | WRITTEN | file-listed | Files listed |
+| Feedback / Settings (3) | `AssistantFeedback`, `UserSettings`, `UserSectionView` | WRITTEN | file-listed | Files listed |
+| Consortium (3) | `ConsortiumPolicy`, `ConsortiumTrustee`, `ConsortiumTrusteeChallenge` | WRITTEN | file-listed | `test:truthfulness` in Brief 2 (evidence not saved) |
+| Kill Switch (4) | `AgentKillSwitchOrder`, `AgentKillSwitchActivationVote`, `AgentKillSwitchDeactivationProposal`, `AgentKillSwitchDeactivationVote` | WRITTEN | file-listed | `test:truthfulness` in Brief 2 (evidence not saved) |
+| Governance Quorum (2) | `AgentGovernanceQuorumProposal`, `AgentGovernanceQuorumVote` | WRITTEN | file-listed | `test:truthfulness` in Brief 2 (evidence not saved) |
 | Webhooks (1) | `WebhookEventLedger` | WRITTEN | file-listed |
 
 ### 2f. Inngest Jobs (12 functions)

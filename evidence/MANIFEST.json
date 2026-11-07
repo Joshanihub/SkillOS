@@ -1,0 +1,114 @@
+[
+  {
+    "label": "lint",
+    "path": "evidence/raw/lint.txt",
+    "sha256": "948ee15e71c16ab3d16e6fb0e57201a36012587ac51197d2a47990ac13ad0faa",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:12:24.599Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "tsc",
+    "path": "evidence/raw/tsc.txt",
+    "sha256": "e3e7e682a9934e5448588f95d51ac36b077ae3aa64d6f1eadcae87460d5c4437",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:12:59.854Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "test-mcp",
+    "path": "evidence/raw/test-mcp.txt",
+    "sha256": "6b72977e6b72a996140c1b55fc8bf8e0ad443c9a7ec55db53e3301f2ae8e7af9",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:13:42.155Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "test-health-polling",
+    "path": "evidence/raw/test-health-polling.txt",
+    "sha256": "af968ac044c069d7384b4cab70ca54369200d65e01a5cae88e10e7366f17cd60",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:14:44.645Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "ledger-counts",
+    "path": "evidence/raw/ledger-counts.txt",
+    "sha256": "4d7f6de8f5cf0854bd9aa118419e7a37fde4ccfb9c2615c1e5100e1124740295",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:14:56.930Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "registry-integrity",
+    "path": "evidence/raw/registry-integrity.txt",
+    "sha256": "01b602339890613c8d42cef0570ecded2c469bb81a9d410f15f415f2fd8c5eb9",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:15:05.757Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "front-door-and-tool-smoke",
+    "path": "evidence/raw/front-door-and-tool-smoke.txt",
+    "sha256": "da72c05ee176e11a720ce501f3e183f8eaa1e1b1a539749a6e27fba1bb7a98f6",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:15:16.769Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "og-home-headers",
+    "path": "evidence/raw/og-home-headers.txt",
+    "sha256": "1683b1813b05b690e1294d5ae5151aa6eae4631880ff9e8b78ad6c434eb65a82",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:16:10.521Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "og-skill-headers",
+    "path": "evidence/raw/og-skill-headers.txt",
+    "sha256": "393e9ac3048d2001e7cb7a8d486f7a94c68a0401524a5f32f010323054ae3a13",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:16:22.316Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "skill-page-hallucination-guard",
+    "path": "evidence/raw/skill-page-hallucination-guard.txt",
+    "sha256": "a32f543518d15973917b44f85db4634cfd61b9744aab3b58fa0e279e219e19cf",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:16:33.560Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "skill-page-software-architect",
+    "path": "evidence/raw/skill-page-software-architect.txt",
+    "sha256": "1d6575f19ec5b555e2436b67a682ea566495ec2c9e2a9d293839b0e7474b12bd",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:16:46.418Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "lighthouse-mobile-runs",
+    "path": "evidence/raw/lighthouse-mobile-runs.txt",
+    "sha256": "84c468aa98233a2cf7346460c91464bb66bb339c94acc77f736912d23397a448",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:16:58.434Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "registry-evidence-audit",
+    "path": "evidence/raw/registry-evidence-audit.txt",
+    "sha256": "2c11e9c08eda26ea64e213f5ba855a6667ef498c2e2328ed245e1e51be6cc5ea",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:22:04.817Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  },
+  {
+    "label": "ledger-check",
+    "path": "evidence/raw/ledger-check.txt",
+    "sha256": "8d58b2814a583110747ca70e17f704703a41b54217321b64db12eaddf0289eaa",
+    "exitCode": 0,
+    "utc": "2026-11-07T21:24:11.627Z",
+    "head": "1569e85e0bfb84935bd6153aabc859b01bd15a84"
+  }
+]

@@ -36,9 +36,9 @@ $outFile = "evidence/brief3/04-registry-search-and-validation-lines.txt"
 
     foreach ($s in $skills) {
         Write-Output ">>> FILE: $s"
-        $matches = Select-String -Path $s -Pattern "validated_by|model_tested|model_used|validation_date|last_validated"
-        if ($matches) {
-            $matches | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }
+        $matchedLines = Select-String -Path $s -Pattern "validated_by|model_tested|model_used|validation_date|last_validated"
+        if ($matchedLines) {
+            $matchedLines | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }
         } else {
             Write-Output "NO_MATCH"
         }

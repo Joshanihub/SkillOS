@@ -23,3 +23,4 @@ $outFile = "evidence/brief3/06-raw-outputs-audit-table.txt"
     Write-Output "| Brief 3 - R5 | Earlier chat paste claiming 6 visibility_changed records, actor_email, and fabricated IDs | not saved | Disputed session output; marked INCONCLUSIVE in IMPLEMENTATION_LEDGER.md; not saved to file |"
     Write-Output "| Brief 3 - R6 | Tool smoke test invoking 9 read-only MCP tools over Streamable HTTP | not saved | Executed in front-door script; terminal output printed in session; not saved to file |"
 } | Tee-Object -FilePath $outFile
+
