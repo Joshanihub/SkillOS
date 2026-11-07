@@ -21,6 +21,9 @@ Thumbs.db
 .AppleDouble
 .LSOverride
 
+### Evidence Artifacts (raw outputs may contain sensitive IDs) ###
+evidence/raw/
+
 ### Node/JavaScript (if using Node-based tools) ###
 node_modules/
 .npm-cache/

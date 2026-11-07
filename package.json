@@ -1,0 +1,12 @@
+{
+  "name": "skillos",
+  "private": true,
+  "scripts": {
+    "lint": "npm run --prefix platform lint",
+    "tsc": "npm run --prefix platform tsc",
+    "test:mcp": "npm run --prefix platform test:mcp",
+    "test:health-polling": "npm run --prefix platform test:health-polling",
+    "registry:integrity:check": "npm run --prefix platform registry:integrity:check",
+    "ledger:check": "node scripts/ledger-evidence-check.mjs"
+  }
+}

@@ -166,27 +166,25 @@ function parseComponent13(rawText: string | null): ValidationRecord | null {
     null;
 
   const rawModel =
-    root.model ||
-    root.model_used ||
     root.model_tested_on ||
-    text.match(/model(?:_tested_on|_used)?:\s*"*([^"\r\n]+)"*/i)?.[1]?.trim() ||
+    root.model ||
+    root.model_tested ||
+    root.model_used ||
+    text.match(/model(?:_tested_on|_tested|_used)?:\s*(.+)$/im)?.[1]?.trim().replace(/^["'](.*)["']$/, '$1') ||
     null;
 
-  // Clean long unverified model descriptions
-  let model = rawModel;
-  if (model && model.includes("claude-haiku-4-5")) {
-    model = "claude-haiku-4-5";
-  }
+  // Render model verbatim without shortening or stripping qualifiers
+  const model = rawModel;
 
   const validatedBy =
     root.validated_by ||
-    text.match(/validated_by:\s*"*([^"\r\n]+)"*/i)?.[1]?.trim() ||
+    text.match(/validated_by:\s*(.+)$/im)?.[1]?.trim().replace(/^["'](.*)["']$/, '$1') ||
     null;
 
-  // Surface overall_result verbatim
+  // Surface overall_result verbatim without shortening or stripping qualifiers
   const overallResult =
     root.overall_result ||
-    text.match(/overall_result:\s*"?([^"\r\n]+)"?/i)?.[1]?.trim() ||
+    text.match(/overall_result:\s*(.+)$/im)?.[1]?.trim().replace(/^["'](.*)["']$/, '$1') ||
     null;
 
   const tests: ValidationTest[] = [];
@@ -476,9 +474,11 @@ export function SkillOperatingGuidelines({ skillContent }: SkillOperatingGuideli
                 </div>
               )}
               {guidelines.validation.model && (
-                <div style={{ display: "flex", gap: "0.4rem" }}>
+                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                   <span style={{ color: "var(--text-tertiary)" }}>Model:</span>
-                  <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem" }}>{guidelines.validation.model}</span>
+                  <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", wordBreak: "break-word" }}>
+                    {guidelines.validation.model}
+                  </span>
                 </div>
               )}
               {guidelines.validation.validatedBy && (
