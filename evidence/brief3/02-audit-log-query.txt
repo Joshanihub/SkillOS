@@ -1,0 +1,37 @@
+Timestamp: 2026-11-07T20:35:06.339Z
+AdminAuditLog columns from schema.prisma:
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  action     String // "skill.access_level_changed" | "user.plan_changed" | "rate_limit.updated" etc.
+  targetType String // "skill" | "user" | "rate_limit_policy" | "connector"
+  targetId   String
+  before     String? // JSON snapshot of state before change
+  after      String? // JSON snapshot of state after change
+  ipAddress  String? // @pii — for security audit purposes
+  createdAt  DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id])
+
+  @@index([adminId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+SQL equivalent (psql not in PATH; using Prisma ORM):
+  SELECT id,action,adminId,targetType,targetId,before,after,createdAt
+  FROM "AdminAuditLog"
+  WHERE "targetId"='alignment_guardian'
+  ORDER BY "createdAt" ASC;
+
+  SELECT count(*) FROM "AdminAuditLog" WHERE "targetId"='alignment_guardian';
+
+=== ROWS (6) ===
+{"id":"cmulily40000muxf3rr2ahqq0","action":"skill.access_level_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"accessLevel\":\"core\",\"featureFlag\":true}","after":"{\"accessLevel\":\"premium\",\"featureFlag\":true}","createdAt":"2026-09-28T17:22:06.960Z"}
+{"id":"cmuy4zyl200015lj3htuzp9j4","action":"skill.access_level_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","createdAt":"2026-10-07T13:22:06.423Z"}
+{"id":"cmuy593mq00035lj3d8zqycu0","action":"skill.access_level_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","createdAt":"2026-10-07T13:29:12.867Z"}
+{"id":"cmuykccp400032bn44qgldjg7","action":"skill.access_level_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","createdAt":"2026-10-07T20:31:38.825Z"}
+{"id":"cmuykfcgb0001bg61erabfa9g","action":"skill.access_level_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","createdAt":"2026-10-07T20:33:58.476Z"}
+{"id":"cmv5rx3xk0005i7pz7rt4894w","action":"skill.visibility_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"featureFlag\":true}","after":"{\"featureFlag\":false}","createdAt":"2026-10-12T21:38:07.785Z"}
+
+COUNT(*): 6
