@@ -8,6 +8,7 @@ export const HEALTH_RETRY_COOLDOWN_MS = 60 * 1000;
 
 export interface HealthSnapshot {
   status: string;
+  version?: string | null;
   database?: string;
   timestamp?: string;
   degradedServices?: string[];

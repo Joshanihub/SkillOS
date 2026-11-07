@@ -32,6 +32,18 @@ import { localReplica } from "@/lib/local-replica/embedded-catalog-replica";
 
 export const dynamic = "force-dynamic";
 
+/** Return the first 7 characters of the deployment commit SHA if configured in the environment. */
+function getDeploymentCommitSha(): string | null {
+  const fullSha =
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+    process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+    process.env.GIT_COMMIT_SHA ||
+    null;
+  if (!fullSha || typeof fullSha !== "string") return null;
+  const trimmed = fullSha.trim();
+  return trimmed.length >= 7 ? trimmed.slice(0, 7) : trimmed;
+}
+
 /** Probe Redis availability — returns "connected", "unavailable", or "not_configured". */
 async function probeRedis(): Promise<"connected" | "unavailable" | "not_configured"> {
   const hasRedis =
@@ -151,9 +163,12 @@ export async function GET(request: NextRequest) {
         if (isPublicSkillCatalogProbeDegraded(publicSkillCatalog)) degradedServices.push("skill-catalog");
         if (casStorage !== "reachable" && casStorage !== "local_only") degradedServices.push("cas-storage");
 
+        const deployedSha = getDeploymentCommitSha();
+
         // Public health response — never leak internal metrics to anonymous callers
         const data: Record<string, unknown> = {
           status: degradedServices.length === 0 ? "healthy" : "degraded",
+          version: deployedSha,
           database: circuitState === "OPEN" ? "circuit_open" : "connected",
           registry: registryReady ? "available" : "unavailable",
           skillCatalog: publicSkillCatalog,
@@ -223,10 +238,12 @@ export async function GET(request: NextRequest) {
     console.error("[Health API Error]", error);
     const circuitBreaker = getCircuitBreaker();
     const circuitState = circuitBreaker.getState();
+    const deployedSha = getDeploymentCommitSha();
 
     return NextResponse.json(
       {
         status: "degraded",
+        version: deployedSha,
         database: "unavailable",
         degradedServices: ["database"],
         error: "Database connectivity check failed",

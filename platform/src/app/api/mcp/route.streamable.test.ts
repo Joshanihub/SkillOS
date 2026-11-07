@@ -161,8 +161,10 @@ test("/api/mcp negotiates the modern MCP protocol and executes the shared tool d
     const listed = await client.listTools();
     const listedNames = listed.tools.map((tool) => tool.name).sort();
     const expectedNames = [...MCP_TOOL_NAMES].sort();
-    const missingFromListed = expectedNames.filter((name) => !listedNames.includes(name));
-    const unexpectedInListed = listedNames.filter((name) => !expectedNames.includes(name));
+    const expectedSet = new Set<string>(MCP_TOOL_NAMES);
+    const listedSet = new Set<string>(listedNames);
+    const missingFromListed = expectedNames.filter((name) => !listedSet.has(name));
+    const unexpectedInListed = listedNames.filter((name) => !expectedSet.has(name));
     if (missingFromListed.length > 0 || unexpectedInListed.length > 0) {
       assert.fail(
         `MCP tools/list mismatch with MCP_TOOL_NAMES:\n` +

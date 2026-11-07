@@ -85,6 +85,15 @@ test("a healthy status check performs one request and returns the response", asy
   assert.equal(health.status, "healthy");
 });
 
+test("a healthy status check includes the version field when provided", async () => {
+  const health = await fetchHealthSnapshot(async () => {
+    return new Response(JSON.stringify({ status: "healthy", database: "connected", version: "0cb13cf" }), { status: 200 });
+  });
+
+  assert.equal(health.status, "healthy");
+  assert.equal(health.version, "0cb13cf");
+});
+
 test("a non-success response reports a safe unavailable state without retrying", async () => {
   let requests = 0;
   const health = await fetchHealthSnapshot(async () => {
