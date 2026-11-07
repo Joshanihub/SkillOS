@@ -164,16 +164,19 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 
 | Tool group | Tools (53 canonical) | Status | Evidence type | Evidence |
 |---|---|---|---|---|
-| Skills (11) | `list_skills`, `activate_skill`, `get_skill_info`, `chain_skills`, `get_skill_routing`, `skill_publish`, `skill_validate`, `skill_contribute`, `skill_evaluate`, `skill_version_history`, `marketplace_search` | VERIFIED | test+live | Listed in live probe + executed in `test:mcp` + front-door path test |
-| Workflows (6) | `create_workflow`, `workflow_list`, `workflow_trigger`, `workflow_pause`, `workflow_approve`, `workflow_run_status` | EXECUTED | test | In `MCP_TOOL_NAMES` + checked in `test:mcp` |
-| Connectors (3) | `list_connectors`, `test_connector`, `connector_status` | EXECUTED | test | In `MCP_TOOL_NAMES` + checked in `test:mcp` |
-| Agents (8) | `create_agent`, `list_agents`, `execute_agent`, `get_agent_status`, `pause_agent`, `resume_agent`, `terminate_agent`, `get_agent_logs` | EXECUTED | test | In `MCP_TOOL_NAMES` + checked in `test:mcp` |
-| Knowledge (7) | `knowledge_query`, `knowledge_add`, `knowledge_share`, `knowledge_crawl`, `knowledge_search`, `research_query`, `research_share` | EXECUTED | test | In `MCP_TOOL_NAMES` + checked in `test:mcp` |
-| Decisions (5) | `decision_log`, `boardroom_submit`, `decision_outcome`, `alignment_calibration`, `decision_history` | EXECUTED | test | In `MCP_TOOL_NAMES` + `test:decision-accountability` (12/12) |
-| Org (1) | `org_members` | EXECUTED | test | In `MCP_TOOL_NAMES` + checked in `test:mcp` |
-| Governance (8) | `provenance_verify`, `audit_log`, `user_context`, `deployment_validate`, `system_health`, `policy_authorize`, `conformance_status`, `passport_keygen` | VERIFIED | test+live | `system_health` confirmed live over Streamable HTTP + `test:mcp` |
-| Memory (1) | `memory_search` | EXECUTED | test | In `MCP_TOOL_NAMES` + checked in `test:mcp` |
-| Agent Passport (4) | `passport_keygen`, `passport_dkg_ceremony`, `passport_refresh_epoch`, `passport_reshare_ceremony` | EXECUTED | test | In `MCP_TOOL_NAMES` + checked in `test:mcp` |
+| Skills: `activate_skill` (1) | `activate_skill` | EXECUTED | invoked | Invoked over Streamable HTTP in `test:mcp` and front-door script |
+| Skills: other (10) | `list_skills`, `get_skill_info`, `chain_skills`, `get_skill_routing`, `skill_publish`, `skill_validate`, `skill_contribute`, `skill_evaluate`, `skill_version_history`, `marketplace_search` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Workflows (6) | `create_workflow`, `workflow_list`, `workflow_trigger`, `workflow_pause`, `workflow_approve`, `workflow_run_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Connectors (3) | `list_connectors`, `test_connector`, `connector_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Agents (8) | `create_agent`, `list_agents`, `execute_agent`, `get_agent_status`, `pause_agent`, `resume_agent`, `terminate_agent`, `get_agent_logs` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Knowledge (7) | `knowledge_query`, `knowledge_add`, `knowledge_share`, `knowledge_crawl`, `knowledge_search`, `research_query`, `research_share` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Decisions (5) | `decision_log`, `boardroom_submit`, `decision_outcome`, `alignment_calibration`, `decision_history` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Org (1) | `org_members` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Governance: `system_health` (1) | `system_health` | EXECUTED | invoked | Invoked live on production over Streamable HTTP (HTTP 200) and in test |
+| Governance: other (6) | `provenance_verify`, `audit_log`, `user_context`, `deployment_validate`, `policy_authorize`, `conformance_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Memory (1) | `memory_search` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Agent Passport (4) | `passport_keygen`, `passport_dkg_ceremony`, `passport_refresh_epoch`, `passport_reshare_ceremony` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| **Total Tools** | **53 tools across all 10 groups (1+10+6+3+8+7+5+1+1+6+1+4 = 53)** | | | **Exact set match with MCP_TOOL_NAMES** |
 
 ### 2d. CLI Commands (v1.4.3)
 
@@ -196,17 +199,22 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 
 | Group | Models | Status | Evidence type |
 |---|---|---|---|
-| Auth / Identity (4) | `User`, `Account`, `Session`, `VerificationToken` | EXECUTED | test (front-door script verified `User`) |
-| Billing (9) | `Subscription`, `FounderSubscriptionSelection`, `PlatformOwnership`, `AccessOverride`, `PaymentAttempt`, `Invoice`, `PaystackRefund`, `UsageAddon`, `AiCallRecord` | EXECUTED | test (front-door script verified `Subscription`) |
+| Auth: `User` (1) | `User` | EXECUTED | test (front-door script verified `User` creation) |
+| Auth: others (3) | `Account`, `Session`, `VerificationToken` | WRITTEN | file-listed |
+| Billing: `Subscription` (1) | `Subscription` | EXECUTED | test (front-door script verified `Subscription` creation) |
+| Billing: `AiCallRecord` (1) | `AiCallRecord` | EXECUTED | test (`test:ai-costs` pricing & calculation) |
+| Billing: others (7) | `FounderSubscriptionSelection`, `PlatformOwnership`, `AccessOverride`, `PaymentAttempt`, `Invoice`, `PaystackRefund`, `UsageAddon` | WRITTEN | file-listed |
 | Onboarding / Orgs (5) | `OnboardingProgress`, `OrgAccount`, `OrgMembership`, `OrganizationAuditEvent`, `OrgInvitation` | WRITTEN | file-listed |
 | Rate Limits (2) | `RateLimitPolicy`, `RateLimitUsage` | EXECUTED | test (`test:platform-authorization`) |
 | API Keys (1) | `ApiKey` | EXECUTED | test (front-door script verified `ApiKey` creation/lookup) |
-| Skills (5) | `Skill`, `SkillCategory`, `SkillRecording`, `SkillDraft`, `SkillActivation` | EXECUTED | test (front-door script verified `SkillActivation` write) |
+| Skills: `SkillActivation` (1) | `SkillActivation` | EXECUTED | test (front-door script verified `SkillActivation` write) |
+| Skills: others (4) | `Skill`, `SkillCategory`, `SkillRecording`, `SkillDraft` | WRITTEN | file-listed |
 | Connectors (4) | `Connector`, `McpServerListing`, `UserConnector`, `OrgConnector` | WRITTEN | file-listed |
 | Workflows (6) | `WorkflowTemplate`, `Workflow`, `WorkflowRun`, `WorkflowInboundEvent`, `WorkflowRunAttempt`, `WorkflowEvent` | WRITTEN | file-listed (deduplicated) |
 | Answers / Evidence (3) | `AnswerRecord`, `AnswerEvidence`, `AnswerClaim` | EXECUTED | test (`test:grounding`) |
 | Ratings / Contributions (4) | `Rating`, `Contribution`, `ValidationResult`, `EvaluationRunRecord` | WRITTEN | file-listed |
-| Admin (2) | `AdminAuditLog`, `AdminCapabilityGrant` | EXECUTED | test (`test:platform-authorization`) |
+| Admin: `AdminCapabilityGrant` (1) | `AdminCapabilityGrant` | EXECUTED | test (`test:platform-authorization`) |
+| Admin: `AdminAuditLog` (1) | `AdminAuditLog` | WRITTEN | file-listed |
 | Decisions (1) | `DecisionRecord` | EXECUTED | test (`test:decision-accountability`) |
 | Memory (1) | `MemoryRecord` | WRITTEN | file-listed |
 | Project Intelligence (1) | `ProjectIntelligenceRecord` | WRITTEN | file-listed |
@@ -333,6 +341,12 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 | Passport red-team | `npm run test:passport-redteam` | **PASS (12/12)** | Replay attacks, confused deputy |
 | AI costs | `npm run test:ai-costs` | **PASS (3/3)** | Cost calculation without float loss |
 | Knowledge feeds | `npm run test:knowledge-feeds` | **PASS (6/6)** | RSS feed store and SSRF guard |
+
+> **Note on Front-Door Script:** `platform/scripts/test-front-door-path.ts` seeds the user and API key directly in the database; it does not exercise the interactive NextAuth OAuth sign-in flow or the `POST /api/keys` HTTP route.  
+> **What it proves:** A valid Bearer API key resolves entitlements and successfully authorizes MCP Streamable HTTP calls, `activate_skill` executes, and a `SkillActivation` record is properly persisted in PostgreSQL.  
+> **What it does not prove:** Browser session cookie authentication, NextAuth OAuth providers, or the interactive API key management UI/endpoints.
+
+> **Note on Registry Integrity Checker:** `npm run registry:integrity:check` passes (55 skills) even though `alignment-guardian` has an invalid `access_level: core` in its markdown frontmatter. The integrity script computes SHA-256 digests over normalized markdown file bytes to detect tampered files; it does not validate YAML frontmatter schema or enum constraints like `access_level`.
 
 ---
 
