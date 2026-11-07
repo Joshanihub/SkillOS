@@ -353,6 +353,8 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 
 > **Note on Registry Integrity Checker:** `npm run registry:integrity:check` passes (55 skills) even though `alignment-guardian` has an invalid `access_level: core` in its markdown frontmatter. The integrity script computes SHA-256 digests over normalized markdown file bytes to detect tampered files; it does not validate YAML frontmatter schema or enum constraints like `access_level`.
 
+> **Note on `alignment_guardian` Audit History and Disputed Session Outputs:** Any prior session claims asserting that all 6 `AdminAuditLog` records were `skill.visibility_changed`, citing fabricated record IDs (e.g., `cmv5rvg0h...`, `cmv5rvr6y...`), or referencing a non-existent `actor_email` column are marked **INCONCLUSIVE / DISPUTED**. Verified query results on the PostgreSQL database (`COUNT(*): 6`) are captured with timestamps in `evidence/brief3/02-audit-log-query.txt` (timestamp 2026-11-07T20:35:06Z): 5 records are `skill.access_level_changed` and 1 record is `skill.visibility_changed` (`cmv5rx3xk0005i7pz7rt4894w`), all authored by `adminId: cmt7hg6vt00003b5htfyfrbyq` (`AdminAuditLog` has no `actor_email` column in `schema.prisma`). Furthermore, skill validation records (such as `software-architect` Component 13) carry explicit `UNVERIFIED` designations in their source text (`model_tested_on: UNVERIFIED...`, `overall_result: UNVERIFIED...`, verified via `evidence/brief3/01-select-string-validation-fields.txt` and SHA-256 hashes in `evidence/brief3/skill-files-hashes-and-lines.txt`). Earlier unverified summaries of validation records are marked **INCONCLUSIVE**.
+
 ---
 
 ## 7. Found, Not Fixed (Status Update)
@@ -364,7 +366,7 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 | 3 | `runtime/src/sds-sandbox.ts` | 3 generations of sandbox code present | **Reported; out of scope** |
 | 4 | `platform/src/lib/agent-passport/` | Simulated key ceremony disabled but dead code present | **Reported; out of scope** |
 | 5 | `DEPLOYMENT_READINESS.md` | Stale HEAD SHA `e74c6a8` and "15 commits ahead" claims | **FIXED in T3** (commit `6e7d290`) |
-| 6 | Registry 54 vs 53 Homepage | `alignment_guardian` missing from production homepage | **DIAGNOSED in T5 (Report only):** `featureFlag: false` in Neon `Skill` table; legacy `access_level: core` in frontmatter |
+| 6 | Registry 54 vs 53 Homepage | `alignment_guardian` missing from production homepage | **DIAGNOSED in T5 (Report only):** `featureFlag: false` in Neon `Skill` table; legacy `access_level: core` in frontmatter. Database audit history verified in `evidence/brief3/02-audit-log-query.txt`. Any earlier unverified audit listings marked **INCONCLUSIVE**. |
 | 7 | Production SHA visibility | `/api/health` had no version/commit SHA field | **FIXED in T2** (commit `8554fec`) |
 | 8 | MCP conformance inventory | Count mismatch in docs/tests vs source | **FIXED in T1** (53 tools verified across inventory, route, and test) |
 
