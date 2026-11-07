@@ -28,8 +28,7 @@ refresh tokens, and access-revocation rows were removed; a follow-up query
 found zero leftovers. No schema migration, production setting, or deployment
 was changed in this recheck.
 
-The repository is clean on local `main` at `e74c6a8`, 15 commits ahead of
-`origin/main`. All named local and remote `codex/*` branches have zero commits
+The repository commit and deployment status are tracked dynamically (for live SHA, see `/api/health`; for current ledger counts and ground truth, see `IMPLEMENTATION_LEDGER.md`). All named local and remote `codex/*` branches have zero commits
 missing from `main`; only the main worktree is active. GitHub CLI is unavailable
 here, so attached PR #3 was not inspected or merged. CAS provider configuration,
 deployed source SHA, authenticated workflow tenant denial, real model execution,
@@ -255,9 +254,7 @@ allowing an overage.
 
 **Owner:** Joshua Amani
 
-**Repository:** `main` and `origin/main` were both at `eef296d` at this check.
-The local `codex/readiness-release` branch was fast-forwarded to that commit for
-review work. The tracked `codex/*` branch tips contain no commits missing from
+**Repository:** For current branch, SHA, commits ahead/behind, and deployment status, see `/api/health` and `IMPLEMENTATION_LEDGER.md`. Tracked `codex/*` branch tips contain no commits missing from
 `main`. Two archived build-check worktree records remain, but their saved
 snapshots could not be restored; there is no worktree-only code currently
 available to merge. Do not infer missing changes from those unavailable
@@ -549,8 +546,8 @@ secret values were displayed or recorded.
   skipped**, and the SDK suite completed **32/32**. TypeScript, changed-file
   ESLint, and `git diff --check` passed. The skipped tests are explicit
   provider/hosted-database checks and are not treated as production proof.
-- Local `main` is clean at `aaf3297`, nine commits ahead of `origin/main`; no
-  push, deployment, provider-setting change, or database write was made. All
+- For current local SHA, commits ahead, and inventory counts, see `/api/health` and `IMPLEMENTATION_LEDGER.md`; no
+  unapproved push, deployment, provider-setting change, or database write was made. All
   named local readiness/workflow branches contain no commits absent from
   `main`, and only the main worktree remains.
 - The authenticated production legacy `system_health` canary is read-only and
