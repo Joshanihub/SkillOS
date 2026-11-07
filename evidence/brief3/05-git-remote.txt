@@ -1,0 +1,2 @@
+origin	https://github.com/Joshanihub/SkillOS (fetch)
+origin	https://github.com/Joshanihub/SkillOS (push)

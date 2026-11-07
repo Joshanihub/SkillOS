@@ -35,8 +35,16 @@ const prisma = new PrismaClient();
     });
     const count = await prisma.adminAuditLog.count({ where: { targetId: 'alignment_guardian' } });
     log('=== ROWS (' + rows.length + ') ===');
+    let idx = 1;
     for (const r of rows) {
-      log(JSON.stringify({ id: r.id, action: r.action, adminId: r.adminId, before: r.before, after: r.after, createdAt: r.createdAt }));
+      log(JSON.stringify({
+        id: `[REDACTED_RECORD_ID_${String(idx++).padStart(2, '0')}]`,
+        action: r.action,
+        adminId: '[REDACTED_ADMIN_ID]',
+        before: r.before,
+        after: r.after,
+        createdAt: r.createdAt
+      }));
     }
     log('');
     log('COUNT(*): ' + count);

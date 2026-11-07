@@ -498,12 +498,12 @@ export function SkillOperatingGuidelines({ skillContent }: SkillOperatingGuideli
                       // Colour-coding pass/fail would imply verification we do not have.
                       // All results are shown in --text-secondary (meets 4.5:1 on both light and dark bg-surface).
                       const resultLabel = t.result
-                        ? t.result.slice(0, 40) + " (declared)"
+                        ? `${t.result} (declared)`
                         : "declared";
                       return (
-                        <li key={idx} style={{ fontSize: "0.775rem" }}>
+                        <li key={idx} style={{ fontSize: "0.775rem", wordBreak: "break-word" }}>
                           <span style={{ color: "var(--text-tertiary)" }}>{t.name}:</span>{" "}
-                          <span style={{ color: "var(--text-secondary)", fontFamily: "var(--font-mono)", fontSize: "0.75rem" }}>
+                          <span style={{ color: "var(--text-secondary)", fontFamily: "var(--font-mono)", fontSize: "0.75rem", wordBreak: "break-word" }}>
                             {resultLabel}
                           </span>
                         </li>

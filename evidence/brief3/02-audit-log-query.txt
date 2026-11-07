@@ -27,11 +27,11 @@ SQL equivalent (psql not in PATH; using Prisma ORM):
   SELECT count(*) FROM "AdminAuditLog" WHERE "targetId"='alignment_guardian';
 
 === ROWS (6) ===
-{"id":"cmulily40000muxf3rr2ahqq0","action":"skill.access_level_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"accessLevel\":\"core\",\"featureFlag\":true}","after":"{\"accessLevel\":\"premium\",\"featureFlag\":true}","createdAt":"2026-09-28T17:22:06.960Z"}
-{"id":"cmuy4zyl200015lj3htuzp9j4","action":"skill.access_level_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","createdAt":"2026-10-07T13:22:06.423Z"}
-{"id":"cmuy593mq00035lj3d8zqycu0","action":"skill.access_level_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","createdAt":"2026-10-07T13:29:12.867Z"}
-{"id":"cmuykccp400032bn44qgldjg7","action":"skill.access_level_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","createdAt":"2026-10-07T20:31:38.825Z"}
-{"id":"cmuykfcgb0001bg61erabfa9g","action":"skill.access_level_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","createdAt":"2026-10-07T20:33:58.476Z"}
-{"id":"cmv5rx3xk0005i7pz7rt4894w","action":"skill.visibility_changed","adminId":"cmt7hg6vt00003b5htfyfrbyq","before":"{\"featureFlag\":true}","after":"{\"featureFlag\":false}","createdAt":"2026-10-12T21:38:07.785Z"}
+{"id":"[REDACTED_RECORD_ID_01]","action":"skill.access_level_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"accessLevel\":\"core\",\"featureFlag\":true}","after":"{\"accessLevel\":\"premium\",\"featureFlag\":true}","createdAt":"2026-09-28T17:22:06.960Z"}
+{"id":"[REDACTED_RECORD_ID_02]","action":"skill.access_level_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","createdAt":"2026-10-07T13:22:06.423Z"}
+{"id":"[REDACTED_RECORD_ID_03]","action":"skill.access_level_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","createdAt":"2026-10-07T13:29:12.867Z"}
+{"id":"[REDACTED_RECORD_ID_04]","action":"skill.access_level_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","createdAt":"2026-10-07T20:31:38.825Z"}
+{"id":"[REDACTED_RECORD_ID_05]","action":"skill.access_level_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","createdAt":"2026-10-07T20:33:58.476Z"}
+{"id":"[REDACTED_RECORD_ID_06]","action":"skill.visibility_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"featureFlag\":true}","after":"{\"featureFlag\":false}","createdAt":"2026-10-12T21:38:07.785Z"}
 
 COUNT(*): 6
