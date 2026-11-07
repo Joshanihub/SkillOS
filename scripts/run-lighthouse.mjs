@@ -78,3 +78,4 @@ for (const r of results) {
   const files = r.runs.map(run => path.basename(run.file)).join(', ');
   console.log(`| \`${r.route}\` | **${lcpStr}** | **${tbtStr}** | **${clsStr}** | ${files} |`);
 }
+

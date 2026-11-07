@@ -117,3 +117,4 @@ console.log('\nComponent 13 Status Summary:');
 console.log(`- Skills whose Component 13 contains "UNVERIFIED": **${unverifiedInComp13Count}**`);
 console.log(`- Skills with missing validated_by or missing model_tested_on: **${missingValidatedByOrModelCount}**`);
 console.log(`- Total active skills audited: **${skillFiles.length}**`);
+

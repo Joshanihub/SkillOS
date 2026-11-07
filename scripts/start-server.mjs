@@ -23,3 +23,4 @@ const child = spawn('npx next start -p 3000', {
 child.on('close', (code) => {
   process.exit(code ?? 0);
 });
+

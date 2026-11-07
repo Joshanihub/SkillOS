@@ -112,3 +112,4 @@ if (violations.length > 0) {
 
 console.log('[ledger-check] PASS: All EXECUTED/VERIFIED rows cite valid passing manifest entries.');
 process.exit(0);
+
