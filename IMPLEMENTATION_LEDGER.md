@@ -164,19 +164,24 @@ Exact derivation by `scripts/ledger-counts.mjs`: sum of all 47 groups = 186.
 
 | Tool group | Tools (53 canonical) | Status | Evidence type | Evidence |
 |---|---|---|---|---|
-| Skills: `activate_skill` (1) | `activate_skill` | EXECUTED | invoked | Invoked over Streamable HTTP in `test:mcp` and front-door script |
-| Skills: other (10) | `list_skills`, `get_skill_info`, `chain_skills`, `get_skill_routing`, `skill_publish`, `skill_validate`, `skill_contribute`, `skill_evaluate`, `skill_version_history`, `marketplace_search` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Workflows (6) | `create_workflow`, `workflow_list`, `workflow_trigger`, `workflow_pause`, `workflow_approve`, `workflow_run_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Connectors (3) | `list_connectors`, `test_connector`, `connector_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Agents (8) | `create_agent`, `list_agents`, `execute_agent`, `get_agent_status`, `pause_agent`, `resume_agent`, `terminate_agent`, `get_agent_logs` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Knowledge (7) | `knowledge_query`, `knowledge_add`, `knowledge_share`, `knowledge_crawl`, `knowledge_search`, `research_query`, `research_share` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Decisions (5) | `decision_log`, `boardroom_submit`, `decision_outcome`, `alignment_calibration`, `decision_history` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Skills: invoked (3) | `activate_skill`, `list_skills`, `get_skill_info` | EXECUTED | invoked | Invoked over Streamable HTTP in `test:mcp` and front-door path test |
+| Skills: other (8) | `chain_skills`, `get_skill_routing`, `skill_publish`, `skill_validate`, `skill_contribute`, `skill_evaluate`, `skill_version_history`, `marketplace_search` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Workflows: `workflow_list` (1) | `workflow_list` | EXECUTED | invoked | Invoked over Streamable HTTP in front-door path test (HTTP 200) |
+| Workflows: other (5) | `create_workflow`, `workflow_trigger`, `workflow_pause`, `workflow_approve`, `workflow_run_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Connectors: `list_connectors` (1) | `list_connectors` | EXECUTED | invoked | Invoked over Streamable HTTP in front-door path test (HTTP 200) |
+| Connectors: other (2) | `test_connector`, `connector_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Agents: `list_agents` (1) | `list_agents` | EXECUTED | invoked | Invoked over Streamable HTTP in front-door path test (HTTP 200) |
+| Agents: other (7) | `create_agent`, `execute_agent`, `get_agent_status`, `pause_agent`, `resume_agent`, `terminate_agent`, `get_agent_logs` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Knowledge: `knowledge_search` (1) | `knowledge_search` | EXECUTED | invoked | Invoked over Streamable HTTP in front-door path test (HTTP 200) |
+| Knowledge: other (6) | `knowledge_query`, `knowledge_add`, `knowledge_share`, `knowledge_crawl`, `research_query`, `research_share` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Decisions: `decision_history` (1) | `decision_history` | EXECUTED | invoked | Invoked over Streamable HTTP in front-door path test (HTTP 200) |
+| Decisions: other (4) | `decision_log`, `boardroom_submit`, `decision_outcome`, `alignment_calibration` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
 | Org (1) | `org_members` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| Governance: `system_health` (1) | `system_health` | EXECUTED | invoked | Invoked live on production over Streamable HTTP (HTTP 200) and in test |
-| Governance: other (6) | `provenance_verify`, `audit_log`, `user_context`, `deployment_validate`, `policy_authorize`, `conformance_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
+| Governance: invoked (2) | `system_health`, `user_context` | EXECUTED | invoked | Invoked live over Streamable HTTP (HTTP 200) and in front-door path test |
+| Governance: other (5) | `provenance_verify`, `audit_log`, `deployment_validate`, `policy_authorize`, `conformance_status` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
 | Memory (1) | `memory_search` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
 | Agent Passport (4) | `passport_keygen`, `passport_dkg_ceremony`, `passport_refresh_epoch`, `passport_reshare_ceremony` | WRITTEN | listed | Verified present in MCP `tools/list` declarations |
-| **Total Tools** | **53 tools across all 10 groups (1+10+6+3+8+7+5+1+1+6+1+4 = 53)** | | | **Exact set match with MCP_TOOL_NAMES** |
+| **Total Tools** | **53 tools (10 EXECUTED [invoked], 43 WRITTEN [listed])** | | | **Exact set match with MCP_TOOL_NAMES** |
 
 ### 2d. CLI Commands (v1.4.3)
 

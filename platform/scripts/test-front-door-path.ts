@@ -194,10 +194,67 @@ async function main() {
     console.log(`     source:    ${activation.source}`);
     console.log(`     createdAt: ${activation.createdAt.toISOString()}`);
 
-    console.log("\n-> ALL 5 FRONT-DOOR STEPS PASSED WITH GROUND-TRUTH DATABASE EVIDENCE.");
+    // ── Step 6: Invoke Read-Only Database Tools ──
+    console.log(`\n[Step 6] Invoking read-only database tools with user Bearer API key...`);
+    const readOnlyTools = [
+      { name: "list_skills", args: {} },
+      { name: "get_skill_info", args: { skill_name: "hallucination_guard" } },
+      { name: "system_health", args: {} },
+      { name: "workflow_list", args: {} },
+      { name: "list_agents", args: {} },
+      { name: "list_connectors", args: {} },
+      { name: "user_context", args: {} },
+      { name: "knowledge_search", args: { query: "testing" } },
+      { name: "decision_history", args: {} },
+    ];
+
+    const toolResults: Array<{ name: string; success: boolean; status: number; preview: string }> = [];
+
+    for (let i = 0; i < readOnlyTools.length; i++) {
+      const tool = readOnlyTools[i];
+      const toolReq = new NextRequest("http://127.0.0.1:3000/api/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Mcp-Version": "2026-07-28",
+          Authorization: `Bearer ${plaintextKey}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: `req-readonly-${i + 1}`,
+          method: "tools/call",
+          params: {
+            name: tool.name,
+            arguments: tool.args,
+          },
+        }),
+      });
+
+      const toolRes = await POST(toolReq);
+      const toolJson = await toolRes.json();
+      const isError = Boolean(toolJson?.result?.isError || toolJson?.error);
+      const text = toolJson?.result?.content?.[0]?.text || JSON.stringify(toolJson?.error || toolJson?.result || "");
+      const preview = text.slice(0, 100).replace(/\r?\n/g, " ");
+
+      toolResults.push({
+        name: tool.name,
+        success: !isError && toolRes.status === 200,
+        status: toolRes.status,
+        preview,
+      });
+
+      console.log(`  -> [${tool.name}] HTTP ${toolRes.status} | error=${isError} | ${preview}...`);
+    }
+
+    console.log("\n-> Tool Invocation Summary:");
+    for (const r of toolResults) {
+      console.log(`   ${r.success ? "✓ PASS" : "✗ FAIL"}: ${r.name} (status ${r.status})`);
+    }
+
+    console.log("\n-> ALL FRONT-DOOR AND READ-ONLY TOOL INVOCATIONS COMPLETE.");
   } finally {
-    // ── Step 6: Teardown Test Data ──
-    console.log("\n[Step 6] Teardown: removing test records...");
+    // ── Step 7: Teardown Test Data ──
+    console.log("\n[Step 7] Teardown: removing test records...");
     if (testActivationId) {
       await prisma.skillActivation.deleteMany({ where: { id: testActivationId } }).catch(() => null);
     }
