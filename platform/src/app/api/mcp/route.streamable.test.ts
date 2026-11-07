@@ -11,6 +11,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { NextRequest } from "next/server";
 import { prisma } from "../../../lib/prisma";
 import { MCP_MODERN_PROTOCOL_VERSION, MCP_SUPPORTED_PROTOCOL_VERSIONS } from "../../../lib/mcp-protocol";
+import { MCP_TOOL_NAMES } from "../../../lib/mcp-conformance-inventory";
 import { POST, GET, OPTIONS } from "./route";
 
 test("/api/mcp preflight permits Bearer-capable remote origins without granting cookie credentials", async () => {
@@ -158,7 +159,19 @@ test("/api/mcp negotiates the modern MCP protocol and executes the shared tool d
     assert.equal(client.getProtocolEra(), "modern");
 
     const listed = await client.listTools();
-    assert.equal(listed.tools.length, 49);
+    const listedNames = listed.tools.map((tool) => tool.name).sort();
+    const expectedNames = [...MCP_TOOL_NAMES].sort();
+    const missingFromListed = expectedNames.filter((name) => !listedNames.includes(name));
+    const unexpectedInListed = listedNames.filter((name) => !expectedNames.includes(name));
+    if (missingFromListed.length > 0 || unexpectedInListed.length > 0) {
+      assert.fail(
+        `MCP tools/list mismatch with MCP_TOOL_NAMES:\n` +
+        `  Missing from runtime: ${missingFromListed.join(", ") || "(none)"}\n` +
+        `  Unexpected in runtime: ${unexpectedInListed.join(", ") || "(none)"}`
+      );
+    }
+    assert.equal(listed.tools.length, MCP_TOOL_NAMES.length);
+    assert.deepEqual(listedNames, expectedNames);
     assert.ok(listed.tools.some((tool) => tool.name === "activate_skill"));
 
     const result = await client.callTool({ name: "list_skills", arguments: { search: "software" } });
