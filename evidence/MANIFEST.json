@@ -126,5 +126,69 @@
     "exitCode": 0,
     "utc": "2026-11-08T15:03:20.177Z",
     "head": "150f78ebc1e19b3ddcc7f0a8a216f7170e9046fc"
+  },
+  {
+    "label": "perf-baseline",
+    "path": "evidence/raw/perf-baseline.txt",
+    "sha256": "0116f80515b3da85dec2fdf341139a6ccc789491ff16044500f29a0b9904dd2b",
+    "exitCode": 0,
+    "utc": "2026-11-08T15:14:16.009Z",
+    "head": "1843c5e397556bf95f456e16826de67d7648ac80"
+  },
+  {
+    "label": "tsc-check",
+    "path": "evidence/raw/tsc-check.txt",
+    "sha256": "4fb06beb072821a0ea9631c981779b4aa0c0b5417648982c67538f97a50dfe72",
+    "exitCode": 0,
+    "utc": "2026-11-08T15:23:50.857Z",
+    "head": "1843c5e397556bf95f456e16826de67d7648ac80"
+  },
+  {
+    "label": "perf-x1",
+    "path": "evidence/raw/perf-x1.txt",
+    "sha256": "8064c76ec3eece0a0f1cf981c99bb9754e44e7541e419118e66b052f5e6d7af0",
+    "exitCode": 0,
+    "utc": "2026-11-08T15:27:34.904Z",
+    "head": "1843c5e397556bf95f456e16826de67d7648ac80"
+  },
+  {
+    "label": "perf-x2",
+    "path": "evidence/raw/perf-x2.txt",
+    "sha256": "48d0766f62ae0b1afc57ffac26decbb5354c318cdf6f5b26ef472dc4b7d7fa8a",
+    "exitCode": 0,
+    "utc": "2026-11-08T15:38:20.579Z",
+    "head": "1843c5e397556bf95f456e16826de67d7648ac80"
+  },
+  {
+    "label": "perf-x3",
+    "path": "evidence/raw/perf-x3.txt",
+    "sha256": "841ed38951f7008165594047b351e79e82a89ff22c6f140f3a695451ebb7261f",
+    "exitCode": 0,
+    "utc": "2026-11-08T18:59:30.120Z",
+    "head": "1843c5e397556bf95f456e16826de67d7648ac80"
+  },
+  {
+    "label": "perf-x4",
+    "path": "evidence/raw/perf-x4.txt",
+    "sha256": "62f8c462677c9f898c8cf236f14ad7cf2cd51c7b3c2b6f966eddc1599af3afa2",
+    "exitCode": 0,
+    "utc": "2026-11-08T19:19:07.657Z",
+    "head": "1843c5e397556bf95f456e16826de67d7648ac80"
+  },
+  {
+    "label": "perf-x5",
+    "path": "evidence/raw/perf-x5.txt",
+    "sha256": "2a871683ff28344fb507395614531577ae41c6350ea8dd2414c6ecb968876c6f",
+    "exitCode": 0,
+    "utc": "2026-11-08T19:27:07.870Z",
+    "head": "1843c5e397556bf95f456e16826de67d7648ac80"
+  },
+  {
+    "label": "perf-combined",
+    "path": "evidence/raw/perf-combined.txt",
+    "sha256": "792634b4c70a2f2b695a064640a793b955ed4ced860424db544f5ae994e957e9",
+    "exitCode": 0,
+    "utc": "2026-11-08T19:34:42.409Z",
+    "head": "7a1625e23c0838043fd92b5b5d7b12c761feffdd"
   }
 ]

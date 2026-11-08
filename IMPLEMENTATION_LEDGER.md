@@ -410,4 +410,21 @@ PRE-IMPLEMENTATION CHECK
 
 ---
 
-*Ledger updated 2026-11-07 on branch `chore/ledger-stabilize`. Run `node scripts/ledger-counts.mjs` to re-verify counts.*
+## 9. Brief 5: Performance Experiments (Measured Against Local Baseline)
+
+**Baseline URL:** `http://localhost:3000` (Local production build, SQLite dev DB, 5 runs per route, Mobile emulation)  
+**Rule:** Keep ONLY if median TBT improves ≥ 15%, LCP is not worse, and min-max TBT ranges do not overlap.
+
+| Stage / Experiment | Target / Hypothesis | Status | Evidence Type | Evidence Citation & Measured Outcome |
+|---|---|---|---|---|
+| `P0 Baseline` | Establish 5-run local baseline across 3 routes | VERIFIED | test | [manifest:perf-baseline] 5 runs/route on `http://localhost:3000`. Home: Score 47, LCP 6322 ms (6124–6628), TBT 4091 ms (3928–4444); Skills: Score 51, LCP 6486 ms (6189–6566), TBT 1547 ms (1396–1643); Skill Detail: Score 51, LCP 6024 ms (5819–6190), TBT 1835 ms (1687–2399). |
+| `X1 Compositing` | Pause marquee offscreen & replace color keyframes | EXECUTED | test | [manifest:perf-x1] 5 runs. Home TBT 4036 ms (1.3% diff), Skills TBT 2061 ms (+33.2% regression). Failed 15% threshold; ranges overlapped. Reverted. |
+| `X2 Remove blur(100px)` | Replace backdrop-filter blur(100px) with solid fill | EXECUTED | test | [manifest:perf-x2] 5 runs. Home TBT 3433 ms (16.1%) but LCP regressed (+94 ms), Skills LCP bimodal cache artifact, rule inside Safari-only @supports block. Reverted. |
+| `X3 content-visibility` | Add content-visibility:auto on below-fold sections | EXECUTED | test | [manifest:perf-x3] 5 runs. Home TBT 2765 ms (32.4% diff) but ranges overlapped (1272–3984 ms vs 3928–4444 ms) and LCP regressed (+82 ms). Reverted. |
+| `X4 Dynamic Imports` | Defer below-fold client components (RevealSection, WaitlistForm) via next/dynamic (SSR preserved) | EXECUTED | test | [manifest:perf-x4] 5 runs. Home TBT 3610 ms (11.7% diff, <15% threshold), LCP regressed (+160 ms), ranges overlapped. Reverted. |
+| `X5 Compress /icon.jpg` | Compress /icon.jpg to displayed size (1.6 KiB vs 519 KiB orig) | VERIFIED | test | [manifest:perf-x5] 5 runs. Home TBT improved 30.6% (4091 -> 2840 ms), disjoint ranges (2806–3777 vs 3928–4444 ms), LCP improved 1.8s (6322 -> 4513 ms). Kept as commit `7a1625e`. |
+| `P2 Combined Run` | Run kept changes (X5) across 3 routes (5 runs each) | VERIFIED | test | [manifest:perf-combined] 5 runs. Home: Score 54 (+7), LCP 4643 ms (-1.7s), TBT 3038 ms (-25.7%, disjoint); Skills: Score 64 (+13), LCP 3981 ms (-2.5s), TBT 983 ms (-36.5%, disjoint); Skill Detail: Score 62 (+11), LCP 3948 ms (-2.1s), TBT 1441 ms (-21.5%). Zero visual regression verified at 412×823. |
+
+---
+
+*Ledger updated 2026-11-08 on branch `chore/perf-experiments`. Run `node scripts/ledger-counts.mjs` and `npm run ledger:check` to re-verify.*
