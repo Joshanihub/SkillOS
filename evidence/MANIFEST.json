@@ -118,5 +118,13 @@
     "exitCode": 0,
     "utc": "2026-11-08T14:55:44.207Z",
     "head": "8f249036ec7cff6575f2f05150c3f1f5d4779467"
+  },
+  {
+    "label": "phase-a-analysis",
+    "path": "evidence/raw/phase-a-analysis.txt",
+    "sha256": "1d4f953342eb1d7cd631a48efbbc6844b3621514e2a1af32e330b8107a9132dc",
+    "exitCode": 0,
+    "utc": "2026-11-08T15:03:20.177Z",
+    "head": "150f78ebc1e19b3ddcc7f0a8a216f7170e9046fc"
   }
 ]
