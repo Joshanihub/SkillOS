@@ -110,5 +110,13 @@
     "exitCode": 0,
     "utc": "2026-11-07T21:27:14.436Z",
     "head": "f8eef863b5559af0bf4a8af9e06ecbd98a6f839b"
+  },
+  {
+    "label": "lighthouse-analysis",
+    "path": "evidence/raw/lighthouse-analysis.txt",
+    "sha256": "7ceb8e018687a9b9d54a8bd1476a0172d5ead072aa88a65475ab922f85b24883",
+    "exitCode": 0,
+    "utc": "2026-11-08T14:55:44.207Z",
+    "head": "8f249036ec7cff6575f2f05150c3f1f5d4779467"
   }
 ]
