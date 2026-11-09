@@ -16,10 +16,28 @@ export interface PlanPresentationInput {
     cancelAtPeriodEnd: boolean;
   } | null;
   overrides: Array<{ plan: string; status: string; startsAt: Date; endsAt: Date }>;
+  isOperator?: boolean;
   now?: Date;
 }
 
-export interface PlanPresentation {
+export interface BasePlanPresentation {
+  plan: Plan;
+  status: string;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+}
+
+export interface UserPlanPresentation extends BasePlanPresentation {
+  isOperator: false;
+  founderAccess?: never;
+  effectiveAccess?: never;
+  founderSelection?: never;
+  purchasedSubscription?: never;
+  administrativeOverrides?: never;
+}
+
+export interface OperatorPlanPresentation extends BasePlanPresentation {
+  isOperator: true;
   founderAccess: { active: boolean };
   effectiveAccess: { plan: Plan; source: PlanAccessSource };
   founderSelection: null | {
@@ -45,11 +63,34 @@ export interface PlanPresentation {
   }>;
 }
 
+export type PlanPresentation = UserPlanPresentation | OperatorPlanPresentation;
+
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 const planOrFree = (plan: string | null | undefined): Plan => plan && isPlan(plan) ? plan : "free";
 
-/** One view model keeps ownership, effective access and commercial billing separate. */
+/**
+ * Builds plan presentation for UI views.
+ * If isOperator is false (default), strictly returns only public user plan info
+ * and drops all internal founder/override/provider fields.
+ * If isOperator is true, includes diagnostic ownership and override details.
+ */
 export function buildPlanPresentation(input: PlanPresentationInput): PlanPresentation {
+  const isOperator = input.isOperator ?? false;
+  const plan = planOrFree(input.effectivePlan ?? input.subscription?.plan);
+  const status = input.subscription?.status ?? "active";
+  const currentPeriodEnd = iso(input.subscription?.currentPeriodEnd ?? null);
+  const cancelAtPeriodEnd = input.subscription?.cancelAtPeriodEnd ?? false;
+
+  if (!isOperator) {
+    return {
+      isOperator: false,
+      plan,
+      status,
+      currentPeriodEnd,
+      cancelAtPeriodEnd,
+    };
+  }
+
   const now = input.now ?? new Date();
   const selection = input.selection && isPlan(input.selection.selectedPlan) ? input.selection : null;
   const selectionActive = isFounderPlanSelectionActive(selection && {
@@ -62,8 +103,13 @@ export function buildPlanPresentation(input: PlanPresentationInput): PlanPresent
     : "billing_subscription";
 
   return {
+    isOperator: true,
+    plan,
+    status,
+    currentPeriodEnd,
+    cancelAtPeriodEnd,
     founderAccess: { active: input.founderAccess },
-    effectiveAccess: { plan: planOrFree(input.effectivePlan), source: validSource },
+    effectiveAccess: { plan, source: validSource },
     founderSelection: selection ? {
       plan: selection.selectedPlan as Plan,
       startsAt: selection.startsAt.toISOString(),

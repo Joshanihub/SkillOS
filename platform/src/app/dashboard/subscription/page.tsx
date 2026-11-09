@@ -133,6 +133,7 @@ export default async function SubscriptionPage(props: PageProps) {
     selection: founderSelection,
     subscription: dbSubscription,
     overrides: activeOverrides,
+    isOperator: session.user.role === "platform_owner" || session.user.role === "admin" || session.user.founderAccess === true,
   });
 
   return (

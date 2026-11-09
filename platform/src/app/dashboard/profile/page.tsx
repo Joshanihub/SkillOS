@@ -109,6 +109,7 @@ export default async function DashboardProfilePage() {
       selection: user.founderSubscriptionSelection,
       subscription: user.subscription,
       overrides: user.accessOverrides,
+      isOperator: Boolean(user.platformOwnership) || user.role === "admin" || user.role === "platform_owner",
     }),
     counts: {
       apiKeys: user._count.apiKeys,

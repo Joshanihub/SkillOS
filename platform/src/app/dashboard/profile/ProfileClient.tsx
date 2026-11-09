@@ -60,7 +60,7 @@ export function ProfileClient({ initialUser }: { initialUser: UserProfileData })
     text: string;
   } | null>(null);
 
-  const plan = initialUser.planPresentation.effectiveAccess.plan;
+  const plan = initialUser.planPresentation.plan;
   const initials = (name || initialUser.email || "U")
     .slice(0, 2)
     .toUpperCase();
@@ -159,26 +159,57 @@ export function ProfileClient({ initialUser }: { initialUser: UserProfileData })
             >
               {plan} tier
             </span>
-            <span style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
-              Billing: {initialUser.planPresentation.purchasedSubscription.plan}
-            </span>
+            {initialUser.planPresentation.isOperator && (
+              <span style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
+                Billing: {initialUser.planPresentation.purchasedSubscription.plan}
+              </span>
+            )}
           </div>
 
-          <section aria-label="Plan and access details" style={{ width: "100%", borderTop: "1px solid var(--border-subtle)", paddingTop: "var(--space-4)" }}>
-            <h3 style={{ margin: "0 0 var(--space-3)" }}>Plan and access</h3>
-            <dl style={{ display: "grid", gap: "var(--space-2)", margin: 0 }}>
-              <div><dt>Founder access</dt><dd>{initialUser.planPresentation.founderAccess.active ? "Active" : "Not active"}</dd></div>
-              <div><dt>Effective access plan</dt><dd>{plan} · {initialUser.planPresentation.effectiveAccess.source.replaceAll("_", " ")}</dd></div>
-              <div><dt>Founder plan selection</dt><dd>{initialUser.planPresentation.founderSelection
-                ? `${initialUser.planPresentation.founderSelection.plan} · ${initialUser.planPresentation.founderSelection.nonExpiring ? "non-expiring" : `${new Date(initialUser.planPresentation.founderSelection.startsAt).toLocaleDateString()} – ${initialUser.planPresentation.founderSelection.endsAt ? new Date(initialUser.planPresentation.founderSelection.endsAt).toLocaleDateString() : "no end date"}`} · ${initialUser.planPresentation.founderSelection.status}`
-                : "None"}</dd></div>
-              <div><dt>Purchased subscription</dt><dd>{initialUser.planPresentation.purchasedSubscription.plan} / {initialUser.planPresentation.purchasedSubscription.status} · {initialUser.planPresentation.purchasedSubscription.paymentProvider ?? "no billing provider"}</dd></div>
-              <div><dt>Administrative overrides</dt><dd>{initialUser.planPresentation.administrativeOverrides.length === 0
-                ? "None active"
-                : initialUser.planPresentation.administrativeOverrides.map((override) => `${override.plan} until ${new Date(override.endsAt).toLocaleDateString()}`).join(", ")}</dd></div>
-            </dl>
-            {initialUser.planPresentation.founderAccess.active && <Link href="/admin/founder/subscriptions" className="btn btn--secondary btn--sm" style={{ marginTop: "var(--space-3)" }}>Manage founder plan selection</Link>}
-          </section>
+          {initialUser.planPresentation.isOperator ? (
+            <section aria-label="Plan and access details" style={{ width: "100%", borderTop: "1px solid var(--border-subtle)", paddingTop: "var(--space-4)" }}>
+              <h3 style={{ margin: "0 0 var(--space-3)" }}>Plan and access</h3>
+              <dl style={{ display: "grid", gap: "var(--space-2)", margin: 0 }}>
+                <div><dt>Founder access</dt><dd>{initialUser.planPresentation.founderAccess.active ? "Active" : "Not active"}</dd></div>
+                <div><dt>Effective access plan</dt><dd>{plan} · {initialUser.planPresentation.effectiveAccess.source.replaceAll("_", " ")}</dd></div>
+                <div><dt>Founder plan selection</dt><dd>{initialUser.planPresentation.founderSelection
+                  ? `${initialUser.planPresentation.founderSelection.plan} · ${initialUser.planPresentation.founderSelection.nonExpiring ? "non-expiring" : `${new Date(initialUser.planPresentation.founderSelection.startsAt).toLocaleDateString()} – ${initialUser.planPresentation.founderSelection.endsAt ? new Date(initialUser.planPresentation.founderSelection.endsAt).toLocaleDateString() : "no end date"}`} · ${initialUser.planPresentation.founderSelection.status}`
+                  : "None"}</dd></div>
+                <div><dt>Purchased subscription</dt><dd>{initialUser.planPresentation.purchasedSubscription.plan} / {initialUser.planPresentation.purchasedSubscription.status} · {initialUser.planPresentation.purchasedSubscription.paymentProvider ?? "no billing provider"}</dd></div>
+                <div><dt>Administrative overrides</dt><dd>{initialUser.planPresentation.administrativeOverrides.length === 0
+                  ? "None active"
+                  : initialUser.planPresentation.administrativeOverrides.map((override) => `${override.plan} until ${new Date(override.endsAt).toLocaleDateString()}`).join(", ")}</dd></div>
+              </dl>
+              {initialUser.planPresentation.founderAccess.active && <Link href="/admin/founder/subscriptions" className="btn btn--secondary btn--sm" style={{ marginTop: "var(--space-3)" }}>Manage founder plan selection</Link>}
+            </section>
+          ) : (
+            <section aria-label="Your plan summary" style={{ width: "100%", borderTop: "1px solid var(--border-subtle)", paddingTop: "var(--space-4)" }}>
+              <h3 style={{ margin: "0 0 var(--space-3)" }}>Your plan</h3>
+              <dl style={{ display: "grid", gap: "var(--space-2)", margin: 0 }}>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <dt style={{ color: "var(--text-secondary)" }}>Current plan</dt>
+                  <dd style={{ margin: 0, fontWeight: 600, textTransform: "capitalize" }}>{plan} tier</dd>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <dt style={{ color: "var(--text-secondary)" }}>Status</dt>
+                  <dd style={{ margin: 0, textTransform: "capitalize" }}>{initialUser.planPresentation.status}</dd>
+                </div>
+                {initialUser.planPresentation.currentPeriodEnd && (
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <dt style={{ color: "var(--text-secondary)" }}>Renewal date</dt>
+                    <dd style={{ margin: 0 }}>{new Date(initialUser.planPresentation.currentPeriodEnd).toLocaleDateString()}</dd>
+                  </div>
+                )}
+              </dl>
+              <div style={{ marginTop: "var(--space-3)" }}>
+                {plan === "free" ? (
+                  <Link href="/pricing" className="btn btn--primary btn--sm">Upgrade plan</Link>
+                ) : (
+                  <Link href="/dashboard/subscription" className="btn btn--secondary btn--sm">Manage subscription</Link>
+                )}
+              </div>
+            </section>
+          )}
 
           {/* Workspace stats breakdown */}
           <div className={styles.statsOverview}>

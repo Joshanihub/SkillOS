@@ -146,8 +146,8 @@ export default function SubscriptionDashboard({
   const billingEnabled = billingProvider !== null;
   const providerName = billingProvider === "paystack" ? "Paystack" : "Stripe";
 
-  const currentPlan = planPresentation.effectiveAccess.plan;
-  const purchasedPlan = planPresentation.purchasedSubscription.plan;
+  const currentPlan = planPresentation.plan;
+  const purchasedPlan = planPresentation.isOperator ? planPresentation.purchasedSubscription.plan : planPresentation.plan;
   const planQuota = (plan: Plan, accessLevel: "ordinary" | "premium"): string =>
     quotaMatrix ? quotaLabel(quotaMatrix[plan][accessLevel]) : "Unavailable";
   const subscriptionStatus = subscription?.status ?? "active";
@@ -475,9 +475,15 @@ export default function SubscriptionDashboard({
             <div className={styles.planTitleRow}>
               <h2 id="active-plan-title" className={styles.planName}>{planDetails.name} Plan</h2>
               <span className={`badge badge--${currentPlan}`}>{planDetails.tag}</span>
-              <span className="badge" style={{ background: "var(--surface-2)", color: "var(--text-secondary)" }}>
-                Effective access · {planPresentation.effectiveAccess.source.replaceAll("_", " ")}
-              </span>
+              {planPresentation.isOperator ? (
+                <span className="badge" style={{ background: "var(--surface-2)", color: "var(--text-secondary)" }}>
+                  Effective access · {planPresentation.effectiveAccess.source.replaceAll("_", " ")}
+                </span>
+              ) : (
+                <span className="badge" style={{ background: "var(--green-subtle)", color: "var(--green)" }}>
+                  {subscriptionStatus === "active" ? "Active" : subscriptionStatus}
+                </span>
+              )}
             </div>
             <p className={styles.planDescription}>{planDetails.description}</p>
           </div>
@@ -559,31 +565,35 @@ export default function SubscriptionDashboard({
             </span>
           </div>
 
-          <div className={styles.telemetryItem}>
-            <span className={styles.telemetryLabel}>Payment Rail</span>
-            <span className={styles.telemetryValue}>
-              {subscription?.paymentProvider ? `${subscription.paymentProvider.toUpperCase()} Verified` : "Local Database"}
-            </span>
-          </div>
+          {planPresentation.isOperator && (
+            <div className={styles.telemetryItem}>
+              <span className={styles.telemetryLabel}>Payment Rail</span>
+              <span className={styles.telemetryValue}>
+                {subscription?.paymentProvider ? `${subscription.paymentProvider.toUpperCase()} Verified` : "Local Database"}
+              </span>
+            </div>
+          )}
         </div>
       </section>
 
-      <section className={styles.currentPlanCard} aria-label="Billing and access facts" style={{ marginTop: "var(--space-4)" }}>
-        <h2>Access and billing are separate</h2>
-        <div className={styles.telemetryGrid}>
-          <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Founder access</span><span className={styles.telemetryValue}>{planPresentation.founderAccess.active ? "Active" : "Not active"}</span></div>
-          <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Effective access plan</span><span className={styles.telemetryValue}>{planPresentation.effectiveAccess.plan} · {planPresentation.effectiveAccess.source.replaceAll("_", " ")}</span></div>
-          <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Founder-selected plan</span><span className={styles.telemetryValue}>{planPresentation.founderSelection
-            ? `${planPresentation.founderSelection.plan} · ${planPresentation.founderSelection.status} · ${planPresentation.founderSelection.nonExpiring ? "non-expiring" : `ends ${formatDate(planPresentation.founderSelection.endsAt)}`}`
-            : "None"}</span></div>
-          <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Purchased subscription</span><span className={styles.telemetryValue}>{purchasedPlan} / {planPresentation.purchasedSubscription.status} · {planPresentation.purchasedSubscription.paymentProvider ?? "no billing provider"}</span></div>
-          <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Administrative overrides</span><span className={styles.telemetryValue}>{planPresentation.administrativeOverrides.length
-            ? planPresentation.administrativeOverrides.map((override) => `${override.plan} until ${formatDate(override.endsAt)}`).join(", ")
-            : "None active"}</span></div>
-        </div>
-        {planPresentation.founderAccess.active && <p><Link href="/admin/founder/subscriptions">Manage founder plan selection</Link></p>}
-        <p>Founder access provides product entitlements independently. Selecting an effective plan does not change this purchased subscription or create a payment.</p>
-      </section>
+      {planPresentation.isOperator && (
+        <section className={styles.currentPlanCard} aria-label="Billing and access facts" style={{ marginTop: "var(--space-4)" }}>
+          <h2>Access and billing are separate</h2>
+          <div className={styles.telemetryGrid}>
+            <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Founder access</span><span className={styles.telemetryValue}>{planPresentation.founderAccess.active ? "Active" : "Not active"}</span></div>
+            <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Effective access plan</span><span className={styles.telemetryValue}>{planPresentation.effectiveAccess.plan} · {planPresentation.effectiveAccess.source.replaceAll("_", " ")}</span></div>
+            <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Founder-selected plan</span><span className={styles.telemetryValue}>{planPresentation.founderSelection
+              ? `${planPresentation.founderSelection.plan} · ${planPresentation.founderSelection.status} · ${planPresentation.founderSelection.nonExpiring ? "non-expiring" : `ends ${formatDate(planPresentation.founderSelection.endsAt)}`}`
+              : "None"}</span></div>
+            <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Purchased subscription</span><span className={styles.telemetryValue}>{purchasedPlan} / {planPresentation.purchasedSubscription.status} · {planPresentation.purchasedSubscription.paymentProvider ?? "no billing provider"}</span></div>
+            <div className={styles.telemetryItem}><span className={styles.telemetryLabel}>Administrative overrides</span><span className={styles.telemetryValue}>{planPresentation.administrativeOverrides.length
+              ? planPresentation.administrativeOverrides.map((override) => `${override.plan} until ${formatDate(override.endsAt)}`).join(", ")
+              : "None active"}</span></div>
+          </div>
+          {planPresentation.founderAccess.active && <p><Link href="/admin/founder/subscriptions">Manage founder plan selection</Link></p>}
+          <p>Founder access provides product entitlements independently. Selecting an effective plan does not change this purchased subscription or create a payment.</p>
+        </section>
+      )}
 
       <section className={styles.currentPlanCard} aria-labelledby="recorded-usage-title" style={{ marginTop: "var(--space-4)" }}>
         <div className={styles.planCardTop}>
