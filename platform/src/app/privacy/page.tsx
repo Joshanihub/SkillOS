@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Database, Key, Microphone, Scales, ShieldCheck, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { Cookie, Database, Key, Microphone, Scales, ShieldCheck, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { CookieSettingsTrigger } from "@/components/CookieSettingsTrigger";
 import styles from "./Privacy.module.css";
 
 export const metadata: Metadata = {
   title: "Privacy — SkillOS Labs Inc",
-  description: "The current data-handling behavior of the SkillOS Labs Inc platform.",
+  description: "The current data-handling behavior and cookie inventory of the SkillOS Labs Inc platform.",
 };
 
 const DATA_FLOWS = [
@@ -28,6 +29,73 @@ const DATA_FLOWS = [
     title: "API keys and connectors",
     icon: Key,
     copy: "API-key plaintext is shown once and is not stored; SkillOS Labs Inc stores a SHA-256 hash and a display prefix. Connector credentials are encrypted with server-side AES-256-GCM before storage and are not returned by connector APIs. Revoking a connector or key disables it but does not currently provide a general account-data deletion workflow.",
+  },
+];
+
+const STORAGE_INVENTORY = [
+  {
+    name: "skillos_consent",
+    type: "Cookie",
+    category: "Necessary",
+    purpose: "Stores visitor cookie and privacy preferences ({v, t, preferences, analytics})",
+    duration: "6 months",
+    timing: "First visit upon user choice",
+  },
+  {
+    name: "authjs.session-token",
+    type: "Cookie",
+    category: "Necessary",
+    purpose: "User authentication session token for authenticated dashboard & API routes",
+    duration: "30 days",
+    timing: "Only after sign-in",
+  },
+  {
+    name: "authjs.csrf-token",
+    type: "Cookie",
+    category: "Necessary",
+    purpose: "Cross-Site Request Forgery (CSRF) protection for authentication actions",
+    duration: "Session",
+    timing: "Only after sign-in / OAuth flow",
+  },
+  {
+    name: "authjs.callback-url",
+    type: "Cookie",
+    category: "Necessary",
+    purpose: "OAuth redirect target destination following sign-in",
+    duration: "Session",
+    timing: "During authentication redirect",
+  },
+  {
+    name: "skillos-theme",
+    type: "localStorage",
+    category: "Preferences",
+    purpose: "Stores UI color theme preference (dark or light mode)",
+    duration: "Persistent",
+    timing: "When theme is toggled (gated by consent)",
+  },
+  {
+    name: "skillos-dismissed-tooltips",
+    type: "localStorage",
+    category: "Preferences",
+    purpose: "Remembers dismissed onboarding hints to avoid repeated display",
+    duration: "Persistent",
+    timing: "When tooltip is dismissed (gated by consent)",
+  },
+  {
+    name: "skillos-changelog-seen",
+    type: "localStorage",
+    category: "Preferences",
+    purpose: "Records last acknowledged product changelog release ID",
+    duration: "Persistent",
+    timing: "When changelog banner is closed (gated by consent)",
+  },
+  {
+    name: "skillos_service_status_dismissed_at",
+    type: "sessionStorage",
+    category: "Necessary",
+    purpose: "Suppresses transient degraded service warning for the current browser tab",
+    duration: "Tab session",
+    timing: "When service warning is closed",
   },
 ];
 
@@ -73,6 +141,71 @@ export default function PrivacyPage() {
                 <p>{copy}</p>
               </article>
             ))}
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="cookies-storage-heading">
+        <div className="container">
+          <div className={styles.sectionHeader}>
+            <p className="overline">Storage &amp; Tracking Disclosure</p>
+            <h2 id="cookies-storage-heading">Cookies and Local Storage</h2>
+            <p style={{ marginTop: "var(--space-3)", color: "var(--text-secondary)", lineHeight: 1.7 }}>
+              The platform does not deploy third-party advertising cookies, cross-site trackers, or commercial telemetry beacons. Storage is restricted to essential session security and optional user interface preferences.
+            </p>
+          </div>
+
+          <div className={styles.tableWrapper}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Storage Identifier</th>
+                  <th>Mechanism</th>
+                  <th>Category</th>
+                  <th>Purpose</th>
+                  <th>Duration</th>
+                  <th>Trigger</th>
+                </tr>
+              </thead>
+              <tbody>
+                {STORAGE_INVENTORY.map((item) => (
+                  <tr key={item.name}>
+                    <td><span className={styles.codePill}>{item.name}</span></td>
+                    <td>{item.type}</td>
+                    <td>
+                      <span className={item.category === "Necessary" ? styles.badgeNecessary : styles.badgePreferences}>
+                        {item.category}
+                      </span>
+                    </td>
+                    <td>{item.purpose}</td>
+                    <td>{item.duration}</td>
+                    <td>{item.timing}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className={styles.controlLayout} style={{ marginTop: "var(--space-8)" }}>
+            <div>
+              <p className="overline">Consent controls</p>
+              <h3>Managing or withdrawing your choices</h3>
+              <p>
+                You can change or withdraw your consent at any time. When you select &quot;Essential only&quot; or withdraw consent, all optional preference keys are immediately purged from your browser storage and will not be recorded on subsequent interactions.
+              </p>
+              <div className={styles.actions}>
+                <CookieSettingsTrigger label="Open Cookie Settings" className="btn btn--primary" />
+              </div>
+            </div>
+            <aside className={styles.notice} style={{ background: "var(--surface-1)", borderColor: "var(--border-subtle)" }}>
+              <Cookie size={26} weight="duotone" aria-hidden="true" style={{ color: "var(--accent)" }} />
+              <div>
+                <p className={styles.noticeLabel}>Regulatory Alignment</p>
+                <p>
+                  We aim to follow the data protection principles set out in Kenya&apos;s Data Protection Act (2019) and the European Union General Data Protection Regulation (GDPR), including data minimisation, purpose limitation, and affirmative consent for non-essential storage. We do not claim certified compliance; this document describes our verified technical architecture.
+                </p>
+              </div>
+            </aside>
           </div>
         </div>
       </section>

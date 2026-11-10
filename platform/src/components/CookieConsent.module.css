@@ -1,0 +1,337 @@
+/* CookieConsent.module.css - Solid, accessible, high-contrast cookie dialog */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 99999;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: var(--space-4, 1rem);
+}
+
+@media (min-width: 768px) {
+  .overlay {
+    padding: var(--space-6, 1.5rem);
+  }
+}
+
+.dialog {
+  pointer-events: auto;
+  position: relative;
+  width: 100%;
+  max-width: 540px;
+  background-color: #FFFFFF;
+  color: #171512;
+  border: 1px solid rgba(23, 21, 18, 0.22);
+  border-radius: 12px;
+  padding: 1.25rem 1.25rem 1rem 1.25rem;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  font-family: var(--font-body, system-ui, -apple-system, sans-serif);
+  line-height: 1.5;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+:global([data-theme="dark"]) .dialog {
+  background-color: #141412;
+  color: #F5F0E8;
+  border: 1px solid rgba(245, 240, 232, 0.26);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog {
+    transition: none;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.titleWrapper {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.icon {
+  color: #E8601F;
+  flex-shrink: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: inherit;
+}
+
+.closeButton {
+  background: none;
+  border: none;
+  color: #615B53;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+:global([data-theme="dark"]) .closeButton {
+  color: #A8A49A;
+}
+
+.closeButton:hover,
+.closeButton:focus-visible {
+  background-color: rgba(23, 21, 18, 0.08);
+  color: #171512;
+}
+
+:global([data-theme="dark"]) .closeButton:hover,
+:global([data-theme="dark"]) .closeButton:focus-visible {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #F5F0E8;
+}
+
+.description {
+  margin: 0;
+  font-size: 0.84375rem;
+  color: #524C44;
+  line-height: 1.55;
+}
+
+:global([data-theme="dark"]) .description {
+  color: #C2BEB4;
+}
+
+.policyLink {
+  color: #171512;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
+}
+
+:global([data-theme="dark"]) .policyLink {
+  color: #F5F0E8;
+}
+
+.policyLink:hover {
+  color: #E8601F;
+}
+
+/* Category Toggles Panel (Customization) */
+.customPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  background: #F9F7F4;
+  border: 1px solid rgba(23, 21, 18, 0.12);
+  border-radius: 8px;
+  margin-top: 0.25rem;
+}
+
+:global([data-theme="dark"]) .customPanel {
+  background: #1C1B18;
+  border: 1px solid rgba(245, 240, 232, 0.14);
+}
+
+.categoryRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.categoryInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.categoryLabel {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.categoryBadge {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(23, 21, 18, 0.1);
+  color: #38332B;
+}
+
+:global([data-theme="dark"]) .categoryBadge {
+  background: rgba(255, 255, 255, 0.15);
+  color: #E2DDD5;
+}
+
+.categoryDesc {
+  font-size: 0.75rem;
+  color: #524C44;
+  line-height: 1.4;
+}
+
+:global([data-theme="dark"]) .categoryDesc {
+  color: #B8B4AA;
+}
+
+.toggleInput {
+  width: 18px;
+  height: 18px;
+  accent-color: #E8601F;
+  cursor: pointer;
+  margin-top: 2px;
+}
+
+/* Action Buttons Grid */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.buttonRow {
+  display: flex;
+  gap: 0.5rem;
+}
+
+@media (max-width: 440px) {
+  .buttonRow {
+    flex-direction: column;
+  }
+}
+
+.primaryBtn,
+.secondaryBtn {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 1rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+}
+
+/* Primary Button (Accept all / Save) */
+.primaryBtn {
+  background-color: #171512;
+  color: #FAF7F2;
+  border: 1px solid #171512;
+}
+
+:global([data-theme="dark"]) .primaryBtn {
+  background-color: #FAF7F2;
+  color: #0A0A08;
+  border: 1px solid #FAF7F2;
+}
+
+.primaryBtn:hover,
+.primaryBtn:focus-visible {
+  background-color: #2D2A26;
+  border-color: #2D2A26;
+}
+
+:global([data-theme="dark"]) .primaryBtn:hover,
+:global([data-theme="dark"]) .primaryBtn:focus-visible {
+  background-color: #EDE8DE;
+  border-color: #EDE8DE;
+}
+
+/* Secondary Button (Essential only) - EQUAL SIZE AND WEIGHT */
+.secondaryBtn {
+  background-color: #F2EDE6;
+  color: #171512;
+  border: 1px solid rgba(23, 21, 18, 0.24);
+}
+
+:global([data-theme="dark"]) .secondaryBtn {
+  background-color: #222220;
+  color: #F5F0E8;
+  border: 1px solid rgba(245, 240, 232, 0.3);
+}
+
+.secondaryBtn:hover,
+.secondaryBtn:focus-visible {
+  background-color: #E8E1D8;
+  border-color: rgba(23, 21, 18, 0.35);
+}
+
+:global([data-theme="dark"]) .secondaryBtn:hover,
+:global([data-theme="dark"]) .secondaryBtn:focus-visible {
+  background-color: #2E2E2A;
+  border-color: rgba(245, 240, 232, 0.45);
+}
+
+/* Customize Toggle Button */
+.customizeBtn {
+  background: none;
+  border: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #615B53;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  align-self: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+:global([data-theme="dark"]) .customizeBtn {
+  color: #A8A49A;
+}
+
+.customizeBtn:hover,
+.customizeBtn:focus-visible {
+  color: #171512;
+}
+
+:global([data-theme="dark"]) .customizeBtn:hover,
+:global([data-theme="dark"]) .customizeBtn:focus-visible {
+  color: #F5F0E8;
+}
+
+.withdrawBtn {
+  background: none;
+  border: none;
+  font-size: 0.75rem;
+  color: #8D857A;
+  cursor: pointer;
+  text-decoration: underline;
+  align-self: center;
+  margin-top: 2px;
+}
+
+:global([data-theme="dark"]) .withdrawBtn {
+  color: #848076;
+}
+
+.withdrawBtn:hover {
+  color: #EF4444;
+}

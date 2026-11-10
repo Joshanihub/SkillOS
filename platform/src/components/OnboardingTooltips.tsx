@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "@phosphor-icons/react";
+import { hasConsentCategory } from "@/lib/consent";
 import styles from "./OnboardingTooltips.module.css";
 
 interface TooltipConfig {
@@ -24,18 +25,31 @@ export function OnboardingTooltips({ tooltips }: OnboardingTooltipsProps): React
   useEffect(() => {
     setMounted(true);
     
-    // Load dismissed tooltips from localStorage
-    const stored = localStorage.getItem("skillos-dismissed-tooltips");
-    if (stored) {
+    // Load dismissed tooltips from localStorage only if preferences consent is granted
+    if (hasConsentCategory("preferences")) {
       try {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          setDismissedTooltips(new Set(parsed));
+        const stored = localStorage.getItem("skillos-dismissed-tooltips");
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setDismissedTooltips(new Set(parsed));
+          }
         }
       } catch {
         // Ignore invalid stored data
       }
     }
+
+    const handleConsentChange = (e: Event) => {
+      const customEvent = e as CustomEvent<{ preferences: boolean }>;
+      if (!customEvent.detail?.preferences) {
+        try {
+          localStorage.removeItem("skillos-dismissed-tooltips");
+        } catch {}
+      }
+    };
+    window.addEventListener("skillos-consent-change", handleConsentChange);
+    return () => window.removeEventListener("skillos-consent-change", handleConsentChange);
   }, []);
 
   useEffect(() => {
@@ -61,11 +75,15 @@ export function OnboardingTooltips({ tooltips }: OnboardingTooltipsProps): React
     newDismissed.add(targetId);
     setDismissedTooltips(newDismissed);
     
-    // Persist to localStorage
-    localStorage.setItem(
-      "skillos-dismissed-tooltips", 
-      JSON.stringify(Array.from(newDismissed))
-    );
+    // Persist to localStorage only if preferences consent granted
+    if (hasConsentCategory("preferences")) {
+      try {
+        localStorage.setItem(
+          "skillos-dismissed-tooltips", 
+          JSON.stringify(Array.from(newDismissed))
+        );
+      } catch {}
+    }
   };
 
   if (!mounted || visibleTooltips.length === 0) {

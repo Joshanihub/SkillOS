@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Lightbulb, X } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { hasConsentCategory } from "@/lib/consent";
 import {
   getLatestChangelogQueryPolicy,
   LATEST_CHANGELOG_QUERY_KEY,
@@ -31,7 +32,10 @@ export function WhatsNew(): React.JSX.Element | null {
       return;
     }
     try {
-      setVisible(localStorage.getItem("skillos-changelog-seen") !== entry.id);
+      const seen = hasConsentCategory("preferences")
+        ? localStorage.getItem("skillos-changelog-seen")
+        : null;
+      setVisible(seen !== entry.id);
     } catch {
       // A privacy-restricted browser may reject localStorage; still show the notice.
       setVisible(true);
@@ -40,10 +44,12 @@ export function WhatsNew(): React.JSX.Element | null {
 
   function dismiss(): void {
     if (!entry) return;
-    try {
-      localStorage.setItem("skillos-changelog-seen", entry.id);
-    } catch {
-      // A privacy-restricted browser may reject localStorage; still hide for this visit.
+    if (hasConsentCategory("preferences")) {
+      try {
+        localStorage.setItem("skillos-changelog-seen", entry.id);
+      } catch {
+        // A privacy-restricted browser may reject localStorage; still hide for this visit.
+      }
     }
     setVisible(false);
   }

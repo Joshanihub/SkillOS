@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import "@/styles/globals.css";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
@@ -6,6 +7,7 @@ import { DualAssistantInterface } from "@/components/DualAssistantInterface";
 import { CookieConsent } from "@/components/CookieConsent";
 import { Providers } from "@/components/Providers";
 import { ServiceStatusBanner } from "@/components/ServiceStatusBanner";
+import { parseConsentCookie, CONSENT_COOKIE_NAME } from "@/lib/consent";
 
 export const metadata: Metadata = {
   title: { default: "SkillOS Labs", template: "%s — SkillOS Labs" },
@@ -22,7 +24,11 @@ export const metadata: Metadata = {
   keywords: ["AI skills", "MCP", "AI agents", "skill registry", "LLM"],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const cookieStore = await cookies();
+  const consentCookie = cookieStore.get(CONSENT_COOKIE_NAME)?.value;
+  const initialConsent = parseConsentCookie(consentCookie);
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body suppressHydrationWarning>
@@ -42,7 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
           <Footer />
           <DualAssistantInterface />
-          <CookieConsent />
+          <CookieConsent initialConsent={initialConsent} />
         </Providers>
       </body>
     </html>

@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import Image from "next/image";
 import styles from "./Footer.module.css";
@@ -73,6 +75,29 @@ export function Footer() {
                     </Link>
                   </li>
                 ))}
+                {section === "Legal" && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof window !== "undefined") {
+                          window.dispatchEvent(new CustomEvent("skillos-open-cookie-settings"));
+                        }
+                      }}
+                      className={styles.link}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        padding: 0,
+                        font: "inherit",
+                        cursor: "pointer",
+                        textAlign: "left",
+                      }}
+                    >
+                      Cookie Settings
+                    </button>
+                  </li>
+                )}
               </ul>
             </div>
           ))}

@@ -11,6 +11,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { Moon, Sun } from "@phosphor-icons/react";
+import { hasConsentCategory } from "@/lib/consent";
 
 type Theme = "dark" | "light";
 
@@ -28,13 +29,31 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>("light");
 
   useEffect(() => {
-    const saved = localStorage.getItem("skillos-theme") as Theme | null;
+    const hasConsent = hasConsentCategory("preferences");
+    let saved: Theme | null = null;
+    if (hasConsent) {
+      try {
+        saved = localStorage.getItem("skillos-theme") as Theme | null;
+      } catch { }
+    }
     const preferred = window.matchMedia("(prefers-color-scheme: light)").matches
       ? "light"
       : "light";
     const initial = saved ?? preferred;
     setTheme(initial);
     applyTheme(initial);
+
+    const handleConsentChange = (e: Event) => {
+      const customEvent = e as CustomEvent<{ preferences: boolean }>;
+      if (!customEvent.detail?.preferences) {
+        try {
+          localStorage.removeItem("skillos-theme");
+        } catch { }
+      }
+    };
+
+    window.addEventListener("skillos-consent-change", handleConsentChange);
+    return () => window.removeEventListener("skillos-consent-change", handleConsentChange);
   }, []);
 
   function applyTheme(t: Theme) {
@@ -47,7 +66,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const next: Theme = theme === "dark" ? "light" : "dark";
     setTheme(next);
     applyTheme(next);
-    localStorage.setItem("skillos-theme", next);
+    if (hasConsentCategory("preferences")) {
+      try {
+        localStorage.setItem("skillos-theme", next);
+      } catch { }
+    }
   }
 
   return (

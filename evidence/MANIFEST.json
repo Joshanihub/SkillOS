@@ -2,18 +2,18 @@
   {
     "label": "lint",
     "path": "evidence/raw/lint.txt",
-    "sha256": "3fde68530804dc527ffce253a123cff2a276f9ad2baf94b0cf99385a814cd570",
+    "sha256": "a1be404f2175bbf882aa72c5f67038caee88bd2150d691c8767b94f755d73776",
     "exitCode": 0,
-    "utc": "2026-11-07T21:25:16.981Z",
-    "head": "f8eef863b5559af0bf4a8af9e06ecbd98a6f839b"
+    "utc": "2026-11-10T10:51:47.139Z",
+    "head": "2cf6abc0ca8f7850202967faa1d91ee7c52b04c5"
   },
   {
     "label": "tsc",
     "path": "evidence/raw/tsc.txt",
-    "sha256": "7131dc91e3d60949bff69ecb1d5bf12fe880270bb207136b086a1a07f8d4c2f1",
+    "sha256": "df9a065dff0a3690b8b386a98c443dc8199d360e8f932129c6c4940c90155e8f",
     "exitCode": 0,
-    "utc": "2026-11-07T21:25:47.578Z",
-    "head": "f8eef863b5559af0bf4a8af9e06ecbd98a6f839b"
+    "utc": "2026-11-10T10:50:53.624Z",
+    "head": "2cf6abc0ca8f7850202967faa1d91ee7c52b04c5"
   },
   {
     "label": "test-mcp",
@@ -190,5 +190,29 @@
     "exitCode": 0,
     "utc": "2026-11-08T19:34:42.409Z",
     "head": "7a1625e23c0838043fd92b5b5d7b12c761feffdd"
+  },
+  {
+    "label": "consent-inventory",
+    "path": "evidence/raw/consent-inventory.txt",
+    "sha256": "cac27b98b4219ba9ac785e625f0637d4eb6f38628d8147fdfc16b8acf35db397",
+    "exitCode": 0,
+    "utc": "2026-11-10T10:26:21.735Z",
+    "head": "2cf6abc0ca8f7850202967faa1d91ee7c52b04c5"
+  },
+  {
+    "label": "consent-e2e",
+    "path": "evidence/raw/consent-e2e.txt",
+    "sha256": "be8719471442594d2455d5347e91a0fccf4561ee6dd1829f9bee9c09838d8e50",
+    "exitCode": 0,
+    "utc": "2026-11-10T11:04:49.479Z",
+    "head": "2cf6abc0ca8f7850202967faa1d91ee7c52b04c5"
+  },
+  {
+    "label": "lighthouse-home-after",
+    "path": "evidence/raw/lighthouse-home-after.txt",
+    "sha256": "55c07eef86cd8ea70c38f69a559929e23a2abd242e669b66ca8fe1e8854194dd",
+    "exitCode": 0,
+    "utc": "2026-11-10T11:06:28.550Z",
+    "head": "2cf6abc0ca8f7850202967faa1d91ee7c52b04c5"
   }
 ]

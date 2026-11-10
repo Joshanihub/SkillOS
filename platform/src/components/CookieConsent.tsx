@@ -1,112 +1,268 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { Cookie, X } from "@phosphor-icons/react";
+import {
+  getClientConsent,
+  saveConsent,
+  withdrawConsent,
+  type ConsentRecord,
+} from "@/lib/consent";
+import styles from "./CookieConsent.module.css";
 
-const STORAGE_KEY = "skillos_cookie_consent_v1";
+interface CookieConsentProps {
+  initialConsent?: ConsentRecord | null;
+}
 
-export function CookieConsent(): React.JSX.Element | null {
+export function CookieConsent({ initialConsent }: CookieConsentProps): React.JSX.Element | null {
   const [mounted, setMounted] = useState(false);
-  const [visible, setVisible] = useState(false);
+  // If valid initialConsent is provided from server, start hidden
+  const [visible, setVisible] = useState(!initialConsent);
+  const [showCustomize, setShowCustomize] = useState(false);
+
+  // Form state for category toggles
+  const [prefConsent, setPrefConsent] = useState(Boolean(initialConsent?.preferences));
+  const [analyticConsent, setAnalyticConsent] = useState(Boolean(initialConsent?.analytics));
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setMounted(true);
-    try {
-      const consent = localStorage.getItem(STORAGE_KEY);
-      if (!consent) {
-        setVisible(true);
-      }
-    } catch {
-      // Storage unavailable / private mode
+    const existing = getClientConsent();
+    if (existing) {
+      setVisible(false);
+      setPrefConsent(existing.preferences);
+      setAnalyticConsent(existing.analytics);
+    } else {
+      setVisible(true);
     }
+
+    // Listener to reopen settings from footer link or policy page
+    const handleOpenSettings = () => {
+      previousFocusRef.current = document.activeElement as HTMLElement | null;
+      const current = getClientConsent();
+      if (current) {
+        setPrefConsent(current.preferences);
+        setAnalyticConsent(current.analytics);
+      }
+      setShowCustomize(true);
+      setVisible(true);
+    };
+
+    window.addEventListener("skillos-open-cookie-settings", handleOpenSettings);
+    return () => window.removeEventListener("skillos-open-cookie-settings", handleOpenSettings);
   }, []);
 
-  const handleChoice = (preference: "accepted" | "essential") => {
-    try {
-      localStorage.setItem(STORAGE_KEY, preference);
-    } catch {
-      // ignore storage error
+  // Focus trap / management
+  useEffect(() => {
+    if (visible && mounted) {
+      previousFocusRef.current = document.activeElement as HTMLElement | null;
+      dialogRef.current?.focus();
     }
+  }, [visible, mounted]);
+
+  const handleDismissWithoutChoice = () => {
+    // Closes without setting cookie; notice will reappear on next visit
     setVisible(false);
+    setShowCustomize(false);
+    if (previousFocusRef.current) {
+      previousFocusRef.current.focus();
+    }
+  };
+
+  const handleAcceptAll = () => {
+    // C1 found 0 analytics providers, so analytics toggle is hidden in UI
+    saveConsent(true, false);
+    setVisible(false);
+    setShowCustomize(false);
+    if (previousFocusRef.current) {
+      previousFocusRef.current.focus();
+    }
+  };
+
+  const handleEssentialOnly = () => {
+    saveConsent(false, false);
+    setVisible(false);
+    setShowCustomize(false);
+    if (previousFocusRef.current) {
+      previousFocusRef.current.focus();
+    }
+  };
+
+  const handleSaveCustom = () => {
+    saveConsent(prefConsent, analyticConsent);
+    setVisible(false);
+    setShowCustomize(false);
+    if (previousFocusRef.current) {
+      previousFocusRef.current.focus();
+    }
+  };
+
+  const handleWithdraw = () => {
+    withdrawConsent();
+    setPrefConsent(false);
+    setAnalyticConsent(false);
+    setVisible(false);
+    setShowCustomize(false);
+    if (previousFocusRef.current) {
+      previousFocusRef.current.focus();
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      handleDismissWithoutChoice();
+    }
   };
 
   if (!mounted || !visible) return null;
 
   return (
-    <aside
-      aria-label="Cookie consent"
-      role="region"
-      style={{
-        position: "fixed",
-        bottom: "var(--space-6, 1.5rem)",
-        left: "50%",
-        transform: "translateX(-50%)",
-        width: "calc(100% - 2rem)",
-        maxWidth: 480,
-        zIndex: 9999,
-        background: "var(--surface-1, #111)",
-        border: "1px solid var(--border-default, #2a2a2a)",
-        borderRadius: "var(--radius-lg, 12px)",
-        padding: "var(--space-5, 1.25rem)",
-        boxShadow: "0 12px 36px rgba(0, 0, 0, 0.4)",
-        display: "flex",
-        flexDirection: "column",
-        gap: "var(--space-3, 0.75rem)",
-        color: "var(--text-primary, #fff)",
-        fontSize: "var(--text-sm, 0.875rem)",
-        lineHeight: 1.5,
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "var(--space-3, 0.75rem)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2, 0.5rem)", fontWeight: 600 }}>
-          <Cookie size={20} weight="duotone" style={{ color: "var(--accent, #6366f1)" }} aria-hidden="true" />
-          <span>Cookie &amp; Privacy Notice</span>
+    <div className={styles.overlay} onKeyDown={handleKeyDown}>
+      <aside
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="cookie-consent-title"
+        aria-describedby="cookie-consent-desc"
+        tabIndex={-1}
+        className={styles.dialog}
+      >
+        <div className={styles.header}>
+          <div className={styles.titleWrapper}>
+            <Cookie size={22} weight="duotone" className={styles.icon} aria-hidden="true" />
+            <h2 id="cookie-consent-title" className={styles.title}>
+              Cookie &amp; Privacy Notice
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={handleDismissWithoutChoice}
+            aria-label="Close cookie notice without saving choices (notice will reappear next visit)"
+            className={styles.closeButton}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
-        <button
-          onClick={() => handleChoice("essential")}
-          aria-label="Dismiss cookie notice"
-          style={{
-            background: "none",
-            border: "none",
-            color: "var(--text-tertiary, #888)",
-            cursor: "pointer",
-            padding: 2,
-            display: "flex",
-            alignItems: "center",
-          }}
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
-      </div>
 
-      <p style={{ margin: 0, color: "var(--text-secondary, #aaa)", fontSize: "0.85rem" }}>
-        SkillOS Labs Inc uses essential cookies to authenticate your session and preserve your preferences. We do not use third-party advertising trackers. Learn more in our{" "}
-        <Link
-          href="/privacy"
-          style={{ color: "var(--accent, #6366f1)", textDecoration: "underline" }}
-        >
-          Privacy Policy
-        </Link>
-        .
-      </p>
+        <p id="cookie-consent-desc" className={styles.description}>
+          SkillOS Labs Inc uses essential storage for authentication and platform security. Optional
+          preferences remember your interface settings. We do not use third-party advertising trackers.
+          Review our{" "}
+          <Link href="/privacy" className={styles.policyLink}>
+            Privacy &amp; Data Handling Policy
+          </Link>
+          .
+        </p>
 
-      <div style={{ display: "flex", gap: "var(--space-2, 0.5rem)", marginTop: "var(--space-2, 0.5rem)" }}>
-        <button
-          onClick={() => handleChoice("accepted")}
-          className="btn btn--primary btn--sm"
-          style={{ flex: 1, justifyContent: "center" }}
-        >
-          Accept all
-        </button>
-        <button
-          onClick={() => handleChoice("essential")}
-          className="btn btn--ghost btn--sm"
-          style={{ flex: 1, justifyContent: "center" }}
-        >
-          Essential only
-        </button>
-      </div>
-    </aside>
+        {showCustomize && (
+          <div className={styles.customPanel} role="group" aria-label="Cookie and storage categories">
+            {/* Necessary Category - Always Active */}
+            <div className={styles.categoryRow}>
+              <div className={styles.categoryInfo}>
+                <span className={styles.categoryLabel}>
+                  Necessary Storage
+                  <span className={styles.categoryBadge}>Required</span>
+                </span>
+                <span className={styles.categoryDesc}>
+                  Session tokens, CSRF protection, and consent verification. Always active.
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={true}
+                disabled={true}
+                aria-label="Necessary storage (required, always active)"
+                className={styles.toggleInput}
+              />
+            </div>
+
+            {/* Preferences Category */}
+            <div className={styles.categoryRow}>
+              <div className={styles.categoryInfo}>
+                <label htmlFor="consent-preferences" className={styles.categoryLabel}>
+                  Interface Preferences
+                </label>
+                <span className={styles.categoryDesc}>
+                  Remembers theme choice (dark/light) and dismissed onboarding hints.
+                </span>
+              </div>
+              <input
+                id="consent-preferences"
+                type="checkbox"
+                checked={prefConsent}
+                onChange={(e) => setPrefConsent(e.target.checked)}
+                className={styles.toggleInput}
+              />
+            </div>
+
+            {/* Note on Analytics: Hidden per brief rules since C1 found 0 active providers */}
+          </div>
+        )}
+
+        <div className={styles.actions}>
+          {!showCustomize ? (
+            <div className={styles.buttonRow}>
+              <button
+                type="button"
+                onClick={handleAcceptAll}
+                className={styles.primaryBtn}
+              >
+                Accept all
+              </button>
+              <button
+                type="button"
+                onClick={handleEssentialOnly}
+                className={styles.secondaryBtn}
+              >
+                Essential only
+              </button>
+            </div>
+          ) : (
+            <div className={styles.buttonRow}>
+              <button
+                type="button"
+                onClick={handleSaveCustom}
+                className={styles.primaryBtn}
+              >
+                Save preferences
+              </button>
+              <button
+                type="button"
+                onClick={handleEssentialOnly}
+                className={styles.secondaryBtn}
+              >
+                Essential only
+              </button>
+            </div>
+          )}
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+            <button
+              type="button"
+              onClick={() => setShowCustomize((prev) => !prev)}
+              className={styles.customizeBtn}
+              aria-expanded={showCustomize}
+            >
+              {showCustomize ? "Hide customization" : "Customize choices"}
+            </button>
+
+            {/* If visitor already had choices saved, allow direct withdrawal */}
+            {Boolean(getClientConsent()) && (
+              <button
+                type="button"
+                onClick={handleWithdraw}
+                className={styles.withdrawBtn}
+              >
+                Withdraw optional consent
+              </button>
+            )}
+          </div>
+        </div>
+      </aside>
+    </div>
   );
 }
