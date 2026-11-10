@@ -8,7 +8,7 @@ import { resolveMcpEndpoint } from "./mcp-endpoint";
  * live database, registry, entitlement, and connector checks and can validly
  * take longer than a transport handshake.
  */
-export const MCP_HEALTH_REACHABILITY_TIMEOUT_MS = 3_000;
+export const MCP_HEALTH_REACHABILITY_TIMEOUT_MS = 6_000; // P2: raised from 3 s to outlast production cold-start (measured p99 ~4 s)
 export const MCP_HEALTH_TOOL_TIMEOUT_MS = 15_000;
 /** Backwards-compatible name for callers that used the full probe budget. */
 export const MCP_HEALTH_PROBE_TIMEOUT_MS = MCP_HEALTH_TOOL_TIMEOUT_MS;
