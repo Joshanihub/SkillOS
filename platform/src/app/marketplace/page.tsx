@@ -7,6 +7,7 @@ import { Globe } from "@phosphor-icons/react/dist/ssr";
 import { RegistryOnboardingMarker } from "@/components/RegistryOnboardingMarker";
 import { auth } from "@/lib/auth";
 import { getLastViewedAt } from "@/lib/new-badge";
+import { isUpdatesV2Enabled } from "@/lib/updates-v2";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -32,10 +33,19 @@ export default async function MarketplacePage({
     auth(),
   ]);
 
-  // Get last viewed timestamp for NEW badge logic
-  let lastViewedAt: Date | null = null;
+  // Get last viewed timestamp for NEW badge logic.
+  // V2 fix: undefined = anonymous; null = authenticated with no cursor.
+  let lastViewedAt: Date | null | undefined = undefined;
+  let baselineAt: Date | undefined = undefined;
   if (session?.user?.id) {
     lastViewedAt = await getLastViewedAt(session.user.id, "marketplace", prisma);
+    if (isUpdatesV2Enabled()) {
+      const userRows = await prisma.$queryRaw<{ baselineAt: Date | null; createdAt: Date }[]>`
+        SELECT "baselineAt", "createdAt" FROM "User" WHERE id = ${session.user.id} LIMIT 1
+      `.catch(() => []);
+      const userRow = userRows[0];
+      baselineAt = userRow?.baselineAt ?? userRow?.createdAt ?? undefined;
+    }
   }
 
   const domains = [...new Set(allSkills.map((skill) => skill.domain))].sort();
@@ -48,6 +58,8 @@ export default async function MarketplacePage({
     accessLevel: skill.accessLevel,
     description: skill.description,
     activationCount: skill.activationCount ?? 0,
+    // firstPublishedAt passed through so the marketplace badge can apply V2 rules
+    firstPublishedAt: (skill as any).createdAt ? new Date((skill as any).createdAt).toISOString() : null,
   }));
 
   return (
@@ -99,6 +111,8 @@ export default async function MarketplacePage({
             sort: params.sort,
           }}
           lastViewedAt={lastViewedAt}
+          baselineAt={baselineAt?.toISOString() ?? null}
+          v2Enabled={isUpdatesV2Enabled()}
         />
       </MarketplaceClientWrapper>
     </div>

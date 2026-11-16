@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./Marketplace.module.css";
 import { NewBadge } from "@/components/NewBadge";
+import { isItemNewV2 } from "@/lib/new-badge-pure";
 import {
   Gear,
   FirstAid,
@@ -33,6 +34,8 @@ export interface MarketplaceSkill {
   accessLevel: AccessLevel;
   description: string;
   activationCount?: number;
+  /** ISO string; present after V2 migration. Used for NEW badge age gate. */
+  firstPublishedAt?: string | null;
 }
 
 export interface MarketplaceFilters {
@@ -48,6 +51,9 @@ interface MarketplaceBrowserProps {
   domains: string[];
   initialFilters: MarketplaceFilters;
   lastViewedAt?: Date | null;
+  /** User's baselineAt floor for V2 newness logic. undefined for anonymous. */
+  baselineAt?: string | null;
+  v2Enabled?: boolean;
 }
 
 const DOMAIN_ICONS = {
@@ -124,7 +130,7 @@ function marketplaceUrl(filters: MarketplaceFilters): string {
   return `/marketplace${query ? `?${query}` : ""}`;
 }
 
-export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewedAt }: MarketplaceBrowserProps) {
+export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewedAt, baselineAt, v2Enabled }: MarketplaceBrowserProps) {
   const [filters, setFilters] = useState<MarketplaceFilters>(initialFilters);
 
   // Client-side helper to check if item is new
@@ -471,8 +477,15 @@ export function MarketplaceBrowser({ skills, domains, initialFilters, lastViewed
               filteredSkills.map((skill) => {
                 const isPremium = skill.accessLevel === "premium";
                 const isEnterprise = skill.accessLevel === "enterprise_only";
-                // Skills from filesystem don't have timestamps, so we can't show NEW badges yet
-                const showNewBadge = false;
+                // V2: NEW badge active for catalog items within 14 days and after user's baseline/cursor
+                const skillPublishedAt = skill.firstPublishedAt ? new Date(skill.firstPublishedAt) : null;
+                const showNewBadge = v2Enabled
+                  ? (skillPublishedAt ? isItemNewV2({
+                      firstPublishedAt: skillPublishedAt,
+                      lastViewedAt,
+                      baselineAt: baselineAt ? new Date(baselineAt) : undefined,
+                    }) : false)
+                  : false;
 
                 return (
                   <Link

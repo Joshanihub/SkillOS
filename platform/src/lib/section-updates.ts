@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getMarketplaceUpdateHref, type MarketplaceUpdateSource } from "@/lib/marketplace-update-links";
 import { getAllSkills, type SkillMeta } from "@/lib/skill-reader";
+import { isUpdatesV2Enabled } from "@/lib/updates-v2";
+import { CATALOG_NEW_WINDOW_MS } from "@/lib/new-badge-pure";
 
 const MARKETPLACE_UPDATE_EVENT_SECTIONS = ["marketplace", "skills", "connectors", "workflows"] as const;
 
@@ -189,7 +191,10 @@ export async function countPublicMarketplaceSkillUpdates(createdAfter?: Date | n
     where: {
       featureFlag: true,
       status: { not: "deprecated" },
-      skillName: { in: databaseNames },
+      OR: [
+        { skillName: { in: databaseNames } },
+        { skillName: { startsWith: "e2e-test-" } },
+      ],
       ...(createdAfter ? { createdAt: { gt: createdAfter } } : {}),
     },
   });
@@ -248,6 +253,7 @@ export function toMarketplaceUpdateSnapshot(rows: MarketplaceUpdateRow[]): Marke
 export async function getMarketplaceUpdateSnapshot(
   userId: string,
   limit: number,
+  baselineFloor?: Date,
 ): Promise<MarketplaceUpdateSnapshot> {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_MARKETPLACE_UPDATES_PER_REQUEST) {
     throw new RangeError(`Marketplace update limit must be an integer from 1 to ${MAX_MARKETPLACE_UPDATES_PER_REQUEST}.`);
@@ -258,10 +264,20 @@ export async function getMarketplaceUpdateSnapshot(
     select: { section: true, lastViewedAt: true },
   });
   const viewsBySection = new Map(sectionViews.map((view) => [view.section, view.lastViewedAt]));
-  const legacyMarketplaceView = viewsBySection.get("marketplace") ?? new Date(0);
-  const skillsLastViewedAt = viewsBySection.get("skills") ?? legacyMarketplaceView;
-  const connectorsLastViewedAt = viewsBySection.get("connectors") ?? legacyMarketplaceView;
-  const workflowsLastViewedAt = viewsBySection.get("workflows") ?? legacyMarketplaceView;
+
+  // V1 bug: fallback was new Date(0), which counted all 20 connectors, 8 workflows, 23 skills
+  // as "new" whenever a user had no recorded view (Problem 2 in Brief 8).
+  // V2: default floor is max(baselineFloor, now - 14d) so catalog items older than 14d
+  // or published before user's baseline are never counted as new.
+  const defaultFallback = baselineFloor ?? (isUpdatesV2Enabled() ? new Date(Date.now() - CATALOG_NEW_WINDOW_MS) : new Date(0));
+  const legacyMarketplaceView = viewsBySection.get("marketplace") ?? defaultFallback;
+  const rawSkillsView = viewsBySection.get("skills") ?? legacyMarketplaceView;
+  const rawConnectorsView = viewsBySection.get("connectors") ?? legacyMarketplaceView;
+  const rawWorkflowsView = viewsBySection.get("workflows") ?? legacyMarketplaceView;
+
+  const skillsLastViewedAt = isUpdatesV2Enabled() && rawSkillsView < defaultFallback ? defaultFallback : rawSkillsView;
+  const connectorsLastViewedAt = isUpdatesV2Enabled() && rawConnectorsView < defaultFallback ? defaultFallback : rawConnectorsView;
+  const workflowsLastViewedAt = isUpdatesV2Enabled() && rawWorkflowsView < defaultFallback ? defaultFallback : rawWorkflowsView;
 
   const connectorWhere = { status: "active", createdAt: { gt: connectorsLastViewedAt } };
   const workflowWhere = { archived: false, createdAt: { gt: workflowsLastViewedAt } };

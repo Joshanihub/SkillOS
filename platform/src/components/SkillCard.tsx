@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ShieldCheck, ShieldWarning } from "@phosphor-icons/react/dist/ssr";
 import { NewBadge } from "./NewBadge";
-import { isItemNew } from "@/lib/new-badge";
+import { isItemNew, isItemNewV2 } from "@/lib/new-badge-pure";
+import { isUpdatesV2Enabled } from "@/lib/updates-v2";
 
 type SkillCardProps = {
   skill: {
@@ -13,8 +14,12 @@ type SkillCardProps = {
     accessLevel: string;
     description?: string;
     createdAt?: Date | string;
+    firstPublishedAt?: Date | string | null;
   };
+  /** null = authenticated user with no cursor; undefined = anonymous visitor */
   lastViewedAt?: Date | null;
+  /** User's account creation date (floor). undefined for anonymous visitors. */
+  baselineAt?: Date;
 };
 
 // Tier colours are defined as CSS variables in globals.css (--tier-0 … --tier-4).
@@ -24,12 +29,23 @@ function tierVar(tier: number): string {
   return "var(--text-secondary)";
 }
 
-export function SkillCard({ skill, lastViewedAt }: SkillCardProps) {
+export function SkillCard({ skill, lastViewedAt, baselineAt }: SkillCardProps) {
   const color = tierVar(skill.tier);
 
-  // Determine if this skill is "new" for the user
-  const skillCreatedAt = skill.createdAt ? new Date(skill.createdAt) : new Date(0);
-  const showNewBadge = lastViewedAt !== undefined && isItemNew(lastViewedAt, skillCreatedAt);
+  // Determine if this skill is "new" for the user.
+  // V2 fix: anonymous visitors pass lastViewedAt=undefined (not null), so the
+  // age-gate-only path is used. The old V1 code passed null, which made
+  // isItemNew(null, x) return true for every card.
+  const skillPublishedAt = skill.firstPublishedAt
+    ? new Date(skill.firstPublishedAt)
+    : skill.createdAt
+    ? new Date(skill.createdAt)
+    : new Date(0);
+
+  const showNewBadge = isUpdatesV2Enabled()
+    ? isItemNewV2({ firstPublishedAt: skillPublishedAt, lastViewedAt, baselineAt })
+    // Legacy path: undefined becomes undefined (anon) → badge off, null stays null → old bug preserved on V1
+    : lastViewedAt !== undefined && isItemNew(lastViewedAt, skillPublishedAt);
 
   return (
     <Link
