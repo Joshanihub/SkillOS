@@ -243,13 +243,11 @@ Instead of `NEXT_PUBLIC_` variables (which get baked into client JavaScript bund
 ## 7. Editorial Proposal Summary (Amendment 8)
 
 Full editorial proposal provided in `docs/changelog-editorial-proposal.md`.
-Summary breakdown (v3):
+Summary breakdown (v3 reconciled):
 - **41 Total Stored Public Entries**
-- **12 Recommended for PUBLIC:** Only entries with saved evidence proving the feature was actually exercised (e.g. #3 *"Deployment Policy Validator for Agents"*, #8 *"Support Portal & Developer Settings Hub"*, #14 *"GitHub Adapter & TypeScript SDK Foundation"*, #19 *"Outbound Network Boundary Protection"*, #22 *"New Vertical Skills for Finance, Hospitality & Tourism"*, #23 *"Developer API & Reference Documentation"*, #24 *"System Health Diagnostics & Circuit Breakers"*, #29 *"Automated Platform Health Probes"*, #30 *"Public Connectors Catalog API"*, #31 *"OAuth 2.0 Agent Authentication Service"*, #39 *"Content Security Policy & Browser Protections"*, #40 *"Early Access Waitlist Registration"*, #41 *"Curated Skill Registry Launch"*).
-- **29 Recommended for INTERNAL:**
-  - 16 developer chores (#7, #9, #10, #12, #13, #15, #18, #21, #26, #27, #32, #33, #34, etc.)
-  - 1 duplicate (#36)
-  - 12 unverified or WRITTEN-only features marked with `(preview)` titles: e.g. #1 *"Multi-Party Agent Deactivation Controls (preview)"*, #2 *"Physical Safety Policy Rules (preview)"*, #4 *"Connectors Dashboard Layout Refresh (preview)"*, #6 *"Background Email & Notification Pipeline (preview)"*, #11 *"Clickable Skill Cards & Refined Marquee (preview)"*, #16 *"Agent Verification & Audit Logging API (preview)"*, #17 *"Platform-Wide Interface & Theme Polish (preview)"*, #20 *"CLI Setup Wizard (preview)"*, #25 *"Catalog Caching & Request Coalescing (preview)"*, #28 *"Governance & Provenance Verification Tools for MCP (preview)"*, #35 *"Autonomous Search, Research & Publishing Tools (preview)"*, #37 *"Desktop Assistant MCP Setup (preview)"* (unverified assistant count omitted).
+- **7 Recommended for PUBLIC:** Only entries with saved evidence proving the feature was actually exercised (#3 *"Deployment Policy Validator for Agents"*, #19 *"Outbound Network Boundary Protection"*, #22 *"New Vertical Skills for Finance, Hospitality & Tourism"*, #23 *"Developer API & Reference Documentation"*, #24 *"System Health Diagnostics & Circuit Breakers"*, #29 *"Automated Platform Health Probes"*, #30 *"Public Connectors Catalog API"*).
+- **34 Recommended for INTERNAL:**
+  - Chores, duplicates, internal test suites, unverified/preview entries (#8, #14, #31, #39, #40, #41, etc.).
 - **Unverified Claims Eliminated from Public Titles:**
   - #1: Removed "Consortium M-of-N Quorum"
   - #2: Removed "Humanoid & Embodied Robotics Governance"
@@ -283,21 +281,29 @@ Summary breakdown (v3):
 
 ## 9. Rollback & Emergency Plan
 
-1. **Immediate Application Revert:**
-   Set `FEATURE_UPDATES_V2=false` in environment and redeploy. Application falls back to legacy paths instantly.
-2. **Database Reversion (if necessary):**
-   The schema changes are 100% additive and nullable. No table drops are required.
+1. **Immediate Zero-Downtime Rollback:**
+   Set `FEATURE_UPDATES_V2=false` in environment settings and redeploy. The application instantly falls back to legacy V1 behavior while keeping all database columns intact.
+   **Documented Policy:** `"rollback = flag off, keep columns"`
+
+2. **Database Column Deletion (Destructive Rollback - ONLY AFTER Code Reversion):**
+   *Caution:* As proven in `evidence/raw/rollback-honesty-check.txt`, dropping database columns while running the NEW application build causes Prisma Client queries on `/skills` and `/changelog` to fail with PostgreSQL error `42703` (`column does not exist`).
+   Therefore, database columns must **never** be dropped during an active deployment of the V2 build. Columns may only be dropped after the application code itself has been rolled back to a pre-V2 commit.
+   When running on reverted application code, the following rollback DDL can be executed:
    ```sql
-   ALTER TABLE "Skill" DROP COLUMN IF EXISTS "first_published_at";
-   ALTER TABLE "User" DROP COLUMN IF EXISTS "baseline_at";
+   ALTER TABLE "Skill" DROP COLUMN IF EXISTS "firstPublishedAt";
+   ALTER TABLE "User" DROP COLUMN IF EXISTS "baselineAt";
    ALTER TABLE "ChangelogEntry" 
-     DROP COLUMN IF EXISTS "first_published_at",
+     DROP COLUMN IF EXISTS "firstPublishedAt",
      DROP COLUMN IF EXISTS "status",
-     DROP COLUMN IF EXISTS "user_title",
-     DROP COLUMN IF EXISTS "user_summary",
+     DROP COLUMN IF EXISTS "userTitle",
+     DROP COLUMN IF EXISTS "userSummary",
      DROP COLUMN IF EXISTS "audience",
      DROP COLUMN IF EXISTS "importance",
      DROP COLUMN IF EXISTS "slug";
+   DROP INDEX IF EXISTS "ChangelogEntry_slug_key";
+   DELETE FROM "user_section_views"
+   WHERE "section" IN ('changelog', 'changelog-banner')
+     AND "lastViewedAt" = '2026-11-10 00:00:00';
    ```
 
 

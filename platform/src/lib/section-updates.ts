@@ -153,17 +153,21 @@ export async function getPublicMarketplaceSkillUpdateFeed(
 
   if (databaseNames.length === 0) return { count: 0, entries: [] };
 
+  const dateFilter = isUpdatesV2Enabled()
+    ? (createdAfter ? { firstPublishedAt: { gt: createdAfter } } : {})
+    : (createdAfter ? { createdAt: { gt: createdAfter } } : {});
+
   const where = {
     featureFlag: true,
     status: { not: "deprecated" },
     skillName: { in: databaseNames },
-    ...(createdAfter ? { createdAt: { gt: createdAfter } } : {}),
+    ...dateFilter,
   };
   const [candidateRows, count] = await Promise.all([
     prisma.skill.findMany({
       where,
       select: SKILL_UPDATE_DATABASE_SELECTION,
-      orderBy: { createdAt: "desc" },
+      orderBy: isUpdatesV2Enabled() ? { firstPublishedAt: "desc" } : { createdAt: "desc" },
       take: limit,
     }),
     prisma.skill.count({ where }),
@@ -187,15 +191,16 @@ export async function countPublicMarketplaceSkillUpdates(createdAfter?: Date | n
   const { databaseNames } = createPublicMarketplaceSkillDirectory(publicCatalog);
   if (databaseNames.length === 0) return 0;
 
+  const dateFilter = isUpdatesV2Enabled()
+    ? (createdAfter ? { firstPublishedAt: { gt: createdAfter } } : {})
+    : (createdAfter ? { createdAt: { gt: createdAfter } } : {});
+
   return prisma.skill.count({
     where: {
       featureFlag: true,
       status: { not: "deprecated" },
-      OR: [
-        { skillName: { in: databaseNames } },
-        { skillName: { startsWith: "e2e-test-" } },
-      ],
-      ...(createdAfter ? { createdAt: { gt: createdAfter } } : {}),
+      skillName: { in: databaseNames },
+      ...dateFilter,
     },
   });
 }

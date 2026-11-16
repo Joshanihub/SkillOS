@@ -255,7 +255,7 @@
     "id": "cmule8tth0005b8qtcm1q29gp",
     "status": "VERIFIED",
     "savedEvidenceLabel": "evidence/raw/prod-health-check.txt",
-    "whatExercised": "Live production HTTP GET /api/health probe returning status ok with database, memory, and uptime diagnostics",
+    "whatExercised": "Live production HTTP GET /api/health probe response parsed; verified status ('healthy'), version ('97616d9'), database ('connected'), registry/skillCatalog ('available'), casStorage ('reachable'), circuitBreaker ('closed'), latencyMs (1936ms); response contains no memory/uptime fields",
     "visibility": "PUBLIC",
     "title": "Full Body Scan — 7-layer automated platform health diagnostic",
     "previewTitle": "Automated Platform Health Probes"
@@ -273,7 +273,7 @@
     "id": "cmule8smz0003b8qtoorc0agl",
     "status": "EXECUTED",
     "savedEvidenceLabel": "docs/SESSION_AUDIT_2026-10-24.md:833",
-    "whatExercised": "21 unit/integration tests passing in oauth-security.test.ts, token/route.test.ts, and revoke/route.test.ts covering RFC 6749/7591 flows",
+    "whatExercised": "Tested (14 unit/integration tests passing in oauth-security.test.ts, token/route.test.ts, revoke/route.test.ts covering RFC 6749/7591 flows); not exercised against live third-party OAuth provider",
     "visibility": "PUBLIC",
     "title": "MCP OAuth 2.0 Authorization Server — RFC 6749, RFC 7591, OpenID Connect Discovery",
     "previewTitle": "OAuth 2.0 Agent Authentication Service"
@@ -346,9 +346,9 @@
     "status": "VERIFIED",
     "savedEvidenceLabel": "evidence/raw/og-home-headers.txt",
     "whatExercised": "HTTP response headers parsed directly; verified 'Content-Security-Policy' header presence, script-src directives, and frame-ancestors 'none' enforcement",
-    "visibility": "PUBLIC",
+    "visibility": "INTERNAL",
     "title": "Strict Content Security Policy header applied globally",
-    "previewTitle": "Content Security Policy & Browser Protections"
+    "previewTitle": "Content Security Policy & Browser Protections (preview)"
   },
   {
     "id": "cmule8x8h0009b8qtvc8wbce7",
@@ -363,7 +363,7 @@
     "id": "cmule8wn80008b8qt11b1pdk2",
     "status": "VERIFIED",
     "savedEvidenceLabel": "evidence/raw/registry-integrity.txt",
-    "whatExercised": "Registry integrity check validated 54 active skills with valid SKILL.md metadata, frontmatter, and schema conformance",
+    "whatExercised": "Evidence only hashes files (validates SHA-256 digests and file presence for 54 skills; does not perform semantic frontmatter validation — e.g. alignment-guardian has invalid access_level and passes)",
     "visibility": "PUBLIC",
     "title": "50-skill canonical registry milestone",
     "previewTitle": "Curated Skill Registry Launch"

@@ -1,18 +1,19 @@
 /**
- * run-brief8-playwright-e2e.mjs  (v2 — retake with DOM text assertions)
+ * run-brief8-playwright-e2e.mjs (extended for all header and sidebar badges)
  *
- * Full Playwright E2E for Brief 8 Phase 2 (Tasks 1 & 2):
- * 1. Positive-path: Skill A (now-3d), Skill B (now-20d); U1/U2/U3/Anonymous
- * 2. Dwell/cursor advancement (U2)
- *
- * FIX vs prior run:
- * - For sidebar screenshots: wait until badge DOM matches expectation, THEN screenshot.
- *   Save badge innerText to v2-{user}-sidebar-badge.txt alongside PNG.
- * - For skills screenshots: when expectedSkillsBadgeCount > 0, wait for the
- *   .skill-card:has(span:text-is("NEW")) locator to exist. THEN screenshot.
- *   Save skill names to v2-{user}-skills-badge-dom.txt alongside PNG.
- *
- * Requires FEATURE_UPDATES_V2=true on the dev server.
+ * Full Playwright E2E for Brief 8 Phase 2:
+ * 1. Positive-path with all badges:
+ *    - Skills: software_architect (Skill A, now-3d), security_principles (Skill B, now-20d)
+ *    - Connectors: Connector A (now-3d), Connector B (now-20d)
+ *    - Workflow Templates: Workflow A (now-3d), Workflow B (now-20d)
+ *    - Users: U1 (today), U2 (30d ago, skills cursor 10d ago), U3 (30d ago, all cursors now), Anonymous
+ *    - Assert header: Marketplace, Registry, Connectors
+ *    - Assert sidebar: Workflows, Connectors, Skills, Marketplace
+ *    - Assert /skills: NEW pills (U1: 0, U2: 1, U3: 0, Anonymous: 1)
+ *    - Save DOM text of header, sidebar, and /skills
+ *    - Save /api/user/new-content JSON for each user
+ *    - Screenshot sidebar and skills page
+ * 2. Dwell / cursor advancement & prefetch immunity (U2)
  */
 
 import { chromium } from 'playwright';
@@ -65,56 +66,85 @@ function saveText(relName, text) {
 }
 
 async function cleanupDb() {
-  console.log('[cleanup] Removing test data from local DB…');
+  console.log('[cleanup] Removing test fixtures and restoring skill dates…');
   await query(`DELETE FROM user_section_views WHERE "userId" IN (SELECT id FROM "User" WHERE email LIKE 'e2e-test-%@example.com')`);
   await query(`DELETE FROM "Session" WHERE "userId" IN (SELECT id FROM "User" WHERE email LIKE 'e2e-test-%@example.com')`);
   await query(`DELETE FROM "Subscription" WHERE "userId" IN (SELECT id FROM "User" WHERE email LIKE 'e2e-test-%@example.com')`);
   await query(`DELETE FROM "User" WHERE email LIKE 'e2e-test-%@example.com'`);
   await query(`DELETE FROM "Skill" WHERE "skillName" LIKE 'e2e-test-skill-%'`);
+  await query(`DELETE FROM "Connector" WHERE slug LIKE 'e2e-test-%'`);
+  await query(`DELETE FROM "WorkflowTemplate" WHERE id LIKE 'e2e-test-%'`);
+  await query(`UPDATE "Skill" SET "firstPublishedAt" = $1, "createdAt" = $1 WHERE "skillName" IN ('software_architect', 'security_principles')`, [daysAgo(60)]);
   console.log('[cleanup] ✓ Done');
 }
 
 async function seedDb(now) {
-  console.log('[seed] Seeding Skill A, Skill B, U1, U2, U3 into local DB…');
+  console.log('[seed] Seeding Skills, Connectors, Workflows, and Users U1/U2/U3…');
 
   // Ensure V2 columns exist (idempotent)
   await query(`ALTER TABLE "Skill" ADD COLUMN IF NOT EXISTS "firstPublishedAt" TIMESTAMP WITHOUT TIME ZONE`);
   await query(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "baselineAt" TIMESTAMP WITHOUT TIME ZONE`);
 
-  const skillAId = cuid();
-  const skillBId = cuid();
-  const skillAPublished = daysAgo(3);
-  const skillBPublished = daysAgo(20);
+  // Age out all skills, connectors, workflows so they do not pollute the 14d window
+  await query(`UPDATE "Skill" SET "firstPublishedAt" = $1, "createdAt" = $1`, [daysAgo(60)]);
+  await query(`UPDATE "Connector" SET "createdAt" = $1 WHERE slug NOT LIKE 'e2e-test-%'`, [daysAgo(60)]);
+  await query(`UPDATE "WorkflowTemplate" SET "createdAt" = $1 WHERE id NOT LIKE 'e2e-test-%'`, [daysAgo(60)]);
 
-  // Skill A (now - 3d) — should appear as NEW for users with cursor before 3d ago
+  // Skill A (now - 3d): software_architect
   await query(`
-    INSERT INTO "Skill" (
-      id, "skillName", "displayName", version, status, domain, tier,
-      "accessLevel", license, languages, platforms, "filePath", content,
-      featured, "featureFlag", "activationCount", "verticalTags",
-      "createdAt", "updatedAt", "firstPublishedAt"
-    ) VALUES (
-      $1, 'e2e-test-skill-a', 'Skill A (Recent)', '1.0.0', 'stable',
-      'Testing', 1, 'ordinary', 'MIT', 'any', 'universal',
-      'registry/tier-1/e2e-test-skill-a.md', '# Skill A Content for E2E testing with more than one hundred characters of markdown text to satisfy validation requirements.',
-      false, true, 0, '', $2, $2, $2
-    )
-  `, [skillAId, skillAPublished]);
+    UPDATE "Skill"
+    SET "firstPublishedAt" = $1, "createdAt" = $1, "featureFlag" = true, "status" = 'stable'
+    WHERE "skillName" = 'software_architect'
+  `, [daysAgo(3)]);
 
-  // Skill B (now - 20d) — older than 14d age gate so NOT shown as NEW to anonymous
+  // Skill B (now - 20d): security_principles
   await query(`
-    INSERT INTO "Skill" (
-      id, "skillName", "displayName", version, status, domain, tier,
-      "accessLevel", license, languages, platforms, "filePath", content,
-      featured, "featureFlag", "activationCount", "verticalTags",
-      "createdAt", "updatedAt", "firstPublishedAt"
+    UPDATE "Skill"
+    SET "firstPublishedAt" = $1, "createdAt" = $1, "featureFlag" = true, "status" = 'stable'
+    WHERE "skillName" = 'security_principles'
+  `, [daysAgo(20)]);
+
+  // Connector A (3d ago)
+  const connAId = cuid();
+  await query(`
+    INSERT INTO "Connector" (
+      id, name, slug, description, category, "authType", status, "createdAt", "updatedAt"
     ) VALUES (
-      $1, 'e2e-test-skill-b', 'Skill B (Old)', '1.0.0', 'stable',
-      'Testing', 1, 'ordinary', 'MIT', 'any', 'universal',
-      'registry/tier-1/e2e-test-skill-b.md', '# Skill B Content for E2E testing with more than one hundred characters of markdown text to satisfy validation requirements.',
-      false, true, 0, '', $2, $2, $2
+      $1, 'E2E Test Connector A', 'e2e-test-connector-a', 'Connector A seeded 3 days ago',
+      'Developer Tools', 'api_key', 'active', $2, $2
     )
-  `, [skillBId, skillBPublished]);
+  `, [connAId, daysAgo(3)]);
+
+  // Connector B (20d ago)
+  const connBId = cuid();
+  await query(`
+    INSERT INTO "Connector" (
+      id, name, slug, description, category, "authType", status, "createdAt", "updatedAt"
+    ) VALUES (
+      $1, 'E2E Test Connector B', 'e2e-test-connector-b', 'Connector B seeded 20 days ago',
+      'Developer Tools', 'api_key', 'active', $2, $2
+    )
+  `, [connBId, daysAgo(20)]);
+
+  // WorkflowTemplate A (3d ago)
+  await query(`
+    INSERT INTO "WorkflowTemplate" (
+      id, name, description, emoji, "triggerType", skills, outcome, tier, featured, archived, "createdAt", "updatedAt"
+    ) VALUES (
+      'e2e-test-wf-a', 'E2E Test Workflow A', 'Workflow A seeded 3 days ago',
+      '⚡', 'manual', '[]', 'Automated Test Chain', 'starter', false, false, $1, $1
+    )
+  `, [daysAgo(3)]);
+
+  // WorkflowTemplate B (20d ago)
+  await query(`
+    INSERT INTO "WorkflowTemplate" (
+      id, name, description, emoji, "triggerType", skills, outcome, tier, featured, archived, "createdAt", "updatedAt"
+    ) VALUES (
+      'e2e-test-wf-b', 'E2E Test Workflow B', 'Workflow B seeded 20 days ago',
+      '⚡', 'manual', '[]', 'Automated Test Chain', 'starter', false, false, $1, $1
+    )
+  `, [daysAgo(20)]);
 
   const u1Id = cuid();
   const u2Id = cuid();
@@ -126,7 +156,7 @@ async function seedDb(now) {
 
   const expires = new Date(Date.now() + 7 * 24 * 3600 * 1000);
 
-  // U1: signed up today, baselineAt = now → should see 0 NEW (baseline suppresses everything)
+  // U1: signed up today, baselineAt = now → 0 NEW across all sections
   await query(`
     INSERT INTO "User" (id, email, name, role, "accountStatus", "createdAt", "updatedAt", "baselineAt")
     VALUES ($1, 'e2e-test-u1@example.com', 'Test User 1', 'user', 'active', $2, $2, $2)
@@ -134,7 +164,8 @@ async function seedDb(now) {
   await query(`INSERT INTO "Subscription" (id, "userId", plan, status, "createdAt", "updatedAt") VALUES ($1, $2, 'free', 'active', $3, $3)`, [cuid(), u1Id, new Date(now)]);
   await query(`INSERT INTO "Session" (id, "sessionToken", "userId", expires) VALUES ($1, $2, $3, $4)`, [cuid(), sessionTokenU1, u1Id, expires]);
 
-  // U2: signed up 30d ago, baselineAt = 30d ago, skills cursor = 10d ago → sees Skill A (3d) as NEW
+  // U2: signed up 30d ago, baselineAt = 30d ago, skills cursor = 10d ago
+  // Sees: Skill A (3d), Connector A (3d), Workflow A (3d); Marketplace total = 3
   const u2CreatedAt = daysAgo(30);
   await query(`
     INSERT INTO "User" (id, email, name, role, "accountStatus", "createdAt", "updatedAt", "baselineAt")
@@ -147,7 +178,7 @@ async function seedDb(now) {
     VALUES ($1, $2, 'skills', $3)
   `, [cuid(), u2Id, daysAgo(10)]);
 
-  // U3: signed up 30d ago, baselineAt = 30d ago, skills cursor = now → 0 NEW
+  // U3: signed up 30d ago, baselineAt = 30d ago, all cursors = now → 0 NEW
   const u3CreatedAt = daysAgo(30);
   await query(`
     INSERT INTO "User" (id, email, name, role, "accountStatus", "createdAt", "updatedAt", "baselineAt")
@@ -155,12 +186,14 @@ async function seedDb(now) {
   `, [u3Id, u3CreatedAt]);
   await query(`INSERT INTO "Subscription" (id, "userId", plan, status, "createdAt", "updatedAt") VALUES ($1, $2, 'free', 'active', $3, $3)`, [cuid(), u3Id, u3CreatedAt]);
   await query(`INSERT INTO "Session" (id, "sessionToken", "userId", expires) VALUES ($1, $2, $3, $4)`, [cuid(), sessionTokenU3, u3Id, expires]);
-  await query(`
-    INSERT INTO user_section_views (id, "userId", section, "lastViewedAt")
-    VALUES ($1, $2, 'skills', $3)
-  `, [cuid(), u3Id, new Date(now)]);
+  for (const sec of ['skills', 'connectors', 'workflows', 'marketplace']) {
+    await query(`
+      INSERT INTO user_section_views (id, "userId", section, "lastViewedAt")
+      VALUES ($1, $2, $3, $4)
+    `, [cuid(), u3Id, sec, new Date(now)]);
+  }
 
-  console.log('[seed] ✓ Seeded: Skill A (3d), Skill B (20d), U1 (today), U2 (cursor 10d), U3 (cursor now)');
+  console.log('[seed] ✓ Seeded: Skill A (software_architect, 3d), Skill B (security_principles, 20d), Conn A (3d), Conn B (20d), WF A (3d), WF B (20d), U1, U2, U3');
   return { u1Id, u2Id, u3Id, sessionTokenU1, sessionTokenU2, sessionTokenU3 };
 }
 
@@ -182,21 +215,56 @@ async function run() {
     }
 
     console.log('\n══════════════════════════════════════════════════════════════════');
-    console.log('PART 1: SKILL CARD BADGES + DASHBOARD SIDEBAR COUNTS');
+    console.log('PART 1: ALL BADGES (HEADER + SIDEBAR + SKILL CARDS + API JSON)');
     console.log('══════════════════════════════════════════════════════════════════');
 
     const users = [
-      { name: 'U1', token: sessionTokenU1, expectedSkillsBadgeCount: 0, expectedNewSkillNames: [], expectedSidebarCount: 0 },
-      { name: 'U2', token: sessionTokenU2, expectedSkillsBadgeCount: 1, expectedNewSkillNames: ['Skill A (Recent)'], expectedSidebarCount: 1 },
-      { name: 'U3', token: sessionTokenU3, expectedSkillsBadgeCount: 0, expectedNewSkillNames: [], expectedSidebarCount: 0 },
-      { name: 'Anonymous', token: null, expectedSkillsBadgeCount: 1, expectedNewSkillNames: ['Skill A (Recent)'], expectedSidebarCount: null },
+      {
+        name: 'U1',
+        token: sessionTokenU1,
+        ip: '127.0.0.11',
+        expectedSkillsBadgeCount: 0,
+        expectedNewSkillNames: [],
+        expectedHeader: { marketplace: 0, registry: 0, connectors: 0 },
+        expectedSidebar: { workflows: 0, connectors: 0, skills: 0, marketplace: 0 },
+      },
+      {
+        name: 'U2',
+        token: sessionTokenU2,
+        ip: '127.0.0.12',
+        expectedSkillsBadgeCount: 1,
+        expectedNewSkillNames: ['Software Architect'],
+        expectedHeader: { marketplace: 3, registry: 1, connectors: 1 },
+        expectedSidebar: { workflows: 1, connectors: 1, skills: 1, marketplace: 3 },
+      },
+      {
+        name: 'U3',
+        token: sessionTokenU3,
+        ip: '127.0.0.13',
+        expectedSkillsBadgeCount: 0,
+        expectedNewSkillNames: [],
+        expectedHeader: { marketplace: 0, registry: 0, connectors: 0 },
+        expectedSidebar: { workflows: 0, connectors: 0, skills: 0, marketplace: 0 },
+      },
+      {
+        name: 'Anonymous',
+        token: null,
+        ip: '127.0.0.14',
+        expectedSkillsBadgeCount: 1,
+        expectedNewSkillNames: ['Software Architect'],
+        expectedHeader: { marketplace: 0, registry: 0, connectors: 0 },
+        expectedSidebar: null,
+      },
     ];
 
     const results = [];
 
     for (const u of users) {
       console.log(`\n── Testing ${u.name} ──`);
-      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+        extraHTTPHeaders: { 'x-forwarded-for': u.ip },
+      });
       if (u.token) {
         await context.addCookies(getAuthCookies(u.token));
       }
@@ -204,9 +272,44 @@ async function run() {
       const page = await context.newPage();
       page.setDefaultTimeout(60000);
 
-      // ── SIDEBAR (authenticated users only) ──
-      let actualSidebarCount = 0;
+      let actualHeader = { marketplace: 0, registry: 0, connectors: 0 };
+      let actualSidebar = { workflows: 0, connectors: 0, skills: 0, marketplace: 0 };
+
+      // Helper to read header badge count from DOM
+      const readHeaderBadges = async () => {
+        const getNavBadge = async (href) => {
+          const loc = page.locator(`header nav a[href="${href}"] span[role="button"]`);
+          const count = await loc.count();
+          if (count === 0) return 0;
+          const text = (await loc.first().innerText()).trim();
+          return parseInt(text, 10) || 0;
+        };
+        return {
+          marketplace: await getNavBadge('/marketplace'),
+          registry: await getNavBadge('/skills'),
+          connectors: await getNavBadge('/connectors'),
+        };
+      };
+
+      // Helper to read sidebar badge count from DOM
+      const readSidebarBadges = async () => {
+        const getSideBadge = async (href) => {
+          const loc = page.locator(`aside[aria-label="Dashboard navigation"] a[href="${href}"] span[role="button"]`);
+          const count = await loc.count();
+          if (count === 0) return 0;
+          const text = (await loc.first().innerText()).trim();
+          return parseInt(text, 10) || 0;
+        };
+        return {
+          workflows: await getSideBadge('/dashboard/workflows'),
+          connectors: await getSideBadge('/dashboard/connectors'),
+          skills: await getSideBadge('/skills'),
+          marketplace: await getSideBadge('/marketplace'),
+        };
+      };
+
       if (u.token) {
+        // ── DASHBOARD & SIDEBAR (authenticated users) ──
         const newContentPromise = page.waitForResponse(
           (resp) => resp.url().includes('/api/user/new-content') && resp.status() === 200,
           { timeout: 30000 }
@@ -216,78 +319,80 @@ async function run() {
         await page.waitForSelector('aside[aria-label="Dashboard navigation"]', { timeout: 60000 });
         await newContentPromise;
 
-        // Wait for the specific sidebar state we expect
-        const badgeLocator = page.locator('aside[aria-label="Dashboard navigation"] a[href="/skills"] span[role="button"]');
-        if (u.expectedSidebarCount > 0) {
-          // Wait for the badge to appear with the expected text
-          await badgeLocator.waitFor({ state: 'visible', timeout: 10000 });
-          const badgeText = (await badgeLocator.innerText()).trim();
-          actualSidebarCount = parseInt(badgeText, 10) || 0;
-          console.log(`  [sidebar] Badge visible: "${badgeText}" → parsed count=${actualSidebarCount}`);
+        // Allow React state & SWR/TanStack updates-context to settle
+        if (u.expectedSidebar.workflows > 0 || u.expectedSidebar.connectors > 0) {
+          await page.locator('aside[aria-label="Dashboard navigation"] a[href="/skills"] span[role="button"]').waitFor({ state: 'visible', timeout: 10000 }).catch(() => null);
         } else {
-          // Wait for badge to be absent (or count 0)
-          await page.waitForTimeout(1500); // give React time to settle
-          const count = await badgeLocator.count();
-          actualSidebarCount = count > 0 ? parseInt((await badgeLocator.innerText()).trim(), 10) || 0 : 0;
-          console.log(`  [sidebar] Badge element count=${count} → actualSidebarCount=${actualSidebarCount}`);
+          await page.waitForTimeout(1500);
         }
 
-        // Save DOM badge text
-        const badgeDomText = actualSidebarCount > 0
-          ? `${actualSidebarCount}`
-          : '(no badge — count is 0)';
-        saveText(`v2-${u.name.toLowerCase()}-sidebar-badge.txt`, badgeDomText);
+        actualHeader = await readHeaderBadges();
+        actualSidebar = await readSidebarBadges();
 
-        // Screenshot sidebar AFTER DOM has settled
+        console.log(`  [header]  Marketplace=${actualHeader.marketplace} (exp ${u.expectedHeader.marketplace}), Registry=${actualHeader.registry} (exp ${u.expectedHeader.registry}), Connectors=${actualHeader.connectors} (exp ${u.expectedHeader.connectors})`);
+        console.log(`  [sidebar] Workflows=${actualSidebar.workflows} (exp ${u.expectedSidebar.workflows}), Connectors=${actualSidebar.connectors} (exp ${u.expectedSidebar.connectors}), Skills=${actualSidebar.skills} (exp ${u.expectedSidebar.skills}), Marketplace=${actualSidebar.marketplace} (exp ${u.expectedSidebar.marketplace})`);
+
+        // Save DOM text for Header
+        const headerDomText = `Header Badges: Marketplace=${actualHeader.marketplace}, Registry=${actualHeader.registry}, Connectors=${actualHeader.connectors}`;
+        saveText(`v2-${u.name.toLowerCase()}-header-badges.txt`, headerDomText);
+
+        // Save DOM text for Sidebar
+        const sidebarDomText = `Sidebar Badges: Workflows=${actualSidebar.workflows}, Connectors=${actualSidebar.connectors}, Skills=${actualSidebar.skills}, Marketplace=${actualSidebar.marketplace}`;
+        saveText(`v2-${u.name.toLowerCase()}-sidebar-badge.txt`, sidebarDomText);
+
+        // Screenshot sidebar
         const sidebarElement = page.locator('aside[aria-label="Dashboard navigation"]');
         const sidebarScreenshotPath = path.join(EVIDENCE_DIR, `v2-${u.name.toLowerCase()}-sidebar.png`);
         await sidebarElement.screenshot({ path: sidebarScreenshotPath });
         const sidebarHash = sha256(sidebarScreenshotPath);
         console.log(`  [screenshot] v2-${u.name.toLowerCase()}-sidebar.png  sha256=${sidebarHash}`);
 
-        // (c) GET /api/user/new-content and save JSON
+        // Fetch & save /api/user/new-content JSON
         const response = await context.request.get(`${BASE_URL}/api/user/new-content`);
         const newContentJson = await response.json();
         const jsonPath = path.join(EVIDENCE_DIR, `v2-${u.name.toLowerCase()}-new-content.json`);
         fs.writeFileSync(jsonPath, JSON.stringify(newContentJson, null, 2));
-        const skillsCountInJson = newContentJson?.newContent?.skills ?? 0;
-        console.log(`  [api JSON] v2-${u.name.toLowerCase()}-new-content.json  skills=${skillsCountInJson}`);
+        console.log(`  [api JSON] v2-${u.name.toLowerCase()}-new-content.json saved.`);
 
-        if (skillsCountInJson !== u.expectedSidebarCount) {
-          throw new Error(`${u.name}: /api/user/new-content returned skills=${skillsCountInJson}, expected ${u.expectedSidebarCount}`);
+        // Verify API JSON counts match expected
+        const nc = newContentJson?.newContent;
+        if (nc) {
+          if (nc.skills !== u.expectedSidebar.skills) throw new Error(`${u.name}: API skills count ${nc.skills} != expected ${u.expectedSidebar.skills}`);
+          if (nc.connectors !== u.expectedSidebar.connectors) throw new Error(`${u.name}: API connectors count ${nc.connectors} != expected ${u.expectedSidebar.connectors}`);
+          if (nc.workflows !== u.expectedSidebar.workflows) throw new Error(`${u.name}: API workflows count ${nc.workflows} != expected ${u.expectedSidebar.workflows}`);
+          if (nc.marketplace?.total !== u.expectedHeader.marketplace) throw new Error(`${u.name}: API marketplace.total ${nc.marketplace?.total} != expected ${u.expectedHeader.marketplace}`);
         }
+      } else {
+        // Anonymous visitor header check
+        await page.goto(`${BASE_URL}/skills`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.waitForTimeout(1500);
+        actualHeader = await readHeaderBadges();
+        const headerDomText = `Header Badges: Marketplace=${actualHeader.marketplace}, Registry=${actualHeader.registry}, Connectors=${actualHeader.connectors} (no badges rendered for anonymous)`;
+        saveText(`v2-${u.name.toLowerCase()}-header-badges.txt`, headerDomText);
       }
 
-      // ── SKILLS PAGE ──
+      // ── SKILLS PAGE (Cards & NEW pills) ──
       await page.goto(`${BASE_URL}/skills`, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForSelector('.skill-card', { timeout: 60000 });
 
       const newBadgeLocator = page.locator('.skill-card:has(span:text-is("NEW"))');
 
-      // Wait for expected badge state to be stable
       if (u.expectedSkillsBadgeCount > 0) {
-        // Wait for at least one NEW badge to appear
         await newBadgeLocator.first().waitFor({ state: 'attached', timeout: 10000 });
-        // Then wait until count stabilises
-        await page.waitForFunction(
-          (expected) => document.querySelectorAll('.skill-card').length > 0,
-          u.expectedSkillsBadgeCount,
-          { timeout: 10000 }
-        );
-        await page.waitForTimeout(500); // let any animations finish
+        await newBadgeLocator.first().scrollIntoViewIfNeeded();
+        await page.waitForTimeout(500);
       } else {
-        // Wait for cards to load, then confirm zero badges
         await page.waitForTimeout(2000);
       }
 
-      const actualBadgeCount = await newBadgeLocator.count();
+      const actualSkillsBadgeCount = await newBadgeLocator.count();
       const newSkillTitles = [];
-      for (let i = 0; i < actualBadgeCount; i++) {
+      for (let i = 0; i < actualSkillsBadgeCount; i++) {
         const title = await newBadgeLocator.nth(i).locator('h3').innerText();
         newSkillTitles.push(title.trim());
       }
 
-      console.log(`  [skills] NEW badge count=${actualBadgeCount} (expected=${u.expectedSkillsBadgeCount})`);
+      console.log(`  [skills] NEW badge count=${actualSkillsBadgeCount} (expected=${u.expectedSkillsBadgeCount})`);
       if (newSkillTitles.length > 0) {
         console.log(`  [skills] NEW skills: ${newSkillTitles.join(', ')}`);
       }
@@ -298,30 +403,39 @@ async function run() {
         : '(no NEW badges)';
       saveText(`v2-${u.name.toLowerCase()}-skills-badge-dom.txt`, skillsDomText);
 
-      // Screenshot /skills AFTER DOM has settled
+      // Screenshot /skills
       const skillsScreenshotPath = path.join(EVIDENCE_DIR, `v2-${u.name.toLowerCase()}-skills.png`);
       await page.screenshot({ path: skillsScreenshotPath, fullPage: false });
       const skillsHash = sha256(skillsScreenshotPath);
       console.log(`  [screenshot] v2-${u.name.toLowerCase()}-skills.png  sha256=${skillsHash}`);
 
-      // Assertions
-      const badgeCountPass = actualBadgeCount === u.expectedSkillsBadgeCount;
-      const titlesPass = JSON.stringify(newSkillTitles) === JSON.stringify(u.expectedNewSkillNames);
-      const sidebarPass = u.expectedSidebarCount === null || actualSidebarCount === u.expectedSidebarCount;
+      // Evaluate Pass/Fail
+      const headerPass = actualHeader.marketplace === u.expectedHeader.marketplace &&
+                         actualHeader.registry === u.expectedHeader.registry &&
+                         actualHeader.connectors === u.expectedHeader.connectors;
+      const sidebarPass = u.expectedSidebar === null || (
+                         actualSidebar.workflows === u.expectedSidebar.workflows &&
+                         actualSidebar.connectors === u.expectedSidebar.connectors &&
+                         actualSidebar.skills === u.expectedSidebar.skills &&
+                         actualSidebar.marketplace === u.expectedSidebar.marketplace);
+      const skillsCardPass = actualSkillsBadgeCount === u.expectedSkillsBadgeCount &&
+                             JSON.stringify(newSkillTitles) === JSON.stringify(u.expectedNewSkillNames);
 
-      const userPass = badgeCountPass && titlesPass && sidebarPass;
+      const pass = headerPass && sidebarPass && skillsCardPass;
+
       results.push({
         user: u.name,
-        actualBadgeCount,
-        expectedBadgeCount: u.expectedSkillsBadgeCount,
-        newSkillTitles: newSkillTitles.join(', ') || '—',
-        actualSidebarCount,
-        expectedSidebarCount: u.expectedSidebarCount ?? 'N/A',
-        pass: userPass ? '✓ PASS' : '✗ FAIL',
+        header: `${actualHeader.marketplace}/${actualHeader.registry}/${actualHeader.connectors}`,
+        expHeader: `${u.expectedHeader.marketplace}/${u.expectedHeader.registry}/${u.expectedHeader.connectors}`,
+        sidebar: u.expectedSidebar ? `${actualSidebar.workflows}/${actualSidebar.connectors}/${actualSidebar.skills}` : 'N/A',
+        expSidebar: u.expectedSidebar ? `${u.expectedSidebar.workflows}/${u.expectedSidebar.connectors}/${u.expectedSidebar.skills}` : 'N/A',
+        skillsPills: actualSkillsBadgeCount,
+        expPills: u.expectedSkillsBadgeCount,
+        pass: pass ? '✓ PASS' : '✗ FAIL',
       });
 
-      if (!userPass) {
-        throw new Error(`${u.name} assertions FAILED: badges=${actualBadgeCount}/${u.expectedSkillsBadgeCount}, sidebar=${actualSidebarCount}/${u.expectedSidebarCount}, skills=[${newSkillTitles}] expected=[${u.expectedNewSkillNames}]`);
+      if (!pass) {
+        throw new Error(`${u.name} assertions FAILED: headerPass=${headerPass}, sidebarPass=${sidebarPass}, skillsCardPass=${skillsCardPass}`);
       }
       console.log(`  ✓ ${u.name} PASS`);
 
@@ -333,20 +447,27 @@ async function run() {
     console.log('══════════════════════════════════════════════════════════════════');
 
     {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+        extraHTTPHeaders: { 'x-forwarded-for': '127.0.0.22' },
+      });
       await context.addCookies(getAuthCookies(sessionTokenU2));
       const page = await context.newPage();
       page.setDefaultTimeout(60000);
 
       const postRequests = [];
       page.on('request', (req) => {
+        if (req.url().includes('/api/')) console.log('  [req]', req.method(), req.url());
         if (req.url().includes('/api/user/section-views') && req.method() === 'POST') {
           postRequests.push({ url: req.url(), postData: req.postData() });
         }
       });
+      page.on('response', (resp) => {
+        if (resp.url().includes('/api/')) console.log('  [resp]', resp.status(), resp.url());
+      });
+      page.on('console', (msg) => console.log('  [console]', msg.type(), msg.text()));
 
-      console.log('Navigating to /skills as U2 (cursor reset to 10d ago for this sub-test)...');
-      // Reset U2 cursor back to 10d ago (dwell test needs to start with 1 badge)
+      console.log('Navigating to /skills as U2 (cursor reset to 10d ago for dwell test)...');
       await query(`UPDATE user_section_views SET "lastViewedAt" = $1 WHERE "userId" = (SELECT id FROM "User" WHERE email = 'e2e-test-u2@example.com') AND section = 'skills'`, [daysAgo(10)]);
 
       const postPromise = page.waitForRequest(
@@ -358,7 +479,6 @@ async function run() {
       await page.goto(`${BASE_URL}/skills`, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForSelector('.skill-card', { timeout: 60000 });
 
-      // Wait for 1 NEW badge (to confirm state before dwell)
       const newBadgeBefore = await page.locator('.skill-card:has(span:text-is("NEW"))').count();
       console.log(`NEW badges before dwell: ${newBadgeBefore} (expect 1)`);
 
@@ -394,12 +514,12 @@ async function run() {
       await page.goto(`${BASE_URL}/dashboard`, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForSelector('aside[aria-label="Dashboard navigation"]', { timeout: 60000 });
       await page.waitForTimeout(1500);
-      const sidebarBadgeCount = await page.locator('aside[aria-label="Dashboard navigation"] a[href="/skills"] span[role="button"]').count();
-      console.log(`Sidebar badge element count after dwell: ${sidebarBadgeCount} (expect 0)`);
-      if (sidebarBadgeCount !== 0) {
-        throw new Error(`Expected 0 sidebar badge after dwell, got ${sidebarBadgeCount}`);
+      const sidebarSkillsBadgeCount = await page.locator('aside[aria-label="Dashboard navigation"] a[href="/skills"] span[role="button"]').count();
+      console.log(`Sidebar skills badge element count after dwell: ${sidebarSkillsBadgeCount} (expect 0)`);
+      if (sidebarSkillsBadgeCount !== 0) {
+        throw new Error(`Expected 0 sidebar skills badge after dwell, got ${sidebarSkillsBadgeCount}`);
       }
-      console.log('✓ Sidebar badge = 0 after dwell + reload');
+      console.log('✓ Sidebar skills badge = 0 after dwell + reload');
 
       // Hover nav link — no POST should fire
       console.log('Hovering marketplace nav link (prefetch immunity test)...');
@@ -416,7 +536,7 @@ async function run() {
     }
 
     console.log('\n══════════════════════════════════════════════════════════════════');
-    console.log('SUMMARY TABLE — ALL TESTS PASSED ✓');
+    console.log('SUMMARY TABLE — ALL EXTENDED BADGE ASSERTIONS PASSED ✓');
     console.log('══════════════════════════════════════════════════════════════════');
     console.table(results);
 

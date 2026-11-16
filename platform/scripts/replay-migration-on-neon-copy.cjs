@@ -1,4 +1,5 @@
 const { PrismaClient } = require('@prisma/client');
+const { Client } = require('pg');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -15,37 +16,45 @@ async function run() {
 
   // 1. Recreate the local test database
   console.log(`[1/6] Recreating local database '${TARGET_DB}'...`);
+  const psqlBin = '"C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe"';
   try {
-    execSync(`docker exec skillos-dev-db psql -U skillos -d postgres -c "DROP DATABASE IF EXISTS ${TARGET_DB};"`, { stdio: 'pipe' });
-    execSync(`docker exec skillos-dev-db psql -U skillos -d postgres -c "CREATE DATABASE ${TARGET_DB} TEMPLATE skillos_dev;"`, { stdio: 'pipe' });
+    execSync(`${psqlBin} -U skillos -h 127.0.0.1 -p 5434 -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname IN ('${TARGET_DB}', 'skillos_dev');"`, { stdio: 'pipe' });
+    execSync(`${psqlBin} -U skillos -h 127.0.0.1 -p 5434 -d postgres -c "DROP DATABASE IF EXISTS ${TARGET_DB};"`, { stdio: 'pipe' });
+    execSync(`${psqlBin} -U skillos -h 127.0.0.1 -p 5434 -d postgres -c "CREATE DATABASE ${TARGET_DB} TEMPLATE skillos_dev;"`, { stdio: 'pipe' });
     console.log(`  Database ${TARGET_DB} created from schema template.`);
   } catch (err) {
     console.error("  Failed to create database:", err.message);
     process.exit(1);
   }
 
-  // 2. Connect to Neon and fetch exact production records
+  // 2. Connect to Neon and fetch exact production records using raw SQL (Neon is unmigrated)
   console.log("\n[2/6] Fetching production records from Neon...");
-  const neonPrisma = new PrismaClient({ datasources: { db: { url: NEON_URL } } });
+  const neonClient = new Client({ connectionString: NEON_URL });
   
   let neonUsers, neonSkills, neonChangelog, neonSectionViews, neonEvents, neonUpdateStates;
   try {
-    [neonUsers, neonSkills, neonChangelog, neonSectionViews, neonEvents, neonUpdateStates] = await Promise.all([
-      neonPrisma.user.findMany({ include: { subscription: true } }),
-      neonPrisma.skill.findMany(),
-      neonPrisma.changelogEntry.findMany(),
-      neonPrisma.userSectionView.findMany(),
-      neonPrisma.updateEvent.findMany(),
-      neonPrisma.userUpdateState.findMany(),
-    ]);
+    await neonClient.connect();
+    console.log("    Fetching Users...");
+    neonUsers = (await neonClient.query('SELECT * FROM "User"')).rows;
+    console.log("    Fetching Skills...");
+    neonSkills = (await neonClient.query('SELECT * FROM "Skill"')).rows;
+    console.log("    Fetching Changelog...");
+    neonChangelog = (await neonClient.query('SELECT * FROM "ChangelogEntry"')).rows;
+    console.log("    Fetching Section Views...");
+    neonSectionViews = (await neonClient.query('SELECT * FROM "user_section_views"')).rows;
+    console.log("    Fetching Update Events...");
+    neonEvents = (await neonClient.query('SELECT * FROM "update_events"')).rows;
+    console.log("    Fetching Update States...");
+    neonUpdateStates = (await neonClient.query('SELECT * FROM "user_update_states"')).rows;
     console.log(`  Fetched from Neon:`);
     console.log(`    - Users: ${neonUsers.length}`);
     console.log(`    - Skills: ${neonSkills.length}`);
     console.log(`    - Changelog Entries: ${neonChangelog.length}`);
     console.log(`    - Section Views: ${neonSectionViews.length}`);
+    console.log(`    - Update Events: ${neonEvents.length}`);
     console.log(`    - Update States: ${neonUpdateStates.length}`);
   } finally {
-    await neonPrisma.$disconnect();
+    await neonClient.end();
   }
 
   // 3. Populate target local database
@@ -56,77 +65,43 @@ async function run() {
     // Clear template rows
     await localPrisma.$executeRawUnsafe('TRUNCATE TABLE "user_section_views", "user_update_states", "update_events", "ChangelogEntry", "Skill", "User" CASCADE;');
     
-    // Insert Users
-    for (const u of neonUsers) {
-      await localPrisma.user.create({
-        data: {
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          emailVerified: u.emailVerified,
-          image: u.image,
-          role: u.role,
-          accountStatus: u.accountStatus,
-          createdAt: u.createdAt,
-          updatedAt: u.updatedAt,
-        },
-      });
+    async function insertRows(tableName, rows) {
+      for (const row of rows) {
+        const keys = Object.keys(row);
+        const cols = keys.map(k => `"${k}"`).join(', ');
+        const vals = keys.map((k, i) => {
+          if (tableName === 'ChangelogEntry' && k === 'type') return `$${i + 1}::"ChangeType"`;
+          if (tableName === 'ChangelogEntry' && k === 'visibility') return `$${i + 1}::"ChangelogVisibility"`;
+          if (tableName === 'ChangelogEntry' && k === 'source') return `$${i + 1}::"ChangelogSource"`;
+          if (tableName === 'update_events' && k === 'audience') return `$${i + 1}::"UpdateAudience"`;
+          if (tableName === 'update_events' && k === 'kind') return `$${i + 1}::"UpdateEventKind"`;
+          if (tableName === 'update_events' && k === 'sourceType') return `$${i + 1}::"UpdateEventSourceType"`;
+          return `$${i + 1}`;
+        }).join(', ');
+        await localPrisma.$executeRawUnsafe(
+          `INSERT INTO "${tableName}" (${cols}) VALUES (${vals})`,
+          ...Object.values(row)
+        );
+      }
     }
 
-    // Insert Skills
-    for (const s of neonSkills) {
-      await localPrisma.skill.create({
-        data: {
-          ...s,
-          content: s.content || '',
-          filePath: s.filePath || `registry/tier-${s.tier}/${s.skillName}.md`,
-        },
-      });
-    }
+    console.log("  Inserting Users...");
+    await insertRows("User", neonUsers);
 
-    // Insert Changelog
-    for (const c of neonChangelog) {
-      await localPrisma.changelogEntry.create({
-        data: {
-          ...c,
-          type: c.type || 'FEATURE',
-        },
-      });
-    }
+    console.log("  Inserting Skills...");
+    await insertRows("Skill", neonSkills);
 
-    // Insert Section Views
-    for (const sv of neonSectionViews) {
-      await localPrisma.userSectionView.create({
-        data: {
-          id: sv.id,
-          userId: sv.userId,
-          section: sv.section,
-          lastViewedAt: sv.lastViewedAt,
-        },
-      });
-    }
+    console.log("  Inserting Changelog Entries...");
+    await insertRows("ChangelogEntry", neonChangelog);
 
-    // Insert Update Events
-    for (const ev of neonEvents) {
-      await localPrisma.updateEvent.create({
-        data: {
-          ...ev,
-          kind: ev.kind || 'NEW',
-        },
-      });
-    }
+    console.log("  Inserting Section Views...");
+    await insertRows("user_section_views", neonSectionViews);
 
-    // Insert Update States
-    for (const us of neonUpdateStates) {
-      await localPrisma.userUpdateState.create({
-        data: {
-          userId: us.userId,
-          eventId: us.eventId,
-          seenAt: us.seenAt,
-          readAt: us.readAt,
-        },
-      });
-    }
+    console.log("  Inserting Update Events...");
+    await insertRows("update_events", neonEvents);
+
+    console.log("  Inserting Update States...");
+    await insertRows("user_update_states", neonUpdateStates);
 
     console.log("  Successfully populated target local database with Neon data.");
 
@@ -148,8 +123,8 @@ async function run() {
     const migrationSqlPath = path.join(rootDir, 'scripts', 'migrate-updates-v2.sql');
     const sqlContent = fs.readFileSync(migrationSqlPath, 'utf8');
 
-    // Run via docker exec psql
-    execSync(`docker exec -i skillos-dev-db psql -U skillos -d ${TARGET_DB}`, {
+    // Run via native psql
+    execSync(`${psqlBin} -U skillos -h 127.0.0.1 -p 5434 -d ${TARGET_DB}`, {
       input: sqlContent,
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'inherit'],
