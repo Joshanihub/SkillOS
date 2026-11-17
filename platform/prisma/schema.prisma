@@ -47,6 +47,7 @@ model User {
   suspensionReason String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
+  baselineAt       DateTime?
 
   // Auth
   accounts Account[]
@@ -547,8 +548,9 @@ model Skill {
   successorSkill   Skill?  @relation("SkillSuccession", fields: [successorSkillId], references: [id])
   predecessors     Skill[] @relation("SkillSuccession")
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  firstPublishedAt DateTime?
 
   ratings       Rating[]
   contributions Contribution[]
@@ -560,6 +562,7 @@ model Skill {
   @@index([domain])
   @@index([accessLevel])
   @@index([featureFlag])
+  @@index([firstPublishedAt])
 }
 
 model SkillCategory {
@@ -1329,12 +1332,20 @@ model ChangelogEntry {
   /// AUTO_SYNC entries are inferred from git commits. MANUAL entries are reviewed and authored by an operator.
   source           ChangelogSource     @default(MANUAL)
   createdAt        DateTime            @default(now())
+  status           String              @default("DRAFT")
+  firstPublishedAt DateTime?
+  userTitle        String?
+  userSummary      String?
+  audience         String              @default("ALL")
+  importance       String              @default("NORMAL")
+  slug             String?             @unique
 
   @@index([releaseDate])
   @@index([type])
   @@index([visibility])
   @@index([releaseDate, type])
   @@index([visibility, releaseDate])
+  @@index([status, releaseDate(sort: Desc)])
 }
 
 // ─── Deployment Governance ──────────────────────────────────────────────────

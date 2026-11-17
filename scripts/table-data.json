@@ -1,0 +1,371 @@
+[
+  {
+    "id": "c53558f110000000000000000",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "None (simulated/mock code; zero physical trustees)",
+    "visibility": "INTERNAL",
+    "title": "Agent Kill-Switch Consortium M-of-N Quorum — Phase 10-B",
+    "previewTitle": "Multi-Party Agent Deactivation Controls (preview)"
+  },
+  {
+    "id": "c2918e35f0000000000000000",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "None (schema exists; zero physical robotics integration)",
+    "visibility": "INTERNAL",
+    "title": "Physical Deployment Constitution DCS v2.0 — Humanoid & Embodied Robotics Governance",
+    "previewTitle": "Physical Safety Policy Rules (preview)"
+  },
+  {
+    "id": "c2de7f27f0000000000000000",
+    "status": "EXECUTED",
+    "savedEvidenceLabel": "npm run test:dcs",
+    "whatExercised": "13 unit and integration tests passing: constitutional validator, Ed25519 signatures, behavioral monitors, and evaluation routes",
+    "visibility": "PUBLIC",
+    "title": "Deployment Constitution System (DCS) v1.0 — Agent Constitutional Governance",
+    "previewTitle": "Deployment Policy Validator for Agents"
+  },
+  {
+    "id": "cmuvkiz9e0000tappwgqj6k8c",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "None (route sweep GET /connectors returns HTTP 200 but does not exercise UI dashboard interactions or layouts)",
+    "visibility": "INTERNAL",
+    "title": "Connectors ui refactoring and enhancements",
+    "previewTitle": "Connectors Dashboard Layout Refresh (preview)"
+  },
+  {
+    "id": "cmuvkj0yf0001tappnotalg2c",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "None (commit typo fix 'dahsboard'; no functional UI tests)",
+    "visibility": "INTERNAL",
+    "title": "Fix dahsboard ui",
+    "previewTitle": "Dashboard Header & Spacing Fixes (preview)"
+  },
+  {
+    "id": "cmuvkj1y70002tappzxlfjdo9",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "scripts/test-bq-02-live-probe.ts",
+    "whatExercised": "Local queue dispatch only; email provider acceptance and final mailbox delivery unverified per audit",
+    "visibility": "INTERNAL",
+    "title": "Async email event bus + enterprise drip automations [BQ-02]",
+    "previewTitle": "Background Email & Notification Pipeline (preview)"
+  },
+  {
+    "id": "cmuvkj2hf0003tappl7y4t318",
+    "status": "CHORE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "TypeScript compilation and CSS overflow fixes; no functional test",
+    "visibility": "INTERNAL",
+    "title": "Resolve prisma support types, fix responsive overflow, and stabilize scroll reveals",
+    "previewTitle": "Mobile Viewport & Scroll Refinements"
+  },
+  {
+    "id": "cmuvkj2s00004tappy4vb3zsj",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "evidence/raw/full-route-sweep.csv",
+    "whatExercised": "Route authorization sweep only (HTTP 200 on /dashboard/support); support portal ticket lifecycle, developer profile updates, and IDE connect are not functionally exercised",
+    "visibility": "INTERNAL",
+    "title": "Implement support system, dashboard shell, developer profile, and IDE connect",
+    "previewTitle": "Support Portal & Developer Settings Hub (preview)"
+  },
+  {
+    "id": "cmuvkj34c0005tapp5sufyv4g",
+    "status": "CHORE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "CSS animation adjustment for marquee hover transform; no behavioral test",
+    "visibility": "INTERNAL",
+    "title": "Revert clearProps and fix marquee hover transform conflict",
+    "previewTitle": "Homepage Animation Performance Polish"
+  },
+  {
+    "id": "cmuvkj3n40006tapps9u1y3d1",
+    "status": "CHORE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Build syntax error fix (trailing brace removal)",
+    "visibility": "INTERNAL",
+    "title": "Remove extra closing brace causing build failure",
+    "previewTitle": "Build Stability Patch"
+  },
+  {
+    "id": "cmuvkj3w10007tappkwcondmg",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "None (badge-logic reproduction only; marquee speed and skill clickability not exercised)",
+    "visibility": "INTERNAL",
+    "title": "Slow marquee, make skills clickable, fix scroll reveal flicker",
+    "previewTitle": "Clickable Skill Cards & Refined Marquee (preview)"
+  },
+  {
+    "id": "cmuvkj4fi0008tapppph96m07",
+    "status": "CHORE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "npm package installation of @octokit/rest; no GitHub API interaction exercised",
+    "visibility": "INTERNAL",
+    "title": "Add missing @octokit/rest dependency and fix Agent Passport components",
+    "previewTitle": "GitHub Dependency Update"
+  },
+  {
+    "id": "cmuvkj4pt0009tappmraa4k4z",
+    "status": "CHORE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Duplicate build optimization chore",
+    "visibility": "INTERNAL",
+    "title": "Resolve all Vercel build errors",
+    "previewTitle": "Production Build Check Optimization"
+  },
+  {
+    "id": "cmuvkj534000atappsnaldq9i",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "npm run test:adapters",
+    "whatExercised": "Model-provider adapters only (Anthropic, OpenAI, Gemini, Mistral, OpenRouter); test:adapters does NOT cover or exercise a GitHub adapter",
+    "visibility": "INTERNAL",
+    "title": "Add GitHub adapter and SDK foundation (A.6-A.7)",
+    "previewTitle": "GitHub Adapter & TypeScript SDK Foundation (preview)"
+  },
+  {
+    "id": "cmuvkj5f0000btappo6htbyrq",
+    "status": "CHORE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Serverless build check optimization",
+    "visibility": "INTERNAL",
+    "title": "Resolve Vercel build errors",
+    "previewTitle": "Serverless Route Packaging Patch"
+  },
+  {
+    "id": "cmuvkj5us000ctapp47l4dqog",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "None (core routes written; live DKG ceremony and hardware signing unverified)",
+    "visibility": "INTERNAL",
+    "title": "Implement Agent Passport, Evidence Gateway, and Policy Decision API (Phase A.1-A.5)",
+    "previewTitle": "Agent Verification & Audit Logging API (preview)"
+  },
+  {
+    "id": "cmuvkj6b4000dtapp7c6lbgpw",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "None (badge logic reproduced; platform-wide UI/UX polish not exercised)",
+    "visibility": "INTERNAL",
+    "title": "Comprehensive platform modernization and UX polish",
+    "previewTitle": "Platform-Wide Interface & Theme Polish (preview)"
+  },
+  {
+    "id": "cmuvkj6q9000etappvkmmnebg",
+    "status": "CHORE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Static marketing copy and skill count string updates",
+    "visibility": "INTERNAL",
+    "title": "Completed Modernization Tasks (10/10) Task #1: Marketing Copy & Skill Counts",
+    "previewTitle": "Marketing Copy & Metric Synchronization"
+  },
+  {
+    "id": "cmuvkj70q000ftappfi5xn17f",
+    "status": "EXECUTED",
+    "savedEvidenceLabel": "npm run test:security",
+    "whatExercised": "SSRF guard, outbound network egress policy boundary, adversarial egress payloads, and e2e network isolation (4 passing test suites)",
+    "visibility": "PUBLIC",
+    "title": "Security hardening (Task #6)",
+    "previewTitle": "Outbound Network Boundary Protection"
+  },
+  {
+    "id": "cmuvkj7at000gtapp1fejk68y",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "cli/package.json",
+    "whatExercised": "Package version metadata check (v1.4.3); interactive setup wizard flow unexercised",
+    "visibility": "INTERNAL",
+    "title": "Enhance CLI developer experience",
+    "previewTitle": "CLI Setup Wizard (preview)"
+  },
+  {
+    "id": "cmuvkj7vb000htappukwc7h3d",
+    "status": "CHORE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Internal utility script addition (scripts/sync-registry.ts)",
+    "visibility": "INTERNAL",
+    "title": "Add registry sync script",
+    "previewTitle": "Automated Skill Synchronization Utility"
+  },
+  {
+    "id": "cmuvkj867000itappxwge9hxm",
+    "status": "VERIFIED",
+    "savedEvidenceLabel": "evidence/raw/skill-date-reconciliation.txt",
+    "whatExercised": "3 vertical skill markdown files (finance, hospitality, tourism) parsed and verified in canonical registry",
+    "visibility": "PUBLIC",
+    "title": "Add three Tier-1 vertical specialist skills",
+    "previewTitle": "New Vertical Skills for Finance, Hospitality & Tourism"
+  },
+  {
+    "id": "cmuvkj8fc000jtappu3fj1pc9",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "evidence/raw/full-route-sweep.csv",
+    "whatExercised": "Route authorization sweep only (HTTP 200 on /docs); interactive documentation functionality, code examples, and API schemas not functionally exercised",
+    "visibility": "INTERNAL",
+    "title": "Add comprehensive API documentation",
+    "previewTitle": "Developer API & Reference Documentation (preview)"
+  },
+  {
+    "id": "cmuvkj8rd000ktapp3g1ydyuf",
+    "status": "VERIFIED",
+    "savedEvidenceLabel": "evidence/raw/health-latency-v2.csv",
+    "whatExercised": "Automated health polling daemon, latency sampling across 10 iterations (<250ms), and degradation circuit breakers via test:health-polling",
+    "visibility": "PUBLIC",
+    "title": "Add comprehensive monitoring and logging system",
+    "previewTitle": "System Health Diagnostics & Circuit Breakers"
+  },
+  {
+    "id": "cmuvkj94p000ltappoubnzq9q",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Embedded catalog replica code written; caching speedup and load-test latency unexercised",
+    "visibility": "INTERNAL",
+    "title": "Add performance optimization layer",
+    "previewTitle": "Catalog Caching & Request Coalescing (preview)"
+  },
+  {
+    "id": "cmuvkj9mz000mtappsd6qqfmq",
+    "status": "CHORE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Roadmap documentation markdown edits",
+    "visibility": "INTERNAL",
+    "title": "Update STATE: F1/F2/F3/F4 complete, 45 MCP tools operational",
+    "previewTitle": "MCP Tooling Expansion Milestone"
+  },
+  {
+    "id": "cmuvkja0t000ntappxe57ghot",
+    "status": "CHORE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Skill router keyword regex pattern adjustment",
+    "visibility": "INTERNAL",
+    "title": "Fix router ambiguous detection and microservices keywords",
+    "previewTitle": "Skill Routing Keyword Precision Patch"
+  },
+  {
+    "id": "cmuvkjabm000otappvm2e3nli",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "npm run test:mcp",
+    "whatExercised": "Tool catalog inventory check confirmed tool presence; individual governance tools not invoked end-to-end",
+    "visibility": "INTERNAL",
+    "title": "Add advanced MCP tools: boardroom_submit, decision_outcome, alignment_calibration, provenance_verify",
+    "previewTitle": "Governance & Provenance Verification Tools for MCP (preview)"
+  },
+  {
+    "id": "cmule8tth0005b8qtcm1q29gp",
+    "status": "VERIFIED",
+    "savedEvidenceLabel": "evidence/raw/prod-health-check.txt",
+    "whatExercised": "Live production HTTP GET /api/health probe response parsed; verified status ('healthy'), version ('97616d9'), database ('connected'), registry/skillCatalog ('available'), casStorage ('reachable'), circuitBreaker ('closed'), latencyMs (1936ms); response contains no memory/uptime fields",
+    "visibility": "PUBLIC",
+    "title": "Full Body Scan — 7-layer automated platform health diagnostic",
+    "previewTitle": "Automated Platform Health Probes"
+  },
+  {
+    "id": "cmule8t6r0004b8qt0bnhfc7h",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Route sweep GET /api/connectors returned HTTP 200, but dynamic connector activation and live credential flows were not exercised",
+    "visibility": "INTERNAL",
+    "title": "Dynamic Connectors Catalog API — GET /api/connectors",
+    "previewTitle": "Connectors Catalog API (preview)"
+  },
+  {
+    "id": "cmule8smz0003b8qtoorc0agl",
+    "status": "EXECUTED",
+    "savedEvidenceLabel": "docs/SESSION_AUDIT_2026-10-24.md:833",
+    "whatExercised": "Tested (14 unit/integration tests passing in oauth-security.test.ts, token/route.test.ts, revoke/route.test.ts covering RFC 6749/7591 flows); not exercised against live third-party OAuth provider",
+    "visibility": "PUBLIC",
+    "title": "MCP OAuth 2.0 Authorization Server — RFC 6749, RFC 7591, OpenID Connect Discovery",
+    "previewTitle": "OAuth 2.0 Agent Authentication Service"
+  },
+  {
+    "id": "cmule8s420002b8qtylj2i3qg",
+    "status": "VERIFIED",
+    "savedEvidenceLabel": "evidence/raw/a2-negative-auth.txt",
+    "whatExercised": "Negative auth sweep verified unauthenticated requests to /studio and /enterprise receive HTTP 307 redirects to /login",
+    "visibility": "INTERNAL",
+    "title": "Auth guard added to Answer Studio and Enterprise pages",
+    "previewTitle": "Workspace Access Control Enforcement"
+  },
+  {
+    "id": "cmule8riz0001b8qtnuaoesf3",
+    "status": "VERIFIED",
+    "savedEvidenceLabel": "evidence/raw/a2-negative-auth.txt",
+    "whatExercised": "Negative auth sweep verified unauthenticated requests to /dashboard receive HTTP 307 redirects to /login",
+    "visibility": "INTERNAL",
+    "title": "Defense-in-depth: universal dashboard layout auth guard added",
+    "previewTitle": "Dashboard Authentication Guardrails"
+  },
+  {
+    "id": "cmule8pxf0000b8qtyzbl314e",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Route sweep verified HTTP 200 for authenticated admin on /admin/users; user search, plan modification, and role assignment not exercised",
+    "visibility": "INTERNAL",
+    "title": "Admin Users Management — searchable user table with plan and role indicators",
+    "previewTitle": "Admin Member Directory & Role Controls (preview)"
+  },
+  {
+    "id": "c53077d480000000000000000",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "npm run test:mcp",
+    "whatExercised": "MCP inventory check verified capability definitions; individual autonomous tools not invoked end-to-end",
+    "visibility": "INTERNAL",
+    "title": "Six Core Capabilities added — Search, Crawl, Inngest, Research, Share, Publish",
+    "previewTitle": "Autonomous Search, Research & Publishing Tools (preview)"
+  },
+  {
+    "id": "cmule8vcy0007b8qtlgkxpiw5",
+    "status": "DUPLICATE",
+    "savedEvidenceLabel": "None",
+    "whatExercised": "Exact duplicate of row #35",
+    "visibility": "INTERNAL",
+    "title": "Six Core Capabilities added to platform — Search, Crawl, Inngest, Research, Share, Publish",
+    "previewTitle": "[Duplicate of #35 — Archive]"
+  },
+  {
+    "id": "cmule8ud20006b8qtrpkoe4ls",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "cli/src/commands/install.ts",
+    "whatExercised": "CLI flag definitions present; automated multi-client installation unexercised across assistants",
+    "visibility": "INTERNAL",
+    "title": "12-Client MCP Ecosystem — auto-install for Claude, Cursor, Windsurf, Zed, Antigravity, and more",
+    "previewTitle": "Desktop Assistant MCP Setup (preview)"
+  },
+  {
+    "id": "cmule8zkv000bb8qtr7pyt8lx",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "evidence/raw/full-route-sweep.csv",
+    "whatExercised": "Route authorization sweep only (HTTP 200 on /docs/getting-started); interactive onboarding tutorial chapters and progress tracking not functionally exercised",
+    "visibility": "INTERNAL",
+    "title": "Getting Started tutorial — interactive 5-chapter onboarding at /docs/getting-started",
+    "previewTitle": "Developer Getting Started Guide (preview)"
+  },
+  {
+    "id": "cmule8yws000ab8qtifgw28re",
+    "status": "VERIFIED",
+    "savedEvidenceLabel": "evidence/raw/og-home-headers.txt",
+    "whatExercised": "HTTP response headers parsed directly; verified 'Content-Security-Policy' header presence, script-src directives, and frame-ancestors 'none' enforcement",
+    "visibility": "INTERNAL",
+    "title": "Strict Content Security Policy header applied globally",
+    "previewTitle": "Content Security Policy & Browser Protections (preview)"
+  },
+  {
+    "id": "cmule8x8h0009b8qtvc8wbce7",
+    "status": "WRITTEN",
+    "savedEvidenceLabel": "evidence/raw/full-route-sweep.csv",
+    "whatExercised": "Route sweep verified POST /api/waitlist endpoint presence; email submission lifecycle, confirmation delivery, and duplicate handling not functionally exercised",
+    "visibility": "INTERNAL",
+    "title": "Early Access Waitlist — frictionless email capture at /pricing and homepage",
+    "previewTitle": "Early Access Waitlist Registration (preview)"
+  },
+  {
+    "id": "cmule8wn80008b8qt11b1pdk2",
+    "status": "VERIFIED",
+    "savedEvidenceLabel": "evidence/raw/registry-integrity.txt",
+    "whatExercised": "Evidence only hashes files (validates SHA-256 digests and file presence for 54 skills; does not perform semantic frontmatter validation — e.g. alignment-guardian has invalid access_level and passes)",
+    "visibility": "PUBLIC",
+    "title": "50-skill canonical registry milestone",
+    "previewTitle": "Curated Skill Registry Launch"
+  }
+]

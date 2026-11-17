@@ -1,14 +1,24 @@
 import 'server-only';
 import { type Prisma, type PrismaClient } from '@prisma/client';
 
+// Re-export pure helpers so callers can import everything from one place.
+export {
+  isItemNew,
+  isItemNewV2,
+  maxDate,
+  CATALOG_NEW_WINDOW_MS,
+  getCatalogEffectiveFloor,
+  countNewCatalogItems,
+} from './new-badge-pure';
+
+// ---------------------------------------------------------------------------
+// DB-backed helpers (server-only)
+// ---------------------------------------------------------------------------
+
 /**
  * Returns the count of new items in a section for a user.
- * An item is "new" if its createdAt is after the user's lastViewedAt for that section.
- * 
- * @param userId - The user ID
- * @param section - Section name (e.g., "marketplace", "skills", "connectors")
- * @param itemDates - Array of item creation dates to check
- * @returns Count of items newer than the user's last view of this section
+ * An item is "new" if its createdAt is after the user's lastViewedAt.
+ * Legacy helper — use isItemNewV2 for new call-sites.
  */
 export async function getNewItemsCount(
   userId: string,
@@ -17,17 +27,11 @@ export async function getNewItemsCount(
   prisma: PrismaClient
 ): Promise<number> {
   const sectionView = await prisma.userSectionView.findUnique({
-    where: {
-      userId_section: {
-        userId,
-        section,
-      },
-    },
+    where: { userId_section: { userId, section } },
   });
 
   if (!sectionView) {
-    // User has never viewed this section — all items are new
-    return itemDates.length;
+    return itemDates.length; // legacy: all items new when never visited
   }
 
   const lastViewedAt = sectionView.lastViewedAt;
@@ -35,61 +39,29 @@ export async function getNewItemsCount(
 }
 
 /**
- * Marks a section as viewed by the user at the current timestamp.
- * Upserts the UserSectionView record.
- * 
- * @param userId - The user ID
- * @param section - Section name
- * @param prisma - Prisma client instance
+ * Marks a section as viewed by the user at the given timestamp (defaults to now).
+ *
+ * The cursor timestamp should be:
+ *   • the max(firstPublishedAt) of items rendered on screen for ≥1 second, OR
+ *   • new Date() when recording a nav visit.
+ * Never call this on a prefetch / GET; only after real user dwell.
  */
 export async function markSectionViewed(
   userId: string,
   section: string,
-  prisma: Pick<Prisma.TransactionClient, 'userSectionView'>
+  prisma: Pick<Prisma.TransactionClient, 'userSectionView'>,
+  at: Date = new Date()
 ): Promise<void> {
   await prisma.userSectionView.upsert({
-    where: {
-      userId_section: {
-        userId,
-        section,
-      },
-    },
-    update: {
-      lastViewedAt: new Date(),
-    },
-    create: {
-      userId,
-      section,
-      lastViewedAt: new Date(),
-    },
+    where: { userId_section: { userId, section } },
+    update: { lastViewedAt: at },
+    create: { userId, section, lastViewedAt: at },
   });
-}
-
-/**
- * Pure helper function to check if an item is new relative to a view timestamp.
- * 
- * @param lastViewedAt - When the user last viewed the section (null if never)
- * @param itemCreatedAt - When the item was created
- * @returns true if the item is newer than the last view
- */
-export function isItemNew(
-  lastViewedAt: Date | null,
-  itemCreatedAt: Date
-): boolean {
-  if (!lastViewedAt) {
-    return true; // Never viewed — everything is new
-  }
-  return itemCreatedAt > lastViewedAt;
 }
 
 /**
  * Gets the user's last viewed timestamp for a section.
  * Returns null if the user has never viewed the section.
- * 
- * @param userId - The user ID
- * @param section - Section name
- * @param prisma - Prisma client instance
- * @returns The last viewed timestamp or null
  */
 export async function getLastViewedAt(
   userId: string,
@@ -97,13 +69,7 @@ export async function getLastViewedAt(
   prisma: PrismaClient
 ): Promise<Date | null> {
   const sectionView = await prisma.userSectionView.findUnique({
-    where: {
-      userId_section: {
-        userId,
-        section,
-      },
-    },
+    where: { userId_section: { userId, section } },
   });
-
   return sectionView?.lastViewedAt ?? null;
 }

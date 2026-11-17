@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { redisGet, redisSet } from '@/lib/redis-client';
 import { createUpdatesEtag, ifNoneMatchMatches } from '@/lib/updates-etag';
 import { countMarketplaceUpdateEvents, countPublicMarketplaceSkillUpdates, getMarketplaceUpdateSnapshot } from '@/lib/section-updates';
+import { isUpdatesV2Enabled } from '@/lib/updates-v2';
+import { CATALOG_NEW_WINDOW_MS, getCatalogEffectiveFloor } from '@/lib/new-badge-pure';
 
 function privateUpdatesResponse(request: Request, userId: string, body: unknown): NextResponse {
   const etag = createUpdatesEtag(userId, body);
@@ -21,10 +23,17 @@ function privateUpdatesResponse(request: Request, userId: string, body: unknown)
 /**
  * GET /api/user/new-content
  * Returns counts of new items across all platform sections.
- * An item is "new" if its createdAt > user's lastViewedAt for that section.
- * 
- * Returns count aggregates and section views rather than full record sets. The
- * private response is cached briefly per user when Redis is available.
+ *
+ * V1: An item is "new" if its createdAt > user's lastViewedAt for that section.
+ *     Bug: when lastViewedAt is null, the WHERE clause is omitted → ALL items counted as new.
+ * V2 (FEATURE_UPDATES_V2=true): An item is "new" if:
+ *     • firstPublishedAt > max(baselineAt, lastViewedAt)  (the user's floor timestamp), AND
+ *     • within the last 14 days.
+ *     New accounts and users who've never visited a section see only items published
+ *     after their account creation date (baselineAt), capped by 14 days.
+ *
+ * Returns count aggregates and section views. The private response is cached
+ * briefly per user when Redis is available.
  */
 export async function GET(request: Request) {
   const session = await auth();
@@ -47,36 +56,53 @@ export async function GET(request: Request) {
     }
   }
 
-  // Fetch all user's section views
-  const sectionViews = await prisma.userSectionView.findMany({
-    where: { userId },
-    select: {
-      section: true,
-      lastViewedAt: true,
-    },
-  });
+  // Fetch all user's section views and (under V2) the user's baselineAt floor.
+  const [sectionViews, userRows] = await Promise.all([
+    prisma.userSectionView.findMany({
+      where: { userId },
+      select: { section: true, lastViewedAt: true },
+    }),
+    isUpdatesV2Enabled()
+      ? prisma.$queryRaw<{ baselineAt: Date | null; createdAt: Date }[]>`
+          SELECT "baselineAt", "createdAt" FROM "User" WHERE id = ${userId} LIMIT 1
+        `.catch(() => [])
+      : Promise.resolve([]),
+  ]);
 
-  const viewMap = new Map(
-    sectionViews.map((v) => [v.section, v.lastViewedAt])
-  );
+  const userRow = userRows[0];
+  // baselineAt: the floor for V2 counting. Falls back to user.createdAt, or null.
+  const baselineAt: Date | null = userRow?.baselineAt ?? userRow?.createdAt ?? null;
 
-  // Helper to get lastViewedAt for a section
+  const viewMap = new Map(sectionViews.map((v) => [v.section, v.lastViewedAt]));
+
+  // Helper to get the effective "new since" floor for a catalog section.
+  // Both card badges (SkillCard) and nav counts call getCatalogEffectiveFloor,
+  // ensuring the count in the sidebar always equals the number of badges on the page.
   const getLastViewed = (section: string): Date | null => {
     return viewMap.get(section) ?? null;
   };
 
+  const effectiveFloor = (section: string): Date | null => {
+    const cursor = getLastViewed(section);
+    if (!isUpdatesV2Enabled()) return cursor; // V1: return null when no cursor
+    return getCatalogEffectiveFloor({ lastViewedAt: cursor, baselineAt });
+  };
+
   // Use COUNT queries with WHERE clauses instead of fetching full records.
-  // When lastViewed is null (never visited section), count ALL matching items as new.
-  const lastViewedSkills = getLastViewed('skills');
-  const lastViewedConnectors = getLastViewed('connectors');
-  const lastViewedMcpServers = getLastViewed('mcp-servers');
-  const lastViewedWorkflows = getLastViewed('workflows');
-  const lastViewedChangelog = getLastViewed('changelog');
+  const lastViewedSkills = effectiveFloor('skills');
+  const lastViewedConnectors = effectiveFloor('connectors');
+  const lastViewedMcpServers = effectiveFloor('mcp-servers');
+  const lastViewedWorkflows = effectiveFloor('workflows');
+  const lastViewedChangelog = getLastViewed('changelog'); // changelog uses cursor-only (no age gate)
   const lastViewedKnowledge = getLastViewed('knowledge');
   const lastViewedAdmin = getLastViewed('admin');
   const now = new Date();
   const isAdmin = session.user.role === 'admin' || session.user.role === 'platform_owner';
   const adminAudiences = session.user.role === 'platform_owner' ? ['ADMIN', 'OWNER'] as const : ['ADMIN'] as const;
+
+  const effectiveChangelogFloor = isUpdatesV2Enabled()
+    ? (lastViewedChangelog ?? baselineAt ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000))
+    : lastViewedChangelog;
 
   const [
     newSkillsCount,
@@ -94,6 +120,7 @@ export async function GET(request: Request) {
     prisma.connector.count({
       where: {
         status: 'active',
+        // V1: omit filter when null (bug). V2: effectiveFloor always provides a date.
         ...(lastViewedConnectors ? { createdAt: { gt: lastViewedConnectors } } : {}),
       },
     }),
@@ -113,7 +140,7 @@ export async function GET(request: Request) {
       SELECT COUNT(*)::int AS count
       FROM "ChangelogEntry" AS entry
       WHERE entry.visibility = 'PUBLIC'::"ChangelogVisibility"
-        AND (${lastViewedChangelog}::timestamp IS NULL OR entry."createdAt" > ${lastViewedChangelog})
+        AND (${effectiveChangelogFloor}::timestamp IS NULL OR entry."createdAt" > ${effectiveChangelogFloor})
         AND NOT EXISTS (
           SELECT 1
           FROM update_events AS event
@@ -132,7 +159,7 @@ export async function GET(request: Request) {
       },
       _count: { _all: true },
     }),
-    getMarketplaceUpdateSnapshot(userId, 1),
+    getMarketplaceUpdateSnapshot(userId, 1, isUpdatesV2Enabled() ? getCatalogEffectiveFloor({ lastViewedAt: getLastViewed('marketplace'), baselineAt }) : undefined),
     countMarketplaceUpdateEvents(now, userId),
     prisma.knowledgeDocument.count({
       where: {
@@ -142,14 +169,14 @@ export async function GET(request: Request) {
     }),
     isAdmin
       ? prisma.updateEvent.count({
-          where: {
-            audience: { in: [...adminAudiences] },
-            section: 'admin',
-            publishedAt: { lte: now },
-            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-            userStates: { none: { userId, readAt: { not: null } } },
-          },
-        })
+        where: {
+          audience: { in: [...adminAudiences] },
+          section: 'admin',
+          publishedAt: { lte: now },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          userStates: { none: { userId, readAt: { not: null } } },
+        },
+      })
       : Promise.resolve(0),
   ]);
 
