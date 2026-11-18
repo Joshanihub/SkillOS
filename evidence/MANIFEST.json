@@ -462,5 +462,21 @@
     "exitCode": 0,
     "utc": "2026-11-18T06:33:33.584Z",
     "head": "cc77ea336eeebe2bb8a5a9f7b8607acd30227b3e"
+  },
+  {
+    "label": "state-measurements",
+    "path": "evidence/raw/state-measurements.txt",
+    "sha256": "43a730295aa31a3da0d4290cff1da12d19833cad85b1099f615623c7177ef48c",
+    "exitCode": 0,
+    "utc": "2026-11-18T07:04:16.068Z",
+    "head": "eed4c5bd81adf2393c13215cdf7e55b1001e64af"
+  },
+  {
+    "label": "test-publish-changelog-dryrun",
+    "path": "evidence/raw/test-publish-changelog-dryrun.txt",
+    "sha256": "5bba4fdd3e7ba3325cfda54b4c2278bb9278a206277a07d8c2f64b7ea8f11228",
+    "exitCode": 0,
+    "utc": "2026-11-18T07:07:35.826Z",
+    "head": "eed4c5bd81adf2393c13215cdf7e55b1001e64af"
   }
 ]
