@@ -16,6 +16,7 @@
 
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { emitServerFunnelEvent } from "@/lib/analytics";
 import { Prisma } from "@prisma/client";
 import { isAccountActive } from "@/lib/account-status";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
@@ -274,7 +275,14 @@ async function recordActivationSideEffects(ctx: QuotaCheckContext): Promise<void
   void recordActivationTelemetry({ id: activationEventId, userId, orgId, skillName, source, plan, skillAccessLevel }).catch(() => null);
   try { invalidateSkillCache(); } catch { /* Cache invalidation is best-effort. */ }
 
-  void prisma.skillActivation.create({ data: { id: activationEventId, userId, skillName, source } }).catch((err) => {
+  void prisma.skillActivation.create({ data: { id: activationEventId, userId, skillName, source } }).then(async () => {
+    try {
+      const priorCount = await prisma.skillActivation.count({ where: { userId } });
+      if (priorCount === 1) {
+        void emitServerFunnelEvent("mcp_first_activation", { userId, skillName });
+      }
+    } catch {}
+  }).catch((err) => {
     console.warn("[entitlements] Failed to record skill activation event:", err instanceof Error ? err.message : "unknown");
   });
   void invalidateUserDashboardStats(userId).catch(() => null);

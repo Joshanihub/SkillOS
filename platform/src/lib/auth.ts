@@ -18,6 +18,7 @@ import { isSafeRedirect } from "@/lib/auth-redirect-policy";
 import { prisma } from "@/lib/prisma";
 import { isFounderPlanSelectionActive, resolveEffectivePlan, resolveFounderSelectedPlan } from "@/lib/plan-registry";
 import { sendWelcomeEmail } from "@/lib/email";
+import { recordUserAttributionOnSignup, emitServerFunnelEvent } from "@/lib/analytics";
 import { effectivePlanAfterOneOffPaystackExpiry, expireOneOffPaystackPeriodIfNeeded } from "@/lib/subscription-lifecycle";
 
 /**
@@ -349,6 +350,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         sendWelcomeEmail({ email: user.email, name: user.name }).catch((err) =>
           logAuthFailure("welcome-email", err)
         );
+
+        // Brief 10: Record campaign attribution if consent was granted
+        recordUserAttributionOnSignup(user.id).catch((err) =>
+          logAuthFailure("signup-attribution", err)
+        );
+        emitServerFunnelEvent("signup_completed", { userId: user.id });
       }
     },
 

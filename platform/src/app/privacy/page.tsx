@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Cookie, Database, Key, Microphone, Scales, ShieldCheck, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { ChartBar, Cookie, Database, Key, Microphone, Scales, ShieldCheck, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { CookieSettingsTrigger } from "@/components/CookieSettingsTrigger";
 import styles from "./Privacy.module.css";
 
@@ -14,6 +14,11 @@ const DATA_FLOWS = [
     title: "Account and access data",
     icon: ShieldCheck,
     copy: "GitHub or Google sign-in creates an account record with the identity data returned by that provider, such as name, email address, avatar, and provider account identifier. Account role and plan data are stored to enforce access controls.",
+  },
+  {
+    title: "Analytics and campaign attribution",
+    icon: ChartBar,
+    copy: "When you grant analytics consent, SkillOS records which marketing campaign or referral source brought you to the site (first-touch, stored in the skillos_attr cookie for 60 days). On sign-up, the attribution data is written to the database alongside your user record. Three server-side conversion events are logged: account creation, first API key, and first MCP connector activation. These events are sent to PostHog Cloud EU (Frankfurt) over a server-to-server call and are identified by your internal user ID only — your name and email are never sent to PostHog. If you have not granted analytics consent, no attribution cookie is written and no events are sent. DNT (Do Not Track) and GPC (Global Privacy Control) browser signals are honoured as an absolute opt-out.",
   },
   {
     title: "Answer Studio research",
@@ -97,6 +102,22 @@ const STORAGE_INVENTORY = [
     duration: "Tab session",
     timing: "When service warning is closed",
   },
+  {
+    name: "skillos_attr",
+    type: "Cookie",
+    category: "Analytics",
+    purpose: "First-touch UTM campaign attribution (utm_source, utm_medium, utm_campaign, utm_content, utm_term, referrer host, landing path, timestamp). Written only after analytics consent; deleted when consent is withdrawn.",
+    duration: "60 days",
+    timing: "On arrival with UTM params (gated by analytics consent)",
+  },
+  {
+    name: "ph_*",
+    type: "Cookie / localStorage",
+    category: "Analytics",
+    purpose: "PostHog Cloud EU session and device identifier. PostHog is loaded only after analytics consent and on browser idle; autocapture, session recording, and form capture are disabled.",
+    duration: "1 year (PostHog default)",
+    timing: "Only after analytics consent, deferred to requestIdleCallback",
+  },
 ];
 
 export default function PrivacyPage() {
@@ -151,7 +172,7 @@ export default function PrivacyPage() {
             <p className="overline">Storage &amp; Tracking Disclosure</p>
             <h2 id="cookies-storage-heading">Cookies and Local Storage</h2>
             <p style={{ marginTop: "var(--space-3)", color: "var(--text-secondary)", lineHeight: 1.7 }}>
-              The platform does not deploy third-party advertising cookies, cross-site trackers, or commercial telemetry beacons. Storage is restricted to essential session security and optional user interface preferences.
+              The platform does not deploy third-party advertising cookies, cross-site trackers, or commercial telemetry beacons. Essential storage is restricted to session security. Analytics cookies (<code>skillos_attr</code>, <code>ph_*</code>) are written only after you actively grant analytics consent; they are deleted immediately if you withdraw consent.
             </p>
           </div>
 
@@ -173,7 +194,7 @@ export default function PrivacyPage() {
                     <td><span className={styles.codePill}>{item.name}</span></td>
                     <td>{item.type}</td>
                     <td>
-                      <span className={item.category === "Necessary" ? styles.badgeNecessary : styles.badgePreferences}>
+                      <span className={item.category === "Necessary" ? styles.badgeNecessary : item.category === "Analytics" ? styles.badgePreferences : styles.badgePreferences}>
                         {item.category}
                       </span>
                     </td>

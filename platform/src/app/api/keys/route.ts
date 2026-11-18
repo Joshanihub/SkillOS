@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth }   from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { emitServerFunnelEvent } from "@/lib/analytics";
 import { createHash, randomBytes } from "crypto";
 import { z } from "zod";
 import { API_KEY_LIMITS } from "@/lib/plan-registry";
@@ -102,6 +103,12 @@ export async function POST(req: NextRequest) {
   } catch {
     console.error("[api-keys] API key created but onboarding progress was not recorded.");
   }
+
+  // Brief 10: Emit server-side conversion funnel event
+  void emitServerFunnelEvent("api_key_created", {
+    userId: session.user.id,
+    keyId: apiKey.id,
+  });
 
   // Return plaintext exactly once — never stored in DB
   return NextResponse.json({

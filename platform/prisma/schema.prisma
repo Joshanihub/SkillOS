@@ -49,6 +49,9 @@ model User {
   updatedAt        DateTime  @updatedAt
   baselineAt       DateTime?
 
+  // Attribution (Brief 10)
+  userAttribution  UserAttribution?
+
   // Auth
   accounts Account[]
   sessions Session[]
@@ -2206,3 +2209,25 @@ model WebhookEventLedger {
   @@index([provider, status, leaseExpiresAt])
   @@map("webhook_event_ledger")
 }
+
+// ── Brief 10: Campaign Attribution (Additive) ──────────────────────────────────
+model UserAttribution {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  utmSource      String?
+  utmMedium      String?
+  utmCampaign    String?
+  utmContent     String?
+  utmTerm        String?
+  referrerHost   String?
+  landingPath    String?
+  touchTimestamp DateTime?
+  consentedAt    DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([utmCampaign])
+  @@index([utmSource])
+}
+
