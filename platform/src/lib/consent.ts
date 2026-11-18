@@ -131,6 +131,11 @@ export function saveConsent(preferences: boolean, analytics: boolean): ConsentRe
       purgeOptionalStorage();
     }
 
+    if (!analytics) {
+      const isSecure = window.location.protocol === "https:";
+      document.cookie = `skillos_attr=; path=/; max-age=0; SameSite=Lax${isSecure ? "; Secure" : ""}`;
+    }
+
     window.dispatchEvent(
       new CustomEvent("skillos-consent-change", { detail: record })
     );

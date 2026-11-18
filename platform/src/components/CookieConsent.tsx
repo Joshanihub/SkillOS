@@ -63,6 +63,8 @@ export function CookieConsent({ initialConsent }: CookieConsentProps): React.JSX
     }
   }, [visible, mounted]);
 
+  const hasAnalyticsProvider = Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY);
+
   const handleDismissWithoutChoice = () => {
     // Closes without setting cookie; notice will reappear on next visit
     setVisible(false);
@@ -73,8 +75,8 @@ export function CookieConsent({ initialConsent }: CookieConsentProps): React.JSX
   };
 
   const handleAcceptAll = () => {
-    // C1 found 0 analytics providers, so analytics toggle is hidden in UI
-    saveConsent(true, false);
+    // Opt-in to analytics only if an analytics provider is configured
+    saveConsent(true, hasAnalyticsProvider);
     setVisible(false);
     setShowCustomize(false);
     if (previousFocusRef.current) {
@@ -199,7 +201,26 @@ export function CookieConsent({ initialConsent }: CookieConsentProps): React.JSX
               />
             </div>
 
-            {/* Note on Analytics: Hidden per brief rules since C1 found 0 active providers */}
+            {/* Note on Analytics: Only displayed when NEXT_PUBLIC_POSTHOG_KEY is set */}
+            {hasAnalyticsProvider && (
+              <div className={styles.categoryRow}>
+                <div className={styles.categoryInfo}>
+                  <label htmlFor="consent-analytics" className={styles.categoryLabel}>
+                    Analytics & Campaign Attribution
+                  </label>
+                  <span className={styles.categoryDesc}>
+                    Measures referral campaigns and product conversion funnels. Strictly cookieless without consent.
+                  </span>
+                </div>
+                <input
+                  id="consent-analytics"
+                  type="checkbox"
+                  checked={analyticConsent}
+                  onChange={(e) => setAnalyticConsent(e.target.checked)}
+                  className={styles.toggleInput}
+                />
+              </div>
+            )}
           </div>
         )}
 
