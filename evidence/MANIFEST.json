@@ -446,5 +446,21 @@
     "exitCode": 0,
     "utc": "2026-11-17T17:04:48.916Z",
     "head": "7becdbfabbbf6b5590033c495b3cac64359fd7b7"
+  },
+  {
+    "label": "prod-homepage-verify",
+    "path": "evidence/raw/prod-homepage-verify.txt",
+    "sha256": "86207387f04c9993b2003f9d83787d40394841c0122e5730723c5ae0defebc81",
+    "exitCode": 0,
+    "utc": "2026-11-18T06:31:42.631Z",
+    "head": "cc77ea336eeebe2bb8a5a9f7b8607acd30227b3e"
+  },
+  {
+    "label": "analytics-vendors",
+    "path": "evidence/raw/analytics-vendors.txt",
+    "sha256": "1fbdfc82d1cca10961178fea83dc5ddf50ef21aeafe1fd4e402e6ca4926ed5a2",
+    "exitCode": 0,
+    "utc": "2026-11-18T06:33:33.584Z",
+    "head": "cc77ea336eeebe2bb8a5a9f7b8607acd30227b3e"
   }
 ]
