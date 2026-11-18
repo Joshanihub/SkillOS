@@ -430,5 +430,21 @@
     "exitCode": 0,
     "utc": "2026-11-16T13:30:18.680Z",
     "head": "5ebf8f4102408d5fa87c06b9b2ba0be3f5e18a5c"
+  },
+  {
+    "label": "changelog-dry-run-temp",
+    "path": "evidence/raw/changelog-dry-run-temp.txt",
+    "sha256": "41d3ab3114d1683eda36e6f0b524f2f3b434fa8a15a1ce377363b4fb6311e8ea",
+    "exitCode": 0,
+    "utc": "2026-11-17T17:04:10.415Z",
+    "head": "7becdbfabbbf6b5590033c495b3cac64359fd7b7"
+  },
+  {
+    "label": "prod-changelog-reconcile",
+    "path": "evidence/raw/prod-changelog-reconcile.txt",
+    "sha256": "931a702f98b5dcdab3c5224c360c11bf3f709dcd2792f7da4b5bb04029f49a43",
+    "exitCode": 0,
+    "utc": "2026-11-17T17:04:48.916Z",
+    "head": "7becdbfabbbf6b5590033c495b3cac64359fd7b7"
   }
 ]

@@ -327,7 +327,7 @@ export default async function HomePage() {
           <div className={styles.metricsHairline} role="region" aria-label="Platform verification metrics">
             <span className={styles.metricItem}>
               <span className={styles.metricDot} aria-hidden="true">●</span>
-              <strong>{allSkills.length > 0 ? `${allSkills.length} SKILLS` : "55 SKILLS"}</strong> CERTIFIED
+              <strong>{allSkills.length} skills</strong>, each with a published specification
             </span>
             <span className={styles.metricItem}>
               <strong>0% HALLUCINATION</strong> TARGET
@@ -336,7 +336,7 @@ export default async function HomePage() {
               <strong>DETERMINISTIC AUDIT</strong> TRAIL
             </span>
             <span className={styles.metricItem}>
-              <strong>MCP</strong> NATIVE
+              <strong>MCP</strong>-based
             </span>
           </div>
         </div>
