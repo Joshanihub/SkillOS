@@ -478,5 +478,13 @@
     "exitCode": 0,
     "utc": "2026-11-18T07:07:35.826Z",
     "head": "eed4c5bd81adf2393c13215cdf7e55b1001e64af"
+  },
+  {
+    "label": "brief9-claims-map",
+    "path": "evidence/raw/brief9-claims-map.txt",
+    "sha256": "f1242ec046b214e4f1a0b16d5db5709374e122b6b5dd61ef536c1e33a74f6198",
+    "exitCode": 0,
+    "utc": "2026-11-18T07:41:45.897Z",
+    "head": "5484428f9a41615ed81c718cb19ac6f04ce7a491"
   }
 ]
