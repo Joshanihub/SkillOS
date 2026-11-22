@@ -60,8 +60,11 @@ async function main() {
   }
 
   // Prod DB Skill rows
-  const prodUrl = 'postgresql://neondb_owner:npg_dpi76NBYvLtU@ep-silent-morning-azxq8bzr.c-3.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';
-  const prodClient = new Client({ connectionString: prodUrl });
+  const { guardDatabaseScript } = await import('./lib/target.mjs');
+  const args = process.argv.slice(2);
+  const targetArgs = args.find(a => a.startsWith('--target=')) ? args : ['--target=temp', ...args];
+  const { target, dbUrl } = guardDatabaseScript({ isWrite: false, args: targetArgs });
+  const prodClient = new Client({ connectionString: dbUrl });
   await prodClient.connect();
 
   let prodSkillTotal = 0;
@@ -111,12 +114,11 @@ async function main() {
   const localDirectUrl = localEnv.split(/\r?\n/).find(l => l.startsWith('DIRECT_URL='));
   
   const tempHost = localDirectUrl ? new URL(localDirectUrl.split('=')[1].trim().replace(/^["']|["']$/g, '')).host : 'unknown';
-  const prodHost = new URL(prodUrl).host;
+  const targetHost = new URL(dbUrl).host;
 
   console.log('3. ENVIRONMENTS & DB HOSTS:');
   console.log(`  Local .env host: ${tempHost}`);
-  console.log(`  Production DB host: ${prodHost}`);
-  console.log(`  Temp DB host: ${tempHost}`);
+  console.log(`  Target DB host (${target}): ${targetHost}`);
 
   // 4. Changelog on production
   const clCounts = await prodClient.query('SELECT status, visibility, count(*)::int as c FROM "ChangelogEntry" GROUP BY status, visibility ORDER BY status, visibility');

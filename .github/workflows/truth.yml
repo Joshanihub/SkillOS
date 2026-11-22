@@ -1,0 +1,57 @@
+name: Truth Guard
+
+# GitHub Actions Free Tier Terms (Official GitHub Pricing Docs):
+# - Public Repositories: 100% FREE, UNLIMITED runner minutes on standard GitHub-hosted runners (Linux/Windows/macOS).
+# - Private Repositories (GitHub Free plan): 2,000 free minutes/month (Linux jobs consume 1x multiplier).
+# This workflow runs purely on Ubuntu-latest with zero production secrets.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Nightly run at 03:00 UTC to catch any external drift
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  truth-guard:
+    name: Verify System Truth & Claims
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Run Repo & Public Facts Check
+        run: node scripts/facts-check.mjs --ci
+
+      - name: Run Guarded Claims Check
+        run: node scripts/claims-check.mjs
+
+      - name: Run Implementation Ledger Integrity Check
+        run: npm run ledger:check
+
+      - name: Upload Facts Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: facts-report
+          path: docs/FACTS-REPORT.md
+          if-no-files-found: warn

@@ -33,26 +33,12 @@ import { fileURLToPath } from "url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const { Pool } = pg;
 
-// ── Environment ──────────────────────────────────────────────────────────────
-function loadEnv() {
-  const envPath = resolve(__dirname, "../.env");
-  if (existsSync(envPath)) {
-    const lines = readFileSync(envPath, "utf-8").split("\n");
-    for (const line of lines) {
-      const m = line.match(/^([A-Z_]+)="?([^"]*)"?/);
-      if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
-    }
-  }
-}
-loadEnv();
+import { guardDatabaseScript } from "../../scripts/lib/target.mjs";
 
-const dbUrl = process.env.DIRECT_URL || process.env.DATABASE_URL;
-const isDryRun = !process.argv.includes("--apply");
-
-if (!dbUrl) {
-  console.error("ERROR: DATABASE_URL or DIRECT_URL not set.");
-  process.exit(1);
-}
+const { target, dbUrl, isDryRun } = guardDatabaseScript({
+  isWrite: true,
+  args: process.argv.slice(2),
+});
 
 const pool = new Pool({
   connectionString: dbUrl,

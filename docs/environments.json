@@ -1,0 +1,28 @@
+{
+  "$schema": "./environments.schema.json",
+  "version": "1.0",
+  "environments": {
+    "prod": {
+      "description": "Production database (Neon PostgreSQL)",
+      "expectedHostPrefixes": [
+        "ep-silent-morning-azxq8bzr"
+      ],
+      "allowWritesWithoutConfirmation": false
+    },
+    "temp": {
+      "description": "Temporary testing/staging database (Neon PostgreSQL)",
+      "expectedHostPrefixes": [
+        "ep-square-poetry-azvjppw3"
+      ],
+      "allowWritesWithoutConfirmation": true
+    },
+    "local": {
+      "description": "Local development database (localhost / container)",
+      "expectedHostPrefixes": [
+        "localhost",
+        "127.0.0.1"
+      ],
+      "allowWritesWithoutConfirmation": true
+    }
+  }
+}

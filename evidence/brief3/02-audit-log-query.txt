@@ -1,4 +1,4 @@
-Timestamp: 2026-11-07T20:35:06.339Z
+Timestamp: 2026-11-18T14:17:42.328Z
 AdminAuditLog columns from schema.prisma:
 model AdminAuditLog {
   id         String   @id @default(cuid())
@@ -26,12 +26,6 @@ SQL equivalent (psql not in PATH; using Prisma ORM):
 
   SELECT count(*) FROM "AdminAuditLog" WHERE "targetId"='alignment_guardian';
 
-=== ROWS (6) ===
-{"id":"[REDACTED_RECORD_ID_01]","action":"skill.access_level_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"accessLevel\":\"core\",\"featureFlag\":true}","after":"{\"accessLevel\":\"premium\",\"featureFlag\":true}","createdAt":"2026-09-28T17:22:06.960Z"}
-{"id":"[REDACTED_RECORD_ID_02]","action":"skill.access_level_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","createdAt":"2026-10-07T13:22:06.423Z"}
-{"id":"[REDACTED_RECORD_ID_03]","action":"skill.access_level_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","createdAt":"2026-10-07T13:29:12.867Z"}
-{"id":"[REDACTED_RECORD_ID_04]","action":"skill.access_level_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","createdAt":"2026-10-07T20:31:38.825Z"}
-{"id":"[REDACTED_RECORD_ID_05]","action":"skill.access_level_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"accessLevel\":\"ordinary\",\"featureFlag\":false}","after":"{\"accessLevel\":\"ordinary\",\"featureFlag\":true}","createdAt":"2026-10-07T20:33:58.476Z"}
-{"id":"[REDACTED_RECORD_ID_06]","action":"skill.visibility_changed","adminId":"[REDACTED_ADMIN_ID]","before":"{\"featureFlag\":true}","after":"{\"featureFlag\":false}","createdAt":"2026-10-12T21:38:07.785Z"}
+=== ROWS (0) ===
 
-COUNT(*): 6
+COUNT(*): 0

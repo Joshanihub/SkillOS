@@ -1,0 +1,47 @@
+{
+  "$schema": "./guarded-claims.schema.json",
+  "version": "1.0",
+  "guardedWords": [
+    "certified",
+    "compliant",
+    "secure",
+    "SOC 2",
+    "ISO",
+    "audited",
+    "verified",
+    "0%",
+    "100%",
+    "enterprise-grade",
+    "threshold",
+    "zero-knowledge"
+  ],
+  "numericClaimTerms": {
+    "skills": "skills.visible",
+    "tools": "mcp.toolsInventory",
+    "routes": "routes.count",
+    "pages": "pages.count",
+    "models": "prisma.models"
+  },
+  "defaultScanFiles": [
+    "README.md",
+    "platform/src/app/page.tsx"
+  ],
+  "defaultScanDirectories": [],
+  "exemptPaths": [
+    "docs/archive/**",
+    "docs/SESSION_AUDIT_*.md",
+    "docs/RELEASE_READINESS_AUDIT.md",
+    "docs/STATE.md",
+    "docs/FACTS-REPORT.md",
+    "docs/TESTING-STRATEGY.md",
+    "docs/CROSS-TIER-ROUTING-MAP.md",
+    "docs/INDUSTRY-VERTICALS.md",
+    "docs/MCP_TOOL_CONFORMANCE_MATRIX.md",
+    "docs/SKILLOS_CANONICAL_SPECIFICATION.md",
+    "docs/updates-system-design.md",
+    "docs/CHANGELOG_GOVERNANCE.md",
+    "docs/changelog-editorial-proposal.md",
+    "docs/PLATFORM-CONTINUATION.md",
+    "docs/ASSUMPTION-TEMPLATE.md"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "guardedTerms": [
+    "certified",
+    "compliant",
+    "secure",
+    "SOC 2",
+    "ISO",
+    "audited",
+    "verified",
+    "0%",
+    "100%",
+    "enterprise-grade",
+    "threshold",
+    "zero-knowledge"
+  ],
+  "claimPattern": "<!--\\s*claim:([a-zA-Z0-9_-]+)\\s*-->|/\\*\\s*claim:([a-zA-Z0-9_-]+)\\s*\\*/|#\\s*claim:([a-zA-Z0-9_-]+)",
+  "evidenceManifest": "evidence/MANIFEST.json",
+  "implementationLedger": "IMPLEMENTATION_LEDGER.md",
+  "scanGlobs": [
+    "README.md",
+    "docs/**/*.md"
+  ],
+  "exemptGlobs": [
+    "docs/guarded-claims.json",
+    "tools/truth-kit/**",
+    "scripts/claims-check.mjs"
+  ]
+}

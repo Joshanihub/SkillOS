@@ -7,16 +7,12 @@ const rootDir = path.resolve(__dirname, '..');
 const evidenceDir = path.join(rootDir, 'evidence', 'raw');
 fs.mkdirSync(evidenceDir, { recursive: true });
 
-const target = process.argv.find(a => a.startsWith('--target='))?.split('=')[1] || 'temp';
+const { guardDatabaseScript } = require('./lib/target.cjs');
 
-const prodUrl = 'postgresql://neondb_owner:npg_dpi76NBYvLtU@ep-silent-morning-azxq8bzr.c-3.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';
-const env = fs.readFileSync(path.join(rootDir, 'platform', '.env'), 'utf8');
-const tempDirectUrl = env.split(/\r?\n/).find(l => l.startsWith('DIRECT_URL=')).slice('DIRECT_URL='.length).trim().replace(/^["']|["']$/g, '');
-
-const connectionString = target === 'prod' ? prodUrl : tempDirectUrl;
-
-console.log(`[reconcile-changelog] Target: ${target}`);
-console.log(`[reconcile-changelog] Connecting to: ${new URL(connectionString).host}...`);
+const { target, dbUrl: connectionString } = guardDatabaseScript({
+  isWrite: true,
+  args: process.argv.slice(2),
+});
 
 const KEEP_PUBLISHED_CONFIG = [
   {

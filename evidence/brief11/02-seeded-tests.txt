@@ -1,0 +1,27 @@
+=== EVIDENCE ARTIFACT ===
+Label: brief11-seeded-tests
+Command: node scripts/truth-seeded-tests.mjs
+Timestamp: 2026-11-22T18:36:18.033Z
+Commit: 0135497bd7b0369e13af64b153757c50b24b65dc
+Node: v24.16.0
+Exit Code: 0
+=========================
+
+======================================================================
+BRIEF 11: TRUTH GUARD LAYER 2 SEEDED VERIFICATION
+======================================================================
+
+[TEST] Test 1: Seeded fact discrepancy (homepageText = 999)... PASSED (Violation caught as expected)
+
+[TEST] Test 2A: Seeded unannotated guarded claim ("SOC 2 compliant")... PASSED (Violation caught as expected)
+
+[TEST] Test 2B: Seeded claim with fake id ("<!-- claim:fake-ledger-id --> certified")... PASSED (Violation caught as expected)
+
+[TEST] Test 3: Seeded target/host mismatch (--target=prod against temp host)... PASSED (Violation caught as expected)
+
+[TEST] Test 4: Seeded cleanup attempt on REDESIGN_GUIDELINES_TODO.md... PASSED (Violation caught as expected)
+
+======================================================================
+ALL 4 SEEDED VERIFICATION TESTS PASSED CLEANLY.
+Every guard actively catches seeded violations.
+======================================================================

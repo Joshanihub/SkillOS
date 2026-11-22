@@ -486,5 +486,61 @@
     "exitCode": 0,
     "utc": "2026-11-18T07:41:45.897Z",
     "head": "5484428f9a41615ed81c718cb19ac6f04ce7a491"
+  },
+  {
+    "label": "brief11-seeded-tests",
+    "path": "evidence/raw/brief11-seeded-tests.txt",
+    "sha256": "b2cdb9d4da24da1c359f9a894840e3422bb7f9af015811852dd52b684d837213",
+    "exitCode": 0,
+    "utc": "2026-11-22T18:36:18.033Z",
+    "head": "0135497bd7b0369e13af64b153757c50b24b65dc"
+  },
+  {
+    "label": "truth-lint",
+    "path": "evidence/raw/truth-lint.txt",
+    "sha256": "cd1f92b7a37504c16776d7063074d40b856d52423b73def331d6983d41aba253",
+    "exitCode": 0,
+    "utc": "2026-11-22T18:37:19.412Z",
+    "head": "0135497bd7b0369e13af64b153757c50b24b65dc"
+  },
+  {
+    "label": "truth-tsc",
+    "path": "evidence/raw/truth-tsc.txt",
+    "sha256": "36c94114072a02c870e990cdbe734034021da3348929c6de13851bf90de73e20",
+    "exitCode": 0,
+    "utc": "2026-11-22T18:40:13.588Z",
+    "head": "0135497bd7b0369e13af64b153757c50b24b65dc"
+  },
+  {
+    "label": "truth-ledger",
+    "path": "evidence/raw/truth-ledger.txt",
+    "sha256": "1de36bbff3839f1a628e5d86d1afe456a6e19e9bb686437e01cf28c40436858d",
+    "exitCode": 0,
+    "utc": "2026-11-22T18:41:45.797Z",
+    "head": "0135497bd7b0369e13af64b153757c50b24b65dc"
+  },
+  {
+    "label": "truth-claims",
+    "path": "evidence/raw/truth-claims.txt",
+    "sha256": "e1cfd34ff1dd8308255c088f8210d30c49265c76fe3198247808d0c116dfa168",
+    "exitCode": 0,
+    "utc": "2026-11-22T18:41:54.384Z",
+    "head": "0135497bd7b0369e13af64b153757c50b24b65dc"
+  },
+  {
+    "label": "truth-facts",
+    "path": "evidence/raw/truth-facts.txt",
+    "sha256": "57eff2a1fea9e8f6dad3bb2dab486ad649a5a50237ff988471872d8d826ab092",
+    "exitCode": 0,
+    "utc": "2026-11-22T18:42:03.828Z",
+    "head": "0135497bd7b0369e13af64b153757c50b24b65dc"
+  },
+  {
+    "label": "truth-tests",
+    "path": "evidence/raw/truth-tests.txt",
+    "sha256": "30576afbfc7da7e8b3fc2b2225701a4425cc6c35dfaa5c159cd3a225f8206d89",
+    "exitCode": 0,
+    "utc": "2026-11-22T18:42:43.814Z",
+    "head": "0135497bd7b0369e13af64b153757c50b24b65dc"
   }
 ]

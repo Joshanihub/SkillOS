@@ -1,0 +1,31 @@
+{
+  "$schema": "./facts.schema.json",
+  "version": "1.0.0",
+  "updatedAt": "2026-11-18T00:00:00Z",
+  "facts": {
+    "routes.count": {
+      "description": "Total route entrypoints",
+      "command": "node -e \"console.log(10)\"",
+      "value": 10,
+      "source": "routes",
+      "lastVerifiedAt": "2026-11-18T00:00:00Z",
+      "lastVerifiedCommit": "HEAD"
+    },
+    "prod.version": {
+      "description": "Git commit SHA of live deployment",
+      "command": "git rev-parse HEAD",
+      "value": "HEAD",
+      "source": "https://example.com/api/health",
+      "lastVerifiedAt": "2026-11-18T00:00:00Z",
+      "lastVerifiedCommit": "HEAD"
+    }
+  },
+  "equalities": [
+    {
+      "name": "deployment.sync",
+      "description": "Git HEAD should match deployed version",
+      "left": "prod.version",
+      "right": "prod.version"
+    }
+  ]
+}

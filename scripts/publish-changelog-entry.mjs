@@ -1,30 +1,38 @@
+/**
+ * scripts/publish-changelog-entry.mjs
+ *
+ * Publishes a draft changelog entry (Brief 11 / G3 environment-guarded).
+ *
+ * Usage:
+ *   node scripts/publish-changelog-entry.mjs --target=temp [--id=<id>]
+ *   node scripts/publish-changelog-entry.mjs --target=temp --apply [--id=<id>]
+ *   CONFIRM_PROD=yes node scripts/publish-changelog-entry.mjs --target=prod --apply [--id=<id>]
+ */
+
 import pg from '../platform/node_modules/pg/lib/index.js';
-import fs from 'fs';
-import path from 'path';
+import { guardDatabaseScript } from './lib/target.mjs';
 
 const { Client } = pg;
 
-const rootDir = path.resolve('.');
-const target = process.argv.find(a => a.startsWith('--target='))?.split('=')[1] || 'prod';
-const isApply = process.argv.includes('--apply');
-const idArg = process.argv.find(a => a.startsWith('--id='))?.split('=')[1];
-const titleArg = process.argv.find(a => a.startsWith('--title='))?.split('=')[1];
-const userTitleArg = process.argv.find(a => a.startsWith('--userTitle='))?.split('=')[1];
-const userSummaryArg = process.argv.find(a => a.startsWith('--userSummary='))?.split('=')[1];
+const args = process.argv.slice(2);
+const isApply = args.includes('--apply');
+const idArg = args.find(a => a.startsWith('--id='))?.split('=')[1];
+const titleArg = args.find(a => a.startsWith('--title='))?.split('=')[1];
+const userTitleArg = args.find(a => a.startsWith('--userTitle='))?.split('=')[1];
+const userSummaryArg = args.find(a => a.startsWith('--userSummary='))?.split('=')[1];
 
-const prodUrl = 'postgresql://neondb_owner:npg_dpi76NBYvLtU@ep-silent-morning-azxq8bzr.c-3.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';
-const env = fs.readFileSync(path.join(rootDir, 'platform', '.env'), 'utf8');
-const tempDirectUrl = env.split(/\r?\n/).find(l => l.startsWith('DIRECT_URL=')).slice('DIRECT_URL='.length).trim().replace(/^["']|["']$/g, '');
-
-const connectionString = target === 'prod' ? prodUrl : tempDirectUrl;
+const { target, dbUrl, isDryRun } = guardDatabaseScript({
+  isWrite: true,
+  args,
+});
 
 async function main() {
   console.log('='.repeat(70));
   console.log(`[publish-changelog-entry] Mode: ${isApply ? 'APPLY (live)' : 'DRY-RUN (default)'}`);
-  console.log(`[publish-changelog-entry] Target: ${target} (${new URL(connectionString).host})`);
+  console.log(`[publish-changelog-entry] Target: ${target}`);
   console.log('='.repeat(70));
 
-  const client = new Client({ connectionString });
+  const client = new Client({ connectionString: dbUrl });
   await client.connect();
 
   try {
@@ -62,54 +70,50 @@ async function main() {
       firstPublishedAt: before.firstPublishedAt,
     });
 
-    const finalUserTitle = userTitleArg || before.userTitle;
-    const finalUserSummary = userSummaryArg || before.userSummary;
+    const targetUserTitle = userTitleArg || before.userTitle;
+    const targetUserSummary = userSummaryArg || before.userSummary;
 
-    if (!finalUserTitle || !finalUserTitle.trim()) {
-      throw new Error('userTitle is required to publish this entry.');
-    }
-    if (!finalUserSummary || !finalUserSummary.trim()) {
-      throw new Error('userSummary is required to publish this entry.');
+    if (!targetUserTitle || !targetUserSummary) {
+      throw new Error('Cannot publish without userTitle and userSummary. Provide them via --userTitle and --userSummary.');
     }
 
     if (!isApply) {
-      console.log('\n--- DRY-RUN PROJECTED AFTER STATE ---');
+      console.log('\n[DRY RUN] Would update row:');
       console.log({
-        id: before.id,
-        title: before.title,
-        userTitle: finalUserTitle,
-        userSummary: finalUserSummary,
         status: 'PUBLISHED',
         visibility: 'PUBLIC',
-        firstPublishedAt: new Date().toISOString(),
+        firstPublishedAt: 'NOW()',
+        userTitle: targetUserTitle,
+        userSummary: targetUserSummary,
       });
-      console.log('\n[publish-changelog-entry] DRY-RUN COMPLETE. No database modifications made.');
-      console.log('To apply changes, re-run with: --apply');
+      console.log('\nPass --apply to execute this change.');
       return;
     }
 
-    // Apply live inside transaction
+    // 2. Perform atomic update in a transaction
     await client.query('BEGIN');
-    const updateRes = await client.query(`
+    const updateQuery = `
       UPDATE "ChangelogEntry"
       SET
         status = 'PUBLISHED',
-        visibility = 'PUBLIC'::"ChangelogVisibility",
+        visibility = 'PUBLIC',
+        "firstPublishedAt" = COALESCE("firstPublishedAt", NOW()),
         "userTitle" = $1,
         "userSummary" = $2,
-        "firstPublishedAt" = COALESCE("firstPublishedAt", NOW())
+        "updatedAt" = NOW()
       WHERE id = $3
-      RETURNING *
-    `, [finalUserTitle, finalUserSummary, before.id]);
-
+      RETURNING *;
+    `;
+    const updateRes = await client.query(updateQuery, [targetUserTitle, targetUserSummary, before.id]);
     if (updateRes.rowCount !== 1) {
-      throw new Error(`Assertion failed: expected 1 row updated, got ${updateRes.rowCount}`);
+      await client.query('ROLLBACK');
+      throw new Error(`Expected exactly 1 row updated, got ${updateRes.rowCount}. Aborting.`);
     }
 
     await client.query('COMMIT');
     const after = updateRes.rows[0];
 
-    console.log('\n--- AFTER STATE (LIVE) ---');
+    console.log('\n--- AFTER SNAPSHOT ---');
     console.log({
       id: after.id,
       title: after.title,
@@ -119,13 +123,10 @@ async function main() {
       visibility: after.visibility,
       firstPublishedAt: after.firstPublishedAt,
     });
-    console.log('\n[publish-changelog-entry] SUCCESS: Entry published successfully.');
+    console.log('\n[SUCCESS] Entry published successfully.');
   } catch (err) {
-    console.error('\n[publish-changelog-entry] ERROR:', err.message);
-    try {
-      await client.query('ROLLBACK');
-    } catch {}
-    process.exit(1);
+    console.error('\n[ERROR]', err.message);
+    process.exitCode = 1;
   } finally {
     await client.end();
   }

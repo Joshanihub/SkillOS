@@ -1,0 +1,20 @@
+{
+  "prod": {
+    "hostPrefix": "ep-prod-database",
+    "readOnlyAllowed": true,
+    "writesRequireConfirm": true,
+    "description": "Production Live Database"
+  },
+  "temp": {
+    "hostPrefix": "ep-temp-database",
+    "readOnlyAllowed": true,
+    "writesRequireConfirm": false,
+    "description": "Temporary Testing Database"
+  },
+  "local": {
+    "hostPrefix": "localhost",
+    "readOnlyAllowed": true,
+    "writesRequireConfirm": false,
+    "description": "Local Development Database"
+  }
+}

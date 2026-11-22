@@ -20,9 +20,16 @@ import pg from "pg";
 
 const { Pool } = pg;
 
+import { validateDatabaseTarget } from "../../scripts/lib/target.mjs";
+
 const tempUrl = process.env.TEMPORARY_DATABASE_URL;
 const origUrl = process.env.ORIGINAL_DATABASE_URL;
 const isDryRun = process.env.APPLY_CHANGES !== "true" && !process.argv.includes("--apply");
+
+if (tempUrl && origUrl) {
+  validateDatabaseTarget('temp', tempUrl, { isWrite: false });
+  validateDatabaseTarget('prod', origUrl, { isWrite: true, isApply: !isDryRun });
+}
 
 console.log("================================================================================");
 console.log("       SkillOS — Production Database Non-Destructive Reconciliation Tool       ");

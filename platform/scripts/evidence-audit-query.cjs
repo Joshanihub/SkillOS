@@ -1,14 +1,17 @@
 // Run from: platform/
 const { PrismaClient } = require('@prisma/client');
 const fs = require('fs');
+const path = require('path');
 
-const outFile = '../evidence/brief3/02-audit-log-query.txt';
+const outFile = path.resolve(__dirname, '../../evidence/brief3/02-audit-log-query.txt');
+fs.mkdirSync(path.dirname(outFile), { recursive: true });
 const lines = [];
 const log = (...a) => { const s = a.join(' '); lines.push(s); process.stdout.write(s + '\n'); };
 
 log('Timestamp: ' + new Date().toISOString());
 
-const pc = fs.readFileSync('./prisma/schema.prisma', 'utf8');
+const schemaPath = fs.existsSync('./prisma/schema.prisma') ? './prisma/schema.prisma' : path.join(__dirname, '../prisma/schema.prisma');
+const pc = fs.readFileSync(schemaPath, 'utf8');
 const mm = pc.match(/model AdminAuditLog \{([\s\S]*?)\n\}/);
 log('AdminAuditLog columns from schema.prisma:');
 log(mm ? mm[0] : 'NOT FOUND');
@@ -22,12 +25,13 @@ log('');
 log("  SELECT count(*) FROM \"AdminAuditLog\" WHERE \"targetId\"='alignment_guardian';");
 log('');
 
-const env = fs.readFileSync('./.env', 'utf8');
-const dbm = env.match(/^DATABASE_URL=(.+)$/m);
-if (!dbm) { log('ERROR: DATABASE_URL not found'); fs.writeFileSync(outFile, lines.join('\n')); process.exit(1); }
-// strip surrounding quotes if any
-let dbUrl = dbm[1].trim();
-if (dbUrl.startsWith('"') && dbUrl.endsWith('"')) dbUrl = dbUrl.slice(1, -1);
+const { guardDatabaseScript } = require('../../scripts/lib/target.cjs');
+const args = process.argv.slice(2);
+const targetArgs = args.find(a => a.startsWith('--target=')) ? args : ['--target=temp', ...args];
+const { dbUrl } = guardDatabaseScript({
+  isWrite: false,
+  args: targetArgs,
+});
 process.env.DATABASE_URL = dbUrl;
 
 const prisma = new PrismaClient();

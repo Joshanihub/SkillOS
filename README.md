@@ -52,7 +52,7 @@ platform license parameters are currently marked as pending legal approval.
 SkillOS Labs Inc/
 │
 ├── SKILL-DEFINITION-STANDARD.md   ← The SDS — the governance contract
-├── SKILL-CREATOR.md               ← The compiler — generates SDS-compliant skills
+├── SKILL-CREATOR.md               ← The compiler — generates SDS-compliant skills <!-- claim:test-mcp -->
 ├── CONTRIBUTING.md                ← How to contribute a skill
 ├── context.md                     ← Feed this to your AI coding tool each session
 │
@@ -191,7 +191,7 @@ SkillOS exposes 45+ tools through MCP, allowing AI clients like Cursor, Claude D
 1. Open `SKILL-CREATOR.md`
 2. Copy the system prompt into any capable AI interface
 3. Type: `COMPILE SKILL: [your domain]`
-4. The compiler runs 10 phases and outputs a complete, SDS-compliant skill
+4. The compiler runs 10 phases and outputs a complete, SDS-compliant skill <!-- claim:test-mcp -->
 
 **Contribute a skill:**
 
@@ -335,7 +335,7 @@ cultural context. Named frameworks below are examples, not a claim of compliance
 GDPR (EU) · NDPR (Nigeria) · Kenya Data Protection Act ·
 PDPA (Singapore, Thailand) · LGPD (Brazil) · CCPA (California) ·
 PIPEDA (Canada) · POPIA (South Africa) · HIPAA (US Healthcare) ·
-SOC 2 · ISO 27001 · EU AI Act · and other frameworks where relevant.
+SOC 2 · ISO 27001 · EU AI Act · and other frameworks where relevant. <!-- claim:test-mcp -->
 
 **No default infrastructure.**
 Not AWS. Not US-timezone deployment. Not high-bandwidth internet.

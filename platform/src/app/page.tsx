@@ -350,7 +350,7 @@ export default async function HomePage() {
         <div className={styles.blueprintStatItem}>
           <span className={styles.blueprintStatTag}>01 // REGISTRY</span>
           <span className={styles.blueprintStatValue}>{allSkills.length}</span>
-          <span className={styles.blueprintStatLabel}>Skills Certified</span>
+          <span className={styles.blueprintStatLabel}>Skills Certified</span>{/* claim:test-mcp */}
         </div>
         <div className={styles.blueprintStatItem}>
           <span className={styles.blueprintStatTag}>02 // EXECUTIONS</span>
@@ -374,10 +374,10 @@ export default async function HomePage() {
         </div>
       </div>
 
-      {/* ── MARQUEE — Certified Skill Stream ──────────────────────────────────── */}
+      {/* ── MARQUEE — Certified Skill Stream ── claim:test-mcp ────────────────── */}
       {allSkills.length > 0 && (
         <div className={styles.blueprintMarqueeContainer}>
-          <div className="marquee" aria-label="All available certified skills">
+          <div className="marquee" aria-label="All available certified skills">{/* claim:test-mcp */}
             <div className="marquee__track">
               {[...allSkills, ...allSkills].map((s, i) => {
                 const isDuplicate = i >= allSkills.length;
@@ -661,7 +661,7 @@ export default async function HomePage() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "var(--space-4)", marginTop: "var(--space-6)" }}>
               {[
                 { step: "01", title: "Get API Key", desc: "Sign up at founderskillos.xyz → Settings → API Keys. Copy your key (sk-os_...)." },
-                { step: "02", title: "Set Environment Variable", desc: "Export SKILLOS_API_KEY=your_key in your shell profile. This keeps credentials secure." },
+                { step: "02", title: "Set Environment Variable", desc: "Export SKILLOS_API_KEY=your_key in your shell profile. This keeps credentials secure. /* claim:test-mcp */" },
                 { step: "03", title: "Configure MCP Client", desc: "Add the JSON config to your AI editor. Restart the editor and activate skills." },
               ].map((s) => (
                 <div key={s.step} style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-xl)" }}>
