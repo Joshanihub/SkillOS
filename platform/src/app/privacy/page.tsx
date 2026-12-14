@@ -5,8 +5,8 @@ import { CookieSettingsTrigger } from "@/components/CookieSettingsTrigger";
 import styles from "./Privacy.module.css";
 
 export const metadata: Metadata = {
-  title: "Privacy — SkillOS Labs Inc",
-  description: "The current data-handling behavior and cookie inventory of the SkillOS Labs Inc platform.",
+  title: "Privacy — SkillOS Labs",
+  description: "The current data-handling behavior and cookie inventory of the SkillOS Labs platform.",
 };
 
 const DATA_FLOWS = [
@@ -18,17 +18,17 @@ const DATA_FLOWS = [
   {
     title: "Answer Studio research",
     icon: Database,
-    copy: "Answer Studio requires sign-in and sends each submitted question to Tavily to retrieve excerpts. SkillOS Labs Inc then attempts to store the question, retrieved excerpt summaries, source links, and limitations in answer history; the interface reports when that history save fails. New answer records do not store a confidence score. Historical heuristic scores remain in a legacy database column and are not displayed or used. Tavily handles submitted queries under its own terms and privacy practices.",
+    copy: "Answer Studio requires sign-in and sends each submitted question to Tavily to retrieve excerpts. SkillOS Labs then attempts to store the question, retrieved excerpt summaries, source links, and limitations in answer history; the interface reports when that history save fails. New answer records do not store a confidence score. Historical heuristic scores remain in a legacy database column and are not displayed or used. Tavily handles submitted queries under its own terms and privacy practices.",
   },
   {
     title: "Skill Studio recordings",
     icon: Microphone,
-    copy: "Guided chat responses are stored in a Skill Recording once you send them. Audio and video chosen for transcription are forwarded to the configured transcription provider and are not written to the SkillOS Labs Inc database or filesystem. The resulting text appears for your review before you send it into the recording transcript.",
+    copy: "Guided chat responses are stored in a Skill Recording once you send them. Audio and video chosen for transcription are forwarded to the configured transcription provider and are not written to the SkillOS Labs database or filesystem. The resulting text appears for your review before you send it into the recording transcript.",
   },
   {
     title: "API keys and connectors",
     icon: Key,
-    copy: "API-key plaintext is shown once and is not stored; SkillOS Labs Inc stores a SHA-256 hash and a display prefix. Connector credentials are encrypted with server-side AES-256-GCM before storage and are not returned by connector APIs. Revoking a connector or key disables it but does not currently provide a general account-data deletion workflow.",
+    copy: "API-key plaintext is shown once and is not stored; SkillOS Labs stores a SHA-256 hash and a display prefix. Connector credentials are encrypted with server-side AES-256-GCM before storage and are not returned by connector APIs. Revoking a connector or key disables it but does not currently provide a general account-data deletion workflow.",
   },
 ];
 
@@ -110,7 +110,7 @@ export default function PrivacyPage() {
                 <span className={styles.draftDot} aria-hidden="true" />
                 Draft Data Disclosure · Pre-Production
               </div>
-              <p className="overline">SkillOS Labs Inc / Data handling</p>
+              <p className="overline">SkillOS Labs / Data handling</p>
               <h1 className={styles.title}>Privacy is a product boundary.</h1>
               <p className={styles.lede}>
                 This notice describes what the current application stores, sends to configured providers, and does not yet support. It is an operational account of the platform—not a substitute for a production legal review.

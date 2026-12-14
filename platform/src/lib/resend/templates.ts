@@ -50,7 +50,7 @@ export function welcomeTemplate(p: WelcomeEmailPayload): RenderedEmail {
       Welcome to SkillOS, ${escapeHtml(name)}
     </h1>
     <p style="margin: 0 0 16px 0;">
-      Your workspace is provisioned and ready. SkillOS Labs Inc is the open operating system for tier-graded, auditable AI skills that integrate directly with Claude, Cursor, Antigravity, and any MCP-compliant client.
+      Your workspace is provisioned and ready. SkillOS Labs is the open operating system for tier-graded, auditable AI skills that integrate directly with Claude, Cursor, Antigravity, and any MCP-compliant client.
     </p>
 
     ${calloutBlock("info", `
@@ -254,7 +254,7 @@ export function upgradeReceiptTemplate(p: UpgradeReceiptPayload): RenderedEmail 
       You're on the SkillOS ${escapeHtml(p.planName)} Plan
     </h1>
     <p>
-      Thank you for subscribing to SkillOS Labs Inc. Your access follows the subscription status and entitlement policy shown in your account.
+      Thank you for subscribing to SkillOS Labs. Your access follows the subscription status and entitlement policy shown in your account.
     </p>
 
     ${specTable([
@@ -521,7 +521,7 @@ export function orgInvitationTemplate(p: OrgInvitationPayload): RenderedEmail {
   `;
 
   return {
-    subject: `Invitation: Join ${p.orgName} on SkillOS Labs Inc`,
+    subject: `Invitation: Join ${p.orgName} on SkillOS Labs`,
     previewText: `${p.inviterName} has invited you to collaborate on ${p.orgName}.`,
     html: renderEnterpriseEmailShell({
       title: `Team Invitation: ${p.orgName}`,

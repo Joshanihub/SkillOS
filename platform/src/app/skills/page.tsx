@@ -16,7 +16,7 @@ import { Sparkle, MagnifyingGlass, BookOpen } from "@phosphor-icons/react/dist/s
 export const metadata: Metadata = {
   title: "Skill Registry — Official Model-Agnostic AI Skills",
   description:
-    "Browse, discover, and inspect the official registry of model-agnostic, tier-graded AI skills for SkillOS Labs Inc.",
+    "Browse, discover, and inspect the official registry of model-agnostic, tier-graded AI skills for SkillOS Labs.",
 };
 
 export default async function SkillsPage(props: {

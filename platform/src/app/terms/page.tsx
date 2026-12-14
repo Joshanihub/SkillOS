@@ -4,15 +4,15 @@ import { ArrowRight, BookOpenText, Scales, ShieldWarning, Sparkle, WarningCircle
 import styles from "./Terms.module.css";
 
 export const metadata: Metadata = {
-  title: "Terms of Use — SkillOS Labs Inc",
-  description: "The current operational terms and product boundaries for SkillOS Labs Inc.",
+  title: "Terms of Use — SkillOS Labs",
+  description: "The current operational terms and product boundaries for SkillOS Labs.",
 };
 
 const USE_PRINCIPLES = [
   {
     title: "Review before relying",
     icon: ShieldWarning,
-    copy: "SkillOS Labs Inc can organize expertise, retrieve evidence, and help draft work. It does not replace the judgment, review, authority, or professional obligations of the person using it.",
+    copy: "SkillOS Labs can organize expertise, retrieve evidence, and help draft work. It does not replace the judgment, review, authority, or professional obligations of the person using it.",
   },
   {
     title: "Treat evidence as a starting point",
@@ -37,10 +37,10 @@ export default function TermsPage() {
                 <span className={styles.draftDot} aria-hidden="true" />
                 Draft Operational Notice · Pre-Production
               </div>
-              <p className="overline">SkillOS Labs Inc / Product terms</p>
+              <p className="overline">SkillOS Labs / Product terms</p>
               <h1 className={styles.title}>Terms that describe the product we have today.</h1>
               <p className={styles.lede}>
-                These operational terms explain the boundaries of the current SkillOS Labs Inc application. They are a transparent product notice, not a substitute for counsel-reviewed legal terms for a production service.
+                These operational terms explain the boundaries of the current SkillOS Labs application. They are a transparent product notice, not a substitute for counsel-reviewed legal terms for a production service.
               </p>
             </div>
             <aside className={styles.notice} aria-label="Legal review notice">
@@ -79,7 +79,7 @@ export default function TermsPage() {
               <p className="overline">Current feature boundaries</p>
               <h2 id="availability-heading">No hidden promise of execution or payment.</h2>
               <p className={styles.availabilityLead}>
-                Features are available only when their required configuration and providers are present. If SkillOS Labs Inc cannot retrieve supporting evidence, it should return an unavailable state rather than manufacture an answer.
+                Features are available only when their required configuration and providers are present. If SkillOS Labs cannot retrieve supporting evidence, it should return an unavailable state rather than manufacture an answer.
               </p>
             </div>
             <div className={styles.statusList}>

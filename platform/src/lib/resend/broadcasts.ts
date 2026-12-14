@@ -16,7 +16,7 @@ function getResend(): Resend | null {
   return new Resend(key);
 }
 
-const FROM = process.env.RESEND_FROM_EMAIL ?? "SkillOS Labs Inc. <noreply@founderskillos.xyz>";
+const FROM = process.env.RESEND_FROM_EMAIL ?? "SkillOS Labs <noreply@founderskillos.xyz>";
 
 export interface BroadcastDispatchResult {
   ok: boolean;
