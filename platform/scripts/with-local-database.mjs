@@ -130,9 +130,13 @@ switch (task) {
     run(process.execPath, [
       "--import", "tsx",
       "--import", "./scripts/register-server-only-test.cjs",
+      "src/__tests__/sdk.test.ts",
+    ]);
+    run(process.execPath, [
+      "--import", "tsx",
+      "--import", "./scripts/register-server-only-test.cjs",
       "--test-concurrency=1",
       "--test",
-      "src/__tests__/sdk.test.ts",
       "src/lib/skill-activation-eligibility.test.ts",
       "src/app/api/mcp/activation-gate.integration.test.ts",
       "src/app/api/mcp/route.streamable.test.ts",
