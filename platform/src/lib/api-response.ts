@@ -250,8 +250,8 @@ export function classifyError(error: unknown): {
 
   // Prisma errors
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    // P1001: Can't reach database
-    if (error.code === "P1001") {
+    // P1001: Can't reach database; P1017: Server closed the connection
+    if (error.code === "P1001" || error.code === "P1017") {
       return {
         code: "DB_UNREACHABLE",
         message: getUserMessage("DB_UNREACHABLE"),
@@ -261,11 +261,22 @@ export function classifyError(error: unknown): {
       };
     }
 
-    // P1008: Timeout
-    if (error.code === "P1008") {
+    // P1008: Timeout; P2024: Timed out fetching connection from pool
+    if (error.code === "P1008" || error.code === "P2024") {
       return {
         code: "DB_TIMEOUT",
         message: getUserMessage("DB_TIMEOUT"),
+        retryable: true,
+        retryAfterSeconds: 60,
+        requestId,
+      };
+    }
+
+    // P2021 / P2022: Missing table or column (schema mismatch / wrong DB)
+    if (error.code === "P2021" || error.code === "P2022") {
+      return {
+        code: "SERVICE_UNAVAILABLE",
+        message: getUserMessage("SERVICE_UNAVAILABLE"),
         retryable: true,
         retryAfterSeconds: 60,
         requestId,
@@ -291,6 +302,15 @@ export function classifyError(error: unknown): {
         requestId,
       };
     }
+
+    // Never allow Prisma's "Invalid `prisma.X()` invocation" prefix to fall
+    // through into the client 400 VALIDATION_ERROR substring check.
+    return {
+      code: "INTERNAL_ERROR",
+      message: getUserMessage("INTERNAL_ERROR"),
+      retryable: false,
+      requestId,
+    };
   }
 
   if (error instanceof Prisma.PrismaClientInitializationError) {
@@ -299,6 +319,18 @@ export function classifyError(error: unknown): {
       message: getUserMessage("DB_UNREACHABLE"),
       retryable: true,
       retryAfterSeconds: 60,
+      requestId,
+    };
+  }
+
+  if (
+    error instanceof Prisma.PrismaClientUnknownRequestError ||
+    error instanceof Prisma.PrismaClientRustPanicError
+  ) {
+    return {
+      code: "INTERNAL_ERROR",
+      message: getUserMessage("INTERNAL_ERROR"),
+      retryable: false,
       requestId,
     };
   }

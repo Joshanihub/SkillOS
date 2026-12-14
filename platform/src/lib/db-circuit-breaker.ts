@@ -127,14 +127,11 @@ export class CircuitBreaker {
 
     // Prisma-specific errors
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      // P1001: Can't reach database server
-      if (error.code === "P1001") return DbErrorCode.DB_UNREACHABLE;
+      // P1001: Can't reach database server; P1017: Server closed the connection
+      if (error.code === "P1001" || error.code === "P1017") return DbErrorCode.DB_UNREACHABLE;
 
-      // P1008: Operations timed out
-      if (error.code === "P1008") return DbErrorCode.DB_TIMEOUT;
-
-      // P1017: Server closed the connection
-      if (error.code === "P1017") return DbErrorCode.DB_UNREACHABLE;
+      // P1008: Operations timed out; P2024: Connection pool timeout
+      if (error.code === "P1008" || error.code === "P2024") return DbErrorCode.DB_TIMEOUT;
     }
 
     if (error instanceof Prisma.PrismaClientInitializationError) {
@@ -145,12 +142,15 @@ export class CircuitBreaker {
       return DbErrorCode.UNKNOWN;
     }
 
-    // Connection errors
+    // Connection errors (including Neon/PgBouncer closed connections)
     if (
       errorMessage.includes("econnrefused") ||
       errorMessage.includes("enotfound") ||
       errorMessage.includes("connection refused") ||
       errorMessage.includes("connection reset") ||
+      errorMessage.includes("connection closed") ||
+      errorMessage.includes("server has closed the connection") ||
+      errorMessage.includes("kind: closed") ||
       errorMessage.includes("enetunreach") ||
       errorMessage.includes("etimedout")
     ) {

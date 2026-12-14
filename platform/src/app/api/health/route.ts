@@ -100,6 +100,67 @@ async function probePublicSkillCatalog(): Promise<"available" | "empty" | "unava
   }
 }
 
+/** Probe core schema & Auth.js persistence tables without exposing row counts or secrets. */
+async function probeCoreSchemaAndAuth(): Promise<{
+  schema: "available" | "unavailable";
+  authPersistence: "available" | "unavailable";
+}> {
+  try {
+    const rows = await withCircuitBreaker(() =>
+      prisma.$queryRaw<
+        Array<{
+          user_tbl: string | null;
+          account_tbl: string | null;
+          session_tbl: string | null;
+          skill_tbl: string | null;
+          connector_tbl: string | null;
+          activation_tbl: string | null;
+        }>
+      >`SELECT
+          to_regclass('public."User"')::text AS user_tbl,
+          to_regclass('public."Account"')::text AS account_tbl,
+          to_regclass('public."Session"')::text AS session_tbl,
+          to_regclass('public."Skill"')::text AS skill_tbl,
+          to_regclass('public."Connector"')::text AS connector_tbl,
+          to_regclass('public."SkillActivation"')::text AS activation_tbl`
+    );
+    const row = rows[0];
+    if (!row) {
+      return { schema: "unavailable", authPersistence: "unavailable" };
+    }
+    const authOk = Boolean(row.user_tbl && row.account_tbl && row.session_tbl);
+    const schemaOk = authOk && Boolean(row.skill_tbl && row.connector_tbl && row.activation_tbl);
+    return {
+      schema: schemaOk ? "available" : "unavailable",
+      authPersistence: authOk ? "available" : "unavailable",
+    };
+  } catch (error) {
+    console.warn("[Health API] Schema & auth persistence probe failed", {
+      component: "database-schema",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return { schema: "unavailable", authPersistence: "unavailable" };
+  }
+}
+
+/** Probe the DB-backed connector catalog without exposing row counts. */
+async function probeConnectorCatalog(): Promise<"available" | "empty" | "unavailable"> {
+  try {
+    const connectorCount = await withCircuitBreaker(() =>
+      prisma.connector.count({
+        where: { status: { not: "deprecated" } },
+      })
+    );
+    return classifyPublicSkillCatalogCount(connectorCount);
+  } catch (error) {
+    console.warn("[Health API] Connector catalog probe failed", {
+      component: "connector-catalog",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return "unavailable";
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     let isAdmin = false;
@@ -146,9 +207,11 @@ export async function GET(request: NextRequest) {
 
         // A database-only probe cannot establish that governed skill activation is
         // usable. Verify the immutable artifact layer without exposing its inventory.
-        const [registrySkills, publicSkillCatalog, casStorageProbe] = await Promise.all([
+        const [registrySkills, schemaAndAuth, publicSkillCatalog, connectorCatalog, casStorageProbe] = await Promise.all([
           getAllSkills(),
+          probeCoreSchemaAndAuth(),
           probePublicSkillCatalog(),
+          probeConnectorCatalog(),
           process.env.NODE_ENV === "production"
             ? probeCasCloudStorageHealth()
             : Promise.resolve("local_only" as const),
@@ -157,10 +220,13 @@ export async function GET(request: NextRequest) {
         const casStorage = casStorageProbe;
         const degradedServices: string[] = [];
         if (circuitState !== "CLOSED") degradedServices.push("database");
+        if (schemaAndAuth.schema !== "available") degradedServices.push("database-schema");
+        if (schemaAndAuth.authPersistence !== "available") degradedServices.push("auth-persistence");
         if (!registryReady) degradedServices.push("registry");
         // No rows is a valid data state (for example, a fresh temporary DB).
         // Keep it visible in skillCatalog without conflating it with an outage.
         if (isPublicSkillCatalogProbeDegraded(publicSkillCatalog)) degradedServices.push("skill-catalog");
+        if (connectorCatalog === "unavailable") degradedServices.push("connector-catalog");
         if (casStorage !== "reachable" && casStorage !== "local_only") degradedServices.push("cas-storage");
 
         const deployedSha = getDeploymentCommitSha();
@@ -170,15 +236,21 @@ export async function GET(request: NextRequest) {
           status: degradedServices.length === 0 ? "healthy" : "degraded",
           version: deployedSha,
           database: circuitState === "OPEN" ? "circuit_open" : "connected",
+          schema: schemaAndAuth.schema,
+          authPersistence: schemaAndAuth.authPersistence,
           registry: registryReady ? "available" : "unavailable",
           skillCatalog: publicSkillCatalog,
+          connectorCatalog,
           casStorage,
           degradedServices,
           latencyMs: dbHealth.latencyMs,
           timestamp: new Date().toISOString(),
           services: {
             database: circuitState === "CLOSED" ? "operational" : "unavailable",
+            schema: schemaAndAuth.schema === "available" ? "operational" : "unavailable",
+            authPersistence: schemaAndAuth.authPersistence === "available" ? "operational" : "unavailable",
             skillCatalog: publicSkillCatalog === "available" ? "operational" : publicSkillCatalog,
+            connectorCatalog: connectorCatalog === "available" ? "operational" : connectorCatalog,
             casStorage,
             circuitBreaker: circuitState.toLowerCase(),
           },

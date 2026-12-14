@@ -32,8 +32,11 @@ export interface HealthSnapshot {
 
 const HEALTH_SERVICE_LABELS: Record<string, string> = {
   database: "Database",
+  "database-schema": "Database schema",
+  "auth-persistence": "Authentication persistence",
   registry: "Skill registry",
   "skill-catalog": "Public skill catalog",
+  "connector-catalog": "Connector catalog",
   "cas-storage": "CAS storage probe failed",
   redis: "Redis cache",
   "mcp-runtime": "MCP runtime (unavailable or unconfigured)",
@@ -66,6 +69,8 @@ export interface HealthDegradationOptions {
 
 export const UNIVERSAL_HEALTH_SERVICES = new Set([
   "database",
+  "database-schema",
+  "auth-persistence",
   "registry",
   "skill-catalog",
 ]);
