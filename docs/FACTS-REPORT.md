@@ -1,7 +1,7 @@
 # SkillOS System Facts Report
 
-**Generated:** 2026-11-22T18:42:26.953Z  
-**Commit:** `0135497`  
+**Generated:** 2026-12-14T20:28:03.648Z  
+**Commit:** `4d329cb`  
 **Status:** ✅ ALL EQUALITIES PASSED  
 
 ## 1. Measured Facts Inventory
@@ -9,7 +9,7 @@
 | Fact ID | Description | Expected | Measured | Status | Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `skills.repoActive` | Active skill specification markdown files in registry/tier-* | `54` | `54` | **PASS** | `repo` |
-| `skills.dbTotal` | Total Skill rows in database | `54` | `54` | **PASS** | `database` |
+| `skills.dbTotal` | Total Skill rows in database | `54` | `(skipped: pass --target=temp|prod)` | **SKIPPED** | `database` |
 | `skills.visible` | Active skills served by bundle manifests and registry reader | `54` | `54` | **PASS** | `repo` |
 | `skills.cardsOnPage` | Number of unique skill card links rendered on /skills page | `54` | `54` | **PASS** | `http` |
 | `skills.homepageText` | Skill count displayed on public homepage hero copy | `54` | `54` | **PASS** | `http` |
@@ -20,7 +20,7 @@
 | `prisma.models` | Number of data models declared in Prisma schema | `87` | `87` | **PASS** | `repo` |
 | `prisma.migrations` | Number of applied Prisma migrations in schema repository | `36` | `36` | **PASS** | `repo` |
 | `cli.version` | Version string of SkillOS developer CLI package | `1.4.3` | `1.4.3` | **PASS** | `repo` |
-| `prod.version` | Git commit SHA deployed on live production health endpoint | `9c185f3` | `9c185f3` | **PASS** | `http` |
+| `prod.version` | Git commit SHA deployed on live production health endpoint | `0f87bf4` | `0f87bf4` | **PASS** | `http` |
 
 ## 2. Declared Equalities
 

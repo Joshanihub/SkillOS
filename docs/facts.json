@@ -1,22 +1,31 @@
 {
   "version": "1.0",
-  "lastVerifiedAt": "2026-11-18T14:26:00Z",
-  "lastVerifiedCommit": "0135497",
+  "lastVerifiedAt": "2026-12-04T21:26:21.073Z",
+  "lastVerifiedCommit": "0f87bf4",
   "equalities": [
     {
       "name": "skills.consistency",
       "expression": "skills.visible == skills.cardsOnPage == skills.homepageText",
-      "facts": ["skills.visible", "skills.cardsOnPage", "skills.homepageText"]
+      "facts": [
+        "skills.visible",
+        "skills.cardsOnPage",
+        "skills.homepageText"
+      ]
     },
     {
       "name": "mcp.inventoryParity",
       "expression": "mcp.toolsInventory == mcp.toolsLive",
-      "facts": ["mcp.toolsInventory", "mcp.toolsLive"]
+      "facts": [
+        "mcp.toolsInventory",
+        "mcp.toolsLive"
+      ]
     },
     {
       "name": "deployment.sync",
       "expression": "prod.version == main HEAD",
-      "facts": ["prod.version"]
+      "facts": [
+        "prod.version"
+      ]
     }
   ],
   "facts": {
@@ -26,8 +35,8 @@
       "command": "git ls-files 'registry/tier-*/*.md' | wc -l",
       "value": 54,
       "source": "repo",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.070Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "skills.dbTotal": {
       "id": "skills.dbTotal",
@@ -44,8 +53,8 @@
       "command": "node -e 'const m = JSON.parse(fs.readFileSync(\"registry/bundles/bundle-manifest.json\")); console.log(Object.entries(m.tiers).reduce((a, [t, i]) => t !== \"archive\" ? a + i.skillCount : a, 0));'",
       "value": 54,
       "source": "repo",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "skills.cardsOnPage": {
       "id": "skills.cardsOnPage",
@@ -53,8 +62,8 @@
       "command": "curl -s https://founderskillos.xyz/skills | grep -o 'href=\"/skills/[^\"]*\"' | sort -u | wc -l",
       "value": 54,
       "source": "http",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "skills.homepageText": {
       "id": "skills.homepageText",
@@ -62,8 +71,8 @@
       "command": "curl -s https://founderskillos.xyz/ | grep -oE '[0-9]+(<!-- -->)? skills' | head -1",
       "value": 54,
       "source": "http",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "mcp.toolsInventory": {
       "id": "mcp.toolsInventory",
@@ -71,8 +80,8 @@
       "command": "node platform/scripts/check-mcp-tool-inventory.mjs",
       "value": 53,
       "source": "repo",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "mcp.toolsLive": {
       "id": "mcp.toolsLive",
@@ -80,8 +89,8 @@
       "command": "curl -s https://founderskillos.xyz/api/conformance/matrix | jq '.summary.total - 2'",
       "value": 53,
       "source": "http",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "routes.count": {
       "id": "routes.count",
@@ -89,8 +98,8 @@
       "command": "git ls-files 'platform/src/app/**/route.ts' 'platform/src/app/**/route.js' | wc -l",
       "value": 190,
       "source": "repo",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "pages.count": {
       "id": "pages.count",
@@ -98,8 +107,8 @@
       "command": "git ls-files 'platform/src/app/**/page.tsx' 'platform/src/app/**/page.jsx' 'platform/src/app/**/page.ts' | wc -l",
       "value": 71,
       "source": "repo",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "prisma.models": {
       "id": "prisma.models",
@@ -107,8 +116,8 @@
       "command": "grep -E '^model ' platform/prisma/schema.prisma | wc -l",
       "value": 87,
       "source": "repo",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "prisma.migrations": {
       "id": "prisma.migrations",
@@ -116,8 +125,8 @@
       "command": "find platform/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l",
       "value": 36,
       "source": "repo",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "cli.version": {
       "id": "cli.version",
@@ -125,17 +134,17 @@
       "command": "node -e 'console.log(require(\"./cli/package.json\").version)'",
       "value": "1.4.3",
       "source": "repo",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     },
     "prod.version": {
       "id": "prod.version",
       "description": "Git commit SHA deployed on live production health endpoint",
       "command": "curl -s https://founderskillos.xyz/api/health | jq -r .version",
-      "value": "9c185f3",
+      "value": "0f87bf4",
       "source": "http",
-      "lastVerifiedAt": "2026-11-18T14:26:00Z",
-      "lastVerifiedCommit": "0135497"
+      "lastVerifiedAt": "2026-12-04T21:26:21.072Z",
+      "lastVerifiedCommit": "0f87bf4"
     }
   }
 }

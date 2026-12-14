@@ -136,6 +136,10 @@ export class LocalFirstReplicaManager {
       return this.activationCountCache ?? map;
     }
 
+    if (!process.env.DATABASE_URL) {
+      return this.activationCountCache ?? map;
+    }
+
     try {
       const counts = await prisma.skillActivation.groupBy({
         by: ["skillName"],
@@ -215,6 +219,11 @@ export class LocalFirstReplicaManager {
                 const name = meta?.skill_name || meta?.skillName;
                 if (!name) continue;
 
+                const rawFp = (s as any).file_path || (s as any).filePath || `registry/tier-${meta.tier}/${name}.md`;
+                const normFp = rawFp.replace(/\\/g, "/");
+                const matchFp = normFp.match(/(?:^|\/)(registry\/tier-[0-4]\/[^/]+\.md)$/);
+                const resolvedFp = matchFp ? `../${matchFp[1]}` : (normFp.startsWith("../") ? normFp : `../${normFp}`);
+
                 allBundledSkills.push({
                   skillName: name,
                   slug: (name || "").replace(/_/g, "-").toLowerCase(),
@@ -231,7 +240,7 @@ export class LocalFirstReplicaManager {
                   platforms: Array.isArray(meta.platforms) ? meta.platforms : [],
                   languages: Array.isArray(meta.languages) ? meta.languages : [],
                   license: meta.license || "Apache-2.0",
-                  filePath: (s as any).file_path || (s as any).filePath || `registry/tier-${meta.tier}/${name}.md`,
+                  filePath: resolvedFp,
                   content: (s as any).raw_content || (s as any).content || "",
                   description:
                     meta.description ||
@@ -327,17 +336,18 @@ export class LocalFirstReplicaManager {
     }
 
     // Try to enrich with database overrides (governance featureFlags / activation counts)
-    try {
-      const dbSkills = await prisma.skill.findMany({
-        where: { status: { not: "deprecated" } },
-        select: {
-          skillName: true,
-          status: true,
-          accessLevel: true,
-          activationCount: true,
-          featureFlag: true,
-        },
-      });
+    if (process.env.DATABASE_URL) {
+      try {
+        const dbSkills = await prisma.skill.findMany({
+          where: { status: { not: "deprecated" } },
+          select: {
+            skillName: true,
+            status: true,
+            accessLevel: true,
+            activationCount: true,
+            featureFlag: true,
+          },
+        });
 
       const dbMap = new Map(dbSkills.map((s) => [s.skillName, s]));
       const enrichedSkills = baseSkills.filter((skill) => {
@@ -373,6 +383,9 @@ export class LocalFirstReplicaManager {
       return baseSkills;
     }
   }
+
+  return baseSkills;
+}
 
   /**
    * Synchronously queries a skill from the warm replica by slug or name.

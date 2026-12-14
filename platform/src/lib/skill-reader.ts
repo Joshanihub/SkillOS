@@ -298,8 +298,9 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
   // The database is still needed for DB-only community contributions that have
   // verified provenance (contribution receipt + approved artifact SHA-256).
   // Filesystem-backed catalog skills are fully served by the replica above.
-  try {
-    const dbSkills = await prisma.skill.findMany({
+  if (process.env.DATABASE_URL) {
+    try {
+      const dbSkills = await prisma.skill.findMany({
       where: { status: { not: "deprecated" } },
       select: {
         id: true, skillName: true, displayName: true, version: true, status: true, domain: true,
@@ -416,6 +417,7 @@ export async function getAllSkills(): Promise<SkillMeta[]> {
     }
   } catch {
     // The registry stays available from source files when the database is down.
+  }
   }
 
   skills.sort((a, b) => a.tier - b.tier || a.displayName.localeCompare(b.displayName));
