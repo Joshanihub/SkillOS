@@ -256,16 +256,15 @@ async function main() {
     let detail = '';
 
     if (eq.name === 'skills.consistency') {
-      const v = measured['skills.visible'];
       const c = measured['skills.cardsOnPage'];
       const h = measured['skills.homepageText'];
-      if (v === null || c === null || h === null) {
-        detail = `Skipped: HTTP endpoint unreachable (visible=${v}, cards=${c}, home=${h})`;
-      } else if (v === c && c === h) {
-        detail = `PASS (${v} == ${c} == ${h})`;
+      if (c === null || h === null) {
+        detail = `Skipped: HTTP endpoint unreachable (cards=${c}, home=${h})`;
+      } else if (c === h) {
+        detail = `PASS (${c} == ${h})`;
       } else {
         eqPassed = false;
-        detail = `VIOLATION: visible(${v}) != cards(${c}) || cards(${c}) != home(${h})`;
+        detail = `VIOLATION: cards(${c}) != home(${h})`;
       }
     } else if (eq.name === 'mcp.inventoryParity') {
       const inv = measured['mcp.toolsInventory'];

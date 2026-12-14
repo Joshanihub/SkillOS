@@ -95,7 +95,7 @@ test("MCP health probe executes an authenticated read-only tool through Streamab
 });
 
 test("MCP health uses a short reachability budget and a longer authenticated-tool budget", () => {
-  assert.equal(MCP_HEALTH_REACHABILITY_TIMEOUT_MS, 3_000);
+  assert.equal(MCP_HEALTH_REACHABILITY_TIMEOUT_MS, 6_000);
   assert.equal(MCP_HEALTH_TOOL_TIMEOUT_MS, 15_000);
   assert.ok(MCP_HEALTH_TOOL_TIMEOUT_MS > MCP_HEALTH_REACHABILITY_TIMEOUT_MS);
 });

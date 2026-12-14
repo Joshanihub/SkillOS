@@ -110,6 +110,7 @@ export default async function Image(props: { params: Promise<{ skillName: string
           </div>
           <div
             style={{
+              display: "flex",
               fontSize: "22px",
               lineHeight: 1.5,
               color: "#A8A49A",
@@ -117,8 +118,7 @@ export default async function Image(props: { params: Promise<{ skillName: string
               overflow: "hidden",
             }}
           >
-            {description.slice(0, 220)}
-            {description.length > 220 ? "..." : ""}
+            {description.length > 220 ? `${description.slice(0, 220)}...` : description}
           </div>
         </div>
 

@@ -6,13 +6,16 @@
  */
 
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const platformDir = path.resolve(__dirname, "..");
+const require = createRequire(import.meta.url);
 
 const DEFAULT_LOCAL_URL = "postgresql://skillos:skillos_dev_password@127.0.0.1:5434/skillos_dev";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
@@ -137,11 +140,60 @@ switch (task) {
     if (process.platform === "win32" && !process.env.CI) {
       run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/test-mcp-activation-gate-db.ps1"]);
     } else {
-      run(
-        process.execPath,
-        ["--import", "tsx", "--import", "./scripts/register-server-only-test.cjs", "--test", "src/app/api/mcp/activation-gate.database.integration.test.ts"],
-        { SKILLOS_ACTIVATION_GATE_DATABASE_TEST: "1" },
-      );
+      const { Client } = require("pg");
+      const gateDbName = `skillos_mcp_gate_${crypto.randomBytes(8).toString("hex")}`;
+      const adminUrl = new URL(dbUrl);
+      adminUrl.pathname = "/postgres";
+      const gateUrl = new URL(dbUrl);
+      gateUrl.pathname = `/${gateDbName}`;
+      assertLoopback(gateUrl.toString(), "MCP_GATE_DATABASE_URL");
+
+      const runAsync = async () => {
+        const client = new Client({ connectionString: adminUrl.toString() });
+        await client.connect();
+        try {
+          await client.query(`CREATE DATABASE "${gateDbName}"`);
+        } finally {
+          await client.end();
+        }
+        try {
+          const migrateRes = spawnSync("npx", ["prisma", "migrate", "deploy"], {
+            cwd: platformDir,
+            env: { ...childEnv, DATABASE_URL: gateUrl.toString(), DIRECT_URL: gateUrl.toString() },
+            stdio: "inherit",
+            shell: process.platform === "win32",
+          });
+          if (migrateRes.status !== 0) process.exit(migrateRes.status ?? 1);
+
+          const testRes = spawnSync(
+            process.execPath,
+            ["--import", "tsx", "--import", "./scripts/register-server-only-test.cjs", "--test", "src/app/api/mcp/activation-gate.database.integration.test.ts"],
+            {
+              cwd: platformDir,
+              env: {
+                ...childEnv,
+                DATABASE_URL: gateUrl.toString(),
+                DIRECT_URL: gateUrl.toString(),
+                SKILLOS_ACTIVATION_GATE_DATABASE_TEST: "1",
+              },
+              stdio: "inherit",
+            },
+          );
+          if (testRes.status !== 0) process.exit(testRes.status ?? 1);
+        } finally {
+          const dropClient = new Client({ connectionString: adminUrl.toString() });
+          await dropClient.connect();
+          try {
+            await dropClient.query(`DROP DATABASE IF EXISTS "${gateDbName}" WITH (FORCE)`);
+          } finally {
+            await dropClient.end();
+          }
+        }
+      };
+      runAsync().catch((err) => {
+        console.error(err);
+        process.exit(1);
+      });
     }
     break;
   case "test-changelog":
