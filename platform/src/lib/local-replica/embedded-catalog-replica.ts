@@ -224,6 +224,16 @@ export class LocalFirstReplicaManager {
                 const matchFp = normFp.match(/(?:^|\/)(registry\/tier-[0-4]\/[^/]+\.md)$/);
                 const resolvedFp = matchFp ? `../${matchFp[1]}` : (normFp.startsWith("../") ? normFp : `../${normFp}`);
 
+                const rawAccess = meta.access_level || meta.accessLevel;
+                const normalizedAccessLevel =
+                  rawAccess === "core"
+                    ? "ordinary"
+                    : rawAccess === "ordinary" || rawAccess === "premium" || rawAccess === "enterprise_only"
+                      ? rawAccess
+                      : Number(meta.tier ?? 0) <= 3
+                        ? "ordinary"
+                        : "enterprise_only";
+
                 allBundledSkills.push({
                   skillName: name,
                   slug: (name || "").replace(/_/g, "-").toLowerCase(),
@@ -233,7 +243,7 @@ export class LocalFirstReplicaManager {
                   domain: meta.domain || "General",
                   subdomain: meta.subdomain || null,
                   status: meta.status || "stable",
-                  accessLevel: meta.access_level || meta.accessLevel || "ordinary",
+                  accessLevel: normalizedAccessLevel,
                   temperatureMode: meta.temperature_mode || meta.temperatureMode || "balanced",
                   vertical: meta.vertical || null,
                   tags: Array.isArray(meta.tags) ? meta.tags : [],

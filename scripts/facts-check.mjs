@@ -35,7 +35,7 @@ async function fetchHttps(url) {
   try {
     const res = await fetch(url, {
       headers: { 'User-Agent': 'SkillOS-TruthGuard/1.0' },
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(25000),
     });
     const data = await res.text();
     return { statusCode: res.status, data };

@@ -838,5 +838,29 @@
     "exitCode": 0,
     "utc": "2026-12-04T21:31:25.999Z",
     "head": "0f87bf4528b633d12e5f6beec6db3179b99f9fdb"
+  },
+  {
+    "label": "dec16-runtime-tests",
+    "path": "evidence/raw/dec16-runtime-tests.txt",
+    "sha256": "1d8feed78448535922d2ec6a3e1c1d529cea09840ad38ed1d010377c9c5cd445",
+    "exitCode": 0,
+    "utc": "2026-12-16T20:51:09.650Z",
+    "head": "736ca7b3ce0f6ebabdcfc661acdcfbaa16f6fa84"
+  },
+  {
+    "label": "dec16-platform-checks",
+    "path": "evidence/raw/dec16-platform-checks.txt",
+    "sha256": "ac43378f10640e9b5714b1e95a7f6de495c0e066d5e6d7325630d2bdc8b7a469",
+    "exitCode": 0,
+    "utc": "2026-12-16T21:01:45.601Z",
+    "head": "736ca7b3ce0f6ebabdcfc661acdcfbaa16f6fa84"
+  },
+  {
+    "label": "dec16-next-build",
+    "path": "evidence/raw/dec16-next-build.txt",
+    "sha256": "95fe84d473b102806e38c38fec43a84d2a1ca7a169599a531764e7fbdececc6d",
+    "exitCode": 0,
+    "utc": "2026-12-16T21:03:28.900Z",
+    "head": "736ca7b3ce0f6ebabdcfc661acdcfbaa16f6fa84"
   }
 ]

@@ -47,6 +47,7 @@ test("rejects incomplete and malformed metadata fields", () => {
 test("uses tier defaults and denies invalid explicit access levels", () => {
   assert.equal(resolveSkillAccessLevel(undefined, 3), "ordinary");
   assert.equal(resolveSkillAccessLevel(undefined, 4), "enterprise_only");
+  assert.equal(resolveSkillAccessLevel("core", 0), "ordinary");
   assert.equal(resolveSkillAccessLevel("premium", 1), "premium");
   assert.equal(resolveSkillAccessLevel("unknown", 1), "invalid");
 });

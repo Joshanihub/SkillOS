@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "tier": "tier-0",
-  "generatedAt": "2026-10-31T21:39:20.541Z",
+  "generatedAt": "2026-12-16T20:45:03.624Z",
   "skillCount": 6,
   "integrityManifestHash": "4f97c51989fe0754830e8d6519526df206034c2f769602114ea1e3600c6bec08",
   "skills": [
@@ -16,7 +16,7 @@
           "domain": "AI-Human Alignment & Meta-Governance",
           "subdomain": "",
           "tier": 0,
-          "access_level": "invalid",
+          "access_level": "ordinary",
           "license": "Apache-2.0",
           "created": "",
           "last_reviewed": "",
@@ -62,7 +62,7 @@
           "domain": "Process Governance & Build Protocol",
           "subdomain": "",
           "tier": 0,
-          "access_level": "invalid",
+          "access_level": "ordinary",
           "license": "Apache-2.0",
           "created": "",
           "last_reviewed": "",

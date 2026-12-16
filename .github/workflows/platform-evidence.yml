@@ -139,6 +139,9 @@ jobs:
           DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test"
           DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/skillos_test"
 
+      - name: Synchronize runtime registry mirror
+        run: node scripts/registry-mirror.mjs --sync
+
       - name: Run all test suites
         run: |
           # Registry and artifact tests

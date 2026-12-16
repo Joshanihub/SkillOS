@@ -1,7 +1,7 @@
 # SkillOS Project State Ledger
 
 > **Auto-generated** by `scripts/generate-project-state.mjs` from `IMPLEMENTATION_LEDGER.md` and `docs/facts.json`. Do not edit by hand.
-> **Generated at:** 2026-12-14T20:59:16.814Z
+> **Generated at:** 2026-12-16T21:04:26.152Z
 > **Facts Baseline Commit:** `b0f03f6` (2026-12-14T20:57:40.353Z)
 
 ## System Facts Summary

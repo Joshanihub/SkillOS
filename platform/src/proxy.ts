@@ -85,8 +85,9 @@ export function proxy(req: NextRequest) {
         req.headers.get("x-real-ip") ||
         "127.0.0.1";
       const isAuthRoute = pathname.startsWith("/api/auth");
-      const limit = isAuthRoute ? 30 : 60;
-      rateLimitResult = checkRateLimit(`${clientIp}:${isAuthRoute ? "auth" : "api"}`, {
+      const isMcpRoute = pathname.startsWith("/api/mcp");
+      const limit = isAuthRoute ? 30 : isMcpRoute ? 120 : 60;
+      rateLimitResult = checkRateLimit(`${clientIp}:${isAuthRoute ? "auth" : isMcpRoute ? "mcp" : "api"}`, {
         limit,
         windowMs: 60_000,
       });

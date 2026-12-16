@@ -167,7 +167,10 @@ switch (task) {
             stdio: "inherit",
             shell: process.platform === "win32",
           });
-          if (migrateRes.status !== 0) process.exit(migrateRes.status ?? 1);
+          if (migrateRes.status !== 0) {
+            process.exitCode = migrateRes.status ?? 1;
+            return;
+          }
 
           const testRes = spawnSync(
             process.execPath,
@@ -183,7 +186,10 @@ switch (task) {
               stdio: "inherit",
             },
           );
-          if (testRes.status !== 0) process.exit(testRes.status ?? 1);
+          if (testRes.status !== 0) {
+            process.exitCode = testRes.status ?? 1;
+            return;
+          }
         } finally {
           const dropClient = new Client({ connectionString: adminUrl.toString() });
           await dropClient.connect();

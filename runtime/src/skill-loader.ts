@@ -69,6 +69,9 @@ export function resolveSkillAccessLevel(rawAccessLevel: unknown, tier: number): 
   if (rawAccessLevel === undefined || rawAccessLevel === null || rawAccessLevel === "") {
     return tier <= 3 ? "ordinary" : "enterprise_only";
   }
+  if (rawAccessLevel === "core") {
+    return "ordinary";
+  }
   return typeof rawAccessLevel === "string" &&
     VALID_ACCESS_LEVELS.includes(rawAccessLevel as typeof VALID_ACCESS_LEVELS[number])
     ? rawAccessLevel as SkillMetadata["access_level"]
