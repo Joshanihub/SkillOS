@@ -106,7 +106,7 @@ jobs:
     
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: skillos_test
@@ -188,7 +188,7 @@ jobs:
     runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: skillos_test
@@ -221,7 +221,7 @@ jobs:
       - name: Check for schema drift
         run: |
           # Ensure shadow database exists for Prisma migration diffing
-          docker exec $(docker ps --filter "ancestor=postgres:16" --format "{{.ID}}") psql -U postgres -c "CREATE DATABASE skillos_test_shadow;" 2>/dev/null || \
+          docker exec $(docker ps --filter "ancestor=mirror.gcr.io/library/postgres:16" --format "{{.ID}}") psql -U postgres -c "CREATE DATABASE skillos_test_shadow;" 2>/dev/null || \
           PGPASSWORD=postgres psql -h localhost -U postgres -d postgres -c "CREATE DATABASE skillos_test_shadow;" 2>/dev/null || true
 
           # Verify schema matches committed migrations
@@ -248,7 +248,7 @@ jobs:
     needs: [security-audit]
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: skillos_registry
