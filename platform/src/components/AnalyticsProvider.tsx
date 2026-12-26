@@ -67,11 +67,13 @@ export function AnalyticsProvider(): null {
         // Safe catch for parsing errors in malformed URLs
       }
 
-      // 4. Client Analytics Initialization (PostHog Cloud EU)
+      // 4. Client Analytics Initialization (PostHog Cloud)
       const posthogKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
       if (!posthogKey || initializedRef.current) {
         return;
       }
+      const apiHost = (process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com").replace(/\/+$/, "");
+      const uiHost = apiHost.replace(".i.posthog.com", ".posthog.com");
 
       // Schedule PostHog initialization on idle to guarantee 0 TBT impact
       const onIdle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1000));
@@ -83,8 +85,8 @@ export function AnalyticsProvider(): null {
           const posthog = posthogModule.default;
 
           posthog.init(posthogKey, {
-            api_host: "https://eu.i.posthog.com",
-            ui_host: "https://eu.posthog.com",
+            api_host: apiHost,
+            ui_host: uiHost,
             autocapture: false,                  // No click or DOM scraping
             capture_pageview: true,              // Single pageview
             capture_pageleave: false,

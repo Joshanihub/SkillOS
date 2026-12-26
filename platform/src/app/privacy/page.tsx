@@ -18,7 +18,7 @@ const DATA_FLOWS = [
   {
     title: "Analytics and campaign attribution",
     icon: ChartBar,
-    copy: "When you grant analytics consent, SkillOS records which marketing campaign or referral source brought you to the site (first-touch, stored in the skillos_attr cookie for 60 days). On sign-up, the attribution data is written to the database alongside your user record. Three server-side conversion events are logged: account creation, first API key, and first MCP connector activation. These events are sent to PostHog Cloud EU (Frankfurt) over a server-to-server call and are identified by your internal user ID only — your name and email are never sent to PostHog. If you have not granted analytics consent, no attribution cookie is written and no events are sent. DNT (Do Not Track) and GPC (Global Privacy Control) browser signals are honoured as an absolute opt-out.",
+    copy: "When you grant analytics consent, SkillOS records which marketing campaign or referral source brought you to the site (first-touch, stored in the skillos_attr cookie for 60 days). On sign-up, the attribution data is written to the database alongside your user record. Three server-side conversion events are logged: account creation, first API key, and first MCP connector activation. These events are sent to PostHog Cloud over a server-to-server call and are identified by your internal user ID only — your name and email are never sent to PostHog. If you have not granted analytics consent, no attribution cookie is written and no events are sent. DNT (Do Not Track) and GPC (Global Privacy Control) browser signals are honoured as an absolute opt-out.",
   },
   {
     title: "Answer Studio research",
@@ -114,7 +114,7 @@ const STORAGE_INVENTORY = [
     name: "ph_*",
     type: "Cookie / localStorage",
     category: "Analytics",
-    purpose: "PostHog Cloud EU session and device identifier. PostHog is loaded only after analytics consent and on browser idle; autocapture, session recording, and form capture are disabled.",
+    purpose: "PostHog Cloud session and device identifier. PostHog is loaded only after analytics consent and on browser idle; autocapture, session recording, and form capture are disabled.",
     duration: "1 year (PostHog default)",
     timing: "Only after analytics consent, deferred to requestIdleCallback",
   },

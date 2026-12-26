@@ -140,10 +140,10 @@
       "id": "prod.version",
       "description": "Git commit SHA deployed on live production health endpoint",
       "command": "curl -s https://founderskillos.xyz/api/health | jq -r .version",
-      "value": "c60fa91",
+      "value": "c4aaab8",
       "source": "http",
-      "lastVerifiedAt": "2026-12-26T17:42:00.000Z",
-      "lastVerifiedCommit": "c60fa91"
+      "lastVerifiedAt": "2026-12-26T18:07:00.000Z",
+      "lastVerifiedCommit": "c4aaab8"
     }
   }
 }

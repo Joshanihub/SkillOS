@@ -104,8 +104,9 @@ export async function emitServerFunnelEvent(
       timestamp: new Date().toISOString(),
     };
 
-    // Fire-and-forget to PostHog EU Cloud
-    fetch("https://eu.i.posthog.com/capture/", {
+    // Fire-and-forget to configured PostHog Cloud ingest host
+    const posthogHost = (process.env.NEXT_PUBLIC_POSTHOG_HOST || process.env.POSTHOG_HOST || "https://us.i.posthog.com").replace(/\/+$/, "");
+    fetch(`${posthogHost}/capture/`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
