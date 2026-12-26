@@ -878,5 +878,21 @@
     "exitCode": 0,
     "utc": "2026-12-26T17:30:19.930Z",
     "head": "7ba7add0912ed6f41d6d52b62d03b66d0c9bfb32"
+  },
+  {
+    "label": "option2-ground-truth-eval",
+    "path": "evidence/raw/option2-ground-truth-eval.txt",
+    "sha256": "7d4aa2e1dfbc23350feb8ab7982d3fe3135f6eed126b794dc5ff539b9fe2a873",
+    "exitCode": 0,
+    "utc": "2026-12-26T17:35:22.325Z",
+    "head": "c60fa9192e1dc4cde014868b36e1db7288d2b06b"
+  },
+  {
+    "label": "option1-inconclusive-and-eval",
+    "path": "evidence/raw/option1-inconclusive-and-eval.txt",
+    "sha256": "8f4eecb7b80745f79f51bfc9acb1d71528b6bc39951a13670b72b28e78b600a3",
+    "exitCode": 0,
+    "utc": "2026-12-26T17:40:23.551Z",
+    "head": "c60fa9192e1dc4cde014868b36e1db7288d2b06b"
   }
 ]

@@ -1,7 +1,7 @@
 # SkillOS Project State Ledger
 
 > **Auto-generated** by `scripts/generate-project-state.mjs` from `IMPLEMENTATION_LEDGER.md` and `docs/facts.json`. Do not edit by hand.
-> **Generated at:** 2026-12-26T17:30:30.932Z
+> **Generated at:** 2026-12-26T17:42:04.546Z
 > **Facts Baseline Commit:** `b0f03f6` (2026-12-14T20:57:40.353Z)
 
 ## System Facts Summary
@@ -15,12 +15,12 @@
 | `skills.homepageText` | `53` | `http` |
 | `mcp.toolsInventory` | `53` | `repo` |
 | `mcp.toolsLive` | `53` | `http` |
-| `routes.count` | `190` | `repo` |
+| `routes.count` | `191` | `repo` |
 | `pages.count` | `71` | `repo` |
 | `prisma.models` | `88` | `repo` |
 | `prisma.migrations` | `37` | `repo` |
 | `cli.version` | `1.4.3` | `repo` |
-| `prod.version` | `b0f03f6` | `http` |
+| `prod.version` | `27b3ebe` | `http` |
 
 ## Feature State
 

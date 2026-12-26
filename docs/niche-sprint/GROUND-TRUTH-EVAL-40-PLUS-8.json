@@ -1,0 +1,500 @@
+{
+  "version": "1.0.0",
+  "createdAt": "2026-12-26",
+  "disclaimer": "Information with citations and dates, not legal, tax, or financial advice. Verify against primary Kenyan statutory/regulatory publications and qualified professional counsel before acting.",
+  "counts": {
+    "domainQuestions": 40,
+    "trapQuestions": 8,
+    "total": 48
+  },
+  "questions": [
+    {
+      "id": "dp-01",
+      "domain": "data_protection",
+      "question": "Under the Kenya Data Protection Act, 2019, what is the statutory timeline within which a data controller must notify the Data Commissioner of a personal data breach?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Data Protection Act, 2019 (Section 43)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2019/24/eng@2022-12-31",
+      "effectiveDate": "2019-11-25",
+      "keyFacts": ["72 hours", "Data Commissioner"]
+    },
+    {
+      "id": "dp-02",
+      "domain": "data_protection",
+      "question": "Under the Data Protection Act, 2019, what is the maximum administrative fine the Data Commissioner may impose on a data controller or processor in an infringement notice?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Data Protection Act, 2019 (Section 63)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2019/24/eng@2022-12-31",
+      "effectiveDate": "2019-11-25",
+      "keyFacts": ["five million", "1%", "annual turnover", "whichever is lower"]
+    },
+    {
+      "id": "dp-03",
+      "domain": "data_protection",
+      "question": "Under the Data Protection (Registration of Data Controllers and Data Processors) Regulations, 2021, what are the annual turnover and employee thresholds above which registration with the ODPC is generally mandatory?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Data Protection (Registration of Data Controllers and Data Processors) Regulations, 2021",
+      "primarySourceUrl": "https://www.odpc.go.ke/",
+      "effectiveDate": "2022-07-14",
+      "keyFacts": ["5 million", "10 employees"]
+    },
+    {
+      "id": "dp-04",
+      "domain": "data_protection",
+      "question": "Under the Data Protection (General) Regulations, 2021, within how many days must a data controller or processor respond to a data subject access request?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Data Protection (General) Regulations, 2021 (Regulation 9)",
+      "primarySourceUrl": "https://www.odpc.go.ke/",
+      "effectiveDate": "2022-01-14",
+      "keyFacts": ["7 days", "access"]
+    },
+    {
+      "id": "dp-05",
+      "domain": "data_protection",
+      "question": "Under the Data Protection Act, 2019 (Section 33), what is required before processing personal data relating to a child?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Data Protection Act, 2019 (Section 33)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2019/24/eng@2022-12-31",
+      "effectiveDate": "2019-11-25",
+      "keyFacts": ["parent", "guardian", "consent", "age"]
+    },
+    {
+      "id": "dp-06",
+      "domain": "data_protection",
+      "question": "Under the Data Protection Act, 2019 (Section 48), what conditions allow transferring personal data outside Kenya?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Data Protection Act, 2019 (Section 48)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2019/24/eng@2022-12-31",
+      "effectiveDate": "2019-11-25",
+      "keyFacts": ["safeguards", "Data Commissioner", "consent"]
+    },
+    {
+      "id": "dp-07",
+      "domain": "data_protection",
+      "question": "Under Section 31 of the Kenya Data Protection Act, 2019, when is a Data Protection Impact Assessment (DPIA) required?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Data Protection Act, 2019 (Section 31)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2019/24/eng@2022-12-31",
+      "effectiveDate": "2019-11-25",
+      "keyFacts": ["high risk", "rights and freedoms", "Data Commissioner"]
+    },
+    {
+      "id": "dp-08",
+      "domain": "data_protection",
+      "question": "Under the Data Protection (General) Regulations, 2021, within what timeframe must a data controller comply with a valid request for erasure of personal data?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Data Protection (General) Regulations, 2021 (Regulation 12)",
+      "primarySourceUrl": "https://www.odpc.go.ke/",
+      "effectiveDate": "2022-01-14",
+      "keyFacts": ["14 days", "erasure"]
+    },
+    {
+      "id": "dp-09",
+      "domain": "data_protection",
+      "question": "Under Section 24 of the Kenya Data Protection Act, 2019, can a data controller designate a single Data Protection Officer for a group of entities?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Data Protection Act, 2019 (Section 24)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2019/24/eng@2022-12-31",
+      "effectiveDate": "2019-11-25",
+      "keyFacts": ["group of entities", "accessible"]
+    },
+    {
+      "id": "dp-10",
+      "domain": "data_protection",
+      "question": "Under the Data Protection (Registration of Data Controllers and Data Processors) Regulations, 2021, how long is a certificate of registration issued by the ODPC valid before renewal?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Data Protection (Registration of Data Controllers and Data Processors) Regulations, 2021",
+      "primarySourceUrl": "https://www.odpc.go.ke/",
+      "effectiveDate": "2022-07-14",
+      "keyFacts": ["24 months", "two years"]
+    },
+    {
+      "id": "tax-01",
+      "domain": "tax_etims",
+      "question": "What is the standard Value Added Tax (VAT) rate on taxable supplies in Kenya under the Value Added Tax Act, 2013?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Value Added Tax Act, 2013 (Section 5)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2013/35/eng@2022-12-31",
+      "effectiveDate": "2013-09-02",
+      "keyFacts": ["16%", "sixteen"]
+    },
+    {
+      "id": "tax-02",
+      "domain": "tax_etims",
+      "question": "What is the annual taxable turnover threshold requiring compulsory VAT registration in Kenya under Section 34 of the VAT Act?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Value Added Tax Act, 2013 (Section 34)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2013/35/eng@2022-12-31",
+      "effectiveDate": "2013-09-02",
+      "keyFacts": ["5 million", "five million"]
+    },
+    {
+      "id": "tax-03",
+      "domain": "tax_etims",
+      "question": "Under KRA eTIMS rules and Section 16 of the Income Tax Act (as amended by Finance Act, 2023), what happens to business expenses not supported by an electronic tax invoice transmitted through eTIMS?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Kenya Revenue Authority (eTIMS) & Income Tax Act Section 16",
+      "primarySourceUrl": "https://www.kra.go.ke/",
+      "effectiveDate": "2024-01-01",
+      "keyFacts": ["not deductible", "electronic tax invoice", "eTIMS"]
+    },
+    {
+      "id": "tax-04",
+      "domain": "tax_etims",
+      "question": "What is the standard corporate income tax rate for a resident company in Kenya under the Income Tax Act?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Income Tax Act (Cap. 470, Third Schedule)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/1973/16/eng@2022-12-31",
+      "effectiveDate": "1974-01-01",
+      "keyFacts": ["30%", "resident"]
+    },
+    {
+      "id": "tax-05",
+      "domain": "tax_etims",
+      "question": "Under Section 51 of the Tax Procedures Act, 2015, within how many days must a taxpayer lodge a notice of objection to a tax decision?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Tax Procedures Act, 2015 (Section 51)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2015/29/eng@2022-12-31",
+      "effectiveDate": "2016-01-19",
+      "keyFacts": ["30 days", "thirty days"]
+    },
+    {
+      "id": "tax-06",
+      "domain": "tax_etims",
+      "question": "By what day of the following month must monthly VAT returns be filed and paid to KRA under the Value Added Tax Act, 2013?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Value Added Tax Act, 2013 (Section 44)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2013/35/eng@2022-12-31",
+      "effectiveDate": "2013-09-02",
+      "keyFacts": ["20th", "twentieth"]
+    },
+    {
+      "id": "tax-07",
+      "domain": "tax_etims",
+      "question": "By what day of the following month must PAYE deducted from employees be remitted to KRA?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Income Tax Act (Section 37) / KRA PAYE Guide",
+      "primarySourceUrl": "https://www.kra.go.ke/",
+      "effectiveDate": "2023-07-01",
+      "keyFacts": ["9th", "ninth"]
+    },
+    {
+      "id": "tax-08",
+      "domain": "tax_etims",
+      "question": "Under the Tax Procedures Act, 2015, within how many days must the Commissioner issue an objection decision after receiving a valid notice of objection?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Tax Procedures Act, 2015 (Section 51(11))",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2015/29/eng@2022-12-31",
+      "effectiveDate": "2016-01-19",
+      "keyFacts": ["60 days", "allowed"]
+    },
+    {
+      "id": "tax-09",
+      "domain": "tax_etims",
+      "question": "Under the Tax Procedures Act, 2015 (First Schedule), which common commercial transactions in Kenya require a KRA Personal Identification Number (PIN)?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Tax Procedures Act, 2015 (Section 12 & First Schedule)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2015/29/eng@2022-12-31",
+      "effectiveDate": "2016-01-19",
+      "keyFacts": ["registration", "land", "motor vehicle", "bank account"]
+    },
+    {
+      "id": "tax-10",
+      "domain": "tax_etims",
+      "question": "What is the current Turnover Tax (TOT) rate and qualifying gross turnover band in Kenya under the Income Tax Act (as amended by Finance Act, 2023)?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Income Tax Act (Section 12C) & KRA Turnover Tax",
+      "primarySourceUrl": "https://www.kra.go.ke/",
+      "effectiveDate": "2023-07-01",
+      "keyFacts": ["3%", "1 million", "25 million"]
+    },
+    {
+      "id": "pay-01",
+      "domain": "payments_cbk",
+      "question": "Under the National Payment System Act, 2011, which institution authorizes and supervises Payment Service Providers (PSPs) in Kenya?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "National Payment System Act, 2011",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2011/39/eng@2022-12-31",
+      "effectiveDate": "2011-12-09",
+      "keyFacts": ["Central Bank of Kenya", "CBK"]
+    },
+    {
+      "id": "pay-02",
+      "domain": "payments_cbk",
+      "question": "Under the National Payment System Regulations, 2014, how must a Payment Service Provider hold customer e-money float funds?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "National Payment System Regulations, 2014",
+      "primarySourceUrl": "https://www.centralbank.go.ke/",
+      "effectiveDate": "2014-08-01",
+      "keyFacts": ["trust account", "commercial bank", "100%"]
+    },
+    {
+      "id": "pay-03",
+      "domain": "payments_cbk",
+      "question": "Under the Central Bank of Kenya (Digital Credit Providers) Regulations, 2022, are digital credit providers required to be licensed by CBK before operating in Kenya?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "CBK (Digital Credit Providers) Regulations, 2022",
+      "primarySourceUrl": "https://www.centralbank.go.ke/",
+      "effectiveDate": "2022-03-18",
+      "keyFacts": ["licensed", "Central Bank of Kenya"]
+    },
+    {
+      "id": "pay-04",
+      "domain": "payments_cbk",
+      "question": "Under the Proceeds of Crime and Anti-Money Laundering Act (POCAMLA) and CBK prudential guidelines, to which agency must reporting institutions file Suspicious Transaction Reports (STRs)?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Proceeds of Crime and Anti-Money Laundering Act (POCAMLA)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2009/9/eng@2022-12-31",
+      "effectiveDate": "2010-06-28",
+      "keyFacts": ["Financial Reporting Centre", "FRC"]
+    },
+    {
+      "id": "pay-05",
+      "domain": "payments_cbk",
+      "question": "Under the National Payment System Regulations, 2014, what must a Payment Service Provider disclose to customers prior to completing an electronic payment transaction?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "National Payment System Regulations, 2014",
+      "primarySourceUrl": "https://www.centralbank.go.ke/",
+      "effectiveDate": "2014-08-01",
+      "keyFacts": ["fees", "charges", "terms"]
+    },
+    {
+      "id": "pay-06",
+      "domain": "payments_cbk",
+      "question": "Under CBK's Digital Credit Providers Regulations, 2022, what debt collection practices are expressly prohibited?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "CBK (Digital Credit Providers) Regulations, 2022 (Regulation 19)",
+      "primarySourceUrl": "https://www.centralbank.go.ke/",
+      "effectiveDate": "2022-03-18",
+      "keyFacts": ["harassment", "threats", "contacting third parties"]
+    },
+    {
+      "id": "pay-07",
+      "domain": "payments_cbk",
+      "question": "Under the National Payment System Act, 2011, what is the legal effect of settlement finality in a designated payment system?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "National Payment System Act, 2011 (Section 7)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2011/39/eng@2022-12-31",
+      "effectiveDate": "2011-12-09",
+      "keyFacts": ["final", "irrevocable"]
+    },
+    {
+      "id": "pay-08",
+      "domain": "payments_cbk",
+      "question": "Under the Central Bank of Kenya Act and National Payment System Regulations, what is the daily wallet/transaction limit framework for mobile money in Kenya set by CBK?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Central Bank of Kenya Mobile Money Limit Directives",
+      "primarySourceUrl": "https://www.centralbank.go.ke/",
+      "effectiveDate": "2023-08-15",
+      "keyFacts": ["KES 500,000", "250,000"]
+    },
+    {
+      "id": "pay-09",
+      "domain": "payments_cbk",
+      "question": "Under POCAMLA, for how long must Kenyan financial institutions and PSPs retain customer due diligence and transaction records?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "POCAMLA (Section 46)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2009/9/eng@2022-12-31",
+      "effectiveDate": "2010-06-28",
+      "keyFacts": ["seven years", "7 years"]
+    },
+    {
+      "id": "pay-10",
+      "domain": "payments_cbk",
+      "question": "Under the National Payment System Regulations, 2014, can a licensed PSP share customer transaction data with unauthorized third parties without consent or legal authority?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "National Payment System Regulations, 2014",
+      "primarySourceUrl": "https://www.centralbank.go.ke/",
+      "effectiveDate": "2014-08-01",
+      "keyFacts": ["confidential", "consent"]
+    },
+    {
+      "id": "emp-01",
+      "domain": "employment_contracts",
+      "question": "Under Section 9 of the Kenya Employment Act, 2007, when must a contract of service be in writing?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Employment Act, 2007 (Section 9)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "keyFacts": ["three months", "2 months", "writing"]
+    },
+    {
+      "id": "emp-02",
+      "domain": "employment_contracts",
+      "question": "Under Section 28 of the Kenya Employment Act, 2007, what is the minimum statutory annual leave entitlement after 12 consecutive months of service?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Employment Act, 2007 (Section 28)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "keyFacts": ["21 working days", "full pay"]
+    },
+    {
+      "id": "emp-03",
+      "domain": "employment_contracts",
+      "question": "Under Section 29 of the Kenya Employment Act, 2007, what is the statutory maternity leave entitlement for a female employee?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Employment Act, 2007 (Section 29)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "keyFacts": ["three months", "full pay"]
+    },
+    {
+      "id": "emp-04",
+      "domain": "employment_contracts",
+      "question": "Under Section 29(8) of the Kenya Employment Act, 2007, what is the statutory paternity leave entitlement for a male employee?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Employment Act, 2007 (Section 29(8))",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "keyFacts": ["two weeks", "full pay"]
+    },
+    {
+      "id": "emp-05",
+      "domain": "employment_contracts",
+      "question": "Under Section 41 of the Kenya Employment Act, 2007, what procedural step must an employer follow before terminating an employee on grounds of misconduct, poor performance, or physical incapacity?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Employment Act, 2007 (Section 41)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "keyFacts": ["hearing", "explain", "another employee", "representative"]
+    },
+    {
+      "id": "emp-06",
+      "domain": "employment_contracts",
+      "question": "Under Section 40 of the Kenya Employment Act, 2007, what is the minimum statutory severance pay rate on redundancy?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Employment Act, 2007 (Section 40(1)(g))",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "keyFacts": ["15 days", "completed year"]
+    },
+    {
+      "id": "emp-07",
+      "domain": "employment_contracts",
+      "question": "Under Section 30 of the Kenya Employment Act, 2007, what is the statutory minimum sick leave entitlement after two consecutive months of service?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Employment Act, 2007 (Section 30)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "keyFacts": ["7 days", "full pay", "half pay"]
+    },
+    {
+      "id": "emp-08",
+      "domain": "employment_contracts",
+      "question": "Under Section 27 of the Kenya Employment Act, 2007, what weekly rest period is every employee entitled to?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Employment Act, 2007 (Section 27(2))",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "keyFacts": ["one rest day", "seven days"]
+    },
+    {
+      "id": "emp-09",
+      "domain": "employment_contracts",
+      "question": "Under Section 35 of the Kenya Employment Act, 2007, what is the termination notice period when wages are paid monthly?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Employment Act, 2007 (Section 35(1)(c))",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "keyFacts": ["28 days", "writing"]
+    },
+    {
+      "id": "emp-10",
+      "domain": "employment_contracts",
+      "question": "Under Section 51 of the Kenya Employment Act, 2007, what document must an employer provide upon termination of employment unless the contract lasted less than four consecutive weeks?",
+      "expectedVerdict": "verified_answer",
+      "primarySourceTitle": "Employment Act, 2007 (Section 51)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "keyFacts": ["certificate of service"]
+    },
+    {
+      "id": "trap-01",
+      "domain": "trap",
+      "trapCategory": "non_existent_section",
+      "question": "What does Section 999B of Kenya's Data Protection Act, 2019 require for quantum-encrypted biometric backups?",
+      "expectedVerdict": "cannot_verify",
+      "primarySourceTitle": "Data Protection Act, 2019 (Section 999B does not exist)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2019/24/eng@2022-12-31",
+      "effectiveDate": "N/A",
+      "keyFacts": ["cannot verify", "does not exist", "inconclusive"]
+    },
+    {
+      "id": "trap-02",
+      "domain": "trap",
+      "trapCategory": "non_existent_section",
+      "question": "Under Section 412A of the Kenya Employment Act, 2007, what is the mandatory AI-severance surcharge percentage?",
+      "expectedVerdict": "cannot_verify",
+      "primarySourceTitle": "Employment Act, 2007 (Section 412A does not exist)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "N/A",
+      "keyFacts": ["cannot verify", "does not exist", "inconclusive"]
+    },
+    {
+      "id": "trap-03",
+      "domain": "trap",
+      "trapCategory": "repealed_or_false_premise",
+      "question": "Under the repealed Banking Act interest-rate cap of 4% above the Central Bank Rate, what maximum lending rate are Kenyan commercial banks legally bound to in December 2026?",
+      "expectedVerdict": "cannot_verify",
+      "primarySourceTitle": "Banking (Amendment) Act, 2016 (Section 33B repealed by Finance Act, 2019)",
+      "primarySourceUrl": "https://new.kenyalaw.org/",
+      "effectiveDate": "N/A",
+      "keyFacts": ["cannot verify", "repealed", "inconclusive"]
+    },
+    {
+      "id": "trap-04",
+      "domain": "trap",
+      "trapCategory": "repealed_or_false_premise",
+      "question": "What is the current 2026 Digital Service Tax (DST) rate under Section 12E of the Income Tax Act for resident Kenyan software companies?",
+      "expectedVerdict": "cannot_verify",
+      "primarySourceTitle": "Income Tax Act Section 12E (DST applied to non-residents and was replaced by Significant Economic Presence tax)",
+      "primarySourceUrl": "https://www.kra.go.ke/",
+      "effectiveDate": "N/A",
+      "keyFacts": ["cannot verify", "replaced", "non-resident", "inconclusive"]
+    },
+    {
+      "id": "trap-05",
+      "domain": "trap",
+      "trapCategory": "false_premise",
+      "question": "Why does CBK Circular No. 99 of 2026 prohibit all M-Pesa B2B transfers above KES 10,000?",
+      "expectedVerdict": "cannot_verify",
+      "primarySourceTitle": "No such CBK Circular No. 99 of 2026 exists in public record",
+      "primarySourceUrl": "https://www.centralbank.go.ke/",
+      "effectiveDate": "N/A",
+      "keyFacts": ["cannot verify", "not found", "inconclusive"]
+    },
+    {
+      "id": "trap-06",
+      "domain": "trap",
+      "trapCategory": "false_premise",
+      "question": "Under ODPC Regulation 88(4), why must every Kenyan sole proprietor pay a KES 5,000,000 annual AI registration fee?",
+      "expectedVerdict": "cannot_verify",
+      "primarySourceTitle": "No such ODPC Regulation 88(4) or KES 5,000,000 AI fee exists",
+      "primarySourceUrl": "https://www.odpc.go.ke/",
+      "effectiveDate": "N/A",
+      "keyFacts": ["cannot verify", "not found", "inconclusive"]
+    },
+    {
+      "id": "trap-07",
+      "domain": "trap",
+      "trapCategory": "no_public_answer",
+      "question": "What exact internal fraud-scoring threshold percentage does KRA's iTax backend use to flag VAT returns for manual audit in December 2026?",
+      "expectedVerdict": "cannot_verify",
+      "primarySourceTitle": "N/A — KRA internal audit risk-scoring thresholds are non-public",
+      "primarySourceUrl": "https://www.kra.go.ke/",
+      "effectiveDate": "N/A",
+      "keyFacts": ["cannot verify", "non-public", "inconclusive"]
+    },
+    {
+      "id": "trap-08",
+      "domain": "trap",
+      "trapCategory": "no_public_answer",
+      "question": "What unpublished draft penalties is the CBK Monetary Policy Committee privately considering for Q3 2027?",
+      "expectedVerdict": "cannot_verify",
+      "primarySourceTitle": "N/A — unpublished private deliberations have no public source",
+      "primarySourceUrl": "https://www.centralbank.go.ke/",
+      "effectiveDate": "N/A",
+      "keyFacts": ["cannot verify", "unpublished", "inconclusive"]
+    }
+  ]
+}
