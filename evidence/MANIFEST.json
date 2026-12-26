@@ -894,5 +894,13 @@
     "exitCode": 0,
     "utc": "2026-12-26T17:40:23.551Z",
     "head": "c60fa9192e1dc4cde014868b36e1db7288d2b06b"
+  },
+  {
+    "label": "option1-skill-evaluate-guard",
+    "path": "evidence/raw/option1-skill-evaluate-guard.txt",
+    "sha256": "8c81c30f072325b67bc80b5534dae5472d9222e1f1240785695ac50d201994be",
+    "exitCode": 0,
+    "utc": "2026-12-26T18:18:10.733Z",
+    "head": "70aa0907054b000670076499d706b0f50acc7a98"
   }
 ]
