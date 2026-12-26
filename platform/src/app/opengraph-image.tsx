@@ -107,7 +107,7 @@ export default async function Image() {
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <div style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#E8601F" }} />
-            <span style={{ fontSize: "16px", color: "#F5F0E8", fontWeight: 600 }}>54 Packaged Skills</span>
+            <span style={{ fontSize: "16px", color: "#F5F0E8", fontWeight: 600 }}>54 in Repo, 53 Published Skills</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <div style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#E8601F" }} />
