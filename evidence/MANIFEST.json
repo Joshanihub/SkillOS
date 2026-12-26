@@ -870,5 +870,13 @@
     "exitCode": 0,
     "utc": "2026-12-16T21:07:45.195Z",
     "head": "b74557e1e039359f1602b293dd35956c4fc2a550"
+  },
+  {
+    "label": "option3-prod-migrate-status",
+    "path": "evidence/raw/option3-prod-migrate-status.txt",
+    "sha256": "76840cfac664b69689dfa6083ed0ddd199367e6381fd5b032ed5734c81c60fa3",
+    "exitCode": 0,
+    "utc": "2026-12-26T17:30:19.930Z",
+    "head": "7ba7add0912ed6f41d6d52b62d03b66d0c9bfb32"
   }
 ]

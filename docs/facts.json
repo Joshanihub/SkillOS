@@ -95,10 +95,10 @@
       "id": "routes.count",
       "description": "Number of Next.js API/app route handler files",
       "command": "git ls-files 'platform/src/app/**/route.ts' 'platform/src/app/**/route.js' | wc -l",
-      "value": 190,
+      "value": 191,
       "source": "repo",
-      "lastVerifiedAt": "2026-12-14T20:57:40.351Z",
-      "lastVerifiedCommit": "b0f03f6"
+      "lastVerifiedAt": "2026-12-26T17:31:00.000Z",
+      "lastVerifiedCommit": "7ba7add"
     },
     "pages.count": {
       "id": "pages.count",
@@ -113,19 +113,19 @@
       "id": "prisma.models",
       "description": "Number of data models declared in Prisma schema",
       "command": "grep -E '^model ' platform/prisma/schema.prisma | wc -l",
-      "value": 87,
+      "value": 88,
       "source": "repo",
-      "lastVerifiedAt": "2026-12-14T20:57:40.351Z",
-      "lastVerifiedCommit": "b0f03f6"
+      "lastVerifiedAt": "2026-12-26T17:30:00.000Z",
+      "lastVerifiedCommit": "7ba7add"
     },
     "prisma.migrations": {
       "id": "prisma.migrations",
       "description": "Number of applied Prisma migrations in schema repository",
       "command": "find platform/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l",
-      "value": 36,
+      "value": 37,
       "source": "repo",
-      "lastVerifiedAt": "2026-12-14T20:57:40.351Z",
-      "lastVerifiedCommit": "b0f03f6"
+      "lastVerifiedAt": "2026-12-26T17:30:00.000Z",
+      "lastVerifiedCommit": "7ba7add"
     },
     "cli.version": {
       "id": "cli.version",
@@ -140,10 +140,10 @@
       "id": "prod.version",
       "description": "Git commit SHA deployed on live production health endpoint",
       "command": "curl -s https://founderskillos.xyz/api/health | jq -r .version",
-      "value": "b0f03f6",
+      "value": "27b3ebe",
       "source": "http",
-      "lastVerifiedAt": "2026-12-14T20:57:40.351Z",
-      "lastVerifiedCommit": "b0f03f6"
+      "lastVerifiedAt": "2026-12-26T17:31:00.000Z",
+      "lastVerifiedCommit": "27b3ebe"
     }
   }
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { hasConsentCategory } from "@/lib/consent";
-import { ATTRIBUTION_COOKIE_NAME, ATTRIBUTION_MAX_AGE_SECONDS } from "@/lib/analytics";
+import { ATTRIBUTION_COOKIE_NAME, ATTRIBUTION_MAX_AGE_SECONDS } from "@/lib/analytics-constants";
 
 function isDntOrGpcEnabled(): boolean {
   if (typeof navigator === "undefined") return false;

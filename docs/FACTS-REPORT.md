@@ -1,7 +1,7 @@
 # SkillOS System Facts Report
 
-**Generated:** 2026-12-26T14:07:28.293Z  
-**Commit:** `797b437`  
+**Generated:** 2026-12-26T17:32:27.585Z  
+**Commit:** `7ba7add`  
 **Status:** ✅ ALL EQUALITIES PASSED  
 
 ## 1. Measured Facts Inventory
@@ -15,12 +15,12 @@
 | `skills.homepageText` | Skill count displayed on public homepage hero copy | `53` | `53` | **PASS** | `http` |
 | `mcp.toolsInventory` | Tools declared in MCP conformance inventory specification | `53` | `53` | **PASS** | `repo` |
 | `mcp.toolsLive` | Tools reported by live MCP conformance matrix endpoint | `53` | `53` | **PASS** | `http` |
-| `routes.count` | Number of Next.js API/app route handler files | `190` | `190` | **PASS** | `repo` |
+| `routes.count` | Number of Next.js API/app route handler files | `191` | `191` | **PASS** | `repo` |
 | `pages.count` | Number of Next.js page component files | `71` | `71` | **PASS** | `repo` |
-| `prisma.models` | Number of data models declared in Prisma schema | `87` | `87` | **PASS** | `repo` |
-| `prisma.migrations` | Number of applied Prisma migrations in schema repository | `36` | `36` | **PASS** | `repo` |
+| `prisma.models` | Number of data models declared in Prisma schema | `88` | `88` | **PASS** | `repo` |
+| `prisma.migrations` | Number of applied Prisma migrations in schema repository | `37` | `37` | **PASS** | `repo` |
 | `cli.version` | Version string of SkillOS developer CLI package | `1.4.3` | `1.4.3` | **PASS** | `repo` |
-| `prod.version` | Git commit SHA deployed on live production health endpoint | `b0f03f6` | `a29d2e6` | **DRIFT** | `http` |
+| `prod.version` | Git commit SHA deployed on live production health endpoint | `27b3ebe` | `27b3ebe` | **PASS** | `http` |
 
 ## 2. Declared Equalities
 
