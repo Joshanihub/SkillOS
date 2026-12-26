@@ -67,6 +67,7 @@ jobs:
           NEXT_PUBLIC_URL: http://localhost:3000
           GITHUB_ID: test
           GITHUB_SECRET: test
+          SKILLOS_CONFORMANCE_MCP_RATE_LIMIT: "240"
 
       - name: Start platform and require readiness
         run: |
@@ -92,6 +93,7 @@ jobs:
           NEXT_PUBLIC_URL: http://localhost:3000
           GITHUB_ID: test
           GITHUB_SECRET: test
+          SKILLOS_CONFORMANCE_MCP_RATE_LIMIT: "240"
 
       - name: Run Streamable HTTP cold-agent conformance
         run: node scripts/conformance/cold-agent-conformance.mjs
@@ -157,6 +159,7 @@ jobs:
           NEXT_PUBLIC_URL: http://localhost:3000
           GITHUB_ID: test
           GITHUB_SECRET: test
+          SKILLOS_CONFORMANCE_MCP_RATE_LIMIT: "240"
 
       - name: Start platform and require readiness
         run: |
@@ -182,6 +185,7 @@ jobs:
           NEXT_PUBLIC_URL: http://localhost:3000
           GITHUB_ID: test
           GITHUB_SECRET: test
+          SKILLOS_CONFORMANCE_MCP_RATE_LIMIT: "240"
 
       - name: Activate every packaged skill through MCP
         run: npx tsx scripts/conformance/activation-sweep.ts
@@ -253,6 +257,7 @@ jobs:
           NEXT_PUBLIC_URL: http://localhost:3000
           GITHUB_ID: test
           GITHUB_SECRET: test
+          SKILLOS_CONFORMANCE_MCP_RATE_LIMIT: "240"
 
       - name: Start platform and require readiness
         run: |
@@ -278,6 +283,7 @@ jobs:
           NEXT_PUBLIC_URL: http://localhost:3000
           GITHUB_ID: test
           GITHUB_SECRET: test
+          SKILLOS_CONFORMANCE_MCP_RATE_LIMIT: "240"
 
       - name: Reconcile packaged registry, database mirror, and public API
         run: npx tsx scripts/conformance/reconcile-registry.ts
@@ -290,6 +296,9 @@ jobs:
     runs-on: ${{ inputs.runner_label || vars.CI_RUNNER_LABEL || 'ubuntu-24.04' }}
     needs: [cold-agent-conformance, activation-sweep, registry-reconciliation]
     if: always()
+    defaults:
+      run:
+        working-directory: .
     steps:
       - name: Compile nightly evidence report
         run: |

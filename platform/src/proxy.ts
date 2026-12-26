@@ -12,7 +12,7 @@ import {
   createRateLimitExceededResponse,
   RateLimitResult,
 } from "@/lib/rate-limit";
-import { shouldRejectRateLimitedRequest } from "@/lib/rate-limit-policy";
+import { resolveMcpRateLimitPerMinute, shouldRejectRateLimitedRequest } from "@/lib/rate-limit-policy";
 
 const PROTECTED_ROUTES = ["/dashboard", "/studio", "/admin", "/answers"];
 const ADMIN_API_ROUTES = ["/api/admin"];
@@ -86,8 +86,12 @@ export function proxy(req: NextRequest) {
         "127.0.0.1";
       const isAuthRoute = pathname.startsWith("/api/auth");
       const isMcpRoute = pathname.startsWith("/api/mcp");
-      const limit = isAuthRoute ? 30 : isMcpRoute ? 120 : 60;
-      rateLimitResult = checkRateLimit(`${clientIp}:${isAuthRoute ? "auth" : isMcpRoute ? "mcp" : "api"}`, {
+      const limit = isAuthRoute
+        ? 30
+        : isMcpRoute
+          ? resolveMcpRateLimitPerMinute({ clientIp, hostname: req.nextUrl.hostname })
+          : 60;
+      rateLimitResult = checkRateLimit(`${clientIp}:${isAuthRoute ? "auth" : "api"}`, {
         limit,
         windowMs: 60_000,
       });
