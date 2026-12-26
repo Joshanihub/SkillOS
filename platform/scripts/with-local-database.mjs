@@ -103,6 +103,32 @@ function collectTests(dir) {
   return results;
 }
 
+function formatSafeDbTarget(urlStr) {
+  const parsed = new URL(urlStr);
+  const dbName = parsed.pathname.replace(/^\//, "") || "postgres";
+  return `${parsed.hostname}:${parsed.port || "5432"}/${dbName}`;
+}
+
+async function assertLocalPostgresReady(urlStr) {
+  const { Client } = require("pg");
+  const target = formatSafeDbTarget(urlStr);
+  const client = new Client({ connectionString: urlStr, connectionTimeoutMillis: 3000 });
+  try {
+    await client.connect();
+    await client.query("SELECT 1");
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.error(`\n[with-local-database] test:mcp needs Postgres at ${target} (${reason}).`);
+    console.error("Start the local database and apply migrations/registry sync first:");
+    console.error("  1. docker compose -f docker-compose.yml up -d postgres");
+    console.error("  2. npm --prefix platform run db:local:migrate");
+    console.error("  3. npm --prefix platform run sync:registry\n");
+    process.exit(1);
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
 switch (task) {
   case "dev":
     run("npx", ["next", "dev"]);
@@ -127,6 +153,7 @@ switch (task) {
     break;
   }
   case "test-mcp":
+    await assertLocalPostgresReady(dbUrl);
     run(process.execPath, [
       "--import", "tsx",
       "--import", "./scripts/register-server-only-test.cjs",

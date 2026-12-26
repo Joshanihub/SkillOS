@@ -99,9 +99,10 @@ function checkReferences(relPath) {
 
   // Check git grep across repository
   try {
-    const grepOut = execSync(`git grep -n -F "${basename}" 2>$null || true`, {
+    const grepOut = execSync(`git grep -n -F "${basename}"`, {
       cwd: rootDir,
       encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
     });
     const lines = grepOut.split(/\r?\n/).filter((l) => l.trim().length > 0);
     // Filter out matches in the file itself

@@ -211,7 +211,16 @@ async function main() {
 
   const factsData = JSON.parse(fs.readFileSync(FACTS_FILE, 'utf8'));
   const currentCommit = execSync('git rev-parse --short HEAD', { cwd: rootDir, encoding: 'utf8' }).trim();
-  const originMainCommit = execSync('git rev-parse --short origin/main 2>$null || git rev-parse --short HEAD', { cwd: rootDir, encoding: 'utf8' }).trim();
+  let originMainCommit = currentCommit;
+  try {
+    originMainCommit = execSync('git rev-parse --short origin/main', {
+      cwd: rootDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim() || currentCommit;
+  } catch {
+    originMainCommit = currentCommit;
+  }
 
   console.log(`[facts-check] Measuring active facts at commit ${currentCommit}...`);
   const { measured, errors } = await measureFacts();

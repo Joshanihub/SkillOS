@@ -862,5 +862,13 @@
     "exitCode": 0,
     "utc": "2026-12-16T21:03:28.900Z",
     "head": "736ca7b3ce0f6ebabdcfc661acdcfbaa16f6fa84"
+  },
+  {
+    "label": "dec16-prod-smoke",
+    "path": "evidence/raw/dec16-prod-smoke.txt",
+    "sha256": "3c964844204090d058cef934ce43649c6382ead53e9d07982252b28d0a127f5b",
+    "exitCode": 0,
+    "utc": "2026-12-16T21:07:45.195Z",
+    "head": "b74557e1e039359f1602b293dd35956c4fc2a550"
   }
 ]
