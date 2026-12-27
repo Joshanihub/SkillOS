@@ -6,6 +6,7 @@ import { Footer } from "@/components/Footer";
 import { DualAssistantInterface } from "@/components/DualAssistantInterface";
 import { CookieConsent } from "@/components/CookieConsent";
 import { AnalyticsProvider } from "@/components/AnalyticsProvider";
+import { Analytics } from "@vercel/analytics/next";
 import { Providers } from "@/components/Providers";
 import { ServiceStatusBanner } from "@/components/ServiceStatusBanner";
 import { parseConsentCookie, CONSENT_COOKIE_NAME } from "@/lib/consent";
@@ -51,6 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <DualAssistantInterface />
           <CookieConsent initialConsent={initialConsent} />
           <AnalyticsProvider />
+          <Analytics />
         </Providers>
       </body>
     </html>
