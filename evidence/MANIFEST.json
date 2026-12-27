@@ -918,5 +918,13 @@
     "exitCode": 0,
     "utc": "2026-12-27T16:18:15.552Z",
     "head": "0ea0a6908dac05557bf00f585d31784878686b41"
+  },
+  {
+    "label": "kenya-ground-truth-integration",
+    "path": "evidence/raw/kenya-ground-truth-integration.txt",
+    "sha256": "fb59921001df040088ab2b25eeb7d77d99f3dd8896a7a400750c28a708ea2a95",
+    "exitCode": 0,
+    "utc": "2026-12-27T17:50:56.305Z",
+    "head": "dec8e9769dc8943246c859b5e12878209ac4d656"
   }
 ]

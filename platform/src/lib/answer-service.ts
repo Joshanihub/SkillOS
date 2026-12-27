@@ -3,6 +3,7 @@ import "server-only";
 import { guardGroundedAnswer, extractiveClaims } from "./hallucination-guard";
 import type { GroundedAnswer } from "./grounded-types";
 import { retrieveResearchEvidence } from "./research-evidence";
+import { retrieveKenyaCuratedEvidence } from "./kenya-ground-truth";
 
 import { hasPremiseNotFoundInResults } from "./research-premise-presence";
 
@@ -89,7 +90,8 @@ export function buildGroundedAnswer(
 }
 
 export async function answerQuestion(question: string, industry?: string): Promise<GroundedAnswer> {
-  if (!process.env.TAVILY_API_KEY) {
+  const hasCuratedKenya = retrieveKenyaCuratedEvidence(question).length > 0;
+  if (!process.env.TAVILY_API_KEY && !hasCuratedKenya) {
     throw new Error("TAVILY_API_KEY is not configured. Answer Studio requires a research provider to retrieve evidence.");
   }
 

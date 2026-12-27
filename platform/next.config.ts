@@ -83,6 +83,8 @@ const nextConfig: NextConfig = {
     "/studio": ["../registry/**/*"],
     "/studio/**": ["../registry/**/*"],
     "/api/contributions/**": ["../registry/**/*"],
+    "/api/answers": ["../docs/niche-sprint/KENYA-CURATED-CORPUS.json"],
+    "/api/mcp": ["../docs/niche-sprint/KENYA-CURATED-CORPUS.json"],
   },
 
   // Prune heavy non-runtime folders, dev infrastructure, tests, source maps,
