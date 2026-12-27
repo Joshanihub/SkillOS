@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { hasConsentCategory } from "@/lib/consent";
 import { ATTRIBUTION_COOKIE_NAME, ATTRIBUTION_MAX_AGE_SECONDS } from "@/lib/analytics-constants";
 
@@ -20,6 +21,8 @@ function getCookie(name: string): string | null {
 
 export function AnalyticsProvider(): null {
   const initializedRef = useRef(false);
+  const posthogRef = useRef<{ capture: (event: string, props?: Record<string, unknown>) => void } | null>(null);
+  const pathname = usePathname();
 
   useEffect(() => {
     function processAttributionAndAnalytics() {
@@ -90,14 +93,17 @@ export function AnalyticsProvider(): null {
           posthog.init(posthogKey, {
             api_host: apiHost,
             ui_host: uiHost,
+            defaults: "2026-08-30",
             autocapture: false,                  // No click or DOM scraping
-            capture_pageview: true,              // Single pageview
-            capture_pageleave: false,
+            capture_pageview: "history_change",  // Capture initial + Next.js App Router navigations
+            capture_pageleave: true,             // Required for PostHog Web Analytics bounce/duration
             disable_session_recording: true,     // No replay
             persistence: "localStorage+cookie",
             respect_dnt: true,
             secure_cookie: window.location.protocol === "https:",
           });
+          posthogRef.current = posthog;
+          posthog.capture("$pageview");
         } catch (err) {
           initializedRef.current = false;
           console.warn("[analytics] PostHog loader deferred or unavailable:", err instanceof Error ? err.message : "unknown");
@@ -118,6 +124,12 @@ export function AnalyticsProvider(): null {
       window.removeEventListener("skillos-consent-change", handleConsentChange);
     };
   }, []);
+
+  useEffect(() => {
+    if (!initializedRef.current || !posthogRef.current) return;
+    if (isDntOrGpcEnabled() || !hasConsentCategory("analytics")) return;
+    posthogRef.current.capture("$pageview", { $current_url: window.location.href });
+  }, [pathname]);
 
   return null;
 }
