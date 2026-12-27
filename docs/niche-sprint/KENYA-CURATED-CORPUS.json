@@ -1,0 +1,116 @@
+{
+  "version": "1.0.0",
+  "curatedAt": "2026-12-27",
+  "note": "Manually curated primary-source statutory and regulatory reference entries. No automated scraping of kenyalaw.org, kra.go.ke, odpc.go.ke, or centralbank.go.ke.",
+  "disclaimer": "Information with citations and dates, not legal, tax, or financial advice.",
+  "documents": [
+    {
+      "id": "ke-dpa-2019",
+      "domain": "data_protection",
+      "title": "Kenya Data Protection Act, 2019 (No. 24 of 2019)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2019/24/eng@2022-12-31",
+      "effectiveDate": "2019-11-25",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "Section 24 allows a group of entities to designate a single Data Protection Officer provided the officer is easily accessible from each establishment. Section 31 requires a Data Protection Impact Assessment (DPIA) where a processing operation is likely to result in high risk to the rights and freedoms of a data subject, and consultation with the Data Commissioner where risks cannot be mitigated. Section 33 prohibits processing personal data relating to a child unless consent is given by the child's parent or guardian and the processing is in a manner that protects and advances the rights and best interests of the child, with age verification mechanisms. Section 43 requires a data controller to notify the Data Commissioner without delay and within 72 hours of becoming aware of a personal data breach. Section 48 permits transfer of personal data outside Kenya only upon proof of appropriate safeguards for security and protection of personal data, necessity for specific statutory grounds, or explicit data subject consent after being informed of risks, subject to Data Commissioner adequacy or authorization. Section 63 empowers the Data Commissioner in an infringement notice to impose an administrative fine of up to five million shillings or up to 1% of annual turnover of the preceding financial year, whichever is lower."
+    },
+    {
+      "id": "ke-dp-reg-registration-2021",
+      "domain": "data_protection",
+      "title": "Data Protection (Registration of Data Controllers and Data Processors) Regulations, 2021",
+      "primarySourceUrl": "https://www.odpc.go.ke/",
+      "effectiveDate": "2022-07-14",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "Under the Registration Regulations, 2021, data controllers and data processors with an annual turnover or revenue of KES 5 million or more AND employing 10 or more employees are generally required to register mandatorily with the Office of the Data Protection Commissioner (ODPC), in addition to mandatory sector categories regardless of threshold. A certificate of registration issued by the ODPC is valid for 24 months (two years) from the date of issuance and must be renewed thereafter."
+    },
+    {
+      "id": "ke-dp-reg-general-2021",
+      "domain": "data_protection",
+      "title": "Data Protection (General) Regulations, 2021",
+      "primarySourceUrl": "https://www.odpc.go.ke/",
+      "effectiveDate": "2022-01-14",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "Regulation 9 of the Data Protection (General) Regulations, 2021 requires a data controller or data processor to comply with a data subject access request within 7 days of receipt of the request. Regulation 12 requires a data controller or data processor to comply with a valid request for erasure of personal data within 14 days of receipt of the request."
+    },
+    {
+      "id": "ke-vat-act-2013",
+      "domain": "tax_etims",
+      "title": "Value Added Tax Act, 2013 (No. 35 of 2013)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2013/35/eng@2022-12-31",
+      "effectiveDate": "2013-09-02",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "Section 5 sets the standard rate of Value Added Tax (VAT) in Kenya at 16% (sixteen percent) on taxable supplies. Section 34 requires compulsory VAT registration for any person who in the course of a business has made or expects to make taxable supplies exceeding KES 5 million (five million shillings) in any period of twelve months. Section 44 requires registered taxpayers to submit monthly VAT returns and remit tax due on or before the 20th (twentieth) day of the month following the tax period."
+    },
+    {
+      "id": "ke-ita-cap470",
+      "domain": "tax_etims",
+      "title": "Income Tax Act (Cap. 470) & KRA eTIMS / PAYE / Turnover Tax Rules",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/1973/16/eng@2022-12-31",
+      "effectiveDate": "2024-01-01",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "Under the Third Schedule of the Income Tax Act (Cap. 470), the standard corporate income tax rate for a resident company in Kenya is 30%. Under Section 12C (as amended by the Finance Act, 2023), Turnover Tax (TOT) applies at a rate of 3% on gross turnover for resident persons whose gross turnover is between KES 1 million and KES 25 million in a year of income. Under Section 16 (as amended by Finance Act, 2023) and KRA eTIMS rules, business expenses not supported by an electronic tax invoice generated and transmitted through eTIMS are not deductible for corporate income tax purposes. Under Section 37 and KRA PAYE guidance, Pay As You Earn (PAYE) deducted from employees must be remitted to KRA on or before the 9th (ninth) day of the following month. Section 12E previously imposed Digital Service Tax (DST) on non-residents and was replaced by Significant Economic Presence (SEP) tax; resident Kenyan software companies are not subject to non-resident DST."
+    },
+    {
+      "id": "ke-kra-etims-portal",
+      "domain": "tax_etims",
+      "title": "KRA Official Guidance: eTIMS, PAYE, and Turnover Tax",
+      "primarySourceUrl": "https://www.kra.go.ke/",
+      "effectiveDate": "2024-01-01",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "KRA eTIMS requires all persons carrying on business to issue electronic tax invoices via eTIMS; expenses lacking an eTIMS electronic tax invoice are not deductible under Section 16 of the Income Tax Act. Employers must remit PAYE deductions by the 9th day of the month following payroll. Turnover Tax (TOT) is 3% of gross sales for businesses with annual turnover from KES 1 million up to KES 25 million."
+    },
+    {
+      "id": "ke-tpa-2015",
+      "domain": "tax_etims",
+      "title": "Tax Procedures Act, 2015 (No. 29 of 2015)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2015/29/eng@2022-12-31",
+      "effectiveDate": "2016-01-19",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "Section 12 and the First Schedule of the Tax Procedures Act, 2015 specify transactions requiring a KRA Personal Identification Number (PIN), including registration of title to land, registration and transfer of motor vehicles, opening a bank account, business registration, and import/export customs clearance. Section 51(2) requires a taxpayer who disputes a tax decision to lodge a notice of objection in writing within 30 days (thirty days) of being notified of the decision. Section 51(11) requires the Commissioner to issue an objection decision within 60 days from the date of receipt of a valid notice of objection, failing which the objection is deemed allowed."
+    },
+    {
+      "id": "ke-nps-act-2011",
+      "domain": "payments_cbk",
+      "title": "National Payment System Act, 2011 (No. 39 of 2011)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2011/39/eng@2022-12-31",
+      "effectiveDate": "2011-12-09",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "The National Payment System Act, 2011 designates the Central Bank of Kenya (CBK) as the authority responsible for authorizing, regulating, and supervising Payment Service Providers (PSPs) and designated payment systems in Kenya. Section 7 provides that settlement and payment instructions effected in a designated payment system are final and irrevocable and cannot be reversed or set aside."
+    },
+    {
+      "id": "ke-nps-reg-2014",
+      "domain": "payments_cbk",
+      "title": "National Payment System Regulations, 2014 & CBK Mobile Money Directives",
+      "primarySourceUrl": "https://www.centralbank.go.ke/",
+      "effectiveDate": "2023-08-15",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "Under the National Payment System Regulations, 2014, a Payment Service Provider must hold 100% of customer e-money float funds in a ring-fenced trust account at a licensed commercial bank. PSPs must disclose all applicable fees, charges, and terms to customers prior to completing an electronic payment transaction, and must treat customer transaction data as confidential without sharing it with unauthorized third parties without customer consent or legal authority. Under CBK mobile money limit directives effective August 2023, the daily mobile money transaction and wallet limit framework is KES 500,000 per day and KES 250,000 per transaction."
+    },
+    {
+      "id": "ke-cbk-dcp-2022",
+      "domain": "payments_cbk",
+      "title": "Central Bank of Kenya (Digital Credit Providers) Regulations, 2022",
+      "primarySourceUrl": "https://www.centralbank.go.ke/",
+      "effectiveDate": "2022-03-18",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "Under the CBK (Digital Credit Providers) Regulations, 2022, all digital credit providers must be licensed by the Central Bank of Kenya before operating digital credit business in Kenya. Regulation 19 expressly prohibits abusive debt collection practices, including harassment, threats of violence, use of obscene language, and contacting third parties (such as a borrower's family, friends, or employer) to shame or coerce repayment."
+    },
+    {
+      "id": "ke-pocamla-2009",
+      "domain": "payments_cbk",
+      "title": "Proceeds of Crime and Anti-Money Laundering Act (POCAMLA, 2009)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2009/9/eng@2022-12-31",
+      "effectiveDate": "2010-06-28",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "Under POCAMLA and CBK prudential guidelines, reporting institutions including banks and Payment Service Providers must file Suspicious Transaction Reports (STRs) with the Financial Reporting Centre (FRC). Under Section 46 of POCAMLA, reporting institutions must retain customer due diligence (KYC) and transaction records for at least seven years (7 years) from the date of the transaction or termination of the business relationship."
+    },
+    {
+      "id": "ke-employment-act-2007",
+      "domain": "employment_contracts",
+      "title": "Kenya Employment Act, 2007 (No. 11 of 2007)",
+      "primarySourceUrl": "https://new.kenyalaw.org/akn/ke/act/2007/11/eng@2022-12-31",
+      "effectiveDate": "2008-06-02",
+      "fetchedAt": "2026-12-27T00:00:00.000Z",
+      "excerpt": "Section 9 requires a contract of service for a period or number of working days amounting in aggregate to three months or more (or specifying work not reasonably expected to be completed within 3 months) to be in writing. Section 27(2) entitles every employee to at least one rest day in every period of seven days. Section 28 entitles an employee to at least 21 working days of annual leave with full pay after 12 consecutive months of service. Section 29 entitles a female employee to three months of maternity leave with full pay. Section 29(8) entitles a male employee to two weeks of paternity leave with full pay. Section 30 entitles an employee after two consecutive months of service to sick leave of not less than 7 days with full pay and thereafter 7 days with half pay in each period of twelve months. Section 35(1)(c) requires at least 28 days notice in writing (or 28 days pay in lieu) where wages are paid monthly. Section 40(1)(g) sets minimum statutory severance pay on redundancy at not less than 15 days pay for each completed year of service. Section 41 requires an employer, before terminating an employee on grounds of misconduct, poor performance, or physical incapacity, to explain the reasons in a language the employee understands and give the employee a hearing in the presence of another employee or shop floor union representative of their choice. Section 51 requires an employer upon termination to give the employee a certificate of service unless the employment continued for less than four consecutive weeks."
+    }
+  ]
+}

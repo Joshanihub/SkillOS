@@ -902,5 +902,21 @@
     "exitCode": 0,
     "utc": "2026-12-26T18:18:10.733Z",
     "head": "70aa0907054b000670076499d706b0f50acc7a98"
+  },
+  {
+    "label": "niche-gate-1-benchmark",
+    "path": "evidence/raw/niche-gate-1-benchmark.txt",
+    "sha256": "ef3e014f973da8e830ef721195a8df893d8381da96fe11b6373f9ac172441c8f",
+    "exitCode": 1,
+    "utc": "2026-12-27T16:08:45.642Z",
+    "head": "0ea0a6908dac05557bf00f585d31784878686b41"
+  },
+  {
+    "label": "niche-gate-1-curated-and-compare",
+    "path": "evidence/raw/niche-gate-1-curated-and-compare.txt",
+    "sha256": "3d0b2568409044fa385ab4c2c9ca746bf919a96d5231e2838bfbf0d8616976ab",
+    "exitCode": 0,
+    "utc": "2026-12-27T16:18:15.552Z",
+    "head": "0ea0a6908dac05557bf00f585d31784878686b41"
   }
 ]
