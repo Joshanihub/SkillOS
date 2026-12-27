@@ -78,17 +78,12 @@ export function AnalyticsProvider(): null {
       const apiHost = (process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com").replace(/\/+$/, "");
       const uiHost = apiHost.replace(".i.posthog.com", ".posthog.com");
 
-      // Schedule PostHog initialization on idle to guarantee 0 TBT impact
+      // Schedule PostHog initialization on idle (bounded timeout so consent-granted sessions always flush)
       initializedRef.current = true;
-      const onIdle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1000));
-      onIdle(async () => {
+      const runInit = async () => {
         try {
-          // Dynamic import of posthog-js
           const posthogModule = await import("posthog-js");
           const posthog = posthogModule.default;
-          if ((posthog as unknown as { __loaded?: boolean }).__loaded) {
-            return;
-          }
 
           posthog.init(posthogKey, {
             api_host: apiHost,
@@ -103,12 +98,18 @@ export function AnalyticsProvider(): null {
             secure_cookie: window.location.protocol === "https:",
           });
           posthogRef.current = posthog;
-          posthog.capture("$pageview");
+          posthog.capture("$pageview", { $current_url: window.location.href });
         } catch (err) {
           initializedRef.current = false;
           console.warn("[analytics] PostHog loader deferred or unavailable:", err instanceof Error ? err.message : "unknown");
         }
-      });
+      };
+
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(() => { void runInit(); }, { timeout: 1500 });
+      } else {
+        setTimeout(() => { void runInit(); }, 300);
+      }
     }
 
     // Run on mount

@@ -145,12 +145,11 @@ ol {
   --border-control: rgba(23, 21, 18, 0.22);
   /* alias — prefer semantic variant */
 
-  /* Surfaces */
-  --surface-0: rgba(23, 21, 18, 0.015);
-  /* subtler than surface-1; page wash */
-  --surface-1: rgba(23, 21, 18, 0.03);
-  --surface-2: rgba(23, 21, 18, 0.06);
-  --surface-3: rgba(23, 21, 18, 0.10);
+  /* Surfaces — opaque so blueprint grid never bleeds through cards */
+  --surface-0: #F7F3EC;
+  --surface-1: #F3EEE6;
+  --surface-2: #EAE3D8;
+  --surface-3: #DFD6C8;
 
   /* Glass */
   --glass-bg: rgba(250, 247, 242, 0.94);
@@ -302,10 +301,10 @@ ol {
   /* form controls need a stronger border in dark mode to be visible */
   --border-control: rgba(245, 240, 232, 0.32);
 
-  --surface-0: rgba(255, 255, 255, 0.02);
-  --surface-1: rgba(255, 255, 255, 0.04);
-  --surface-2: rgba(255, 255, 255, 0.08);
-  --surface-3: rgba(255, 255, 255, 0.12);
+  --surface-0: #10100E;
+  --surface-1: #161614;
+  --surface-2: #1E1E1B;
+  --surface-3: #272723;
 
   --surface-modal: #181815;
   --surface-modal-border: rgba(245, 240, 232, 0.28);
@@ -3353,7 +3352,9 @@ table {
 .skill-card,
 .feature-card,
 .stat-card,
-.code-block {
+.code-block,
+.card {
+  background-color: var(--bg-surface);
   border-color: var(--border-default);
 }
 

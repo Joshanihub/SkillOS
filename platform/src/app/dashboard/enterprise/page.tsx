@@ -244,16 +244,20 @@ export default async function EnterprisePage() {
       <div
         className="card"
         style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
           textAlign: "center",
           padding: "var(--space-10)",
-          background: "var(--surface-1)",
+          background: "var(--bg-surface)",
+          border: "1px solid var(--border-default)",
         }}
       >
         <EnvelopeSimple
           size={36}
           weight="duotone"
           color="var(--accent)"
-          style={{ marginBottom: "var(--space-4)" }}
+          style={{ marginBottom: "var(--space-4)", marginInline: "auto", display: "block" }}
         />
         <h2 style={{ fontSize: "var(--text-xl)", marginBottom: "var(--space-3)" }}>
           Ready to deploy AI at enterprise scale?
