@@ -27,15 +27,18 @@ function hasSessionCookie(req: NextRequest): boolean {
 }
 
 function applySecurityHeaders(response: NextResponse) {
+  const isDev = process.env.NODE_ENV === "development";
   // Content Security Policy
-  // Allows Next.js, Vercel Analytics, and common CDNs
+  // Allows Next.js, Vercel Analytics, Stripe, and consented PostHog ingestion
   const csp = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://vercel.live https://va.vercel-scripts.com",
-    "style-src 'self' 'unsafe-inline'",
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://vercel.live https://va.vercel-scripts.com https://js.stripe.com https://*.posthog.com`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "img-src 'self' data: https: blob:",
-    "font-src 'self' data:",
-    "connect-src 'self' https://vercel.live https://*.vercel.com wss://ws-*.pusher.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "connect-src 'self' https://vercel.live https://*.vercel.com https://api.stripe.com https://*.posthog.com wss://*.pusher.com",
+    "worker-src 'self' blob: data:",
+    "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
