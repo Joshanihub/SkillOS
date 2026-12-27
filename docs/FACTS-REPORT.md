@@ -1,7 +1,7 @@
 # SkillOS System Facts Report
 
-**Generated:** 2026-12-26T18:19:42.251Z  
-**Commit:** `70aa090`  
+**Generated:** 2026-12-27T16:32:12.523Z  
+**Commit:** `1072a5c`  
 **Status:** ✅ ALL EQUALITIES PASSED  
 
 ## 1. Measured Facts Inventory
@@ -20,7 +20,7 @@
 | `prisma.models` | Number of data models declared in Prisma schema | `88` | `88` | **PASS** | `repo` |
 | `prisma.migrations` | Number of applied Prisma migrations in schema repository | `37` | `37` | **PASS** | `repo` |
 | `cli.version` | Version string of SkillOS developer CLI package | `1.4.3` | `1.4.3` | **PASS** | `repo` |
-| `prod.version` | Git commit SHA deployed on live production health endpoint | `70aa090` | `70aa090` | **PASS** | `http` |
+| `prod.version` | Git commit SHA deployed on live production health endpoint | `1072a5c` | `1072a5c` | **PASS** | `http` |
 
 ## 2. Declared Equalities
 

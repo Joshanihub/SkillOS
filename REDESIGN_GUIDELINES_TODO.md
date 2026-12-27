@@ -36,11 +36,11 @@ Applies to: All marketing, platform, dashboard, studio, and settings interfaces.
 | Phase / Section | Target View / Route | Current State | Required Redesign & Implementation | Status |
 |---|---|---|---|---|
 | **01. Hero Section** | `/` (Homepage Top) | Stitch drafting editorial layout, astrolabe + isometric math SVGs, high-contrast dock cards for SkillOS Assistant + Ask Guide | Completed & verified; no card overlay, crisp assistant dock opening modals on right | ✅ DONE |
-| **02. Live Stats & Marquee** | `/` (`#stats-overview`) | Standard stats strip and linear marquee | Align with blueprint coordinate aesthetic; hairline dividers, monospace metric labels, tier indicator pips | ⏳ QUEUED |
-| **03. Problem & SDS Overview** | `/` (`.problemIntro`) | 2-column comparison card | Convert comparison into formal architectural specification blueprint (Before vs After) | ⏳ QUEUED |
-| **04. Tier Architecture Map** | `/` (`Tier Map`) | Colored badge pills | Blueprint matrix layout illustrating Tier 0 -> Tier 4 dependency DAG with SVG connecting traces | ⏳ QUEUED |
-| **05. Featured Skills Grid** | `/` (`Featured Skills`) | Standard rectangular cards | Technical blueprint manifests showing failure mode detector stats, SHA-256 hashes, and verification badges | ⏳ QUEUED |
-| **06. MCP Quick Start Section** | `/` (`3-step setup`) | Standard code block | Blueprint wiring diagram for MCP configuration (Cursor, Claude, Zed) with copyable token slots | ⏳ QUEUED |
+| **02. Live Stats & Marquee** | `/` (`#stats-overview`) | Blueprint coordinate bar & tier-tagged marquee (`blueprintStatsBar`, `blueprintMarqueeContainer`) | Completed & verified | ✅ DONE |
+| **03. Problem & SDS Overview** | `/` (`#problem-sds-blueprint`) | Before/After architectural specification blueprint (`BEFORE // AD_HOC_PROMPTS` vs `AFTER // SKILLOS_SDS_V1.1`) + `SDS-01..06` spec nodes | Completed & verified | ✅ DONE |
+| **04. Tier Architecture Map** | `/` (`#tier-architecture`) | CSS-token blueprint matrix (`TIER_00..TIER_04`) with SVG dependency trace | Completed & verified | ✅ DONE |
+| **05. Featured Skills Grid** | `/` (`#featured-skills`) | Technical blueprint manifests (`manifestCard`) with version, tier, activations, and 13-component SDS metadata | Completed & verified | ✅ DONE |
+| **06. MCP Quick Start Section** | `/` (`#mcp-quick-start`) | `McpQuickStartWiring` interactive client selector (Cursor/VS Code, Zed, Claude Desktop) with wiring diagram and copyable token slots | Completed & verified | ✅ DONE |
 | **07. Marketplace Catalog** | `/marketplace` | Grid list | Blueprint catalog with search filter reticles, tier badges, and certification status indicators | ⏳ QUEUED |
 | **08. Answer Studio** | `/answers` | Functional editor | Full-screen drafting canvas with confidence calibration tags (`[FACT]`, `[INFERENCE]`, `[VERIFY_REQUIRED]`) | ⏳ QUEUED |
 | **09. Registry Explorer** | `/skills/[slug]` | Markdown reader | Architectural SDS document viewer with component navigation rail and verifiable Merkle proof certificates | ⏳ QUEUED |

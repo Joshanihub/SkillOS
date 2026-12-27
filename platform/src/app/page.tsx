@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { HeroAssistantDock } from "@/components/HeroAssistantDock";
+import { McpQuickStartWiring } from "@/components/McpQuickStartWiring";
 import { RevealSection } from "@/components/RevealSection";
 import { WaitlistForm } from "@/components/WaitlistForm";
 import { MarketingScrollProvider } from "@/components/MarketingScrollProvider";
@@ -401,13 +402,13 @@ export default async function HomePage() {
         </div>
       )}
 
-      {/* ── WHAT IS SKILLOS ──────────────────────────────────────────────────────────── */}
-      <section className="section">
+      {/* ── WHAT IS SKILLOS (03. Problem & SDS Specification Blueprint) ──────── */}
+      <section className="section" id="problem-sds-blueprint">
         <div className="container">
           <RevealSection variant="up">
             <div className={styles.problemIntro}>
               <div>
-                <span className="overline">The Problem</span>
+                <span className="overline">03 // Architectural Specification</span>
                 <h2 className={styles.problemHeading}>
                   AI is powerful in isolation.<br />
                   <em>Unreliable at scale.</em>
@@ -418,15 +419,30 @@ export default async function HomePage() {
                   easier to understand and maintain.
                 </p>
               </div>
-              <aside className={styles.problemPanel} aria-label="The operating gap SkillOS addresses">
-                <span className={styles.problemPanelEyebrow}>Without a shared system</span>
-                <div className={styles.problemPanelRows}>
-                  <div className={styles.problemPanelRow}><span>Prompting</span><strong>Inconsistent outputs</strong></div>
-                  <div className={styles.problemPanelRow}><span>Research</span><strong>Uncited assertions</strong></div>
-                  <div className={styles.problemPanelRow}><span>Automation</span><strong>Unapproved actions</strong></div>
-                </div>
-                <p>The gap is not capability. It is control.</p>
-              </aside>
+              <div className={styles.specComparisonGrid} aria-label="Before and after SkillOS architectural comparison">
+                <aside className={styles.specBlueprintCard}>
+                  <div className={styles.specCardHeader}>
+                    <span>BEFORE // AD_HOC_PROMPTS</span>
+                    <span>UNSTRUCTURED</span>
+                  </div>
+                  <div className={styles.problemPanelRows}>
+                    <div className={styles.problemPanelRow}><span>Prompting</span><strong>Inconsistent outputs</strong></div>
+                    <div className={styles.problemPanelRow}><span>Research</span><strong>Uncited assertions</strong></div>
+                    <div className={styles.problemPanelRow}><span>Automation</span><strong>Unapproved actions</strong></div>
+                  </div>
+                </aside>
+                <aside className={`${styles.specBlueprintCard} ${styles.specBlueprintCardAfter}`}>
+                  <div className={styles.specCardHeader}>
+                    <span className={styles.specCardBadgeAccent}>AFTER // SKILLOS_SDS_V1.1</span>
+                    <span>13_COMPONENTS</span>
+                  </div>
+                  <div className={styles.problemPanelRows}>
+                    <div className={styles.problemPanelRow}><span>Definition</span><strong>Versioned manifest</strong></div>
+                    <div className={styles.problemPanelRow}><span>Validation</span><strong>Failure-mode gates</strong></div>
+                    <div className={styles.problemPanelRow}><span>Runtime</span><strong>Scoped MCP access</strong></div>
+                  </div>
+                </aside>
+              </div>
             </div>
           </RevealSection>
 
@@ -434,37 +450,47 @@ export default async function HomePage() {
             <div className="feature-grid">
               {[
                 {
+                  code: "SDS-01",
                   icon: <Stack size={22} weight="duotone" />,
                   title: "Structured Skill Standard",
                   desc: "The Skill Definition Standard describes 13 components. Validation can surface missing components for review.",
                 },
                 {
+                  code: "SDS-02",
                   icon: <TreeStructure size={22} weight="duotone" />,
                   title: "Five-Tier Hierarchy",
                   desc: "Skills are organized across five tiers, from foundation through orchestration, to make their intended scope easier to inspect.",
                 },
                 {
+                  code: "SDS-03",
                   icon: <ShieldCheck size={22} weight="duotone" />,
                   title: "Built-in Governance",
                   desc: "Skill guidance can include safety, evidence, and oversight requirements. Teams remain responsible for applying relevant policies.",
                 },
                 {
+                  code: "SDS-04",
                   icon: <Lightning size={22} weight="duotone" />,
                   title: "MCP-Native Runtime",
                   desc: "The MCP gateway lets compatible clients discover published skills. Activation depends on access rules and the server configuration.",
                 },
                 {
+                  code: "SDS-05",
                   icon: <Brain size={22} weight="duotone" />,
                   title: "Provider-Neutral Format",
                   desc: "The skill format is not tied to one model provider. Client and model compatibility depends on the integrations you use.",
                 },
                 {
+                  code: "SDS-06",
                   icon: <Code size={22} weight="duotone" />,
                   title: "Skill Studio",
                   desc: "Draft and edit skills in the studio, then submit them through the registry review process.",
                 },
               ].map((f) => (
-                <article key={f.title} className="feature-card">
+                <article key={f.title} className={styles.specFeatureCard}>
+                  <div className={styles.specFeatureMeta}>
+                    <span>{f.code}</span>
+                    <span>SPEC_NODE</span>
+                  </div>
                   <div className="feature-card__icon">{f.icon}</div>
                   <h3 className="feature-card__title">{f.title}</h3>
                   <p className="feature-card__desc">{f.desc}</p>
@@ -475,54 +501,55 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ── TIER MAP ─────────────────────────────────────────────────────────── */}
-      <section style={{ borderTop: "1px solid var(--border-subtle)", borderBottom: "1px solid var(--border-subtle)", background: "var(--bg-surface)" }}>
+      {/* ── TIER MAP (04. Tier Architecture DAG Matrix) ──────────────────────── */}
+      <section className={styles.tierSection} id="tier-architecture">
         <div className="container section--sm">
           <RevealSection>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "var(--space-8)" }}>
+            <div className={styles.tierHeaderRow}>
               <div>
-                <span className="overline">Tier Architecture</span>
-                <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "var(--text-3xl)", marginTop: "var(--space-2)" }}>
-                  Skills collaborate
-                </h2>
+                <span className="overline">04 // Tier Architecture DAG</span>
+                <h2 className={styles.tierHeading}>Skills collaborate</h2>
               </div>
-              <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap" }}>
-                {[0, 1, 2, 3, 4].map((tier) => {
-                  const colors = ["#fb923c", "#60a5fa", "#4ade80", "#a78bfa", "#f472b6"];
-                  return (
-                    <div key={tier} style={{
-                      padding: "var(--space-3) var(--space-4)",
-                      background: "var(--bg-elevated)",
-                      border: `1px solid ${colors[tier]}30`,
-                      borderRadius: "var(--radius-lg)",
-                      textAlign: "center",
-                      minWidth: 96,
-                    }}>
-                      <div style={{ fontSize: "var(--text-xl)", fontWeight: 800, color: colors[tier] }}>
-                        {tierCounts[tier] ?? 0}
-                      </div>
-                      <div style={{ fontSize: "var(--text-xs)", color: "var(--text-tertiary)", marginTop: 2 }}>
-                        Tier {tier}
-                      </div>
-                      <div style={{ fontSize: 10, color: "var(--text-tertiary)", marginTop: 1 }}>
-                        {TIER_LABELS[tier]}
-                      </div>
-                    </div>
-                  );
-                })}
+              <span className={styles.specCardHeader} style={{ borderBottom: "none", marginBottom: 0, paddingBottom: 0 }}>
+                DEPENDENCY_FLOW: T0 → T1 → T2 → T3 → T4
+              </span>
+            </div>
+
+            <div className={styles.tierDagWrapper}>
+              <svg className={styles.tierDagTrace} viewBox="0 0 1000 22" preserveAspectRatio="none" aria-hidden="true">
+                <line x1="100" y1="11" x2="900" y2="11" stroke="var(--border-strong)" strokeWidth="1" strokeDasharray="4 4" />
+                {[100, 300, 500, 700, 900].map((cx) => (
+                  <circle key={cx} cx={cx} cy="11" r="3.5" fill="var(--accent)" />
+                ))}
+              </svg>
+              <div className={styles.tierMatrixGrid}>
+                {[
+                  { tier: 0, role: "CORE_PRIMITIVES" },
+                  { tier: 1, role: "DOMAIN_PROTOCOLS" },
+                  { tier: 2, role: "STACK_ADAPTERS" },
+                  { tier: 3, role: "PATTERN_COMPOSERS" },
+                  { tier: 4, role: "ORCHESTRATORS" },
+                ].map(({ tier, role }) => (
+                  <div key={tier} className={styles.tierMatrixNode}>
+                    <span className={styles.tierNodeTag}>TIER_0{tier}</span>
+                    <div className={styles.tierNodeCount}>{tierCounts[tier] ?? 0}</div>
+                    <div className={styles.tierNodeLabel}>Tier {tier} · {TIER_LABELS[tier]}</div>
+                    <div className={styles.tierNodeRole}>{role}</div>
+                  </div>
+                ))}
               </div>
             </div>
           </RevealSection>
         </div>
       </section>
 
-      {/* ── FEATURED SKILLS ──────────────────────────────────────────────────── */}
-      <section className="section">
+      {/* ── FEATURED SKILLS (05. Technical Blueprint Manifests) ──────────────── */}
+      <section className="section" id="featured-skills">
         <div className="container">
           <RevealSection>
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: "var(--space-10)", flexWrap: "wrap", gap: "var(--space-4)" }}>
               <div>
-                <span className="overline">Featured Skills</span>
+                <span className="overline">05 // Registry Manifests</span>
                 <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "clamp(1.75rem, 4vw, 3rem)", marginTop: "var(--space-2)" }}>
                   Ready to activate
                 </h2>
@@ -536,10 +563,15 @@ export default async function HomePage() {
 
           <RevealSection stagger>
             {featuredSkills.length > 0 ? (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))", gap: "var(--space-4)" }}>
+              <div className={styles.manifestGrid}>
                 {featuredSkills.map((skill) => (
-                  <Link key={skill.slug} href={`/skills/${skill.slug}`} style={{ display: "block" }}>
-                    <article className="skill-card">
+                  <Link key={skill.slug} href={`/skills/${skill.slug}`} className={styles.manifestLink}>
+                    <article className={styles.manifestCard}>
+                      <div className={styles.manifestCoordBar}>
+                        <span>MANIFEST // T{skill.tier}</span>
+                        <span>V{skill.version}</span>
+                      </div>
+
                       <div className="skill-card__header">
                         <div className="skill-card__badges">
                           <span className={`badge badge--tier-${skill.tier}`}>Tier {skill.tier}</span>
@@ -555,11 +587,22 @@ export default async function HomePage() {
                         <p className="skill-card__domain">{skill.domain}</p>
                       </div>
 
+                      <div className={styles.manifestSpecRow}>
+                        <div>
+                          <span>ACTIVATIONS</span>
+                          <strong>{fmt(skill.activationCount ?? 0)}</strong>
+                        </div>
+                        <div>
+                          <span>SDS_SPEC</span>
+                          <strong>13 COMPONENTS</strong>
+                        </div>
+                      </div>
+
                       <div className="skill-card__footer">
                         <span className="skill-card__activations">
-                          {fmt(skill.activationCount ?? 0)} activations
+                          Slug: {skill.slug}
                         </span>
-                        <span className={styles.skillCardAction}>Open skill <ArrowRight size={13} weight="bold" /></span>
+                        <span className={styles.skillCardAction}>Inspect manifest <ArrowRight size={13} weight="bold" /></span>
                       </div>
                     </article>
                   </Link>
@@ -622,12 +665,12 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ── MCP QUICK START ──────────────────────────────────────────────────── */}
-      <section className="section">
+      {/* ── MCP QUICK START (06. Blueprint Wiring & Token Slots) ─────────────── */}
+      <section className="section" id="mcp-quick-start">
         <div className="container container--narrow">
           <RevealSection>
             <div style={{ textAlign: "center", marginBottom: "var(--space-10)" }}>
-              <span className="overline">3-step setup</span>
+              <span className="overline">06 // 3-step setup</span>
               <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 400, fontSize: "clamp(1.75rem, 4vw, 3rem)", marginTop: "var(--space-2)" }}>
                 Connect in minutes
               </h2>
@@ -635,41 +678,20 @@ export default async function HomePage() {
           </RevealSection>
 
           <RevealSection>
-            <div className="code-block">
-              <div className="code-block__header">
-                <span className="code-block__lang">Cursor / Claude / VS Code / Zed Configuration</span>
-              </div>
-              <div className="code-block__body">
-                <pre style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-sm)", color: "var(--text-primary)", lineHeight: 1.7, margin: 0 }}><code>{`{
-  "mcpServers": {
-    "skillos": {
-      "url": "https://founderskillos.xyz/api/mcp",
-      "headers": {
-        "Authorization": "Bearer \${env:SKILLOS_API_KEY}"
-      }
-    }
-  }
-}`}</code></pre>
-              </div>
-              <div style={{ padding: "var(--space-2) var(--space-4)", fontSize: "var(--text-xs)", color: "var(--text-tertiary)", borderTop: "1px solid var(--border-subtle)" }}>
-                Note: Cursor &amp; VS Code use <code>\${"{env:VAR}"}</code>; Zed uses <code>\${"{VAR}"}</code>; Claude Desktop requires either passing the key in the connector UI or using literal token format.
-              </div>
-            </div>
+            <McpQuickStartWiring />
           </RevealSection>
 
           <RevealSection delay={0.1}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "var(--space-4)", marginTop: "var(--space-6)" }}>
+            <div className={styles.mcpStepsGrid}>
               {[
-                { step: "01", title: "Get API Key", desc: "Sign up at founderskillos.xyz → Settings → API Keys. Copy your key (sk-os_...)." },
-                { step: "02", title: "Set Environment Variable", desc: "Export SKILLOS_API_KEY=your_key in your shell profile. This keeps credentials secure. /* claim:test-mcp */" },
-                { step: "03", title: "Configure MCP Client", desc: "Add the JSON config to your AI editor. Restart the editor and activate skills." },
+                { step: "01", title: "Get API Key", desc: "Sign up at founderskillos.xyz -> Settings -> API Keys. Copy your key (sk-os_...)." },
+                { step: "02", title: "Set Environment Variable", desc: "Export SKILLOS_API_KEY=your_key in your shell profile so credentials stay out of config files." },
+                { step: "03", title: "Configure MCP Client", desc: "Select your client tab above, copy the JSON wiring config, restart the editor, and activate skills." },
               ].map((s) => (
-                <div key={s.step} style={{ padding: "var(--space-5)", background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-xl)" }}>
-                  <div style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", color: "var(--accent)", fontWeight: 700, marginBottom: "var(--space-3)" }}>
-                    {s.step}
-                  </div>
-                  <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, marginBottom: "var(--space-2)" }}>{s.title}</h3>
-                  <p style={{ fontSize: "var(--text-sm)", color: "var(--text-secondary)", lineHeight: 1.6 }}>{s.desc}</p>
+                <div key={s.step} className={styles.mcpStepCard}>
+                  <div className={styles.mcpStepIndex}>{s.step}</div>
+                  <h3 className={styles.mcpStepTitle}>{s.title}</h3>
+                  <p className={styles.mcpStepDesc}>{s.desc}</p>
                 </div>
               ))}
             </div>
