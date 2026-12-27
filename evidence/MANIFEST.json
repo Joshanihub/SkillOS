@@ -926,5 +926,13 @@
     "exitCode": 0,
     "utc": "2026-12-27T17:50:56.305Z",
     "head": "dec8e9769dc8943246c859b5e12878209ac4d656"
+  },
+  {
+    "label": "billing-and-circuit-breaker",
+    "path": "evidence/raw/billing-and-circuit-breaker.txt",
+    "sha256": "3295805b60f09902b2f5007803e3ee3ee4904489700f963fb7f233572dac79cf",
+    "exitCode": 0,
+    "utc": "2026-12-27T17:53:54.350Z",
+    "head": "145f38342772d4304d40309fecba643b4a472d80"
   }
 ]
