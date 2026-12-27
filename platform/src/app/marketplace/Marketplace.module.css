@@ -1,8 +1,13 @@
 /* ─── Marketplace Page ────────────────────────────────────────────────────── */
 
 .hero {
-  padding: var(--space-20) 0 var(--space-16);
-  border-bottom: 1px solid var(--border-subtle);
+  padding: var(--space-16) 0 var(--space-12);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  background-image:
+    linear-gradient(to right, var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
 
 .heroEyebrow {

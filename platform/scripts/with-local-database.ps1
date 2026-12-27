@@ -25,8 +25,26 @@ if ($localHost -notin @("127.0.0.1", "localhost")) {
   throw "Refusing to run: the local database URL must use loopback."
 }
 
-$env:DATABASE_URL = $localDatabaseUrl
-$env:DIRECT_URL = $localDatabaseUrl
+if ($Task -eq "dev") {
+  $portOpen = $false
+  try {
+    $client = New-Object System.Net.Sockets.TcpClient
+    $async = $client.BeginConnect("127.0.0.1", 5434, $null, $null)
+    $portOpen = $async.AsyncWaitHandle.WaitOne(250, $false) -and $client.Connected
+    $client.Close()
+  } catch {
+    $portOpen = $false
+  }
+  if ($portOpen) {
+    $env:DATABASE_URL = $localDatabaseUrl
+    $env:DIRECT_URL = $localDatabaseUrl
+  } else {
+    Write-Host "[dev] Local Docker Postgres (127.0.0.1:5434) not running; using .env.local (temp Neon DB if configured, never prod)."
+  }
+} else {
+  $env:DATABASE_URL = $localDatabaseUrl
+  $env:DIRECT_URL = $localDatabaseUrl
+}
 
 switch ($Task) {
   "dev" { npx.cmd next dev }

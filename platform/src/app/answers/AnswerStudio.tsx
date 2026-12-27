@@ -335,12 +335,17 @@ export function AnswerStudio() {
           <section style={{ display: "grid", gap: "var(--space-10)", gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 0.7fr)" }} aria-live="polite">
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-8)" }}>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-3)" }}>
-                <span style={{ borderRadius: "var(--radius-full)", background: "var(--accent-muted)", padding: "4px 12px", fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--accent)" }}>
+                <span style={{ borderRadius: "var(--radius-full)", background: "var(--accent-muted)", padding: "4px 12px", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--accent)" }}>
                   {answer.industry ?? "General"}
                 </span>
-                <span style={{ borderRadius: "var(--radius-full)", padding: "4px 12px", fontSize: "var(--text-xs)", fontWeight: 700, background: answer.status === "inconclusive" ? "rgba(245, 158, 11, 0.12)" : "var(--surface-2)", color: answer.status === "inconclusive" ? "#b45309" : "var(--text-secondary)" }}>
-                  {answer.status === "inconclusive" ? "Premise not found in retrieved results" : `Retrieved ${answer.evidence.length} source excerpts`}
+                <span style={{ borderRadius: "var(--radius-full)", padding: "4px 12px", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", fontWeight: 700, border: "1px solid var(--border-default)", background: answer.status === "inconclusive" ? "var(--accent-muted)" : "var(--bg-elevated)", color: answer.status === "inconclusive" ? "var(--accent)" : "var(--text-secondary)" }}>
+                  {answer.status === "inconclusive" ? "[INCONCLUSIVE] Premise not found in retrieved results" : `[EXCERPT_RETRIEVED] ${answer.evidence.length} source excerpts`}
                 </span>
+                {answer.requiresCaution && (
+                  <span style={{ borderRadius: "var(--radius-full)", padding: "4px 12px", fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)", fontWeight: 700, border: "1px solid var(--accent-border)", color: "var(--accent)" }}>
+                    [VERIFY_REQUIRED]
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={handleShareAnswer}

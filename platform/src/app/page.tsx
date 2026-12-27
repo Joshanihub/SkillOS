@@ -407,7 +407,7 @@ export default async function HomePage() {
         <div className="container">
           <RevealSection variant="up">
             <div className={styles.problemIntro}>
-              <div>
+              <div className={styles.problemIntroHeader}>
                 <span className="overline">03 // Architectural Specification</span>
                 <h2 className={styles.problemHeading}>
                   AI is powerful in isolation.<br />

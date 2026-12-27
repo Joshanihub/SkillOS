@@ -76,13 +76,16 @@ export function AnalyticsProvider(): null {
       const uiHost = apiHost.replace(".i.posthog.com", ".posthog.com");
 
       // Schedule PostHog initialization on idle to guarantee 0 TBT impact
+      initializedRef.current = true;
       const onIdle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1000));
       onIdle(async () => {
-        if (initializedRef.current) return;
         try {
           // Dynamic import of posthog-js
           const posthogModule = await import("posthog-js");
           const posthog = posthogModule.default;
+          if ((posthog as unknown as { __loaded?: boolean }).__loaded) {
+            return;
+          }
 
           posthog.init(posthogKey, {
             api_host: apiHost,
@@ -95,9 +98,8 @@ export function AnalyticsProvider(): null {
             respect_dnt: true,
             secure_cookie: window.location.protocol === "https:",
           });
-
-          initializedRef.current = true;
         } catch (err) {
+          initializedRef.current = false;
           console.warn("[analytics] PostHog loader deferred or unavailable:", err instanceof Error ? err.message : "unknown");
         }
       });

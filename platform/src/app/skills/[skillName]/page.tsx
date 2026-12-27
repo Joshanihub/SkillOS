@@ -52,25 +52,34 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
   let founderAccess = false;
   if (session?.user?.id) {
     founderAccess = session.user.founderAccess === true;
-    const sub = await prisma.subscription.findUnique({
-      where: { userId: session.user.id },
-      select: { plan: true },
-    });
-    userPlan = sub?.plan ?? "free";
+    try {
+      const sub = await prisma.subscription.findUnique({
+        where: { userId: session.user.id },
+        select: { plan: true },
+      });
+      userPlan = sub?.plan ?? "free";
+    } catch {
+      userPlan = "free";
+    }
   }
 
   const normalized = params.skillName.replace(/-/g, "_");
   const hyphenated = params.skillName.replace(/_/g, "-");
-  const dbSkill = await prisma.skill.findFirst({
-    where: {
-      OR: [
-        { skillName: params.skillName },
-        { skillName: normalized },
-        { skillName: hyphenated },
-      ],
-    },
-    select: { accessLevel: true, featureFlag: true, status: true }
-  });
+  let dbSkill: { accessLevel: string; featureFlag: boolean; status: string } | null = null;
+  try {
+    dbSkill = await prisma.skill.findFirst({
+      where: {
+        OR: [
+          { skillName: params.skillName },
+          { skillName: normalized },
+          { skillName: hyphenated },
+        ],
+      },
+      select: { accessLevel: true, featureFlag: true, status: true },
+    });
+  } catch {
+    dbSkill = null;
+  }
   const accessLevel = dbSkill?.accessLevel ?? skill.accessLevel ?? "ordinary";
 
   const isPremiumSkill = accessLevel === "premium" || accessLevel === "enterprise_only";
@@ -95,29 +104,19 @@ export default async function SkillDetailPage(props: { params: Promise<{ skillNa
   const skillStatus = dbSkill ? dbSkill.status : skill.status;
   const isActivatable = Boolean(isFeatureFlagEnabled && skillStatus !== "deprecated" && canViewBody);
 
-  let tierColor = "var(--text-secondary)";
-  let tierBg = "var(--bg-elevated)";
-  if (skill.tier === 1) {
-    tierColor = "#166534";
-    tierBg = "#dcfce7";
-  } else if (skill.tier === 2) {
-    tierColor = "#854d0e";
-    tierBg = "#fef08a";
-  } else if (skill.tier === 3) {
-    tierColor = "#9a3412";
-    tierBg = "#ffedd5";
-  } else if (skill.tier === 4) {
-    tierColor = "#991b1b";
-    tierBg = "#fee2e2";
-  }
+  const tierColor = skill.tier === 0 || skill.tier === 4 ? "var(--accent)" : "var(--text-primary)";
+  const tierBg = skill.tier === 0 || skill.tier === 4 ? "var(--accent-muted)" : "var(--bg-elevated)";
 
   return (
-    <div style={{ maxWidth: "800px", margin: "0 auto", padding: "clamp(1.5rem, 5vw, 2.5rem) clamp(1rem, 3vw, 1.25rem) 6rem" }}>
-      <div style={{ marginBottom: "1.5rem" }}>
+    <div style={{ maxWidth: "880px", margin: "0 auto", padding: "clamp(1.5rem, 5vw, 2.5rem) clamp(1rem, 3vw, 1.25rem) 6rem" }}>
+      <div style={{ marginBottom: "1.5rem", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
         <Link href="/skills" style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", color: "var(--text-tertiary)", textDecoration: "none", fontSize: "0.875rem", transition: "color 0.2s" }}>
           <ArrowLeft size={16} />
           Back to Registry
         </Link>
+        <span style={{ fontFamily: "var(--font-mono)", fontSize: "11px", letterSpacing: "0.08em", color: "var(--text-tertiary)" }}>
+          REGISTRY_SPEC // TIER_0{skill.tier} // V{skill.version}
+        </span>
       </div>
 
       <header style={{ marginBottom: "2.5rem", paddingBottom: "2rem", borderBottom: "1px solid var(--border-default)" }}>

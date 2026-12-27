@@ -3,7 +3,9 @@
 .dashboardHeader {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
+  padding-bottom: var(--space-6);
+  border-bottom: 1px solid var(--border-default);
   margin-bottom: var(--space-10);
   flex-wrap: wrap;
   gap: var(--space-4);

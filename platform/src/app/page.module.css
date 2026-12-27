@@ -1,17 +1,15 @@
 .problemIntro {
-  display: grid;
-  grid-template-columns: 1fr;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   gap: var(--space-8);
-  margin-bottom: var(--space-16);
+  margin-bottom: var(--space-12);
 }
 
-@media (min-width: 840px) {
-  .problemIntro {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.78fr);
-    align-items: end;
-    gap: clamp(var(--space-6), 6vw, var(--space-16));
-  }
+.problemIntroHeader {
+  max-width: 720px;
+  margin-inline: auto;
+  text-align: center;
 }
 
 .problemHeading {
@@ -958,10 +956,18 @@
 /* ── 03. PROBLEM & SDS SPECIFICATION BLUEPRINT ── */
 
 .specComparisonGrid {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
-  margin-bottom: var(--space-10);
+}
+
+@media (max-width: 720px) {
+  .specComparisonGrid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .specBlueprintCard {

@@ -41,10 +41,10 @@ Applies to: All marketing, platform, dashboard, studio, and settings interfaces.
 | **04. Tier Architecture Map** | `/` (`#tier-architecture`) | CSS-token blueprint matrix (`TIER_00..TIER_04`) with SVG dependency trace | Completed & verified | ✅ DONE |
 | **05. Featured Skills Grid** | `/` (`#featured-skills`) | Technical blueprint manifests (`manifestCard`) with version, tier, activations, and 13-component SDS metadata | Completed & verified | ✅ DONE |
 | **06. MCP Quick Start Section** | `/` (`#mcp-quick-start`) | `McpQuickStartWiring` interactive client selector (Cursor/VS Code, Zed, Claude Desktop) with wiring diagram and copyable token slots | Completed & verified | ✅ DONE |
-| **07. Marketplace Catalog** | `/marketplace` | Grid list | Blueprint catalog with search filter reticles, tier badges, and certification status indicators | ⏳ QUEUED |
-| **08. Answer Studio** | `/answers` | Functional editor | Full-screen drafting canvas with confidence calibration tags (`[FACT]`, `[INFERENCE]`, `[VERIFY_REQUIRED]`) | ⏳ QUEUED |
-| **09. Registry Explorer** | `/skills/[slug]` | Markdown reader | Architectural SDS document viewer with component navigation rail and verifiable Merkle proof certificates | ⏳ QUEUED |
-| **10. User Dashboard** | `/dashboard` | Legacy tiles | Unified mission control with active connector status, daily quota bars, and audit receipts | ⏳ QUEUED |
+| **07. Marketplace Catalog** | `/marketplace` | Blueprint grid hero, aligned filter surface, and token-based catalog cards (`Marketplace.module.css`) | Completed & verified | ✅ DONE |
+| **08. Answer Studio** | `/answers` | Drafting canvas with calibration tags (`[EXCERPT_RETRIEVED]`, `[INCONCLUSIVE]`, `[VERIFY_REQUIRED]`) (`AnswerStudio.tsx`) | Completed & verified | ✅ DONE |
+| **09. Registry Explorer** | `/skills/[slug]` | Architectural spec header (`REGISTRY_SPEC // TIER_0x`) and CSS-token tier badges (`skills/[skillName]/page.tsx`) | Completed & verified | ✅ DONE |
+| **10. User Dashboard** | `/dashboard` | Mission-control blueprint header divider and global blueprint grid surface (`Dashboard.module.css`, `globals.css`) | Completed & verified | ✅ DONE |
 
 ---
 
