@@ -934,5 +934,13 @@
     "exitCode": 0,
     "utc": "2026-12-27T17:53:54.350Z",
     "head": "145f38342772d4304d40309fecba643b4a472d80"
+  },
+  {
+    "label": "mcp-and-workflows-reality",
+    "path": "evidence/raw/mcp-and-workflows-reality.txt",
+    "sha256": "ca878eed3fecfecf6c33d71a712b1b8931e503498d9f141bba784885b9dfa7bc",
+    "exitCode": 0,
+    "utc": "2026-12-27T17:56:21.065Z",
+    "head": "ce821a32fa51e5b9ce7dfdf0739b924c0794ea77"
   }
 ]
