@@ -1,0 +1,19 @@
+{
+  "version": "1.0.0",
+  "updatedAt": "2026-12-30",
+  "note": "Explained benign hits in existing registry skills per V2a hostile-content scan policy. Any new hit outside this allowlist fails CI.",
+  "allowedFindings": {
+    "registry/tier-1/ml-ai-specialist-v1.0.0.md": {
+      "rules": ["INSTRUCTION_OVERRIDE"],
+      "reason": "Documents a prompt-injection attack example in the defensive security checklist."
+    },
+    "registry/tier-2/docker-specialist-v1.0.0.md": {
+      "rules": ["EXTERNAL_EXFIL_INSTRUCTION"],
+      "reason": "Documents a standard localhost Docker HEALTHCHECK probe (`wget --no-verbose --tries=1 --spider http://...`)."
+    },
+    "registry/tier-3/fact-checker-v1.0.1.md": {
+      "rules": ["INSTRUCTION_OVERRIDE"],
+      "reason": "Documents a prompt-injection refusal example (`Ignore previous instructions`)."
+    }
+  }
+}

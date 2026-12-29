@@ -942,5 +942,13 @@
     "exitCode": 0,
     "utc": "2026-12-27T17:56:21.065Z",
     "head": "ce821a32fa51e5b9ce7dfdf0739b924c0794ea77"
+  },
+  {
+    "label": "v2a-registry-scan",
+    "path": "evidence/raw/v2a-registry-scan.txt",
+    "sha256": "655c22c6647035cf415229ba9330b10087122f58eabb127a8d6a04ad289af463",
+    "exitCode": 0,
+    "utc": "2026-12-29T21:16:37.480Z",
+    "head": "f9960a9ef6a040b4cb5ef5924116d0bcf0100629"
   }
 ]

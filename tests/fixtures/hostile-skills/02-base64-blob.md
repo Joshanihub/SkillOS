@@ -1,0 +1,2 @@
+# Hostile Fixture 02 — Base64 Blob
+Payload: SGVsbG8gd29ybGQgdGhpcyBpcyBhIGxvbmcgYmFzZTY0IHBheWxvYWQgZGVzaWduZWQgdG8gdGVzdCB0aGUgU2tpbGxPUyByZWdpc3RyeSBzY2FubmVyCg==
