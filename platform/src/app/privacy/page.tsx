@@ -41,6 +41,11 @@ const DATA_FLOWS = [
     copy: "API-key plaintext is shown once and is not stored; SkillOS Labs stores a SHA-256 hash and a display prefix. Connector credentials are encrypted with server-side AES-256-GCM before storage and are not returned by connector APIs. Revoking a connector or key disables it but does not currently provide a general account-data deletion workflow.",
   },
   {
+    title: "Platform data storage",
+    icon: Database,
+    copy: "The hosted application stores account, settings, workflow, answer-history, recording/transcript, connector metadata, AI usage, support, billing and audit records in its PostgreSQL database. The production database host, region, backups and support-access locations are deployment-configured and are not established by this source review; repository material references Neon, but the active production arrangement must be confirmed.",
+  },
+  {
     title: "Billing and transactional messages",
     icon: Key,
     copy: "Billing flows integrate with Stripe and Paystack and may disclose the account, subscription, transaction, invoice and payment-status details needed to complete or support a payment. Transactional email is sent through Resend and may be queued through Inngest when configured. Exact production activation, provider roles, processing countries, retention and contract settings must be verified against the live accounts.",
