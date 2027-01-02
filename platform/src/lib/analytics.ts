@@ -6,9 +6,10 @@
  * Zero secrets in source code; uses environment variables.
  */
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { parseConsentCookie, CONSENT_COOKIE_NAME } from "@/lib/consent";
+import { isAnalyticsProcessingAllowed } from "@/lib/analytics-consent-policy";
 import {
   ATTRIBUTION_COOKIE_NAME,
   ATTRIBUTION_MAX_AGE_SECONDS,
@@ -23,21 +24,31 @@ export {
   type AttributionData,
 };
 
+async function requestAllowsAnalytics(): Promise<boolean> {
+  try {
+    const [cookieStore, requestHeaders] = await Promise.all([cookies(), headers()]);
+    return isAnalyticsProcessingAllowed({
+      consentCookie: cookieStore.get(CONSENT_COOKIE_NAME)?.value,
+      doNotTrack: requestHeaders.get("dnt"),
+      globalPrivacyControl: requestHeaders.get("sec-gpc"),
+    });
+  } catch {
+    // Analytics is optional. Missing request context or unreadable consent fails closed.
+    return false;
+  }
+}
+
 /**
  * Copies attribution data from skillos_attr cookie to the database for newly created users.
  * Runs server-side. If the user has not granted analytics consent, attribution is omitted.
  */
 export async function recordUserAttributionOnSignup(userId: string): Promise<void> {
   try {
+    // Consent, DNT and GPC are all required to permit analytics attribution.
+    if (!(await requestAllowsAnalytics())) return;
+
     const cookieStore = await cookies();
-    const consentRaw = cookieStore.get(CONSENT_COOKIE_NAME)?.value;
-    const consent = parseConsentCookie(consentRaw);
-
-    // Strict Gating: only persist attribution if visitor explicitly opted into analytics
-    if (!consent?.analytics) {
-      return;
-    }
-
+    const consent = parseConsentCookie(cookieStore.get(CONSENT_COOKIE_NAME)?.value);
     const attrRaw = cookieStore.get(ATTRIBUTION_COOKIE_NAME)?.value;
     const attr = parseAttributionCookie(attrRaw);
     if (!attr) return;
@@ -76,7 +87,8 @@ export interface FunnelEventProperties {
 
 /**
  * Server-side funnel event dispatcher.
- * Dual-emits to PostHog EU API (if POSTHOG_API_KEY is configured) asynchronously.
+ * Sends events only when the current request has valid analytics consent and
+ * neither DNT nor Global Privacy Control signals an opt-out.
  * Never throws. Never blocks critical user mutations.
  */
 export async function emitServerFunnelEvent(
@@ -84,11 +96,11 @@ export async function emitServerFunnelEvent(
   properties: FunnelEventProperties
 ): Promise<void> {
   const posthogApiKey = process.env.POSTHOG_API_KEY || process.env.NEXT_PUBLIC_POSTHOG_KEY;
-  if (!posthogApiKey) return;
+  if (!posthogApiKey || !(await requestAllowsAnalytics())) return;
 
   try {
-    // Anonymized distinct_id (UUID or hash of userId) to strictly avoid PII in analytics
-    const distinctId = properties.userId;
+    // The account identifier is pseudonymous, not anonymous personal data.
+    const { userId: distinctId, ...eventProperties } = properties;
 
     const payload = {
       api_key: posthogApiKey,
@@ -96,10 +108,7 @@ export async function emitServerFunnelEvent(
       distinct_id: distinctId,
       properties: {
         $lib: "skillos-server",
-        ...properties,
-        // Explicitly strip any accidental email/name
-        email: undefined,
-        name: undefined,
+        ...eventProperties,
       },
       timestamp: new Date().toISOString(),
     };
