@@ -35,6 +35,7 @@ For every row that is active in production, record:
 8. Subprocessor list and how material changes are reviewed.
 9. Prompt, upload, output, telemetry and log retention; model-training and human-review settings.
 10. Data-subject request support, deletion/exit procedure, incident-notification deadline, audit rights and contract termination controls.
+11. For AI providers established outside Kenya, evidence of a designated Kenya representative/contact point for the ODPC and data subjects, or documented alternative arrangements.
 
 ## Runtime publication rule
 
