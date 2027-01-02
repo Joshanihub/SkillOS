@@ -191,9 +191,20 @@ async function main() {
     console.log(`| \`${item.name}\` | ${item.type} | ${item.category} | ${item.purpose} | ${item.duration} | \`${item.setBy}\` | ${item.timing} |`);
   }
 
-  console.log('\n=== THIRD PARTY SCRIPTS & TRACKERS ===');
-  console.log('Result: 0 third-party scripts, 0 tracking pixels, 0 third-party cookies detected.');
-  console.log('Analytics status: No analytics provider is currently loaded or active (slot only).');
+  const observedThirdPartyScripts = [...new Set(
+    Object.values(results).flatMap(({ scripts }) =>
+      scripts.filter((src) => !src.startsWith(BASE_URL) && !src.startsWith('/'))
+    )
+  )];
+  const observedCookies = [...new Set(
+    Object.values(results).flatMap(({ cookies }) => cookies.map((cookie) => cookie.name))
+  )];
+
+  console.log('\n=== THIRD-PARTY SCRIPT OBSERVATIONS ===');
+  console.log('Third-party scripts observed by this run:', observedThirdPartyScripts);
+  console.log('Cookie names observed across audited routes:', observedCookies);
+  console.log('PostHog public key configured:', Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY));
+  console.log('This is a route- and environment-specific browser observation, not a blanket claim that no third-party tracking or processing exists.');
 
   // Save raw json output
   const outPath = path.join(rootDir, 'evidence', 'raw', 'cookie-inventory.json');
