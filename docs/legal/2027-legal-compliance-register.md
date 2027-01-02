@@ -27,7 +27,7 @@ The following statements are supported by source code or repository documentatio
 - Transactional email uses Resend, with Inngest as the asynchronous event path when configured. A source comment describes 30-day Inngest event-history retention; that vendor setting must be confirmed against the live account and contract.
 - Billing integrations include Stripe and Paystack.
 - The platform uses PostgreSQL through `DATABASE_URL`; repository material references Neon, but the active production provider, account, hosting region, backup region and support-access locations must be verified from deployment configuration.
-- An authenticated account-data export endpoint exists at `GET /api/user/data-export`. Its export deliberately excludes credentials, tokens, encrypted connector payloads, private signing keys and internal administrator audit records.
+- An authenticated account-data export endpoint exists at `GET /api/user/data-export`. The 2027 review adds linked identity-provider metadata and first-touch attribution to the export and increments its export version to 2. It deliberately excludes credentials, tokens, encrypted connector payloads, private signing keys and designated internal administrator audit records.
 - The privacy notice states that full account deletion, answer-history deletion, recording deletion and configurable retention are not available in the reviewed build. Do not state that these capabilities exist until implementation and tests prove otherwise.
 - The root `LICENSE` is a scope notice. It maps Apache-2.0 components separately from the platform's BSL 1.1 licence. The platform BSL parameter block and CLA approval process are explicitly pending legal approval.
 
