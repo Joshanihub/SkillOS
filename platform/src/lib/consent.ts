@@ -7,7 +7,7 @@
  */
 
 export const CONSENT_COOKIE_NAME = "skillos_consent";
-export const POLICY_VERSION = 1;
+export const POLICY_VERSION = 2;
 // 6 months in seconds (60 * 60 * 24 * 180)
 export const CONSENT_MAX_AGE_SECONDS = 15_552_000;
 
