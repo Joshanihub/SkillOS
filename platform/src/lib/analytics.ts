@@ -49,6 +49,7 @@ export async function recordUserAttributionOnSignup(userId: string): Promise<voi
 
     const cookieStore = await cookies();
     const consent = parseConsentCookie(cookieStore.get(CONSENT_COOKIE_NAME)?.value);
+    if (!consent?.analytics) return;
     const attrRaw = cookieStore.get(ATTRIBUTION_COOKIE_NAME)?.value;
     const attr = parseAttributionCookie(attrRaw);
     if (!attr) return;
