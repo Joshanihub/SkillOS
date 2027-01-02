@@ -18,7 +18,12 @@ const DATA_FLOWS = [
   {
     title: "Analytics and campaign attribution",
     icon: ChartBar,
-    copy: "When you grant analytics consent, SkillOS records which marketing campaign or referral source brought you to the site (first-touch, stored in the skillos_attr cookie for 60 days). On sign-up, the attribution data is written to the database alongside your user record. Three server-side conversion events are logged: account creation, first API key, and first MCP connector activation. These events are sent to PostHog Cloud over a server-to-server call and are identified by your internal user ID only — your name and email are never sent to PostHog. If you have not granted analytics consent, no attribution cookie is written and no events are sent. DNT (Do Not Track) and GPC (Global Privacy Control) browser signals are honoured as an absolute opt-out.",
+    copy: "When you grant analytics consent, SkillOS records first-touch campaign/referral attribution in the skillos_attr cookie for 60 days and may associate that attribution with your account at sign-up. Server-side funnel events cover account creation, first API key, and first MCP activation. Browser and server analytics require a current affirmative analytics-consent record and are suppressed when DNT or Global Privacy Control is enabled. PostHog receives a pseudonymous internal account identifier and event metadata; that identifier is not anonymous data. The client defaults to the PostHog US ingest host unless the deployment configures another host. Confirm the active project region and retention settings in the provider register before production use.",
+  },
+  {
+    title: "AI model processing",
+    icon: Database,
+    copy: "AI features send the prompt, selected skill instructions, relevant context and generated output needed for the request to the provider selected in settings or configured by the platform. Supported model adapters include Anthropic, Google Gemini, OpenAI, Mistral and OpenRouter. A resilient fallback route may send a request to another configured provider. Users may connect their own provider credentials. Model requests can be processed outside Kenya; the actual destination, provider role, retention, human-review and model-training settings depend on the provider, account and contract and must be confirmed before production claims are made. Do not submit sensitive personal data unless you are authorised and the required safeguards are in place.",
   },
   {
     title: "Answer Studio research",
@@ -28,12 +33,22 @@ const DATA_FLOWS = [
   {
     title: "Skill Studio recordings",
     icon: Microphone,
-    copy: "Guided chat responses are stored in a Skill Recording once you send them. Audio and video chosen for transcription are forwarded to the configured transcription provider and are not written to the SkillOS Labs database or filesystem. The resulting text appears for your review before you send it into the recording transcript.",
+    copy: "Guided chat responses are stored in a Skill Recording once you send them. The transcription endpoint accepts user-selected audio or video up to 10 MB and forwards it to OpenAI\u2019s gpt-4o-mini-transcribe API. The reviewed route does not write the media file to the SkillOS Labs database or filesystem; the returned text is shown for review before it is added to a recording transcript. OpenAI\u2019s provider-side retention, processing region and contractual settings must be verified separately.",
   },
   {
     title: "API keys and connectors",
     icon: Key,
     copy: "API-key plaintext is shown once and is not stored; SkillOS Labs stores a SHA-256 hash and a display prefix. Connector credentials are encrypted with server-side AES-256-GCM before storage and are not returned by connector APIs. Revoking a connector or key disables it but does not currently provide a general account-data deletion workflow.",
+  },
+  {
+    title: "Platform data storage",
+    icon: Database,
+    copy: "The hosted application stores account, settings, workflow, answer-history, recording/transcript, connector metadata, AI usage, support, billing and audit records in its PostgreSQL database. The production database host, region, backups and support-access locations are deployment-configured and are not established by this source review; repository material references Neon, but the active production arrangement must be confirmed.",
+  },
+  {
+    title: "Billing and transactional messages",
+    icon: Key,
+    copy: "Billing flows integrate with Stripe and Paystack and may disclose the account, subscription, transaction, invoice and payment-status details needed to complete or support a payment. Transactional email is sent through Resend and may be queued through Inngest when configured. Exact production activation, provider roles, processing countries, retention and contract settings must be verified against the live accounts.",
   },
 ];
 
@@ -131,7 +146,7 @@ export default function PrivacyPage() {
                 <span className={styles.draftDot} aria-hidden="true" />
                 Draft Data Disclosure · Pre-Production
               </div>
-              <p className="overline">SkillOS Labs / Data handling</p>
+              <p className="overline">SkillOS Labs / Data handling · Last reviewed 2 January 2027</p>
               <h1 className={styles.title}>Privacy is a product boundary.</h1>
               <p className={styles.lede}>
                 This notice describes what the current application stores, sends to configured providers, and does not yet support. It is an operational account of the platform—not a substitute for a production legal review.
@@ -227,6 +242,28 @@ export default function PrivacyPage() {
                 </p>
               </div>
             </aside>
+          </div>
+        </div>
+      </section>
+
+
+      <section className={styles.section} aria-labelledby="rights-heading">
+        <div className="container">
+          <div className={styles.sectionHeader}>
+            <p className="overline">Data subject rights</p>
+            <h2 id="rights-heading">Access, correction, objection and privacy requests.</h2>
+            <p>
+              Rights depend on the law that applies to your location and the processing in question. Under Kenya&apos;s Data Protection Act, 2019, data subjects have rights to be informed, access personal data, object to processing, seek correction of false or misleading data, and seek deletion of false or misleading data. The Data Protection (General) Regulations, 2021 provide a seven-day period for responding to an access request. Other request types have their own requirements and lawful exceptions.
+            </p>
+            <p>
+              An authenticated account-data export is available from Dashboard → Settings. The current export includes account profile data, linked identity-provider metadata, first-touch attribution, and product records while excluding OAuth tokens, API-key secrets, encrypted connector credentials and designated internal security records. Export does not mean that all data has been erased: full account deletion, answer-history deletion, recording deletion and configurable retention are not available in this build. A request requiring those actions must be reviewed and handled under the applicable law; do not assume revoking a key or connector deletes associated account data.
+            </p>
+            <p>
+              The support address currently configured in the platform is <a href="mailto:support@founderskillos.xyz">support@founderskillos.xyz</a>. The mailbox, responsible privacy contact and request-handling workflow must be verified before this draft is treated as a final notice. A data subject in Kenya may also lodge a complaint with the <a href="https://www.odpc.go.ke/file-a-complaint/index.html" target="_blank" rel="noreferrer">Office of the Data Protection Commissioner</a>.
+            </p>
+            <p>
+              Depending on territorial scope and statutory thresholds, additional requirements may apply under the EU/EEA GDPR and ePrivacy rules, UK GDPR and PECR as amended by the Data (Use and Access) Act 2025, or California privacy law. This notice does not claim that every regime applies to every user or that SkillOS has been certified as compliant.
+            </p>
           </div>
         </div>
       </section>

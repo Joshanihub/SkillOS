@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { withCircuitBreaker } from "@/lib/db-circuit-breaker";
 
-export const ACCOUNT_DATA_EXPORT_VERSION = "1" as const;
+export const ACCOUNT_DATA_EXPORT_VERSION = "2" as const;
 
 /**
  * Keys that must never cross the account-export boundary. The Prisma selects
@@ -66,6 +66,30 @@ export async function buildAccountDataExport(userId: string): Promise<AccountDat
         accountStatus: true,
         createdAt: true,
         updatedAt: true,
+        // Export linked identity-provider metadata, never OAuth credential/token fields.
+        accounts: {
+          select: {
+            id: true,
+            type: true,
+            provider: true,
+            providerAccountId: true,
+          },
+        },
+        // Attribution is personal data stored against the account and belongs in the access export.
+        userAttribution: {
+          select: {
+            utmSource: true,
+            utmMedium: true,
+            utmCampaign: true,
+            utmContent: true,
+            utmTerm: true,
+            referrerHost: true,
+            landingPath: true,
+            touchTimestamp: true,
+            consentedAt: true,
+            createdAt: true,
+          },
+        },
       },
     });
     if (!account) return null;

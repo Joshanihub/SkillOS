@@ -21,19 +21,27 @@ function getCookie(name: string): string | null {
 
 export function AnalyticsProvider(): null {
   const initializedRef = useRef(false);
-  const posthogRef = useRef<{ capture: (event: string, props?: Record<string, unknown>) => void } | null>(null);
+  const posthogRef = useRef<{
+    capture: (event: string, props?: Record<string, unknown>) => void;
+    opt_in_capturing: (options?: { captureEventName?: false }) => void;
+    opt_out_capturing: () => void;
+  } | null>(null);
   const pathname = usePathname();
 
   useEffect(() => {
     function processAttributionAndAnalytics() {
-      // 1. Honor DNT / GPC as absolute refusal
-      if (isDntOrGpcEnabled()) {
+      // A user's consent choice is necessary but not sufficient: DNT and GPC
+      // remain absolute opt-outs for this analytics implementation.
+      const analyticsAllowed = !isDntOrGpcEnabled() && hasConsentCategory("analytics");
+      if (!analyticsAllowed) {
+        posthogRef.current?.opt_out_capturing();
         return;
       }
 
-      // 2. Strict Consent Gating (Brief 7)
-      const hasConsent = hasConsentCategory("analytics");
-      if (!hasConsent) {
+      // A visitor may withdraw and later grant consent again in the same session.
+      if (posthogRef.current) {
+        posthogRef.current.opt_in_capturing({ captureEventName: false });
+        posthogRef.current.capture("$pageview", { $current_url: window.location.href });
         return;
       }
 
@@ -83,6 +91,11 @@ export function AnalyticsProvider(): null {
       const runInit = async () => {
         try {
           const posthogModule = await import("posthog-js");
+          // Consent may have changed while the SDK chunk was loading.
+          if (isDntOrGpcEnabled() || !hasConsentCategory("analytics")) {
+            initializedRef.current = false;
+            return;
+          }
           const posthog = posthogModule.default;
 
           posthog.init(posthogKey, {
@@ -128,7 +141,10 @@ export function AnalyticsProvider(): null {
 
   useEffect(() => {
     if (!initializedRef.current || !posthogRef.current) return;
-    if (isDntOrGpcEnabled() || !hasConsentCategory("analytics")) return;
+    if (isDntOrGpcEnabled() || !hasConsentCategory("analytics")) {
+      posthogRef.current.opt_out_capturing();
+      return;
+    }
     posthogRef.current.capture("$pageview", { $current_url: window.location.href });
   }, [pathname]);
 

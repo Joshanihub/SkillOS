@@ -37,7 +37,7 @@ export default function TermsPage() {
                 <span className={styles.draftDot} aria-hidden="true" />
                 Draft Operational Notice · Pre-Production
               </div>
-              <p className="overline">SkillOS Labs / Product terms</p>
+              <p className="overline">SkillOS Labs / Product terms · Reviewed 2 January 2027</p>
               <h1 className={styles.title}>Terms that describe the product we have today.</h1>
               <p className={styles.lede}>
                 These operational terms explain the boundaries of the current SkillOS Labs application. They are a transparent product notice, not a substitute for counsel-reviewed legal terms for a production service.
@@ -50,6 +50,22 @@ export default function TermsPage() {
                 <p>These terms describe the platform&apos;s current operational behavior and technical boundaries. Prior to production launch, have jurisdiction-appropriate terms, privacy disclosures, retention rules, and provider agreements reviewed by qualified legal counsel.</p>
               </div>
             </aside>
+          </div>
+        </div>
+      </section>
+
+
+      <section className={styles.section} aria-labelledby="terms-status-heading">
+        <div className="container">
+          <div className={styles.sectionHeader}>
+            <p className="overline">2027 legal status</p>
+            <h2 id="terms-status-heading">Draft only — not an approved production contract.</h2>
+            <p>
+              This operational notice was reviewed on 2 January 2027. It is not yet a complete, counsel-approved agreement. The contracting entity and registered address, governing law and dispute forum, consumer and business customer terms, fees and refunds, user-content permissions, intellectual-property allocation, suspension and termination rules, warranties, liability limits, indemnities, notices and order of precedence require verified business decisions and jurisdiction-specific legal review.
+            </p>
+            <p>
+              No effective date is asserted by this draft. Do not treat it as a final contract or remove the draft warning until the approved version has been adopted, versioned and presented to users with an appropriate acceptance process.
+            </p>
           </div>
         </div>
       </section>
